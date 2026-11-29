@@ -27,18 +27,26 @@ from bomesh.document_index import (
     SchemeTask,
     WindowContexts,
 )
+from bomesh.provider_gate import MODEL_GATE, ProviderUnavailableError, provider_gate
 
 log = logging.getLogger(__name__)
 
 _DISALLOWED_PREFIXES = ("document:", "section:", "context:", "description:")
 #: Bumped when reading a stored classification answer changes meaning.
 CLASSIFICATION_REUSE_VERSION = 2
-#: A prompt prefix is treated as cached this long after a call used it (provider
-#: caches live five minutes or more after their last read).
-_CACHE_WARM_SECONDS = 240.0
-#: Chunks asked for in one call: the window is sent once per batch, not once per
-#: chunk, and each batch after the first reads it from the provider's cache.
-CONTEXT_BATCH_CHUNKS = 8
+#: A prompt prefix is treated as cached this long after a call used it. The
+#: provider's implicit cache outlives its last read by about two minutes
+#: (ingest bench 2026-11-29: the classification prefix was read 69 s after its
+#: last use and gone after 158 s).
+_CACHE_WARM_SECONDS = 120.0
+#: Warm prefix keys kept before expired ones are dropped (one per window).
+_WARM_KEYS_PRUNED_ABOVE = 4_096
+#: Output tokens one contextualization call may ask for. Each chunk's context
+#: is budgeted ``max_output_tokens`` + 64 (its JSON entry), so a whole window
+#: (at most 24 chunks) is asked in one call; only a larger request is split.
+CONTEXT_CALL_MAX_OUTPUT_TOKENS = 8_192
+#: What heads a scheme the shared prefix does not list (``PromptScheme.listed``).
+_UNLISTED_MARK = "its candidate concepts are listed in each document's part"
 #: A chunk's context is "normally 50-100 tokens"; longer answers are runaway.
 _CONTEXT_MAX_CHARACTERS = 1_200
 #: One window chunk as the model sees it (the window is bounded by its builder).
@@ -89,15 +97,17 @@ class SemanticContextualizer:
     ) -> DocumentClassification:
         """Answer one Document's asked schemes, missing metadata, summary and title.
 
-        The prompt is a prefix shared by every document of a run (instructions,
-        note, every published scheme with its labelled concepts), sent first
-        with a ``prompt_cache_key`` (sticky routing), and this document's part
-        (settled facets, per asked scheme its shortlist with scores or any
-        label of the scheme, sections, metadata asks, title, excerpt). The
-        model answers with short labels; a label a scheme does not allow is
-        dropped (``dropped``). An unreadable answer, or one whose every label
-        was dropped while no scheme said none, is asked again once; a second
-        failure raises.
+        The prompt is a prefix shared byte for byte by every document of a run
+        (instructions, note, every published scheme — with its labelled
+        concepts unless the scheme is not ``listed``), sent first with a
+        ``prompt_cache_key`` (sticky routing), and this document's part
+        (settled facets, per asked scheme its shortlist with scores — in full
+        concept lines for an unlisted scheme — or any label of the scheme,
+        sections, metadata asks, title, excerpt). The model answers with short
+        labels; a label a scheme does not allow is dropped (``dropped``). An
+        unreadable answer, or one whose every label was dropped while no scheme
+        said none, is asked again once; a second failure raises. An
+        unavailable provider raises :class:`ProviderUnavailableError`.
 
         ``cache`` holds answers already paid for: an answer stored under this
         exact model, fingerprint (scheme versions, rules, classifier), prompt
@@ -185,10 +195,16 @@ class SemanticContextualizer:
         return await self._call(cache_key, **params)
 
     async def _call(self, cache_key: str, **params: Any) -> Any:
-        response = await self._transport.responses(
-            model=self._model_name, prompt_cache_key=cache_key, **self._params, **params
-        )
-        self._warm[cache_key] = time.monotonic()
+        async with provider_gate(MODEL_GATE).slot():
+            response = await self._transport.responses(
+                model=self._model_name, prompt_cache_key=cache_key, **self._params, **params
+            )
+        now = time.monotonic()
+        if len(self._warm) > _WARM_KEYS_PRUNED_ABOVE:
+            self._warm = {
+                key: used for key, used in self._warm.items() if now - used <= _CACHE_WARM_SECONDS
+            }
+        self._warm[cache_key] = now
         return response
 
     async def describe_window(
@@ -202,11 +218,13 @@ class SemanticContextualizer:
         """Contexts for ``targets`` (``chunk_index`` values) of one window.
 
         One prompt prefix holds the instructions, the overview and the whole
-        window; each call adds only the requested ids (at most
-        :data:`CONTEXT_BATCH_CHUNKS`). The first call writes the prefix to the
-        provider's cache alone, the others then read it. Ids the model left out
-        or answered unusably are asked once more; a call that fails is logged
-        and its ids keep their structural context.
+        window; one call asks for every target (split only when their output
+        would pass :data:`CONTEXT_CALL_MAX_OUTPUT_TOKENS`). Ids the model left
+        out or answered unusably — a cut-off answer keeps its complete entries
+        — are asked once more under the same prefix and sticky key, which the
+        provider then serves from its cache. A failed call is logged and its ids
+        keep their structural context; an unavailable provider
+        (:class:`ProviderUnavailableError`) propagates.
         """
 
         if not window or not targets:
@@ -244,6 +262,8 @@ class SemanticContextualizer:
                     # JSON mode: an answer the parser can always read (no retry for prose).
                     text={"format": {"type": "json_object"}},
                 )
+            except ProviderUnavailableError:
+                raise
             except Exception as exc:  # noqa: BLE001 - enrichment is best effort
                 log.warning("chunk contextualization call failed: %s", type(exc).__name__)
                 return
@@ -251,19 +271,21 @@ class SemanticContextualizer:
             contexts.update(_read_contexts(getattr(response, "output_text", None), batch))
 
         pending = list(dict.fromkeys(targets))
+        per_call = max(1, CONTEXT_CALL_MAX_OUTPUT_TOKENS // (self._max_output_tokens + 64))
         for _attempt in range(2):
-            await asyncio.gather(*(ask(batch) for batch in _batches(pending)))
+            await asyncio.gather(*(ask(batch) for batch in _batches(pending, per_call)))
             pending = [index for index in pending if index not in contexts]
             if not pending:
                 break
         return WindowContexts(contexts=contexts, usage=usage)
 
 
-def _batches(indexes: Sequence[int]) -> list[Sequence[int]]:
-    return [
-        indexes[start : start + CONTEXT_BATCH_CHUNKS]
-        for start in range(0, len(indexes), CONTEXT_BATCH_CHUNKS)
-    ]
+def _batches(indexes: Sequence[int], most: int) -> list[Sequence[int]]:
+    """``indexes`` in the fewest calls of at most ``most`` ids, evenly sized."""
+
+    calls = -(-len(indexes) // most)
+    size = -(-len(indexes) // calls)
+    return [indexes[start : start + size] for start in range(0, len(indexes), size)]
 
 
 def _window_text(window: Sequence[Chunk]) -> str:
@@ -282,17 +304,9 @@ def _read_contexts(raw: object, batch: Sequence[int]) -> dict[int, str]:
 
     if not isinstance(raw, str):
         return {}
-    try:
-        answer = model_json_object(raw)
-    except ValueError:
-        log.warning("chunk contextualization answer is not a JSON object")
-        return {}
-    entries = answer.get("contexts") if isinstance(answer, dict) else None
-    if not isinstance(entries, list):
-        return {}
     requested = set(batch)
     found: dict[int, str] = {}
-    for entry in entries:
+    for entry in _context_entries(raw):
         if not isinstance(entry, dict):
             continue
         index, text = entry.get("id"), entry.get("context")
@@ -311,6 +325,34 @@ def _read_contexts(raw: object, batch: Sequence[int]) -> dict[int, str]:
             continue
         found.setdefault(index, normalized)
     return found
+
+
+#: Where one ``{"id": …, "context": …}`` entry starts in an answer.
+_ENTRY_START = re.compile(r'\{\s*"id"\s*:')
+
+
+def _context_entries(raw: str) -> list[object]:
+    """The ``contexts`` entries of an answer. An answer that is not one JSON
+    object (cut off at the output limit, or broken mid-way) still holds whole
+    entries: those are kept, and only the other ids are asked again."""
+
+    try:
+        answer = model_json_object(raw)
+    except ValueError:
+        decoder = json.JSONDecoder()
+        entries: list[object] = []
+        for start in _ENTRY_START.finditer(raw):
+            try:
+                entries.append(decoder.raw_decode(raw, start.start())[0])
+            except ValueError:
+                continue
+        log.warning(
+            "chunk contextualization answer is not a JSON object; kept %d whole entries",
+            len(entries),
+        )
+        return entries
+    listed = answer.get("contexts") if isinstance(answer, dict) else None
+    return listed if isinstance(listed, list) else []
 
 
 def response_usage(response: Any) -> ModelUsage:
@@ -355,11 +397,12 @@ _DROPPED_MAX_CHARACTERS = 40
 class ClassificationPrompt:
     """The ``document_profile`` prompt of a run's schemes and note.
 
-    ``prefix`` (instructions, note, every scheme with its concepts) is the same
-    for every document of the run, so providers cache it; ``cache_key`` names
-    it for sticky routing. Concepts carry the request's short labels (``D12``):
-    the model copies them reliably, unlike IDs. :meth:`document` renders one
-    document's part and :meth:`read` reads the answer to it.
+    ``prefix`` (instructions, note, every scheme, with its concepts when the
+    scheme is ``listed``) is byte-identical for every document of the run, so
+    providers cache it; ``cache_key`` names it for sticky routing. Concepts
+    carry the request's short labels (``D12``): the model copies them
+    reliably, unlike IDs. :meth:`document` renders one document's part and
+    :meth:`read` reads the answer to it.
     """
 
     prefix: str
@@ -372,7 +415,8 @@ class ClassificationPrompt:
         self, request: ClassificationRequest, *, title: str | None, document_context: str
     ) -> str:
         """This document's part of the prompt: settled facets, the schemes to
-        answer (shortlist lines with their signal scores, or any label of the
+        answer (shortlist lines with their signal scores — in full concept
+        lines for a scheme the prefix does not list — or any label of the
         scheme), sections, metadata asks, title and excerpt."""
 
         return render_prompt(
@@ -410,15 +454,25 @@ class ClassificationPrompt:
         for task in request.tasks:
             if not task.ask:
                 continue
+            scheme = self.schemes.get(task.scheme)
+            # Concepts the prefix does not list are shown here in full.
+            unlisted = scheme.concepts if scheme is not None and not scheme.listed else ()
             if not task.shortlist:
                 lines.append(f"{self._heading(task.scheme)}: any label of scheme {task.scheme}")
+                lines.extend(_concept_line(concept) for concept in unlisted)
                 continue
             lines.append(f"{self._heading(task.scheme)}: choose only among these candidates")
             for candidate in task.shortlist:
                 scores = ", ".join(
                     f"{kind} {score:.2f}" for kind, score in candidate.scores if score > 0
                 )
-                lines.append(self._shown(candidate.label) + (f" — {scores}" if scores else ""))
+                found = self.labels.get(candidate.label.upper())
+                shown = (
+                    _concept_line(found[1])
+                    if unlisted and found is not None
+                    else self._shown(candidate.label)
+                )
+                lines.append(shown + (f" — {scores}" if scores else ""))
         return "\n".join(lines) or "(none)"
 
     def _sections_text(self, request: ClassificationRequest) -> str:
@@ -660,7 +714,8 @@ def _classification_prompt(
 
 
 def _scheme_block(scheme: PromptScheme) -> str:
-    """``## D — Domain (domain): choose 1..3, one primary`` and one line per concept."""
+    """``## D — Domain (domain): choose 1..3, one primary`` and one line per
+    concept; an unlisted scheme is its heading alone, marked so."""
 
     count = (
         f"{scheme.min_labels}..{scheme.max_labels}"
@@ -669,6 +724,8 @@ def _scheme_block(scheme: PromptScheme) -> str:
     )
     primary = ", one primary" if scheme.has_primary else ""
     heading = f"## {scheme.letter} — {_flat(scheme.name)} ({scheme.code}): choose {count}{primary}"
+    if not scheme.listed:
+        return f"{heading}; {_UNLISTED_MARK}"
     return "\n".join((heading, *(_concept_line(concept) for concept in scheme.concepts)))
 
 

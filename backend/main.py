@@ -45,7 +45,7 @@ async def main(*, with_worker: bool) -> None:
     worker = await asyncio.create_subprocess_exec(
         sys.executable,
         "-m",
-        "bomesh.services.ingestion.worker",  # [temporal-disabled] was bomesh.services.workflow.worker
+        "bomesh.services.ingestion.worker",
         cwd=Path(__file__).parent,
         start_new_session=True,  # Ctrl-C reaches the API; the supervisor stops the worker.
     )

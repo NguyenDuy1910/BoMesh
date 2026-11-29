@@ -10,6 +10,7 @@ import { Page } from "@/components/ui/Page";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { useMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
+import { LANDING_PATH } from "@/lib/navigation";
 import { isPlatformOperator, useSession, useSessionExpired } from "@/lib/session";
 import { WorkspaceProvider } from "@/lib/workspace";
 import { signInHref } from "@/modules/auth/next";
@@ -74,10 +75,10 @@ function Redirect({ to }: { to: string }) {
   return <ShellSkeleton />;
 }
 
-/** Another account signed in over this page: a full load of Home, so nothing of the previous one stays in memory. */
+/** Another account signed in over this page: a full load of the landing, so nothing of the previous one stays in memory. */
 function SwitchAccount() {
   useEffect(() => {
-    window.location.replace("/home");
+    window.location.replace(LANDING_PATH);
   }, []);
   return <ShellSkeleton />;
 }

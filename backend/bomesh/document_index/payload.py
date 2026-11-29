@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlsplit
 from uuid import NAMESPACE_URL, uuid5
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from bomesh.connector.protocol import (
     Chunk,
@@ -39,6 +39,10 @@ class _IndexedChunk(BaseModel):
     arbitrary item metadata remain in their canonical stores and are never
     copied here: a chunk carries only block refs into the Structured Document
     with the quote, location and highlights read from those blocks.
+
+    ``contextual_text`` is the retrieval prefix followed by ``chunk_text``; the
+    stored payload keeps only that prefix (``context_prefix``) so the chunk text
+    is stored once (:func:`payload_contextual_text` rebuilds it).
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -60,9 +64,12 @@ class _IndexedChunk(BaseModel):
     section_path: list[str] = Field(default_factory=list)
     #: Reuse of derived work when the same content is processed again: the
     #: model-written context and the key of what it was written from, and the
-    #: embedding model that produced this point's dense vector.
+    #: embedding model that produced this point's dense vector. ``context_model``
+    #: names the model that wrote ``semantic_context`` (traceability only: it is
+    #: not part of the processing version, and the reuse key already names it).
     semantic_context: str | None = None
     context_key: str | None = None
+    context_model: str | None = None
     embedding_model: str | None = None
 
     parent_item_id: str | None = None
@@ -84,6 +91,12 @@ class _IndexedChunk(BaseModel):
     def _normalise_paths(cls, value: list[str]) -> list[str]:
         return [item.strip() for item in value if item.strip()]
 
+    @model_validator(mode="after")
+    def _contextual_text_ends_with_the_chunk(self) -> _IndexedChunk:
+        if not self.contextual_text.endswith(self.chunk_text):
+            raise ValueError("contextual_text must end with chunk_text")
+        return self
+
     @classmethod
     def from_contextual_chunk(
         cls,
@@ -91,6 +104,7 @@ class _IndexedChunk(BaseModel):
         context: IndexingContext,
         *,
         embedding_model: str | None = None,
+        context_model: str | None = None,
     ) -> _IndexedChunk:
         return cls(
             tenant_id=context.tenant_id,
@@ -106,6 +120,7 @@ class _IndexedChunk(BaseModel):
             section_path=_section_path(chunk),
             semantic_context=chunk.context.semantic,
             context_key=chunk.context.semantic_key,
+            context_model=context_model if chunk.context.semantic else None,
             embedding_model=embedding_model,
             parent_item_id=context.parent_item_id,
             ancestor_ids=chunk.hierarchy.ancestor_ids,
@@ -121,7 +136,12 @@ class _IndexedChunk(BaseModel):
         )
 
     def to_payload(self) -> dict[str, Any]:
-        payload = self.model_dump(mode="json", exclude_none=True, exclude={"highlights"})
+        payload = self.model_dump(
+            mode="json", exclude_none=True, exclude={"highlights", "contextual_text"}
+        )
+        prefix = self.contextual_text[: len(self.contextual_text) - len(self.chunk_text)]
+        if prefix:
+            payload["context_prefix"] = prefix
         if self.highlights:
             payload["highlights"] = [highlight.to_json() for highlight in self.highlights]
         return payload
@@ -142,6 +162,7 @@ class _IndexedChunkRecord(BaseModel):
         context: IndexingContext,
         *,
         embedding_model: str | None = None,
+        context_model: str | None = None,
     ) -> _IndexedChunkRecord:
         return cls(
             point_id=str(
@@ -151,7 +172,7 @@ class _IndexedChunkRecord(BaseModel):
                 )
             ),
             payload=_IndexedChunk.from_contextual_chunk(
-                chunk, context, embedding_model=embedding_model
+                chunk, context, embedding_model=embedding_model, context_model=context_model
             ),
         )
 
@@ -172,7 +193,9 @@ async def build_index_records(
 
     The classification is returned to the caller, never written to a payload.
     ``known_contexts`` (reuse key → context) come from the Document's previous
-    points; ``embedding_model`` is recorded on each point for vector reuse;
+    points; ``embedding_model`` is recorded on each point for vector reuse, and
+    the contextualizer's model on each point it wrote a context for (a reused
+    context was written by the same model: the reuse key names it);
     ``classification_cache`` holds the Document's earlier classification answers.
     """
 
@@ -187,12 +210,23 @@ async def build_index_records(
         known_contexts=known_contexts,
         classification_cache=classification_cache,
     )
+    context_model = semantic_contextualizer.model_name if semantic_contextualizer else None
     return [
         _IndexedChunkRecord.from_contextual_chunk(
-            chunk, context, embedding_model=embedding_model
+            chunk, context, embedding_model=embedding_model, context_model=context_model
         )
         for chunk in contextual_chunks
     ], classified
+
+
+def payload_contextual_text(payload: Mapping[str, object]) -> str | None:
+    """A stored point's contextual text: its ``context_prefix``, then its chunk text."""
+
+    chunk_text = _payload_content(payload, "chunk_text")
+    if chunk_text is None:
+        return None
+    prefix = payload.get("context_prefix")
+    return f"{prefix}{chunk_text}" if isinstance(prefix, str) else chunk_text
 
 
 def _contextual_chunk_from_point(point: object) -> ContextualChunk | None:
@@ -205,7 +239,7 @@ def _contextual_chunk_from_point(point: object) -> ContextualChunk | None:
     item_id = _payload_text(payload, "item_id")
     chunk_id = _payload_text(payload, "chunk_id")
     chunk_text = _payload_content(payload, "chunk_text")
-    contextual_text = _payload_content(payload, "contextual_text")
+    contextual_text = payload_contextual_text(payload)
     connector_key = _payload_text(payload, "connector_key")
     external_id = _payload_text(payload, "external_id")
     refs = tuple(_payload_strings(payload, "refs"))
@@ -354,4 +388,5 @@ def _payload_int(
 
 __all__ = [
     "build_index_records",
+    "payload_contextual_text",
 ]

@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
-from docling_core.types.doc import DoclingDocument, PictureItem, TableItem, TextItem
+from docling_core.types.doc import DoclingDocument
 
 from bomesh.connector.file import (
     DEFAULT_MAX_ARCHIVE_BYTES,
@@ -26,7 +26,6 @@ from bomesh.connector.processing import (
     DoclingTranscriptionError,
     TranscriptCache,
 )
-from bomesh.connector.processing.vision import picture_descriptions
 
 from .xls import xls_to_xlsx
 
@@ -36,7 +35,9 @@ class FileProcessor:
 
     The document is the file's Structured Document: it is stored as is,
     chunked for retrieval and read by the content API; nothing else parses
-    the file again.
+    the file again. This layer owns what is about the source file — the
+    knowledge formats, its size, the safety of Office archives, the ``.xls``
+    rewrite; the Docling processor owns the text bounds of the result.
     """
 
     def __init__(
@@ -50,7 +51,6 @@ class FileProcessor:
         if min(max_file_bytes, max_text_characters, max_archive_uncompressed_bytes) < 1:
             raise ValueError("file processing limits must be greater than zero")
         self.max_file_bytes = max_file_bytes
-        self.max_text_characters = max_text_characters
         self.max_archive_uncompressed_bytes = max_archive_uncompressed_bytes
         self._docling = docling or DoclingProcessor(
             max_file_bytes=max_file_bytes,
@@ -92,13 +92,6 @@ class FileProcessor:
                 )
         except DoclingProcessingError as exc:
             raise _file_error(exc) from exc
-        characters = _text_characters(document)
-        if characters > self.max_text_characters:
-            raise FileTextLimitError(
-                f"Extracted text exceeds {self.max_text_characters} characters: {resolved_name}"
-            )
-        if characters == 0:
-            raise FileNoTextError(f"No extractable content found in {resolved_name}")
         return document
 
     def _validate_input(self, file_name: str, *, size_bytes: int) -> None:
@@ -175,19 +168,6 @@ def _file_name(value: str) -> str:
 
 def _extension(file_name: str) -> str:
     return Path(file_name).suffix.casefold()
-
-
-def _text_characters(document: DoclingDocument) -> int:
-    """Characters of text the document holds: its texts, table cells and picture text."""
-    total = 0
-    for item, _ in document.iterate_items(traverse_pictures=False):
-        if isinstance(item, TextItem):
-            total += len(item.text.strip())
-        elif isinstance(item, TableItem):
-            total += sum(len(cell.text.strip()) for cell in item.data.table_cells)
-        elif isinstance(item, PictureItem):
-            total += sum(len(text.strip()) for text in picture_descriptions(item))
-    return total
 
 
 __all__ = ["FileProcessor"]

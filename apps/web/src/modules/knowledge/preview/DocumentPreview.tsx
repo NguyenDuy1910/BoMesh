@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Modal } from "@heroui/react";
-import { ArrowUpRight, ChevronDown, ChevronUp, Lock, Quote, Search, Sparkles } from "lucide-react";
+import { ArrowUpRight, ChevronDown, ChevronUp, Download, Lock, Quote, Search, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
@@ -222,12 +222,14 @@ function LockedPreview({ show, onClose }: { show: Showing; onClose: () => void }
  * A citation opens its revision's Original (GetItemPreview `?revision=`) with its Highlights drawn — boxes over the
  * PDF pages, cell ranges in the grid — or its quote marked in text; the quote shows above the file when the passage
  * can't be marked. The reading bar steps through the citations in the same view. A plain open shows the current
- * Original, matching words highlighted. Exactly two actions — Ask about this document (secondary) and Open full
- * document (primary, the Reader at the same citation). No Save, ⋯, editing or sharing: the row it was opened from
- * already offers those, and the rest lives in the Reader.
+ * Original, matching words highlighted. Three actions, all visible (two quiet ones don't need a ⋯): Download (ghost),
+ * Ask about this document (secondary, processed documents only) and Open full document (primary, the Reader at the
+ * same citation). No Save, editing or sharing: the row it was opened from already offers those, and the rest lives
+ * in the Reader.
  */
 export function DocumentPreview({ request, onClose }: { request: PreviewRequest; onClose: () => void }) {
   const router = useRouter();
+  const ops = useDocumentOperations();
   const citations = request.citations ?? [];
   const start = Math.max(0, request.n ? citations.findIndex((c) => c.n === request.n) : 0);
   const [index, setIndex] = useState(start);
@@ -318,13 +320,17 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
           </div>
           <Modal.Body>{body}</Modal.Body>
           <Modal.Footer>
+            {r ? (
+              <Button variant="ghost" className="pv-act" aria-label="Tải xuống" onPress={() => void ops.download(r)}>
+                <Download className="i" aria-hidden />
+                <span>Tải xuống</span>
+              </Button>
+            ) : null}
             {r?.readable ? (
-              <div className="modal__footer-start">
-                <Button variant="ghost" className="pv-ask" aria-label="Hỏi về tài liệu này" onPress={() => open(readerHref({ item: show.item, from: show.from, ask: true }))}>
-                  <Sparkles className="i" aria-hidden />
-                  <span>Hỏi về tài liệu này</span>
-                </Button>
-              </div>
+              <Button variant="secondary" className="pv-act" aria-label="Hỏi về tài liệu này" onPress={() => open(readerHref({ item: show.item, from: show.from, ask: true }))}>
+                <Sparkles className="i" aria-hidden />
+                <span>Hỏi về tài liệu này</span>
+              </Button>
             ) : null}
             <Button variant="primary" onPress={() => open(href)}>
               <ArrowUpRight className="i" aria-hidden />

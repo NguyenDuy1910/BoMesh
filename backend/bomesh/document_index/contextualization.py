@@ -25,6 +25,7 @@ from bomesh.document_index import (
     IndexProgress,
     ModelUsage,
 )
+from bomesh.provider_gate import ProviderUnavailableError
 
 log = logging.getLogger(__name__)
 
@@ -32,18 +33,20 @@ _DOCUMENT_CONTEXT_MAX_CHARACTERS = 12_000
 _DOCUMENT_CONTEXT_METADATA_MAX_CHARACTERS = 3_000
 _DOCUMENT_CONTEXT_CHUNK_MAX_CHARACTERS = 2_000
 #: A window is the run of neighbouring chunks one contextualization prompt
-#: shows in full; its prefix is written to the provider's cache once and read
-#: by every batch of chunks asked for in it. Kept well under the provider's
+#: shows in full; one call asks for the context of every chunk of it (the
+#: window is sent once, not once per batch). Kept well under the provider's
 #: 32k-token price tier.
 _WINDOW_MAX_CHUNKS = 24
 _WINDOW_MAX_CHARACTERS = 14_000
 #: The leading excerpt that situates a window that does not start the document.
 _OVERVIEW_LEADING_CHARACTERS = 3_000
-#: Windows contextualized at the same time for one document (each runs its
-#: batches after its first call warmed the cache).
+#: Windows contextualized at the same time for one document (every call also
+#: waits for a slot of the process's model gate).
 _WINDOW_CONCURRENCY = 4
 #: A document this short is its own context: title, section and summary say
-#: what a model would.
+#: what a model would. (Ingest bench 2026-11-29: 4 of 158 documents had at most
+#: 2 chunks, 26 had 3-6; with one call per window a short document costs one
+#: small call, so the threshold stays.)
 _TINY_DOCUMENT_CHUNKS = 2
 #: A document whose chunks are at least this share tables (a spreadsheet, a
 #: roster, a schedule) gets no model context on its table chunks.
@@ -51,6 +54,14 @@ _TABULAR_DOCUMENT_SHARE = 0.8
 #: Part of every reuse key: a change of the contextualization prompt or of how
 #: windows are built must not reuse contexts written the old way.
 CONTEXT_PROMPT_VERSION = "window-v1"
+#: Source record hints (``services.taxonomy.profiles.classification_hints``) in
+#: the order the document part shows them.
+_SOURCE_HINTS = (
+    ("source_title", "Source catalogue title"),
+    ("source_categories", "Source catalogue categories"),
+    ("source_keywords", "Source catalogue keywords"),
+    ("source_abstract", "Source catalogue abstract"),
+)
 
 
 class ContextualChunkBuilder:
@@ -135,8 +146,8 @@ async def build_contextual_chunks(
     With a ``classification`` the Document is first classified (step 0, the
     CLASSIFYING step, :func:`_classification_step`); the model's summary
     stands in for a missing item summary in every chunk's structural context. Then the
-    chunks are contextualized window by window (:func:`_windows`): one prompt
-    prefix per window, batches of chunks per call. ``known_contexts`` maps a
+    chunks are contextualized window by window (:func:`_windows`): one call
+    per window asks for all its chunks. ``known_contexts`` maps a
     reuse key (:func:`_context_key`) to a context written before — the
     Document's previous index — so unchanged chunks cost no model call. Tiny
     and tabular content is not sent (:func:`_needs_context`). Returns the
@@ -229,7 +240,8 @@ async def _classification_step(
     """Step 0: the model's answer when ``classification`` asks it and a
     contextualizer is configured; an empty answer when nothing is asked (the
     rules settled every scheme); ``None`` when no classification was asked for,
-    the model is needed but not configured, or the call failed (best effort)."""
+    the model is needed but not configured, or the call failed (best effort).
+    An unavailable provider is not a failed call: it propagates."""
 
     if classification is None:
         return None
@@ -247,6 +259,8 @@ async def _classification_step(
             title=item.title,
             cache=cache,
         )
+    except ProviderUnavailableError:
+        raise
     except Exception as exc:  # noqa: BLE001 - classification is best effort
         log.warning(
             "document classification failed for item %s; indexing it unclassified: %s",
@@ -309,6 +323,8 @@ async def _contextualize(
                 answer = await generator.describe_window(
                     title=item.title, overview=overview, window=window, targets=targets
                 )
+            except ProviderUnavailableError:
+                raise
             except Exception as exc:  # noqa: BLE001 - enrichment is best effort
                 log.warning(
                     "semantic context generation failed for a window of item %s; "
@@ -449,7 +465,11 @@ def classification_context(
     *,
     summary: str | None = None,
 ) -> str:
-    """Bounded metadata and the leading canonical chunks: what CLASSIFYING reads."""
+    """Bounded metadata and the leading canonical chunks: what CLASSIFYING reads.
+
+    The metadata includes the hints of the Document's source record when a
+    batch import created it (``source_*`` envelope keys): the catalogue's title,
+    abstract, keywords and categories with their paths."""
 
     metadata = [f"Document: {item.title or item.id}"]
     kind = (
@@ -460,6 +480,11 @@ def classification_context(
     metadata.append(f"Document kind: {kind}")
     if summary:
         metadata.append(f"Summary: {summary}")
+    for key, label in _SOURCE_HINTS:
+        value = item.metadata.get(key)
+        text = "; ".join(value) if isinstance(value, list) else value
+        if text and text.strip():
+            metadata.append(f"{label}: {text.strip()}")
     sections = list(
         dict.fromkeys(
             " > ".join(chunk.section_path) for chunk in chunks if chunk.section_path

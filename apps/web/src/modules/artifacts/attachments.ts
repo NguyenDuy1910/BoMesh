@@ -87,7 +87,7 @@ export interface ComposerAttachments {
 }
 
 /**
- * Files on the message being written, per composer (`key` = "home",
+ * Files on the message being written, per composer (`key` = "new",
  * "proj:<id>" or a conversation id), kept while navigating. Uploads go to the
  * caller's "My files" as CONVERSATION_ATTACHMENT documents; knowledge
  * documents are referenced in place (preview `addFiles`, `wk-pick-add`).

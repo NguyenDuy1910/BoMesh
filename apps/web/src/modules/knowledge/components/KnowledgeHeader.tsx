@@ -56,6 +56,8 @@ export interface KnowledgeHeaderProps {
   section?: "browse" | LibrarySection;
   /** Top-row actions; defaults to the Contribute button. Pass `null` for none. */
   actions?: ReactNode;
+  /** Tools centred in the top row (Browse's search and Ask AI). */
+  center?: ReactNode;
   /** Short dynamic status for the top row. */
   meta?: ReactNode;
 }
@@ -65,8 +67,8 @@ export interface KnowledgeHeaderProps {
  * section by its name; the Demo data chip marks demo workspaces. No tab bar: the sections are
  * sidebar sub-rows.
  */
-export function KnowledgeHeader({ section = "browse", actions, meta }: KnowledgeHeaderProps) {
+export function KnowledgeHeader({ section = "browse", actions, center, meta }: KnowledgeHeaderProps) {
   const m = useMessages();
   const title = section === "browse" ? m.nav.knowledge : sectionTitle(librarySections, section, m);
-  return <PageHeader title={title} chips={<DemoChip />} meta={meta} actions={actions === undefined ? <ContributeButton /> : actions} />;
+  return <PageHeader title={title} chips={<DemoChip />} meta={meta} center={center} actions={actions === undefined ? <ContributeButton /> : actions} />;
 }

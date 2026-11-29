@@ -7,8 +7,8 @@ import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from
 
 import { Callout, EditableTitle, EmptyState, IconButton, StatusChip, toast } from "@/components/ui";
 import { fmtNum, plural } from "@/lib/format";
-import { conceptIcon } from "@/modules/home/domainIcon";
 import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
+import { conceptIcon } from "@/modules/knowledge/conceptIcon";
 import { conceptHref } from "@/modules/knowledge/model";
 import {
   conceptLabel,
@@ -187,7 +187,7 @@ function Head({ taxonomy: t, scheme, concept: c, ro, access, actions }: { taxono
           {ps.length ? <span translate="no">{conceptPathText(t, ps[0])}</span> : <span>Khái niệm gốc</span>}
           {DOT}
           {n && isClassification(scheme) ? (
-            <NextLink className="link" href={conceptHref(name)}>
+            <NextLink className="link" href={conceptHref(t, name)}>
               {plural(n, "document")}
             </NextLink>
           ) : (

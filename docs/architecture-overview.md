@@ -42,7 +42,7 @@ The architecture follows five rules:
 | Object storage | S3-compatible storage: RustFS (local and single-server), AWS S3 or Cloudflare R2 | Original documents, artifacts and preview assets |
 | Document processing | Docling, PDFium, optional configured vision model | Canonical conversion, structure, chunks and provenance |
 | Search | Qdrant dense vectors and BM25 sparse vectors | Permission-filtered hybrid retrieval projection |
-| Ingestion worker | Python asyncio process, PostgreSQL advisory locks | Ingestion runs, source syncs, schedules and index upkeep (Temporal is disabled in this phase) |
+| Ingestion worker | Python asyncio process, PostgreSQL advisory locks | Ingestion runs, source syncs, schedules and index upkeep |
 | AI integration | OpenAI/OpenRouter, OpenResponses | Agent sampling, embeddings and reranking |
 | Observability | Health API, structured logs, optional Langfuse | Dependency status and model/agent tracing |
 
@@ -167,7 +167,7 @@ flowchart TD
 - A Document-level content failure is isolated; other Documents continue.
 - Infrastructure failures are retryable without repeating already completed Documents.
 - Reprocessing uses the same Document identity and replaces deterministic Qdrant points.
-- The processing version records parser, contextualization, embedding, and index-schema configuration. A mismatch makes a ready Document outdated.
+- The processing version records the parse profile (parser, chunker, preview representation), the embedding model and the index schema; a mismatch makes a ready Document outdated. The chat/contextualization model is not part of it: points and runs record it for traceability.
 
 ## 8. Retrieval and agent architecture
 
@@ -252,7 +252,7 @@ Configuration is parsed at the composition boundary and injected as typed settin
 | Database atomicity | One transaction scope per bounded database operation |
 | Concurrent processing | Per-Document advisory locking and run-level selection serialization |
 | Run recovery | Session-level advisory lock per run: a dead worker's lock is freed, the next worker fails its interrupted tasks as `interrupted` and resumes the rest; a graceful shutdown requeues them |
-| Retry safety | Deterministic identities, idempotent planning and completed-item skipping |
+| Retry safety | Deterministic identities, each queued Document planned into one batch, and completed-item skipping |
 | Search recovery | Qdrant projection can be rebuilt from stored originals through new runs |
 | Data safety | Originals remain authoritative; preview/index failures do not mutate them |
 | Dependency health | The health endpoint reports required services without exposing secrets |

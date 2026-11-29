@@ -51,15 +51,26 @@ function snapshotFocus(scope) {
   const inside = a && root?.contains(a);
   const s = { id: inside ? a.id : null, scroll: {} };
   // Controls without an id (checkbox rows in option lists, chips…) are found again by their action + data key.
-  if (inside && !a.id && a.dataset?.act) s.key = ['act', 'id', 'value'].filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('');
+  if (inside && !a.id && a.dataset?.act) s.key = ['act', 'id', 'value', 'v'].filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('');
   try { if (s.id && a.selectionStart != null) { s.s = a.selectionStart; s.e = a.selectionEnd; } } catch (_) { }
   $$('[data-keep-scroll]', root || document).forEach(el => { if (el.id) s.scroll[el.id] = el.scrollTop; });
   s.lists = $$('.option-list', root || document).map(el => el.scrollTop);
+  // Sideways strips (tabs) keep their scroll, so a tab chosen near the end stays under the finger; a different current tab (Back to
+  // another concept) is brought into view.
+  const CUR = '[aria-current="page"],[aria-selected="true"],[aria-pressed="true"]';
+  s.strips = $$('[data-overflow]', root || document).map(el => ({ left: el.scrollLeft, on: el.querySelector(CUR)?.dataset.v ?? el.querySelector(CUR)?.textContent ?? '' }));
   return s;
 }
 function restoreFocus(s, scope) {
   for (const [id, top] of Object.entries(s.scroll || {})) { const el = document.getElementById(id); if (el) el.scrollTop = top; }
   $$(`${scope} .option-list`).forEach((el, i) => { if (s.lists?.[i]) el.scrollTop = s.lists[i]; });
+  const strips = $$(`${scope} [data-overflow]`), CUR = '[aria-current="page"],[aria-selected="true"],[aria-pressed="true"]';
+  if (strips.length === s.strips?.length) strips.forEach((el, i) => {
+    const was = s.strips[i], cur = el.querySelector(CUR), on = cur?.dataset.v ?? cur?.textContent ?? '';
+    el.scrollLeft = was.left;
+    const out = cur && (cur.offsetLeft < el.scrollLeft || cur.offsetLeft + cur.offsetWidth > el.scrollLeft + el.clientWidth);
+    if (on !== was.on && out) el.scrollLeft = Math.max(0, cur.offsetLeft - el.clientWidth / 2 + cur.offsetWidth / 2);
+  });
   if (s.id) {
     const el = document.getElementById(s.id);
     // A click-to-edit title swaps its button (`id-btn`) for an input (`id`) and back: focus follows the swap.
@@ -212,7 +223,7 @@ MENUS.filter = el => {
 };
 
 /* ── Command palette: one search for everything the caller may open ──
-   Same vocabulary and Enter default as Home's box: an exact page or action match ranks first; then "Search documents" leads,
+   Same vocabulary and Enter default as the search fields: an exact page or action match ranks first; then "Search documents" leads,
    unless the text reads like a question (isQuestion), when "Ask AI" does. Empty: pages that aren't in the sidebar first. */
 function paletteResults(raw) {
   const q = raw.trim(), fq = fold(q), out = [];

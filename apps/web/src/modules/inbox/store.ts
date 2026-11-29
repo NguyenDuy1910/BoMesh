@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Whether the bell's Inbox popover is open: one module store, so Home and ⌘K can open it with a plain call. */
+/** Whether the bell's Inbox popover is open: one module store, so any page and ⌘K can open it with a plain call. */
 let open = false;
 const listeners = new Set<() => void>();
 

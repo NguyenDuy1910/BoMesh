@@ -5,8 +5,7 @@ import { type LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import type { CSSProperties } from "react";
 
-import { conceptIcon } from "@/modules/home/domainIcon";
-
+import { conceptIcon } from "../conceptIcon";
 import { conceptLabel, conceptLook, conceptPathText, type Taxonomy } from "../taxonomy";
 
 /** The inline `--tone` and icon a concept is drawn with (its top concept's color; see `conceptLook`). */

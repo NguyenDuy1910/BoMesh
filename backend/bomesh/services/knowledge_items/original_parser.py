@@ -11,12 +11,17 @@ Authorization happens before anything gets here, so nothing below checks who
 owns the bytes. The vision model's transcriptions of scanned PDF pages are
 kept as a derived product of the content (:class:`StoredTranscripts`), so
 parsing the same content again with the same model does not pay for them twice.
+With a :class:`~bomesh.services.knowledge_items.parse_pool.ParsePool` the
+parser runs in a child process that a deadline can kill; without one, in a
+worker thread. Inside :func:`shared_downloads` (one processing
+task) each stored object is downloaded once, however many steps read it.
 """
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextvars
 import tempfile
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -28,6 +33,7 @@ from docling_core.types.doc import DoclingDocument
 
 from bomesh.connector.file import FileNoTextError, FileProcessor, FileTranscriptionError
 from bomesh.db.models import Item, ItemRevision
+from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.services import (
     DEFAULT_PROCESSING_MAX_BYTES,
     DocumentProcessingError,
@@ -35,15 +41,60 @@ from bomesh.services import (
 )
 from bomesh.services.knowledge_items.file_types import processed_as_pdf
 from bomesh.services.knowledge_items.item_store import item_content_key
+from bomesh.services.knowledge_items.parse_pool import (
+    ParseMemoryExceeded,
+    ParsePool,
+    ParseProcessDied,
+)
 from bomesh.services.previews.engine import revision_file_name
 from bomesh.services.previews.results import ConversionFailed
-from bomesh.storage import DocumentStorage, ObjectNotFoundError
+from bomesh.storage import DocumentStorage, ObjectNotFoundError, StoredObject
 from bomesh.storage.keys import IMMUTABLE_CACHE_CONTROL, TRANSCRIPT, content_key, derived_key
 
 #: Model providers reject larger images; this also bounds what is held in memory.
 MAX_INLINE_IMAGE_BYTES = 20 * 1024 * 1024
-#: A stored transcription is the Docling document of one run of scanned pages.
+#: A stored transcription is the Docling document of one scanned page.
 MAX_TRANSCRIPT_BYTES = 8 * 1024 * 1024
+
+
+class ParseLimitExceeded(DocumentProcessingError):
+    """Parsing the file needed more memory than a parsing process may use."""
+
+
+class ParserCrashed(DocumentProcessingError):
+    """The parsing process crashed on the file, also when parsed again in a fresh one."""
+
+
+class _Downloads:
+    """The stored objects one processing task downloaded, by key, in its own directory."""
+
+    def __init__(self, directory: Path) -> None:
+        self.directory = directory
+        self.files: dict[str, tuple[Path, StoredObject]] = {}
+
+
+_downloads: contextvars.ContextVar[_Downloads | None] = contextvars.ContextVar(
+    "original_parser_downloads", default=None
+)
+
+
+@asynccontextmanager
+async def shared_downloads() -> AsyncIterator[None]:
+    """Within this block (one processing task), each stored object is downloaded
+    once: the parse and the citation locator read the same local copy."""
+
+    with tempfile.TemporaryDirectory(prefix="bomesh-task-") as directory:
+        token = _downloads.set(_Downloads(Path(directory)))
+        try:
+            yield
+        finally:
+            _downloads.reset(token)
+
+
+def _downloaded(key: str) -> bool:
+    """Whether the open :func:`shared_downloads` already holds ``key``."""
+    shared = _downloads.get()
+    return shared is not None and key in shared.files
 
 
 class PdfRepresentations(Protocol):
@@ -58,10 +109,12 @@ class StoredTranscripts:
     """The scanned-page transcriptions of one content, in object storage.
 
     A :class:`~bomesh.connector.processing.TranscriptCache` under
-    ``workspaces/{code}/files/{content_id}/ocr-v1/{key}.json``, so they are
-    purged with the content. Built on the event loop, used from the
-    processing worker thread: a read runs on ``loop`` (the worker waits for
-    it), a write is the storage's own blocking call.
+    ``workspaces/{code}/files/{content_id}/ocr-v1/{key}.json``: one object per
+    page (``transcription.transcript_key``), put as soon as that page is read,
+    and purged with the content. Built on the event loop, used from a worker
+    thread (the processing thread, or the parse pool's answering thread): a
+    read runs on ``loop`` (the thread waits for it), a write is the storage's
+    own blocking call.
     """
 
     def __init__(
@@ -107,15 +160,19 @@ class OriginalParser:
         processor: FileProcessor,
         max_processing_bytes: int = DEFAULT_PROCESSING_MAX_BYTES,
         pdfs: PdfRepresentations | None = None,
+        pool: ParsePool | None = None,
     ) -> None:
         """``pdfs`` resolves a revision's PDF representation; without it, formats
-        parsed through their PDF cannot be read."""
+        parsed through their PDF cannot be read. ``pool`` runs ``processor`` in
+        killable child processes (made from the same processor); without it,
+        ``processor`` parses in a worker thread."""
         if max_processing_bytes < 1:
             raise ValueError("document processing limit must be greater than zero")
         self._object_storage = object_storage
         self._processor = processor
         self._max_processing_bytes = max_processing_bytes
         self._pdfs = pdfs
+        self._pool = pool
 
     async def parse(
         self,
@@ -131,7 +188,10 @@ class OriginalParser:
         (``IngestionRun.readImages``). ``convert=False`` never asks Gotenberg:
         a format parsed through its PDF whose PDF is not stored yet raises
         :class:`DocumentProcessingError`. Whatever the parser raises is a
-        property of the file, never a reason to retry.
+        property of the file, never a reason to retry — except a model provider
+        that cannot serve anyone (``ProviderUnavailableError``, raised as is).
+        A parse that needs more memory than a parsing process may use raises
+        :class:`ParseLimitExceeded`.
         """
 
         transcripts = StoredTranscripts(
@@ -140,15 +200,36 @@ class OriginalParser:
             content_id=revision.content_id,
             loop=asyncio.get_running_loop(),
         )
+        file_name = parsed_file_name(document, revision)
         async with self._original(document, revision, convert=convert) as path:
             try:
+                if self._pool is not None:
+                    return await self._pool.parse(
+                        path, file_name=file_name, read_images=read_images, transcripts=transcripts
+                    )
                 return await asyncio.to_thread(
                     self._processor.parse_path,
                     path,
-                    file_name=parsed_file_name(document, revision),
+                    file_name=file_name,
                     read_images=read_images,
                     transcripts=transcripts,
                 )
+            except ProviderUnavailableError:
+                raise
+            except ParseMemoryExceeded as exc:
+                raise ParseLimitExceeded(
+                    "the file needs more memory to read than processing allows"
+                ) from exc
+            except ParseProcessDied as exc:
+                if exc.crashed:
+                    raise ParserCrashed(
+                        "the file crashed the parser, also when read again; it may be"
+                        " damaged"
+                    ) from exc
+                raise DocumentProcessingError(
+                    "the file could not be read; it may be damaged or in a format"
+                    " that cannot be parsed"
+                ) from exc
             except FileNoTextError as exc:
                 raise DocumentProcessingError(
                     "the file has no text to index; to read the text inside its pictures,"
@@ -187,7 +268,7 @@ class OriginalParser:
 
     @asynccontextmanager
     async def shown_pdf(self, document: Item, revision: ItemRevision) -> AsyncIterator[Path | None]:
-        """A temporary copy of the PDF the Original preview shows for ``revision``.
+        """A local copy of the PDF the Original preview shows for ``revision``.
 
         The original PDF, or the revision's PDF representation (made now when
         missing). ``None`` when the file has no PDF representation (its
@@ -200,23 +281,23 @@ class OriginalParser:
             return
         try:
             key = await self._pdfs.pdf_key(document.id, revision.revision_number)
-            size = (await self._object_storage.head(key)).size_bytes
+            fits = _downloaded(key) or (
+                (await self._object_storage.head(key)).size_bytes <= self._max_processing_bytes
+            )
         except (ConversionFailed, ObjectNotFoundError):
             yield None
             return
-        if size > self._max_processing_bytes:
+        if not fits:
             yield None
             return
-        with tempfile.TemporaryDirectory(prefix="bomesh-shown-") as directory:
-            path = Path(directory) / "shown.pdf"
-            await self._object_storage.download_to_path(key, path, max_bytes=self._max_processing_bytes)
+        async with self._local(key, suffix=".pdf") as (path, _):
             yield path
 
     @asynccontextmanager
     async def _original(
         self, document: Item, revision: ItemRevision, *, convert: bool
     ) -> AsyncIterator[Path]:
-        """A temporary local copy of what is parsed: the original, or its PDF representation."""
+        """A local copy of what is parsed: the original, or its PDF representation."""
 
         if revision.size_bytes > self._max_processing_bytes:
             raise DocumentProcessingError("document exceeds the configured processing limit")
@@ -226,17 +307,38 @@ class OriginalParser:
             if as_pdf
             else content_key(document.workspace_code, revision.content_id)
         )
-        with tempfile.TemporaryDirectory(prefix="bomesh-document-") as directory:
-            path = Path(directory) / f"source{Path(parsed_file_name(document, revision)).suffix}"
-            try:
+        suffix = Path(parsed_file_name(document, revision)).suffix
+        try:
+            async with self._local(key, suffix=suffix) as (path, stored):
+                if not as_pdf and stored.size_bytes != revision.size_bytes:
+                    raise DocumentUnavailableError("stored document size no longer matches metadata")
+                yield path
+        except ObjectNotFoundError as exc:
+            raise DocumentUnavailableError("the original file is no longer in storage") from exc
+
+    @asynccontextmanager
+    async def _local(self, key: str, *, suffix: str) -> AsyncIterator[tuple[Path, StoredObject]]:
+        """A local copy of stored object ``key``: the task's shared one when
+        :func:`shared_downloads` is open (downloaded on first use), else a
+        temporary one removed after the block."""
+
+        shared = _downloads.get()
+        if shared is not None:
+            local = shared.files.get(key)
+            if local is None:
+                path = shared.directory / f"{len(shared.files)}{suffix}"
                 stored = await self._object_storage.download_to_path(
                     key, path, max_bytes=self._max_processing_bytes
                 )
-            except ObjectNotFoundError as exc:
-                raise DocumentUnavailableError("the original file is no longer in storage") from exc
-            if not as_pdf and stored.size_bytes != revision.size_bytes:
-                raise DocumentUnavailableError("stored document size no longer matches metadata")
-            yield path
+                local = shared.files[key] = (path, stored)
+            yield local
+            return
+        with tempfile.TemporaryDirectory(prefix="bomesh-document-") as directory:
+            path = Path(directory) / f"source{suffix}"
+            stored = await self._object_storage.download_to_path(
+                key, path, max_bytes=self._max_processing_bytes
+            )
+            yield path, stored
 
     async def _pdf_of(self, document: Item, revision: ItemRevision, *, convert: bool) -> str:
         """The object key of the revision's PDF representation (made now if missing and ``convert``)."""
@@ -274,8 +376,11 @@ def parsed_file_name(document: Item, revision: ItemRevision) -> str:
 __all__ = [
     "MAX_INLINE_IMAGE_BYTES",
     "OriginalParser",
+    "ParseLimitExceeded",
+    "ParserCrashed",
     "PdfRepresentations",
     "StoredTranscripts",
     "parsed_as_pdf",
     "parsed_file_name",
+    "shared_downloads",
 ]

@@ -670,7 +670,7 @@ class ConceptProposalMessage(ProtoMessage):
     definition: str | None = None
     suggested_broader: str | None = None
     target_concept: str | None = None
-    origin: Literal["CLUSTER", "CORRECTION", "MEMBER"]
+    origin: Literal["CLUSTER", "CORRECTION", "MEMBER", "SOURCE"]
     state: Literal["OPEN", "ACCEPTED", "REJECTED"]
     concept: str | None = None
     evidence: list[str]
@@ -723,7 +723,7 @@ def proposal_filters(workspace_id: UUID) -> FilterSchema:
         {
             "state": stored_enum(ConceptProposal.state, ("OPEN", "ACCEPTED", "REJECTED")),
             "kind": stored_enum(ConceptProposal.kind, ("NEW_CONCEPT", "LABEL")),
-            "origin": stored_enum(ConceptProposal.origin, ("CLUSTER", "CORRECTION", "MEMBER")),
+            "origin": stored_enum(ConceptProposal.origin, ("CLUSTER", "CORRECTION", "MEMBER", "SOURCE")),
             "scheme": resource_name(scheme_code, lambda name: parse_scheme(name, workspace_id, field="filter")),
         }
     )

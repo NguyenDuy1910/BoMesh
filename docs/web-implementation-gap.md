@@ -35,70 +35,18 @@ unavailable or omits the detail; it never fakes the data. Full list:
 No new backend endpoints were added to close any of these; per the task's
 missing-API policy they stay documented here as future integration points.
 
-## Visual-fidelity gap: Home redesign — now closed
+## Home removed; Knowledge is the landing
 
-**Home (`/home`) was running an older design than
-`apps/ux_preview/docs/HOME.md`.** `apps/ux_preview/scripts/features/home.js`
-and `HOME.md` describe a redesigned Home: three intent cards, a two-column
-main/aside layout, a "Needs your attention" aside, and an "Explore
-knowledge" domain-card section. `apps/web`'s `HomePage.tsx` still implemented
-the previous design (one ask/find box, single column, "Explore by topic"
-pill list) — it had never been updated after `ux_preview`'s Home redesign.
-
-This had surfaced as a real bug, not just a cosmetic difference: once a
-workspace has at least one document but nothing yet that any individual
-section has content for, every section legitimately rendered `null` and the
-page body was completely blank with no next step.
-
-**Closed in this pass**: `src/modules/home/components/HomePage.tsx` and
-`src/styles/pages/home.css` were rewritten to match `HOME.md` and
-`ux_preview/scripts/features/home.js`/`styles/pages/home.css` exactly:
-
-- Header: greeting + lede (`{n} documents you can read, across {k} topics`,
-  computed from the Home read model's `counts`; the generic sentence when
-  nothing is readable).
-- Three intent cards (`home-starts`): *Find a document* (opens Knowledge
-  Browse with the search field focused via a `?focus=1` arrival marker that
-  `BrowsePage.tsx` consumes and strips), *Ask a question* (`/chat`),
-  *Contribute knowledge* (`contributions.create` holders) or *Your library*
-  (everyone else) — hidden on the empty-workspace state, matching
-  `HOME.md`'s "nothing is typed on Home".
-- Two-column body (`home-body`/`home-main`/`home-aside`, collapsing to one
-  column with `home-body--single` when the aside has nothing): main column
-  carries *Continue reading* (recent items, capped at 4, each with a
-  hover/focus-revealed *Ask about this document* action), then *Start
-  here*/*Recommended for you* and *Explore knowledge* (one card per topic
-  domain — icon, document count, description, top 3 sub-topics, each linking
-  into Browse filtered to that domain/topic) in first-visit vs. returning
-  order; aside carries *Needs your attention* (changes-requested
-  contributions, review queue, due/reply items) and *What's new* (version
-  and announcement insights).
-- Five-way visibility tracking (attention/continue/reading/explore/news)
-  gates a single "You're caught up" empty state once every section has
-  reported in with nothing to show, so the dead-blank-page bug from the
-  previous pass stays fixed under the new layout too.
-- Responsive rules ported 1:1 from `ux_preview` (`@container app` at 1023px
-  and 679px): one interleaved column on tablets/phones, intent cards
-  collapsing to a single bottom-sheet-style list at 679px.
-
-Verified live against a real local stack (admin account, 2 published
-documents, no topics tagged): header/lede, all three intent cards (Find →
-focuses Knowledge's search input; Ask → `/chat`; Contribute → the Contribute
-dialog) and Continue reading render with real data; Explore
-knowledge/Attention/What's new/Recommended correctly stay hidden given this
-dataset has no topics, no review queue and no unread recommendations (cross-
-checked against the raw `GetMemberHome` response); zero console errors; zero
-horizontal overflow at 834px and 390px; `npm run typecheck`, `npm test` (123
-tests) and `npm run build` all pass clean.
-
-The remaining `ux_preview` → `apps/web` parity gap not covered by this pass:
-the admin *Manage featured documents* control (`ManageFeatured`, ported
-unchanged from the previous `HomePage.tsx`) only supports removing a
-featured document; `ux_preview`'s `DR['home-featured']` additionally has an
-"Add documents" sub-view (search + checkboxes over published documents) that
-`apps/web` has never implemented — admins can still feature a document from
-its own `⋯` menu in Knowledge, so this isn't a dead end, just a narrower path
-than the preview's drawer. Out of scope for this layout-parity pass.
+The Home page (`/home`) is gone from `ux_preview` and `apps/web`: Knowledge ›
+Browse (`LANDING_PATH = "/knowledge"` in `src/lib/navigation.ts`) is where
+everyone lands, with New chat second in the sidebar; `/home` redirects to
+`/knowledge` (`next.config.ts`). Onboarding moved to `src/modules/onboarding/`:
+the welcome card opens on a new member's first visit to Knowledge, Getting
+started and the welcome title sit on New chat, and the product tour walks New
+chat (`apps/ux_preview/docs/NEW_CHAT.md`). `GetMemberHome` is still read
+(`src/modules/member-home/`) for starter prompts, the new-member rule and
+Getting started's steps, and the Knowledge map's featured order; its
+`recommended` and featured-concept (domain) fields have no client consumer.
 
 ## Other defect fixed in this pass
 

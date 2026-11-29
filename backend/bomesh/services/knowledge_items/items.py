@@ -145,11 +145,27 @@ class KnowledgeItemService:
     # -- Create ---------------------------------------------------------------
 
     async def create(
-        self, ctx: RequestContext, workspace_id: UUID, spec: NewItem, *, request_id: UUID | None
+        self,
+        ctx: RequestContext,
+        workspace_id: UUID,
+        spec: NewItem,
+        *,
+        request_id: UUID | None,
+        published: bool = True,
     ) -> ItemRecord:
-        """CreateItem: a collection, or a document awaiting its bytes at ``uploadUri``."""
+        """CreateItem: a collection, or a document awaiting its bytes at ``uploadUri``.
+
+        ``published=False`` (in-process callers: the bulk ingestion script) creates
+        the document UNPUBLISHED, as a source sync does.
+        """
         item_id = await self._create(
-            ctx, workspace_id, spec, request_id=request_id, method="CreateItem", digest=None
+            ctx,
+            workspace_id,
+            spec,
+            request_id=request_id,
+            method="CreateItem",
+            digest=None,
+            published=published,
         )
         return await self.get(ctx, workspace_id, item_id)
 

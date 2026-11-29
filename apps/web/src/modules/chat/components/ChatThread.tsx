@@ -155,7 +155,7 @@ export function ChatThread({ id }: { id: string }) {
     if (!el || !room || loading || error) return;
     const s = scrolling.current;
     if (s.shown !== id) {
-      // Opened on a turn just sent (from Home's or New chat's composer): its question at the top; otherwise the latest turn.
+      // Opened on a turn just sent (from New chat's composer): its question at the top; otherwise the latest turn.
       s.shown = id;
       s.turn = s.pin = streamingHere;
       if (!s.turn) el.scrollTop = el.scrollHeight;

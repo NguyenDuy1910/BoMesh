@@ -302,7 +302,7 @@
 
   /* ── Session expired: sign in again in place ──
      The page underneath stays exactly as it was (no reload, nothing re-requested until the person is back). The same person
-     signing in closes the dialog and the page refreshes its data; another account starts clean on Home; the full page is a
+     signing in closes the dialog and the page refreshes its data; another account starts clean on New chat; the full page is a
      fallback that returns here afterwards. Not dismissable: every way out is an explicit choice. */
   const expiredUi = () => ui('auExpired', { id: '', pw: '', show: false, err: {}, busy: '' });
   M.sessionExpired = () => {
@@ -327,7 +327,7 @@
   function resumeAs(pid) {
     Object.assign(expiredUi(), { pw: '', show: false, err: {}, busy: '' });
     if (pid === S.persona) { closeModal(); return; }   // same person: the page stays, its data reloads
-    S.modal = null; S.ui = {}; enterAs(pid);         // another account: nothing of the previous one stays; Home
+    S.modal = null; S.ui = {}; enterAs(pid);         // another account: nothing of the previous one stays; New chat
   }
   A['au-reauth'] = async () => {
     const s = expiredUi(); if (s.busy) return;
@@ -479,13 +479,13 @@
     if (w.fresh) { X.shares.newAccount({ name: w.name || w.email.split('@')[0], email: w.email }); Object.assign(w, { fresh: false, checks: 0 }); }
     joinAndEnter(id);
   };
-  /** Joined: straight in. Home's welcome card greets a new member when it's due; otherwise a toast confirms the join. */
+  /** Joined: straight in. New chat's welcome card greets a new member when it's due; otherwise a toast confirms the join. */
   function joinAndEnter(id) {
     const ws = D.workspaces.find(x => x.id === id);
     if (!joinWorkspace(id)) { refresh(); return; }
     S.signedIn = true;
     enterWorkspace(id, { quiet: true });
-    if (!X.home.welcomes()) toast(`You joined ${ws.name}`);
+    if (!X.onboarding.welcomes()) toast(`You joined ${ws.name}`);
   }
 
   /* ── A public workspace's own address: /w/:code ──

@@ -15,6 +15,7 @@ from typing import Literal, cast, get_args
 
 from bomesh.agent.protocol import ReasoningEffort
 from bomesh.db.engine import DEFAULT_MAX_OVERFLOW, DEFAULT_POOL_SIZE
+from bomesh.provider_gate import EMBEDDING_GATE, MODEL_GATE, VISION_GATE
 from bomesh.services import (
     DEFAULT_MAX_UPLOAD_BYTES,
     DEFAULT_PROCESSING_MAX_BYTES,
@@ -358,7 +359,9 @@ class VectorIndexConfig:
     #: Upper bound per Qdrant call; sized for index writes, which both the
     #: API (direct uploads) and the worker (managed ingestion) perform.
     timeout_seconds: int = 60
-    embedding_batch_size: int = 32
+    #: Distinct texts per embedding request (providers accept far more; 96
+    #: keeps one request well under their per-request token limits).
+    embedding_batch_size: int = 96
 
     @classmethod
     def from_environment(cls) -> VectorIndexConfig:
@@ -367,8 +370,8 @@ class VectorIndexConfig:
             api_key=optional_text("QDRANT_API_KEY"),
             collection=optional_text("QDRANT_COLLECTION"),
             prefer_grpc=boolean("QDRANT_PREFER_GRPC"),
-            embedding_batch_size=integer(
-                "BOMESH_DOCUMENT_EMBEDDING_BATCH_SIZE", default=32
+            embedding_batch_size=_positive_integer(
+                "BOMESH_DOCUMENT_EMBEDDING_BATCH_SIZE", default=96
             ),
         )
 
@@ -398,6 +401,21 @@ class ModelConfig:
     reranker_model: str | None = None
     #: Vision model that transcribes scanned PDF pages; unset leaves them unread.
     docling_model: str | None = None
+    #: Calls in flight per process (``bomesh.provider_gate``): chat model calls
+    #: (classification, contextualization), vision calls (scanned pages,
+    #: pictures) and ingestion embedding requests.
+    model_concurrency: int = 16
+    vision_concurrency: int = 4
+    embedding_concurrency: int = 4
+
+    def gate_limits(self) -> dict[str, int]:
+        """:func:`bomesh.provider_gate.configure_provider_gates` limits by gate name."""
+
+        return {
+            MODEL_GATE: self.model_concurrency,
+            VISION_GATE: self.vision_concurrency,
+            EMBEDDING_GATE: self.embedding_concurrency,
+        }
 
     def __post_init__(self) -> None:
         if self.agent_provider not in MODEL_PROVIDERS:
@@ -415,6 +433,8 @@ class ModelConfig:
                 f"EMBEDDING_MODEL {self.embedding_model!r} is not an OpenAI model;"
                 " BOMESH_EMBEDDING_PROVIDER=openai serves only openai/ models"
             )
+        if min(self.model_concurrency, self.vision_concurrency, self.embedding_concurrency) < 1:
+            raise ValueError("model, vision and embedding concurrency must be at least one")
 
     @classmethod
     def from_environment(cls) -> ModelConfig:
@@ -458,6 +478,9 @@ class ModelConfig:
             ),
             reranker_model=optional_text("BOMESH_RERANKER_MODEL"),
             docling_model=optional_text("BOMESH_DOCLING_MODEL"),
+            model_concurrency=_positive_integer("BOMESH_MODEL_CONCURRENCY", default=16),
+            vision_concurrency=_positive_integer("BOMESH_VISION_CONCURRENCY", default=4),
+            embedding_concurrency=_positive_integer("BOMESH_EMBEDDING_CONCURRENCY", default=4),
         )
 
 
@@ -755,72 +778,134 @@ class PreviewConfig:
         )
 
 
-# [temporal-disabled] The Temporal worker's limits, verbatim (also restore the
-# ``worker`` field of AppConfig and the ``WorkerConfig`` exports).
-# @dataclass(frozen=True, slots=True)
-# class WorkerConfig:
-#     """Concurrency limits applied to the Temporal ingestion worker."""
-#
-#     max_concurrent_activities: int = 4
-#     activity_rate_limit: float | None = None
-#     graceful_shutdown_seconds: int = 30
-#
-#     def __post_init__(self) -> None:
-#         if self.max_concurrent_activities < 1:
-#             raise RuntimeError(
-#                 "BOMESH_TEMPORAL_MAX_CONCURRENT_ACTIVITIES must be at least one"
-#             )
-#         if self.activity_rate_limit is not None and self.activity_rate_limit <= 0:
-#             raise ValueError("Temporal Activity rate limit must be positive")
-#
-#     @classmethod
-#     def from_environment(cls) -> WorkerConfig:
-#         return cls(
-#             max_concurrent_activities=integer(
-#                 "BOMESH_TEMPORAL_MAX_CONCURRENT_ACTIVITIES", default=4
-#             ),
-#             activity_rate_limit=optional_number(
-#                 "BOMESH_TEMPORAL_ACTIVITY_RATE_LIMIT"
-#             ),
-#         )
+#: ``BOMESH_INGESTION_RUN_LANE``: which runs a worker claims (``document_contract.md``
+#: "Bulk ingestion"). ``default`` every run except trigger ``bulk``; ``bulk`` only those.
+RunLane = Literal["default", "bulk"]
+RUN_LANES: tuple[str, ...] = get_args(RunLane)
+
+
+def _run_lane(name: str) -> RunLane:
+    value = (optional_text(name) or "default").lower()
+    if value not in RUN_LANES:
+        raise RuntimeError(f"{name} must be one of: " + ", ".join(RUN_LANES))
+    return cast(RunLane, value)
 
 
 @dataclass(frozen=True, slots=True)
 class IngestionWorkerConfig:
     """The ingestion worker process (``python -m bomesh.services.ingestion.worker``).
 
-    A worker executes at most ``max_concurrent_runs`` runs (and as many
-    syncs) and ``max_concurrent_documents`` Documents at once, looks for work
-    every ``poll_seconds``, and on SIGTERM gives back what it runs within
+    A worker executes at most ``max_concurrent_runs`` runs, ``max_concurrent_syncs``
+    syncs and ``max_concurrent_documents`` Documents at once (previews have
+    their own ``BOMESH_PREVIEW_CONVERSIONS``), looks for work every
+    ``poll_seconds``, and on SIGTERM gives back what it runs within
     ``graceful_shutdown_seconds``. ``lock_database_url`` is the direct
     PostgreSQL connection that holds its advisory locks (it must bypass a
     transaction-pooling pgbouncer); ``None`` uses ``DATABASE_URL``.
+
+    A Document must finish within ``document_timeout_seconds``, or
+    ``large_document_timeout_seconds`` when its original is at least
+    ``large_document_bytes`` (scanned PDFs read page by page by the vision
+    model); time spent waiting for a parsing process does not count. Originals
+    are parsed in ``parse_processes`` child processes (``0``: in a thread of
+    the worker, unkillable), each retired after ``parse_tasks_per_process``
+    files and stopped once its resident memory passes ``parse_memory_bytes``.
+
+    ``run_lane`` picks the runs it claims: ``default`` every run except the
+    bulk ingestion script's (trigger ``bulk``), ``bulk`` only those. Schedules,
+    syncs, index upkeep and previews belong to ``default`` workers.
     """
 
     max_concurrent_runs: int = 2
-    max_concurrent_documents: int = 4
+    max_concurrent_syncs: int = 2
+    #: The baseline (4 Documents) used 8% of a CPU and 1.34 GB: the work waits on
+    #: the network, so documents in flight are the throughput lever; the
+    #: provider gates (``bomesh.provider_gate``) bound the model calls.
+    max_concurrent_documents: int = 8
     poll_seconds: float = 2.0
     graceful_shutdown_seconds: int = 30
     lock_database_url: str | None = None
+    #: 6.5× the baseline's p95 parse (137 s), 1.6× its slowest (561 s).
+    document_timeout_seconds: float = 900.0
+    #: A 100 MB scanned PDF (≈ 400 pages at 12 s a page, 4 at once) fits.
+    large_document_timeout_seconds: float = 3600.0
+    large_document_bytes: int = 8 * 1024 * 1024
+    parse_processes: int = 4
+    parse_tasks_per_process: int = 25
+    #: Counts the forkserver's shared imports (≈ 0.5 GB) too: about 1 GB of the
+    #: child's own, ~3× the baseline's whole-worker peak per document (1.34 GB / 4).
+    parse_memory_bytes: int = 3 * 512 * 1024 * 1024
+    run_lane: RunLane = "default"
 
     def __post_init__(self) -> None:
-        if min(self.max_concurrent_runs, self.max_concurrent_documents) < 1:
-            raise RuntimeError("ingestion worker concurrency limits must be at least one")
-        if self.poll_seconds <= 0 or self.graceful_shutdown_seconds < 0:
+        if (
+            min(
+                self.max_concurrent_runs,
+                self.max_concurrent_syncs,
+                self.max_concurrent_documents,
+                self.parse_tasks_per_process,
+                self.parse_memory_bytes,
+                self.large_document_bytes,
+            )
+            < 1
+            or self.parse_processes < 0
+        ):
+            raise RuntimeError("ingestion worker limits must be at least one")
+        if (
+            self.poll_seconds <= 0
+            or self.graceful_shutdown_seconds < 0
+            or min(self.document_timeout_seconds, self.large_document_timeout_seconds) <= 0
+        ):
             raise RuntimeError("ingestion worker intervals must be positive")
+
+    def document_timeout(self, size_bytes: int) -> float:
+        """The processing deadline of a Document whose original has ``size_bytes``."""
+        if size_bytes >= self.large_document_bytes:
+            return max(self.document_timeout_seconds, self.large_document_timeout_seconds)
+        return self.document_timeout_seconds
 
     @classmethod
     def from_environment(cls) -> IngestionWorkerConfig:
+        defaults = cls()
         return cls(
-            max_concurrent_runs=_positive_integer("BOMESH_INGESTION_MAX_CONCURRENT_RUNS", default=2),
-            max_concurrent_documents=_positive_integer(
-                "BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS", default=4
+            max_concurrent_runs=_positive_integer(
+                "BOMESH_INGESTION_MAX_CONCURRENT_RUNS", default=defaults.max_concurrent_runs
             ),
-            poll_seconds=optional_number("BOMESH_INGESTION_POLL_SECONDS") or 2.0,
+            max_concurrent_syncs=_positive_integer(
+                "BOMESH_INGESTION_MAX_CONCURRENT_SYNCS", default=defaults.max_concurrent_syncs
+            ),
+            max_concurrent_documents=_positive_integer(
+                "BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS",
+                default=defaults.max_concurrent_documents,
+            ),
+            poll_seconds=number("BOMESH_INGESTION_POLL_SECONDS", default=defaults.poll_seconds),
             graceful_shutdown_seconds=integer(
-                "BOMESH_INGESTION_GRACEFUL_SHUTDOWN_SECONDS", default=30
+                "BOMESH_INGESTION_GRACEFUL_SHUTDOWN_SECONDS",
+                default=defaults.graceful_shutdown_seconds,
             ),
             lock_database_url=optional_text("BOMESH_INGESTION_LOCK_DATABASE_URL"),
+            document_timeout_seconds=number(
+                "BOMESH_INGESTION_DOCUMENT_TIMEOUT_SECONDS",
+                default=defaults.document_timeout_seconds,
+            ),
+            large_document_timeout_seconds=number(
+                "BOMESH_INGESTION_LARGE_DOCUMENT_TIMEOUT_SECONDS",
+                default=defaults.large_document_timeout_seconds,
+            ),
+            large_document_bytes=_positive_integer(
+                "BOMESH_INGESTION_LARGE_DOCUMENT_BYTES", default=defaults.large_document_bytes
+            ),
+            parse_processes=integer(
+                "BOMESH_INGESTION_PARSE_PROCESSES", default=defaults.parse_processes
+            ),
+            parse_tasks_per_process=_positive_integer(
+                "BOMESH_INGESTION_PARSE_TASKS_PER_PROCESS",
+                default=defaults.parse_tasks_per_process,
+            ),
+            parse_memory_bytes=_positive_integer(
+                "BOMESH_INGESTION_PARSE_MEMORY_BYTES", default=defaults.parse_memory_bytes
+            ),
+            run_lane=_run_lane("BOMESH_INGESTION_RUN_LANE"),
         )
 
 
@@ -1023,7 +1108,6 @@ class AppConfig:
     preview: PreviewConfig = field(default_factory=PreviewConfig)
     integration: IntegrationConfig = field(default_factory=IntegrationConfig)
     observability: ObservabilityConfig = field(default_factory=ObservabilityConfig)
-    # [temporal-disabled] worker: WorkerConfig = field(default_factory=WorkerConfig)
     ingestion_worker: IngestionWorkerConfig = field(default_factory=IngestionWorkerConfig)
     ingestion_run: IngestionRunConfig = field(default_factory=IngestionRunConfig)
     ingestion_policy: IngestionPolicyConfig = field(default_factory=IngestionPolicyConfig)
@@ -1047,7 +1131,6 @@ class AppConfig:
             preview=PreviewConfig.from_environment(),
             integration=IntegrationConfig.from_environment(),
             observability=ObservabilityConfig.from_environment(),
-            # [temporal-disabled] worker=WorkerConfig.from_environment(),
             ingestion_worker=IngestionWorkerConfig.from_environment(),
             ingestion_run=IngestionRunConfig.from_environment(),
             ingestion_policy=IngestionPolicyConfig.from_environment(),
@@ -1095,7 +1178,6 @@ __all__ = [
     "ServerConfig",
     "UploadConfig",
     "VectorIndexConfig",
-    # [temporal-disabled] "WorkerConfig",
     "boolean",
     "email_set",
     "get_config",

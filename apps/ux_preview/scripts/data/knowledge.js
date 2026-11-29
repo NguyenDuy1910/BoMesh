@@ -41,7 +41,7 @@
   });
   /** A collection's usual concepts: prior rules ({ kb: [concept ids] }). */
   const priors = map => (D.conceptRules ??= []).push(...Object.entries(map).flatMap(([kb, ids]) => ids.map(then => ({ id: `cr-${kb}-${then}`, when: { kb }, then, effect: 'prior', weight: 0.3 }))));
-  /** Knowledge map (Home): the folder tree of one root collection, in sibling order.
+  /** Knowledge map (Knowledge › Map): the folder tree of one root collection, in sibling order.
       rows = [id, parent, name, docs, opts?]: parent null = directly under the root; docs = ids or names (extension optional)
       of the documents the folder holds directly; opts = { desc, level } (level: a label from the workspace's map levels
       when the folder is a different kind than its depth says). Call after the documents exist. */

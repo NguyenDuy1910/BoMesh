@@ -191,3 +191,9 @@ async def test_hybrid_search_uses_scoped_dense_bm25_and_rrf() -> None:
         "lợi nhuận",
     ]
     assert all(prefetch.filter is request["query_filter"] for prefetch in prefetches)
+    # Dense candidates come from the int8-quantized vectors, re-scored with the originals.
+    assert all(
+        prefetch.params.quantization.rescore and prefetch.params.quantization.oversampling == 2.0
+        for prefetch in prefetches[::2]
+    )
+    assert all(prefetch.params is None for prefetch in prefetches[1::2])

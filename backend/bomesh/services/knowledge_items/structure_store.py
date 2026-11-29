@@ -39,19 +39,20 @@ from bomesh.document_structure import (
     encode,
     externalize_pictures,
 )
-from bomesh.services import PARSER_VERSION, DocumentUnavailableError
+from bomesh.services import PARSER_VERSION, DocumentProcessingError, DocumentUnavailableError
 from bomesh.services.knowledge_items.original_parser import OriginalParser
 from bomesh.storage import DocumentStorage, ObjectNotFoundError
 from bomesh.storage.keys import IMMUTABLE_CACHE_CONTROL
 
 #: Largest stored (gzip) Structured Document that is read back.
 MAX_STRUCTURE_BYTES = 128 * 1024 * 1024
-#: Decoded documents kept for chunking and Docling's serializers.
-DOCUMENT_CACHE_SIZE = 8
-#: Read projections kept for the content API.
-VIEW_CACHE_SIZE = 32
-#: A view of a document whose JSON is larger than this is not kept.
-MAX_CACHED_VIEW_JSON_BYTES = 16 * 1024 * 1024
+#: Decoded documents kept for Docling's serializers (the content API, the
+#: agent), weighed by their JSON size; a decoded document takes several times that.
+DOCUMENT_CACHE_BYTES = 64 * 1024 * 1024
+#: Read projections kept for the content API, weighed the same way.
+VIEW_CACHE_BYTES = 128 * 1024 * 1024
+#: A document or view whose JSON is larger than this is not kept.
+MAX_CACHED_JSON_BYTES = 16 * 1024 * 1024
 _NODE_COLLECTIONS = ("texts", "tables", "pictures", "groups", "key_value_items", "form_items")
 
 _K = TypeVar("_K", bound=Hashable)
@@ -72,26 +73,36 @@ class StructureUnavailable(Exception):
 
 
 class _Lru(Generic[_K, _V]):
-    """A bounded LRU map, safe to share between the event loop and worker threads."""
+    """An LRU map bounded by the total weight of its values, safe to share
+    between the event loop and worker threads."""
 
-    def __init__(self, size: int) -> None:
-        self._size = size
-        self._values: OrderedDict[_K, _V] = OrderedDict()
+    def __init__(self, max_weight: int) -> None:
+        self._max_weight = max_weight
+        self._weight = 0
+        self._values: OrderedDict[_K, tuple[_V, int]] = OrderedDict()
         self._lock = threading.Lock()
 
     def get(self, key: _K) -> _V | None:
         with self._lock:
-            value = self._values.get(key)
-            if value is not None:
-                self._values.move_to_end(key)
-            return value
-
-    def put(self, key: _K, value: _V) -> None:
-        with self._lock:
-            self._values[key] = value
+            entry = self._values.get(key)
+            if entry is None:
+                return None
             self._values.move_to_end(key)
-            while len(self._values) > self._size:
-                self._values.popitem(last=False)
+            return entry[0]
+
+    def put(self, key: _K, value: _V, *, weight: int) -> None:
+        """Keep ``value`` unless it alone weighs more than ``MAX_CACHED_JSON_BYTES``."""
+        if weight > MAX_CACHED_JSON_BYTES:
+            return
+        with self._lock:
+            previous = self._values.pop(key, None)
+            if previous is not None:
+                self._weight -= previous[1]
+            self._values[key] = (value, weight)
+            self._weight += weight
+            while self._weight > self._max_weight:
+                _, (_, evicted) = self._values.popitem(last=False)
+                self._weight -= evicted
 
 
 class StructureStore:
@@ -111,8 +122,8 @@ class StructureStore:
         self._storage = object_storage
         self._parser = parser
         self._vision_model = vision_model
-        self._documents: _Lru[StructureRef, DoclingDocument] = _Lru(DOCUMENT_CACHE_SIZE)
-        self._views: _Lru[StructureRef, StructureView] = _Lru(VIEW_CACHE_SIZE)
+        self._documents: _Lru[StructureRef, DoclingDocument] = _Lru(DOCUMENT_CACHE_BYTES)
+        self._views: _Lru[StructureRef, StructureView] = _Lru(VIEW_CACHE_BYTES)
 
     def profile(self, *, read_images: bool) -> ParseProfile:
         """What a parse made now depends on. Reading images needs a vision model:
@@ -141,7 +152,9 @@ class StructureStore:
         key names one parse). ``convert=False`` never asks Gotenberg: a format
         parsed through its PDF whose PDF is not stored yet raises
         :class:`~bomesh.services.DocumentProcessingError`. Parsing errors are the
-        parser's (:class:`~bomesh.services.DocumentProcessingError`).
+        parser's (:class:`~bomesh.services.DocumentProcessingError`). The
+        document returned is not kept in the cache: its caller (processing)
+        uses it once.
         """
 
         if revision is None:
@@ -151,7 +164,7 @@ class StructureStore:
         manifest = StructureManifest.parse(revision.exports)
         if manifest is not None and manifest.fingerprint == ref.fingerprint:
             try:
-                return ParsedStructure(ref, manifest, await self.document(ref))
+                return ParsedStructure(ref, manifest, await self._decoded(ref, keep=False))
             except StructureUnavailable:
                 pass
         else:
@@ -180,23 +193,14 @@ class StructureStore:
             cache_control=IMMUTABLE_CACHE_CONTROL,
         )
         manifest = _manifest(parsed, fingerprint=ref.fingerprint, size_bytes=len(data))
-        self._documents.put(ref, parsed)
+        del data
         await self._record(revision, manifest)
         return ParsedStructure(ref, manifest, parsed)
 
     async def document(self, ref: StructureRef) -> DoclingDocument:
         """The validated ``DoclingDocument`` of ``ref`` (for chunking and serializers)."""
 
-        cached = self._documents.get(ref)
-        if cached is not None:
-            return cached
-        data = await self._read(ref)
-        try:
-            document = await asyncio.to_thread(decode_document, data)
-        except StructureDecodeError as exc:
-            raise StructureUnavailable(str(exc)) from exc
-        self._documents.put(ref, document)
-        return document
+        return await self._decoded(ref, keep=True)
 
     async def view(self, ref: StructureRef) -> StructureView:
         """The read projection of ``ref`` (for the content API)."""
@@ -209,8 +213,7 @@ class StructureStore:
             view = await asyncio.to_thread(_view, data)
         except StructureDecodeError as exc:
             raise StructureUnavailable(str(exc)) from exc
-        if _gzip_size(data) <= MAX_CACHED_VIEW_JSON_BYTES:
-            self._views.put(ref, view)
+        self._views.put(ref, view, weight=_gzip_size(data))
         return view
 
     async def _stored(self, ref: StructureRef) -> ParsedStructure | None:
@@ -221,7 +224,7 @@ class StructureStore:
             document = await asyncio.to_thread(decode_document, data)
         except (StructureUnavailable, StructureDecodeError):
             return None
-        self._documents.put(ref, document)
+        # Processing uses it once: not kept.
         manifest = _manifest(document, fingerprint=ref.fingerprint, size_bytes=len(data))
         return ParsedStructure(ref, manifest, document)
 
@@ -230,6 +233,21 @@ class StructureStore:
             return await self._storage.read(ref.key, max_bytes=MAX_STRUCTURE_BYTES)
         except ObjectNotFoundError as exc:
             raise StructureUnavailable("the Structured Document is not in storage") from exc
+
+    async def _decoded(self, ref: StructureRef, *, keep: bool) -> DoclingDocument:
+        """The cached document of ``ref``, else read and decoded (and cached if ``keep``)."""
+
+        cached = self._documents.get(ref)
+        if cached is not None:
+            return cached
+        data = await self._read(ref)
+        try:
+            document = await asyncio.to_thread(decode_document, data)
+        except StructureDecodeError as exc:
+            raise StructureUnavailable(str(exc)) from exc
+        if keep:
+            self._documents.put(ref, document, weight=_gzip_size(data))
+        return document
 
     async def _current_revision(self, document: Item) -> ItemRevision:
         if document.current_revision_id is None:
@@ -262,7 +280,14 @@ def _externalized(document: DoclingDocument) -> tuple[tuple[PictureObject, ...],
     """Move the pictures out of ``document`` and encode it (mutates ``document``)."""
 
     pictures = externalize_pictures(document)
-    return pictures, encode(document)
+    try:
+        return pictures, encode(document)
+    except ValueError as exc:
+        # The extracted content itself cannot be encoded: the document's failure.
+        raise DocumentProcessingError(
+            "the text read from the file could not be stored; it holds characters"
+            " that cannot be encoded"
+        ) from exc
 
 
 def _view(data: bytes) -> StructureView:

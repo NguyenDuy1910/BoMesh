@@ -17,7 +17,6 @@ here. Presentation and UX flows belong to
 | [Operations and configuration](operations.md) | Environment variables, object storage, health checks, observability, testing and common local failures. |
 | [Data schema](data.schema.md) | Pointer to the canonical schema and storage-ownership design. |
 | [Agent architecture](references/agent-loop.md) | OpenResponses protocol, streaming lifecycle, tools and citation projection. |
-| [Temporal runtime](temporal.md) | The disabled Temporal setup kept in `bomesh.services.workflow`; ingestion runs in the ingestion worker with PostgreSQL as the queue. |
 
 ## Design background and audits
 

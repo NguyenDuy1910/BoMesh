@@ -1,11 +1,11 @@
 /* Resources: the shared building blocks every Knowledge surface uses to show
    and act on a resource — trust chips, provenance, the list row (Save and ⋯
-   revealed on hover/focus, always on touch), the document card (content
-   preview, or a format tile when previews would repeat; Home, Browse grid),
+   revealed on hover/focus, always on touch), the document card (a page
+   preview with type badge and Save, title, summary, first concept; Browse grid),
    the metadata list — and the shared actions: save, ask (always the Reader's
    Ask panel: /doc/:id?ask=1), use in a workflow, edit details, link to
    spaces, verify, copy link. The ⋯ menu never repeats what its surface shows
-   and holds at most 8 entries. Pages (home.js, hub.js, library.js,
+   and holds at most 8 entries. Pages (hub.js, library.js,
    reader.js, knowledge.js, spaces.js, governance.js) compose these; none
    re-implements them. Titles: docTitle(d), type: typeMeta(d) (catalog.js).
    Exports: X.res.*. Actions: res-*. Model: core/catalog.js. */
@@ -56,11 +56,10 @@
     if (!ids.length) return '';
     return `<span class="res-concepts">${ids.slice(0, max).map(id => conceptTag(id, { href: conceptHref(id) })).join('')}${rest.length ? `<span class="res-concepts__more" title="${esc(rest.map(conceptName).join(', '))}" translate="no">+${rest.length}</span>` : ''}</span>`;
   }
-  /** A card's concepts: the first as a tag (plain, since the whole card is the control), the rest as +n with their names in its
-      tooltip — a narrow card can't show two tags without cutting both. */
+  /** A card's concepts: the first as a tag, the rest as +n with their names in its tooltip — a card shows one, never cuts two. */
   function cardTags(ids) {
     const more = ids.length - 1;
-    return `<div class="doc-card__tags">${conceptTag(ids[0])}${more > 0 ? `<span class="doc-card__more" title="${esc(ids.slice(1).map(conceptName).join(', '))}" translate="no">+${more}</span>` : ''}</div>`;
+    return `<div class="doc-card__tags"><span class="doc-card__tag" title="${esc(conceptPathText(ids[0]))}" translate="no">${esc(conceptName(ids[0]))}</span>${more > 0 ? `<span class="doc-card__tag doc-card__tag--more" title="${esc(ids.slice(1).map(conceptName).join(', '))}">+${more}</span>` : ''}</div>`;
   }
   /** Fictional-data marker for demo workspaces. */
   const demoChip = () => (isDemoWs() ? chip('Demo data', { size: 'sm', icon: 'info', tip: curWs().demo }) : '');
@@ -80,10 +79,11 @@
     const here = S.cur?.r.page === 'library' ? libraryTab(S.cur.query) : '';
     return librarySections().map(t => ({ ...t, current: t.id === here }));
   }
-  /** Knowledge page header: Browse is titled Knowledge, a library section by its name (the top row holds it). */
-  function hubHeader(active, { actions = '' } = {}) {
+  /** Knowledge page header: Browse is titled Knowledge, a library section by its name (the top row holds it). `center`: tools centred
+      in the top row (Browse's search and Ask AI). */
+  function hubHeader(active, { actions = '', center = '' } = {}) {
     const title = librarySections().find(t => t.id === active)?.label || 'Knowledge';
-    return pageHeader({ title, extra: demoChip(), actions });
+    return pageHeader({ title, extra: demoChip(), actions, center });
   }
   /** Knowledge header entry point: Contribute (review before publishing) for contributors; otherwise upload to My files. */
   const uploadBtn = (v = 'secondary') => (canContribute() ? btn('Contribute', { v, icon: 'upload', act: 'contribute' }) : visibleKbs().some(k => k.personal) ? btn('Upload', { v, icon: 'upload', act: 'contribute', data: { private: '1' } }) : '');
@@ -119,7 +119,6 @@
   const rows = (docs, opts) => `<div class="res-list">${docs.map(d => row(d, typeof opts === 'function' ? opts(d) : opts)).join('')}</div>`;
 
   /* ═══════════════ Document card + cover ═══════════════ */
-  const TYPE_TONE = { pdf: 'danger', word: 'accent', spreadsheet: 'success', presentation: 'warning' };
   /** The document's indexed chunks (what SearchItems matches a query against). Empty without a processed Structured Document. */
   const chunksOf = d => (X.docModel && isSearchable(d) ? X.docModel(d).chunks : []);
   const clip = (s, n) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s);
@@ -128,7 +127,8 @@
      before and without processing — and made again when the current version changes. { kind: PAGE | SLIDE | SHEET | TEXT | IMAGE,
      image?, title, lines, cells }. `image` stands in for the small WebP (≤ 480 px wide): the first page's own HTML drawn small. PDFs and
      pictures always have one; Office files only when they carry an embedded thumbnail (most decks, here every other one) — else their
-     first slide's, page's or sheet's text. Null: nothing to show (archives, unknown formats) → the format's typed tile. Never a page count. */
+     first slide's, page's or sheet's text. Null: nothing to show (archives, unknown formats) → the format's typed tile. Never a page count.
+     The grid's cards draw it (preview below); the Reader and the document preview draw it as the first page while the file loads. */
   const COVER_KIND = { pdf: 'PAGE', word: 'PAGE', presentation: 'SLIDE', spreadsheet: 'SHEET', markdown: 'TEXT', html: 'TEXT', plain_text: 'TEXT', data: 'TEXT', image: 'IMAGE' };
   const coverCache = new Map();
   const textOf = n => n.textContent.replace(/\s+/g, ' ').trim();
@@ -158,7 +158,8 @@
     const lines = [...el.querySelectorAll('h3, p, li')].filter(n => n !== head).map(textOf).filter(Boolean).slice(0, 8).map(s => clip(s, 160));
     return { kind: kind === 'SHEET' ? 'PAGE' : kind, title, lines, cells: [] };
   }
-  /** One cover in its format's shape, in the card's fixed 16:9 frame (nothing shifts as images arrive). PAGE and TEXT: a portrait paper,
+  const TYPE_TONE = { pdf: 'danger', word: 'accent', spreadsheet: 'success', presentation: 'warning' };
+  /** One cover in its format's shape, in the card's fixed 16:10 frame (nothing shifts as images arrive). PAGE and TEXT: a portrait paper,
       top-aligned, fading at the bottom; SLIDE: a 16:9 slide; SHEET: a mini grid with column letters and row numbers; IMAGE: the picture,
       cropped to fill. The image wins over the text when both exist. */
   function coverHtml(c) {
@@ -182,7 +183,7 @@
     const hit = toks.length ? matchPassage(d, q) : null;
     if (hit) return `<div class="doc-thumb doc-thumb--focus" aria-hidden="true" inert><div class="doc-focus"><div class="doc-focus__head"><span class="doc-focus__title"${hit.heading ? ' translate="no"' : ''}>${esc(hit.heading || typeMeta(d).label)}</span>${hit.where ? `<span class="doc-focus__page">${esc(hit.where)}</span>` : ''}</div><p translate="no">${hit.html}</p></div></div>`;
     if (c) return coverHtml(c);
-    // No cover: the format's tile on its tone; the card's head names the type and title right below.
+    // No cover: the format's tile on its tone; the card's badge names the type and the title is right below.
     const tone = TYPE_TONE[docType(d)] || 'default';
     return `<div class="doc-thumb doc-thumb--blank doc-thumb--${tone}" aria-hidden="true">${fileIcon(d.type, 'lg')}</div>`;
   }
@@ -199,31 +200,26 @@
   }
   /** One line on what a document is for: its summary. Never a generated "Guide in …" filler. */
   const blurb = d => d.summary || '';
-  /** Trust only where it changes a decision: a quiet Verified mark, a Review due chip; nothing for unverified or personal files. */
-  function trustMark(d) {
-    const t = trustOf(d);
-    if (t.state === 'verified') return `<span class="doc-card__ok" data-tip="${esc(t.note)}">${ic('shield-check', 'i-sm')}<span class="sr-only">Verified</span></span>`;
-    return t.state === 'review' ? chip(t.label, { tone: t.tone, icon: t.icon, size: 'sm', tip: t.note }) : '';
+  /** The card's Save: always visible, its own button above the card's link (personal files have none). */
+  function cardSave(d) {
+    if (kbById(d.kb)?.personal) return '';
+    const on = isSaved(d.id);
+    return `<button type="button" class="${cx('doc-card__save res-save', on && 'is-on')}" data-act="res-save" data-id="${esc(d.id)}" aria-pressed="${on}" aria-label="${esc('Save document')}" data-tip="${esc(on ? 'Remove from saved' : 'Save')}">${ic(on ? 'bookmark-filled' : 'bookmark')}</button>`;
   }
-  /** Document card (Knowledge grid): a compact tile to recognise a document and judge it without opening it — the top of its first
-      page, its file icon and title, one line on what it is for, its concepts as colored tags, then how fresh (where it lives when it
-      is filed under nothing); indexing and trust only when they matter. Save and ⋯ appear on hover/focus (always on touch).
-      opts: act + data (what selecting the card does, e.g. a quick preview), q (highlight, matching passage when there is no cover image),
-      hide (['kb', 'concept']: context every card in the set shares, so it isn't repeated). */
+  /** Document card (Knowledge grid): recognise a document and judge it without opening it — the top of its first page (its cover),
+      its file icon and title, what it is for (summary) and its first concept (+n). The title is the card's link, stretched over the
+      whole card (selecting it runs `act`, a quick preview; its address opens the Reader in a new tab); Save is a separate button above it.
+      opts: act + data, q (highlight; the matching passage when searching), hide (['concept']: a concept every card in the set
+      shares, so it isn't repeated). Freshness, trust and ⋯ live in the list layout, the preview and the Reader. */
   function card(d, { act, data, q = '', hide = [] }) {
-    const r = res(d), toks = tokens(q);
-    const concepts = hide.includes('concept') ? [] : conceptOrder(d);
-    const where = !concepts.length && !hide.includes('kb') ? r.kb?.name || '' : '';
-    const about = blurb(d);
-    const meta = where ? esc(where) : '';
-    return `<article class="doc-card" role="button" tabindex="0" data-act="${act}" ${dataAttrs({ id: d.id, ...(data || {}) })}>
-      <div class="doc-card__media">${preview(d, { q })}
-        <div class="doc-card__actions">${saveBtn(d)}${moreBtn(d)}</div></div>
+    const toks = tokens(q), concepts = hide.includes('concept') ? [] : conceptOrder(d), about = blurb(d);
+    return `<article class="doc-card">
+      <div class="doc-card__media" aria-hidden="true">${preview(d, { q })}</div>
+      ${cardSave(d)}
       <div class="doc-card__body">
-        <div class="doc-card__head">${fileIcon(d.type, 'sm')}<h3 class="doc-card__title" translate="no">${markTokens(docTitle(d), toks)}</h3></div>
+        <div class="doc-card__head">${fileIcon(d.type, 'sm')}<h3 class="doc-card__title" translate="no"><a class="doc-card__link" href="#/doc/${esc(d.id)}" data-act="${act}" ${dataAttrs({ id: d.id, ...(data || {}) })}>${markTokens(docTitle(d), toks)}<span class="sr-only"> · ${esc(typeMeta(d).label)}</span></a></h3></div>
         ${about ? `<p class="doc-card__about" translate="no">${markTokens(about, toks)}</p>` : ''}
         ${concepts.length ? cardTags(concepts) : ''}
-        <div class="doc-card__meta">${meta ? `<span class="doc-card__where truncate">${meta}</span>` : ''}<span class="doc-card__when" data-tip="Updated ${esc(fmtDate(d.updated))}">${esc(rel(d.updated))}</span>${statusChip(d)}${trustMark(d)}</div>
       </div>
     </article>`;
   }
@@ -285,7 +281,7 @@
     ]) + issuance(d);
   }
 
-  X.res = { trustChip, statusChip, saveBtn, moreBtn, provenance, conceptOrder, conceptChips, schemeRows, conceptsByScheme, issuance, demoChip, hubHeader, libraryNav, libraryTab, uploadBtn, row, rows, card, cover, coverHtml, thumb: preview, blurb, matchPassage, details, canEditRes, linkableSpaces };
+  X.res = { trustChip, statusChip, saveBtn, moreBtn, provenance, conceptOrder, conceptChips, schemeRows, conceptsByScheme, issuance, demoChip, hubHeader, libraryNav, libraryTab, uploadBtn, row, rows, card, cover, blurb, matchPassage, details, canEditRes, linkableSpaces };
 
   /* ═══════════════ Actions ═══════════════ */
   /** Knowledge dialogs validate on submit, then clear the error as soon as the field is filled (data-input="kn-revalidate"

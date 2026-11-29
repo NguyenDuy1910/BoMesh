@@ -281,8 +281,20 @@ def _fill(tables: list[PdfTable], text_page: pdfium.PdfTextPage) -> None:
     texts: dict[int, PdfCell] = {}
     spaced = False
     x_origin, y_origin = pdfium_c.c_double(), pdfium_c.c_double()
-    for index in range(text_page.count_chars()):
+    count = text_page.count_chars()
+    joined = -1
+    for index in range(count):
+        if index == joined:
+            continue  # the low half of the pair read with the previous index
         code = pdfium_c.FPDFText_GetUnicode(text_page.raw, index)
+        if 0xD800 <= code <= 0xDFFF:
+            # PDFium reports a character outside the BMP as two UTF-16 units.
+            low = pdfium_c.FPDFText_GetUnicode(text_page.raw, index + 1) if index + 1 < count else 0
+            if code <= 0xDBFF and 0xDC00 <= low <= 0xDFFF:
+                code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)
+                joined = index + 1
+            else:
+                code = 0xFFFD
         if not code or chr(code).isspace():
             spaced = True
             continue

@@ -8,7 +8,7 @@ import { useState, type ReactNode } from "react";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
-import { INLINE_FACETS, type BrowseFacetDef, type BrowseFacetId, type BrowseParams } from "./catalog";
+import type { BrowseFacetDef, BrowseFacetId, BrowseParams } from "./catalog";
 import type { BrowseOption } from "./useCatalog";
 
 const FACET_TOP = 6;
@@ -149,29 +149,27 @@ function FilterPopover({ label, title, set, className, icon: Icon, footer, child
 }
 
 export interface FilterBarProps extends FacetProps {
-  /** Filter facets: everything but the first classification scheme, which the pills own. */
+  /** Every Browse facet (`browseFacets`). */
   facets: readonly BrowseFacetDef[];
   total: number;
-  /** The search field (left start): one more way to narrow the same results. */
-  search: ReactNode;
-  /** Views menu, sort and layout (right end). */
-  end: ReactNode;
+  /** On a concept page, its scheme's facet: no button for it (the page's tabs choose there). */
+  own?: BrowseFacetId;
 }
 
 /**
- * The bar right above the results (preview `filterBar`): the search field, then the other classification schemes and
- * Format · Updated · Trust · Owner as their own buttons, the facets that can still narrow under More filters; on phones
- * one Filters button opens them all as a bottom sheet.
+ * The bar right above the results (preview `filterBar`): one button per classification scheme (not a concept page's own),
+ * then More filters (format, updated, trust, owner and the rest that can still narrow the set); on phones one Filters
+ * button opens them all as a bottom sheet.
  */
-export function FilterBar({ p, options, onApply, facets, total, search, end }: FilterBarProps) {
+export function FilterBar({ p, options, onApply, facets, total, own }: FilterBarProps) {
   const [sheet, setSheet] = useState(false);
   const facetName = useFacetName();
-  const inline = [...facets.filter((f) => f.scheme), ...INLINE_FACETS.map((id) => facets.find((f) => f.id === id)).filter((f): f is BrowseFacetDef => !!f)];
-  /** More filters: the remaining facets that can still narrow the set (two or more values) or hold a selection. */
-  const more = facets.filter((f) => !f.scheme && !INLINE_FACETS.includes(f.id) && ((options[f.id]?.length ?? 0) > 1 || (p.filters[f.id]?.length ?? 0) > 0));
+  const inline = facets.filter((f) => f.scheme && f.id !== own);
+  /** More filters: the other facets that can still narrow the set (two or more values) or hold a selection. */
+  const more = facets.filter((f) => !f.scheme && ((options[f.id]?.length ?? 0) > 1 || (p.filters[f.id]?.length ?? 0) > 0));
   const all = [...inline, ...more];
   const nMore = nOn(p, more);
-  const nAll = nOn(p, facets);
+  const nAll = nOn(p, all);
   const clear = (list: readonly BrowseFacetDef[]) =>
     nOn(p, list) ? (
       <Button variant="ghost" size="sm" onPress={() => onApply(clearFacets(p, list))}>
@@ -181,8 +179,7 @@ export function FilterBar({ p, options, onApply, facets, total, search, end }: F
   const props = { p, options, onApply };
 
   return (
-    <div className="cat-bar" role="group" aria-label="Tìm, lọc và sắp xếp">
-      {search}
+    <div className="cat-bar" role="group" aria-label="Lọc">
       <div className="cat-bar__filters">
         {inline.map((f) => {
           const on = p.filters[f.id] ?? [];
@@ -247,7 +244,6 @@ export function FilterBar({ p, options, onApply, facets, total, search, end }: F
         <span className="truncate">{nAll ? `Bộ lọc · ${nAll}` : "Bộ lọc"}</span>
         <ChevronDown className="i" aria-hidden />
       </button>
-      <div className="cat-bar__end">{end}</div>
 
       <Drawer.Backdrop isOpen={sheet} onOpenChange={setSheet}>
         <Drawer.Content placement="bottom" className="cat-sheet">

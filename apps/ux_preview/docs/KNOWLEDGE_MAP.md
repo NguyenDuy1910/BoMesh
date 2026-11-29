@@ -8,8 +8,8 @@ The knowledge map (`/knowledge/map`, opened from the map button in Knowledge's h
 
 | Page | Owns | Identity |
 | --- | --- | --- |
-| **Home** | Where everyone starts: ask, what's picked for you, the domains ([HOME.md](HOME.md)) | Start & orient |
-| **Knowledge** (Browse) | Searching inside documents, filtering, previewing and reading ([KNOWLEDGE_HUB.md](KNOWLEDGE_HUB.md)) | Find & explore |
+| **Knowledge** (Browse) | The landing; searching inside documents, filtering, previewing and reading ([KNOWLEDGE_HUB.md](KNOWLEDGE_HUB.md)) | Find & explore |
+| **New chat** | Asking, with your role's starters and what you just read ([NEW_CHAT.md](NEW_CHAT.md)) | Ask & understand |
 | **Knowledge map** | The structure of the workspace's knowledge, and a path to every readable document in it | Map & navigate |
 
 ```text

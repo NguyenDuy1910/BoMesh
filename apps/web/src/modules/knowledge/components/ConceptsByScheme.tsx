@@ -41,7 +41,7 @@ export function schemeRows(taxonomy: Taxonomy, assignments: readonly DocumentCon
           <span key="v" className="res-concepts">
             {items.map((a) => {
               const suggested = a.state === "SUGGESTED";
-              return <ConceptTag key={a.concept} taxonomy={taxonomy} concept={a.concept!} href={compact || suggested ? undefined : conceptHref(a.concept!)} suggested={suggested} />;
+              return <ConceptTag key={a.concept} taxonomy={taxonomy} concept={a.concept!} href={compact || suggested ? undefined : conceptHref(taxonomy, a.concept!)} suggested={suggested} />;
             })}
           </span>,
         ],

@@ -117,7 +117,7 @@ export function SearchPage() {
       </div>
       {q ? (
         <>
-          {/* Same wording as Home and ⌘K: "Ask AI", answered with sources. */}
+          {/* Same wording as Browse and ⌘K: "Ask AI", answered with sources. */}
           <button type="button" className="card card--action srch-ask" onClick={ask}>
             <ItemIcon icon={Sparkles} tone="accent" />
             <span className="grow stack">

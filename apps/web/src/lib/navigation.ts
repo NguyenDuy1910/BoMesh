@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Database,
   Folder,
-  House,
   LayoutDashboard,
   Layers,
   Library,
@@ -37,7 +36,13 @@ import type { WorkspaceModule, WorkspacePermission } from "@/lib/workspace";
 
 export type ShellMode = "auth" | "workspace" | "platform";
 
-/** The catalog's place names (`m.nav.home`, …): the string entries of `nav`. */
+/**
+ * Where a signed-in person lands (preview `landingRoute()`): Knowledge › Browse, in every workspace — after sign-in, a
+ * workspace switch, joining or accepting an invite, and Back to workspace. New chat is the sidebar row below it.
+ */
+export const LANDING_PATH = "/knowledge";
+
+/** The catalog's place names (`m.nav.knowledge`, …): the string entries of `nav`. */
 type PlaceName = { [K in keyof Messages["nav"]]: Messages["nav"][K] extends string ? K : never }[keyof Messages["nav"]];
 
 /** A place's name as a message accessor. */
@@ -227,10 +232,10 @@ export interface NavAccess {
 
 /**
  * WORKSPACE: where the organisation's knowledge and work live, filtered by workspace modules. Inbox is the top-row bell.
- * New chat starts a conversation; the conversations themselves are the sidebar's last group, Recent.
+ * Knowledge comes first (it is where everyone lands); New chat starts a conversation, and the conversations themselves are
+ * the sidebar's last group, Recent.
  */
 export const MEMBER_NAV: readonly NavItem[] = [
-  { id: "home", label: place("home"), icon: House, href: "/home" },
   { id: "knowledge", label: place("knowledge"), icon: BookOpen, href: "/knowledge", sections: "library", home: place("browse") },
   { id: "chat", label: place("newChat"), icon: MessageSquarePlus, href: "/chat" },
   { id: "work", label: place("work"), icon: Sparkles, href: "/work", module: "work" },
@@ -325,7 +330,6 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/workspaces", title: place("chooseWorkspace"), mode: "auth" },
   { pattern: "/s/:token", title: place("sharedLink"), mode: "auth" },
   { pattern: "/w/:code", title: place("joinWorkspace"), mode: "auth" },
-  { pattern: "/home", title: place("home"), mode: "workspace", nav: "home" },
   { pattern: "/projects", title: place("projects"), mode: "workspace", nav: "projects" },
   { pattern: "/project/:id", title: place("project"), mode: "workspace", nav: "projects" },
   { pattern: "/contributions", title: place("myContributions"), mode: "workspace", nav: "contributions" },

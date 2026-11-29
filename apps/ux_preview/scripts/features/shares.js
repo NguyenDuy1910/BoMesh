@@ -88,7 +88,7 @@
   /** What a share points at, for the caller: { type, name, path, canRead, mine (already holds the invite's role) }. */
   function targetOf(s) {
     const t = s.target;
-    if (t.type === 'workspace') return { type: t.type, name: wsName(s.ws), path: homeRoute(), canRead: true, mine: true };
+    if (t.type === 'workspace') return { type: t.type, name: wsName(s.ws), path: landingRoute(), canRead: true, mine: true };
     if (t.type === 'kb') { const kb = kbById(t.id); return kb && !kb.archived ? { type: t.type, kb, name: kb.name, path: kbHref(kb), canRead: canReadKb(kb), mine: KB_ROLE_RANK[kbRole(kb) || 'none'] >= KB_ROLE_RANK[s.role || 'viewer'] } : null; }
     if (t.type === 'doc') { const d = docById(t.id); return d && !d.archived ? { type: t.type, kb: kbById(d.kb), name: docTitle(d), path: '/doc/' + d.id, canRead: canSeeDoc(d) } : null; }
     if (t.type === 'space') {
@@ -235,8 +235,8 @@
     const r = accept(key);
     if (!r.canOpen) { refresh(); return; }
     openTarget(r);
-    // A workspace invite opens Home, whose welcome card greets a new member (it confirms the join itself).
-    if (!(r.path === homeRoute() && X.home.welcomes())) toast(`You joined ${r.name || r.wsName}`);
+    // A workspace invite opens the landing (Knowledge), whose welcome card greets a new member (it confirms the join itself).
+    if (!(r.path === landingRoute() && X.onboarding.welcomes())) toast(`You joined ${r.name || r.wsName}`);
   };
   A['sh-request'] = async el => {
     const key = el.dataset.key, u = shUi(key), r = resolve(key); if (u.busy || r.reason !== 'NO_ACCESS') return;

@@ -37,7 +37,7 @@
     const from = decodeURI((e.oldURL || '').split('#')[1] || ''), to = decodeURI(location.hash.slice(1));
     if (to.startsWith('/doc/') && from && !from.startsWith('/doc/')) origin = from;
   }, true);
-  /** Back only where the breadcrumb doesn't already lead: from a conversation ("Back to conversation"), Home, search, My library or
+  /** Back only where the breadcrumb doesn't already lead: from a conversation ("Back to conversation"), search, My library or
       a space. From Browse the breadcrumb's Knowledge is the way back, so Back would only repeat it. */
   function backBtn(conv) {
     if (conv) return iconBtn('arrow-left', 'Back to conversation', { href: '/chat/' + conv.id, cls: 'rdr-back' });

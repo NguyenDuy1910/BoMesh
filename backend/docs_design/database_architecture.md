@@ -172,8 +172,9 @@ The API maps these to `state`, `document.contentState`,
 `document.publicationState` and `document.indexingState`, where `OUTDATED` is
 `index_status = ready` with a `processed_version` that differs from
 `processing_version()` of the current configuration (parser, chunker,
-embedding model, index schema, contextualization model, preview
-representation version — citation highlights index the representation). The
+preview representation version — citation highlights index the
+representation —, embedding model, index schema; never the chat or
+contextualization model, which points and runs only record). The
 private `item_uploads` ledger is never exposed: it holds what a pending upload
 promised (`content_id`, `mime_type`, `size_bytes`, `file_name`) until
 completion turns it into revision 1, its `status` and `error_code` (for
@@ -313,7 +314,7 @@ Rules:
 
 ```text
 upload / archive upload / source sync  ->  Item (+ item_index_states pending) + item_revisions
-Ingestion Run (manual | api | schedule | platform_retry) -> ingestion_run_items -> processed index
+Ingestion Run (manual | api | schedule | platform_retry | taxonomy | bulk) -> ingestion_run_items -> processed index
 ```
 
 Adding data changes only the inventory: an upload stores its bytes and
@@ -468,18 +469,40 @@ holds identities and manifests only (`item_revisions.exports.structure`); no
 table stores blocks or geometry. Every citation read re-checks Item
 permission first.
 
-Qdrant points (index schema 12) are internal retrieval units: point and chunk
+Qdrant points (index schema 14) are internal retrieval units: point and chunk
 ids derive from chunk positions and never leave the backend. Each payload
-carries the retrieval fields (`chunk_text`, `contextual_text`,
-`semantic_context`, `context_key`, `embedding_model`, `section_path`), the
+carries the retrieval fields (`chunk_text`, `context_prefix`,
+`semantic_context`, `context_key`, `context_model` — the model that wrote
+`semantic_context`, for traceability —, `embedding_model`, `section_path`), the
 access pre-filter fields (`tenant_id`, `collection_item_id`, `published`,
 `is_deleted`) and the citation target of the chunk: `refs` (block refs, at
 least one), `quote` (plain text, ≤280 characters), `location`, `page`,
-`revision_number` and `structure_version`. A point without `refs`,
+`revision_number` and `structure_version`. The contextual text that is
+embedded and BM25-indexed is `context_prefix` followed by `chunk_text`: the
+payload stores the chunk text once and readers rebuild the contextual text
+(an absent prefix means the chunk text alone). A point without `refs`,
 `revision_number` or `structure_version` is not read. Qdrant filters on
 `tenant_id`, the governing `collection_item_id` and `published` are a
 pre-filter only; PostgreSQL re-checks every hit, and viewer and content
 reads fetch by `item_id`.
+
+#### Vector index
+
+One collection (`make qdrant-init`, the only place it is created) holds every
+tenant's points: a dense `content` vector (cosine) and a sparse `content_bm25`
+vector Qdrant computes from the contextual text (IDF). It is configured for
+1.5–6 million points (16–31k documents of 50–200 chunks): at 1,536 dimensions
+the original vectors alone are 9–37 GB, so they, the payloads and the BM25
+index live on disk (mmap), while int8 scalar quantization (quantile 0.99,
+always in RAM: 2.3–9.2 GB) and the HNSW graph (`m` 16, `ef_construct` 128)
+stay in memory. Dense search walks the quantized vectors and re-scores twice
+the candidates with the originals (`rescore`, oversampling 2). `tenant_id` is
+the tenant payload index; every filtered field has a payload index
+(`chunk_id` on disk, `chunk_index` lookup only). HNSW is built once a segment
+holds 20,000 KB of unindexed vectors; a bulk ingest sets the threshold to 0
+first and back afterwards (`make qdrant-indexing`), so segments are indexed
+once rather than rebuilt while they grow. Writes go in requests of 256 points
+built one request at a time.
 
 ### Conversations
 
@@ -512,6 +535,7 @@ with the provider's row, not with the canonical one.
 | `integration_connections.config`, `ingestion_sources.config`/`sync_checkpoint` | the connector | provider-specific, opaque to the core |
 | `external_resources.provider_data` | the connector: provider facts about one external object (labels, owners, provider path and kind, hierarchy, its cache) | provider-specific; the canonical Item never holds them |
 | `item_revisions.exports` | the producers of derived products (representation, cover, Structured Document manifest, archive expansion summary) | manifests of products, read with their revision |
+| `document_profiles.source_metadata` | the batch import (`document_contract.md` "Source metadata"): the source catalogue record a Document was created from — record id, source, URL, the raw fields as the source gave them, the normalised snapshot and the source categories with their paths | catalogue fields differ per source (MARC, OJS, curricula) and are read whole: by CLASSIFYING as hints and by reviewers as lineage; what queries filter on (issuer, number, dates, applicability) is copied into the typed profile columns with field source `source` |
 | `contributions.suggestions`/`flags`, `request_types.fields`/`rules`, `requests.fields`/`assistant_context`/`eligibility`, `artifacts.evidence_review`, `evidence_review_cells.citations`, `message_citations.highlights` | their service, typed in the API | small documents read whole with the row |
 | `ingestion_runs.scope`/`configuration`, `ingestion_run_items.phases`, `ingestion_syncs.failures`, `operations.error`, `*.error` | the run, sync or operation | snapshots and google.rpc.Status, read whole |
 | `conversations.state`, `sandbox_sessions.manifest`/`provider_state` | the assistant runtime | never exposed |
@@ -726,8 +750,9 @@ Indexes follow known access paths, not every foreign key:
   descendant; item concepts by concept/state/item and the suggestions queue by
   scheme/state/time (one live label per (item, concept, section) and one
   accepted primary per (item, scheme), partial unique); classifications by
-  scheme/outcome; profiles by issuer and issue date; applicability and
-  affiliations by concept
+  scheme/outcome; profiles by issuer, issue date and `document_number_key`,
+  and the profiles waiting for a number by GIN on `unresolved_supersedes`;
+  applicability and affiliations by concept
 - connections by tenant/connector/status and owner
 - sources by tenant/code, connection and target collection; due schedules by
   `next_sync_at`; syncs by source/start time and one running per source

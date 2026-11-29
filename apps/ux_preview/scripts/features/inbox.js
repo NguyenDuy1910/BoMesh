@@ -199,7 +199,7 @@
     const foot = `<span class="grow">${linkBtn('Notification settings', { act: 'inbox-prefs', icon: 'settings' })}</span>${unread ? btn('Mark all read', { v: 'ghost', size: 'sm', icon: 'check-check', act: 'inbox-readall' }) : ''}`;
     return { title: 'Inbox', width: 400, body: `<div class="inbox-pop">${body}</div>`, foot };
   };
-  /** Opens the bell's popover from elsewhere (⌘K, Home). */
+  /** Opens the bell's popover from elsewhere (⌘K). */
   A['inbox-show'] = () => { const b = $('#topbar-inbox'); if (b) openPopover(b); };
 
   const markRead = id => S.inbox.read.add(id);

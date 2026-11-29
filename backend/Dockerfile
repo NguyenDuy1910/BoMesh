@@ -23,9 +23,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
 FROM ${PYTHON_IMAGE}
-# libgl1 + libglib2.0-0: opencv-python (docling/rapidocr); curl: container healthchecks.
+# libgl1 + libglib2.0-0: opencv-python (docling/rapidocr); libarchive13: RAR and 7z
+# archives (libarchive-c); curl: container healthchecks.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl libgl1 libglib2.0-0 \
+    && apt-get install -y --no-install-recommends ca-certificates curl libarchive13 libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --home-dir /home/app --create-home --shell /usr/sbin/nologin app \

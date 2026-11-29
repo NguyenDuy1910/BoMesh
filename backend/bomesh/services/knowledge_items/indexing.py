@@ -48,6 +48,7 @@ from bomesh.connector.protocol import (
 from bomesh.db.engine import advisory_lock_scope, transaction_scope
 from bomesh.db.models import (
     Contribution,
+    DocumentProfile,
     ExternalResource,
     Item,
     ItemIndexState,
@@ -65,6 +66,7 @@ from bomesh.document_index import (
 )
 from bomesh.document_structure import StructureManifest, StructureRef
 from bomesh.iam.authorizer import item_ancestry
+from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.services import (
     DocumentNotFoundError,
     DocumentProcessingError,
@@ -81,6 +83,7 @@ from bomesh.services.knowledge_items.original_parser import (
     OriginalParser,
     parsed_as_pdf,
     parsed_file_name,
+    shared_downloads,
 )
 from bomesh.services.knowledge_items.structure_store import (
     ParsedStructure,
@@ -100,7 +103,10 @@ from bomesh.services.taxonomy.classification import (
     load_plan,
     prepare,
 )
-from bomesh.services.taxonomy.profiles import write_extracted_profile
+from bomesh.services.taxonomy.profiles import (
+    classification_hints,
+    write_extracted_profile,
+)
 
 if TYPE_CHECKING:
     from bomesh.services.ingestion.run_engine import RunClassification
@@ -300,22 +306,27 @@ class ItemIngestionService:
                     await ItemService(session).mark_index_processing(document.id)
                 if progress is not None:
                     progress("parsing", 0, 0)
-                structure = await self._structures.ensure(
-                    document, revision=revision, read_images=read_images
-                )
-                async with self._locating(document, revision, structure.document) as locator:
-                    chunks = await asyncio.to_thread(
-                        self._chunk,
-                        structure.document,
-                        document=document,
-                        revision=revision,
-                        locator=locator,
+                # The parse and the locator read one download of the original.
+                async with shared_downloads():
+                    structure = await self._structures.ensure(
+                        document, revision=revision, read_images=read_images
                     )
+                    async with self._locating(document, revision, structure.document) as locator:
+                        chunks = await asyncio.to_thread(
+                            self._chunk,
+                            structure.document,
+                            document=document,
+                            revision=revision,
+                            locator=locator,
+                        )
+            except ProviderUnavailableError:
+                # Not the document's failure: its run queues it again.
+                raise
             except Exception:
                 await self._record_failure(document.id)
                 raise
 
-            item = _envelope(document, revision, source=started.source)
+            item = _envelope(document, revision, source=started.source, hints=started.hints)
             return await self.process_item_content(
                 document,
                 item,
@@ -375,7 +386,7 @@ class ItemIngestionService:
             )
             if plan is None:
                 return len(chunks)
-            item = _envelope(document, revision, source=started.source)
+            item = _envelope(document, revision, source=started.source, hints=started.hints)
             prepared = await self._prepare(
                 plan,
                 item,
@@ -481,6 +492,8 @@ class ItemIngestionService:
                     classified=classified,
                 )
             return count
+        except ProviderUnavailableError:
+            raise
         except Exception:
             await self._record_failure(stored.id)
             raise
@@ -496,7 +509,8 @@ class ItemIngestionService:
         source_id: UUID | None,
     ) -> PreparedDocument | None:
         """The Document's classification request; ``None`` (logged) when preparing failed:
-        CLASSIFYING is best effort and the Document is indexed with its labels unchanged."""
+        CLASSIFYING is best effort and the Document is indexed with its labels unchanged.
+        A model provider that cannot serve anyone is not a preparing failure: raised."""
 
         try:
             return await prepare(
@@ -506,6 +520,8 @@ class ItemIngestionService:
                 ),
                 self._signals,
             )
+        except ProviderUnavailableError:
+            raise
         except Exception:
             log.warning("classification could not be prepared item_id=%s", item_id, exc_info=True)
             return None
@@ -708,6 +724,9 @@ class ItemIngestionService:
                 await item_ancestry(session, decision) if decision is not None else path[1:]
             )
             source, source_id = await _provider_identity(session, document.id)
+            source_metadata = await session.scalar(
+                select(DocumentProfile.source_metadata).where(DocumentProfile.item_id == document.id)
+            )
             return _ProcessingStart(
                 document=document,
                 collection_id=collection_id,
@@ -715,6 +734,7 @@ class ItemIngestionService:
                 ancestor_ids=tuple(node.item_id for node in placement),
                 source=source,
                 source_id=source_id,
+                hints=classification_hints(source_metadata),
             )
 
     @staticmethod
@@ -736,19 +756,7 @@ class ItemIngestionService:
         if item is None:
             return
         items = ItemService(session)
-        if item.deleted_at is not None:
-            # Deleted while indexing: the points just written are live; the
-            # payload sync tombstones them.
-            await items.mark_payload_dirty((item_id,), func.now())
-            return
-        current = await items.current_revision(item_id)
-        unchanged = (
-            (current.revision_number if current is not None else None) == context.revision_number
-            and str(await _governing_collection(session, item_id)) == context.collection_item_id
-        )
-        if not unchanged:
-            await items.set_index_state((item,), index_status="pending")
-            await items.mark_payload_dirty((item_id,), func.now())
+        if not await _indexed_content_is_current(session, items, item, context):
             return
         await items.mark_index_ready(
             item_id,
@@ -802,6 +810,33 @@ class _ProcessingStart:
     #: (CLASSIFYING's source rules); ``None`` for an upload.
     source: SourceIdentity | None
     source_id: UUID | None
+    #: What CLASSIFYING reads of the source record of a batch-imported Document
+    #: (:func:`classification_hints`); empty otherwise.
+    hints: dict[str, str | list[str]]
+
+
+async def _indexed_content_is_current(
+    session: AsyncSession, items: ItemService, item: Item, context: IndexingContext
+) -> bool:
+    """Whether the points just written still describe the (locked) Document.
+
+    Deleted meanwhile: the payload sync tombstones the live points. Another
+    revision or governing collection meanwhile: the Document is pending again
+    and its payload is re-applied.
+    """
+
+    if item.deleted_at is not None:
+        await items.mark_payload_dirty((item.id,), func.now())
+        return False
+    current = await items.current_revision(item.id)
+    revision = current.revision_number if current is not None else None
+    if revision == context.revision_number and (
+        str(await _governing_collection(session, item.id)) == context.collection_item_id
+    ):
+        return True
+    await items.set_index_state((item,), index_status="pending")
+    await items.mark_payload_dirty((item.id,), func.now())
+    return False
 
 
 async def _record_classification(
@@ -891,13 +926,18 @@ async def _provider_identity(
 
 
 def _envelope(
-    document: Item, revision: ItemRevision, *, source: SourceIdentity | None
+    document: Item,
+    revision: ItemRevision,
+    *,
+    source: SourceIdentity | None,
+    hints: dict[str, str | list[str]] | None = None,
 ) -> DocumentItem:
     """What the index says about the Document beside its chunks.
 
     ``source`` is the provider identity of a synced Document; an upload
     carries its own. Retrieval is Collection-scoped, so the payload carries no
-    reader list; contextualization reads the Document's description (its summary).
+    reader list; contextualization reads the Document's description (its summary)
+    and CLASSIFYING also the ``hints`` of its source record.
     """
 
     file_name = parsed_file_name(document, revision)
@@ -919,7 +959,10 @@ def _envelope(
             if document.parent_item_id
             else Hierarchy()
         ),
-        metadata={"summary": document.description} if document.description else {},
+        metadata={
+            **({"summary": document.description} if document.description else {}),
+            **(hints or {}),
+        },
     )
 
 

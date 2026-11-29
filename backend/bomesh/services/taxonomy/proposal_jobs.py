@@ -2,6 +2,8 @@
 
 Neither job ever creates a concept: each writes ``concept_proposals`` (state
 ``open``) with the Documents that motivated it; a curator accepts or rejects.
+:func:`create_proposal` is also how the batch import proposes the source
+categories no concept matched (``origin = source``).
 
 - :func:`propose_from_clusters` (weekly): per classification scheme, the
   Documents the classifier was unsure about (``outcome = uncertain``, or
@@ -146,7 +148,7 @@ async def propose_from_clusters(
             if draft is None:
                 continue
             async with transaction_scope(sessions) as session:
-                await _create_proposal(
+                await create_proposal(
                     session,
                     scheme,
                     kind="new_concept",
@@ -210,7 +212,7 @@ async def propose_from_corrections(
             if phrase is None:
                 continue
             text, item_ids = phrase
-            await _create_proposal(
+            await create_proposal(
                 session,
                 scheme,
                 kind="label",
@@ -398,7 +400,7 @@ async def _top_concept_names(session: AsyncSession, scheme_id: UUID) -> list[str
     )
 
 
-async def _create_proposal(
+async def create_proposal(
     session: AsyncSession,
     scheme: ConceptScheme,
     *,
@@ -468,6 +470,7 @@ __all__ = [
     "ClusterDocument",
     "ProposalDraft",
     "chat_namer",
+    "create_proposal",
     "propose_from_clusters",
     "propose_from_corrections",
 ]

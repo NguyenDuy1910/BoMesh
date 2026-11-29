@@ -1,6 +1,6 @@
 /* Assistant (/assistant) — how the workspace assistant answers and what
    people see when they start a chat. Edits are a local draft with a live
-   preview; Publish writes D.assistant (read by the chat home and Home).
+   preview; Publish writes D.assistant (read by New chat).
    Starters: `starters` is what everyone sees; `audienceStarters[roleOrGroupId]`
    gives a real workspace role or group its own list (a group list wins over a role list).
    Exports: X.assistantStarters(userId?) — the starters one person sees. */

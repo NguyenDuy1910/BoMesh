@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { ArrowLeft, ChevronRight, Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -25,6 +26,7 @@ export interface CompactHeaderProps {
  * Left: the menu button (off-canvas only), then the page's context — Back on phones for sub-pages, its parents as a
  * quiet trail, its title (the page's H1 for index pages; entity and reading pages carry their own H1, so the title
  * peeks in once that header scrolls away: `is-past-hero` on `#main`), its chips and a short status line.
+ * Centre (optional, `PageChrome` `center`, index pages only): the page's own tools, centred over the page.
  * Right: the page's actions (compact; icon-only on phones), then search (only while the sidebar is off-canvas) and Inbox.
  */
 export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHeaderProps) {
@@ -39,7 +41,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
 
   return (
     <header className="topbar">
-      <div className="topbar__inner">
+      <div className={clsx("topbar__inner", own && chrome.center && "has-center")}>
         <IconButton
           icon={Menu}
           tip={m.nav.topbar.openSidebar}
@@ -85,6 +87,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
           {own && chrome.extra ? <span className="topbar__extra">{chrome.extra}</span> : null}
           {own && chrome.meta ? <span className="topbar__meta truncate">{chrome.meta}</span> : null}
         </div>
+        {own && chrome.center ? <div className="topbar__center">{chrome.center}</div> : null}
         <div className="topbar__end" id="topbar-end">
           {chrome.actions ? <div className="topbar__actions">{chrome.actions}</div> : null}
           <div className="topbar__global">

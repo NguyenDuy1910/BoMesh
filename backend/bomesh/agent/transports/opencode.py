@@ -15,6 +15,12 @@ OpenCode names models by a bare id (``gpt-5.6-luna``); BoMesh configures models
 as ``vendor/model`` (``openai/gpt-5.6-luna``) and that name stays the identity
 index points and ``processing_version()`` record. The vendor prefix is dropped
 only on the wire, so moving a model to OpenCode keeps every stored vector.
+
+Non-streaming responses and embeddings are asked again while they fail
+transiently, and an exhausted key or a provider that stays down raises
+:class:`~bomesh.provider_gate.ProviderUnavailableError`
+(:func:`~bomesh.provider_gate.call_with_retries`); streaming requests keep the
+SDK's own retries.
 """
 
 from __future__ import annotations
@@ -28,9 +34,11 @@ from openai.types.responses import Response, ResponseInputParam, ResponseStreamE
 
 from bomesh.agent.transports.openai import ordered_vectors
 from bomesh.document_index import EmbeddingRejectedError
+from bomesh.provider_gate import DEFAULT_RETRY_POLICY, RetryPolicy, call_with_retries
 
-#: Embedding responses no retry can change: bad request, key, credit, model.
-_REJECTED_EMBEDDING_STATUSES = frozenset({400, 401, 402, 403, 404, 422})
+#: Embedding responses no retry can change: bad request, unknown model, a
+#: refused input. (A rejected key or spent credit is ProviderUnavailableError.)
+_REJECTED_EMBEDDING_STATUSES = frozenset({400, 403, 404, 413, 422})
 
 
 class OpenCodeTransport:
@@ -48,6 +56,7 @@ class OpenCodeTransport:
         embedding_model: str | None = None,
         timeout: float = 60.0,
         client: AsyncOpenAI | None = None,
+        retry_policy: RetryPolicy = DEFAULT_RETRY_POLICY,
     ) -> None:
         if timeout <= 0:
             raise ValueError("timeout must be greater than zero")
@@ -68,6 +77,9 @@ class OpenCodeTransport:
         else:
             self._owns_client = False
         self._client = client
+        # SDK retries off: call_with_retries owns them on the non-streaming path.
+        self._single_attempt = client.with_options(max_retries=0)
+        self._retry_policy = retry_policy
 
     async def responses(
         self,
@@ -80,8 +92,13 @@ class OpenCodeTransport:
 
         if "stream" in params:
             raise ValueError("use stream_response for streaming Responses requests")
-        response = await self._client.responses.create(
-            model=self._model(model), input=input, **params
+        selected_model = self._model(model)
+        response = await call_with_retries(
+            self.provider,
+            lambda: self._single_attempt.responses.create(
+                model=selected_model, input=input, **params
+            ),
+            policy=self._retry_policy,
         )
         return cast(Response, response)
 
@@ -110,10 +127,13 @@ class OpenCodeTransport:
     ) -> CreateEmbeddingResponse:
         """Create embeddings and return the SDK response unchanged."""
 
-        return await self._client.embeddings.create(
-            model=opencode_model_id(model or self.embedding_model),
-            input=input,
-            **params,
+        selected_model = opencode_model_id(model or self.embedding_model)
+        return await call_with_retries(
+            self.provider,
+            lambda: self._single_attempt.embeddings.create(
+                model=selected_model, input=input, **params
+            ),
+            policy=self._retry_policy,
         )
 
     async def embed_query(self, query: str) -> list[float]:

@@ -2,15 +2,19 @@
 
 The one writer of ``document_profiles``, ``document_applicability`` and
 ``document_supersessions``. Processing writes what it extracted
-(:func:`write_extracted_profile`); people set issuance and applicability
-(UpdateItem ``document.issuance`` / ``document.applicability``). A field a
-person set is marked ``human`` in ``field_sources`` and extraction never
-overwrites it (``document_contract.md`` "Processing").
+(:func:`write_extracted_profile`); the batch import writes what a source
+catalogue states (:func:`write_source_profile`); people set issuance and
+applicability (UpdateItem ``document.issuance`` / ``document.applicability``).
+``field_sources`` marks each field ``extracted``, ``source`` or ``human``:
+extraction never overwrites a ``source`` or ``human`` field, and a source
+never overwrites a ``human`` one (``document_contract.md`` "Processing").
 
 Superseded documents are resolved by ``document_number`` among the tenant's
-live documents (exact, then ignoring case and whitespace); a number not found
-yet stays in ``unresolved_supersedes`` and is resolved when a document with
-that number gets its profile.
+live documents (exact, then by ``document_number_key``: ignoring case and
+whitespace); the key of a number not found yet stays in
+``unresolved_supersedes`` and is resolved when a document with that key gets
+its profile. Both lookups are indexed, and resolving locks only the profiles
+waiting for that key.
 """
 
 from __future__ import annotations
@@ -20,10 +24,10 @@ from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from sqlalchemy import Uuid, delete, func, literal, select
+from sqlalchemy import Uuid, delete, func, literal, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -53,6 +57,8 @@ ISSUANCE_SOURCES = (
     "effective_date",
     "supersedes",
 )
+#: ``field_sources`` values extraction leaves alone.
+_STATED = ("human", "source")
 _NUMBER_LENGTH = 128
 _SPACES = re.compile(r"\s+")
 
@@ -99,6 +105,26 @@ class ProfileRecord:
     field_sources: Mapping[str, str] = field(default_factory=dict)
 
 
+@dataclass(frozen=True, slots=True)
+class SourceProfileInput:
+    """What a source catalogue record states about a Document (batch import).
+
+    ``None``/empty fields are not stated; ``metadata`` is the record snapshot
+    stored whole in ``source_metadata``. Issuer and unit ids name org-unit
+    concepts, program ids program concepts of the tenant.
+    """
+
+    metadata: Mapping[str, object]
+    issuer_id: UUID | None = None
+    number: str | None = None
+    issued_on: date | None = None
+    effective_on: date | None = None
+    #: institution | unit | program | cohort; set with ``unit_ids``/``program_ids``.
+    level: str | None = None
+    unit_ids: tuple[UUID, ...] = ()
+    program_ids: tuple[UUID, ...] = ()
+
+
 # ---- Processing ----------------------------------------------------------------
 
 
@@ -110,7 +136,7 @@ async def write_extracted_profile(
     *,
     revision_number: int | None,
 ) -> None:
-    """Write what classification extracted; human fields stay, others take the new values.
+    """Write what classification extracted; source and human fields stay, others take the new values.
 
     A field the revision no longer yields is cleared (it described an older revision).
     """
@@ -119,7 +145,7 @@ async def write_extracted_profile(
     sources = dict(profile.field_sources or {})
 
     def writable(name: str, present: bool) -> bool:
-        if sources.get(name) == "human":
+        if sources.get(name) in _STATED:
             return False
         if present:
             sources[name] = "extracted"
@@ -131,10 +157,11 @@ async def write_extracted_profile(
         profile.issuer_concept_id = metadata.issuer_concept_id
     if writable("campus", metadata.campus_concept_id is not None):
         profile.campus_concept_id = metadata.campus_concept_id
-    previous_number = profile.document_number
+    previous_key = profile.document_number_key
     if writable("number", metadata.number is not None):
-        profile.document_number = (
-            metadata.number[:_NUMBER_LENGTH] if metadata.number is not None else None
+        _set_number(
+            profile,
+            metadata.number[:_NUMBER_LENGTH] if metadata.number is not None else None,
         )
     if writable("issue_date", metadata.issued_on is not None):
         profile.issued_on = metadata.issued_on
@@ -162,13 +189,127 @@ async def write_extracted_profile(
         resolved, unresolved = await _resolve_numbers(
             session, tenant_id, item_id, metadata.supersedes
         )
-        await _add_supersessions(session, item_id, resolved, source="extracted")
+        await _add_supersessions(
+            session, ((item_id, target) for target in resolved), source="extracted"
+        )
         profile.unresolved_supersedes = unresolved
     profile.field_sources = sources
     profile.revision_number = revision_number
     await session.flush()
-    if profile.document_number and profile.document_number != previous_number:
-        await _resolve_pending(session, tenant_id, item_id, profile.document_number)
+    if profile.document_number_key and profile.document_number_key != previous_key:
+        await _resolve_pending(session, tenant_id, item_id, profile.document_number_key)
+
+
+# ---- Batch import ----------------------------------------------------------------
+
+
+async def write_source_profile(
+    session: AsyncSession, item_id: UUID, tenant_id: UUID, stated: SourceProfileInput
+) -> None:
+    """Store the source record and the fields it states (``field_sources`` ``source``).
+
+    A field a person set stays theirs. A field an earlier version of the record
+    stated and this one no longer does is cleared (extraction fills it again);
+    fields extraction found and the record is silent on stay. Concepts outside
+    the tenant's published authority schemes are dropped.
+    """
+
+    issuer = stated.issuer_id
+    if issuer is not None and not await _authority(session, tenant_id, ORG_UNIT_SCHEME, (issuer,)):
+        issuer = None
+    units = await _authority(session, tenant_id, ORG_UNIT_SCHEME, stated.unit_ids) if stated.unit_ids else set()
+    programs = (
+        await _authority(session, tenant_id, PROGRAM_SCHEME, stated.program_ids)
+        if stated.program_ids
+        else set()
+    )
+    level = stated.level if stated.level in APPLICABILITY_LEVELS else None
+    profile = await _profile(session, item_id)
+    sources = dict(profile.field_sources or {})
+    profile.source_metadata = dict(stated.metadata)
+
+    def writable(name: str, present: bool) -> bool:
+        held = sources.get(name)
+        if held == "human" or (not present and held != "source"):
+            return False
+        if present:
+            sources[name] = "source"
+        else:
+            sources.pop(name, None)
+        return True
+
+    if writable("issuer", issuer is not None):
+        profile.issuer_concept_id = issuer
+    previous_key = profile.document_number_key
+    number = stated.number.strip()[:_NUMBER_LENGTH] if stated.number and stated.number.strip() else None
+    if writable("number", number is not None):
+        _set_number(profile, number)
+    if writable("issue_date", stated.issued_on is not None):
+        profile.issued_on = stated.issued_on
+    if writable("effective_date", stated.effective_on is not None):
+        profile.effective_on = stated.effective_on
+    applies = bool(level and (units or programs))
+    if writable("applicability", applies):
+        profile.applicability_level = level if applies else None
+        profile.applicability_cohorts = []
+        profile.applicability_confidence = 1.0 if applies else None
+        await _replace_applicability(
+            session,
+            item_id,
+            [*(u for u in stated.unit_ids if u in units), *(p for p in stated.program_ids if p in programs)],
+        )
+    profile.field_sources = sources
+    await session.flush()
+    if profile.document_number_key and profile.document_number_key != previous_key:
+        await _resolve_pending(session, tenant_id, item_id, profile.document_number_key)
+
+
+#: The longest source abstract CLASSIFYING reads (the document part's metadata is bounded).
+_HINT_ABSTRACT = 1500
+#: Source categories and keywords CLASSIFYING reads at most.
+_HINT_ITEMS = 12
+
+
+def classification_hints(source_metadata: Mapping[str, Any] | None) -> dict[str, str | list[str]]:
+    """What CLASSIFYING reads of a Document's source record, as envelope metadata:
+    ``source_title``, ``source_abstract``, ``source_keywords`` and
+    ``source_categories`` (``Root › … › Name (kind)``, with ``= concept`` when
+    the import matched one). Empty without a source record."""
+
+    if not source_metadata:
+        return {}
+    normalized = source_metadata.get("normalized")
+    normalized = normalized if isinstance(normalized, Mapping) else {}
+    hints: dict[str, str | list[str]] = {}
+    title = normalized.get("title")
+    if isinstance(title, str) and title.strip():
+        hints["source_title"] = title.strip()
+    abstract = normalized.get("abstract")
+    if isinstance(abstract, str) and abstract.strip():
+        hints["source_abstract"] = " ".join(abstract.split())[:_HINT_ABSTRACT]
+    keywords = normalized.get("keywords")
+    if isinstance(keywords, list):
+        words = [str(word).strip() for word in keywords if str(word).strip()]
+        if words:
+            hints["source_keywords"] = list(dict.fromkeys(words))[:_HINT_ITEMS]
+    categories = source_metadata.get("categories")
+    lines: list[str] = []
+    for category in categories if isinstance(categories, list) else ():
+        if not isinstance(category, Mapping) or category.get("kind") == "navigation":
+            continue
+        path = category.get("path")
+        names = [str(part) for part in path if str(part).strip()] if isinstance(path, list) else []
+        line = " › ".join(names or [str(category.get("name") or "")]).strip()
+        if not line:
+            continue
+        if category.get("kind"):
+            line += f" ({category['kind']})"
+        if category.get("concept"):
+            line += f" = {category['concept']}"
+        lines.append(line)
+    if lines:
+        hints["source_categories"] = list(dict.fromkeys(lines))[:_HINT_ITEMS]
+    return hints
 
 
 # ---- People ---------------------------------------------------------------------
@@ -218,11 +359,10 @@ async def set_issuance(
                 "Each superseded item must be another document of the workspace.",
             )
     profile = await _profile(session, item_id)
-    previous_number = profile.document_number
-    number = issuance.number.strip() if issuance.number else None
+    previous_key = profile.document_number_key
     profile.issuer_concept_id = issuance.issuer_id
     profile.campus_concept_id = issuance.campus_id
-    profile.document_number = number or None
+    _set_number(profile, issuance.number.strip() if issuance.number else None)
     profile.issued_on = issuance.issued_on
     profile.effective_on = issuance.effective_on
     profile.unresolved_supersedes = []
@@ -233,10 +373,12 @@ async def set_issuance(
     await session.execute(
         delete(DocumentSupersession).where(DocumentSupersession.item_id == item_id)
     )
-    await _add_supersessions(session, item_id, superseded, source="human")
+    await _add_supersessions(
+        session, ((item_id, target) for target in superseded), source="human"
+    )
     await session.flush()
-    if profile.document_number and profile.document_number != previous_number:
-        await _resolve_pending(session, tenant_id, item_id, profile.document_number)
+    if profile.document_number_key and profile.document_number_key != previous_key:
+        await _resolve_pending(session, tenant_id, item_id, profile.document_number_key)
 
 
 async def set_applicability(
@@ -359,6 +501,7 @@ async def merge_profiles(
                 issuer_concept_id=duplicate.issuer_concept_id,
                 campus_concept_id=duplicate.campus_concept_id,
                 document_number=duplicate.document_number,
+                document_number_key=duplicate.document_number_key,
                 issued_on=duplicate.issued_on,
                 effective_on=duplicate.effective_on,
                 applicability_level=duplicate.applicability_level,
@@ -367,6 +510,7 @@ async def merge_profiles(
                 field_sources=dict(duplicate.field_sources or {}),
                 unresolved_supersedes=list(duplicate.unresolved_supersedes or ()),
                 revision_number=duplicate.revision_number,
+                source_metadata=duplicate.source_metadata,
             )
         )
         await session.flush()
@@ -443,15 +587,22 @@ async def _replace_applicability(
 
 
 async def _add_supersessions(
-    session: AsyncSession, item_id: UUID, superseded: Iterable[UUID], *, source: str
+    session: AsyncSession,
+    pairs: Iterable[tuple[UUID, UUID]],
+    *,
+    source: str,
 ) -> None:
-    for target in dict.fromkeys(superseded):
-        if target != item_id:
-            await session.execute(
-                pg_insert(DocumentSupersession)
-                .values(item_id=item_id, superseded_item_id=target, source=source)
-                .on_conflict_do_nothing()
-            )
+    """Insert (superseding, superseded) Document pairs in one statement."""
+
+    rows = [
+        {"item_id": item_id, "superseded_item_id": target, "source": source}
+        for item_id, target in dict.fromkeys(pairs)
+        if item_id != target
+    ]
+    if rows:
+        await session.execute(
+            pg_insert(DocumentSupersession).values(rows).on_conflict_do_nothing()
+        )
 
 
 async def _authority(
@@ -476,86 +627,95 @@ async def _authority(
 
 
 def _number_key(number: str) -> str:
+    """The ``document_number_key`` of a printed number: no whitespace, lower case."""
+
     return _SPACES.sub("", number).lower()
 
 
-def _live_numbered(tenant_id: UUID, item_id: UUID):
-    return (
-        select(Item.id)
-        .join(DocumentProfile, DocumentProfile.item_id == Item.id)
-        .where(
-            Item.tenant_id == tenant_id,
-            Item.item_kind == "document",
-            Item.deleted_at.is_(None),
-            Item.id != item_id,
-        )
-    )
+def _set_number(profile: DocumentProfile, number: str | None) -> None:
+    """Set the printed number and its key together (a blank number is none)."""
+
+    key = _number_key(number) if number else ""
+    profile.document_number = number if key else None
+    profile.document_number_key = key or None
 
 
 async def _resolve_numbers(
     session: AsyncSession, tenant_id: UUID, item_id: UUID, numbers: Sequence[str]
 ) -> tuple[list[UUID], list[str]]:
-    """Documents with the printed numbers (exact, else ignoring case and whitespace)."""
+    """Documents with the printed numbers (exact, else the same key), in one query;
+    and the keys of the numbers no live document of the tenant has."""
 
-    resolved: list[UUID] = []
-    unresolved: list[str] = []
-    for number in dict.fromkeys(numbers):
-        found = list(
-            await session.scalars(
-                _live_numbered(tenant_id, item_id).where(
-                    DocumentProfile.document_number == number
-                )
+    keys = {number: _number_key(number) for number in dict.fromkeys(numbers)}
+    keys = {number: key for number, key in keys.items() if key}
+    if not keys:
+        return [], []
+    candidates = (
+        await session.execute(
+            select(
+                DocumentProfile.item_id,
+                DocumentProfile.document_number,
+                DocumentProfile.document_number_key,
+            )
+            .join(Item, Item.id == DocumentProfile.item_id)
+            .where(
+                DocumentProfile.document_number_key.in_(set(keys.values())),
+                Item.tenant_id == tenant_id,
+                Item.item_kind == "document",
+                Item.deleted_at.is_(None),
+                Item.id != item_id,
             )
         )
-        if not found:
-            found = list(
-                await session.scalars(
-                    _live_numbered(tenant_id, item_id).where(
-                        func.lower(
-                            func.regexp_replace(
-                                DocumentProfile.document_number, r"\s+", "", "g"
-                            )
-                        )
-                        == _number_key(number)
-                    )
-                )
-            )
-        if found:
-            resolved.extend(found)
+    ).tuples().all()
+    resolved: list[UUID] = []
+    unresolved: list[str] = []
+    for number, key in keys.items():
+        same_key = [(found, printed) for found, printed, other in candidates if other == key]
+        exact = [found for found, printed in same_key if printed == number]
+        matched = exact or [found for found, _ in same_key]
+        if matched:
+            resolved.extend(matched)
         else:
-            unresolved.append(number)
-    return resolved, unresolved
+            unresolved.append(key)
+    return resolved, list(dict.fromkeys(unresolved))
 
 
 async def _resolve_pending(
-    session: AsyncSession, tenant_id: UUID, item_id: UUID, number: str
+    session: AsyncSession, tenant_id: UUID, item_id: UUID, key: str
 ) -> None:
-    """Other documents' unresolved references to ``number`` now name this Document."""
+    """Other documents' unresolved references to ``key`` now name this Document.
 
-    key = _number_key(number)
-    waiting = list(
-        await session.scalars(
-            select(DocumentProfile)
-            .join(Item, Item.id == DocumentProfile.item_id)
-            .where(
-                Item.tenant_id == tenant_id,
-                Item.deleted_at.is_(None),
-                Item.id != item_id,
-                func.cardinality(DocumentProfile.unresolved_supersedes) > 0,
-            )
-            .with_for_update(of=DocumentProfile)
+    One UPDATE over the profiles whose ``unresolved_supersedes`` holds the key
+    (GIN ``@>``): only those rows are locked, not every profile still waiting
+    for some number.
+    """
+
+    waiting = (
+        select(DocumentProfile.item_id)
+        .join(Item, Item.id == DocumentProfile.item_id)
+        .where(
+            DocumentProfile.unresolved_supersedes.contains([key]),
+            Item.tenant_id == tenant_id,
+            Item.deleted_at.is_(None),
+            Item.id != item_id,
         )
     )
-    for profile in waiting:
-        remaining = [
-            ref for ref in profile.unresolved_supersedes if _number_key(ref) != key
-        ]
-        if len(remaining) == len(profile.unresolved_supersedes):
-            continue
-        await _add_supersessions(
-            session, profile.item_id, (item_id,), source="extracted"
+    resolved = list(
+        await session.scalars(
+            update(DocumentProfile)
+            .where(DocumentProfile.item_id.in_(waiting))
+            .values(
+                unresolved_supersedes=func.array_remove(
+                    DocumentProfile.unresolved_supersedes, key
+                )
+            )
+            .returning(DocumentProfile.item_id)
+            .execution_options(synchronize_session="fetch")
         )
-        profile.unresolved_supersedes = remaining
+    )
+    await _add_supersessions(
+        session, ((waiting_id, item_id) for waiting_id in resolved), source="extracted"
+    )
     await session.flush()
 
 
@@ -565,9 +725,12 @@ __all__ = [
     "ApplicabilityInput",
     "IssuanceInput",
     "ProfileRecord",
+    "SourceProfileInput",
+    "classification_hints",
     "merge_profiles",
     "profile_records",
     "set_applicability",
     "set_issuance",
     "write_extracted_profile",
+    "write_source_profile",
 ]

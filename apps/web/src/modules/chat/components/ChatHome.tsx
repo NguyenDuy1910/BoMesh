@@ -9,10 +9,13 @@ import { PageChrome } from "@/components/shell/page-chrome";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { resourceId } from "@/lib/api/client";
 import { rel } from "@/lib/format";
+import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { useComposerFiles } from "@/modules/artifacts";
 import { batchGetItems, itemName } from "@/modules/knowledge/api";
 import { useItemsByName, useRecentItems } from "@/modules/knowledge/queries";
+import { GettingStarted } from "@/modules/onboarding/components/GettingStarted";
+import { useOnboarding } from "@/modules/onboarding/model";
 import { conversationTitle, useRecentConversations, type Conversation } from "@/modules/projects";
 import { conversationTime } from "@/modules/projects/conversations";
 
@@ -20,23 +23,27 @@ import type { ConversationScope } from "../api";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
 import { useDraft } from "./Composer";
-import { focusComposer, NewChatBox, setHomeStart } from "./NewChatBox";
+import { focusComposer, NewChatBox, setNewChatStart } from "./NewChatBox";
 
 /**
- * New chat (`/chat`, preview `P.chats`): the composer and its suggestions, what you just read as one-click context, and — when
- * some exist — the conversations whose answers rely on documents that changed since. All your conversations are the sidebar's
- * Recent list.
+ * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line; a new member's name and one line on what
+ * the workspace is for), the composer and its suggestions, Getting started for new members (modules/onboarding), what you
+ * just read as one-click context, and — when some exist — the conversations whose answers rely on documents that changed
+ * since. All your conversations are the sidebar's Recent list. Until the member's read model has loaded the canvas is busy
+ * (the product tour waits for it).
  *
  * URL entry: `q` drafts the question (`send=1` sends at once), `scope` (collection item IDs, repeatable), `space`
  * (space ID), `doc` (document item IDs, repeatable → attachments) and `project` (project ID).
  */
 export function ChatHome() {
-  const { id: ws, hasModule } = useWorkspace();
+  const { id: ws, hasModule, workspace, member } = useWorkspace();
+  const session = useSession();
   const assistant = useAssistant();
+  const onboarding = useOnboarding();
   const router = useRouter();
   const params = useSearchParams();
-  const files = useComposerFiles("home");
-  const [, setDraft] = useDraft("home");
+  const files = useComposerFiles("new");
+  const [, setDraft] = useDraft("new");
   const { start } = useStartConversation();
 
   /* URL entry: consume once, then clear the address. */
@@ -71,20 +78,29 @@ export function ChatHome() {
         });
         return;
       }
-      setHomeStart({ scope, project });
+      setNewChatStart({ scope, project });
       if (q) setDraft(q);
       if (items.length) files.addRefs(items.map((i) => i!));
       focusComposer();
     })();
   }, [params, router, ws, hasModule, start, setDraft, files]);
 
+  const name = session?.user.displayName || member.displayName || session?.user.email || "";
+  const loading = onboarding.home.isPending || assistant.isPending;
   return (
-    <div className="chat-canvas">
+    <div className="chat-canvas" aria-busy={loading}>
       {/* The welcome is this page's heading: the top row stays empty. */}
       <PageChrome hero />
       <div className="chat-canvas__inner">
-        <h1 className="chat-canvas__title">{assistant.data?.welcomeMessage || "Tôi có thể giúp bạn tìm gì?"}</h1>
+        {/* Held (a blank line of the same height) until it is known whose welcome it is, so it never changes under the reader. */}
+        <h1 className="chat-canvas__title">
+          {loading ? "\u00a0" : onboarding.isNew ? `Chào mừng ${name}` : assistant.data?.welcomeMessage || "Tôi có thể giúp bạn tìm gì?"}
+        </h1>
+        {!loading && onboarding.isNew ? (
+          <p className="chat-canvas__lead">{`Đây là nơi ${workspace.displayName ?? ""} lưu giữ tài liệu. Hãy đặt một câu hỏi bất kỳ để bắt đầu.`}</p>
+        ) : null}
         <NewChatBox autoFocus />
+        {onboarding.starting ? <GettingStarted steps={onboarding.steps} onHide={onboarding.setHidden} /> : null}
         <JustRead />
         <ToReview />
       </div>
@@ -94,7 +110,7 @@ export function ChatHome() {
 
 /** What you just read, as one-click context for the next question (preview `chat-ref`). */
 function JustRead() {
-  const files = useComposerFiles("home");
+  const files = useComposerFiles("new");
   const recent = useRecentItems(8);
   const loaded = useItemsByName((recent.data ?? []).map((r) => r.item));
   const attached = new Set(files.files.map((f) => f.item));

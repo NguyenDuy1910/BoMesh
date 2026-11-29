@@ -7,7 +7,7 @@ import type { Reference } from "../content/reference";
 /**
  * The shared document preview (preview `features/preview.js`, KNOWLEDGE_HUB.md "Document preview"):
  * one quick-reading overlay for every place a document is referenced — Browse cards and rows, search
- * results, Saved, My files, Related, space materials, Home suggestions, chat citations
+ * results, Saved, My files, Related, space materials, chat citations
  * and work/request citations.
  *
  * One rendering of a document, its Original: a citation (a `Reference`) opens the Original of its revision with its

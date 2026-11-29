@@ -5,11 +5,11 @@
    (core/workspace.js) and the caller has the permission. */
 
 /** WORKSPACE: where the organisation's knowledge and work live, filtered by workspace modules. Inbox is the topbar bell (a popover).
-    Conversations are the sidebar's last group, Recent (as ChatGPT lists chats); projects have their own page, never listed inline.
-    Knowledge opens its personal sections (Saved · My files) as sub-rows while you're in it. */
+    Knowledge comes first: it is where everyone lands; New chat is second. Conversations are the sidebar's last group, Recent (as
+    ChatGPT lists chats); projects have their own page, never listed inline. Knowledge opens its personal sections (Saved · My
+    files) as sub-rows while you're in it. */
 function memberNav() {
   return [
-    { id: 'home', label: 'Home', icon: 'home', to: '/home' },
     { id: 'knowledge', label: 'Knowledge', icon: 'book', to: '/knowledge', home: 'Browse', children: () => X.res?.libraryNav?.() || [] },
     // Starting a conversation is a place of its own; the conversations themselves are listed under Recent, at the sidebar's end.
     { id: 'chat', label: 'New chat', icon: 'message-plus', to: '/chat' },
@@ -125,15 +125,16 @@ function sidebar() {
   // Search is the sidebar's first row (an icon in the rail); the top row offers it only while the sidebar is off-canvas.
   const search = `<div class="sidebar__search"><button type="button" class="side-search" id="side-search" data-act="palette" aria-label="Search anything (⌘K)" aria-keyshortcuts="Meta+K" ${tip('Search (⌘K)')}>${ic('search')}<span class="side-search__label">Search anything…</span>${kbd('⌘K')}</button></div>`;
   const body = platform
-    ? navGroup({ label: 'Console', items: PLATFORM_NAV, active, rail }) + navGroup({ label: 'Workspace', items: [{ id: 'back', label: `Back to ${ws.name}`, icon: 'arrow-left', to: homeRoute() }], rail })
+    ? navGroup({ label: 'Console', items: PLATFORM_NAV, active, rail }) + navGroup({ label: 'Workspace', items: [{ id: 'back', label: `Back to ${ws.name}`, icon: 'arrow-left', to: landingRoute() }], rail })
     : navGroup({ label: 'Workspace', items: memberNav(), active, rail }) + navGroup({ key: 'work', label: 'Your work', items: yourWorkNav(), active, rail }) + navGroup({ key: 'manage', label: 'Manage', items: manageNav(), active, rail }) + (rail ? '' : recentGroup());
   const foot = `<div class="sidebar__footer"><button type="button" class="user-button" data-menu="me" aria-haspopup="menu" aria-expanded="false" aria-label="Account and preferences" ${tip(p.name)}>${avatar(p.name)}<span class="grow stack user-button__text"><span class="user-button__name truncate">${esc(p.name)}</span><span class="user-button__meta truncate">${esc(p.role)}</span></span>${ic('chevrons', 'i-sm')}</button></div>`;
   return `<aside class="${cx('sidebar', rail && 'is-rail')}" id="sidebar" aria-label="Main navigation"><div class="sidebar__header">${head}${sidebarToggle()}</div>${search}<nav class="sidebar__content" aria-label="Pages">${body}</nav>${foot}</aside>`;
 }
 /** CompactHeader: the app's one top row. Left: the menu button (off-canvas only), then the page's context — its parents as a
     quiet trail, its title (the page's H1 for index pages; for entity and reading pages, which carry their own H1, the title
-    appears once that header scrolls away), its chip and a short status line. Right: the page's actions, then global controls
-    (search while the sidebar is off-canvas, Inbox). Its inner row is aligned with the page's content column (--page-max). */
+    appears once that header scrolls away), its chip and a short status line. Centre (optional, `pageHeader({ center })`): the
+    page's own tools, centred over the page. Right: the page's actions, then global controls (search while the sidebar is
+    off-canvas, Inbox). Its inner row is aligned with the page's content column (--page-max). */
 function topbar() {
   const cur = S.cur, inApp = cur.r.mode === 'workspace', h = S.head || {}, list = S.crumbs || [];
   const parents = list.slice(0, -1), title = h.title || list.at(-1)?.label || '';
@@ -149,7 +150,8 @@ function topbar() {
   const search = iconBtn('search', 'Search anything', { act: 'palette', id: 'topbar-search', size: 'sm', cls: 'topbar-search', aria: 'aria-keyshortcuts="Meta+K"' });
   // Inbox is a popover on the bell (features/inbox.js PO.inbox): reading notifications never leaves the page you're on.
   const bell = inApp ? `<button type="button" class="button button--ghost button--icon-only button--sm button--muted topbar-bell" id="topbar-inbox" data-popover="inbox" aria-haspopup="dialog" aria-expanded="false" data-tip="Inbox" aria-label="${unread ? `Inbox, ${unread} unread` : 'Inbox'}">${ic('bell')}${unread ? `<span class="topbar-bell__badge" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : ''}</button>` : '';
-  return `<header class="topbar"><div class="topbar__inner">${menu}${context}<div class="topbar__end" id="topbar-end">${actions ? `<div class="topbar__actions">${actions}</div>` : ''}<div class="topbar__global">${search}${bell}</div></div></div></header>`;
+  const center = own && h.center ? `<div class="topbar__center">${h.center}</div>` : '';
+  return `<header class="topbar"><div class="${cx('topbar__inner', center && 'has-center')}">${menu}${context}${center}<div class="topbar__end" id="topbar-end">${actions ? `<div class="topbar__actions">${actions}</div>` : ''}<div class="topbar__global">${search}${bell}</div></div></div></header>`;
 }
 A['nav-group'] = el => {
   if (el.getAttribute('aria-disabled') === 'true') return;
@@ -161,7 +163,7 @@ MENUS.ws = () => {
   const items = [{ section: 'Workspaces' }];
   workspacesForMe().forEach(w => items.push({ html: `${wsMark(w, 22)}<span class="grow clamp-2">${esc(w.name)}</span>`, checked: S.cur.r.mode !== 'platform' && S.ws === w.id, run: () => switchWorkspace(w.id) }));
   items.push({ sep: true });
-  if (isOperator()) items.push(S.cur.r.mode === 'platform' ? { label: 'Back to workspace', icon: 'arrow-left', run: () => go(homeRoute()) } : { label: 'Platform console', icon: 'layers', run: () => go('/p/workspaces') });
+  if (isOperator()) items.push(S.cur.r.mode === 'platform' ? { label: 'Back to workspace', icon: 'arrow-left', run: () => go(landingRoute()) } : { label: 'Platform console', icon: 'layers', run: () => go('/p/workspaces') });
   items.push({ label: 'All workspaces', icon: 'grid', run: () => go('/workspaces') });
   return items;
 };
@@ -255,14 +257,14 @@ M.shortcuts = () => ({
 });
 
 function noAccessPage() {
-  return `<div class="page">${emptyState({ icon: 'lock', title: 'You don’t have access to this page', desc: 'Ask a workspace admin if you need it. Everything you can use is in the sidebar.', actions: btn('Go home', { v: 'primary', href: homeRoute() }) + btn('Browse knowledge', { href: '/knowledge' }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'lock', title: 'You don’t have access to this page', desc: 'Ask a workspace admin if you need it. Everything you can use is in the sidebar.', actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) + btn('New chat', { href: '/chat' }) })}</div>`;
 }
 /** A route whose module this workspace hasn't turned on. */
 function moduleOffPage(m) {
-  return `<div class="page">${emptyState({ icon: 'layers', title: `${MODULES[m]?.label || 'This feature'} isn’t on in ${esc(curWs().name)}`, desc: esc(MODULES[m]?.desc || '') + (isAdmin() ? ' You can turn it on in Settings → Workspace setup.' : ' Ask a workspace admin if your team needs it.'), actions: (isAdmin() ? btn('Open workspace setup', { v: 'primary', href: '/settings?tab=setup' }) : '') + btn('Go home', { href: homeRoute() }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'layers', title: `${MODULES[m]?.label || 'This feature'} isn’t on in ${esc(curWs().name)}`, desc: esc(MODULES[m]?.desc || '') + (isAdmin() ? ' You can turn it on in Settings → Workspace setup.' : ' Ask a workspace admin if your team needs it.'), actions: (isAdmin() ? btn('Open workspace setup', { v: 'primary', href: '/settings?tab=setup' }) : '') + btn('Browse knowledge', { href: landingRoute() }) })}</div>`;
 }
 /** A module held back for a later phase (LATER_PHASE_MODULES): what it will do, and that it's on the way. */
 function comingSoonPage(m) {
-  return `<div class="page">${emptyState({ icon: 'sparkles', title: `${MODULES[m]?.label || 'This feature'} is coming soon`, desc: `${MODULES[m]?.desc || ''} It arrives in an upcoming update.`, actions: btn('Go home', { v: 'primary', href: homeRoute() }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'sparkles', title: `${MODULES[m]?.label || 'This feature'} is coming soon`, desc: `${MODULES[m]?.desc || ''} It arrives in an upcoming update.`, actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) })}</div>`;
 }
-P.notFound = () => `<div class="page">${emptyState({ icon: 'search', title: 'This page doesn’t exist', desc: 'The link may be old or mistyped.', actions: btn('Go home', { v: 'primary', href: homeRoute() }) })}</div>`;
+P.notFound = () => `<div class="page">${emptyState({ icon: 'search', title: 'This page doesn’t exist', desc: 'The link may be old or mistyped.', actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) })}</div>`;

@@ -15,7 +15,7 @@ import {
   type FacetDef,
   type FacetId,
 } from "../model";
-import { firstScheme, resourceKey, schemeLabel, schemeOfConcept, type Taxonomy } from "../taxonomy";
+import { conceptNameOf, resourceKey, schemeLabel, schemeOfConcept, type Taxonomy } from "../taxonomy";
 
 /**
  * Browse (/knowledge) catalog state: the URL is the result set (preview `core/catalog.js`).
@@ -56,10 +56,6 @@ export function browseFacets(spaces: boolean, taxonomy: Taxonomy): BrowseFacetDe
 /** The model's facets for a Browse facet list (what SearchItems counts besides Space and Language). */
 export const modelFacets = (facets: readonly BrowseFacetDef[]): FacetDef[] =>
   facets.flatMap((f) => (f.scheme ? [{ id: f.id, field: "document.concepts", scheme: f.scheme }] : FACETS.filter((m) => m.id === f.id)));
-
-/** Filters shown as their own buttons after the other classification schemes (the ones people narrow by most); the others sit under
- *  More filters. The first scheme is the pills. */
-export const INLINE_FACETS: readonly BrowseFacetId[] = ["type", "upd", "trust", "owner"];
 
 /** SearchItems facet field of each Browse-only facet. */
 export const BROWSE_ONLY_FIELD = { space: "spaces", lang: "document.languageCode" } as const;
@@ -113,10 +109,29 @@ export const setKey = (p: BrowseParams) => new URLSearchParams(browseQueryOf({ .
 
 export const activeCount = (p: BrowseParams) => Object.values(p.filters).reduce((n, v) => n + (v?.length ?? 0), 0);
 
-/** The one concept the pills represent (preview `pillConcept`): a single selected concept of the first scheme. */
-export function pillConcept(p: BrowseParams, taxonomy: Taxonomy): string {
-  const on = p.filters[resourceKey(firstScheme(taxonomy)?.name)] ?? [];
-  return on.length === 1 ? on[0] : "";
+/** The scheme a concept page belongs to (preview `lensOf`): the scheme facet `by` names, else the first classification scheme. */
+export function pageScheme(facets: readonly BrowseFacetDef[], by: string): BrowseFacetDef | undefined {
+  const schemes = facets.filter((f) => f.scheme);
+  return schemes.find((f) => f.id === by) ?? schemes[0];
+}
+
+/** The concept the page is about (preview `anchorConcept`): no search words and exactly one concept of the page's scheme
+ *  (`pageScheme`). Concepts chosen in other schemes narrow its documents; the page stays. Its full name, or "". */
+export function anchorConcept(p: BrowseParams, facets: readonly BrowseFacetDef[], by: string): string {
+  const f = pageScheme(facets, by);
+  if (p.q || !f?.scheme) return "";
+  const on = p.filters[f.id] ?? [];
+  return on.length === 1 ? conceptNameOf(f.scheme, on[0]) : "";
+}
+
+/** One concept's page (preview `cat-concept`). Within the current page's scheme (`here`, its concept) the other schemes'
+ *  filters stay; otherwise it replaces every concept chosen before. The words and the other filters stay. */
+export function withConcept(p: BrowseParams, facets: readonly BrowseFacetDef[], concept: string, here = ""): BrowseParams {
+  const filters = { ...p.filters };
+  const scheme = schemeOfConcept(concept);
+  if (!here || schemeOfConcept(here) !== scheme) for (const f of facets) if (f.scheme) filters[f.id] = [];
+  filters[resourceKey(scheme)] = [resourceKey(concept)];
+  return { ...p, filters };
 }
 
 /** The model's (API) params for SearchItems: everything but Space and Language. */

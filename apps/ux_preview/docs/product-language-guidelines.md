@@ -61,8 +61,7 @@ Columns: **Tiếng Việt** is canonical; **English** is the English UI string; 
 
 | Tiếng Việt | English | Is | Mới |
 | --- | --- | --- | --- |
-| Trang chủ | Home | Where everyone starts | |
-| Tài liệu | Knowledge | Reading published documents: Tra cứu, Đã lưu, Tệp của tôi. Mid-sentence, the place is "mục Tài liệu" ("Mở trong mục Tài liệu") | Mới |
+| Tài liệu | Knowledge | Where everyone starts (the landing). Reading published documents: Tra cứu, Đã lưu, Tệp của tôi. Mid-sentence, the place is "mục Tài liệu" ("Mở trong mục Tài liệu") | Mới |
 | Tra cứu | Browse | Knowledge's default view of published documents | Mới |
 | Bản đồ tài liệu | Knowledge map | Map of kho tài liệu and thư mục (`/knowledge/map`) | Mới |
 | Đã lưu | Saved | Your bookmarked documents | |
@@ -386,7 +385,7 @@ Say what the person can't do, why (in plain terms) and who can help. Never revea
 | --- | --- | --- |
 | Not allowed to act | "Only workspace admins can change roles." | "Chỉ quản trị viên không gian làm việc mới thay đổi được vai trò." |
 | Can't open (page) | Title "You don't have access" · body "Ask an owner of this collection for access." · action Request access | "Bạn không có quyền truy cập" · "Hãy xin quyền từ chủ sở hữu kho tài liệu này." · Yêu cầu quyền truy cập |
-| Not found or unreadable | Title "This page isn't available" · body "It may have been moved, or you may not have access." · action Go home | "Trang này không khả dụng" · "Trang có thể đã được chuyển, hoặc bạn không có quyền truy cập." · Về trang chủ |
+| Not found or unreadable | Title "This page isn't available" · body "It may have been moved, or you may not have access." · action Browse knowledge | "Trang này không khả dụng" · "Trang có thể đã được chuyển, hoặc bạn không có quyền truy cập." · Tra cứu tài liệu |
 | Feature off | "Spaces is turned off in this workspace. Ask a workspace admin." | "Cộng đồng đang tắt trong không gian làm việc này. Hãy hỏi quản trị viên." |
 
 ### 4.14 Notifications (Inbox)

@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useMemo, type ReactNode } from 
 
 import { api, call, listAll, resourceId, type Schema } from "@/lib/api/client";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
+import { LANDING_PATH } from "@/lib/navigation";
 import { getSession, useSession } from "@/lib/session";
 
 /**
@@ -248,7 +249,7 @@ async function loadWorkspace(queryClient: QueryClient): Promise<Loaded | null> {
 
 export const workspaceQueryKey = ["workspace-context"] as const;
 
-/** Patches the cached workspace context in place (navigation and Home follow a change at once), then refetches it.
+/** Patches the cached workspace context in place (navigation and every page follow a change at once), then refetches it.
     `workspace` fields merge over the cached Workspace (e.g. only `logoUri` after a logo change). */
 export function patchWorkspaceContext(qc: QueryClient, patch: { workspace?: Partial<Schema<"Workspace">>; settings?: Schema<"WorkspaceSettings"> }) {
   qc.setQueriesData<Loaded | null>({ queryKey: workspaceQueryKey }, (old) => {
@@ -295,7 +296,7 @@ export function WorkspaceProvider({
     (workspaceId: string) => {
       void rememberWorkspace(workspaceId).then(() => {
         queryClient.clear();
-        router.push("/home");
+        router.push(LANDING_PATH);
       });
     },
     [queryClient, router],

@@ -51,7 +51,7 @@
   /** "Ask the teaching team" vs "Ask the office", by space type. */
   const teamWord = sp => sp?.type === 'course' ? 'the teaching team' : sp?.type === 'office' ? 'the office' : 'the team';
 
-  /** Colored space tile — Home owns X.spaceMark; this is the fallback while it loads. */
+  /** Colored space tile — spaces.js owns X.spaceMark; this is the fallback while it loads. */
   const mark = (sp, size = 32) => X.spaceMark?.(sp, size) || `<span class="rq-mark" style="--rq-c:${esc(sp?.color || '#4F5865')};width:${size}px;height:${size}px" aria-hidden="true">${ic(spaceType(sp?.type).icon, size < 32 ? 'i-sm' : '')}</span>`;
 
   function fmtField(fd, v) {
@@ -61,7 +61,7 @@
 
   /* ═══════════════ Status, SLA, list row ═══════════════ */
   /** The one request status, as the viewer should read it: the requester is asked to reply; staff wait for the requester.
-      Used everywhere a request shows (Requests, space queue, Home, request page). */
+      Used everywhere a request shows (Requests, space queue, request page). */
   function requestStatus(r) {
     if (r.status === 'needs_info' && r.requester !== me().id) return chip(spaceById(r.space)?.type === 'course' ? 'Waiting for student' : 'Waiting for reply', { tone: 'warning', dot: true });
     if (r.status === 'completed' && isQ(r)) return chip('Answered', { tone: 'success', variant: 'tertiary', dot: true });
@@ -83,7 +83,7 @@
   }
   const slaHtml = r => { const s = sla(r); return `<span class="${cx('rq-sla', s.tone && 'rq-sla--' + s.tone)}" ${s.tip ? `data-tip="${esc(s.tip)}"` : ''}>${s.tone === 'danger' ? ic('clock', 'i-sm') : ''}${esc(s.text)}</span>`; };
 
-  /** One request as a list row (My requests, Home, Spaces). */
+  /** One request as a list row (My requests, Spaces). */
   function requestItem(r) {
     const t = typeById(r.type), sp = spaceById(r.space), mineR = r.requester === me().id;
     const needs = mineR && r.status === 'needs_info';

@@ -52,7 +52,7 @@ function useFiledConversations(names: readonly string[], enabled: boolean) {
 /** How many conversations the sidebar's Recent group lists (newest first). */
 export const RECENT_CONVERSATIONS = 20;
 
-/** The caller's most recently active conversations: one page, for the sidebar and Home. */
+/** The caller's most recently active conversations: one page, for the sidebar and New chat. */
 export function useRecentConversations(enabled = true) {
   const { id } = useWorkspace();
   return useQuery({

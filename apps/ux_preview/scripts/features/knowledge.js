@@ -1,5 +1,5 @@
 /* Knowledge Studio → Collections (/studio?tab=collections, /studio/collections/:id): the governed homes their owners and
-   editors look after — their Contents (the folder structure Home draws, the documents in it, and folders with their own
+   editors look after — their Contents (the folder structure the knowledge map draws, the documents in it, and folders with their own
    access), access, the sources that feed them and their details — plus create, share and request access. Readers never
    navigate bases: a base's documents are a Browse filter (kbHref), and locked bases offer Request access from Browse
    (kb-locked). Adding documents goes through Contribute (contribute.js); review, publishing fixes and the cross-collection
@@ -416,7 +416,7 @@
     audit('Updated folder', `${kb.name} › ${f.name}`); refresh();
     toast(v ? 'Description updated' : 'Description removed', { action: { label: 'Undo', run: () => { if (before) f.desc = before; else delete f.desc; refresh(); } } });
   };
-  /** A folder's kind (Home's label and icon for it): its level's by default, or another of the workspace's map levels. */
+  /** A folder's kind (the knowledge map's label and icon for it): its level's by default, or another of the workspace's map levels. */
   MENUS['kb-folder-kind'] = el => {
     const f = folderById(el.dataset.id), kb = f && kbById(f.kb); if (!f || !canEditKb(kb)) return [];
     const byDepth = levelOf(null, depthOf(f)), set = level => {

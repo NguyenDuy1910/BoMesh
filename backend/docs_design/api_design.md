@@ -552,7 +552,7 @@ that filter. A text search maps the query to published concepts
 (`interpretation.concepts`: labels, diacritic-free forms, `queryExpansion`
 groups; one entry per concept), boosts the documents assigned them and adds a
 recall pass over those documents (readable, at most 5,000), merged by rank
-fusion (RRF, k = 60) and scaled by 1 + 0.5 × the share of the reading's schemes
+fusion (RRF, k = 60; chunks a pass scores equally share their rank) and scaled by 1 + 0.5 × the share of the reading's schemes
 a document matches. A label several
 schemes share is read deterministically: a scheme another query term already
 settles excludes its reading; a subject term without a document type prefers
@@ -709,7 +709,8 @@ documents the old or new condition matches (no model call). CRUD;
 **ConceptProposal** `workspaces/{workspace}/conceptProposals/{conceptProposal}`
 (output only) — `scheme`, `kind` (`NEW_CONCEPT`, `LABEL`), `displayName`,
 `definition`, `suggestedBroader`, `targetConcept` (LABEL), `origin`
-(`CLUSTER`, `CORRECTION`, `MEMBER`), `state` (`OPEN`, `ACCEPTED`,
+(`CLUSTER`, `CORRECTION`, `MEMBER`, `SOURCE`: a source catalogue
+category no concept matched, from the batch import), `state` (`OPEN`, `ACCEPTED`,
 `REJECTED`), `concept` (the DRAFT accepting created), `evidence[]` (readable
 documents only), `decider`, `decideTime`. The classifier never creates
 concepts. List/Get (`conceptProposals.list`/`.get`); `:accept {conceptId,
@@ -818,7 +819,9 @@ picture (`document_contract.md` "Formats"); slower and billed per distinct
 picture, so it is chosen per run in the Process dialog. Without a configured
 vision model it is `FAILED_PRECONDITION` reason `VISION_MODEL_UNAVAILABLE`.
 `trigger`, `state`
-(`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`), `counts`, `error`,
+(`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`; a run waiting for an
+unavailable model provider stays `RUNNING` with its interrupted tasks `QUEUED`
+again — `document_contract.md` "States"), `counts`, `error`,
 `retryOf`, times. Create (`requestId`; "Process", re-process; a selector
 matching nothing yields an empty run, immediately `SUCCEEDED` with zero
 tasks), Get, List, `:cancel` (Stop: finished documents stay processed, the
@@ -836,14 +839,24 @@ names selects them; unpublished documents may be processed and stay hidden
 from retrieval. Tasks `…/ingestionRuns/{ingestionRun}/tasks/{task}` (task ID =
 item ID): `item`, `state`, `phase` (`QUEUED`, `FETCHING`, `PARSING`, `OCR`,
 `CLASSIFYING`, `CHUNKING`, `EMBEDDING`, `INDEXING`), `phases[]`, `error`,
-`errorClass`, times; Get/List (filter `name` — string over the task name, so `*` substrings and `OR` batch reads both work — `state`, `errorClass`, `createTime`; `totalSize`). Platform callers read
+`errorClass` (provider-neutral, never a raw message: `unsupported_format`,
+`content_unavailable`, `timeout` (past the document's processing deadline),
+`resource_limit` (parsing needed more memory than allowed), `parser_crash`
+(the parsing process crashed on the file, also when read again in a fresh
+one), `provider_refused`,
+`provider_unavailable`, `interrupted`, `internal`), times; Get/List (filter `name` — string over the task name, so `*` substrings and `OR` batch reads both work — `state`, `errorClass`, `createTime`; `totalSize`). Platform callers read
 `workspaces/-/ingestionRuns/-/tasks` and
 `workspaces/-/ingestionRuns:summarize` (per-workspace queue, throughput,
 failure rate, error classes, `medianProcessingDuration` of the window's SUCCEEDED tasks); their responses never include `item`,
 `selector`, `classification`, file names or content. Retrying failed jobs
 from the platform console is `CreateIngestionRun` with `selector.filter:
 "document.indexingState = FAILED"` and `trigger: PLATFORM_RETRY`
-(`ingestionRuns.create` granted by `platformOperator`).
+(`ingestionRuns.create` granted by `platformOperator`). `trigger` BULK is
+output only: such runs are created in process by the operator's bulk
+ingestion script, acting as a workspace member with `ingestionRuns.create`,
+and processed only by its `bulk` lane worker (`document_contract.md` "Bulk
+ingestion"); CreateIngestionRun with BULK is `INVALID_ARGUMENT`, and
+`:retry` of a BULK run starts a MANUAL (or PLATFORM_RETRY) run.
 
 **IngestionPolicy** `ingestionPolicies/default` — `allowedMimeTypes[]`,
 `maxFileSizeBytes`, `ocrScannedPdfs`, `parseSpreadsheets`,
@@ -1065,5 +1078,5 @@ detail out, and never fakes them in production):
   Component has no latency or uptime.
 
 Implementation notes (not contract): route custom methods before the plain
-`{id}` routes (IDs never contain `:`); keep Temporal, storage keys, vector IDs
-and provider IDs out of every name and field.
+`{id}` routes (IDs never contain `:`); keep worker lock keys, storage keys,
+vector IDs and provider IDs out of every name and field.

@@ -33,7 +33,7 @@ Shown at the bottom of the screen, outside the product.
 | Finx Workspace — fictional Vietnamese digital-banking company with Spaces, Work and Requests on ([docs/FINX_WORKSPACE.md](docs/FINX_WORKSPACE.md)) | Enterprise | Engineer, Lead, Analyst, Admin, Operator |
 | Trường Đại học UTE — fictional Vietnamese university, content in Vietnamese (`scripts/data/campus.js`) | Campus | Student, New student, Lecturer, Admin, Operator |
 
-The Operator is the platform operator and can open every workspace. Every persona lands on Home ([docs/HOME.md](docs/HOME.md)).
+The Operator is the platform operator and can open every workspace. Every persona lands on Knowledge › Browse ([docs/KNOWLEDGE_HUB.md](docs/KNOWLEDGE_HUB.md)); New chat ([docs/NEW_CHAT.md](docs/NEW_CHAT.md)) is the sidebar row below it.
 
 ### Sign in
 
@@ -49,7 +49,7 @@ Defined in `JOURNEYS` in `scripts/core/proto.js`. By persona:
 
 - **Northwind member** — sign in and ask; verify an answer's source; request access; contribute a document, track it and revise it after review; pick up and share conversations; join a workspace from an invite link.
 - **Northwind admin** — set up knowledge (collections → classification → sources); process, review and publish submissions; import concepts and publish the scheme; merge a duplicate; manage sources and accounts; manage people, access requests and invite links; turn on Spaces.
-- **Finx engineer, lead, analyst** — start from Home; ask, then file a request; read with AI beside the document; draft from earlier decisions; keep chats in a project; review contributions and manage collection access; compare options; find metric definitions.
+- **Finx engineer, lead, analyst** — start from Knowledge; ask in New chat, then file a request; read with AI beside the document; draft from earlier decisions; keep chats in a project; review contributions and manage collection access; compare options; find metric definitions.
 - **Finx admin** — follow documents from upload to searchable; choose which uploads to process; fix failed processing; teach classification from reviewers’ corrections; confirm concepts the classifier suggested; work the review queue; configure the workspace.
 - **UTE** — first week as a new student; find a form on the knowledge map; student: search “khóa luận” and pick what you meant; look after a department's materials; organise faculties, offices and forms; admin: choose which digitised records to process, publish a change to the classification schemes, confirm what the classifier left for review.
 - **Operator** — create a workspace; investigate degraded processing; check indexing health.
@@ -58,7 +58,7 @@ Defined in `JOURNEYS` in `scripts/core/proto.js`. By persona:
 
 | Persona | Destinations |
 | --- | --- |
-| Every member | Workspace: Home · Knowledge (Browse, Map, My library, document reader) · New chat · Work and Requests when the module is on. Your work: Projects · Spaces (module) · My contributions. Search (⌘K) and the Inbox in the header |
+| Every member | Workspace: Knowledge (Browse, Map, My library, document reader) · New chat · Work and Requests when the module is on. Your work: Projects · Spaces (module) · My contributions. Search (⌘K) and the Inbox in the header |
 | Collection owners and editors | Manage › Knowledge Studio for the collections they look after |
 | Workspace admin | Manage: Overview · Knowledge Studio (Documents, Collections, Classification, Sources) · People · Assistant · Activity · Settings |
 | Operator | Platform console: Workspaces · Users · Connectors · Indexing · Usage · Audit log · System health |
@@ -72,7 +72,7 @@ An area's sections are sidebar sub-rows, never page tabs. The full route list is
 - [docs/PRODUCT_FLOW.md](docs/PRODUCT_FLOW.md) — product overview and core flows.
 - [docs/SCREEN_INVENTORY.md](docs/SCREEN_INVENTORY.md) — every route, its primary action and states.
 - [docs/PAGE_AUDIT.md](docs/PAGE_AUDIT.md) — per-screen purpose, main action, content and next step.
-- [docs/HOME.md](docs/HOME.md) — Home, where everyone starts.
+- [docs/NEW_CHAT.md](docs/NEW_CHAT.md) — New chat: asking, Getting started, the welcome card and product tour.
 - [docs/KNOWLEDGE_HUB.md](docs/KNOWLEDGE_HUB.md) — finding, reading and using knowledge.
 - [docs/KNOWLEDGE_MAP.md](docs/KNOWLEDGE_MAP.md) — the Knowledge Atlas (`/knowledge/map`).
 - [docs/KNOWLEDGE_STUDIO.md](docs/KNOWLEDGE_STUDIO.md) — Manage › Knowledge Studio: intake, explicit processing, review, classification, sources.

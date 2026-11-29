@@ -175,7 +175,7 @@ export function withExactShares(policy: Policy, shares: readonly Pick<Share, "pr
 /* ═══════════════ Folders ═══════════════ */
 
 /**
- * A collection's folders (nested COLLECTION items; `item_model.md`): the structure Home draws and Contents
+ * A collection's folders (nested COLLECTION items; `item_model.md`): the structure the knowledge map draws and Contents
  * manages. Indexed by name with each parent's folders by name.
  */
 export interface FolderIndex {

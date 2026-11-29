@@ -1,6 +1,6 @@
 /* Requests — catalog, eligibility checks, queue and the request thread (prefix rq-). */
 
-/* Space tile fallback (Home owns X.spaceMark). --rq-c is the space's own color (data). */
+/* Space tile fallback (Spaces owns X.spaceMark). --rq-c is the space's own color (data). */
 .rq-mark { display: inline-grid; place-items: center; flex: none; border-radius: var(--radius-lg); background: color-mix(in oklab, var(--rq-c) 16%, var(--surface)); color: color-mix(in oklab, var(--rq-c) 75%, var(--foreground)); }
 
 /* Lists */

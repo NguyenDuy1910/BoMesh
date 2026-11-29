@@ -1,0 +1,32 @@
+{
+  "_source": "Lines extracted from HCM-UTE corpus files (ute_docs/web): the TCVN3 form B1-2c-TMDA.doc and the VNI notice 'TB DANG KY HOC LAI- II-1617.doc' rendered to PDF by LibreOffice (Gotenberg) and read with PDFium; VNI header cells of the workbook 'ds nang luong 2014 sau hop.xls' read with xlrd; a Unicode form ('THUYET MINH NCKH SINH VIEN 2025.doc') for the negatives. Personal names left out.",
+  "tcvn3_pdf": [
+    ["dù ¸n s¶n xuÊt thö nghiÖm cÊp quèc gia", "dự án sản xuất thử nghiệm cấp quốc gia"],
+    ["4 Thuéc Ch¬ng tr×nh (ghi râ tªn ch¬ng tr×nh, nÕu cã)", "4 Thuộc Chương trình (ghi rõ tên chương trình, nếu có)"],
+    ["Thuộc dự án KH&CN", "Thuộc dự án KH&CN"],
+    ["5 Tæng vèn thùc hiÖn dù ¸n: ...................... triÖu ®ång, trong ®ã:", "5 Tổng vốn thực hiện dự án: ...................... triệu đồng, trong đó:"],
+    [" ThuyÕt minh ®îc tr×nh bµy vµ in ra trªn khæ giÊy A4.", " Thuyết minh được trình bày và in ra trên khổ giấy A4."],
+    ["Häc hµm, häc vÞ / Tr×nh ®é chuyªn", "Học hàm, học vị / Trình độ chuyên"]
+  ],
+  "vni_pdf": [
+    ["TRÖÔØNG ÑAÏI HOÏC SÖ PHAÏM KYÕ THUAÄT", "TRƯỜNG ĐẠI HỌC SƯ PHẠM KỸ THUẬT"],
+    ["Ñoäc laäp - Töï do - Haïnh phuùc", "Độc lập - Tự do - Hạnh phúc"],
+    ["kyø II / 2016-2017 ñoái vôùi sinh vieân Vöøa laøm vöøa học nhö sau:", "kỳ II / 2016-2017 đối với sinh viên Vừa làm vừa học như sau:"],
+    ["THOÂNG BAÙO KEÁ HOAÏCH ĐĂNG HOÏC LAÏI KYØ II NAÊM HOÏC 2016-2017", "THÔNG BÁO KẾ HOẠCH ĐĂNG HỌC LẠI KỲ II NĂM HỌC 2016-2017"]
+  ],
+  "vni_xls": [
+    ["Hoï vaø Teân", "Họ và Tên"],
+    ["Ñôn vò", "Đơn vị"],
+    ["Teân ngaïch", "Tên ngạch"],
+    ["Trình ñoä\nchuyeân\n moân", "Trình độ\nchuyên\n môn"],
+    ["Baäc, heä soá löông tröôùc khi naâng baäc", "Bậc, hệ số lương trước khi nâng bậc"],
+    ["Maõ ngaïch", "Mã ngạch"]
+  ],
+  "unicode_pdf": [
+    "TRƯỜNG ĐẠI HỌC SƯ PHẠM KỸ THUẬT",
+    "Khoa/Bộ môn trực thuộc: Cơ khí chế tạo máy",
+    "Lâm-Ngư Y dược Môi trường",
+    "Thời gian thực hiện: 12 tháng",
+    "Thiết kế và chế tạo máy cắt ống thép tự động"
+  ]
+}

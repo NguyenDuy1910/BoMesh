@@ -210,6 +210,6 @@ function boot() {
   applyTheme(); applyLang();
   syncMemberships();
   if (!PERSONAS[S.persona].workspaces?.includes(S.ws)) S.ws = PERSONAS[S.persona].workspaces?.[0] || S.ws;
-  if (!location.hash) history.replaceState(null, '', S.signedIn ? '#' + homeRoute() : '#/signin');
+  if (!location.hash) history.replaceState(null, '', S.signedIn ? '#' + landingRoute() : '#/signin');
   render();
 }

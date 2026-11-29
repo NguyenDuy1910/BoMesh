@@ -241,7 +241,7 @@
       <div class="field"><span class="label">Attempts</span>${seg({ value: f.attempts, options: [['1', 'One attempt'], ['0', 'Unlimited']], act: 'quiz-pub-attempts', label: 'Attempts' })}</div></div>`;
     return {
       title: `Publish to ${sp.code || sp.name}`, icon: 'send',
-      desc: `${plural(n, 'question')} · students in ${esc(sp.name)} see it on Home and in the course.`,
+      desc: `${plural(n, 'question')} · students in ${esc(sp.name)} see it in the course.`,
       body: `<div class="quiz-pub">${field({ id: 'qp-due', label: 'Due', control: select({ id: 'qp-due', bind: 'quizPub.days', value: f.days, options: [3, 5, 7].map(dd => [String(dd), `In ${dd} days — ${dueLabel(dd)}`]), attrs: `data-autofocus ${dis}` }) })}
         ${disclosure({ path: 'quizPub.more', icon: 'sliders', title: 'Quiz rules', summary: `${f.limit} minutes · ${f.attempts === '1' ? 'One attempt' : 'Unlimited attempts'}`, body: rules })}
         ${switchRow({ id: 'qp-notify', title: 'Notify students', desc: 'Posts an announcement in the course.', on: f.notify, act: 'quiz-pub-notify', disabled: f.busy })}</div>`,

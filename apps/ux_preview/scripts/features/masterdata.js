@@ -740,7 +740,7 @@
 
   /* ═══════════════ Suggestions ═══════════════ */
   const SUG = () => ui('txSug', { scheme: '', open: {}, done: {} });
-  const ORIGIN = { cluster: ['Grouped from unclassified documents', 'layers'], correction: ['From reviewers’ corrections', 'pencil'], member: ['Suggested by a member', 'user'] };
+  const ORIGIN = { cluster: ['Grouped from unclassified documents', 'layers'], correction: ['From reviewers’ corrections', 'pencil'], member: ['Suggested by a member', 'user'], source: ['From an imported source catalogue', 'library'] };
   const decides = () => (admin() ? '' : `<span class="t-xs muted">${esc('A workspace admin decides')}</span>`);
   function suggestionsView() {
     const u = SUG(); if (u.scheme && !schemeById(u.scheme)) u.scheme = '';

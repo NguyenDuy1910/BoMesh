@@ -49,9 +49,9 @@
   .modal__dialog--preview .modal__footer { flex-wrap: nowrap; padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   .modal__dialog--preview .modal__footer-start { flex: 0 1 auto; flex-basis: auto; }
   .modal__dialog--preview .modal__footer-start .button { flex: none; }
-  /* The secondary shrinks to its icon so the primary keeps its full label (the button keeps its accessible name). */
-  .pv-ask > span { display: none; }
-  .pv-ask { width: 44px; padding: 0; justify-content: center; }
+  /* Download and Ask become icon buttons (their labels stay as the accessible name); Open full document keeps its label. */
+  .modal__dialog--preview .modal__footer .pv-act > span { display: none; }
+  .modal__dialog--preview .modal__footer .pv-act { flex: none; width: 44px; padding: 0; justify-content: center; }
 }
 
 /* ───── Web only (HeroUI modal markup) ───── */

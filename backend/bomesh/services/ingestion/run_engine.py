@@ -22,7 +22,19 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid4, uuid5
 
-from sqlalchemy import Select, and_, case, exists, func, literal, or_, select, text, update
+from sqlalchemy import (
+    Select,
+    and_,
+    bindparam,
+    case,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,7 +58,6 @@ from bomesh.services import current_processing_version
 from bomesh.services.ingestion.names import source_name
 from bomesh.services.knowledge_items.indexing import INTERRUPTED_MESSAGE
 from bomesh.services.knowledge_items.item_store import HIDDEN_TYPES, ItemService
-# [temporal-disabled] from bomesh.services.workflow.service import TemporalWorkflowService
 from config import IngestionRunConfig
 
 log = logging.getLogger(__name__)
@@ -56,23 +67,28 @@ TERMINAL_ITEM_STATUSES = frozenset({"succeeded", "failed", "cancelled"})
 RETRYABLE_ITEM_STATUSES = ("failed", "cancelled")
 #: What a Source's schedule processes after each sync.
 SCHEDULED_STATES = ("PENDING", "OUTDATED")
+#: ``trigger_type`` of the bulk ingestion script's runs: only ``bulk`` lane
+#: workers claim them (``document_contract.md`` "Bulk ingestion").
+BULK_TRIGGER = "bulk"
 
 # Provider-neutral failure categories of a task (``errorClass``); never raw messages.
 PROVIDER_REFUSED = "provider_refused"
+#: The model provider stayed unavailable for this document across several resumptions.
+PROVIDER_UNAVAILABLE = "provider_unavailable"
 CONTENT_UNAVAILABLE = "content_unavailable"
 UNSUPPORTED_FORMAT = "unsupported_format"
+#: The document did not finish within its processing deadline.
+TIMEOUT = "timeout"
+#: Parsing the document needed more memory than a parsing process may use.
+RESOURCE_LIMIT = "resource_limit"
+#: The parsing process crashed on the document, also when parsed again.
+PARSER_CRASH = "parser_crash"
 INTERRUPTED = "interrupted"
 INTERNAL = "internal"
 
 STOPPED_MESSAGE = "Processing stopped unexpectedly."
 REMOVED_MESSAGE = "The document was removed before it was processed."
 RUN_ENDED_MESSAGE = "The run ended before this document was processed."
-# [temporal-disabled] Temporal-only constants (re-enabling also needs the imports
-# ``timedelta``, ``Unavailable`` and ``IngestionSync`` back):
-# START_FAILED_MESSAGE = "Processing could not be started. Try again in a moment."
-# SYNC_STOPPED_MESSAGE = "The sync stopped unexpectedly."
-# #: An open run or sync older than this is checked against Temporal.
-# STALE_AFTER = timedelta(minutes=2)
 
 
 @dataclass(frozen=True, slots=True)
@@ -184,6 +200,14 @@ class OwnershipLost(RuntimeError):
     """The worker's lock connection no longer holds the run's lock: it must not write."""
 
 
+@dataclass(frozen=True, slots=True)
+class ClaimedTask:
+    """A task :meth:`IngestionRunService.claim_item` started (always truthy)."""
+
+    #: The size of the revision it processes (what its deadline is sized by).
+    size_bytes: int
+
+
 class IngestionRunService:
     """Snapshot runs, settle them, and record what the ingestion worker does with them."""
 
@@ -191,12 +215,10 @@ class IngestionRunService:
         self,
         session_factory: SessionFactory,
         *,
-        # [temporal-disabled] workflows: TemporalWorkflowService,
         processing_signature: Callable[[], Mapping[str, Any]],
         run_config: IngestionRunConfig,
     ) -> None:
         self._session_factory = session_factory
-        # [temporal-disabled] self._workflows = workflows
         self._processing_signature = processing_signature
         self._run_config = run_config
 
@@ -275,28 +297,6 @@ class IngestionRunService:
         if item_count == 0:
             await self.finish(run_id, outcome="succeeded")
 
-    # [temporal-disabled] The Temporal launch, verbatim. Re-enabling restores the
-    # ``workspace_id`` argument (callers: runs.py create/retry, create_scheduled_run).
-    # async def launch(self, run_id: UUID, workspace_id: UUID, *, item_count: int) -> None:
-    #     """Start a snapshotted run; an empty run succeeds at once.
-    #
-    #     A workflow that cannot start fails the run and raises UNAVAILABLE.
-    #     """
-    #
-    #     if item_count == 0:
-    #         await self.finish(run_id, outcome="succeeded")
-    #         return
-    #     try:
-    #         await self._workflows.start_run(run_id, workspace_id)
-    #     except Exception as exc:  # noqa: BLE001 - any start failure is reported the same way
-    #         log.warning("ingestion run workflow could not start run_id=%s", run_id, exc_info=exc)
-    #         await self.finish(
-    #             run_id,
-    #             outcome="failed",
-    #             error=_status(StatusCode.UNAVAILABLE, START_FAILED_MESSAGE),
-    #         )
-    #         raise Unavailable(START_FAILED_MESSAGE) from exc
-
     async def create_scheduled_run(self, workspace_id: UUID, source_id: UUID) -> UUID | None:
         """Process what a Source left pending or outdated (trigger SCHEDULE).
 
@@ -338,7 +338,6 @@ class IngestionRunService:
                 await savepoint.rollback()
                 return None
             run_id, item_count = run.id, run.item_count
-        # [temporal-disabled] await self.launch(run_id, workspace_id, item_count=item_count)
         await self.launch(run_id, item_count=item_count)
         return run_id
 
@@ -368,33 +367,6 @@ class IngestionRunService:
             )
             if unowned:
                 await _finish_run(session, run_id, outcome="cancelled", error=None)
-
-    # [temporal-disabled] The Temporal stop, verbatim.
-    # async def stop(self, run_id: UUID) -> None:
-    #     """Ask the cancelled run's workflow to stop; without one, settle the run now.
-    #
-    #     The task each batch is processing stops and its Document waits again.
-    #     """
-    #
-    #     try:
-    #         requested = await self._workflows.cancel_run(run_id)
-    #     except Exception:  # noqa: BLE001 - the batches also stop on their own
-    #         log.warning("ingestion run cancel request failed run_id=%s", run_id, exc_info=True)
-    #         requested = True
-    #     if not requested:
-    #         await self.finish(run_id, outcome="cancelled")
-    #
-    # -- Reading (Temporal) -------------------------------------------------------
-    #
-    # async def refresh(self, run: IngestionRun) -> bool:
-    #     """End an open run whose workflow Temporal lost; ``True`` when it changed."""
-    #
-    #     if run.status not in ACTIVE_RUN_STATUSES or not _is_stale(run.updated_at):
-    #         return False
-    #     if not await self._workflow_is_lost(run.id):
-    #         return False
-    #     await self._stop_lost_run(run.id)
-    #     return True
 
     # -- Execution (called by the ingestion worker) ----------------------------
     #
@@ -471,12 +443,12 @@ class IngestionRunService:
     ) -> list[tuple[int, list[UUID]]]:
         """The run's next batches, numbered from ``first_batch_number``.
 
-        Idempotent: batches already planned at or after that number are
-        returned as they are. Otherwise queued Documents not yet in a batch
-        are packed, smallest first, up to the run's item and byte limits (a
-        short tail is spread evenly over ``max_batches``); a
-        file larger than the byte limit is a batch of its own. Empty when
-        nothing is left to plan or the run stopped.
+        Queued Documents not yet in a batch are packed, smallest first, up to
+        the run's item and byte limits (a short tail is spread evenly over
+        ``max_batches``); a file larger than the byte limit is a batch of its
+        own. Empty when nothing is left to plan or the run stopped. The caller
+        passes the run's next unused number (:meth:`recover` answers the first
+        one), so one read and one update plan every batch of the call.
         """
 
         if max_batches < 1:
@@ -486,33 +458,12 @@ class IngestionRunService:
             if run is None or run.status != "running":
                 return []
             await _require_owner(session, owner)
-            planned = (
-                await session.execute(
-                    select(IngestionRunItem.batch_number, IngestionRunItem.item_id)
-                    .join(Item, Item.id == IngestionRunItem.item_id)
-                    .outerjoin(ItemRevision, ItemRevision.id == Item.current_revision_id)
-                    .where(
-                        IngestionRunItem.run_id == run_id,
-                        IngestionRunItem.batch_number >= first_batch_number,
-                    )
-                    .order_by(
-                        IngestionRunItem.batch_number,
-                        func.coalesce(ItemRevision.size_bytes, 0),
-                        IngestionRunItem.item_id,
-                    )
-                )
-            ).all()
-            if planned:
-                existing: dict[int, list[UUID]] = {}
-                for number, item_id in planned:
-                    existing.setdefault(int(number), []).append(item_id)
-                return sorted(existing.items())[:max_batches]
-
             max_items = int(run.configuration.get("batch_max_items") or 1)
             max_bytes = int(run.configuration.get("batch_max_bytes") or 1)
-            unplanned = (
+            size = func.coalesce(ItemRevision.size_bytes, 0)
+            rows = (
                 await session.execute(
-                    select(IngestionRunItem.item_id, func.coalesce(ItemRevision.size_bytes, 0))
+                    select(IngestionRunItem.item_id, size)
                     .join(Item, Item.id == IngestionRunItem.item_id)
                     .outerjoin(ItemRevision, ItemRevision.id == Item.current_revision_id)
                     .where(
@@ -520,21 +471,21 @@ class IngestionRunService:
                         IngestionRunItem.batch_number.is_(None),
                         IngestionRunItem.status == "queued",
                     )
-                    .order_by(func.coalesce(ItemRevision.size_bytes, 0), IngestionRunItem.item_id)
+                    .order_by(size, IngestionRunItem.item_id)
                     .limit(max_batches * max_items)
                 )
             ).all()
+
             # A short tail is spread over every batch this call may plan, so
             # a small run uses the run's parallelism instead of one serial batch.
-            per_batch = min(max_items, max(1, -(-len(unplanned) // max_batches)))
-            batches = _pack(unplanned, max_items=per_batch, max_bytes=max_bytes, max_batches=max_batches)
-            highest = await session.scalar(
-                select(func.max(IngestionRunItem.batch_number)).where(
-                    IngestionRunItem.run_id == run_id
-                )
+            per_batch = min(max_items, max(1, -(-len(rows) // max_batches)))
+            batches = _pack(
+                [(item_id, size_bytes) for item_id, size_bytes in rows],
+                max_items=per_batch,
+                max_bytes=max_bytes,
+                max_batches=max_batches,
             )
-            first = max(first_batch_number, -1 if highest is None else int(highest) + 1)
-            numbered = [(first + offset, batch) for offset, batch in enumerate(batches)]
+            numbered = [(first_batch_number + offset, batch) for offset, batch in enumerate(batches)]
             if numbered:
                 # One statement plans every batch of this call.
                 await session.execute(
@@ -559,13 +510,20 @@ class IngestionRunService:
             return numbered
 
     async def claim_item(
-        self, run_id: UUID, item_id: UUID, *, owner: LockClaim | None = None
-    ) -> bool:
-        """Start one Document of a running run; ``False`` when it must not be processed.
+        self,
+        run_id: UUID,
+        item_id: UUID,
+        *,
+        batch_number: int | None = None,
+        owner: LockClaim | None = None,
+    ) -> ClaimedTask | None:
+        """Start one Document of a running run; ``None`` when it must not be processed.
 
         The task records the Document's newest live revision it starts from.
         A Document already finished in this run (a retried batch) is not
         processed again; one removed since the run was created is skipped.
+        With ``batch_number``, only a task still in that batch is started: a
+        task queued again meanwhile belongs to whichever batch plans it next.
         """
 
         async with transaction_scope(self._session_factory) as session:
@@ -583,16 +541,28 @@ class IngestionRunService:
                 )
             ).first()
             if row is None:
-                return False
+                return None
             run_item, run_status, item_deleted_at = row
-            if run_status != "running" or run_item.status in TERMINAL_ITEM_STATUSES:
-                return False
+            if (
+                run_status != "running"
+                or run_item.status in TERMINAL_ITEM_STATUSES
+                or (batch_number is not None and run_item.batch_number != batch_number)
+            ):
+                return None
             now = _now()
             if item_deleted_at is not None:
                 run_item.status = "cancelled"
                 run_item.error = _status(StatusCode.NOT_FOUND, REMOVED_MESSAGE)
                 run_item.finished_at = now
-                return False
+                return None
+            revision = (
+                await session.execute(
+                    select(ItemRevision.revision_number, ItemRevision.size_bytes)
+                    .where(ItemRevision.item_id == item_id, ItemRevision.deleted_at.is_(None))
+                    .order_by(ItemRevision.revision_number.desc())
+                    .limit(1)
+                )
+            ).first()
             run_item.status = "running"
             run_item.started_at = now
             run_item.finished_at = None
@@ -600,12 +570,8 @@ class IngestionRunService:
             run_item.error_class = None
             run_item.chunk_count = None
             run_item.phases = []
-            run_item.revision_number = await session.scalar(
-                select(func.max(ItemRevision.revision_number)).where(
-                    ItemRevision.item_id == item_id, ItemRevision.deleted_at.is_(None)
-                )
-            )
-            return True
+            run_item.revision_number = revision[0] if revision is not None else None
+            return ClaimedTask(size_bytes=int(revision[1] or 0) if revision is not None else 0)
 
     async def record_item_phases(
         self,
@@ -615,17 +581,57 @@ class IngestionRunService:
         *,
         owner: LockClaim | None = None,
     ) -> None:
+        await self.record_phases(run_id, {item_id: phases}, owner=owner)
+
+    async def record_phases(
+        self,
+        run_id: UUID,
+        phases: Mapping[UUID, Sequence[Mapping[str, Any]]],
+        *,
+        owner: LockClaim | None = None,
+    ) -> None:
+        """Write the phases of several running tasks of the run in one transaction."""
+
+        if not phases:
+            return
+        tasks = IngestionRunItem.__table__
         async with transaction_scope(self._session_factory) as session:
             await _lock_run(session, run_id, owner)
             await session.execute(
-                update(IngestionRunItem)
+                update(tasks)
                 .where(
-                    IngestionRunItem.run_id == run_id,
-                    IngestionRunItem.item_id == item_id,
-                    IngestionRunItem.status == "running",
+                    tasks.c.run_id == run_id,
+                    tasks.c.item_id == bindparam("task"),
+                    tasks.c.status == "running",
                 )
-                .values(phases=[dict(phase) for phase in phases])
+                .values(phases=bindparam("recorded")),
+                [
+                    {"task": item_id, "recorded": [dict(phase) for phase in recorded]}
+                    for item_id, recorded in phases.items()
+                ],
             )
+
+    async def requeue_item(
+        self, run_id: UUID, item_id: UUID, *, owner: LockClaim | None = None
+    ) -> None:
+        """Give one running task back to the run's queue (the model provider cannot
+        serve anyone now): it leaves its batch and its Document waits again."""
+
+        async with transaction_scope(self._session_factory) as session:
+            await _lock_run(session, run_id, owner)
+            requeued = list(
+                await session.scalars(
+                    update(IngestionRunItem)
+                    .where(
+                        IngestionRunItem.run_id == run_id,
+                        IngestionRunItem.item_id == item_id,
+                        IngestionRunItem.status == "running",
+                    )
+                    .values(status="queued", batch_number=None, started_at=None, phases=[])
+                    .returning(IngestionRunItem.item_id)
+                )
+            )
+            await _release_documents(session, requeued, to="pending")
 
     async def record_item_outcome(
         self,
@@ -642,9 +648,10 @@ class IngestionRunService:
         """Finish one running Document in the run: succeeded, failed, or cancelled.
 
         A failed Document carries its user-safe ``error`` and provider-neutral
-        ``error_class``. A cancelled Document was interrupted mid-processing
-        and waits again. A task no longer ``running`` (settled meanwhile) is
-        left as it is.
+        ``error_class``; one its processing left ``processing`` (a deadline
+        stopped it) is failed. A cancelled Document was interrupted
+        mid-processing and waits again. A task no longer ``running`` (settled
+        meanwhile) is left as it is.
         """
 
         if status not in TERMINAL_ITEM_STATUSES:
@@ -666,6 +673,8 @@ class IngestionRunService:
             run_item.finished_at = _now()
             if status == "cancelled":
                 await _release_documents(session, [item_id], to="pending")
+            elif status == "failed":
+                await _release_documents(session, [item_id], to="failed")
 
     async def append_items(
         self, run_id: UUID, item_ids: Sequence[UUID], *, owner: LockClaim | None = None
@@ -752,11 +761,38 @@ class IngestionRunService:
     # -- Repair ------------------------------------------------------------------
 
     async def release_orphaned_documents(self) -> None:
-        """Documents left ``processing`` outside any active run wait again.
+        """Undo what dead workers left in progress; every worker calls it at start.
 
-        Safe at any time: a Document an active run holds is never touched.
+        An active run with ``running`` tasks whose lock no worker holds had its
+        worker die (a hard kill): its running tasks fail as ``interrupted`` and
+        their Documents wait again, exactly as the run's next worker would
+        recover them — whatever the run's lane, so a ``BULK`` run left by a
+        killed script shows nothing in progress before a ``bulk`` worker resumes
+        it. Then Documents left ``processing`` outside any active run wait
+        again. Safe at any time: a run a worker holds, and its Documents, are
+        never touched.
         """
 
+        async with transaction_scope(self._session_factory) as session:
+            stranded = list(
+                await session.scalars(
+                    select(IngestionRunItem.run_id)
+                    .join(IngestionRun, IngestionRun.id == IngestionRunItem.run_id)
+                    .where(
+                        IngestionRunItem.status == "running",
+                        IngestionRun.status.in_(ACTIVE_RUN_STATUSES),
+                    )
+                    .distinct()
+                )
+            )
+        for run_id in stranded:
+            async with transaction_scope(self._session_factory) as session:
+                run = await session.get(IngestionRun, run_id, with_for_update=True)
+                if run is None or run.status not in ACTIVE_RUN_STATUSES:
+                    continue
+                # Held until commit: no worker can claim the run meanwhile.
+                if await session.scalar(select(func.pg_try_advisory_xact_lock(run_lock_key(run_id)))):
+                    await _release_tasks(session, run_id, interrupted="failed")
         async with transaction_scope(self._session_factory) as session:
             orphaned = list(
                 await session.scalars(
@@ -769,83 +805,6 @@ class IngestionRunService:
                 )
             )
             await _release_documents(session, orphaned, to="pending")
-
-    # [temporal-disabled] The Temporal reconciliation, verbatim (called at API and
-    # worker startup): runs/syncs whose Temporal execution was lost ended FAILED.
-    # async def reconcile(self) -> None:
-    #     """Repair state a lost workflow left behind; safe to call any time.
-    #
-    #     A run or sync still open in Postgres whose execution Temporal no longer
-    #     has (or has closed) ends as failed; Documents left processing outside
-    #     any active run wait again. Nothing is concluded while Temporal cannot
-    #     be reached.
-    #     """
-    #
-    #     cutoff = _now() - STALE_AFTER
-    #     async with transaction_scope(self._session_factory) as session:
-    #         run_ids = list(
-    #             await session.scalars(
-    #                 select(IngestionRun.id).where(
-    #                     IngestionRun.status.in_(ACTIVE_RUN_STATUSES),
-    #                     IngestionRun.updated_at < cutoff,
-    #                 )
-    #             )
-    #         )
-    #         lost_sync_sources = list(
-    #             await session.scalars(
-    #                 select(IngestionSync.ingestion_source_id).where(
-    #                     IngestionSync.status == "running",
-    #                     IngestionSync.started_at < cutoff,
-    #                 )
-    #             )
-    #         )
-    #     try:
-    #         for run_id in run_ids:
-    #             if not await self._workflows.run_is_open(run_id):
-    #                 await self._stop_lost_run(run_id)
-    #         for source_id in lost_sync_sources:
-    #             if not await self._workflows.source_sync_is_open(source_id):
-    #                 await self._fail_lost_sync(source_id)
-    #     except Exception:  # noqa: BLE001 - an unreachable Temporal proves nothing
-    #         log.warning("ingestion reconciliation skipped: Temporal unavailable", exc_info=True)
-    #         return
-    #     await self.release_orphaned_documents()
-    #
-    # async def _workflow_is_lost(self, run_id: UUID) -> bool:
-    #     try:
-    #         return not await self._workflows.run_is_open(run_id)
-    #     except Exception:  # noqa: BLE001 - an unreachable Temporal proves nothing
-    #         log.warning("ingestion run state check failed run_id=%s", run_id, exc_info=True)
-    #         return False
-    #
-    # async def _stop_lost_run(self, run_id: UUID) -> None:
-    #     """A run whose workflow is gone: failed, and nothing it held stays waiting on it."""
-    #
-    #     async with transaction_scope(self._session_factory) as session:
-    #         run = await session.get(IngestionRun, run_id, with_for_update=True)
-    #         if run is None or run.status not in ACTIVE_RUN_STATUSES:
-    #             return
-    #         run.status = "failed"
-    #         run.error = _status(StatusCode.INTERNAL, STOPPED_MESSAGE)
-    #         run.finished_at = run.finished_at or _now()
-    #         await _settle_items(session, run_id, queued_error=None)
-    #     log.warning("ingestion run stopped without its workflow run_id=%s", run_id)
-    #
-    # async def _fail_lost_sync(self, source_id: UUID) -> None:
-    #     async with transaction_scope(self._session_factory) as session:
-    #         await session.execute(
-    #             update(IngestionSync)
-    #             .where(
-    #                 IngestionSync.ingestion_source_id == source_id,
-    #                 IngestionSync.status == "running",
-    #             )
-    #             .values(
-    #                 status="failed",
-    #                 error=_status(StatusCode.INTERNAL, SYNC_STOPPED_MESSAGE),
-    #                 finished_at=_now(),
-    #             )
-    #         )
-    #     log.warning("source sync stopped without its workflow source_id=%s", source_id)
 
     # -- Internals ---------------------------------------------------------------
 
@@ -861,11 +820,7 @@ class IngestionRunService:
         configuration: dict[str, Any] = {
             "processing_version": version,
             "embedding_model": signature.get("embedding_model"),
-            "contextualization_model": (
-                signature.get("contextualization_model")
-                if signature.get("contextualization_enabled")
-                else None
-            ),
+            "contextualization_model": signature.get("contextualization_model"),
             "batch_max_items": config.batch_max_items,
             "batch_max_bytes": config.batch_max_bytes,
             "parallelism": config.parallelism,
@@ -1287,11 +1242,6 @@ def _workspace_lock_key(workspace_id: UUID) -> int:
     return advisory_lock_key("ingestion-run-selection", workspace_id)
 
 
-# [temporal-disabled] Used by the Temporal ``refresh``/``reconcile`` only.
-# def _is_stale(updated_at: datetime | None) -> bool:
-#     return updated_at is None or updated_at < _now() - STALE_AFTER
-
-
 def _now() -> datetime:
     return datetime.now(UTC)
 
@@ -1307,11 +1257,16 @@ __all__ = [
     "CONTENT_UNAVAILABLE",
     "INTERNAL",
     "INTERRUPTED",
+    "PARSER_CRASH",
     "PROVIDER_REFUSED",
+    "PROVIDER_UNAVAILABLE",
+    "RESOURCE_LIMIT",
     "RETRYABLE_ITEM_STATUSES",
     "SCHEDULED_STATES",
     "STOPPED_MESSAGE",
+    "TIMEOUT",
     "UNSUPPORTED_FORMAT",
+    "ClaimedTask",
     "IngestionRunService",
     "LockClaim",
     "OwnershipLost",

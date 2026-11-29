@@ -15,7 +15,6 @@ import pytest
 from docling.datamodel.base_models import (
     ConversionStatus,
     DocumentStream,
-    VlmStopReason,
 )
 from docling_core.transforms.chunker import DocChunk, DocMeta
 from docling_core.transforms.chunker.line_chunker import LineBasedTokenChunker
@@ -56,16 +55,22 @@ from bomesh.connector.processing import (
     DoclingTranscriptionError,
     VisionModel,
 )
-from bomesh.connector.processing.docling import transcript_key
 from bomesh.connector.processing.highlights import (
     AlignedLocator,
     PageLocator,
     PdfTextLayer,
     SheetLocator,
 )
-from bomesh.connector.processing.vision import picture_descriptions, picture_reader
+from bomesh.connector.processing.transcription import page_reader, transcript_key
+from bomesh.connector.processing.vision import (
+    VisionClient,
+    VisionReply,
+    picture_descriptions,
+    picture_reader,
+)
 from bomesh.connector.protocol import Chunk
 from bomesh.document_structure import Highlight, StructureView
+from bomesh.provider_gate import ProviderUnavailableError
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -263,6 +268,36 @@ def test_docling_processor_reuses_converter_and_enforces_limits() -> None:
         processor.process_bytes(b"x" * 33, file_name="large.pdf")
 
 
+def test_text_extracted_as_utf16_surrogates_is_stored_well_formed() -> None:
+    # A thesis PDF's tables held math italic X (U+1D44B) as a surrogate pair,
+    # which made the Structured Document impossible to serialize.
+    converted = DoclingDocument(name="thesis.docx")
+    converted.add_text(label=DocItemLabel.TEXT, text="Mean \ud835\udc4b\u0305 and a lone \udc4b")
+    converted.add_table(
+        data=TableData(
+            num_rows=1,
+            num_cols=1,
+            table_cells=[
+                TableCell(
+                    text="\ud835\udc4b\u0305:5,52",
+                    start_row_offset_idx=0,
+                    end_row_offset_idx=1,
+                    start_col_offset_idx=0,
+                    end_col_offset_idx=1,
+                )
+            ],
+        )
+    )
+
+    document = DoclingProcessor(converter=_Converter(converted)).process_bytes(
+        b"PK", file_name="thesis.docx"
+    )
+
+    assert document.texts[0].text == "Mean \U0001d44b\u0305 and a lone \ufffd"
+    assert document.tables[0].data.table_cells[0].text == "\U0001d44b\u0305:5,52"
+    assert "\U0001d44b" in document.model_dump_json()
+
+
 def _text_pdf(
     pages: list[list[tuple[float, float, float, str]]],
     *,
@@ -288,7 +323,10 @@ def _text_pdf(
             f"BT /F1 {size} Tf {x} {y} Td ({text}) Tj ET\n" for x, y, size, text in lines
         ).encode("latin-1")
         if index in scans:
-            stream += b"q 612 0 0 792 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 ID \x80 EI Q\n"
+            # A gray level per page, so a fake model can tell the pages apart.
+            stream += b"q 612 0 0 792 0 0 cm BI /W 1 /H 1 /CS /G /BPC 8 ID %c EI Q\n" % (
+                16 + 16 * index
+            )
         if pictures and index in pictures:
             x, y, width, height = pictures[index]
             stream += b"q %g 0 0 %g %g %g cm BI /W 40 /H 40 /CS /G /BPC 8 ID " % (
@@ -412,53 +450,39 @@ def test_a_scan_without_a_vision_model_has_nothing_to_index(pages: int) -> None:
         DoclingProcessor().process_bytes(scan, file_name="scan.pdf")
 
 
-class _VisionConverter:
-    """Docling's VLM pipeline result shape: one transcribed paragraph per page."""
+class _Pages:
+    """The vision model reading scanned pages: "Transcribed page N" per page.
 
-    def __init__(self, stop_reason: VlmStopReason = VlmStopReason.END_OF_SEQUENCE) -> None:
-        self.page_ranges: list[tuple[int, int]] = []
-        self.stop_reason = stop_reason
+    The page is told by the gray level :func:`_text_pdf` paints a scan with.
+    ``replies`` overrides a page's reply (a finish reason, or an exception).
+    """
 
-    def convert(self, source: object, **kwargs: object) -> object:
-        first, last = kwargs["page_range"]
-        self.page_ranges.append((first, last))
-        document = DoclingDocument(name="scan")
-        for page_no in range(first, last + 1):
-            document.add_page(page_no=page_no, size=Size(width=612, height=792))
-            document.add_text(
-                label=DocItemLabel.TEXT,
-                text=f"Transcribed page {page_no}",
-                prov=ProvenanceItem(
-                    page_no=page_no,
-                    bbox=DoclingBoundingBox(l=0, t=792, r=612, b=0),
-                    charspan=(0, 0),
-                ),
-            )
-        pages = [
-            SimpleNamespace(
-                page_no=page_no,
-                predictions=SimpleNamespace(
-                    vlm_response=SimpleNamespace(stop_reason=self.stop_reason)
-                ),
-            )
-            for page_no in range(first, last + 1)
-        ]
-        return SimpleNamespace(
-            status=ConversionStatus.SUCCESS, errors=[], document=document, pages=pages
-        )
+    def __init__(self, replies: dict[int, str | Exception] | None = None) -> None:
+        self.pages: list[int] = []
+        self.replies = dict(replies or {})
+
+    def __call__(self, png: bytes) -> VisionReply:
+        image = PILImage.open(BytesIO(png))
+        level = image.getpixel((image.width // 2, image.height // 2))[0]
+        page = (level - 16) // 16 + 1
+        self.pages.append(page)
+        reply = self.replies.get(page, "stop")
+        if isinstance(reply, Exception):
+            raise reply
+        return VisionReply(text=f"Transcribed page {page}", finish_reason=reply)
 
 
 def test_scanned_pages_are_transcribed_in_place_among_text_layer_pages() -> None:
-    vision = _VisionConverter()
+    vision = _Pages()
     pdf = _text_pdf(
         [_handbook_page(1), [], [], _handbook_page(4), _handbook_page(5)], scans=frozenset({1, 2})
     )
 
-    document = DoclingProcessor(vision_converter=vision).process_bytes(pdf, file_name="mixed.pdf")
+    document = DoclingProcessor(page_reader=vision).process_bytes(pdf, file_name="mixed.pdf")
 
-    # Only the scanned run reaches the model; typed pages keep their text layer,
+    # Only the scanned pages reach the model; typed pages keep their text layer,
     # running headers are still dropped across them, and pages keep their numbers.
-    assert vision.page_ranges == [(2, 3)]
+    assert vision.pages == [2, 3]
     assert [(page, text) for _, page, text in _texts(document)] == [
         (1, "Chapter 1"),
         (1, _HANDBOOK_PARAGRAPH),
@@ -508,18 +532,18 @@ def test_stored_transcriptions_are_reused_with_the_files_page_numbers(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     path = _file(tmp_path, "mixed.pdf", _two_scanned_runs())
-    vision = _VisionConverter()
-    files = FileProcessor(docling=DoclingProcessor(vision=_VISION, vision_converter=vision))
+    vision = _Pages()
+    files = FileProcessor(docling=DoclingProcessor(vision=_VISION, page_reader=vision))
     transcripts = _Transcripts()
 
     with caplog.at_level(logging.INFO, logger="bomesh.connector.processing.docling"):
         first = files.parse_path(path, file_name="mixed.pdf", transcripts=transcripts)
-        assert vision.page_ranges == [(2, 2), (4, 5)]
+        assert sorted(vision.pages) == [2, 4, 5]
         second = files.parse_path(path, file_name="mixed.pdf", transcripts=transcripts)
 
-    # The second pass reads both runs from the store: no model call.
-    assert vision.page_ranges == [(2, 2), (4, 5)]
-    assert transcripts.puts == [transcript_key(_VISION, (2, 2)), transcript_key(_VISION, (4, 5))]
+    # The second pass reads every page from the store: no model call.
+    assert sorted(vision.pages) == [2, 4, 5]
+    assert sorted(transcripts.puts) == [transcript_key(_VISION, page) for page in (2, 4, 5)]
     assert second.model_dump(mode="json") == first.model_dump(mode="json")
     assert [
         (page, text) for _, page, text in _texts(second) if text.startswith("Transcribed")
@@ -538,51 +562,149 @@ def test_stored_transcriptions_are_reused_with_the_files_page_numbers(
         for record in caplog.records
         if record.getMessage().startswith("pdf transcription:")
     ] == [
-        "pdf transcription: 3 scanned pages in 2 runs, 0 runs reused, 2 transcribed",
-        "pdf transcription: 3 scanned pages in 2 runs, 2 runs reused, 0 transcribed",
+        "pdf transcription: 3 scanned pages, 0 reused, 3 transcribed, 0 incomplete",
+        "pdf transcription: 3 scanned pages, 3 reused, 0 transcribed, 0 incomplete",
     ]
 
 
-def test_a_page_the_vision_model_did_not_finish_fails_the_file(tmp_path: Path) -> None:
+def test_a_page_cut_short_keeps_its_text_and_the_document_goes_on(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    path = _file(tmp_path, "mixed.pdf", _two_scanned_runs())
+    vision = _Pages({4: "length"})
+    transcripts = _Transcripts()
+    files = FileProcessor(docling=DoclingProcessor(vision=_VISION, page_reader=vision))
+
+    with caplog.at_level(logging.INFO, logger="bomesh.connector.processing"):
+        document = files.parse_path(path, file_name="mixed.pdf", transcripts=transcripts)
+
+    # The page the model stopped on keeps what it read; the others are whole.
+    assert [
+        (page, text) for _, page, text in _texts(document) if text.startswith("Transcribed")
+    ] == [(2, "Transcribed page 2"), (4, "Transcribed page 4"), (5, "Transcribed page 5")]
+    messages = [record.getMessage() for record in caplog.records]
+    assert "pdf transcription: page 4 of mixed.pdf is incomplete (length); its text is kept" in messages
+    assert "pdf transcription: 3 scanned pages, 0 reused, 3 transcribed, 1 incomplete" in messages
+    # It is stored as read: asking again would only stop at the same limit.
+    assert sorted(transcripts.puts) == [transcript_key(_VISION, page) for page in (2, 4, 5)]
+
+
+def test_a_retry_only_pays_for_the_pages_still_missing(tmp_path: Path) -> None:
+    path = _file(
+        tmp_path,
+        "scan.pdf",
+        _text_pdf([_handbook_page(1), [], [], [], _handbook_page(5)], scans=frozenset({1, 2, 3})),
+    )
+    one_at_a_time = replace(_VISION, concurrency=1)
+    transcripts = _Transcripts()
+    failing = _Pages({3: DoclingTranscriptionError("the vision model did not answer")})
+
+    with pytest.raises(FileTranscriptionError):
+        FileProcessor(docling=DoclingProcessor(vision=one_at_a_time, page_reader=failing)).parse_path(
+            path, file_name="scan.pdf", transcripts=transcripts
+        )
+    # The page read before the failure is kept; the one after it was never asked for.
+    assert failing.pages == [2, 3]
+    assert transcripts.puts == [transcript_key(one_at_a_time, 2)]
+
+    healthy = _Pages()
+    document = FileProcessor(
+        docling=DoclingProcessor(vision=one_at_a_time, page_reader=healthy)
+    ).parse_path(path, file_name="scan.pdf", transcripts=transcripts)
+
+    assert healthy.pages == [3, 4]
+    assert [page for _, page, text in _texts(document) if text.startswith("Transcribed")] == [2, 3, 4]
+
+
+def _completions(*replies: int | dict[str, object]) -> tuple[list[dict[str, object]], httpx.MockTransport]:
+    """An endpoint answering each call in turn: a status code, or a 200 with that JSON body."""
+    calls: list[dict[str, object]] = []
+    queue = list(replies)
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        calls.append(json.loads(request.content))
+        reply = queue.pop(0)
+        if isinstance(reply, int):
+            return httpx.Response(reply, headers={"retry-after": "0"})
+        return httpx.Response(200, json=reply)
+
+    return calls, httpx.MockTransport(handle)
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        400,
+        {"choices": [{"finish_reason": "error", "message": {"content": ""}}]},
+        {"error": {"message": "upstream failed"}, "choices": [{"message": {"content": ""}}]},
+        {"choices": []},
+    ],
+    ids=["http-error", "finished-with-error", "error-body", "no-choice"],
+)
+def test_a_failed_page_request_is_never_an_empty_page_and_is_never_stored(
+    tmp_path: Path, reply: int | dict[str, object]
+) -> None:
     path = _file(
         tmp_path,
         "mixed.pdf",
         _text_pdf([_handbook_page(1), [], _handbook_page(3)], scans=frozenset({1})),
     )
-    vision = _VisionConverter(stop_reason=VlmStopReason.LENGTH)
-    files = FileProcessor(docling=DoclingProcessor(vision=_VISION, vision_converter=vision))
+    calls, transport = _completions(reply)
+    transcripts = _Transcripts()
+    docling = DoclingProcessor(
+        vision=_VISION, page_reader=page_reader(VisionClient(_VISION, transport=transport))
+    )
 
-    with pytest.raises(FileTranscriptionError, match="Page 2"):
-        files.parse_path(path, file_name="mixed.pdf")
-    assert vision.page_ranges == [(2, 2)]
+    with pytest.raises(FileTranscriptionError):
+        FileProcessor(docling=docling).parse_path(path, file_name="mixed.pdf", transcripts=transcripts)
+    assert len(calls) == 1 and calls[0]["model"] == "vision-1"
+    assert transcripts.puts == []
 
 
-def test_a_transcription_key_names_the_model_and_the_run() -> None:
-    key = transcript_key(_VISION, (2, 15))
+def test_an_unavailable_provider_is_raised_as_it_is_never_as_the_files_failure(
+    tmp_path: Path,
+) -> None:
+    path = _file(
+        tmp_path,
+        "mixed.pdf",
+        _text_pdf([_handbook_page(1), [], _handbook_page(3)], scans=frozenset({1})),
+    )
+    vision = _Pages({2: ProviderUnavailableError("vision", "quota")})
 
-    fingerprint, pages = key.split("-", 1)
+    with pytest.raises(ProviderUnavailableError) as raised:
+        FileProcessor(docling=DoclingProcessor(vision=_VISION, page_reader=vision)).parse_path(
+            path, file_name="mixed.pdf", transcripts=_Transcripts()
+        )
+    assert raised.value.reason == "quota"
+
+
+def test_a_transcription_key_names_the_model_and_the_page() -> None:
+    key = transcript_key(_VISION, 2)
+
+    fingerprint, page = key.split("-", 1)
     assert len(fingerprint) == 16 and int(fingerprint, 16) >= 0
-    assert pages == "p00002-00015"
-    assert transcript_key(_VISION, (2, 15)) == key
-    assert transcript_key(replace(_VISION, model="other"), (2, 15)) != key
-    assert transcript_key(replace(_VISION, max_tokens=1), (2, 15)) != key
-    # Endpoint and credentials are not part of what made the transcription.
-    moved = replace(_VISION, api_key="other-key", base_url="https://elsewhere.test")
-    assert transcript_key(moved, (2, 15)) == key
+    assert page == "p00002"
+    assert transcript_key(_VISION, 2) == key
+    assert transcript_key(_VISION, 3) != key
+    assert transcript_key(replace(_VISION, model="other"), 2) != key
+    assert transcript_key(replace(_VISION, max_tokens=1), 2) != key
+    # Endpoint, credentials and concurrency are not part of what made the transcription.
+    moved = replace(_VISION, api_key="other-key", base_url="https://elsewhere.test", concurrency=9)
+    assert transcript_key(moved, 2) == key
 
 
 def test_an_unreadable_stored_transcription_is_transcribed_again_and_replaced() -> None:
-    vision = _VisionConverter()
+    vision = _Pages()
     pdf = _text_pdf([_handbook_page(1), [], _handbook_page(3)], scans=frozenset({1}))
-    key = transcript_key(_VISION, (2, 2))
+    key = transcript_key(_VISION, 2)
     transcripts = _Transcripts()
     transcripts.entries[key] = '{"schema_name": "DoclingDocument", "texts": ['
 
-    document = DoclingProcessor(vision=_VISION, vision_converter=vision).process_bytes(
+    document = DoclingProcessor(vision=_VISION, page_reader=vision).process_bytes(
         pdf, file_name="mixed.pdf", transcripts=transcripts
     )
 
-    assert vision.page_ranges == [(2, 2)]
+    assert vision.pages == [2]
     assert transcripts.puts == [key]
     stored = DoclingDocument.model_validate_json(transcripts.entries[key])
     assert [(item.prov[0].page_no, item.text) for item in stored.texts] == [
@@ -592,14 +714,14 @@ def test_an_unreadable_stored_transcription_is_transcribed_again_and_replaced() 
 
 
 def test_a_failing_transcription_store_never_fails_processing() -> None:
-    vision = _VisionConverter()
+    vision = _Pages()
     pdf = _text_pdf([_handbook_page(1), [], _handbook_page(3)], scans=frozenset({1}))
 
-    document = DoclingProcessor(vision=_VISION, vision_converter=vision).process_bytes(
+    document = DoclingProcessor(vision=_VISION, page_reader=vision).process_bytes(
         pdf, file_name="mixed.pdf", transcripts=_BrokenTranscripts()
     )
 
-    assert vision.page_ranges == [(2, 2)]
+    assert vision.pages == [2]
     assert (2, "Transcribed page 2") in [(page, text) for _, page, text in _texts(document)]
 
 
@@ -683,18 +805,14 @@ def test_a_typed_pdf_page_gets_its_picture_read_in_reading_order() -> None:
 
 def _vision_replies(*replies: int | str) -> tuple[list[dict[str, object]], httpx.MockTransport]:
     """An endpoint answering each call in turn: a status code, or a 200 with that text."""
-    calls: list[dict[str, object]] = []
-    queue = list(replies)
-
-    def handle(request: httpx.Request) -> httpx.Response:
-        calls.append(json.loads(request.content))
-        reply = queue.pop(0)
-        if isinstance(reply, int):
-            return httpx.Response(reply, headers={"retry-after": "0"})
-        choice = {"finish_reason": "stop", "message": {"content": reply}}
-        return httpx.Response(200, json={"choices": [choice]})
-
-    return calls, httpx.MockTransport(handle)
+    return _completions(
+        *(
+            reply
+            if isinstance(reply, int)
+            else {"choices": [{"finish_reason": "stop", "message": {"content": reply}}]}
+            for reply in replies
+        )
+    )
 
 
 _VISION = VisionModel(api_key="key", base_url="https://vision.test/api/v1", model="vision-1")
@@ -702,19 +820,20 @@ _VISION = VisionModel(api_key="key", base_url="https://vision.test/api/v1", mode
 
 def test_the_vision_model_is_asked_again_when_busy_and_no_text_is_nothing() -> None:
     calls, transport = _vision_replies(429, 503, "# IPv6 Features", "NO_TEXT")
-    read = picture_reader(_VISION, transport=transport)
+    read = picture_reader(VisionClient(_VISION, transport=transport))
 
     assert read(b"png") == "# IPv6 Features"
     assert read(b"png") == ""
     assert len(calls) == 4 and calls[0]["model"] == "vision-1"
 
 
-def test_a_picture_the_vision_model_never_reads_fails_the_transcription() -> None:
-    calls, transport = _vision_replies(429, 429, 429, 429)
+def test_a_vision_model_that_stays_busy_is_unavailable_not_the_pictures_failure() -> None:
+    calls, transport = _vision_replies(429, 429, 429, 429, 429)
 
-    with pytest.raises(DoclingTranscriptionError):
-        picture_reader(_VISION, transport=transport)(b"png")
-    assert len(calls) == 4
+    with pytest.raises(ProviderUnavailableError) as raised:
+        picture_reader(VisionClient(_VISION, transport=transport))(b"png")
+    assert raised.value.reason == "outage"
+    assert len(calls) == 5
 
 
 def test_spreadsheet_banner_rows_leave_the_table_and_the_real_header_leads_it() -> None:

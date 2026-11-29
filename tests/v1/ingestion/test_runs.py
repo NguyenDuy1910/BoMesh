@@ -12,7 +12,13 @@ from sqlalchemy import func, select, update
 
 from bomesh.connector.processing import VisionModel
 from bomesh.db.models import AuditLog, Concept, IngestionRun, Item, ItemIndexState
+from bomesh.document_index import ItemIndex
+from bomesh.errors import PermissionDenied
+from bomesh.iam.authorizer import Authorizer, Principal
 from bomesh.runtime import AppRuntime
+from bomesh.services.ingestion.runs import IngestionRuns
+from bomesh.services.kernel.context import RequestContext
+from fakes import FakeEmbedder
 from harness import ApiClient, Fakes, Sessions, World
 from runs_support import (
     Scene,
@@ -279,28 +285,6 @@ async def test_paused_ingestion_is_a_failed_precondition(scene: Scene, sessions:
     assert response.json()["error"]["message"] == "Ingestion is paused for this workspace."
 
 
-@pytest.mark.skip(reason="Temporal disabled")
-async def test_a_workflow_that_cannot_start_fails_the_run_unavailable(
-    scene: Scene, sessions: Sessions, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    doc = await document(sessions, scene.handbook)
-
-    async def unavailable(self: Any, run_id: Any, tenant_id: Any) -> None:
-        raise RuntimeError("temporal is down")
-
-    monkeypatch.setattr(type(fakes.workflows), "start_run", unavailable)
-    response = await _create(scene.as_editor, scene, {"selector": {"items": [item_ref(doc)]}})
-
-    assert response.status_code == 503
-    assert response.json()["error"]["status"] == "UNAVAILABLE"
-    runs = (await scene.as_admin.get(runs_url(scene.workspace))).json()["ingestionRuns"]
-    assert [(run["state"], run["error"]["code"]) for run in runs] == [("FAILED", 14)]
-    # The failed run holds nothing: the document can be processed again.
-    monkeypatch.undo()
-    again = await _create(scene.as_editor, scene, {"selector": {"items": [item_ref(doc)]}})
-    assert again.json()["counts"]["totalCount"] == 1
-
-
 async def test_request_id_replays_and_validate_only_writes_nothing(
     scene: Scene, sessions: Sessions
 ) -> None:
@@ -468,6 +452,98 @@ async def test_classify_only_is_kept_by_retry_and_taxonomy_trigger_is_reserved(
     assert _violations(taxonomy) == {"trigger"}
 
 
+async def test_bulk_runs_come_only_from_the_script_and_read_as_trigger_bulk(
+    scene: Scene, sessions: Sessions, runtime: AppRuntime
+) -> None:
+    doc = await document(sessions, scene.handbook)
+    refused = await _create(
+        scene.as_admin, scene, {"selector": {"items": [item_ref(doc)]}, "trigger": "BULK"}
+    )
+    assert refused.status_code == 400
+    assert _violations(refused) == {"trigger"}
+
+    runs = IngestionRuns.from_runtime(runtime)
+    # CreateIngestionRun's checks for the acting member: a viewer may not process.
+    with pytest.raises(PermissionDenied):
+        await runs.create_bulk(
+            RequestContext(Principal(scene.viewer.id), Authorizer(sessions)),
+            scene.workspace.id,
+            [doc.id],
+        )
+    record = await runs.create_bulk(
+        RequestContext(Principal(scene.editor.id), Authorizer(sessions)),
+        scene.workspace.id,
+        [doc.id],
+    )
+    assert (record.trigger, record.state, record.counts.queued) == ("bulk", "queued", 1)
+    async with sessions.begin() as session:
+        audited = await session.scalar(
+            select(func.count()).where(
+                AuditLog.action == "CreateIngestionRun", AuditLog.actor_user_id == scene.editor.id
+            )
+        )
+    assert audited == 1
+
+    url = runs_url(scene.workspace, str(record.run_id))
+    read = await scene.as_admin.get(url)
+    assert read.json()["trigger"] == "BULK"
+    listed = await scene.as_admin.get(
+        runs_url(scene.workspace), params={"filter": "trigger = BULK"}
+    )
+    assert [run["name"] for run in listed.json()["ingestionRuns"]] == [read.json()["name"]]
+
+    # A retry through the API is the caller's own run, processed by the default lane.
+    await set_run(sessions, record.run_id, status="failed")
+    await set_task(sessions, record.run_id, doc.id, status="failed")
+    retried = await scene.as_admin.post(f"{url}:retry", json={})
+    assert retried.status_code == 200, retried.text
+    assert retried.json()["trigger"] == "MANUAL"
+
+
+class _NamedContextualizer:
+    """A contextualizer that is never called: only its model name matters here."""
+
+    def __init__(self, model_name: str) -> None:
+        self.model_name = model_name
+
+
+async def test_a_new_contextualization_model_outdates_nothing_but_a_new_embedding_model_does(
+    scene: Scene, sessions: Sessions, runtime: AppRuntime, fakes: Fakes
+) -> None:
+    indexed = await document(
+        sessions, scene.handbook, index_status="ready", processed_version=runtime.processing_version()
+    )
+    outdated_filter = {
+        "selector": {"filter": f"{_subtree(scene.handbook)} AND document.indexingState = OUTDATED"}
+    }
+
+    async def indexing_state() -> str:
+        response = await scene.as_admin.get(
+            f"/api/v1/workspaces/{scene.workspace.id}/items/{indexed.id}"
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["document"]["indexingState"]
+
+    assert await indexing_state() == "SUCCEEDED"
+    # Contextualization switched on, then to another model: still current.
+    for model in ("first/chat-model", "second/chat-model"):
+        runtime._index = ItemIndex(  # type: ignore[assignment]
+            backend=fakes.index_backend,
+            embedder=fakes.embedder,
+            semantic_contextualizer=_NamedContextualizer(model),  # type: ignore[arg-type]
+        )
+        assert await indexing_state() == "SUCCEEDED"
+        empty = await _create(scene.as_admin, scene, outdated_filter)
+        assert empty.json()["counts"]["totalCount"] == 0
+
+    runtime._index = ItemIndex(  # type: ignore[assignment]
+        backend=fakes.index_backend, embedder=FakeEmbedder("another/embedding-model")
+    )
+    assert await indexing_state() == "OUTDATED"
+    reprocess = await _create(scene.as_admin, scene, outdated_filter)
+    assert reprocess.json()["counts"]["totalCount"] == 1
+
+
 # -- Get and List ----------------------------------------------------------------
 
 
@@ -525,23 +601,6 @@ async def test_the_selector_filter_is_echoed_only_to_readers_of_what_it_names(
     assert "filter" not in hidden.get("selector", {})
     assert "filter" not in listed["ingestionRuns"][0].get("selector", {})
     assert shown["selector"]["filter"] == _subtree(scene.board)
-
-
-@pytest.mark.skip(reason="Temporal disabled")
-async def test_a_stale_run_whose_workflow_is_gone_reads_as_failed(
-    scene: Scene, sessions: Sessions, fakes: Fakes
-) -> None:
-    doc = await document(sessions, scene.handbook)
-    created = await _create(scene.as_admin, scene, {"selector": {"items": [item_ref(doc)]}})
-    run_id = run_id_of(created.json())
-    await set_run(sessions, run_id, updated_at=datetime.now(UTC) - timedelta(minutes=10))
-    fakes.workflows.open_runs.clear()
-
-    body = (await scene.as_admin.get(runs_url(scene.workspace, str(run_id)))).json()
-
-    assert body["state"] == "FAILED"
-    assert body["error"]["message"] == "Processing stopped unexpectedly."
-    assert body["counts"]["cancelledCount"] == 1
 
 
 async def test_list_pages_filters_and_orders_runs(

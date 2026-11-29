@@ -6,6 +6,7 @@ import "../apps/web/tests/support/register-aliases.mjs";
 import type { NavAccess, RouteInfo } from "../apps/web/src/lib/navigation.ts";
 
 const {
+  LANDING_PATH,
   MANAGE_NAV,
   MEMBER_NAV,
   PLATFORM_NAV,
@@ -58,9 +59,9 @@ const admin = access(
   ["spaces", "work", "requests"],
 );
 
-test("everyone gets Home, Knowledge and New chat; Requests follows its module; Work (a later phase) shows as coming soon", () => {
-  assert.deepEqual(ids(memberNav(member)), ["home", "knowledge", "chat", "work"]);
-  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["home", "knowledge", "chat", "work", "requests"]);
+test("everyone gets Knowledge then New chat; Requests follows its module; Work (a later phase) shows as coming soon", () => {
+  assert.deepEqual(ids(memberNav(member)), ["knowledge", "chat", "work"]);
+  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["knowledge", "chat", "work", "requests"]);
   assert.deepEqual(ids(memberNav(admin)), ids(MEMBER_NAV));
   assert.deepEqual(memberNav(member).filter(isComingSoon).map((i) => i.id), ["work"]);
 });
@@ -104,7 +105,7 @@ test("a section comes from ?tab= and falls back; its title may differ from its l
 });
 
 test("routes carry the preview's titles, modes and nav items", () => {
-  assert.deepEqual(route("/home"), { title: "Trang chủ", mode: "workspace", nav: "home" });
+  assert.deepEqual(route("/knowledge"), { title: "Tài liệu", mode: "workspace", nav: "knowledge" });
   assert.equal(route("/knowledge/library").nav, "knowledge");
   assert.equal(route("/knowledge/lists/abc").title, "Không tìm thấy");
   assert.equal(route("/studio/collections/abc").nav, "studio");
@@ -114,7 +115,7 @@ test("routes carry the preview's titles, modes and nav items", () => {
   assert.equal(route("/work/w1").bare, true);
   assert.equal(route("/chat/c1").bare, true);
   assert.equal(route("/doc/d1").bare, true);
-  assert.equal(route("/home/").title, "Trang chủ");
+  assert.equal(route("/knowledge/").title, "Tài liệu");
   assert.equal(route("/p/health").mode, "platform");
   assert.equal(route("/signin").mode, "auth");
   assert.equal(route("/password-reset/tok").mode, "auth");
@@ -133,7 +134,7 @@ test("route titles are catalog names", () => {
 
 test("sidebar rows and sections are named from the catalog (product language §2.1)", () => {
   const names = (items: readonly { label: (m: typeof vi) => string }[]) => items.map((item) => item.label(vi));
-  assert.deepEqual(names(MEMBER_NAV), ["Trang chủ", "Tài liệu", "Trò chuyện mới", "Công việc", "Yêu cầu"]);
+  assert.deepEqual(names(MEMBER_NAV), ["Tài liệu", "Trò chuyện mới", "Công việc", "Yêu cầu"]);
   assert.deepEqual(names(YOUR_WORK_NAV), ["Dự án", "Cộng đồng", "Tài liệu tôi đã gửi"]);
   assert.deepEqual(names(manageNav(access(["workspaces.getOverview", "members.create", "auditEvents.list"]), true)), [
     "Tổng quan",
@@ -141,7 +142,7 @@ test("sidebar rows and sections are named from the catalog (product language §2
     "Người dùng & phân quyền",
     "Nhật ký hoạt động",
   ]);
-  assert.equal(MEMBER_NAV[1].home?.(vi), "Tra cứu");
+  assert.equal(MEMBER_NAV[0].home?.(vi), "Tra cứu");
   const studio = studioSections({ can: () => true, managesCollections: true });
   assert.deepEqual(names(studio), ["Tài liệu", "Kho tài liệu", "Phân loại", "Nguồn dữ liệu"]);
   assert.deepEqual(studio.map((s) => s.id), ["documents", "collections", "taxonomy", "sources"]);
@@ -158,7 +159,7 @@ test("unknown addresses are Not found, in the console for /p/…", () => {
 test("exactly one sidebar item is current per screen", () => {
   const all = [...MEMBER_NAV, ...YOUR_WORK_NAV, ...MANAGE_NAV, STUDIO_NAV, ...PLATFORM_NAV];
   for (const [path, id] of [
-    ["/home", "home"],
+    ["/knowledge", "knowledge"],
     ["/studio", "studio"],
     ["/studio/collections/abc", "studio"],
     ["/doc/x", "knowledge"],
@@ -185,7 +186,7 @@ test("permission is checked before the module, and gated routes render a state i
   assert.equal(routeGate(matchRoute("/settings"), admin), null);
   assert.equal(routeGate(matchRoute("/spaces"), member), "module");
   assert.equal(routeGate(matchRoute("/space/s1"), admin), null);
-  assert.equal(routeGate(matchRoute("/home"), member), null);
+  assert.equal(routeGate(matchRoute(LANDING_PATH), member), null);
 });
 
 test("every sidebar destination has a route with the same gate", () => {

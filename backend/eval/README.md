@@ -67,3 +67,86 @@ Suites are `eval/classification/<name>/labels.jsonl`, one sample per line:
 empty: [scheme…], metadata: {number, issue_date, effective_date, issuer, level, units, programs, cohorts}}`.
 `--limit N` classifies the first N samples. Reports go to
 `eval/runs/classification/<suite>/<timestamp>/`.
+
+## Ingestion benchmark (corpus sample, scratch resources)
+
+Measures the whole ingestion pipeline on a stratified sample of a crawled corpus
+(default: the HCM-UTE crawl records under `~/Documents/workspace/bomesh_corpus/utex`) without touching
+the configured database, Qdrant collection, bucket, API or worker. Needs the
+compose services (`make services`) and the models in the root `.env`.
+
+```bash
+# Once: draw the sample (relative paths + sha256, no copies) into eval/suites/ingest-bench/sample.json
+uv run python -m eval.bench_ingest sample
+# Measure: scratch DB/collection `bomesh_bench`, bucket `bomesh-bench`, API on :8790, instrumented worker;
+# one run over the sample, then the same items again (reuse); everything scratch is removed at the end
+uv run python -m eval.bench_ingest run
+uv run python -m eval.bench_ingest run --limit 10        # smoke test on an evenly spread subset
+uv run python -m eval.bench_ingest teardown              # after a crashed run
+```
+
+The sample holds 70 PDFs stratified by probing a random pool (scanned: < 50
+characters per page on the first pages, large: > 50 pages, notice: ≤ 5 pages,
+regular), and per format 20 doc, 20 docx, 10 xls, 10 xlsx, 6 pptx, 3 ppt,
+2 docm, 5 zip and 4 rar (small archives; a format the corpus has fewer of is
+taken whole), interleaved by the records'
+`document_type`; records marked `excluded` (personal data) are left out. `run` refuses files
+whose sha256 changed. Worker settings come from the environment, so
+`BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS=8 uv run python -m eval.bench_ingest run`
+measures another setting on the identical sample.
+
+`run` refuses to start when the OpenRouter key has less than `--min-credit`
+(USD 2) left (`GET /api/v1/key`), and stops a run whose model calls of one kind
+fail 20 times in a row (no model is ever switched); what was done until then is
+still reported. Each pass is saved as it ends, so `report` can always rebuild
+the summary (prices fetched again):
+
+```bash
+uv run python -m eval.bench_ingest report eval/runs/ingest-bench/<timestamp>
+```
+
+A run directory `eval/runs/ingest-bench/<timestamp>/` holds `run.json`
+(settings, models, machine), `uploads.json`, `pass-first.json` and
+`pass-second.json` (run, tasks with phases, item states, model calls, worker
+counters, RSS/CPU samples, database/Qdrant/bucket deltas, key spend),
+`probes.jsonl` (every model call with its usage, and the worker's counters), the
+API, worker and seed logs, and the report: `summary.md`, `summary.json`,
+`documents.jsonl` (per document: upload, task phases of each pass, outcome).
+The summary has throughput, phase p50/p95, per-format outcomes and failure
+reasons, model calls and tokens per kind (classification, contextualization,
+vision-ocr for scanned pages, vision-pictures, embedding) with finish reasons,
+the prompt-cache hit ratio and the cost (as OpenRouter reports it, priced from
+its public model list, and the key's spend), SQL statements, storage
+operations, HTTP calls by host, Qdrant points and stored objects, RSS/CPU of
+the API, the worker and Gotenberg, the worker's most frequent warnings, the
+reuse of the second pass, and an extrapolation to the whole corpus (mean task
+time per format, PDFs per stratum, weighted by the records' counts).
+
+### LLM profile (local proxy)
+
+`--llm-profile <env file>` sends the benchmark's model calls somewhere other
+than the root `.env` says, for the scratch API and worker only (never this
+process, the `.env` or the user's services). The user keeps the profile in the
+git-ignored `backend/eval/.env.bench` (`AGENTS.md` "LLM model usage"):
+
+```text
+NINE_ROUTER_BASE_URL=http://localhost:20128/v1   # OpenAI-compatible endpoint for classification, contextualization and vision
+NINE_ROUTER_API_KEY=…                            # its key (never printed or recorded)
+BOMESH_CONTEXTUALIZATION_MODEL=…                 # classification + contextualization
+BOMESH_DOCLING_MODEL=…                           # scanned pages and pictures
+BOMESH_EMBEDDING_PROVIDER=openai                 # embeddings from OpenAI with the root .env's OPENAI_API_KEY
+EMBEDDING_MODEL=openai/text-embedding-3-small
+```
+
+```bash
+uv run python -m eval.bench_ingest run --llm-profile eval/.env.bench
+```
+
+The endpoint and key become `OPEN_ROUTER_BASE_URL`/`OPENROUTER_API_KEY` of the
+scratch processes (`script/llm_profile.py`, the overlay the bulk ingestion
+script uses too), whose transport sends the plain OpenAI request to any
+endpoint that is not OpenRouter (no `session_id`); every other variable applies
+as written. The OpenRouter credit check and key spend are skipped, and a cost
+is reported only for models the provider prices or OpenRouter's list names.
+`summary.json` keeps the profile's file, endpoint, models and variable names,
+never a key.

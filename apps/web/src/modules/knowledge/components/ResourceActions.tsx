@@ -41,14 +41,17 @@ export interface SaveButtonProps {
   size?: "sm" | "md";
   /** Labelled button ("Save" / "Saved") instead of the icon-only bookmark. */
   label?: boolean;
+  /** The icon button's accessible name, when it says more than its tooltip (the card's "Lưu tài liệu"). */
+  name?: string;
+  className?: string;
 }
 
 /**
- * Bookmark toggle (preview `X.res.saveBtn`): toast with Undo, `aria-pressed`. Your own files already live
- * in My files, so they have none (saving would only make a second copy) — unless one is saved already
+ * Bookmark toggle (preview `X.res.saveBtn`, the card's `cardSave`): toast with Undo, `aria-pressed`. Your own files
+ * already live in My files, so they have none (saving would only make a second copy) — unless one is saved already
  * (saved before it moved, or from another client): then it stays so Saved can drop it.
  */
-export function SaveButton({ resource, size = "sm", label = false }: SaveButtonProps) {
+export function SaveButton({ resource, size = "sm", label = false, name, className }: SaveButtonProps) {
   const saved = useSavedItems();
   const ops = useDocumentOperations();
   const on = saved.isSaved(resource.id);
@@ -57,7 +60,7 @@ export function SaveButton({ resource, size = "sm", label = false }: SaveButtonP
   const press = () => void ops.setSaved(resource, !on);
   if (label) {
     return (
-      <Button size={size} variant="secondary" aria-pressed={on} className={clsx("res-save", on && "is-on")} onPress={press}>
+      <Button size={size} variant="secondary" aria-pressed={on} className={clsx("res-save", on && "is-on", className)} onPress={press}>
         {icon}
         {on ? "Đã lưu" : "Lưu"}
       </Button>
@@ -69,9 +72,9 @@ export function SaveButton({ resource, size = "sm", label = false }: SaveButtonP
         isIconOnly
         size={size}
         variant="ghost"
-        aria-label={on ? "Bỏ lưu" : "Lưu"}
+        aria-label={name ?? (on ? "Bỏ lưu" : "Lưu")}
         aria-pressed={on}
-        className={clsx("res-save", !on && "button--muted", on && "is-on")}
+        className={clsx("res-save", !on && "button--muted", on && "is-on", className)}
         onPress={press}
       >
         {icon}

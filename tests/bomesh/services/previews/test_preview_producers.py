@@ -2,7 +2,7 @@
 
 Each turns a file into its bounded representation, or raises
 ``ConversionFailed`` for a file that cannot be shown. Fixtures are made in
-memory (openpyxl, zipfile, Pillow, the email package).
+memory (openpyxl, zipfile, ``archive_fixtures``, Pillow, the email package).
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from typing import Any
 
 import openpyxl
 import pytest
+from archive_fixtures import rar4, seven_zip
 from PIL import Image
 
 from bomesh.services.previews import archives, tables
@@ -336,6 +337,33 @@ def test_archive_entries_are_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_a_file_that_is_no_zip_is_unreadable(tmp_path: Path) -> None:
     source = tmp_path / "source.zip"
     source.write_bytes(b"not an archive at all")
+    with pytest.raises(ConversionFailed) as failed:
+        produce_archive(source)
+    assert failed.value.reason == UNREADABLE
+
+
+def test_a_rar_and_a_7z_list_their_headers(tmp_path: Path) -> None:
+    rar = tmp_path / "source.rar"
+    rar.write_bytes(
+        rar4([("docs", b"", "directory"), ("docs/report.pdf", b"%PDF" * 100, "file")])
+    )
+    seven = seven_zip(tmp_path / "source.7z", {"docs/report.pdf": b"%PDF" * 100, "notes.md": b"# N"})
+
+    assert _json(produce_archive(rar).data)["entries"] == [
+        {"path": "docs", "sizeBytes": 0, "directory": True},
+        {"path": "docs/report.pdf", "sizeBytes": 400, "directory": False},
+    ]
+    payload = _json(produce_archive(seven).data)
+    assert payload["entries"] == [
+        {"path": "docs/report.pdf", "sizeBytes": 400, "directory": False},
+        {"path": "notes.md", "sizeBytes": 3, "directory": False},
+    ]
+    assert (payload["totalEntries"], payload["truncated"]) == (2, False)
+
+
+def test_a_damaged_rar_is_unreadable(tmp_path: Path) -> None:
+    source = tmp_path / "source.rar"
+    source.write_bytes(b"Rar!\x1a\x07\x00" + b"\xff" * 64)
     with pytest.raises(ConversionFailed) as failed:
         produce_archive(source)
     assert failed.value.reason == UNREADABLE

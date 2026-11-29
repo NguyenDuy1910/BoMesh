@@ -18,7 +18,7 @@ Object.assign(PERSONAS, {
     perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute'], workspaces: ['ws-campus'],
     profile: { team: 'Sinh viên K22 · CNTT', studentId: '22110101', program: 'Công nghệ Thông tin', cohort: 'K22', year: 3, advisor: 'Lê Văn Hùng' },
   },
-  // Joined two days ago: no history yet, so Home shows the newcomer's start (Getting started, picks for a first week).
+  // Joined two days ago: no history yet, so New chat shows the newcomer's start (welcome, Getting started).
   newstudent: {
     id: 'u-ute-bao', name: 'Trương Gia Bảo', email: '25110072@student.ute.edu.vn', role: 'Tân sinh viên · Công nghệ Thông tin', label: 'New student',
     perms: ['tenant.read', 'knowledge.read', 'knowledge.contribute'], workspaces: ['ws-campus'],
@@ -152,8 +152,16 @@ seedWorkspace('ws-campus', () => {
     { id: 'kb-ute-cntt-gt', name: 'Giới thiệu ngành Khoa CNTT', level: 'Faculty', desc: 'Chương trình đào tạo, chuẩn đầu ra, cơ hội nghề nghiệp và câu hỏi thường gặp của các ngành Khoa CNTT, dành cho thí sinh.', color: '#0E7C66', general: 'workspace', access: { student: 'viewer', lecturer: 'owner' }, shares: [{ kind: 'user', id: 'u-ute-hung', role: 'owner' }, { kind: 'group', id: 'g-ute-cntt', role: 'editor' }], updated: P(2, 1) },
     { id: 'kb-ute-nhansu', name: 'Hồ sơ nhân sự', level: 'Administrative office', desc: 'Tuyển dụng, hợp đồng và đánh giá viên chức. Chỉ Phòng Tổ chức Cán bộ và Ban Giám hiệu.', color: '#A23B3B', general: 'restricted', access: { student: 'none', lecturer: 'none' }, shares: [{ kind: 'group', id: 'g-ute-tccb', role: 'owner' }], updated: P(4) },
     { id: 'kb-ute-bgh', name: 'Ban Giám hiệu', level: 'Administrative office', desc: 'Kế hoạch chiến lược, ngân sách và biên bản họp Ban Giám hiệu.', color: '#4F5865', general: 'restricted', access: { student: null, lecturer: null }, shares: [{ kind: 'user', id: 'u-ute-phuong', role: 'owner' }], updated: P(9) },
+    // The rest of the university, so every concept of every scheme holds documents in the demo.
+    { id: 'kb-ute-kt', name: 'Khoa Kinh tế', level: 'Faculty', desc: 'Kinh tế, kế toán – kiểm toán, thương mại điện tử và logistics.', color: '#A8790E', general: 'workspace', access: { ...ALL }, shares: [{ kind: 'user', id: 'u-ute-phuong', role: 'owner' }], updated: P(3) },
+    { id: 'kb-ute-nn', name: 'Khoa Ngoại ngữ', level: 'Faculty', desc: 'Tiếng Anh, tiếng Nhật, chuẩn đầu ra và chứng chỉ ngoại ngữ.', color: '#9C3FA8', general: 'workspace', access: { ...ALL }, shares: [{ kind: 'user', id: 'u-ute-phuong', role: 'owner' }], updated: P(4) },
+    { id: 'kb-ute-xd', name: 'Khoa Xây dựng', level: 'Faculty', desc: 'Kết cấu công trình, kiến trúc và vật liệu xây dựng.', color: '#8A5A3C', general: 'workspace', access: { ...ALL }, shares: [{ kind: 'user', id: 'u-ute-phuong', role: 'owner' }], updated: P(6) },
+    { id: 'kb-ute-tv', name: 'Thư viện', level: 'Administrative office', desc: 'Mượn trả, thư viện số, cơ sở dữ liệu khoa học và tin tức thư viện.', color: '#4E6B2E', general: 'workspace', access: { ...ALL }, shares: [{ kind: 'user', id: 'u-ute-phuong', role: 'owner' }], updated: P(2) },
+    { id: 'kb-ute-htqt', name: 'Phòng Quan hệ Doanh nghiệp & Quốc tế', level: 'Administrative office', desc: 'Việc làm, thực tập doanh nghiệp, trao đổi sinh viên và đối tác quốc tế.', color: '#C2620F', general: 'workspace', access: { ...ALL }, shares: [{ kind: 'user', id: 'u-ute-phuong', role: 'owner' }], updated: P(1) },
+    { id: 'kb-ute-dbcl', name: 'Phòng Đảm bảo Chất lượng', level: 'Administrative office', desc: 'Kiểm định chương trình, tự đánh giá và khảo sát các bên liên quan.', color: '#4F5865', general: 'workspace', access: { ...ALL }, shares: [{ kind: 'user', id: 'u-ute-phuong', role: 'owner' }], updated: P(8) },
   ];
-  const UNIT = { 'kb-ute-cntt': 'Khoa Công nghệ Thông tin', 'kb-ute-cntt-gt': 'Khoa Công nghệ Thông tin', 'kb-ute-ddt': 'Khoa Điện – Điện tử', 'kb-ute-ck': 'Khoa Cơ khí Chế tạo máy', 'kb-ute-pdt': 'Phòng Đào tạo', 'kb-ute-ctsv': 'Phòng Công tác Sinh viên', 'kb-ute-nhansu': 'Phòng Tổ chức Cán bộ', 'kb-ute-bgh': 'Ban Giám hiệu' };
+  const UNIT = { 'kb-ute-cntt': 'Khoa Công nghệ Thông tin', 'kb-ute-cntt-gt': 'Khoa Công nghệ Thông tin', 'kb-ute-ddt': 'Khoa Điện – Điện tử', 'kb-ute-ck': 'Khoa Cơ khí Chế tạo máy', 'kb-ute-pdt': 'Phòng Đào tạo', 'kb-ute-ctsv': 'Phòng Công tác Sinh viên', 'kb-ute-nhansu': 'Phòng Tổ chức Cán bộ', 'kb-ute-bgh': 'Ban Giám hiệu',
+    'kb-ute-kt': 'Khoa Kinh tế', 'kb-ute-nn': 'Khoa Ngoại ngữ', 'kb-ute-xd': 'Khoa Xây dựng', 'kb-ute-tv': 'Thư viện', 'kb-ute-htqt': 'Phòng Quan hệ Doanh nghiệp & Quốc tế', 'kb-ute-dbcl': 'Phòng Đảm bảo Chất lượng' };
   // A first-year student and an applicant who joined read what every student reads.
   D.kbs.forEach(k => {
     if (UNIT[k.id]) k.unit = UNIT[k.id];
@@ -217,10 +225,15 @@ seedWorkspace('ws-campus', () => {
     dethi: ['nv-dt-hoclieu', 'dt-sv'], khoaluan: ['nv-dt-tn', 'dt-sv'], nckh: ['nv-khcn'], db: ['lv-it-db'], ml: ['lv-it-ai'], data: ['lv-it-data'], cv: ['lv-it-cv'],
     se: ['lv-it-se'], net: ['lv-it-net'], iot: ['lv-ee-iot'], elec: ['lv-ee'], mech: ['lv-me'], robot: ['lv-me-mt'], hocbong: ['nv-sv-hb', 'dt-sv'], renluyen: ['nv-sv-rl', 'dt-sv'],
     ktx: ['nv-sv-ktx', 'dt-sv'], hotro: ['nv-sv-hb', 'dt-sv'], miengiam: ['nv-tc-mg', 'dt-sv'], bieumau: [], nhansu: ['nv-tcns', 'dt-cb'], quantri: ['nv-hc', 'dt-cb'],
+    // The rest of the university: every remaining concept of every scheme.
+    tssdh: ['nv-ts-sdh', 'dt-hvsdh'], sdh: ['dt-hvsdh'], kcq: ['nv-dt-kcq', 'dt-sv'], kiemdinh: ['nv-dbcl-kd', 'dt-gv', 'dt-cb'], khaosat: ['nv-dbcl-ks'],
+    csv: ['dt-csv'], gv: ['dt-gv'], tsv: ['dt-tsv'], dn: ['dt-dn'], hts: ['nv-hc-hts', 'dt-sv'], thuvien: ['nv-tv', 'dt-sv'], vieclam: ['nv-dn-vl', 'dt-sv'],
+    ttdn: ['nv-dn-tt', 'dt-dn'], tdsv: ['nv-htqt-tdsv', 'dt-sv'], qt: ['nv-htqt-dt'], ec: ['lv-ec'], acc: ['lv-ec-acc'], ecom: ['lv-ec-ecom'], log: ['lv-ec-log'],
+    en: ['lv-fl-en'], ja: ['lv-fl-ja'], career: ['lv-sk-career'], soft: ['lv-sk-soft'], xd: ['lv-xd'], kc: ['lv-xd-kc'], arch: ['lv-xd-arch'], ce: ['lv-ce'],
   };
   /** Loại tài liệu from the title (rule): the first pattern that matches. */
   const TYPE_RULES = [
-    [/^(Khóa luận|Đồ án) —/, 'lt-khoaluan'], [/^(Đơn |Phiếu |Giấy xác nhận)/, 'lt-bieumau'], [/^Quy chế/, 'lt-quyche'], [/^(Quy định|Nội quy)/, 'lt-quydinh'],
+    [/^Tin tức —/, 'lt-tintuc'], [/^(Khóa luận|Đồ án) —/, 'lt-khoaluan'], [/^(Đơn |Phiếu |Giấy xác nhận)/, 'lt-bieumau'], [/^Quy chế/, 'lt-quyche'], [/^(Quy định|Nội quy)/, 'lt-quydinh'],
     [/^Quyết định/, 'lt-quyetdinh'], [/^Thông báo/, 'lt-thongbao'], [/^(Kế hoạch|Lịch|Thời khóa biểu)/, 'lt-kehoach'], [/^Đề cương/, 'lt-decuong'],
     [/^(Chương \d|Tuần \d|Bài giảng)/, 'lt-baigiang'], [/^Đề thi/, 'lt-dethi'], [/^(Chương trình đào tạo|Chuẩn đầu ra)/, 'lt-ctdt'],
     [/^(Kết quả|Biên bản|Danh sách|Danh mục|Dự toán|Báo cáo|Điểm chuẩn)/, 'lt-baocao'], [/^(Giới thiệu|Ngành |Câu hỏi thường gặp)/, 'lt-gioithieu'],
@@ -479,6 +492,71 @@ seedWorkspace('ws-campus', () => {
     ['ute-bgh-bb10', 'Biên bản họp Ban Giám hiệu — tháng 10-2026.docx', 'quantri', 'Kết luận về kiểm định chương trình và đầu tư phòng thí nghiệm.', { verify: false, upd: 20 }],
   ]);
 
+  /* ── The rest of the university: every concept of every scheme holds documents, so Browse shows the whole taxonomy ── */
+  put('kb-ute-pdt', null, [
+    ['ute-pdt-tsv', 'Hướng dẫn tân sinh viên K26 — Tuần sinh hoạt công dân.pdf', 'tsv quyche', 'Lịch tuần sinh hoạt công dân, các buổi giới thiệu phòng ban và những việc tân sinh viên cần làm trong tháng đầu.', { upd: 11 }],
+    ['ute-pdt-email', 'Hướng dẫn kích hoạt tài khoản email và Wi-Fi sinh viên.pdf', 'hts tsv', 'Kích hoạt email @student.ute.edu.vn, đổi mật khẩu, đăng nhập Wi-Fi UTE và cổng sinh viên.', { upd: 16 }],
+    ['ute-pdt-gv-diem', 'Hướng dẫn giảng viên nhập điểm trên cổng đào tạo.pdf', 'gv thi', 'Các bước nhập, khóa và điều chỉnh điểm học phần; thời hạn nộp điểm sau mỗi kỳ thi.', { upd: 25 }],
+    ['ute-pdt-tintuc', 'Tin tức — Lễ tốt nghiệp đợt 1 năm 2026.md', 'totnghiep csv', '1.850 tân kỹ sư, cử nhân nhận bằng tốt nghiệp; lịch chụp ảnh kỷ yếu và nhận bằng theo khoa.', { upd: 4, due: null }],
+    ['ute-sdh-kehoach', 'Kế hoạch học tập khóa cao học 2026 — ngành Khoa học máy tính.pdf', 'sdh ctdt ml', 'Các học phần bắt buộc, tự chọn và mốc bảo vệ đề cương luận văn của khóa cao học 2026.', { upd: 33 }],
+  ]);
+  put('kb-ute-pdt', 'f-ute-pdt-tuyensinh', [
+    ['ute-ts-sdh', 'Thông báo tuyển sinh thạc sĩ đợt 2 năm 2026.pdf', 'tssdh', 'Ngành tuyển, điều kiện dự tuyển, hồ sơ và lịch thi tuyển trình độ thạc sĩ đợt 2.', { upd: 9 }],
+  ]);
+  put('kb-ute-pdt', 'f-ute-pdt-quyche', [
+    ['ute-pdt-vlvh', 'Quy định đào tạo vừa làm vừa học trình độ đại học.pdf', 'kcq', 'Thời gian học, hình thức tổ chức lớp, học phí và điều kiện tốt nghiệp của hệ vừa làm vừa học.', { upd: 140 }],
+    ['ute-pdt-qd-tn', 'Quyết định công nhận tốt nghiệp đợt 1 năm 2026.pdf', 'totnghiep csv', 'Danh sách 1.850 sinh viên được công nhận tốt nghiệp đợt 1 năm 2026, theo ngành và xếp loại.', { upd: 12 }],
+  ]);
+  put('kb-ute-ddt', 'f-ute-ddt-dtvt', [
+    ['ute-ce-syl', 'Đề cương học phần EE3020 — Kiến trúc máy tính.pdf', 'decuong ce', 'Kiến trúc tập lệnh, đường ống, bộ nhớ đệm và giao tiếp vào ra; học chung cho sinh viên Điện tử và CNTT.'],
+    ['ute-ce-c2', 'Chương 2 — Tập lệnh và đường ống MIPS.pdf', 'baigiang ce', 'Định dạng lệnh MIPS, đường ống 5 tầng và các xung đột dữ liệu, điều khiển.', { upd: 28 }],
+  ]);
+  put('kb-ute-kt', null, [
+    ['ute-kt-intro', 'Giới thiệu Khoa Kinh tế.pdf', 'ec ctdt', 'Các ngành Kế toán, Thương mại điện tử, Logistics, đội ngũ giảng viên và doanh nghiệp đối tác của Khoa.', { due: null }],
+    ['ute-kt-vimo', 'Đề cương học phần EC2010 — Kinh tế vi mô.pdf', 'decuong ec', 'Cung cầu, hành vi người tiêu dùng, chi phí sản xuất và cấu trúc thị trường.'],
+    ['ute-kt-acc-c1', 'Chương 1 — Nguyên lý kế toán và phương trình kế toán.pdf', 'baigiang acc', 'Đối tượng kế toán, phương trình tài sản = nguồn vốn và ghi sổ kép.', { upd: 19 }],
+    ['ute-kt-acc-de', 'Đề thi cuối kỳ Nguyên lý kế toán 2025 (có đáp án).pdf', 'dethi acc', 'Đề thi cuối kỳ 2025 gồm định khoản, lập bảng cân đối và bài tập tính giá thành.', { due: null }],
+    ['ute-kt-ecom', 'Đề cương học phần EC3150 — Thương mại điện tử.pdf', 'decuong ecom', 'Mô hình kinh doanh trực tuyến, thanh toán điện tử, marketing số và pháp lý thương mại điện tử.'],
+    ['ute-kl-ecom', 'Khóa luận — Sàn thương mại điện tử cho hợp tác xã nông sản (2026).pdf', 'khoaluan ecom se', 'Khóa luận 2026: xây dựng sàn bán nông sản cho hợp tác xã, tích hợp thanh toán và vận chuyển.', { upload: true, by: 'Khoa Kinh tế', due: null }],
+    ['ute-kt-log', 'Chương 3 — Quản trị kho và tồn kho trong chuỗi cung ứng.pptx', 'baigiang log', 'Mô hình EOQ, phân loại ABC và bố trí kho trong chuỗi cung ứng.', { upd: 37 }],
+  ]);
+  put('kb-ute-nn', null, [
+    ['ute-nn-thi', 'Thông báo kỳ thi đánh giá năng lực tiếng Anh đầu ra tháng 12/2026.pdf', 'en thi', 'Lịch thi, lệ phí, cách đăng ký và mức điểm tương đương chuẩn đầu ra B1.', { upd: 6 }],
+    ['ute-nn-qd', 'Quy định công nhận chứng chỉ ngoại ngữ quốc tế.pdf', 'en totnghiep', 'TOEIC, IELTS, JLPT được công nhận, mức điểm quy đổi và thời hạn hiệu lực khi xét tốt nghiệp.', { upd: 85 }],
+    ['ute-nn-en2', 'Đề cương học phần ENG1020 — Tiếng Anh 2.pdf', 'decuong en', 'Kỹ năng nghe, nói, đọc, viết trình độ A2–B1 và cách đánh giá học phần.'],
+    ['ute-nn-toeic', 'Hướng dẫn ôn thi TOEIC cho sinh viên năm cuối.pdf', 'en career', 'Lộ trình 8 tuần, tài liệu ôn tập và mẹo làm bài nghe, đọc TOEIC.', { upd: 22 }],
+    ['ute-nn-ja', 'Chương 1 — Bảng chữ cái Hiragana và chào hỏi cơ bản.pdf', 'baigiang ja', 'Bảng chữ Hiragana, cách phát âm và các mẫu câu chào hỏi trong tiếng Nhật.', { upd: 48 }],
+  ]);
+  put('kb-ute-xd', null, [
+    ['ute-xd-intro', 'Giới thiệu Khoa Xây dựng.pdf', 'xd ctdt', 'Các ngành Kỹ thuật xây dựng, Kiến trúc, phòng thí nghiệm vật liệu và công trình thực tập.', { due: null }],
+    ['ute-xd-kc-syl', 'Đề cương học phần CE3010 — Kết cấu bê tông cốt thép.pdf', 'decuong kc', 'Tính toán cấu kiện chịu uốn, chịu nén và thiết kế sàn, dầm, cột bê tông cốt thép.'],
+    ['ute-xd-kc-c4', 'Chương 4 — Tính toán dầm chịu uốn.pdf', 'baigiang kc', 'Tính cốt thép dọc, cốt đai và kiểm tra độ võng của dầm theo TCVN 5574.', { upd: 31 }],
+    ['ute-xd-doan', 'Đồ án — Thiết kế nhà ở xã hội 9 tầng tại Thủ Đức (2025).pdf', 'khoaluan arch kc', 'Đồ án tốt nghiệp 2025: phương án kiến trúc, kết cấu khung bê tông và dự toán nhà ở xã hội.', { upload: true, by: 'Khoa Xây dựng', due: null }],
+    ['ute-xd-noiquy', 'Nội quy phòng thí nghiệm vật liệu xây dựng.pdf', 'thuchanh xd', 'An toàn khi thí nghiệm nén mẫu bê tông, sử dụng máy kéo thép và xử lý mẫu sau thí nghiệm.'],
+  ]);
+  put('kb-ute-tv', null, [
+    ['ute-tv-hd', 'Hướng dẫn mượn trả tài liệu và sử dụng thư viện số.pdf', 'thuvien gv', 'Số tài liệu được mượn, thời hạn, gia hạn trực tuyến và cách đọc giáo trình số.', { upd: 45 }],
+    ['ute-tv-csdl', 'Hướng dẫn truy cập cơ sở dữ liệu IEEE và ScienceDirect từ xa.pdf', 'thuvien gv nckh', 'Đăng nhập bằng tài khoản trường để đọc bài báo IEEE, ScienceDirect và Springer ngoài khuôn viên.', { upd: 60 }],
+    ['ute-tv-noiquy', 'Nội quy thư viện.pdf', 'thuvien', 'Giờ mở cửa, khu vực tự học, quy định giữ yên lặng và bồi thường tài liệu hư hỏng.'],
+    ['ute-tv-tintuc', 'Tin tức — Thư viện mở cửa 24/7 trong mùa thi HK1.md', 'thuvien', 'Từ 01/12 đến 15/01, khu tự học tầng 2 mở cửa 24/7 cho sinh viên có thẻ.', { upd: 2, due: null }],
+  ]);
+  put('kb-ute-htqt', null, [
+    ['ute-qt-tdsv', 'Quy định chương trình trao đổi sinh viên quốc tế.pdf', 'tdsv en', 'Điều kiện tham gia, công nhận tín chỉ, học bổng đi lại và trách nhiệm của sinh viên trao đổi.', { upd: 70 }],
+    ['ute-qt-f-tdsv', 'Đơn đăng ký chương trình trao đổi sinh viên 2027.docx', 'bieumau tdsv', 'Đơn đăng ký kèm bảng điểm, chứng chỉ ngoại ngữ và thư giới thiệu của khoa.'],
+    ['ute-qt-doitac', 'Danh sách đại học đối tác quốc tế 2026.xlsx', 'qt gv', 'Trường đối tác ở Nhật Bản, Hàn Quốc, Đài Loan, Đức; chương trình hợp tác và đầu mối liên hệ.', { upd: 50 }],
+    ['ute-dn-jobfair', 'Thông báo Ngày hội việc làm UTE Job Fair 2026.pdf', 'vieclam csv dn', 'Hơn 120 doanh nghiệp, 3.000 vị trí thực tập và việc làm; lịch phỏng vấn tại chỗ cho sinh viên và cựu sinh viên.', { upd: 7 }],
+    ['ute-dn-cv', 'Hướng dẫn viết CV và phỏng vấn xin việc.pdf', 'vieclam career soft', 'Cấu trúc CV, cách viết thành tích, trả lời phỏng vấn hành vi và làm việc nhóm trong vòng thử thách.', { upd: 26 }],
+    ['ute-dn-moi', 'Thông báo mời doanh nghiệp nhận sinh viên thực tập 2027.pdf', 'ttdn', 'Số sinh viên thực tập theo ngành, thời gian thực tập và cách đăng ký nhận sinh viên.', { upd: 14 }],
+    ['ute-dn-quytrinh', 'Hướng dẫn phối hợp thực tập doanh nghiệp.pdf', 'ttdn totnghiep', 'Trách nhiệm của khoa, doanh nghiệp và sinh viên; phiếu đánh giá thực tập do doanh nghiệp chấm.', { upd: 58 }],
+    ['ute-dn-tintuc', 'Tin tức — Ký kết hợp tác với 12 doanh nghiệp công nghệ.md', 'dn qt', 'Thỏa thuận học bổng, thực tập và đồng phát triển chương trình đào tạo với 12 doanh nghiệp.', { upd: 10, due: null }],
+  ]);
+  put('kb-ute-dbcl', null, [
+    ['ute-dbcl-kh', 'Kế hoạch tự đánh giá chương trình đào tạo theo AUN-QA 2026.pdf', 'kiemdinh', 'Các chương trình tự đánh giá năm 2026, hội đồng, mốc nộp báo cáo và minh chứng theo 8 tiêu chuẩn AUN-QA.', { upd: 21 }],
+    ['ute-dbcl-csv', 'Báo cáo khảo sát việc làm của cựu sinh viên năm 2025.pdf', 'khaosat csv', '94,6% cựu sinh viên có việc làm sau 12 tháng; mức lương và mức độ phù hợp chuyên môn theo ngành.', { upd: 95 }],
+    ['ute-dbcl-dn', 'Báo cáo khảo sát doanh nghiệp tuyển dụng năm 2025.pdf', 'khaosat dn', 'Đánh giá của doanh nghiệp về kiến thức, kỹ năng và thái độ của sinh viên tốt nghiệp.', { upd: 100 }],
+    ['ute-dbcl-f-gv', 'Phiếu khảo sát ý kiến người học về giảng viên.docx', 'bieumau khaosat gv', 'Phiếu người học đánh giá học phần và giảng viên vào cuối mỗi học kỳ.'],
+  ]);
+
   /* Versions of the documents people rely on most. */
   Object.assign(D.docs.find(d => d.id === 'ute-pdt-quyche'), { version: 3, versions: [
     { v: 3, at: P(40), by: 'Trần Thị Mai Phương', note: 'Hạn rút học phần chuyển sang cuối tuần thứ 10' },
@@ -571,7 +649,7 @@ seedWorkspace('ws-campus', () => {
   const NG = (code, n, vi, faculty, match, o = {}) => CPT('ng-' + code, 'program', n, vi, { broader: [faculty], mappings: [['moet-program', code, vi, 'exact'], ...match.map(id => ['concept', id, '', 'close'])], ...o });
   D.concepts = [
     /* Lĩnh vực */
-    LV('lv-it', 'it', 'Công nghệ thông tin', { en: 'Information technology', color: '#2f6fb5', icon: 'cpu', alt: [['vi', 'CNTT'], ['en', 'IT']],
+    LV('lv-it', 'it', 'Công nghệ thông tin', { en: 'Information technology', color: '#1E4FD8', icon: 'cpu', alt: [['vi', 'CNTT'], ['en', 'IT']],
       def: 'Khoa học và kỹ thuật về máy tính, phần mềm, dữ liệu và mạng.', scope: 'Bao gồm phần mềm, dữ liệu, AI, mạng và hệ thống thông tin.\nKhông bao gồm phần cứng điện tử và vi mạch (Điện – điện tử).',
       mappings: [['moet-field', '748', 'Máy tính và công nghệ thông tin', 'close']] }),
     LV('lv-it-ai', 'ai', 'AI & học máy', { en: 'AI & machine learning', broader: ['lv-it'], alt: [['vi', 'trí tuệ nhân tạo'], ['vi', 'học máy'], ['en', 'machine learning']],
@@ -590,24 +668,42 @@ seedWorkspace('ws-campus', () => {
       def: 'Quy trình phát triển phần mềm: yêu cầu, thiết kế, lập trình, kiểm thử và quản lý dự án.' }),
     LV('lv-it-net', 'networking', 'Mạng & quản trị hệ thống', { en: 'Networking & systems administration', broader: ['lv-it'], alt: [['vi', 'mạng máy tính'], ['vi', 'an ninh mạng']],
       def: 'Mạng máy tính, định tuyến, chuyển mạch, quản trị máy chủ và bảo mật hệ thống.' }),
-    LV('lv-ee', 'ee', 'Điện – điện tử', { en: 'Electrical & electronic engineering', color: '#c2620f', icon: 'lightbulb', alt: [['vi', 'điện tử viễn thông'], ['vi', 'điện công nghiệp']],
+    LV('lv-ee', 'ee', 'Điện – điện tử', { en: 'Electrical & electronic engineering', color: '#B54708', icon: 'lightbulb', alt: [['vi', 'điện tử viễn thông'], ['vi', 'điện công nghiệp']],
       def: 'Kỹ thuật điện, điện tử, viễn thông và điều khiển.', scope: 'Bao gồm điện tử, viễn thông, máy điện, PLC.\nKhông bao gồm phần mềm ứng dụng (Công nghệ thông tin).', mappings: [['moet-field', '752', 'Kỹ thuật', 'broad']] }),
     LV('lv-ee-iot', 'iot', 'Hệ thống nhúng & IoT', { en: 'Embedded systems & IoT', broader: ['lv-ee'], related: ['lv-it'], alt: [['vi', 'vi điều khiển'], ['en', 'IoT'], ['en', 'embedded']],
       def: 'Vi điều khiển, cảm biến, hệ thống nhúng và Internet vạn vật.' }),
     LV('lv-ce', 'computer-engineering', 'Kiến trúc & kỹ thuật máy tính', { en: 'Computer engineering', broader: ['lv-ee', 'lv-it'], alt: [['vi', 'kiến trúc máy tính']],
       def: 'Phần cứng máy tính, kiến trúc vi xử lý và giao tiếp phần cứng – phần mềm.', scope: 'Bao gồm kiến trúc vi xử lý, bộ nhớ, thiết kế số.\nKhông bao gồm lập trình ứng dụng (Kỹ thuật phần mềm).' }),
-    LV('lv-me', 'me', 'Cơ khí', { en: 'Mechanical engineering', color: '#4e6b2e', icon: 'settings', alt: [['vi', 'chế tạo máy'], ['vi', 'CNC']],
+    LV('lv-me', 'me', 'Cơ khí', { en: 'Mechanical engineering', color: '#067647', icon: 'settings', alt: [['vi', 'chế tạo máy'], ['vi', 'CNC']],
       def: 'Thiết kế, chế tạo và vận hành máy móc, gia công cơ khí.' }),
     LV('lv-me-mt', 'mechatronics', 'Cơ điện tử & robot', { en: 'Mechatronics & robotics', broader: ['lv-me', 'lv-ee'], related: ['lv-it-ai'], alt: [['vi', 'robot'], ['vi', 'tự động hóa'], ['en', 'robotics']],
       def: 'Kết hợp cơ khí, điện tử và điều khiển: robot, tự động hóa.' }),
-    LV('lv-ec', 'economics', 'Kinh tế', { en: 'Economics', color: '#a8790e', icon: 'briefcase', alt: [['vi', 'quản trị kinh doanh'], ['vi', 'kế toán']],
+    LV('lv-ec', 'economics', 'Kinh tế', { en: 'Economics', color: '#8A5A1F', icon: 'briefcase', alt: [['vi', 'quản trị kinh doanh'], ['vi', 'kinh doanh']],
       def: 'Kinh tế, quản trị, kế toán và thương mại.' }),
-    LV('lv-fl', 'languages', 'Ngoại ngữ', { en: 'Foreign languages', color: '#9c3fa8', icon: 'globe', alt: [['vi', 'tiếng Anh'], ['en', 'English']],
+    LV('lv-ec-acc', 'accounting', 'Kế toán – kiểm toán', { en: 'Accounting & auditing', broader: ['lv-ec'], alt: [['vi', 'kế toán'], ['vi', 'kiểm toán'], ['en', 'accounting']], hidden: [['vi', 'ke toan']],
+      def: 'Ghi chép, lập báo cáo tài chính và kiểm toán.', scope: 'Bao gồm kế toán tài chính, kế toán quản trị, kiểm toán.\nKhông bao gồm tài chính ngân hàng và đầu tư.' }),
+    LV('lv-ec-ecom', 'e-commerce', 'Thương mại điện tử', { en: 'E-commerce', broader: ['lv-ec', 'lv-it'], related: ['lv-it-se', 'lv-ec-log'], alt: [['vi', 'TMĐT'], ['vi', 'bán hàng trực tuyến'], ['en', 'e-commerce']],
+      def: 'Kinh doanh trực tuyến và các hệ thống phục vụ nó: sàn, thanh toán điện tử, marketing số.', scope: 'Bao gồm mô hình kinh doanh, thanh toán và hệ thống thương mại điện tử.\nKhông bao gồm phát triển phần mềm nói chung (Kỹ thuật phần mềm).' }),
+    LV('lv-ec-log', 'logistics', 'Logistics & chuỗi cung ứng', { en: 'Logistics & supply chain', broader: ['lv-ec'], related: ['lv-ec-ecom'], alt: [['vi', 'chuỗi cung ứng'], ['vi', 'quản trị kho'], ['en', 'logistics']],
+      def: 'Vận chuyển, kho bãi và quản trị chuỗi cung ứng.' }),
+    LV('lv-fl', 'languages', 'Ngoại ngữ', { en: 'Foreign languages', color: '#6E3FC8', icon: 'globe', alt: [['vi', 'ngôn ngữ'], ['en', 'foreign languages']],
       def: 'Ngôn ngữ, chứng chỉ ngoại ngữ và giảng dạy ngoại ngữ.' }),
-    LV('lv-sk', 'soft-skills', 'Kỹ năng', { en: 'Soft skills', color: '#1f7a8c', icon: 'users', alt: [['vi', 'kỹ năng mềm']],
+    LV('lv-fl-en', 'english', 'Tiếng Anh', { en: 'English', broader: ['lv-fl'], related: ['lv-fl-ja'], alt: [['vi', 'anh văn'], ['en', 'English'], ['en', 'TOEIC'], ['en', 'IELTS']], hidden: [['en', 'Englsh'], ['vi', 'tieng anh']],
+      def: 'Tiếng Anh học thuật, tiếng Anh chuyên ngành và chứng chỉ TOEIC, IELTS.' }),
+    LV('lv-fl-ja', 'japanese', 'Tiếng Nhật', { en: 'Japanese', broader: ['lv-fl'], related: ['lv-fl-en'], alt: [['vi', 'Nhật ngữ'], ['en', 'JLPT'], ['en', 'Japanese']],
+      def: 'Tiếng Nhật cơ bản đến trung cấp và chứng chỉ JLPT.' }),
+    LV('lv-sk', 'soft-skills', 'Kỹ năng', { en: 'Skills', color: '#0B6AA2', icon: 'users', alt: [['vi', 'phát triển bản thân']],
       def: 'Kỹ năng mềm, kỹ năng nghề nghiệp và phát triển bản thân.' }),
-    LV('lv-xd', 'civil', 'Xây dựng', { en: 'Civil engineering', color: '#8a5a3c', icon: 'building', alt: [['vi', 'kỹ thuật xây dựng']],
+    LV('lv-sk-career', 'career', 'Kỹ năng nghề nghiệp', { en: 'Career skills', broader: ['lv-sk'], related: ['lv-sk-soft'], alt: [['vi', 'viết CV'], ['vi', 'phỏng vấn'], ['en', 'resume']],
+      def: 'Chuẩn bị đi làm: viết CV, phỏng vấn, chứng chỉ nghề nghiệp.' }),
+    LV('lv-sk-soft', 'soft', 'Kỹ năng mềm', { en: 'Soft skills', broader: ['lv-sk'], related: ['lv-sk-career'], alt: [['vi', 'làm việc nhóm'], ['vi', 'thuyết trình'], ['en', 'teamwork']],
+      def: 'Làm việc nhóm, giao tiếp, thuyết trình và quản lý thời gian.' }),
+    LV('lv-xd', 'civil', 'Xây dựng', { en: 'Civil engineering', color: '#475467', icon: 'building', alt: [['vi', 'kỹ thuật xây dựng']],
       def: 'Kỹ thuật xây dựng công trình, kết cấu và vật liệu xây dựng.' }),
+    LV('lv-xd-kc', 'structures', 'Kết cấu công trình', { en: 'Structural engineering', broader: ['lv-xd'], related: ['lv-xd-arch'], alt: [['vi', 'bê tông cốt thép'], ['vi', 'kết cấu thép']], hidden: [['vi', 'BTCT']],
+      def: 'Tính toán và thiết kế kết cấu bê tông, thép và nền móng.' }),
+    LV('lv-xd-arch', 'architecture', 'Kiến trúc', { en: 'Architecture', broader: ['lv-xd'], related: ['lv-xd-kc'], alt: [['vi', 'thiết kế kiến trúc'], ['en', 'architecture']],
+      def: 'Thiết kế kiến trúc công trình, quy hoạch và nội thất.' }),
     /* Nghiệp vụ */
     NV('nv-dt', 'dt', 'Đào tạo', { color: '#2f6fb5', icon: 'graduation', def: 'Tổ chức đào tạo: học vụ, chương trình, học liệu, thực tập và tốt nghiệp.', scope: 'Bao gồm học vụ, chương trình đào tạo, học liệu, thực tập, đồ án, khóa luận.\nKhông bao gồm tuyển sinh (Tuyển sinh) và học phí (Tài chính).' }),
     NV('nv-dt-hocvu', 'hoc-vu', 'Học vụ', { broader: ['nv-dt'], alt: [['vi', 'đăng ký học phần'], ['vi', 'phúc khảo'], ['vi', 'cảnh báo học vụ']],
@@ -631,19 +727,26 @@ seedWorkspace('ws-campus', () => {
     NV('nv-tc-mg', 'mien-giam-hoc-phi', 'Miễn giảm học phí', { broader: ['nv-tc', 'nv-sv'], related: ['nv-tc-hp', 'nv-sv-hb'], alt: [['vi', 'miễn giảm']],
       def: 'Đối tượng, mức và hồ sơ miễn, giảm học phí.', scope: 'Bao gồm chính sách và hồ sơ miễn, giảm học phí.\nKhông bao gồm học bổng (Học bổng & hỗ trợ).', examples: ['ute-ctsv-miengiam', 'ute-ctsv-f-miengiam'] }),
     NV('nv-khcn', 'khcn', 'Khoa học & công nghệ', { color: '#4c51bf', icon: 'flask', alt: [['vi', 'nghiên cứu khoa học'], ['vi', 'NCKH']], def: 'Đề tài nghiên cứu, công bố khoa học và chuyển giao công nghệ.' }),
-    NV('nv-htqt', 'htqt', 'Hợp tác quốc tế', { color: '#1f7a8c', icon: 'globe', def: 'Trao đổi sinh viên, giảng viên và hợp tác với đối tác nước ngoài.' }),
-    NV('nv-dbcl', 'dbcl', 'Đảm bảo chất lượng', { color: '#4f5865', icon: 'shield', alt: [['vi', 'kiểm định']], def: 'Kiểm định chương trình, tự đánh giá và khảo sát chất lượng.' }),
+    NV('nv-htqt', 'htqt', 'Hợp tác quốc tế', { color: '#1f7a8c', icon: 'globe', alt: [['vi', 'quốc tế']], def: 'Trao đổi sinh viên, giảng viên và hợp tác với đối tác nước ngoài.' }),
+    NV('nv-htqt-tdsv', 'trao-doi-sinh-vien', 'Trao đổi sinh viên', { broader: ['nv-htqt'], alt: [['vi', 'du học ngắn hạn'], ['en', 'exchange']], def: 'Chương trình học một hoặc hai học kỳ tại trường đối tác, công nhận tín chỉ.' }),
+    NV('nv-htqt-dt', 'doi-tac-quoc-te', 'Đối tác & dự án quốc tế', { broader: ['nv-htqt'], alt: [['vi', 'đối tác nước ngoài']], def: 'Thỏa thuận hợp tác, dự án và chương trình liên kết với trường nước ngoài.' }),
+    NV('nv-dbcl', 'dbcl', 'Đảm bảo chất lượng', { color: '#4f5865', icon: 'shield', alt: [['vi', 'chất lượng giáo dục']], def: 'Kiểm định chương trình, tự đánh giá và khảo sát chất lượng.' }),
+    NV('nv-dbcl-kd', 'kiem-dinh', 'Kiểm định chương trình', { broader: ['nv-dbcl'], related: ['nv-dt-ctdt'], alt: [['vi', 'kiểm định'], ['vi', 'tự đánh giá'], ['en', 'AUN-QA']], def: 'Tự đánh giá và kiểm định chương trình đào tạo theo bộ tiêu chuẩn trong nước và quốc tế.' }),
+    NV('nv-dbcl-ks', 'khao-sat', 'Khảo sát các bên liên quan', { broader: ['nv-dbcl'], alt: [['vi', 'khảo sát'], ['vi', 'lấy ý kiến']], def: 'Khảo sát người học, cựu sinh viên và doanh nghiệp về chất lượng đào tạo.' }),
     NV('nv-tcns', 'tcns', 'Tổ chức – nhân sự', { color: '#9c3fa8', icon: 'building', alt: [['vi', 'viên chức'], ['vi', 'tuyển dụng']], def: 'Tuyển dụng, hợp đồng, bổ nhiệm và đánh giá viên chức.' }),
     NV('nv-hc', 'hc', 'Hành chính', { color: '#8a5a3c', icon: 'landmark', def: 'Công tác hành chính, quản trị nhà trường và cơ sở vật chất.' }),
     NV('nv-hc-hts', 'ha-tang-so', 'Hạ tầng số & tài khoản', { broader: ['nv-hc'], alt: [['vi', 'tài khoản email'], ['vi', 'wifi']], def: 'Tài khoản, email, mạng và các hệ thống số của trường.' }),
     NV('nv-tv', 'thu-vien', 'Thư viện', { color: '#4e6b2e', icon: 'book', def: 'Mượn trả tài liệu, tài nguyên số và dịch vụ thư viện.' }),
-    NV('nv-dn', 'doanh-nghiep', 'Doanh nghiệp & việc làm', { color: '#c2620f', icon: 'briefcase', alt: [['vi', 'việc làm'], ['vi', 'tuyển dụng sinh viên']], def: 'Quan hệ doanh nghiệp, tuyển dụng và hỗ trợ việc làm cho sinh viên.' }),
+    NV('nv-dn', 'doanh-nghiep', 'Doanh nghiệp & việc làm', { color: '#c2620f', icon: 'briefcase', alt: [['vi', 'quan hệ doanh nghiệp']], def: 'Quan hệ doanh nghiệp, tuyển dụng và hỗ trợ việc làm cho sinh viên.' }),
+    NV('nv-dn-vl', 'viec-lam', 'Việc làm & tuyển dụng', { broader: ['nv-dn'], alt: [['vi', 'việc làm'], ['vi', 'ngày hội việc làm'], ['en', 'job fair']], def: 'Thông tin tuyển dụng, ngày hội việc làm và hỗ trợ sinh viên tìm việc.' }),
+    NV('nv-dn-tt', 'thuc-tap-doanh-nghiep', 'Thực tập doanh nghiệp', { broader: ['nv-dn'], related: ['nv-dt-tn'], alt: [['vi', 'nhận sinh viên thực tập']], def: 'Phối hợp với doanh nghiệp nhận, hướng dẫn và đánh giá sinh viên thực tập.',
+      scope: 'Bao gồm phối hợp và thỏa thuận với doanh nghiệp về thực tập.\nKhông bao gồm quy định thực tập tốt nghiệp của khoa (Thực tập, đồ án & khóa luận).' }),
     /* Loại tài liệu */
-    LT('lt-quyche', 'quy-che', 'Quy chế', { def: 'Văn bản quy phạm nội bộ quy định toàn diện một lĩnh vực hoạt động.' }),
-    LT('lt-quydinh', 'quy-dinh', 'Quy định', { alt: [['vi', 'nội quy']], def: 'Văn bản quy định cụ thể một thủ tục hay một nội dung của quy chế.' }),
+    LT('lt-quyche', 'quy-che', 'Quy chế', { related: ['lt-quydinh'], def: 'Văn bản quy phạm nội bộ quy định toàn diện một lĩnh vực hoạt động.' }),
+    LT('lt-quydinh', 'quy-dinh', 'Quy định', { related: ['lt-quyche'], alt: [['vi', 'nội quy']], def: 'Văn bản quy định cụ thể một thủ tục hay một nội dung của quy chế.' }),
     LT('lt-huongdan', 'huong-dan', 'Hướng dẫn', { alt: [['vi', 'sổ tay'], ['vi', 'quy trình'], ['en', 'guide']], def: 'Văn bản hướng dẫn cách thực hiện một thủ tục hay công việc.' }),
     LT('lt-quyetdinh', 'quyet-dinh', 'Quyết định', { patterns: ['/QĐ-'], def: 'Văn bản ban hành, bổ nhiệm, công nhận có số hiệu QĐ.' }),
-    LT('lt-thongbao', 'thong-bao', 'Thông báo', { ts: true, hidden: [['vi', 'hạn nộp']], patterns: ['/TB-'], def: 'Văn bản thông tin về một sự việc, lịch hay hạn nộp; có thời hạn.' }),
+    LT('lt-thongbao', 'thong-bao', 'Thông báo', { ts: true, related: ['lt-tintuc', 'lt-kehoach'], hidden: [['vi', 'hạn nộp']], patterns: ['/TB-'], def: 'Văn bản thông tin về một sự việc, lịch hay hạn nộp; có thời hạn.' }),
     LT('lt-kehoach', 'ke-hoach', 'Kế hoạch', { ts: true, patterns: ['/KH-'], alt: [['vi', 'lịch năm học'], ['vi', 'thời khóa biểu']], def: 'Văn bản về kế hoạch, lịch và tiến độ thực hiện.' }),
     LT('lt-bieumau', 'bieu-mau', 'Biểu mẫu – đơn', { alt: [['vi', 'mẫu'], ['vi', 'mẫu đơn'], ['vi', 'đơn']], def: 'Mẫu đơn, phiếu, giấy xác nhận cần điền rồi nộp.',
       scope: 'Bao gồm mẫu đơn, phiếu và giấy xác nhận để điền.\nKhông bao gồm quy định giải thích thủ tục (Quy định).', examples: ['ute-pdt-f-phuckhao', 'ute-ctsv-f-xacnhan', 'ute-cntt-f-detai'] }),
@@ -655,16 +758,16 @@ seedWorkspace('ws-campus', () => {
     LT('lt-ctdt', 'chuong-trinh-dao-tao', 'Chương trình đào tạo', { alt: [['vi', 'chuẩn đầu ra']], def: 'Văn bản chương trình đào tạo và chuẩn đầu ra của một ngành.' }),
     LT('lt-baocao', 'bao-cao', 'Báo cáo', { alt: [['vi', 'biên bản'], ['vi', 'kết quả'], ['vi', 'danh sách']], def: 'Báo cáo, biên bản, danh sách và kết quả.' }),
     LT('lt-gioithieu', 'gioi-thieu', 'Giới thiệu', { alt: [['vi', 'câu hỏi thường gặp']], def: 'Tài liệu giới thiệu đơn vị, ngành học và câu hỏi thường gặp.' }),
-    LT('lt-tintuc', 'tin-tuc', 'Tin tức', { ts: true, def: 'Tin tức, sự kiện của trường.' }),
+    LT('lt-tintuc', 'tin-tuc', 'Tin tức', { ts: true, related: ['lt-thongbao'], alt: [['vi', 'sự kiện'], ['en', 'news']], def: 'Tin tức, sự kiện của trường.' }),
     /* Đối tượng */
-    DT('dt-sv', 'sinh-vien', 'Sinh viên', { def: 'Người đang học bậc đại học tại trường.' }),
-    DT('dt-tsv', 'tan-sinh-vien', 'Tân sinh viên', { alt: [['vi', 'sinh viên năm nhất']], def: 'Sinh viên năm nhất, mới nhập học.' }),
-    DT('dt-ts', 'thi-sinh', 'Thí sinh', { alt: [['vi', 'phụ huynh']], def: 'Người dự tuyển vào trường và phụ huynh.' }),
-    DT('dt-gv', 'giang-vien', 'Giảng viên', { alt: [['vi', 'cố vấn học tập']], def: 'Giảng viên cơ hữu và thỉnh giảng.' }),
-    DT('dt-cb', 'can-bo', 'Cán bộ – viên chức', { alt: [['vi', 'viên chức']], def: 'Cán bộ, viên chức và người lao động của trường.' }),
-    DT('dt-hvsdh', 'hoc-vien-sdh', 'Học viên sau đại học', { def: 'Học viên cao học và nghiên cứu sinh.' }),
-    DT('dt-dn', 'doanh-nghiep', 'Doanh nghiệp', { def: 'Doanh nghiệp đối tác, nhận thực tập và tuyển dụng.' }),
-    DT('dt-csv', 'cuu-sinh-vien', 'Cựu sinh viên', { def: 'Người đã tốt nghiệp từ trường.' }),
+    DT('dt-sv', 'sinh-vien', 'Sinh viên', { related: ['dt-tsv', 'dt-csv'], alt: [['en', 'students']], def: 'Người đang học bậc đại học tại trường.' }),
+    DT('dt-tsv', 'tan-sinh-vien', 'Tân sinh viên', { related: ['dt-sv', 'dt-ts'], alt: [['vi', 'sinh viên năm nhất'], ['vi', 'K26']], def: 'Sinh viên năm nhất, mới nhập học.' }),
+    DT('dt-ts', 'thi-sinh', 'Thí sinh', { related: ['dt-tsv'], alt: [['vi', 'phụ huynh']], def: 'Người dự tuyển vào trường và phụ huynh.' }),
+    DT('dt-gv', 'giang-vien', 'Giảng viên', { related: ['dt-cb'], alt: [['vi', 'cố vấn học tập'], ['en', 'lecturers']], def: 'Giảng viên cơ hữu và thỉnh giảng.' }),
+    DT('dt-cb', 'can-bo', 'Cán bộ – viên chức', { related: ['dt-gv'], alt: [['vi', 'viên chức'], ['vi', 'CBVC'], ['en', 'staff']], def: 'Cán bộ, viên chức và người lao động của trường.' }),
+    DT('dt-hvsdh', 'hoc-vien-sdh', 'Học viên sau đại học', { alt: [['vi', 'học viên cao học'], ['vi', 'nghiên cứu sinh']], def: 'Học viên cao học và nghiên cứu sinh.' }),
+    DT('dt-dn', 'doanh-nghiep', 'Doanh nghiệp', { related: ['dt-csv'], alt: [['vi', 'nhà tuyển dụng']], def: 'Doanh nghiệp đối tác, nhận thực tập và tuyển dụng.' }),
+    DT('dt-csv', 'cuu-sinh-vien', 'Cựu sinh viên', { related: ['dt-sv', 'dt-dn'], alt: [['en', 'alumni']], def: 'Người đã tốt nghiệp từ trường.' }),
     /* Đơn vị (authority) */
     DV('dv-bgh', 'bgh', 'Ban Giám hiệu', { alt: [['vi', 'BGH']], def: 'Hiệu trưởng và các phó hiệu trưởng.' }),
     DV('dv-pdt', 'pdt', 'Phòng Đào tạo', { alt: [['vi', 'PĐT']], def: 'Đơn vị quản lý đào tạo, học vụ và tuyển sinh.' }),
@@ -692,12 +795,14 @@ seedWorkspace('ws-campus', () => {
     ...[['kb-ute-ctsv', 'nv-sv'], ['kb-ute-pdt', 'nv-dt'], ['kb-ute-cntt', 'lv-it'], ['kb-ute-cntt-gt', 'nv-ts-dh'], ['kb-ute-ddt', 'lv-ee'], ['kb-ute-ck', 'lv-me'], ['kb-ute-nhansu', 'nv-tcns'], ['kb-ute-bgh', 'nv-hc']]
       .map(([kb, then]) => ({ id: `cr-${kb}`, when: { kb }, then, effect: 'prior', weight: 0.3 })),
   ];
-  // The weekly clustering of the Lĩnh vực pool and reviewers' repeated corrections.
+  // The weekly clustering of the Lĩnh vực pool, reviewers' repeated corrections, and library
+  // subject headings no concept matched in the academic batch import.
   D.conceptProposals = [
     { id: 'cp-ute-attt', scheme: 'domain', kind: 'concept', name: 'An toàn thông tin', definition: 'Bảo mật hệ thống, mật mã và an ninh mạng.', broader: 'lv-it', origin: 'cluster', state: 'open', docs: ['ute-mmt-intro', 'ute-mmt-c6', 'ute-mmt-de2025'], n: 3, at: P(1, 4) },
     { id: 'cp-ute-cds', scheme: 'function', kind: 'concept', name: 'Chuyển đổi số', definition: 'Số hóa văn bản, hồ sơ và quy trình của trường.', broader: 'nv-hc', origin: 'correction', state: 'open', docs: ['ute-bgh-chienluoc', 'ute-pdt-hddk'], at: P(3, 2) },
     { id: 'cp-ute-lvtn', scheme: 'document-type', kind: 'label', name: 'luận văn tốt nghiệp', target: 'lt-khoaluan', labelKind: 'alt', origin: 'correction', state: 'open', docs: ['ute-kl-ktx', 'ute-kl-dw'], at: P(2, 1) },
     { id: 'cp-ute-lichthi', scheme: 'function', kind: 'label', name: 'lịch thi', target: 'nv-dt-hocvu', labelKind: 'hidden', origin: 'correction', state: 'open', docs: ['ute-pdt-lichthi', 'ute-pdt-lichnam'], at: P(4) },
+    { id: 'cp-ute-vimach', scheme: 'domain', kind: 'concept', name: 'Thiết kế vi mạch', definition: 'Chủ đề nguồn libol:subject/thiet-ke-vi-mach (Thư viện › Đề mục chủ đề › Thiết kế vi mạch) của 14 tài liệu đã nhập; chưa khớp khái niệm nào.', origin: 'source', state: 'open', docs: [], n: 14, at: P(0, 3) },
   ];
   D.assignmentBatches = [];
   D.masterImports = [{ id: 'mdi-ute-1', file: 'danh-muc-khai-niem-ute-2026.xlsx', by: 'u-ute-phuong', at: P(30, 2), mode: 'merge', counts: { added: 12, updated: 4, archived: 0 } }];

@@ -1,0 +1,40 @@
+# FTU HCMC: a local corpus into the ftu-hcmc workspace.
+# Keys: ../README.md. Runtime state beside this file (state.sqlite, reports/) is git-ignored.
+# NOT READY: set [corpus] root (the script refuses to plan, import or run until it is set),
+# and create the collection and its folders in Knowledge Studio first (Collections → New
+# collection, then Contents → Import folders mirroring the corpus's folder tree).
+
+[workspace]
+code = "ftu-hcmc"
+member = "ftu-hcmc.curator"              # the acting member (username or e-mail); audit rows name it
+collection = "Kho tài liệu chung"        # must exist (the seed creates none for ftu-hcmc)
+
+[corpus]
+root = "SET-ME"                          # e.g. "~/Documents/workspace/ftu_docs"
+# manifest = "manifest.jsonl"            # optional: url, path, sha256, bytes, kind, title per line
+include = []                             # optional path prefixes under root
+
+[processing]
+cohort_size = 1000
+max_in_flight = 300
+import_concurrency = 6
+read_images = false
+min_free_gib = 20
+
+[environment]
+BOMESH_INGESTION_MAX_CONCURRENT_RUNS = "4"
+BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS = "8"
+
+# Each file goes to the folder of the same path under the collection ({dir}: the file's
+# folder relative to the corpus root; a file at the root goes to the collection itself).
+[mapping]
+
+[[mapping.rules]]
+folder = "{dir}"
+
+[exclude]
+student_numbers = true
+
+[[exclude.rules]]
+reason = "personal document"
+pattern = '(?:^|-)(?:van-bang|cccd|cmnd|can-cuoc|ly-lich|so-yeu-ly-lich|giay-khai-sinh|hoc-ba|ho-so-ung-tuyen)(?:-|$)'

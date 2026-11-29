@@ -113,7 +113,7 @@ Tri thức của doanh nghiệp hoặc trường đại học nằm rải rác �
 | Bốn trạng thái độc lập của tài liệu: xoá, nội dung, xuất bản, lập chỉ mục | Tránh gộp trạng thái. Ví dụ: tài liệu có nội dung nhưng chưa tìm kiếm được |
 | Duyệt đóng góp không tự khởi chạy xử lý | Xử lý luôn là một Ingestion Run tường minh, nhờ đó kiểm soát được chi phí và retry |
 | Qdrant chỉ là bộ lọc trước; PostgreSQL quyết định quyền | Không cache quyền, nên thay đổi quyền có hiệu lực từ request kế tiếp |
-| PostgreSQL làm hàng đợi (advisory lock), tạm tắt Temporal | Giảm số thành phần hạ tầng. Worker chết thì khoá tự nhả và worker khác tiếp quản |
+| PostgreSQL làm hàng đợi (advisory lock), không dùng workflow engine riêng | Giảm số thành phần hạ tầng. Worker chết thì khoá tự nhả và worker khác tiếp quản |
 | Không dùng file migration SQL. Schema được tạo từ ORM models khớp với `design.dbml` | Dự án giai đoạn sớm. Chỉ viết script nâng cấp khi cần giữ dữ liệu |
 | Agent là vòng lặp model/tool thông minh, không phải pipeline RAG cứng | Mô hình tự quyết định khi nào tìm, đọc hay chạy code, trong giới hạn an toàn |
 | Sandbox Docker riêng cho mỗi hội thoại | Không phụ thuộc container hay file API của nhà cung cấp mô hình, chạy được với mọi provider |
@@ -145,7 +145,6 @@ Tri thức của doanh nghiệp hoặc trường đại học nằm rải rác �
 - ACL của nhà cung cấp nguồn **không** được nhập. Tài liệu từ connector kế thừa quyền của collection đích.
 - Không có quyền truy cập ẩn danh hay workspace công khai.
 - Phân tích nghiệp vụ (governed BI) mới dừng ở mức Overview, summarize và export. Chưa có module BI hay SQL riêng.
-- Temporal có trong mã nhưng **bị tắt** ở giai đoạn này.
 
 ---
 
@@ -380,7 +379,7 @@ flowchart TB
 ```
 
 - Khi phát triển, `backend/main.py` chạy API và **giám sát** worker như một subprocess. Ở production, hai tiến trình này triển khai và mở rộng độc lập.
-- Profile `minio` (tuỳ chọn) dùng để di chuyển dữ liệu từ MinIO cũ sang RustFS. Các dịch vụ Temporal trong compose đang bị comment.
+- Profile `minio` (tuỳ chọn) dùng để di chuyển dữ liệu từ MinIO cũ sang RustFS.
 
 ---
 
@@ -401,7 +400,6 @@ flowchart TB
 | Sandbox | Docker SDK, image `python:3.12-slim` (pandas, numpy, openpyxl, xlsxwriter, matplotlib, python-docx, python-pptx, pypdf, reportlab, pillow, tabulate) | Chạy code xử lý tệp |
 | Bảo mật | `cryptography` (mã hoá credential), scrypt, JWT, HKDF | |
 | Quan sát | Langfuse (tuỳ chọn), structured logs, Server-Timing | |
-| Workflow (tắt) | temporalio | Thiết kế thay thế, chưa nối vào hệ thống |
 | Web client | Next.js 16, React 19, TypeScript, **HeroUI v3**, TanStack Query, `openapi-fetch` (type sinh từ `openapi.yaml`), pdf.js, react-markdown + KaTeX, lucide-react | Giao diện sản phẩm |
 | Terminal client | Textual | TUI gọi API |
 | Mobile | Flutter / Dart | Đang chuyển sang `/api/v1` (không nằm trong thư mục `apps/` hiện tại) |
@@ -694,7 +692,6 @@ XỬ LÝ (Ingestion Run: thủ công, API, theo lịch)
 - LISTEN trên `bomesh_cover` và `bomesh_preview` để tạo ảnh bìa và bản preview.
 - Worker chết thì kết nối đóng, khoá được nhả; worker kế tiếp đánh dấu các task đang chạy dở là `interrupted` rồi chạy tiếp phần còn lại. Khi tắt êm (graceful shutdown), task được đưa lại hàng đợi.
 - Lỗi nội dung của một tài liệu chỉ ảnh hưởng tài liệu đó; lỗi hạ tầng được retry mà không chạy lại các tài liệu đã xong.
-- Temporal (`bomesh.ingestion_run`, `bomesh.source_sync`, `bomesh.maintenance`) đã được thiết kế và viết mã nhưng **chưa nối** (`[temporal-disabled]`).
 
 ### 12.5 Đồng bộ nguồn (Connector)
 
@@ -1592,7 +1589,6 @@ Lệnh Makefile: `services`, `reset-all`, `status`, `db-init`, `db-seed`, `db-se
 | Hạn chế | Ghi chú |
 |---|---|
 | Mobile Flutter vẫn gọi route cũ đã bị xoá | Bước 7 của kế hoạch refactor ("cut clients over") chưa xong |
-| Temporal bị tắt | Đã có mã workflow; đang chạy bằng worker PostgreSQL |
 | SharePoint, Notion, Slack | Chỉ có trong catalog |
 | Ảnh không được lập chỉ mục | Chỉ là tệp đính kèm hội thoại |
 | Văn bản trong hình ảnh trên trang PDF có lớp văn bản | Không được đọc |
@@ -1606,13 +1602,12 @@ Lệnh Makefile: `services`, `reset-all`, `status`, `db-init`, `db-seed`, `db-se
 ### 20.3 Hướng phát triển
 
 1. Hoàn tất chuyển web và mobile sang `/api/v1`.
-2. Bật lại Temporal khi cần mở rộng ngang hoặc cần workflow dài.
-3. Thêm connector SharePoint, Notion, Slack theo cùng giao kèo connector.
-4. Lập chỉ mục ảnh và OCR hình trong PDF.
-5. Module **phân tích nghiệp vụ có quản trị**: truy vấn số liệu với cùng lớp phân quyền và trích dẫn.
-6. Gợi ý dự phòng khi thiếu bằng chứng; vòng lặp knowledge gap → contribution.
-7. UUIDv7, rate limiting khi đăng nhập, thêm test PostgreSQL cho các ràng buộc liên dòng.
-8. Mở rộng bộ eval với câu hỏi do con người viết và judge độc lập.
+2. Thêm connector SharePoint, Notion, Slack theo cùng giao kèo connector.
+3. Lập chỉ mục ảnh và OCR hình trong PDF.
+4. Module **phân tích nghiệp vụ có quản trị**: truy vấn số liệu với cùng lớp phân quyền và trích dẫn.
+5. Gợi ý dự phòng khi thiếu bằng chứng; vòng lặp knowledge gap → contribution.
+6. UUIDv7, rate limiting khi đăng nhập, thêm test PostgreSQL cho các ràng buộc liên dòng.
+7. Mở rộng bộ eval với câu hỏi do con người viết và judge độc lập.
 
 ---
 

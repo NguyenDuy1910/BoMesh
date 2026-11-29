@@ -6,9 +6,10 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Page } from "@/components/ui/Page";
+import { LANDING_PATH } from "@/lib/navigation";
 import { useWorkspace, type WorkspaceModule } from "@/lib/workspace";
 
-/** Optional workspace modules. Home, Knowledge, Inbox and Conversations are core. */
+/** Optional workspace modules. Knowledge, New chat, Inbox and Conversations are core. */
 export const MODULES: Record<WorkspaceModule, { label: string; description: string }> = {
   spaces: { label: "Cộng đồng", description: "Tổ chức mọi người, tài liệu và công việc theo nhóm, dự án, văn phòng hoặc khóa học." },
   work: { label: "Công việc", description: "Quy trình AI tạo bản tổng hợp, bản nháp, tài liệu ôn tập và bài kiểm tra." },
@@ -33,8 +34,8 @@ export function ModuleOff({ module }: { module: WorkspaceModule }) {
                 Mở thiết lập không gian làm việc
               </Link>
             )}
-            <Link href="/home" className={buttonVariants({ variant: "tertiary" })}>
-              Về trang chủ
+            <Link href={LANDING_PATH} className={buttonVariants({ variant: "tertiary" })}>
+              Tra cứu tài liệu
             </Link>
           </>
         }
@@ -53,8 +54,8 @@ export function ComingSoon({ module }: { module: WorkspaceModule }) {
         title={`${m.label} sắp ra mắt`}
         description={`${m.description} Tính năng này sẽ có trong bản cập nhật tới.`}
         actions={
-          <Link href="/home" className={buttonVariants({ variant: "primary" })}>
-            Về trang chủ
+          <Link href={LANDING_PATH} className={buttonVariants({ variant: "primary" })}>
+            Tra cứu tài liệu
           </Link>
         }
       />

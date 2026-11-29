@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ from pydantic import BaseModel
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from bomesh.agent.transports.openai import OpenAITransport
+from bomesh.provider_gate import RetryPolicy
 
 
 def _response(output: list[dict[str, Any]]) -> dict[str, Any]:
@@ -296,4 +298,50 @@ async def test_embeddings_and_files_return_native_sdk_objects() -> None:
     assert uploaded.id == retrieved.id == files.data[0].id == "file_1"
     assert content.content == b"abc"
     assert deleted.deleted is True
+    await client.close()
+
+
+@pytest.mark.asyncio
+async def test_a_rate_limited_response_waits_retry_after_ms_then_succeeds(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    slept: list[float] = []
+    real_sleep = asyncio.sleep
+
+    async def sleep(seconds: float, *args: Any) -> None:
+        if seconds > 0:
+            slept.append(seconds)
+        await real_sleep(0)
+
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    sent = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        sent += 1
+        if sent == 1:
+            return httpx.Response(
+                429,
+                headers={"retry-after-ms": "250"},
+                json={"error": {"message": "Rate limit reached for requests"}},
+                request=request,
+            )
+        return httpx.Response(200, json=_response([]), request=request)
+
+    # The injected client keeps its default SDK retries: the transport turns them off.
+    client = AsyncOpenAI(
+        api_key="test-key",
+        base_url="https://api.openai.test/v1",
+        http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    transport = OpenAITransport(
+        model="gpt-5.4-mini",
+        client=client,
+        retry_policy=RetryPolicy(attempts=3, base_delay=30.0, max_delay=60.0),
+    )
+
+    response = await transport.responses(input="hi")
+
+    assert response.id == "resp_1"
+    assert sent == 2 and slept == [0.25]
     await client.close()

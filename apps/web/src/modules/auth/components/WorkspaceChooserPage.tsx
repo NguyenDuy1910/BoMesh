@@ -113,7 +113,7 @@ export function WorkspaceChooserPage() {
     queryClient.removeQueries({ queryKey: workspaceQueryKey });
     const path = await openWorkspace(id, next);
     router.replace(path);
-    // A new member landing on Home gets its welcome card, which confirms the join in place of the toast.
+    // A new member landing on Knowledge gets its welcome card, which confirms the join in place of the toast.
     if (!welcomesOnArrival(id, path)) toast(`Bạn đã tham gia ${workspace.displayName}`);
   }
 

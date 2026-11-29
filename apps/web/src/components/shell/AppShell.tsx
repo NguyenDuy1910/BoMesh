@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { messages } from "@/i18n/messages";
 import { useOpened } from "@/lib/lazy";
-import { matchRoute, routeGate, studioSections, type RouteInfo, type ShellMode } from "@/lib/navigation";
+import { LANDING_PATH, matchRoute, routeGate, studioSections, type RouteInfo, type ShellMode } from "@/lib/navigation";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
 import { useWorkspace } from "@/lib/workspace";
 import { closeInbox } from "@/modules/inbox";
@@ -29,6 +29,8 @@ const PreferencesDialog = dynamic(() => import("./PreferencesDialog").then((m) =
 const AppearanceDrawer = dynamic(() => import("./AppearanceDrawer").then((m) => m.AppearanceDrawer), { ssr: false });
 const ShortcutsDialog = dynamic(() => import("./ShortcutsDialog").then((m) => m.ShortcutsDialog), { ssr: false });
 const ProductTour = dynamic(() => import("./ProductTour").then((m) => m.ProductTour), { ssr: false });
+/* A new member's first visit to the landing: the welcome card loads only there. */
+const WelcomeCard = dynamic(() => import("@/modules/onboarding/components/WelcomeCard").then((m) => m.WelcomeCard), { ssr: false });
 
 const COLLAPSED_KEY = "bomesh.sidebarCollapsed";
 /** Below this width the sidebar is an off-canvas sheet (layout.css `@container app (max-width: 1023px)`). */
@@ -182,6 +184,7 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
       {mode === "workspace" && (
         <>
           {overlays.tour && <ProductTour onStart={closeNav} />}
+          {pathname === LANDING_PATH && <WelcomeCard />}
           <ContributeHost />
           <KnowledgeDialogsHost />
           <DocumentPreviewHost />
