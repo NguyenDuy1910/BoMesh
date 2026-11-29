@@ -16,7 +16,7 @@ import { signInHref } from "@/modules/auth/next";
  * "Your session expired" over the page that stays open (preview `M.sessionExpired`).
  * Signing in stores the new session; `lib/session.ts` watchers do the rest: the same
  * person resumes here (queries refetch, the dialog closes), another account reloads
- * Home (ShellGate). Not dismissable: signing in, the full sign-in page (back to `href`
+ * the landing (ShellGate). Not dismissable: signing in, the full sign-in page (back to `href`
  * afterwards) or Sign out are the ways on.
  */
 export function SessionExpiredDialog({ session, href }: { session: StoredSession | null; href: string }) {

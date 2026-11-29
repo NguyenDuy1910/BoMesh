@@ -8,9 +8,9 @@ import { PopoverSheet, toast } from "@/components/ui";
 import { errorMessage } from "@/lib/api/client";
 import { DOMAIN_COLORS } from "@/lib/tones";
 import { useWorkspace } from "@/lib/workspace";
-import { CONCEPT_ICONS, conceptIcon } from "@/modules/home/domainIcon";
 import { useSources } from "@/modules/ingestion/queries";
 import type { Concept } from "@/modules/knowledge/api";
+import { CONCEPT_ICONS, conceptIcon } from "@/modules/knowledge/conceptIcon";
 import { useItemsByName } from "@/modules/knowledge/queries";
 import { conceptLabel, resourceKey, type Taxonomy } from "@/modules/knowledge/taxonomy";
 

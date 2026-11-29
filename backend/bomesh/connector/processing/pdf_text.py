@@ -12,8 +12,9 @@ columns keeps its header; the first row of a table of three or more columns
 is its header.
 
 What it does not read: scans, text inside pictures or screenshots, and tables
-without rules (their rows arrive as lines of text). ``scanned_pages`` names
-the scanned pages so the caller can have them transcribed instead, and
+without rules (their rows arrive as lines of text). The same pass over the
+file names the scanned pages (:attr:`PdfText.scans`) so the caller can have
+them transcribed instead (rendered by :func:`page_images`), and
 ``pdf_pictures`` hands over the pictures of typed pages for a run that reads
 images.
 """
@@ -21,7 +22,8 @@ images.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
@@ -110,14 +112,27 @@ class _Block:
         )
 
 
-def pdf_text_document(
+@dataclass(frozen=True, slots=True)
+class PdfText:
+    """What one pass over a PDF's page range found."""
+
+    #: Paragraphs, headings and ruled tables of the text layer, and every page's size.
+    document: DoclingDocument
+    #: The 1-based pages of the range that the file has.
+    pages: range
+    #: Which of them are scans: an image and (almost) no text layer. A blank
+    #: page is not a scan: there is nothing on it to transcribe.
+    scans: frozenset[int]
+
+
+def read_pdf(
     source: Path | bytes,
     *,
     name: str,
     page_range: tuple[int, int],
     max_pages: int,
-) -> DoclingDocument:
-    """Paragraphs and headings of a PDF's text layer, with page and box provenance.
+) -> PdfText:
+    """The text layer of a PDF's ``page_range``, with page and box provenance, and its scans.
 
     Raises ``DoclingProcessingError`` when the file cannot be read or has more
     than ``max_pages`` pages. A range without a text layer (a scan, images
@@ -133,7 +148,7 @@ def pdf_text_document(
         try:
             if len(pdf) > max_pages:
                 raise DoclingProcessingError(f"{name} has more than {max_pages} pages")
-            sizes, lines, tables = _read_lines(pdf, page_range)
+            sizes, lines, tables, scans = _read_lines(pdf, page_range)
         except pdfium.PdfiumError as exc:
             raise DoclingProcessingError(f"Docling could not read {name}") from exc
         finally:
@@ -173,20 +188,17 @@ def pdf_text_document(
         previous = None
     for table in pending:
         emit_table(table)
-    return document
+    pages = range(page_range[0], page_range[0] + len(sizes))
+    return PdfText(document=document, pages=pages, scans=frozenset(scans))
 
 
-def scanned_pages(
-    source: Path | bytes,
-    *,
-    name: str,
-    page_range: tuple[int, int],
-    max_pages: int,
-) -> tuple[range, frozenset[int]]:
-    """The 1-based pages of ``page_range`` in the file, and which of them are scans.
+@contextmanager
+def page_images(source: Path | bytes, *, name: str, scale: float) -> Iterator[Callable[[int], Image]]:
+    """Render pages of the file at ``scale`` (1 = 72 dpi), one call per 1-based page.
 
-    A scan is a page holding an image and (almost) no text layer. A blank
-    page is not a scan: there is nothing on it to transcribe.
+    The file is opened once for every render; each render holds the PDFium
+    lock only while drawing, so callers on other threads can use the image
+    (encode it, send it) meanwhile.
     """
 
     with PDFIUM_LOCK:
@@ -194,17 +206,28 @@ def scanned_pages(
             pdf = pdfium.PdfDocument(source if isinstance(source, bytes) else str(source))
         except pdfium.PdfiumError as exc:
             raise DoclingProcessingError(f"Docling could not read {name}") from exc
-        try:
-            if len(pdf) > max_pages:
-                raise DoclingProcessingError(f"{name} has more than {max_pages} pages")
-            first, last = page_range
-            pages = range(first, min(last, len(pdf)) + 1)
-            scans = frozenset(page_no for page_no in pages if _is_scan(pdf[page_no - 1]))
-        except pdfium.PdfiumError as exc:
-            raise DoclingProcessingError(f"Docling could not read {name}") from exc
-        finally:
+
+    def render(page_no: int) -> Image:
+        with PDFIUM_LOCK:
+            try:
+                page = pdf[page_no - 1]
+                try:
+                    bitmap = page.render(scale=scale)
+                    try:
+                        # A copy owns its pixels: the bitmap is freed here, under the lock.
+                        return bitmap.to_pil().convert("RGB")
+                    finally:
+                        bitmap.close()
+                finally:
+                    page.close()
+            except pdfium.PdfiumError as exc:
+                raise DoclingProcessingError(f"Docling could not render page {page_no} of {name}") from exc
+
+    try:
+        yield render
+    finally:
+        with PDFIUM_LOCK:
             pdf.close()
-    return pages, scans
 
 
 @dataclass(frozen=True, slots=True)
@@ -258,30 +281,16 @@ def pdf_pictures(
     return pictures
 
 
-def _is_scan(page: pdfium.PdfPage) -> bool:
-    try:
-        text_page = page.get_textpage()
-        try:
-            characters = sum(1 for character in text_page.get_text_range() if not character.isspace())
-        finally:
-            text_page.close()
-        if characters >= _SCAN_TEXT_CHARACTERS:
-            return False
-        images = page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE])
-        return next(images, None) is not None
-    finally:
-        page.close()
-
-
 def _read_lines(
     pdf: pdfium.PdfDocument, page_range: tuple[int, int]
-) -> tuple[dict[int, Size], list[_Line], list[PdfTable]]:
-    """Every page's size, its lines outside its ruled tables, and the tables."""
+) -> tuple[dict[int, Size], list[_Line], list[PdfTable], list[int]]:
+    """Every page's size, its lines outside its ruled tables, the tables, and the scanned pages."""
 
     first, last = page_range
     sizes: dict[int, Size] = {}
     lines: list[_Line] = []
     tables: list[PdfTable] = []
+    scans: list[int] = []
     for index in range(first - 1, min(last, len(pdf))):
         page = pdf[index]
         try:
@@ -289,11 +298,14 @@ def _read_lines(
             sizes[index + 1] = Size(width=width, height=height)
             text_page = page.get_textpage()
             try:
+                text = text_page.get_text_range(0, text_page.count_chars())
+                if _is_scan(page, text):
+                    scans.append(index + 1)
                 found = page_tables(page, text_page, index + 1)
                 tables += found
                 lines.extend(
                     line
-                    for line in _page_lines(text_page, index + 1)
+                    for line in _page_lines(text_page, text, index + 1)
                     if not any(
                         table.holds((line.left + line.right) / 2, (line.bottom + line.top) / 2)
                         for table in found
@@ -303,7 +315,14 @@ def _read_lines(
                 text_page.close()
         finally:
             page.close()
-    return sizes, _joined_fragments(lines), tables
+    return sizes, _joined_fragments(lines), tables, scans
+
+
+def _is_scan(page: pdfium.PdfPage, text: str) -> bool:
+    if sum(1 for character in text if not character.isspace()) >= _SCAN_TEXT_CHARACTERS:
+        return False
+    images = page.get_objects(filter=[pdfium_c.FPDF_PAGEOBJ_IMAGE])
+    return next(images, None) is not None
 
 
 #: Column lines of a table's two parts further apart than this (points) are different tables.
@@ -393,17 +412,16 @@ def _add_table(document: DoclingDocument, table: PdfTable, *, header_rows: int, 
     )
 
 
-def _page_lines(text_page: pdfium.PdfTextPage, page_no: int) -> list[_Line]:
+def _page_lines(text_page: pdfium.PdfTextPage, text: str, page_no: int) -> list[_Line]:
     """PDFium's own lines (it breaks the text stream with CR/LF), boxed by their characters.
 
-    Character boxes are PDF points with a bottom-left origin, aligned with the
-    text one character per index. PDFium marks a word hyphenated at a line end
-    with U+FFFE and no line break; that is a line end whose hyphen is kept, so
-    the paragraph rejoins the word.
+    Character boxes are PDF points with a bottom-left origin, aligned with
+    ``text`` (the page's whole text) one character per index. PDFium marks a
+    word hyphenated at a line end with U+FFFE and no line break; that is a
+    line end whose hyphen is kept, so the paragraph rejoins the word.
     """
 
-    count = text_page.count_chars()
-    text = text_page.get_text_range(0, count)
+    count = len(text)
     lines: list[_Line] = []
     start = 0
     for end, character in enumerate(f"{text}\n"):
@@ -569,4 +587,4 @@ def _continues(previous: _Line, line: _Line) -> bool:
     return -tallest * 0.5 <= gap <= tallest * _PARAGRAPH_GAP
 
 
-__all__ = ["pdf_text_document", "scanned_pages"]
+__all__ = ["PdfPicture", "PdfText", "page_images", "pdf_pictures", "read_pdf"]

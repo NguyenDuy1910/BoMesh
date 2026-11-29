@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
@@ -23,12 +23,14 @@ from bomesh.document_index import (
     ItemPayloadState,
     sample_document_context,
 )
-from bomesh.document_index.contextualization import classify_chunks
 from bomesh.document_index._qdrant import _QdrantBackend
+from bomesh.document_index.contextualization import classify_chunks
 from bomesh.document_index.payload import (
     _contextual_chunk_from_point,
     build_index_records,
+    payload_contextual_text,
 )
+from bomesh.provider_gate import EMBEDDING_GATE, provider_gate
 from bomesh.request_timing import stage
 
 log = logging.getLogger(__name__)
@@ -122,27 +124,16 @@ class ItemIndex:
             embedding_model=embedder.embedding_model,
         )
         texts = [record.payload.contextual_text for record in records]
-        vectors: list[list[float] | None] = [known_vectors.get(text) for text in texts]
-        missing = [position for position, vector in enumerate(vectors) if vector is None]
-        for start in range(0, len(missing), self._embedding_batch_size):
-            if progress is not None:
-                progress("embedding", len(texts) - len(missing) + start, len(texts))
-            batch = missing[start : start + self._embedding_batch_size]
-            for position, vector in zip(
-                batch,
-                await embedder.embed_documents([texts[position] for position in batch]),
-                strict=True,
-            ):
-                vectors[position] = vector
-        if any(not vector for vector in vectors):
-            raise ValueError("every contextual chunk requires one embedding")
-        if len(texts) > len(missing):
-            log.info(
-                "indexing: item %s reused %d of %d embeddings",
-                item.id,
-                len(texts) - len(missing),
-                len(texts),
-            )
+        vectors = await _embed_texts(
+            embedder,
+            texts,
+            known_vectors,
+            batch_size=self._embedding_batch_size,
+            progress=progress,
+        )
+        reused = sum(1 for text in texts if text in known_vectors)
+        if reused:
+            log.info("indexing: item %s reused %d of %d embeddings", item.id, reused, len(texts))
 
         if progress is not None:
             progress("storing", 0, len(records))
@@ -150,7 +141,7 @@ class ItemIndex:
             item_id=item.id,
             tenant_id=context.tenant_id,
             records=records,
-            vectors=[vector for vector in vectors if vector],
+            vectors=vectors,
         )
         if progress is not None:
             progress("storing", len(records), len(records))
@@ -174,8 +165,8 @@ class ItemIndex:
             key, semantic = payload.get("context_key"), payload.get("semantic_context")
             if isinstance(key, str) and key and isinstance(semantic, str) and semantic.strip():
                 contexts[key] = semantic
-            text = payload.get("contextual_text")
-            if vector and isinstance(text, str) and payload.get("embedding_model") == embedding_model:
+            text = payload_contextual_text(payload)
+            if vector and text is not None and payload.get("embedding_model") == embedding_model:
                 vectors[text] = vector
         return contexts, vectors
 
@@ -401,16 +392,17 @@ class ItemIndex:
         return _normalise_points(points)
 
     def current_processing_signature(self) -> dict[str, Any]:
-        """Report this index's own embedding/contextualization/schema versions.
+        """Report this index's embedding model, schema version and contextualization model.
 
-        Callers use this to decide whether previously indexed content is still
-        current, without document_index owning that decision itself.
+        Callers decide from it whether previously indexed content is still
+        current (the processing version names the embedding model and schema,
+        never the contextualization model, which runs only record), without
+        document_index owning that decision itself.
         """
 
         return {
             "embedding_model": self._require_embedder().embedding_model,
             "index_schema_version": INDEX_SCHEMA_VERSION,
-            "contextualization_enabled": self._semantic_contextualizer is not None,
             "contextualization_model": (
                 self._semantic_contextualizer.model_name
                 if self._semantic_contextualizer is not None
@@ -463,6 +455,51 @@ def _required_text(value: str, field: str) -> str:
     if not normalized:
         raise ValueError(f"{field} must not be empty")
     return normalized
+
+
+async def _embed_texts(
+    embedder: EmbeddingService,
+    texts: Sequence[str],
+    known: Mapping[str, list[float]],
+    *,
+    batch_size: int,
+    progress: IndexProgress | None,
+) -> list[list[float]]:
+    """One vector per text, in order: reused from ``known``, else embedded once
+    per distinct text (repeated form rows and boilerplate cost one input), in
+    requests of ``batch_size`` texts sent together, each waiting for a slot of
+    the process's embedding gate. A failed request fails the whole call."""
+
+    vectors = {text: known[text] for text in texts if text in known}
+    distinct = list(dict.fromkeys(text for text in texts if text not in vectors))
+    uses = Counter(texts)
+    done = len(texts) - sum(uses[text] for text in distinct)
+    if progress is not None:
+        progress("embedding", done, len(texts))
+
+    async def embed(batch: list[str]) -> None:
+        nonlocal done
+        async with provider_gate(EMBEDDING_GATE).slot():
+            embedded = await embedder.embed_documents(batch)
+        vectors.update(zip(batch, embedded, strict=True))
+        done += sum(uses[text] for text in batch)
+        if progress is not None:
+            progress("embedding", done, len(texts))
+
+    requests = [
+        asyncio.ensure_future(embed(distinct[start : start + batch_size]))
+        for start in range(0, len(distinct), batch_size)
+    ]
+    try:
+        await asyncio.gather(*requests)
+    except BaseException:
+        for request in requests:
+            request.cancel()
+        raise
+    ordered = [vectors[text] for text in texts]
+    if any(not vector for vector in ordered):
+        raise ValueError("every contextual chunk requires one embedding")
+    return ordered
 
 
 __all__ = ["ItemIndex"]

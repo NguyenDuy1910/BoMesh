@@ -179,7 +179,7 @@ test("safeNext follows only same-origin paths and never Sign in itself", () => {
     "/\t/evil.example",
     "/\n/evil.example",
     "javascript:alert(1)",
-    "/signin?next=/home",
+    "/signin?next=/knowledge",
   ]) {
     assert.equal(safeNext(bad), null, String(bad));
   }
@@ -191,7 +191,7 @@ test("signInHref keeps the address and says why", () => {
   assert.equal(url.pathname, "/signin");
   assert.equal(url.searchParams.get("next"), "/knowledge?q=a&b=c");
   assert.equal(url.searchParams.get("reason"), "expired");
-  assert.equal(new URL(signInHref("/home"), "https://bomesh.test").searchParams.get("reason"), null);
+  assert.equal(new URL(signInHref("/knowledge"), "https://bomesh.test").searchParams.get("reason"), null);
 });
 
 test("while expired the API boundary sends nothing but the public sign-in methods", async (context) => {

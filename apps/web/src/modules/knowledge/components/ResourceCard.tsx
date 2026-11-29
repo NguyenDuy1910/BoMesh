@@ -1,22 +1,18 @@
 "use client";
 
-import clsx from "clsx";
-import { useState, type ReactNode } from "react";
+import NextLink from "next/link";
+import { useState, type MouseEvent, type ReactNode } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
-import { StatusChip } from "@/components/ui/StatusChip";
-import { fmtDate, rel } from "@/lib/format";
 
 import type { DocumentCover } from "../api";
-import { clip, conceptOrder, indexStatusOf, type Resource } from "../model";
+import { clip, conceptOrder, type Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
 import { useKnowledgeModel } from "../queries";
+import { readerHref } from "../reader/links";
+import { conceptLabel, conceptPathText } from "../taxonomy";
 import { HighlightText } from "./HighlightText";
-import { ResourceMenu, SaveButton } from "./ResourceActions";
-import { onActivateKey, stop } from "./ResourceRow";
-import { conceptLabel } from "../taxonomy";
-import { ConceptTag } from "./ConceptTag";
-import { TrustMark } from "./TrustChip";
+import { SaveButton } from "./ResourceActions";
 
 export interface ResourceCardProps {
   resource: Resource;
@@ -24,50 +20,50 @@ export interface ResourceCardProps {
   q?: string;
   /** Matching text from search (the hit's content reference quote and its location), previewed when the cover has no image. */
   match?: { text: string; where?: string } | null;
-  /** Context every card in the set shares, so it isn't repeated ("kb", "concept": one concept of the first classification scheme). */
-  hide?: readonly ("kb" | "concept")[];
+  /** Leave the concept tag out: every card in the set shares the same first concept, which the page already says. */
+  hideConcept?: boolean;
   /** What selecting the card does; default opens the shared document preview. */
   onOpen?: (resource: Resource) => void;
   /** Where the card lives (`originParam`), so the preview's Open full document leads back here. */
   from?: string;
-  /** A label over the cover (Home: why the document was picked). */
-  badge?: ReactNode;
-  className?: string;
 }
 
 /**
- * Document card (preview `X.res.card`; DESIGN_SYSTEM "Document card"): a compact tile to recognise a document
- * and judge it without opening it — the top of its first page, its file icon and title, one line on what it's for,
- * its concepts — the first as a colored tag (+n for the rest), then how fresh (where it lives when it is filed under nothing);
- * indexing and trust only when they matter. Everything comes with the list item: a card never reads the
- * document's content. Save and ⋯ appear on hover/focus (always on touch). The whole card opens the preview,
- * Enter/Space too.
+ * Document card (preview `X.res.card`; DESIGN_SYSTEM "Document card"): recognise a document and judge it without opening
+ * it — its cover (the top of its first page) in one 16:10 frame, its file icon and title, what it is for (summary) and its
+ * first concept (+n). Everything comes with the list item: a card never reads the document's content. The title is the
+ * card's link, stretched over the whole card: selecting it opens the document preview, its address (`/doc/:id`) opens the
+ * Reader in a new tab. Save is its own button above the link. Freshness, trust and ⋯ live in the list layout, the preview
+ * and the Reader.
  */
-export function ResourceCard({ resource: r, q = "", match, hide = [], onOpen, from, badge, className }: ResourceCardProps) {
+export function ResourceCard({ resource: r, q = "", match, hideConcept = false, onOpen, from }: ResourceCardProps) {
   const { taxonomy } = useKnowledgeModel();
   const open = () => (onOpen ? onOpen(r) : openDocumentPreview({ item: r.name, listed: r.item, q: q || undefined, from }));
-  const concepts = hide.includes("concept") ? [] : conceptOrder(taxonomy, r.assignments);
-  const where = !concepts.length && !hide.includes("kb") ? (r.base?.displayName ?? "") : "";
-  const status = indexStatusOf(r);
+  /** A plain click opens the preview; modified and middle clicks keep the link's own behaviour (the Reader in a new tab). */
+  const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    open();
+  };
+  const concepts = hideConcept ? [] : conceptOrder(taxonomy, r.assignments);
   // An unreachable cover image (storage host down, expired link) falls back like a missing one; remembered per URL
   // so re-renders don't retry it.
   const [broken, setBroken] = useState<string | null>(null);
   const preview = cardPreview(r, q, match, broken, setBroken);
   return (
-    <article className={clsx("doc-card", className)} role="button" tabIndex={0} aria-label={r.title} onClick={open} onKeyDown={onActivateKey(open)}>
-      <div className="doc-card__media">
+    <article className="doc-card">
+      <div className="doc-card__media" aria-hidden>
         {preview ?? <TypeTile resource={r} />}
-        {badge}
-        <div className="doc-card__actions" onClick={stop} onKeyDown={stop}>
-          <SaveButton resource={r} />
-          <ResourceMenu resource={r} q={q} />
-        </div>
       </div>
+      <SaveButton resource={r} className="doc-card__save" name="Lưu tài liệu" />
       <div className="doc-card__body">
         <div className="doc-card__head">
           <FileIcon type={r.ext} mime={r.mime} size="sm" />
           <h3 className="doc-card__title" title={r.fileName || r.title} translate="no">
-            <HighlightText text={r.title} q={q} />
+            <NextLink className="doc-card__link" href={readerHref({ item: r.id, q: q || undefined, from })} prefetch={false} onClick={onClick}>
+              <HighlightText text={r.title} q={q} />
+              <span className="sr-only">{` · ${r.typeMeta.label}`}</span>
+            </NextLink>
           </h3>
         </div>
         {r.summary ? (
@@ -76,38 +72,21 @@ export function ResourceCard({ resource: r, q = "", match, hide = [], onOpen, fr
           </p>
         ) : null}
         {concepts.length ? (
-          // The first concept as a plain tag (the whole card is the control); the rest as +n (a narrow card can't show two tags
-          // without cutting both).
+          // The first concept as a tag, the rest as +n with their names in its tooltip: a card shows one, never cuts two.
           <div className="doc-card__tags">
-            <ConceptTag taxonomy={taxonomy} concept={concepts[0]} />
+            <span className="doc-card__tag" title={conceptPathText(taxonomy, concepts[0])} translate="no">
+              {conceptLabel(taxonomy, concepts[0])}
+            </span>
             {concepts.length > 1 ? (
-              <span className="doc-card__more" title={concepts.slice(1).map((c) => conceptLabel(taxonomy, c)).join(", ")} translate="no">{`+${concepts.length - 1}`}</span>
+              <span className="doc-card__tag doc-card__tag--more" title={concepts.slice(1).map((c) => conceptLabel(taxonomy, c)).join(", ")}>
+                {`+${concepts.length - 1}`}
+              </span>
             ) : null}
           </div>
         ) : null}
-        <div className="doc-card__meta">
-          {where ? (
-            <span className="doc-card__where truncate" translate={r.base?.personal ? undefined : "no"}>
-              {where}
-            </span>
-          ) : null}
-          {r.updated ? (
-            <time className="doc-card__when" dateTime={r.updated} title={`Đã cập nhật ${fmtDate(r.updated)}`}>
-              {rel(r.updated)}
-            </time>
-          ) : null}
-          {status ? <StatusChip kind="doc" value={status} size="sm" /> : null}
-          <TrustMark resource={r} />
-        </div>
       </div>
     </article>
   );
-}
-
-/** The card's cover alone (cover image or text in its format's shape, else the typed tile), for small tiles such as Home's Jump back in. */
-export function DocThumb({ resource: r }: { resource: Resource }) {
-  const [broken, setBroken] = useState<string | null>(null);
-  return cardPreview(r, "", null, broken, setBroken) ?? <TypeTile resource={r} />;
 }
 
 /**
@@ -138,7 +117,7 @@ function cardPreview(r: Resource, q: string, match: ResourceCardProps["match"], 
 }
 
 /**
- * One cover in its format's shape, inside the card's fixed 16:9 frame (nothing shifts while images load).
+ * One cover in its format's shape, inside the card's fixed 16:10 frame (nothing shifts while images load).
  * PAGE / TEXT: a portrait paper, top-aligned, fading at the bottom; SLIDE: a 16:9 slide; SHEET: a mini grid
  * with column letters and row numbers; IMAGE: the picture, cropped to fill. `null` when there is nothing to draw.
  */
@@ -232,7 +211,7 @@ function coverView(c: DocumentCover, image: string | undefined, onBroken: (url: 
   );
 }
 
-/** No cover (not made yet, or nothing to show): the format's tile, centred on its tone — the card's head names the type and title. */
+/** No cover (not made yet, or nothing to show): the format's tile, centred on its tone — the card's title is right below. */
 function TypeTile({ resource: r }: { resource: Resource }) {
   const tone = r.typeMeta.tone ?? "default";
   return (

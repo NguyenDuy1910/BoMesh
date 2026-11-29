@@ -9,7 +9,11 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from bomesh.document_index import DocumentClassification, SchemeAnswer
+from bomesh.document_index import (
+    DocumentClassification,
+    SchemeAnswer,
+    classification_prompt,
+)
 from bomesh.services.taxonomy.authority import APPLICABILITY_AUTO_THRESHOLD
 from bomesh.services.taxonomy.classification import (
     AhoCorasick,
@@ -23,13 +27,18 @@ from bomesh.services.taxonomy.classification import (
     confidence,
     decide,
     implied_concepts,
+    pipeline,
     prepare,
     route,
     validate_pattern,
 )
 from bomesh.services.taxonomy.classification.metadata import cohorts
 from bomesh.services.taxonomy.normalize import normalize_label
-from bomesh.services.taxonomy.snapshot import ConceptView, SchemeSnapshot, TaxonomySnapshot
+from bomesh.services.taxonomy.snapshot import (
+    ConceptView,
+    SchemeSnapshot,
+    TaxonomySnapshot,
+)
 
 TENANT = uuid4()
 
@@ -619,6 +628,39 @@ def test_fingerprint_changes_with_rules_and_options() -> None:
         "document-type": "DT",
         "audience": "A",
     }
+
+
+def test_a_large_always_shortlisted_scheme_leaves_the_shared_prefix(monkeypatch: pytest.MonkeyPatch) -> None:
+    # As if function (4 assignable concepts, ``always``) were as large as HCM-UTE's domain.
+    monkeypatch.setattr(pipeline, "PREFIX_LISTED_MAX_CONCEPTS", 3)
+    t, plan = _plan()
+
+    listed = {scheme.code: scheme.listed for scheme in plan.prompt_schemes}
+    # domain (3 assignable) is small enough; document-type and audience may take any label (``fallback``).
+    assert listed == {"domain": True, "function": False, "document-type": True, "audience": True}
+
+    exams = _prepare(plan, _doc("Thông báo lịch thi học kỳ 1", "Lịch thi các môn học kỳ 1."))
+    scholarships = _prepare(plan, _doc("Học bổng khuyến khích học tập", "Miễn giảm học phí."))
+    first, second = (classification_prompt(p.request) for p in (exams, scholarships))
+    # One byte-identical prefix for every document of the run, without function's concepts.
+    assert first.prefix == second.prefix and first.cache_key == second.cache_key
+    exam_label = _label(plan, t.ids["function:dt-thi"])
+    assert f"{exam_label} |" not in first.prefix
+    assert f"{_label(plan, t.ids['domain:it-ai'])} | Công nghệ thông tin › Trí tuệ nhân tạo |" in first.prefix
+    # The candidate comes with its full line in the document's own part (the
+    # renderer escapes XML delimiters in values).
+    part = first.document(exams.request, title="Lịch thi", document_context="Lịch thi các môn.")
+    assert f"\n{exam_label} | Đào tạo › Thi &amp; đánh giá | - | - | lịch thi | - — lexical" in part
+
+
+def test_a_restricted_run_shortlists_and_so_may_unlist_any_large_scheme(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pipeline, "PREFIX_LISTED_MAX_CONCEPTS", 3)
+    t = _taxonomy()
+    options = ClassificationOptions(rerank={"document-type": (t.ids["document-type:thong-bao"],)})
+
+    _, plan = _plan(t, options)
+
+    assert {scheme.code: scheme.listed for scheme in plan.prompt_schemes} == {"document-type": False}
 
 
 # --------------------------------------------------------------------------- metadata

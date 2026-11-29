@@ -105,6 +105,14 @@ TITLE_WEIGHT = 3
 #: Labels shorter than this never match lexically.
 MIN_LEXICAL_LABEL = 2
 PATH_SEPARATOR = " › "
+#: A scheme every Document answers from a shortlist (``always`` policy, or
+#: restricted by the run) with more concepts than this is not listed in the
+#: shared prompt prefix: each Document's part lists its candidates in full.
+#: Listing it would cost every Document its whole scheme (HCM-UTE's domain:
+#: 168 concepts, about half the prefix) for at most SHORTLIST_SIZE choices;
+#: smaller schemes stay listed so the model sees the concepts their scope
+#: notes point to.
+PREFIX_LISTED_MAX_CONCEPTS = 100
 
 
 @dataclass(frozen=True, slots=True)
@@ -430,6 +438,7 @@ def build_plan(
     if not classification:
         return None
     codes = tuple(scheme.code for scheme in classification)
+    restricted = _restricted(taxonomy, codes, options)
     prompted = [scheme for scheme in classification if scheme.llm_policy != "never"]
     letters = _letters([scheme.code for scheme in prompted])
     prompt_schemes: list[PromptScheme] = []
@@ -474,6 +483,8 @@ def build_plan(
                 max_labels=scheme.max_labels,
                 has_primary=scheme.has_primary,
                 concepts=tuple(concepts),
+                listed=len(concepts) <= PREFIX_LISTED_MAX_CONCEPTS
+                or not (scheme.llm_policy == "always" or scheme.code in restricted),
             )
         )
     lexical: dict[str, AhoCorasick[UUID]] = {}
@@ -504,7 +515,7 @@ def build_plan(
         authority=AuthorityIndex.build(taxonomy),
         label_of=label_of,
         targets=targets,
-        restricted=_restricted(taxonomy, codes, options),
+        restricted=restricted,
         program_priors=_program_priors(taxonomy, codes),
     )
     return ClassificationPlan(

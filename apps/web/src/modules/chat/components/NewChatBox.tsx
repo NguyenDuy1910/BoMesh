@@ -1,6 +1,5 @@
 "use client";
 
-import clsx from "clsx";
 import { Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -8,7 +7,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { Tip } from "@/components/ui/Tip";
 import { useWorkspace } from "@/lib/workspace";
 import { useComposerFiles, useFileDrop } from "@/modules/artifacts";
-import { useMemberHome } from "@/modules/home/queries";
+import { useMemberHome } from "@/modules/member-home/queries";
 import { useMySpaces } from "@/modules/spaces";
 import { newWorkHref, workflowsFor } from "@/modules/work/kinds";
 
@@ -18,18 +17,17 @@ import { useStartConversation } from "../useStartConversation";
 import { Composer, useDraft } from "./Composer";
 import { useScope } from "./ScopePicker";
 
-/* The new-chat composer's scope and project survive navigation like its draft (preview `composer('home')`): Home and New chat
-   show the same box. */
-interface HomeStart {
+/* The new-chat composer's scope and project survive navigation like its draft (preview `composer('new')`). */
+interface NewChatStart {
   scope: ConversationScope;
   project: string | null;
 }
-let homeStart: HomeStart = { scope: {}, project: null };
+let newChatStart: NewChatStart = { scope: {}, project: null };
 const listeners = new Set<() => void>();
 
 /** Sets the new-chat composer's scope and project (URL entry on `/chat`). */
-export function setHomeStart(next: Partial<HomeStart>) {
-  homeStart = { ...homeStart, ...next };
+export function setNewChatStart(next: Partial<NewChatStart>) {
+  newChatStart = { ...newChatStart, ...next };
   for (const l of listeners) l();
 }
 
@@ -38,8 +36,8 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-function useHomeStart(): HomeStart {
-  return useSyncExternalStore(subscribe, () => homeStart, () => homeStart);
+function useNewChatStart(): NewChatStart {
+  return useSyncExternalStore(subscribe, () => newChatStart, () => newChatStart);
 }
 
 /** Puts the caret at the end of the composer's text. */
@@ -52,21 +50,15 @@ export function focusComposer() {
   });
 }
 
-export interface NewChatBoxProps {
-  placeholder?: string;
-  autoFocus?: boolean;
-  className?: string;
-}
-
 /**
- * Starts a conversation (Home and New chat): the large composer with its scope and attachments, a drop zone for files, then one
- * row of suggestions. Sending creates the conversation and opens its thread.
+ * Starts a conversation (New chat, `#chat-ask`: the product tour's first target): the large composer with its scope and
+ * attachments, a drop zone for files, then one row of suggestions. Sending creates the conversation and opens its thread.
  */
-export function NewChatBox({ placeholder, autoFocus = false, className }: NewChatBoxProps) {
-  const files = useComposerFiles("home");
+export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
+  const files = useComposerFiles("new");
   const drop = useFileDrop(files);
-  const [draft, setDraft] = useDraft("home");
-  const { scope, project } = useHomeStart();
+  const [draft, setDraft] = useDraft("new");
+  const { scope, project } = useNewChatStart();
   const { start, pending } = useStartConversation();
 
   const send = async () => {
@@ -76,11 +68,11 @@ export function NewChatBox({ placeholder, autoFocus = false, className }: NewCha
     if (!ok) return;
     setDraft("");
     files.clear();
-    setHomeStart({ scope: {}, project: null });
+    setNewChatStart({ scope: {}, project: null });
   };
 
   return (
-    <div className={clsx("chat-start chat-drop", className)} {...drop.dropProps}>
+    <div className="chat-start chat-drop" id="chat-ask" {...drop.dropProps}>
       {drop.overlay}
       <Composer
         lg
@@ -88,8 +80,7 @@ export function NewChatBox({ placeholder, autoFocus = false, className }: NewCha
         onDraftChange={setDraft}
         attachments={files}
         scope={scope}
-        onScopeChange={(next) => setHomeStart({ scope: next })}
-        placeholder={scope.spaces?.length || scope.collections?.length ? undefined : placeholder}
+        onScopeChange={(next) => setNewChatStart({ scope: next })}
         autoFocus={autoFocus}
         onSend={() => void send()}
       />

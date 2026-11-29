@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Page } from "@/components/ui/Page";
+import { LANDING_PATH } from "@/lib/navigation";
 
 /** A screen the caller may not open (preview `noAccessPage`, also used for the platform console). Renders no data. */
 export function NoAccess() {
@@ -17,11 +18,11 @@ export function NoAccess() {
         description="Hãy hỏi quản trị viên không gian làm việc nếu bạn cần. Mọi thứ bạn có thể dùng đều ở thanh bên."
         actions={
           <>
-            <Link href="/home" className={buttonVariants({ variant: "primary" })}>
-              Về trang chủ
-            </Link>
-            <Link href="/knowledge" className={buttonVariants({ variant: "tertiary" })}>
+            <Link href={LANDING_PATH} className={buttonVariants({ variant: "primary" })}>
               Tra cứu tài liệu
+            </Link>
+            <Link href="/chat" className={buttonVariants({ variant: "tertiary" })}>
+              Trò chuyện mới
             </Link>
           </>
         }

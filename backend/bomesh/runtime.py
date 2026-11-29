@@ -7,6 +7,7 @@ services share (object storage, vector index, model transports, the agent).
 
 from __future__ import annotations
 
+from functools import partial
 from typing import Any
 from uuid import UUID
 
@@ -36,6 +37,7 @@ from bomesh.integrations.oauth_state import OAuthStateCodec
 from bomesh.integrations.registry import ConnectionProviderRegistry
 from bomesh.knowledge import ItemKnowledgeRetriever, ItemReadAccess, SemanticReranker
 from bomesh.observability import create_tracer
+from bomesh.provider_gate import configure_provider_gates
 from bomesh.services import current_processing_version
 from bomesh.services.agent_runtime.docker_sandbox import DockerSandbox
 from bomesh.services.agent_runtime.item_resource_resolver import ItemResourceResolver
@@ -55,12 +57,12 @@ from bomesh.services.knowledge_items.archive_expansion import ArchiveExpansionSe
 from bomesh.services.knowledge_items.classification_answers import StoredClassifications
 from bomesh.services.knowledge_items.indexing import ItemIngestionService
 from bomesh.services.knowledge_items.original_parser import OriginalParser
+from bomesh.services.knowledge_items.parse_pool import ParsePool
 from bomesh.services.knowledge_items.structure_store import StructureStore
 from bomesh.services.previews.engine import PreviewEngine
 from bomesh.services.previews.gotenberg import GotenbergClient
 from bomesh.services.taxonomy.classification import Signals
 from bomesh.services.taxonomy.retrieval import TaxonomySearchRanking
-# [temporal-disabled] from bomesh.services.workflow.service import TemporalWorkflowService
 from bomesh.storage import S3DocumentStorage
 from config import AppConfig, get_config
 
@@ -73,17 +75,19 @@ class AppRuntime:
 
     def __init__(self, config: AppConfig | None = None) -> None:
         self._config = config or get_config()
+        # Process-wide: every model call of ingestion waits for a slot of its gate.
+        configure_provider_gates(self._config.model.gate_limits())
         self._session_factory: SessionFactory | None = None
         self._storage: Any | None = None
         self._index: ItemIndex | None = None
         self._gotenberg: GotenbergClient | None = None
         self._previews: PreviewEngine | None = None
-        # [temporal-disabled] self._workflows: TemporalWorkflowService | None = None
         self._ingestion: ItemIngestionService | None = None
         self._conversations: ConversationService | None = None
         self._artifacts: ArtifactService | None = None
         self._agent: Agent | None = None
         self._original_parser: OriginalParser | None = None
+        self._parse_pool: ParsePool | None = None
         self._structures: StructureStore | None = None
         self._sandbox_sessions: SandboxSessionService | None = None
         self._sandbox: DockerSandbox | None = None
@@ -121,7 +125,6 @@ class AppRuntime:
 
         return IngestionRunService(
             self.sessions(),
-            # [temporal-disabled] workflows=self.workflow_service(),
             processing_signature=lambda: self.item_index().current_processing_signature(),
             run_config=self._config.ingestion_run,
         )
@@ -253,11 +256,6 @@ class AppRuntime:
                 jwks_url=identity.google_jwks_url,
             )
         return self._google_identity
-
-    # [temporal-disabled] def workflow_service(self) -> TemporalWorkflowService:
-    #     if self._workflows is None:
-    #         self._workflows = TemporalWorkflowService()
-    #     return self._workflows
 
     def conversation_service(self) -> ConversationService:
         if self._conversations is None:
@@ -392,23 +390,38 @@ class AppRuntime:
             api_key=model.openrouter_api_key,
             base_url=model.openrouter_base_url,
             model=model.docling_model,
+            concurrency=model.vision_concurrency,
         )
 
     def original_parser(self) -> OriginalParser:
-        """Stored originals: parsed for the StructureStore, inlined as images for the agent."""
+        """Stored originals: parsed for the StructureStore, inlined as images for the agent.
+
+        Parsing runs in killable child processes (``BOMESH_INGESTION_PARSE_PROCESSES``,
+        started on first use) unless that is 0.
+        """
 
         if self._original_parser is None:
-            upload = self._config.upload
+            upload, worker = self._config.upload, self._config.ingestion_worker
+            processor = FileProcessor(
+                max_file_bytes=upload.processing_max_bytes,
+                docling=DoclingProcessor(
+                    max_file_bytes=upload.processing_max_bytes, vision=self.vision_model()
+                ),
+            )
+            if worker.parse_processes > 0:
+                self._parse_pool = ParsePool(
+                    processor,
+                    processes=worker.parse_processes,
+                    tasks_per_process=worker.parse_tasks_per_process,
+                    memory_bytes=worker.parse_memory_bytes,
+                    initializer=partial(configure_provider_gates, self._config.model.gate_limits()),
+                )
             self._original_parser = OriginalParser(
                 object_storage=self.object_storage(),
-                processor=FileProcessor(
-                    max_file_bytes=upload.processing_max_bytes,
-                    docling=DoclingProcessor(
-                        max_file_bytes=upload.processing_max_bytes, vision=self.vision_model()
-                    ),
-                ),
+                processor=processor,
                 max_processing_bytes=upload.processing_max_bytes,
                 pdfs=self.preview_engine(),
+                pool=self._parse_pool,
             )
         return self._original_parser
 
@@ -589,6 +602,8 @@ class AppRuntime:
             close = getattr(transport, "aclose", None)
             if close is not None:
                 await close()
+        if self._parse_pool is not None:
+            await self._parse_pool.aclose()
         if self._gotenberg is not None:
             await self._gotenberg.aclose()
         if self._storage is not None:

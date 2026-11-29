@@ -5,7 +5,7 @@ import { createContext, useContext, useMemo } from "react";
 
 import { resourceId } from "@/lib/api/client";
 import { useWorkspace } from "@/lib/workspace";
-import { useMemberHome } from "@/modules/home/queries";
+import { useMemberHome } from "@/modules/member-home/queries";
 
 import { listAllItems, listItems, quote, searchItems, type Item } from "../api";
 import { baseColor, isLocked, isPersonal } from "../bases/model";
@@ -97,7 +97,7 @@ export interface AtlasDocsModel {
 }
 export const AtlasDocsContext = createContext<AtlasDocsModel | null>(null);
 
-/** Bare item ID → popularity rank (0 = most read), from the member's Home read model (`featured`), shared with Home. */
+/** Bare item ID → popularity rank (0 = most read), from the member's read model (`featured`, `GetMemberHome`). */
 function usePopularRanks(): ReadonlyMap<string, number> {
   const home = useMemberHome();
   return useMemo(

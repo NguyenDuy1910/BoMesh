@@ -16,7 +16,8 @@ from bomesh.connector.protocol import (
 )
 from bomesh.document_structure import Fingerprint, Highlight
 
-INDEX_SCHEMA_VERSION = 13
+#: 14: the payload stores ``context_prefix`` instead of ``contextual_text``.
+INDEX_SCHEMA_VERSION = 14
 DENSE_VECTOR_NAME = "content"
 SPARSE_VECTOR_NAME = "content_bm25"
 BM25_MODEL = "qdrant/bm25"
@@ -78,7 +79,7 @@ IndexProgress: TypeAlias = Callable[[str, int, int], None]
 
 @dataclass(frozen=True, slots=True)
 class PromptConcept:
-    """One assignable concept as the shared prompt prefix lists it."""
+    """One assignable concept as the prompt lists it (shared prefix or document part)."""
 
     #: Short label unique in the request: the scheme's letter and a number (``D12``).
     label: str
@@ -108,6 +109,10 @@ class PromptScheme:
     has_primary: bool
     #: Every assignable concept, in display order.
     concepts: tuple[PromptConcept, ...]
+    #: Whether the shared prompt prefix lists the concepts. A large scheme every
+    #: document answers from a shortlist is not listed: each document's part
+    #: lists its candidates in full instead (a smaller, cheaper prefix).
+    listed: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -337,6 +342,7 @@ from .semantic_contextualizer import (
     SemanticContextualizer,
     classification_prompt,
 )
+
 
 class EmbeddingRejectedError(RuntimeError):
     """The embedding provider refused the request itself, not the moment.

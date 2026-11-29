@@ -3,6 +3,7 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 
 import { api, ApiError, call, resourceId, type Schema } from "@/lib/api/client";
+import { LANDING_PATH } from "@/lib/navigation";
 import { clearSession, clientExpireTime, getSession, storeSession, type StoredSession } from "@/lib/session";
 import { listMyWorkspaces, rememberWorkspace, resolveWorkspace } from "@/lib/workspace";
 import { isLinkNext, safeNext } from "@/modules/auth/next";
@@ -134,7 +135,7 @@ export function markWorkspaceOpened(workspaceId: string): void {
 export async function openWorkspace(workspaceId: string, next?: string | null): Promise<string> {
   markWorkspaceOpened(workspaceId);
   await rememberWorkspace(workspaceId);
-  return safeNext(next) ?? "/home";
+  return safeNext(next) ?? LANDING_PATH;
 }
 
 /** After sign-in: a link someone was sent (`/s/…`, `/w/…`) first — it picks its own workspace — else the resolved workspace opens directly, otherwise the chooser. */

@@ -62,14 +62,12 @@ export const isClassification = (s: ConceptScheme | undefined) => !!s && s.purpo
 export const classSchemes = (t: Taxonomy) => t.schemes.filter(isClassification);
 /** Authority lists (org units, programs): issuers, applicability and member affiliation — never a classification target. */
 export const authoritySchemes = (t: Taxonomy) => t.schemes.filter((s) => s.purpose === "AUTHORITY");
-/** The lowest-position classification scheme: Home's cards and Browse's pill bar. */
-export const firstScheme = (t: Taxonomy): ConceptScheme | null => classSchemes(t)[0] ?? null;
 /** A scheme by full name or bare ID. */
 export const schemeByName = (t: Taxonomy, scheme: string | undefined): ConceptScheme | undefined =>
   scheme ? t.schemes.find((s) => s.name === scheme || lastSegment(s.name) === scheme) : undefined;
 export const schemeLabel = (s: ConceptScheme | undefined) => s?.displayName || "Trục phân loại";
 
-/** Icon names (`domainIcon.ts`) per well-known scheme ID; others draw layers. */
+/** Icon names (`conceptIcon.ts`) per well-known scheme ID; others draw layers. */
 const SCHEME_ICONS: Readonly<Record<string, string>> = {
   domain: "layers",
   function: "briefcase",

@@ -7,6 +7,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+
 from bomesh.connector.protocol import (
     AccessPolicy,
     Chunk,
@@ -39,6 +40,7 @@ from bomesh.document_index import (
 )
 from bomesh.document_index.payload import _contextual_chunk_from_point
 from bomesh.document_structure import Highlight
+from bomesh.provider_gate import ProviderUnavailableError
 
 _STRUCTURE_VERSION = "0123456789abcdef"
 _HIGHLIGHTS = (
@@ -180,7 +182,7 @@ async def test_index_projection_is_bounded_and_collection_scoped() -> None:
     assert payload.highlights == _HIGHLIGHTS
     assert payload.revision_number == 1
     assert payload.structure_version == _STRUCTURE_VERSION
-    assert payload.schema_version == INDEX_SCHEMA_VERSION == 13
+    assert payload.schema_version == INDEX_SCHEMA_VERSION == 14
     assert payload.embedding_model == "test-embedding"
     serialized_payload = payload.to_payload()
     assert {
@@ -193,6 +195,10 @@ async def test_index_projection_is_bounded_and_collection_scoped() -> None:
         "page_start",
         "page_end",
     }.isdisjoint(serialized_payload)
+    # The chunk text is stored once: the payload keeps only the retrieval prefix.
+    assert "contextual_text" not in serialized_payload
+    assert payload.contextual_text.endswith("\n\nconnector evidence")
+    assert serialized_payload["context_prefix"] + "connector evidence" == payload.contextual_text
 
 
 @pytest.mark.asyncio
@@ -208,6 +214,7 @@ async def test_an_indexed_point_round_trips_to_its_contextual_chunk() -> None:
     assert restored.id == "jira::BANK-42:0"
     assert restored.item_id == "jira::BANK-42"
     assert restored.chunk_text == "connector evidence"
+    assert restored.contextual_text == backend.records[0].payload.contextual_text  # type: ignore[attr-defined]
     assert restored.context.section_path == ["Replication"]
     assert restored.refs == ("texts/0", "tables/0")
     assert (restored.quote, restored.location, restored.highlights) == (
@@ -257,18 +264,54 @@ async def test_a_document_of_many_chunks_is_written_in_requests_qdrant_accepts()
     # Qdrant refuses a request body over 32 MiB: about 950 points of 1536-float vectors.
     from bomesh.document_index._qdrant import _QdrantBackend
 
-    sent: list[list[int]] = []
+    built: list[int] = []
+    calls: list[tuple[str, int, list[Any]]] = []
+
+    class _Payload:
+        def __init__(self, number: int) -> None:
+            self.number = number
+            self.contextual_text = f"Document: d\n\nchunk {number}"
+
+        def to_payload(self) -> dict[str, Any]:
+            built.append(self.number)
+            return {"chunk_index": self.number}
 
     class _Client:
-        async def upsert(self, *, collection_name: str, points: list[int]) -> None:
-            sent.append(points)
+        async def set_payload(self, **kwargs: Any) -> None:
+            calls.append(("tombstone", len(built), []))
+
+        async def upsert(self, *, collection_name: str, points: list[Any]) -> None:
+            calls.append(("upsert", len(built), points))
 
     backend = _QdrantBackend(client=_Client(), collection_name="bomesh")
+    records = [SimpleNamespace(point_id=number, payload=_Payload(number)) for number in range(1176)]
 
-    await backend.upsert_points(list(range(1176)))
+    await backend.replace_item_points(
+        item_id="item-1",
+        tenant_id="tenant-1",
+        records=records,
+        vectors=[[float(number)] for number in range(1176)],
+    )
 
-    assert [len(batch) for batch in sent] == [256, 256, 256, 256, 152]
-    assert [point for batch in sent for point in batch] == list(range(1176))
+    # Tombstone first; then each request's points are built just before it is
+    # sent, never the whole document's at once.
+    assert [(kind, built_before, len(points)) for kind, built_before, points in calls] == [
+        ("tombstone", 0, 0),
+        ("upsert", 256, 256),
+        ("upsert", 512, 256),
+        ("upsert", 768, 256),
+        ("upsert", 1024, 256),
+        ("upsert", 1176, 152),
+    ]
+    points = [point for _, _, batch in calls for point in batch]
+    assert [point.payload["chunk_index"] for point in points] == list(range(1176))
+    assert points[3].id == 3 and points[3].vector["content"] == [3.0]
+    assert points[3].vector["content_bm25"].text == "Document: d\n\nchunk 3"
+
+    with pytest.raises(ValueError, match="one embedding"):
+        await backend.replace_item_points(
+            item_id="item-1", tenant_id="tenant-1", records=records, vectors=[[1.0]]
+        )
 
 
 def test_public_access_is_explicit() -> None:
@@ -439,6 +482,24 @@ async def test_processing_the_same_content_again_reuses_contexts_and_vectors() -
 
 
 @pytest.mark.asyncio
+async def test_each_point_records_the_model_that_wrote_its_context() -> None:
+    backend = _Backend()
+    contextualizer = _SemanticContextualizer(answer_only=2)
+    index = ItemIndex(backend=backend, embedder=_Embedder(), semantic_contextualizer=contextualizer)  # type: ignore[arg-type]
+
+    await index.index_item_content(_document(), _many(4), context=_context())
+
+    payloads = [record.payload.to_payload() for record in backend.records]  # type: ignore[attr-defined]
+    # Chunks the model wrote no context for name no model.
+    assert [payload.get("context_model") for payload in payloads] == [
+        "configured-contextualization-model",
+        "configured-contextualization-model",
+        None,
+        None,
+    ]
+
+
+@pytest.mark.asyncio
 async def test_vectors_of_another_embedding_model_are_not_reused() -> None:
     backend = _Backend()
     index = ItemIndex(backend=backend, embedder=_Embedder())  # type: ignore[arg-type]
@@ -490,27 +551,48 @@ class _ProfileTransport:
 
 
 @pytest.mark.asyncio
-async def test_a_window_is_one_cached_prefix_asked_in_batches() -> None:
+async def test_a_whole_window_is_asked_in_one_call_under_its_cached_prefix() -> None:
     transport = _ProfileTransport(_ANSWER)
     contextualizer = SemanticContextualizer(transport, model_name=transport.model)  # type: ignore[arg-type]
-    window = _many(20)
+    window = _many(24)
 
     answer = await contextualizer.describe_window(
-        title="Story", overview="Document kind: issue", window=window, targets=list(range(20))
+        title="Story", overview="Document kind: issue", window=window, targets=list(range(24))
     )
 
-    requests = transport.context_requests
-    assert [json.loads(r["blocks"][1]["text"].split(">", 1)[1].split("<", 1)[0]) for r in requests] == [
-        list(range(8)), list(range(8, 16)), list(range(16, 20))
-    ]
-    # One byte-identical prefix (no cache marker: the provider caches it implicitly)
-    # under one sticky key; the first call writes it before the others read it.
-    assert len({r["blocks"][0]["text"] for r in requests}) == 1
-    assert "cache_control" not in requests[0]["blocks"][0]
-    assert len({r["prompt_cache_key"] for r in requests}) == 1
-    assert "[19 | Replication] evidence 19" in requests[0]["blocks"][0]["text"]
-    assert sorted(answer.contexts) == list(range(20))
-    assert answer.usage == ModelUsage(calls=3, input_tokens=3000, cached_tokens=2700, output_tokens=60)
+    # The largest window (24 chunks) costs one call: the window is sent once.
+    [request] = transport.context_requests
+    assert json.loads(request["blocks"][1]["text"].split(">", 1)[1].split("<", 1)[0]) == list(range(24))
+    assert request["max_output_tokens"] == (128 + 64) * 24
+    assert request["prompt_cache_key"].startswith("chunk-context:")
+    assert "cache_control" not in request["blocks"][0]
+    assert "[23 | Replication] evidence 23" in request["blocks"][0]["text"]
+    assert sorted(answer.contexts) == list(range(24))
+    assert answer.usage == ModelUsage(calls=1, input_tokens=1000, cached_tokens=900, output_tokens=20)
+
+
+@pytest.mark.asyncio
+async def test_a_cut_off_answer_keeps_its_whole_entries_and_asks_only_for_the_rest() -> None:
+    class _CutOff(_ProfileTransport):
+        async def responses(self, **params: Any) -> Any:
+            response = await super().responses(**params)
+            if len(self.context_requests) == 1:
+                # The output limit cut the answer inside the third entry.
+                response.output_text = response.output_text[: response.output_text.index('{"id": 2') + 15]
+            return response
+
+    transport = _CutOff(_ANSWER)
+    contextualizer = SemanticContextualizer(transport)  # type: ignore[arg-type]
+
+    result = await contextualizer.describe_window(title=None, overview="", window=_many(6), targets=list(range(6)))
+
+    asked = [json.loads(r["blocks"][1]["text"].split(">", 1)[1].split("<", 1)[0]) for r in transport.context_requests]
+    assert asked == [list(range(6)), [2, 3, 4, 5]]
+    # The retry reads the same prefix under the same sticky key (served from the cache).
+    first, retry = transport.context_requests
+    assert first["blocks"][0] == retry["blocks"][0]
+    assert first["prompt_cache_key"] == retry["prompt_cache_key"]
+    assert sorted(result.contexts) == list(range(6))
 
 
 @pytest.mark.asyncio
@@ -1016,3 +1098,163 @@ async def test_a_sample_is_classified_like_a_document() -> None:
     assert len(transport.profile_requests) == 1
     unconfigured = ItemIndex(backend=_Backend())  # type: ignore[arg-type]
     assert await unconfigured.classify_sample(title="Loans", text="Loans.", request=_REQUEST) is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("step", ["classifying", "contextualizing"])
+async def test_an_unavailable_provider_is_not_swallowed_as_best_effort(step: str) -> None:
+    unavailable = ProviderUnavailableError("openrouter", "quota", status_code=403)
+
+    class _Spent(_ProfileTransport):
+        async def responses(self, **params: Any) -> Any:
+            blocks = params["input"][0]["content"]
+            contextualizing = blocks[0]["text"].startswith("<contextual_retrieval_instructions>")
+            if contextualizing == (step == "contextualizing"):
+                raise unavailable
+            return await super().responses(**params)
+
+    transport = _Spent(_ANSWER)
+
+    # The Document is not indexed unclassified or with structural context only:
+    # the run requeues it and pauses (a spent key fails every Document alike).
+    with pytest.raises(ProviderUnavailableError):
+        await _contextualize(
+            _many(6),
+            _unsummarized(),
+            semantic_contextualizer=SemanticContextualizer(transport),  # type: ignore[arg-type]
+            classification=_REQUEST,
+        )
+
+
+def test_a_large_shortlisted_scheme_is_listed_with_each_document_not_in_the_prefix() -> None:
+    unlisted = replace(_REQUEST, schemes=(replace(_DOMAIN, listed=False), _AUDIENCE))
+    prompt = classification_prompt(unlisted)
+
+    # The shared prefix keeps the heading, marked, and every listed scheme in full.
+    assert (
+        "## D — Domain (domain): choose 1..2, one primary; "
+        "its candidate concepts are listed in each document's part"
+    ) in prompt.prefix
+    assert "D2 | IT › AI" not in prompt.prefix and "D3 | Finance" not in prompt.prefix
+    assert "A1 | Students | - | - | - | -" in prompt.prefix
+    # The document part carries each candidate's full line (definition, scope note…) with its scores.
+    document = prompt.document(unlisted, title="Loans", document_context="Loans need two approvals.")
+    assert (
+        "domain (D): choose only among these candidates\n"
+        "D3 | Finance › Lending | Credit products | Not payroll | - | Retail lending policy"
+        " — lexical 0.82, card 0.71\n"
+        "D2 | IT › AI | Artificial intelligence | - | Trí tuệ nhân tạo | - — knn 0.40\n"
+        "audience (A): any label of scheme audience"
+    ) in document
+    assert "D1 | IT" not in document
+    # Without a shortlist (no signals) the scheme's concepts come with the document.
+    any_label = replace(unlisted, tasks=(SchemeTask(scheme="domain", ask=True),))
+    document = prompt.document(any_label, title="Loans", document_context="Loans.")
+    assert "domain (D): any label of scheme domain\nD1 | IT | - | - | - | -\nD2 | IT › AI" in document
+    # Answers are read against the same labels.
+    read = prompt.read(unlisted, '{"schemes": {"domain": {"primary": "D3"}, "audience": {"none": true}}}')
+    assert read.schemes["domain"].labels == ("D3",)
+
+
+@pytest.mark.asyncio
+async def test_two_documents_send_byte_identical_prefixes_under_one_sticky_route() -> None:
+    """On the wire: the classification prefix of two documents is the same bytes,
+    in the first position, with the same prompt_cache_key and OpenRouter session_id."""
+
+    import httpx
+    from openai import AsyncOpenAI
+
+    from bomesh.agent.transports.openrouter import OpenRouterTransport
+
+    bodies: list[dict[str, Any]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            json={
+                "id": f"resp_{len(bodies)}",
+                "object": "response",
+                "created_at": 1,
+                "status": "completed",
+                "model": "qwen/test",
+                "output": [
+                    {
+                        "id": "msg_1",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [{"type": "output_text", "text": _ANSWER, "annotations": []}],
+                    }
+                ],
+                "parallel_tool_calls": True,
+                "tool_choice": "auto",
+                "tools": [],
+            },
+            request=request,
+        )
+
+    transport = OpenRouterTransport(
+        api_key="test-key",
+        model="qwen/test",
+        responses_client=AsyncOpenAI(
+            api_key="test-key",
+            base_url=OpenRouterTransport.DEFAULT_BASE_URL,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+        ),
+    )
+    unlisted = replace(_REQUEST, schemes=(replace(_DOMAIN, listed=False), _AUDIENCE))
+    other = replace(unlisted, metadata_asks=("number", "issue_date"))
+
+    contextualizer = SemanticContextualizer(transport)
+    await contextualizer.classify(document_context="Loans need two approvals.", request=unlisted, title="Loans")
+    await contextualizer.classify(document_context="AI course syllabus.", request=other, title="AI")
+
+    first, second = bodies
+    prefix = first["input"][0]["content"][0]["text"].encode()
+    assert second["input"][0]["content"][0]["text"].encode() == prefix
+    assert first["input"][0]["content"][1] != second["input"][0]["content"][1]
+    assert first["prompt_cache_key"] == second["prompt_cache_key"]
+    assert first["session_id"] == second["session_id"] == first["prompt_cache_key"]
+    # Rendering again (another run with the same taxonomy) gives the same bytes and key.
+    assert classification_prompt(unlisted).prefix.encode() == prefix
+    assert classification_prompt(other).cache_key == first["prompt_cache_key"]
+
+
+@pytest.mark.asyncio
+async def test_identical_texts_are_embedded_once_in_batches_of_the_configured_size() -> None:
+    class _Batches(_Embedder):
+        def __init__(self) -> None:
+            super().__init__()
+            self.batches: list[list[str]] = []
+
+        async def embed_documents(self, documents: list[str]) -> list[list[float]]:
+            self.batches.append(list(documents))
+            return [[float(len(document)), float(len(self.batches))] for document in documents]
+
+    # 12 chunks, 5 distinct texts: a repeated form row and boilerplate.
+    chunks = [
+        _chunk().model_copy(update={"id": f"c{n}", "chunk_index": n, "chunk_text": f"row {n % 5}"})
+        for n in range(12)
+    ]
+    backend, embedder = _Backend(), _Batches()
+    phases: list[tuple[str, int, int]] = []
+    index = ItemIndex(backend=backend, embedder=embedder, embedding_batch_size=2)  # type: ignore[arg-type]
+
+    await index.index_item_content(
+        _document(), chunks, context=_context(), progress=lambda *phase: phases.append(phase)
+    )
+
+    texts = [record.payload.contextual_text for record in backend.records]  # type: ignore[attr-defined]
+    embedded = [text for batch in embedder.batches for text in batch]
+    assert sorted(embedded) == sorted(set(texts)) and len(embedded) == 5
+    assert [len(batch) for batch in embedder.batches] == [2, 2, 1]
+    # Every point gets the vector of its text, in point order.
+    expected = {
+        text: [float(len(text)), float(number)]
+        for number, batch in enumerate(embedder.batches, start=1)
+        for text in batch
+    }
+    assert backend.vectors == [expected[text] for text in texts]
+    embedding = [(done, total) for phase, done, total in phases if phase == "embedding"]
+    assert embedding[0] == (0, 12) and embedding[-1] == (12, 12)

@@ -163,7 +163,7 @@ export interface ItemsByName {
 }
 
 /**
- * Items for many names at once (saved, recent, Home cards, contribution candidates) in one
+ * Items for many names at once (saved, recent, what you just read, contribution candidates) in one
  * ListItems batch read per 35 names, never one GetItem per row. Items the caller can't read are
  * simply missing from the map. FULL reads seed the `useItem` cache so detail views open
  * instantly. `reviewerReads`: the names may be contribution candidates the caller reads only

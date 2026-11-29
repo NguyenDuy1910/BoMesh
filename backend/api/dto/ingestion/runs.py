@@ -23,7 +23,7 @@ from bomesh.services.kernel.workspaces import workspace_name
 from bomesh.services.knowledge_items.names import item_name, parse_item, revision_name
 
 IndexingState = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"]
-RunTrigger = Literal["MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY"]
+RunTrigger = Literal["MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY", "BULK"]
 RunState = Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
 TaskPhaseName = Literal[
     "QUEUED", "FETCHING", "PARSING", "OCR", "CLASSIFYING", "CHUNKING", "EMBEDDING", "INDEXING"
@@ -31,7 +31,7 @@ TaskPhaseName = Literal[
 PhaseState = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED"]
 
 _RUN_STATES = ("QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED")
-_TRIGGERS = ("MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY")
+_TRIGGERS = ("MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY", "BULK")
 
 
 class IngestionRunSelectorMessage(ProtoMessage):

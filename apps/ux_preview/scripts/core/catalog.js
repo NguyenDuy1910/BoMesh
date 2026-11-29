@@ -82,7 +82,7 @@ const byPosition = (a, b) => (a.position ?? 99) - (b.position ?? 99);
 const classSchemes = () => (D.schemes || []).filter(s => s.purpose !== 'authority').sort(byPosition);
 /** Authority lists (org units, programs): issuers, applicability and member affiliation — never a classification target. */
 const authoritySchemes = () => (D.schemes || []).filter(s => s.purpose === 'authority').sort(byPosition);
-/** The lowest-position classification scheme: Home's cards and Browse's pill bar. */
+/** The lowest-position classification scheme: Browse's default lens. */
 const firstScheme = () => classSchemes()[0] || null;
 const _conceptIdx = new WeakMap();
 function conceptById(id) {
@@ -209,8 +209,12 @@ function setDocConcepts(doc, ids, { schemes = null } = {}) {
 }
 /** Ids for a scheme: accepted first, suggested after (pickers that show both). */
 const schemeConceptIds = (doc, schemeId, { suggested = true } = {}) => docAssignments(doc).filter(a => a.scheme === schemeId && (suggested || a.state === 'accepted')).map(a => a.id);
-/** Browse filtered to one concept (its scheme's facet; narrower concepts count). */
-const conceptHref = id => catalogHref({ filters: { [conceptById(id)?.scheme || 'domain']: [id] } });
+/** Browse filtered to one concept (its scheme's facet; narrower concepts count): that concept's page. `by` names the page's
+    scheme when it isn't the first, so concepts ticked in other schemes later narrow the page instead of replacing it. */
+const conceptHref = id => {
+  const s = conceptById(id)?.scheme || 'domain', href = catalogHref({ filters: { [s]: [id] } });
+  return s === firstScheme()?.id ? href : `${href}${href.includes('?') ? '&' : '?'}by=${encodeURIComponent(s)}`;
+};
 
 /* ── Thông tin văn bản: document.issuance + document.applicability ── */
 const APPLICABILITY = { institution: 'Whole institution', unit: 'Units', program: 'Programs', cohort: 'Cohorts' };

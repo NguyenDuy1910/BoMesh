@@ -141,29 +141,55 @@ first row (and the rows its cells span) of a table of three or more columns
 is its header, and a part continued on the next page with the same columns
 keeps that header; so a table speaks row by row like a spreadsheet's and a
 citation marks the rows it holds. A table without rules stays lines of text.
-A scanned page (an
-image and fewer than 20 characters of text) is transcribed by Docling's VLM
-pipeline with the configured vision model (`BOMESH_DOCLING_MODEL` on
-OpenRouter, Markdown response parsed by Docling) and placed at its page
-number among the text-layer pages. Each run of consecutive scanned pages is
-transcribed once per content and model: indexing stores the transcription as
-a derived product of the content (`ocr-v1`, keyed by model, prompt,
-output bound and page run), so processing the same content again — *Process
-again*, a retry, a reindex — reuses it instead of calling the model; another
-model or prompt transcribes anew, and an unreadable stored transcription is
-transcribed again. Without that model a fully scanned PDF
-fails with "the file has no text to index"; a transcription the model did not
-finish fails with "the vision model could not read its scanned pages or
-pictures". Text inside
-pictures — of Office files, HTML and the typed pages of PDFs — is read only by
-a run with `readImages` (the Process dialog's *Read text in images*): the same
-vision model transcribes each distinct picture (identical pictures, such as a
-logo on every slide, once; pictures under 32 px on a side are skipped), and
-the text becomes the picture's description, so it is chunked, cited and
-highlighted at the picture; a picture without text adds nothing. Rate limits
-and upstream errors are retried with backoff; a picture the model still could
-not read fails the document like a scanned page. Without `readImages` a document whose only
-content is pictures fails with "the file has no text to index". Spreadsheets use Docling's xlsx
+A scanned page (an image and fewer than 20 characters of text; found in the
+same single PDFium pass that reads the text layer) is rendered at 144 dpi and
+transcribed by the configured vision model (`BOMESH_DOCLING_MODEL` on
+OpenRouter, one request per page through one reused HTTP client; the
+Markdown answer is parsed by Docling's Markdown backend), then placed at its
+page number among the text-layer pages, its blocks boxed by the whole page.
+A document's scanned pages are read `BOMESH_VISION_CONCURRENCY` at a time
+(default 4), inside the process-wide vision gate ("Model provider
+availability"). Each page is transcribed once per content and model:
+indexing stores every page's transcription as a derived product of the
+content as soon as it is read (`ocr-v1`, keyed by model, prompt, output
+bound, rendering and page), so processing the same content again — *Process
+again*, a retry after a failure half-way, a reindex — pays only for the pages
+still missing; another model or prompt transcribes anew, and an unreadable
+stored transcription is transcribed again. A page the model stopped short on
+(its output limit, or content withheld) keeps the text it read and the
+document goes on; the worker log names the page and the reason. A failed
+request is never an empty page: an HTTP error after the retries, a body
+without an answer or a provider error inside a 200 fails the document with
+"the vision model could not read its scanned pages or pictures" and stores
+nothing for that page; a provider that cannot serve anyone (quota, key,
+outage) requeues the task instead ("Model provider availability"). Without
+that model a fully scanned PDF fails with "the file has no text to index".
+Text inside pictures — of Office files, HTML and the typed pages of PDFs — is
+read only by a run with `readImages` (the Process dialog's *Read text in
+images*): the same vision model transcribes each distinct picture (identical
+pictures, such as a logo on every slide, once; pictures under 32 px on a side
+are skipped), and the text becomes the picture's description, so it is
+chunked, cited and highlighted at the picture; a picture without text adds
+nothing. A picture the model could not read, or did not finish, fails the
+document like a failed page request. Without `readImages` a document whose
+only content is pictures fails with "the file has no text to index".
+
+Vietnamese typed before Unicode in TCVN3 (ABC, `.VnTime`) or VNI
+(`VNI-Times`) fonts extracts as Latin-1 gibberish (`Tr­êng §¹i häc`,
+`Tröôøng Ñaïi hoïc`); about one legacy Word or Excel file in six of the UTE
+corpus has some. Every parse transcodes such text to Unicode NFC (texts and
+table cells; a text's `orig` keeps what was extracted), conservatively: a
+word counts as legacy only when it decodes to a valid Vietnamese syllable and
+is not one as it stands, a document is transcoded only with at least 5 such
+words outnumbering 3:1 the words the encoding cannot explain, and a word valid
+both ways (`dù`) changes only in a block of legacy words without Unicode
+Vietnamese. LibreOffice does not draw the TCVN3 `ư` (U+00AD, a soft hyphen), so
+in a PDF rendered from a `.doc` it is put back only where the syllable cannot
+be read without it (`ơng`, `ơc`, `ơu` → `ương`, `ước`, `ươu`). The rendered
+PDF itself still shows those runs in a substitute font: the Gotenberg image
+has no TCVN3 or VNI fonts.
+
+Spreadsheets use Docling's xlsx
 backend, then each sheet is shaped as a reader of it sees it (many are forms:
 a letterhead, a title, a two-level header, numbered rows, notes): a table
 inside another table's box is dropped (Docling reads a sparse matrix, such as
@@ -231,6 +257,62 @@ the API alone, so restarting the API never restarts the worker and reloads
 its processing stack. Shared Compose infrastructure remains running. Deployed
 API and worker processes remain independently deployable and scaled; no API
 contract depends on this local bootstrap.
+
+**Run lanes.** Every worker belongs to one lane
+(`BOMESH_INGESTION_RUN_LANE`). The `default` lane — the worker process,
+`main.py`'s and the Compose container — claims every run except trigger
+`BULK` and alone runs syncs, schedules, index upkeep and previews. The `bulk`
+lane claims only `BULK` runs and nothing else: it is the in-process worker of
+the bulk ingestion script ("Bulk ingestion";
+`bomesh.services.ingestion.worker.run_lane`), the same executor — parsing
+processes, deadlines, provider pauses, recovery — under the script's model
+profile. The script creates its runs in process
+(`IngestionRuns.create_bulk`, CreateIngestionRun's checks and audit for the
+acting member); the API never creates a `BULK` run. Claims take the run's
+advisory lock, so two script processes never run the same run, and a `BULK`
+run left by a stopped script waits — queued or interrupted — until a `bulk`
+lane worker resumes it.
+
+**Processing limits.** A worker processes at most
+`BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS` documents at once (default 8:
+processing waits on the network — at 4 the worker used 8% of a CPU and
+1.34 GB — and the provider slots of "Model provider availability" bound the
+model calls), shared by its runs (`BOMESH_INGESTION_MAX_CONCURRENT_RUNS`,
+default 2) and by the documents of one batch, which run side by side. Syncs
+(`BOMESH_INGESTION_MAX_CONCURRENT_SYNCS`, default 2), previews
+(`BOMESH_PREVIEW_CONVERSIONS`) and maintenance (one pass of each job at a
+time, on one replica, under a session advisory lock that holds no
+transaction) have limits of their own. Each document has a wall-clock
+deadline over all its work: 15 minutes
+(`BOMESH_INGESTION_DOCUMENT_TIMEOUT_SECONDS`; 6.5× the slowest 5% of parses
+measured), 60 minutes (`BOMESH_INGESTION_LARGE_DOCUMENT_TIMEOUT_SECONDS`)
+when its original is 8 MiB or more (`BOMESH_INGESTION_LARGE_DOCUMENT_BYTES`:
+scanned PDFs, read page by page). A document past it fails with errorClass
+`timeout` and becomes `FAILED`; its slot and its parsing process are freed at
+once. Parsing — Docling, PDFium, the legacy-workbook rewrite and the vision
+model's page and picture reads it makes — runs in child processes
+(`BOMESH_INGESTION_PARSE_PROCESSES`, default 4; on Linux forked from one
+process that loaded the parsing stack once, on macOS spawned, since Apple's
+frameworks — PDFium draws Type 1 fonts through CoreGraphics — crash forked
+children; `0` parses in a worker thread), so a deadline
+kills a stuck parse; waiting for a free child does not count against the
+deadline. A child is replaced after 25 files
+(`BOMESH_INGESTION_PARSE_TASKS_PER_PROCESS`) and stops once its resident
+memory passes 1.5 GiB (`BOMESH_INGESTION_PARSE_MEMORY_BYTES`, shared imports
+included): its document fails with errorClass `resource_limit`. A child killed
+by a signal (a native crash) is replaced and the file parsed once more in a
+fresh one; crashing again fails the document with errorClass `parser_crash` —
+the worker itself is never taken down by a file. Text a parser leaves with
+UTF-16 surrogates (a PDF's mathematical letters) is stored well-formed: a pair
+as the character it encodes, a lone one as U+FFFD. Chunking and citation
+locating run in worker threads:
+the deadline stops waiting for them. One task downloads the original once —
+parsing and citation locating read the same local copy — and its decoded
+Structured Document is not cached after use; documents kept for the content
+API and the agent are bounded by size (64 MiB of JSON). A task's `phases` are
+written at each phase change, batched across the run's documents every 2 s;
+counts within a phase at most every 30 s. The `ingestion-worker` container is
+limited to `WORKER_MEMORY_LIMIT` (default 8 GiB).
 
 ## Processing
 
@@ -324,9 +406,9 @@ deterministic steps come first and the model last:
 
 The prompt has two parts:
 
-- **The shared prefix**, identical for every document of the run: the
+- **The shared prefix**, byte-identical for every document of the run: the
   instructions, the note and every published scheme the model may be asked
-  (`llmPolicy` `ALWAYS` or `FALLBACK`). The instructions draw the domain
+  (`llmPolicy` `ALWAYS` or `FALLBACK`), in scheme position order. The instructions draw the domain
   boundary (professional or disciplinary knowledge, a program's curriculum
   and syllabi included; never the issuing unit; administrative documents
   about enrolment, grading, exams, thesis or graduation procedures, fees or
@@ -334,7 +416,13 @@ The prompt has two parts:
   that `none` is an answer and that concepts are never invented. Each scheme is a block with its
   cardinality (minimum..maximum, one primary) and one line per assignable
   concept: a short label (the scheme's letter and a number, `D12`), its path
-  and name, definition, scope note, alternative labels and examples. Hidden
+  and name, definition, scope note, alternative labels and examples. A scheme
+  every document answers from a shortlist (`ALWAYS`, or restricted by the run)
+  with more than 100 concepts — HCM-UTE's domain scheme, about half the
+  prefix — is its heading alone, marked "its candidate concepts are listed in
+  each document's part": listing it would bill every document for the whole
+  scheme when the model may pick only among 12 candidates; smaller schemes
+  stay listed so the model sees the concepts their scope notes point to. Hidden
   labels and concept IDs never reach the model. The prefix is sent first with
   a `prompt_cache_key` derived from it (OpenRouter's sticky `session_id`), so
   the provider serves it from its prompt cache (see "Prompt caching" below).
@@ -342,10 +430,17 @@ The prompt has two parts:
   processed in parallel wait for it.
 - **The document's part**: the settled labels as context; for each asked
   scheme its shortlist with the per-source scores (`D12 IT › AI — lexical
-  0.82, card 0.71, knn 0.40, prior 0.60`), or "any label of" the scheme when
-  it has none; the sections when section labels are asked; the metadata
+  0.82, card 0.71, knn 0.40, prior 0.60`) — for a scheme the prefix does not
+  list, each candidate's full concept line before its scores — or "any label
+  of" the scheme when it has none (followed by all its concept lines when the
+  prefix does not list them); the sections when section labels are asked; the metadata
   fields the rules did not find; the title and a bounded excerpt (metadata
-  and leading chunks, ~12k characters).
+  and leading chunks, ~12k characters). The metadata of a batch-imported
+  document includes its source record's hints ("Source metadata" under "Bulk
+  ingestion"): the catalogue's title, abstract (≤ 1,500 characters), keywords
+  and categories as paths (`Thư viện › Đề mục chủ đề › Thiết kế vi mạch
+  (subject)`, with `= domain: …` when the import matched a published
+  concept) — evidence the model weighs, never labels by themselves.
 
 The model answers, per asked scheme, a primary and secondary labels or
 `none`, a certainty and a short evidence quote; the sections' labels; the
@@ -401,15 +496,18 @@ rejected on a document is never suggested to it again; while a scheme has a
 person's accepted labels, machine labels for it are only `SUGGESTED`. At most
 the scheme's maximum labels are `ACCEPTED` (the rest `SUGGESTED`), and a
 scheme with a primary has exactly one accepted primary, the most confident.
-Machine rows not chosen again are deleted. Profile fields a person set are
-never overwritten. Readers see `document.concepts` (REJECTED omitted),
+Machine rows not chosen again are deleted. Profile fields a person set, or
+a source catalogue stated (`field_sources` `human`, `source`), are never
+overwritten. Readers see `document.concepts` (REJECTED omitted),
 `document.issuance` and `document.applicability`;
 ConfirmConceptAssignments, RejectConceptAssignments or a person's UpdateItem
 `document.concepts` make the labels a person's.
 
 Classification is best effort: a provider error or a second unreadable
 answer is logged, the document is indexed, its rows are unchanged and each
-asked scheme records outcome `FAILED`. It never changes `publicationState`
+asked scheme records outcome `FAILED`. A provider that cannot serve any
+document (see "Model provider availability") is not such an error: it stops
+the document, which its run processes again later. Classification never changes `publicationState`
 and is not part of the processing version: a taxonomy or classifier change
 never makes documents `OUTDATED`.
 
@@ -450,13 +548,20 @@ text. The context is written by the contextualization model per **window**:
 consecutive chunks in document order, at most 24 and about 14,000 characters.
 One prompt prefix holds the instructions, the window's overview (document kind,
 the document's own summary, its section list and — for a window that does not
-start the document — its opening) and the whole window; each call adds only
-the chunk ids it asks for, eight at a time, and the model answers in JSON mode
-with one context per id. The classification summary is not part of the
+start the document — its opening) and the whole window; the call adds the
+chunk ids it asks for, and the model answers in JSON mode with one context
+per id. One call asks for every chunk of a window (each id is budgeted the
+context's output tokens plus 64; only a request past 8,192 output tokens is
+split into even calls), so a window is sent once: a 24-chunk window is one
+call, where batches of eight cost three. The classification summary is not part of the
 prefix: it changes from run to run and would defeat reuse. An id the model left
 out or answered unusably (empty, overlong, starting with `Context:`-style
-prefixes) is asked once more; after that, or when a call fails, the chunk keeps
-its structural context (title, section, the document's summary). Chunks that
+prefixes) is asked once more, alone with the other missing ids, under the
+same prefix and key; an answer cut off at its output limit keeps its whole
+entries. After that, or when a call fails, the chunk keeps
+its structural context (title, section, the document's summary); a provider
+that cannot serve any document stops the document instead (see "Model
+provider availability"). Chunks that
 gain nothing from a model are not sent: a document of two chunks or fewer, and
 the table chunks of a document that is at least 80% tables (spreadsheets,
 rosters, schedules).
@@ -481,18 +586,52 @@ bare id (`text-embedding-3-small`), the prefix dropped only on the wire. Moving
 the same model between providers
 therefore keeps every stored vector reusable and every document current; a
 different model makes documents outdated until processed again. Ingestion
-and search always share the one configured embedder.
+and search always share the one configured embedder. Indexing embeds each
+distinct contextual text of a document once (repeated form rows and
+boilerplate fan one vector out to every point carrying the text), in requests
+of `BOMESH_DOCUMENT_EMBEDDING_BATCH_SIZE` texts (default 96) sent together.
 
 **Prompt caching.** Prompts are laid out for the provider's implicit prefix
-cache: what several calls share (the taxonomy; a window) comes first and is
-byte-identical, what differs comes last, the call carries a
-`prompt_cache_key`, and a cold prefix is written by one call before the others
-read it. No explicit cache marker is sent: through OpenRouter's Responses API a
+cache: what several calls share comes first and is byte-identical, what
+differs comes last, and the call carries a `prompt_cache_key` naming the
+shared part — OpenRouter receives it also as `session_id`, its sticky route
+to the endpoint holding that cache. Classification: the prefix is the
+instructions, the note and the run's schemes (`document-profile:` key, the
+same for every document of every run with the same taxonomy and note), the
+document's part follows; one call per document, plus one only for an
+unreadable answer. Contextualization: the prefix is the instructions, the
+window's overview and the window (`chunk-context:` key, one per window); one
+call per window, plus one only for ids still missing, which reads the
+window from the cache. A cold prefix is written by one call before the
+others read it; a prefix is treated as warm for two minutes after its last
+use (measured: a classification prefix was read 69 s after its last use and
+gone after 158 s). No explicit cache marker is sent: through OpenRouter's Responses API a
 per-block `cache_control` is not passed on, and for the configured Qwen model
 an explicit write is billed at 1.25× input and was not read back by later
 calls, while the implicit cache read the repeated prefix at 0.2× input (measured
-November 2026). Each window logs its calls and its input, cached and output
+November 2026; the provider caches in blocks and a warm prefix was sometimes
+read only in part — 42 of 159 classification calls read half of it or none).
+Each window logs its calls and its input, cached and output
 tokens; each classification call logs its own.
+
+**Model provider availability.** Every model call of ingestion —
+classification, contextualization, scanned-page and picture transcription,
+embeddings — waits for a slot of its kind in the process
+(`BOMESH_MODEL_CONCURRENCY`, default 16; `BOMESH_VISION_CONCURRENCY`, 4;
+`BOMESH_EMBEDDING_CONCURRENCY`, 4), so raising the documents processed at
+once never multiplies the calls a provider sees. A call the provider fails
+for the moment (HTTP 408, 409, 425, 429, 5xx, a refused or dropped
+connection, a timeout) is asked again up to five times with exponential
+backoff and jitter (1 s doubling to 30 s), waiting the provider's
+`Retry-After` instead when it gives one. A rejected key (401), spent credit
+or a usage limit (402; 403 or 429 naming a key limit, quota or credit), a
+wait longer than two minutes, or a provider still failing after the
+retries makes the provider **unavailable**: the call does not fail the
+document; the worker stops it untouched for its run to process again (see
+"States"), and for the provider's wait (else 30 s) every other call of that
+kind in the process is refused at once instead of reaching the provider. A
+request the provider refuses for its content (400, 413, 422, a moderation
+403) or one that times out on every attempt remains the document's failure.
 
 ### Structured Document
 
@@ -586,21 +725,44 @@ AVAILABLE -> AVAILABLE                  (idempotent completion)
 ```
 
 `AVAILABLE` does not imply searchable. A `SUCCEEDED` document whose index was
-built with a different processing configuration than the current one is
-`OUTDATED`. `indexingError` and `lastIngestionRun` come from the document's
+built with a different processing version than the current one is
+`OUTDATED`. The processing version (`processing_version()`, stored as
+`item_index_states.processed_version`) names what the stored index depends
+on: the parse profile (parser, chunker and preview representation versions),
+the embedding model and the index schema version. The chat models —
+classification and contextualization — are not part of it: switching them
+never makes indexed documents `OUTDATED` (a document processed again gets
+contexts from the new model). Each index point records the model that wrote
+its context (`context_model`) and each run its configuration
+(`ingestion_runs.configuration.contextualization_model`), for traceability.
+`indexingError` and `lastIngestionRun` come from the document's
 latest run task: the user-safe reason it was not processed and the run to open
 for detail. Processing, re-processing (any state, by naming the document in
 `selector.items`) and retrying (`:retry`) are all new Ingestion Runs over the
 same stored original — nothing is uploaded again.
 
-Runs retry only what time can fix (storage, index, provider timeouts, rate
-limits, 5xx). An embedding provider that refuses the request itself (HTTP
-400/401/402/403/404/422: a bad or exhausted key, a forbidden or unknown model)
-fails the document at once with "The embedding provider refused the request
-(HTTP n) …" and stops its run (`FAILED`, the rest skipped), since every other
-document would be refused too. The provider's own message, which can carry
-account details, stays in the worker log. After an operator fixes the provider
-configuration, retry the run.
+Runs retry only what time can fix (storage, index, a provider failing for the
+moment — see "Model provider availability"). An embedding provider that
+refuses the request itself (HTTP 400/404/413/422: a forbidden or unknown
+model, a malformed request) fails the document at once with "The embedding
+provider refused the request (HTTP n) …" and stops its run (`FAILED`, the rest
+skipped), since every other document would be refused too; after an operator
+fixes the configuration, retry the run. A model provider that is
+**unavailable** (a rejected key, spent credit or quota, a lasting outage) fails
+no document: the task returns to `QUEUED` (its document to `PENDING`) and the
+run, still `RUNNING`, pauses — no document starts — for the provider's
+`Retry-After` (at most 15 minutes), else 30 s doubling per pause up to 15
+minutes, ±20%. Then one document probes the provider; when the provider
+serves it, the run resumes, otherwise it pauses again for longer (a probe
+that fails for its own content, or an archive expanded without a model call,
+tells nothing: the next document probes). An exhausted key thus holds the run
+instead of failing every document: raising the limit or fixing the key
+resumes it by itself, cancelling it stops it. A document that meets an
+unavailable provider three times while the provider served the others fails
+with errorClass `provider_unavailable`; meeting a provider that served no
+document since it last paused is never held against a document. The
+provider's own message, which can carry account details, stays in the worker
+log.
 
 A `DELETED` document is never returned to normal callers and never serves
 content; only `items.undelete` holders see it (`showDeleted`). Tombstone
@@ -622,16 +784,16 @@ read with `ListItemRevisions` / `GetItemRevision`.
 
 ## Archives
 
-A `.zip` may be created like any other file (`CreateItem` or
-`CreateItemMedia`) into a **STANDARD collection**, as `KNOWLEDGE`. Into a
-PERSONAL collection, or as a `CONVERSATION_ATTACHMENT`, it is rejected with
-`INVALID_ARGUMENT` reason `FORMAT_NOT_ALLOWED`. The response is the archive's
-own document (`mimeType` `application/zip`, `itemType` `ARCHIVE`),
-pending like any upload. An archive is an upload record, not knowledge: it is
-never parsed or indexed itself.
+A `.zip`, `.rar` (RAR 4 and 5) or `.7z` may be created like any other file
+(`CreateItem` or `CreateItemMedia`) into a **STANDARD collection**, as
+`KNOWLEDGE`. Into a PERSONAL collection, or as a `CONVERSATION_ATTACHMENT`, it
+is rejected with `INVALID_ARGUMENT` reason `FORMAT_NOT_ALLOWED`. The response
+is the archive's own document (`itemType` `ARCHIVE`), pending like any upload.
+An archive is an upload record, not knowledge: it is never parsed or indexed
+itself.
 
 The web client's Contribute dialog never uploads an archive: contributions
-are uploaded to the contributor's PERSONAL collection, where a `.zip` is not
+are uploaded to the contributor's PERSONAL collection, where an archive is not
 allowed. It opens a dropped or picked ZIP (or folder) in the browser and
 uploads each supported member as an ordinary file — flat, at most 100 per
 send — so every member is its own document and contribution, reviewed like
@@ -639,7 +801,8 @@ any upload. Server-side expansion below serves clients that upload an archive
 straight into a STANDARD collection.
 
 An Ingestion Run that includes the archive expands it. Each accepted member
-becomes an ordinary pending `KNOWLEDGE` document whose `parentItem` is the
+becomes an ordinary pending `KNOWLEDGE` document — published exactly when the
+archive is — whose `parentItem` is the
 **archive's collection** — its own Item, upload ledger row, revision and
 object — and is appended to that same run as a task, so it is parsed,
 contextually chunked, embedded, indexed and cited exactly like a file uploaded
@@ -651,17 +814,27 @@ basename), not on the Item; the archive's revision records
 `exports.archive = {status, expanded_at, document_count, skipped_count,
 skipped[], error}`.
 
-Safety and limits (defaults): at most 5,000 entries inspected, 500 documents
-produced (the rest reported as skipped), 2 GiB expanded in total, 100 MiB per
-member, and a 200:1 compression ratio for members over 1 MiB. Traversing or
-absolute paths, symbolic links, encrypted and empty members, nested archives,
-hidden files and unsupported formats are skipped with a reason; archiving
-debris (`__MACOSX`, `.DS_Store`) is dropped silently. A bomb, an over-limit
-expansion or an unreadable archive fails the archive's run task and adds no
-documents. Member paths never choose a filesystem location.
+Safety and limits (defaults), the same for every format: at most 5,000 entries
+inspected, 500 documents produced (the rest reported as skipped), 2 GiB
+expanded in total, 100 MiB per member, and a 200:1 compression ratio — per
+member over 1 MiB for a ZIP, which states each member's compressed size; for
+the whole archive, once it expands past 1 MiB, for a RAR or 7z, which do not.
+Traversing or absolute paths, symbolic links, encrypted and empty members,
+nested archives (`.zip .rar .7z`), hidden files and unsupported formats are
+skipped with a reason; archiving debris (`__MACOSX`, `.DS_Store`) is dropped
+silently. A bomb, an over-limit expansion or an unreadable archive (an
+encrypted RAR or 7z header included) fails the archive's run task and adds no
+documents; a member longer than its entry declares fails it too. Member paths
+never choose a filesystem location. The format is told by the file's
+signature, not its name: ZIP is read with Python's `zipfile`, RAR and 7z with
+libarchive (`libarchive-c` over the system `libarchive13`).
 
 Expansion is idempotent: a child's identity derives from the archive and the
-member path, so a retried batch resumes rather than duplicating.
+member path, so a retried batch resumes rather than duplicating. Every
+accepted member is registered first; then the members still without bytes are
+extracted in one pass in archive order (a solid RAR or 7z decompresses every
+member before the one asked for), each stored and its temporary file deleted
+before the next is written.
 
 A successful expansion deletes the archive document (tombstone): what it held
 now lives in the collection as ordinary documents. The tombstoned row stays as
@@ -669,31 +842,73 @@ the children's lineage and keeps the skip report. A failed expansion keeps
 the archive `indexingState: FAILED` with the reason, so it stays visible and
 can be processed again. Deleting a child is independent of the archive.
 
-## Bulk loading a crawled corpus
+## Bulk ingestion
 
-The UTE website crawl (`backend/script/ute_crawler/`) is loaded through the
-public API as member contributions, never through a second ingestion path:
+Large corpora (the HCM-UTE website crawl, a university's document archive)
+are loaded by a local, in-process script, `backend/script/ingestion_prod/`
+(`python -m script.ingestion_prod <profile> <command>`), never through the web
+contribution flow, which stays the path for what members contribute. One
+profile per workspace (`utex/`, `ftu/`) names the workspace, the acting
+member, the root collection, the data root and its folder-mapping rules; its
+ledger (`<root>/ingest/state.sqlite`) and reports (`<root>/reports/`) are
+local, outside the repository. `init` seeds the workspace (the seed's
+templates, taxonomy and folders, idempotent) and verifies it. The script imports the
+application services and acts as a real member principal, so authorization,
+audit and idempotency are the API's own:
 
-1. `batches.py` splits the crawl's unique files into numbered batches of
-   growing size. Each batch mirrors the shared collection's folder tree and
-   keeps a manifest with the source URL and `sha256` of every file. Files the
-   API would refuse (RAR, over the upload limit) and likely personal data are
-   left out with a reason.
-2. `import_batches.py` signs in as the importing member. For every file it calls
-   `CreateItemMedia` into the member's PERSONAL collection, then
-   `CreateContribution` `NEW_DOCUMENT`. The contribution's `targetCollection`
-   is the batch folder and its `note` is the source URL. The script turns
-   `acceptsContributions` on for each target folder it uses.
-   `requestId`s are UUIDv5 of the workspace and the file's `sha256`, and a
-   per-batch ledger records what reached the server, so a rerun resumes.
-   ZIP archives cannot be contributed (`FORMAT_NOT_ALLOWED` in PERSONAL) and
-   are reported for direct upload.
+1. **Plan.** The corpus (its records, "Source metadata" below, or every file) is deduplicated by
+   `sha256` (and inode: hard links), files that would certainly fail are left
+   out with a reason (empty, a format processing does not read — images
+   included —, over `UploadConfig`'s upload or processing limit, a PDF over the
+   parser's page cap or unreadable, likely personal data), and every other
+   file is mapped to a folder of the collection.
+2. **Import.** Each planned file becomes a document in its folder, created
+   **UNPUBLISHED** by `CreateItem` (`published=false`, in process only), its
+   object stored at the upload key and `CompleteItemUpload`. The `requestId`
+   derives from the content; before creating, a live document of the member
+   with the same name and size in the folder is checked by content and taken
+   over, so a re-run never duplicates. Archives are uploaded whole; their run
+   expands them ("Archives") into documents as unpublished as the archive.
+3. **Process.** Imported documents are processed in runs of trigger `BULK`
+   (`IngestionRuns.create_bulk`, at most 1000 explicit items each), created
+   while the queued and running documents of the open runs stay under a bound.
+   The script's own `bulk` lane worker executes them with the model profile of
+   `.env.ingestion` ("Run lanes"); the default lane never claims them. Each
+   document's task outcome and `errorClass` is kept in the ledger; stopping the
+   script queues its running documents again and the next start resumes the
+   open runs.
+4. **Publish.** Nothing is published automatically: after review, the
+   script's `publish` publishes a chosen scope (a folder, or everything
+   processed) through PublishItem, one audited call per document.
 
-Processing and review stay manual (`item_model.md` §4.7):
-an Ingestion Run over the candidates, then approval. The source URL lives only
-in the contribution note and the batch manifest, not on the document.
-Legacy Office files are processed through their PDF conversion (`.doc`,
-`.ppt`) or as workbooks (`.xls`) ("Formats").
+The source URL of a crawled file stays in the data root's records and the
+ledger, not on the document (a record's URL is in its `source_metadata`).
+Legacy Office files are processed through their PDF
+conversion (`.doc`, `.ppt`) or as workbooks (`.xls`) ("Formats").
+
+**Source metadata (records layout).** A crawl writes one normalised record per
+document or catalogue entry to `<root>/records/<source>.jsonl` (raw fields in
+`source_metadata`, normalised ones beside them, never merged) and the source's
+classification nodes to `categories/<source>.jsonl`; the ledger moves to
+`<root>/ingest/state.sqlite`. The plan reads the records instead of walking
+the tree: each downloaded file of a document role becomes a document, a
+metadata-only record one generated Markdown document (its catalogue card);
+contents are deduplicated by `sha256` across sources, the first source of the
+profile's order giving the metadata, and a record keeps its document when its
+content changes later (idempotent by record and content). A record's document
+is named after the record's title, described by its abstract, and receives
+the record whole in `document_profiles.source_metadata` (record id, URL, raw
+and normalised fields, categories with their paths) and the profile fields it
+states, with field source `source`: number, full issue and effective dates,
+the issuing unit (org-unit by label) and applicability (program by MOET code,
+else faculty) for the kinds a unit issues or addresses. Extraction never
+overwrites a `source` field; a person's edit wins over both. A changed record
+is applied again on the next import (its name and summary only while they are
+the ones the import set). Source categories are matched to published
+concepts by folded label, notation or MOET code; matches become hints of
+CLASSIFYING, and an unresolved subject, program or course category with
+enough imported records becomes a `new_concept` ConceptProposal with origin
+`SOURCE` and the documents as evidence — the import never creates a concept.
 
 ## Idempotency
 

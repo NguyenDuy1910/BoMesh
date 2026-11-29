@@ -93,7 +93,7 @@ any other `text/*` to `plain_text`, anything else to `other`.
 | TEXT | txt, log, toml, ini, cfg, conf, env, sql, graphql, proto, and source code (py, js, mjs, ts, tsx, jsx, java, kt, go, rs, c, h, cc, cpp, hpp, cs, rb, php, swift, scala, sh, bash, zsh, ps1, bat, r, lua, pl, dart, vue, svelte, css, scss, less, dockerfile, makefile), any other `text/*` (PLAIN) | decode (charset detection) → UTF-8 | `plain_text` |
 | MEDIA | mp4, m4v, webm, ogv (VIDEO) | as is | `video` |
 | MEDIA | mp3, m4a, aac, wav, oga, ogg, opus, flac (AUDIO) | as is | `audio` |
-| ARCHIVE | zip | entry list from the central directory | `archive` |
+| ARCHIVE | zip, rar, 7z | entry list from the headers (ZIP central directory; RAR and 7z through libarchive) | `archive` |
 
 `ods` has no maintained reader without a native office library, so it becomes
 PDF like the other legacy Office formats; `xlsx`, `xlsm`, `xls`, `csv` and
@@ -119,7 +119,8 @@ rewritten as `.xlsx` for both), so a citation's sheet range is exact.
   representation.
 - **ARCHIVE** — `{"schema": 1, "entries": [{"path", "sizeBytes",
   "directory"}], "totalEntries", "truncated"}`, at most 10,000 entries, from
-  the ZIP central directory only (nothing is extracted).
+  the archive's headers only (a ZIP's central directory; a RAR's or 7z's
+  entry headers, each entry's data skipped): nothing is extracted.
 - **MEDIA** — the file itself.
 
 Gzip JSON payloads are stored with `Content-Encoding: gzip`, so the browser
@@ -140,14 +141,14 @@ decompresses them.
   ten-minute sweep (keyset by ID, one replica at a time) catches documents
   whose current revision has neither a representation nor a recorded failure.
 - **Where.** In the ingestion worker, never in a request. Jobs are queued in
-  memory (deduplicated, at most 1,000), run in the worker's document slots
-  under the per-item advisory lock `item-preview`, with at most
-  `BOMESH_PREVIEW_CONVERSIONS` (default 2) Gotenberg conversions at a time so
-  conversions never starve processing.
+  memory (deduplicated, at most 1,000) and run under the per-item advisory
+  lock `item-preview`, at most `BOMESH_PREVIEW_CONVERSIONS` (default 2) at a
+  time — a limit of their own, outside the worker's document slots, so
+  previews and processing never starve each other.
 - **Bounds.** Sources over 100 MiB are not converted (`TOO_LARGE`); a
   conversion stops after 120 s. TEXT reads only the first 1 MiB of the
   original (a `Range` read), TABLE streams rows and stops at its bounds,
-  ARCHIVE reads the central directory.
+  ARCHIVE reads the archive's headers.
 - **Stored.** The representation object is
   `workspaces/{code}/files/{content_id}/preview-v1` (`database_architecture.md`
   "Object storage"; `content_id` of the revision it shows), immutable,

@@ -6,7 +6,7 @@ const DEMO_WORKSPACES = [['ws-northwind', 'Northwind'], ['ws-finx', 'Finx'], ['w
 const JOURNEYS = [
   { ws: 'ws-northwind', who: 'member', title: 'Sign in and ask a question', run: () => { S.signedIn = false; go('/signin'); } },
   { ws: 'ws-northwind', who: 'member', title: 'Session expires while you work', run: () => goThen('/knowledge', () => X.expireSession?.()) },
-  { ws: 'ws-northwind', who: 'member', title: 'Start from Home: ask, find or pick up', run: () => go('/home') },
+  { ws: 'ws-northwind', who: 'member', title: 'Start a conversation: ask or pick up', run: () => go('/chat') },
   { ws: 'ws-northwind', who: 'member', title: 'Verify where an answer came from', run: () => goThen('/chat/c1', () => A['cite-open']?.({ dataset: { msg: 'm2', n: '1' } })) },
   { ws: 'ws-northwind', who: 'member', title: 'Find verified sales material', run: () => go('/knowledge?subject=d-sales&trust=verified') },
   { ws: 'ws-northwind', who: 'member', title: 'Request access to restricted knowledge', run: () => goThen('/knowledge', () => A['kb-locked']?.()) },
@@ -30,15 +30,15 @@ const JOURNEYS = [
   { ws: 'ws-northwind', who: 'admin', title: 'Add people and set their role', run: () => goThen('/people', () => A['member-add']?.()) },
   { ws: 'ws-northwind', who: 'admin', title: 'Invite people with a link', run: () => goThen('/people', () => A['sh-invite']?.({ dataset: { type: 'workspace' } })) },
   { ws: 'ws-northwind', who: 'admin', title: 'Turn on Spaces for Northwind', run: () => go('/settings?tab=setup') },
-  { ws: 'ws-finx', who: 'engineer', title: 'Start from Home: ask, find or pick up', run: () => go('/home') },
+  { ws: 'ws-finx', who: 'engineer', title: 'Start a conversation: ask or pick up', run: () => go('/chat') },
   { ws: 'ws-finx', who: 'engineer', title: 'Ask how to get production access, then request it', run: () => go('/chat/fx-c1') },
   { ws: 'ws-finx', who: 'engineer', title: 'Request production access (rules checked first)', run: () => go('/requests/new?type=rt-prod') },
   { ws: 'ws-finx', who: 'engineer', title: 'Read an architecture decision with AI beside it', run: () => go('/doc/fx-eng-adr031') },
   { ws: 'ws-finx', who: 'engineer', title: 'Browse Banking Operations procedures', run: () => go('/knowledge?subject=d-ops') },
-  { ws: 'ws-finx', who: 'engineer', title: 'Share a guide for review', run: () => goThen('/home', () => A['contribute']?.()) },
+  { ws: 'ws-finx', who: 'engineer', title: 'Share a guide for review', run: () => goThen('/chat', () => A['contribute']?.()) },
   { ws: 'ws-finx', who: 'engineer', title: 'Fix a contribution the lead sent back', run: () => go('/contributions?open=fx-sub-10') },
   { ws: 'ws-finx', who: 'engineer', title: 'Draft ADR-042 from earlier decisions', run: () => go('/work/w-draft-adr042') },
-  { ws: 'ws-finx', who: 'engineer', title: 'Pick up where you left off', run: () => go('/home') },
+  { ws: 'ws-finx', who: 'engineer', title: 'Pick up what you just read', run: () => go('/chat') },
   { ws: 'ws-finx', who: 'engineer', title: 'Keep related chats in a project', run: () => go('/projects') },
   { ws: 'ws-finx', who: 'lead', title: 'Review contributions to Payments Platform', run: () => go(docsHref('review')) },
   { ws: 'ws-finx', who: 'lead', title: 'Compare event streaming platforms', run: () => go('/work/w-review-stream') },
@@ -57,7 +57,7 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'wsadmin', title: 'Close a knowledge gap people hit', run: () => go('/overview') },
   { ws: 'ws-finx', who: 'wsadmin', title: 'Configure the workspace', run: () => go('/settings?tab=setup') },
   { ws: 'ws-finx', who: 'wsadmin', title: 'Manage the workspace’s invite links', run: () => goThen('/people', () => A['sh-invite']?.({ dataset: { type: 'workspace' } })) },
-  { ws: 'ws-campus', who: 'newstudent', title: 'First week: what to ask, read and save', run: () => go('/home') },
+  { ws: 'ws-campus', who: 'newstudent', title: 'First week: what to ask, read and save', run: () => go('/chat') },
   { ws: 'ws-campus', who: 'student', title: 'Find a form on the university map (faculty › department › major)', run: () => go('/knowledge/map') },
   { ws: 'ws-campus', who: 'lecturer', title: 'Look after your department’s materials on the knowledge map', run: () => go('/knowledge/map') },
   { ws: 'ws-campus', who: 'campusadmin', title: 'Check how faculties, offices and forms are organised', run: () => go('/knowledge/map') },
@@ -80,7 +80,7 @@ function utePublic(on) {
 const personaLabel = k => PERSONAS[k]?.label || k;
 function setPersona(p) {
   S.persona = p; S.ui.prefs = null; S.signedIn = true; persist();
-  if (S.cur.r.mode === 'platform' && !isOperator()) go(homeRoute()); else refresh();
+  if (S.cur.r.mode === 'platform' && !isOperator()) go(landingRoute()); else refresh();
 }
 function renderProto() {
   const root = $('#proto-root'); if (!root) return;

@@ -26,9 +26,9 @@ function pinQuestion(sc) {
   sc.scrollTo({ top, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
 }
 const cui = () => { const u = ui('chat', { panel: null, open: {}, edit: null, editText: '' }); u.open ??= {}; return u; };
-/** Composer state per place: 'home', 'proj:<project id>' or a conversation id (drafts never leak between threads). */
+/** Composer state per place: 'new' (New chat), 'proj:<project id>' or a conversation id (drafts never leak between threads). */
 function composer(key) { const all = ui('composer'); const c = (all[key] ??= { draft: '', files: [], scope: [], space: null, off: [] }); c.draft ??= ''; c.files ??= []; c.scope ??= []; c.space ??= null; c.off ??= []; return c; }
-const composerKey = () => S.cur?.r.page === 'chatThread' ? S.cur.params.id : S.cur?.r.page === 'project' ? 'proj:' + S.cur.params.id : 'home';
+const composerKey = () => S.cur?.r.page === 'chatThread' ? S.cur.params.id : S.cur?.r.page === 'project' ? 'proj:' + S.cur.params.id : 'new';
 function findMsg(id) { for (const conv of D.convs) { const m = conv.messages.find(x => x.id === id); if (m) return { conv, m }; } return {}; }
 const canDoc = d => !!d && canReadKb(kbById(d.kb));
 const visCites = m => (m.citations || []).filter(c => canDoc(docById(c.item)));
@@ -170,7 +170,7 @@ const FQ = {
 };
 const openDoc = (id, label) => (canDoc(docById(id)) ? { label, href: '/doc/' + id } : null);
 const ASK_STOP = new Set([...STOP, 'people', 'asked', 'most', 'questions', 'question', 'week', 'common', 'often', 'team', 'teams']);
-/** Visible calendar items in the next 7 days (Home's up-next when available, else the events I can see). */
+/** Visible calendar items in the next 7 days (the up-next list when available, else the events I can see). */
 const eventVisible = e => { const sp = spaceById(e.space); return e.audience === 'all' || (e.audience === 'staff' ? isSpaceStaff(sp) : !!spaceRole(sp)); };
 const eventHref = e => e.work ? '/work/' + e.work : e.doc && canDoc(docById(e.doc)) ? '/doc/' + e.doc : e.requestType ? '/requests/new?type=' + e.requestType : '/space/' + e.space;
 const mdText = s => String(s || '').replace(/[[\]*]/g, '').replace(/\s+/g, ' ').trim();
@@ -179,7 +179,7 @@ function dueSoon() {
   let items = X.upNext?.({ limit: 12 });
   if (!Array.isArray(items)) items = (D.events || []).filter(e => e.at > Date.now() && eventVisible(e)).sort((a, b) => a.at - b.at).map(e => ({ ...e, action: { href: eventHref(e) } }));
   items = items.filter(i => !i.at || i.at <= horizon);
-  const href = i => { if (i.action?.href) return i.action.href; const e = D.events?.find(x => x.id === i.id); return e ? eventHref(e) : i.space ? '/space/' + i.space : homeRoute(); };
+  const href = i => { if (i.action?.href) return i.action.href; const e = D.events?.find(x => x.id === i.id); return e ? eventHref(e) : i.space ? '/space/' + i.space : landingRoute(); };
   const line = i => { const sp = spaceById(i.space); return `- [${mdText(i.title)}](${href(i)}) · ${sp ? sp.name + ' · ' : ''}${i.at ? `${fmtDateTime(i.at)} (${relFuture(i.at)})` : 'needs your attention'}`; };
   const soon = items.find(i => i.at && i.at - Date.now() < 2 * DAY);
   const text = items.length
@@ -394,7 +394,7 @@ const readableKbsOf = sp => (sp?.kbs || []).filter(id => canReadKb(kbById(id)));
 const scopeSpaces = () => hasModule('spaces') ? mySpaces().filter(sp => readableKbsOf(sp).length) : [];
 const holderSpace = h => (h.space && hasModule('spaces') && spaceById(h.space)) || null;
 function setSpace(h, sp) { h.space = sp?.id || null; h.scope.splice(0, h.scope.length, ...readableKbsOf(sp)); }
-/** One name for "everything": All of {workspace} (the same words as Home's box). */
+/** One name for "everything": All of {workspace} (the same words everywhere a scope is chosen). */
 const allLabel = () => `All of ${curWs().name}`;
 const scopeKbNames = h => h.scope.map(kbById).filter(k => k && canReadKb(k)).map(k => k.name);
 function scopeLabel(h) {
@@ -683,7 +683,7 @@ function closePanel() { cui().panel = null; refresh(); focusComposer(); }
 A['chat-panel-close'] = () => { if (X.chatFiles?.leaveEdit && !X.chatFiles.leaveEdit(closePanel)) return; closePanel(); };
 
 /* ═══════════════ Pages ═══════════════ */
-/** One suggestion area under Home's composer, as short labels (the full question fills the box and shows on hover). Searching a
+/** One suggestion area under New chat's composer, as short labels (the full question fills the box and shows on hover). Searching a
     space (or one collection that a space of yours has among its materials) with AI workflows swaps the starter questions for that
     space's workflows — same pills, so the row never grows a second set of ideas. */
 function suggestions(c) {
@@ -699,8 +699,7 @@ A['chat-workflow'] = el => {
   const { workflow, space } = el.dataset; const data = { workflow, ...(space ? { space } : {}) };
   if (A['work-start']) A['work-start']({ dataset: data }); else go(NEXT_ROUTE['work-start'](data));
 };
-/** New chat (the sidebar's New chat row, ⌘K, ⌘⇧O): the composer with nothing open. Home's composer is the same component and
-    draft: a question asked there opens its thread. */
+/** New chat (the sidebar's second row, ⌘K, ⌘⇧O): the composer with nothing open. */
 A['chat-new'] = () => { if (S.navOpen) S.navOpen = false; if (S.cur?.r.page !== 'chats') go('/chat'); else refresh(); setTimeout(focusComposer, 0); };
 /** A document as context for the next question (a one-click chip on the new-chat canvas). */
 A['chat-ref'] = el => {
@@ -708,11 +707,12 @@ A['chat-ref'] = el => {
   if (d && canDoc(d) && c.files.length < 5 && !c.files.some(f => f.doc === d.id)) c.files.push({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true });
   refresh(); focusComposer();
 };
-/** New chat (/chat): the composer, its suggestions, what you just read as one-click context, and — when some exist — the
-    conversations whose answers rely on documents that changed since, each one click away. All your conversations are the
-    sidebar's Recent list. */
+/** New chat (/chat): the heading (the assistant's welcome — a new member's name and what the place is for), the
+    composer and its suggestions, Getting started for new members (onboarding.js), what you just read as one-click context, and —
+    when some exist — the conversations whose answers rely on documents that changed since, each one click away. All your
+    conversations are the sidebar's Recent list. */
 P.chats = () => {
-  const c = composer('home');
+  const c = composer('new');
   pageHeader({ title: 'New chat' });
   const recent = recentResources(8).map(x => x.doc).filter(d => !c.files.some(f => f.doc === d.id)).slice(0, 3);
   const context = recent.length ? `<div class="chat-context" role="group" aria-label="Ask about what you just read"><span class="chat-context__label">Ask about what you just read</span>${recent.map(d => `<button type="button" class="chat-context__doc" data-act="chat-ref" data-id="${esc(d.id)}">${fileIcon(d.type, 'sm')}<span class="truncate" translate="no">${esc(docTitle(d))}</span>${ic('plus', 'i-xs')}</button>`).join('')}</div>` : '';
@@ -721,11 +721,13 @@ P.chats = () => {
     <h2 class="chat-review__title" id="chat-review-h">${ic('retry', 'i-sm')}<span>${esc(stale.length === 1 ? '1 conversation relies on a document that changed' : `${stale.length} conversations rely on documents that changed`)}</span></h2>
     ${stale.slice(0, 3).map(cv => `<a class="chat-review__item" href="#/chat/${esc(cv.id)}"><span class="chat-review__name truncate" translate="no">${esc(cv.title)}</span>${X.conversations.staleLine(cv)}</a>`).join('')}
   </section>` : '';
-  return `<div class="chat-canvas chat-drop" data-drop="home"><div class="chat-canvas__inner">
-    <h1 class="chat-canvas__title">${esc(D.assistant?.welcome || 'What can I help you find?')}</h1>
-    ${composerHtml({ key: 'home', holder: c, lg: true })}
-    ${suggestions(c)}
-    ${context}${review}
+  const welcome = X.onboarding.title();
+  return `<div class="chat-canvas chat-drop" data-drop="new"><div class="chat-canvas__inner">
+    <h1 class="chat-canvas__title">${esc(welcome?.title || D.assistant?.welcome || 'What can I help you find?')}</h1>
+    ${welcome ? `<p class="chat-canvas__lead">${esc(welcome.lead)}</p>` : ''}
+    <div class="chat-ask" id="chat-ask">${composerHtml({ key: 'new', holder: c, lg: true })}
+    ${suggestions(c)}</div>
+    ${X.onboarding.gettingStarted()}${context}${review}
   </div></div>`;
 };
 AFTER.chats = ({ changed }) => { if (changed) { cui().panel = null; cui().edit = null; } afterComposer(changed); };
@@ -765,7 +767,7 @@ AFTER.chatThread = ({ params, changed }) => {
   if (changed) { u.edit = null; if (u.panel && u.panel.conv !== params.id) { u.panel = null; refresh(); return; } }
   const sc = $('#chat-scroll');
   if (sc) {
-    // Opened: the latest turn; opened on a turn just sent (from New chat's or Home's composer): its question at the top.
+    // Opened: the latest turn; opened on a turn just sent (from New chat's composer): its question at the top.
     if (changed) { turn = pin = run?.conv === params.id; if (!turn) u.tail = 0; }
     fitTail(sc);
     if (pin) { pin = false; pinQuestion(sc); }
@@ -877,7 +879,7 @@ A['chat-send'] = () => {
   if (run) { toast(run.conv === key ? 'Wait for this answer to finish, or stop it.' : 'Another answer is still being written. Wait for it or stop it.', { tone: 'accent' }); return; }
   const files = c.files.filter(f => f.ready).map(({ name, type, kind, doc }) => ({ name, type, kind, doc }));
   const off = c.off; c.draft = ''; c.files = []; c.off = [];
-  if (key === 'home') { const scope = c.scope.filter(id => canReadKb(kbById(id))); const space = holderSpace(c)?.id || null; c.scope = []; c.space = null; start(q, { scope, space, files }); }
+  if (key === 'new') { const scope = c.scope.filter(id => canReadKb(kbById(id))); const space = holderSpace(c)?.id || null; c.scope = []; c.space = null; start(q, { scope, space, files }); }
   else if (key.startsWith('proj:')) {
     const pid = key.slice(5), scope = c.scope.filter(id => canReadKb(kbById(id))), space = holderSpace(c)?.id || null;
     const refs = (X.projects?.refs(pid) || []).filter(f => !off.includes(f.doc) && !files.some(x => x.doc === f.doc));
@@ -950,14 +952,14 @@ A['chat-variant'] = el => { const { m } = findMsg(el.dataset.msg); if (!m?.varia
 A['chat-steps'] = el => { const u = cui(); u.open[el.dataset.msg] = !u.open[el.dataset.msg]; refresh(); };
 A['chat-run'] = el => { const u = cui(); u.open[el.dataset.k] = !u.open[el.dataset.k]; const { m } = findMsg(el.dataset.k.split(':run:')[0]); m ? paint(m) : refresh(); };
 
-/** Shared entry point: start a new conversation with question q, optionally scoped to a collection or a space (its knowledge), with one resource (doc) or several (docs, comma list) attached as references. Empty q opens Home's composer with that scope chosen. */
+/** Shared entry point: start a new conversation with question q, optionally scoped to a collection or a space (its knowledge), with one resource (doc) or several (docs, comma list) attached as references. Empty q opens New chat's composer with that scope chosen. */
 A['chat-ask'] = el => {
   const { q = '', kb, space, doc, docs } = el?.dataset || {};
   const sp = space && hasModule('spaces') ? spaceById(space) : null;
   const spKbs = readableKbsOf(sp);
   const scope = kb && canReadKb(kbById(kb)) ? [kb] : spKbs;
   const spaceId = sp && spKbs.length ? sp.id : null;
-  if (!q.trim()) { Object.assign(composer('home'), { scope, space: spaceId }); A['chat-new'](); return; }
+  if (!q.trim()) { Object.assign(composer('new'), { scope, space: spaceId }); A['chat-new'](); return; }
   if (run) run.stop = true;
   const refs = [...new Set([doc, ...String(docs || '').split(',')].filter(Boolean))].map(docById).filter(d => d && canDoc(d)).slice(0, 10);
   start(q.trim(), { scope, space: spaceId, files: refs.map(d => ({ name: d.name, type: d.type, kind: 'ref', doc: d.id })) });
@@ -1142,9 +1144,9 @@ A['esc-page'] = () => {
   return prevEsc?.() || false;
 };
 
-/* ═══════════════ Product tour: Home, the real landing page ═══════════════
-   A short, modal walk through Home. It starts from Home's welcome card (a new member's first visit, home.js), Getting
-   started's "Take the tour" and the account menu (Help › Product tour), once Home has finished loading. The page is dimmed
+/* ═══════════════ Product tour: New chat and the sidebar ═══════════════
+   A short, modal walk through New chat and the sidebar. It starts from the welcome card (a new member's first visit to the
+   landing, Knowledge — onboarding.js), Getting started's "Take the tour" and the account menu (Help › Product tour); it opens New chat and waits until it has finished loading. The page is dimmed
    around a spotlight on the step's target and is inert while the tour runs: no clicks, no shortcuts (⌘K), no menus.
    Escape and Skip tour end it; Back / Next / Done move. Steps are resolved whenever the card is painted, so one whose
    target isn't on screen is skipped, and the ring and card follow their target when the page scrolls, resizes or changes.
@@ -1154,16 +1156,15 @@ A['esc-page'] = () => {
 DATA_KEYS.push('tourSeen');
 const touch = () => matchMedia('(hover: none)').matches;
 const TOUR = [
-  { id: 'ask', sel: '#home-ask', title: 'Ask anything', body: () => `Answers come only from documents you can read in ${curWs().name}, with their sources. Attach files or choose what to search; the suggestions are questions people in your role ask.` },
-  { id: 'start', sel: '.home-start:not(.home-start--done)', title: 'What to do first', body: () => 'Three first steps, each with its button. They tick themselves off as you do them.' },
-  { id: 'picks', sel: '.home-picks', title: 'Picked for you', body: () => 'Chosen from your role’s questions, your spaces and what you read. The label on each card says why.' },
-  { id: 'domains', sel: '.home-domains', title: 'Everything, by domain', body: () => 'A domain opens Knowledge filtered to it; a concept goes straight to its documents.' },
-  { id: 'chat', sel: '#nav-chat', title: 'New chat', body: () => 'Start a conversation here, with files and a chosen scope. Your conversations are listed under Recent, lower in the sidebar.' },
+  { id: 'ask', sel: '#chat-ask', title: 'Ask anything', body: () => `Answers come only from documents you can read in ${curWs().name}, with their sources. Attach files or choose what to search; the suggestions are questions people in your role ask.` },
+  { id: 'start', sel: '.onb-start:not(.onb-start--done)', title: 'What to do first', body: () => 'Three first steps, each with its button. They tick themselves off as you do them.' },
+  { id: 'knowledge', sel: '#nav-knowledge', title: 'Knowledge', body: () => 'Everything the workspace holds, by domain, work, document type and audience. A topic opens its documents.' },
+  { id: 'chat', sel: '#nav-chat', title: 'New chat', body: () => 'Come back here any time to start a conversation. Your conversations are listed under Recent, lower in the sidebar.' },
   { id: 'search', sel: '#side-search, #topbar-search', title: 'Find anything', body: () => touch() ? 'Search conversations, documents and pages.' : 'Search conversations, documents and pages, or press ⌘K.' },
 ];
 const TOUR_SHEET = 680, TOUR_GAP = 12, TOUR_EDGE = 12, TOUR_PAD = 6;
 let tourAt = null;      // the step on screen (its id), or null when the tour isn't running
-let tourWait = 0;       // timer while the tour waits for Home to finish loading
+let tourWait = 0;       // timer while the tour waits for New chat to finish loading
 let tourBack = null;    // where focus was before the tour: Skip returns it there
 let tourObs = null, tourTarget = null, tourRaf = 0, tourReveal = false, tourMoving = 0;
 const tourKey = () => `${me().id}:${S.ws}`;
@@ -1176,7 +1177,7 @@ function tourEl(sel) {
 }
 /** The steps on screen right now, in tour order. */
 const tourShown = () => TOUR.filter(s => tourEl(s.sel)).map(s => s.id);
-const homeReady = () => S.cur?.r.page === 'home' && !S.navLoading && S.pageState !== 'loading' && !!$('#home-ask');
+const canvasReady = () => S.cur?.r.page === 'chats' && !S.navLoading && S.pageState !== 'loading' && !!$('#chat-ask');
 /** The step to show: the current one, or when its target went away the next one on screen (else the last one before it). */
 function tourResolve(shown, id) {
   if (shown.includes(id)) return id;
@@ -1245,7 +1246,7 @@ function tourUnmount() {
     `reveal`: the layout changed (bring it back into view if it left). A plain repaint never moves focus. */
 function tourPaint({ step = false, reveal = false } = {}) {
   if (tourAt == null) return;
-  if (S.cur?.r.page !== 'home') { tourEnd(false); return; }
+  if (S.cur?.r.page !== 'chats') { tourEnd(false); return; }
   const shown = tourShown(), id = tourResolve(shown, tourAt);
   if (!id) { tourEnd(false); return; }
   if (id !== tourAt) { tourAt = id; step = true; }
@@ -1291,24 +1292,24 @@ function tourEnd(done) {
   if (tourAt == null) return;
   tourAt = null; tourUnmount(); tourMarkSeen();
   const back = tourBack; tourBack = null;
-  if (done) { A['home-ask-focus']?.(); toast('You’re all set. Ask your first question or open a document.'); }
+  if (done) { A['onb-ask']?.(); toast('You’re all set. Ask your first question or open a document.'); }
   else ((back?.isConnected && back !== document.body) ? back : $('#chat-input'))?.focus({ preventScroll: true });
 }
-/** Opens Home (closing whatever is open), waits until it has finished loading, then shows the first step on screen. */
+/** Opens New chat (closing whatever is open), waits until it has finished loading, then shows the first step on screen. */
 X.startTour = () => {
   if (tourAt != null) return;
   clearTimeout(tourWait);
   tourBack = document.activeElement;
   const begin = (tries = 0) => {
-    if (!homeReady()) { tourWait = tries < 60 ? setTimeout(() => begin(tries + 1), 100) : 0; return; }
+    if (!canvasReady()) { tourWait = tries < 60 ? setTimeout(() => begin(tries + 1), 100) : 0; return; }
     tourWait = 0;
     const first = tourShown()[0]; if (!first) return;
     tourAt = first; tourMount(); tourPaint({ step: true });
   };
-  tourWait = setTimeout(begin, 50);   // set first: Home's welcome card stays closed while the tour is on its way
+  tourWait = setTimeout(begin, 50);   // set first: the welcome card stays closed while the tour is on its way
   Object.assign(S, { menu: null, palette: null, popover: null, drawer: null, modal: null, navOpen: false });
   renderLayer();
-  if (S.cur?.r.page !== 'home') go('/home'); else refresh();
+  if (S.cur?.r.page !== 'chats') go('/chat'); else refresh();
 };
 A['chat-tour-step'] = el => {
   const shown = tourShown(), next = shown[shown.indexOf(tourAt) + +el.dataset.d];
@@ -1338,8 +1339,9 @@ window.addEventListener('keydown', e => {
     if ((e.metaKey || e.ctrlKey) && ['k', 'o', '\\'].includes(e.key.toLowerCase())) e.preventDefault();
   }
 }, true);
-/* Home's welcome card (home.js) offers the tour once, and counts its steps. */
-X.tour = { seen: tourSeen, markSeen: tourMarkSeen, count: () => tourShown().length, busy: () => tourAt != null || !!tourWait };
+/* The welcome card (onboarding.js, on Knowledge) offers the tour once and says how many steps it has: on New chat the steps on
+   screen, elsewhere every step but Getting started for a member who has hidden it. */
+X.tour = { seen: tourSeen, markSeen: tourMarkSeen, count: () => (S.cur?.r.page === 'chats' ? tourShown().length : TOUR.filter(s => s.id !== 'start' || !D.gettingStarted?.[me().id]).length), busy: () => tourAt != null || !!tourWait };
 
 /* Internal API shared with chat-files.js and conversations.js */
 X.chat = { findMsg, answer, flowOf, plain, makeTitle, cui, composer, composerKey, composerHtml, composerFiles, afterComposer, suggestions, changedSources, outdatedAnswers, canDoc, visCites, normFile, mineKb, isMine, paint, focusComposer, ensureSeed, lastLine, ask, CLAIMS,

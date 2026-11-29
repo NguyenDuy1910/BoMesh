@@ -33,7 +33,6 @@ export const vi = {
 
   /** Sidebar, its groups, route titles, section labels and the shell's own controls (PL §2.1). */
   nav: {
-    home: "Trang chủ",
     knowledge: "Tài liệu",
     browse: "Tra cứu",
     saved: "Đã lưu",

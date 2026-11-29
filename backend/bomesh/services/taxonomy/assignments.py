@@ -127,49 +127,62 @@ async def replace_machine_assignments(
 
     A ``failed`` result keeps the scheme's rows and records the outcome only.
     ``revision_number`` is the classified revision (section labels carry it);
-    ``suggest_only`` writes every machine row ``suggested``.
+    ``suggest_only`` writes every machine row ``suggested``. The rows of every
+    rewritten scheme are read and locked in one query, and the outcomes are
+    upserted in one statement.
     """
 
-    for result in results:
-        if result.outcome != "failed":
-            await _write_machine_rows(
-                session,
-                item_id,
-                result.scheme_id,
-                result.scheme_version,
-                result.assignments,
-                result.replace_concepts,
-                revision_number=revision_number,
-                classifier_version=classifier_version,
-                suggest_only=suggest_only,
-            )
-        await session.execute(
-            pg_insert(ItemClassification)
-            .values(
-                item_id=item_id,
-                scheme_id=result.scheme_id,
-                outcome=result.outcome,
-                confidence=result.confidence,
-                scheme_version=result.scheme_version,
-                classifier_version=classifier_version,
-                revision_number=revision_number,
-                classified_at=_now(),
-            )
-            .on_conflict_do_update(
-                index_elements=[
-                    ItemClassification.item_id,
-                    ItemClassification.scheme_id,
-                ],
-                set_={
-                    "outcome": result.outcome,
-                    "confidence": result.confidence,
-                    "scheme_version": result.scheme_version,
-                    "classifier_version": classifier_version,
-                    "revision_number": revision_number,
-                    "classified_at": _now(),
-                },
-            )
+    if not results:
+        return
+    # One result per scheme (the last wins, as when each was written in turn).
+    latest = list({result.scheme_id: result for result in results}.values())
+    rewritten = [result for result in latest if result.outcome != "failed"]
+    current = await _locked_rows(session, item_id, [result.scheme_id for result in rewritten])
+    for result in rewritten:
+        await _write_machine_rows(
+            session,
+            item_id,
+            result.scheme_id,
+            result.scheme_version,
+            current[result.scheme_id],
+            result.assignments,
+            result.replace_concepts,
+            revision_number=revision_number,
+            classifier_version=classifier_version,
+            suggest_only=suggest_only,
         )
+    now = _now()
+    upsert = pg_insert(ItemClassification).values(
+        [
+            {
+                "item_id": item_id,
+                "scheme_id": result.scheme_id,
+                "outcome": result.outcome,
+                "confidence": result.confidence,
+                "scheme_version": result.scheme_version,
+                "classifier_version": classifier_version,
+                "revision_number": revision_number,
+                "classified_at": now,
+            }
+            for result in latest
+        ]
+    )
+    await session.execute(
+        upsert.on_conflict_do_update(
+            index_elements=[ItemClassification.item_id, ItemClassification.scheme_id],
+            set_={
+                name: upsert.excluded[name]
+                for name in (
+                    "outcome",
+                    "confidence",
+                    "scheme_version",
+                    "classifier_version",
+                    "revision_number",
+                    "classified_at",
+                )
+            },
+        )
+    )
 
 
 async def _write_machine_rows(
@@ -177,6 +190,7 @@ async def _write_machine_rows(
     item_id: UUID,
     scheme_id: UUID,
     scheme_version: int | None,
+    rows: Sequence[ItemConcept],
     assignments: Iterable[MachineAssignment],
     replace_concepts: frozenset[UUID] | None,
     *,
@@ -186,6 +200,7 @@ async def _write_machine_rows(
 ) -> int:
     """Replace the machine rows of one (Document, scheme); returns rows inserted or deleted.
 
+    ``rows`` are the scheme's current rows of the Document, locked by the caller.
     ``replace_concepts`` (rerank) limits both the rows replaced and the rows
     written to those concepts.
     """
@@ -193,13 +208,6 @@ async def _write_machine_rows(
     scheme = await session.get(ConceptScheme, scheme_id)
     if scheme is None:
         return 0
-    rows = list(
-        await session.scalars(
-            select(ItemConcept)
-            .where(ItemConcept.item_id == item_id, ItemConcept.scheme_id == scheme_id)
-            .with_for_update()
-        )
-    )
     blocked: set[_Key] = set()
     human_live: set[_Key] = set()
     human_accepted: list[ItemConcept] = []
@@ -788,7 +796,7 @@ async def _reevaluate_item(
     ancestor_ids, source_id = await rule_placement(session, item)
     implied = implied_concepts(taxonomy, rules, holding, ancestor_ids, source_id)
     others = {row.concept_id for row in rows if row.id not in rule_row_ids}
-    changed = 0
+    writes: list[tuple[SchemeSnapshot, set[UUID], set[UUID]]] = []
     for scheme in taxonomy.schemes.values():
         if scheme.purpose != "classification":
             continue
@@ -798,13 +806,17 @@ async def _reevaluate_item(
             for concept_id in implied
             if concept_id in scheme.concepts and concept_id not in others
         }
-        if not old and not new:
-            continue
+        if old or new:
+            writes.append((scheme, old, new))
+    current = await _locked_rows(session, item.id, [scheme.scheme_id for scheme, _, _ in writes])
+    changed = 0
+    for scheme, old, new in writes:
         changed += await _write_machine_rows(
             session,
             item.id,
             scheme.scheme_id,
             scheme.version,
+            current[scheme.scheme_id],
             [
                 MachineAssignment(
                     concept_id=concept_id,
@@ -920,17 +932,13 @@ async def write_pattern_rows(
     stand are deleted; model rows stay. Returns rows inserted or deleted.
     """
 
-    rows = await session.scalars(
-        select(ItemConcept).where(
-            ItemConcept.item_id == item_id,
-            ItemConcept.scheme_id == scheme.scheme_id,
-            ItemConcept.state != "rejected",
-        )
-    )
+    rows = (await _locked_rows(session, item_id, [scheme.scheme_id]))[scheme.scheme_id]
     patterned = {
         row.concept_id
         for row in rows
-        if "pattern" in (row.evidence or {}) and not _human_decided(row)
+        if row.state != "rejected"
+        and "pattern" in (row.evidence or {})
+        and not _human_decided(row)
     }
     assignments: list[MachineAssignment] = []
     replace: frozenset[UUID] | None = frozenset(patterned)
@@ -955,12 +963,29 @@ async def write_pattern_rows(
         item_id,
         scheme.scheme_id,
         scheme.version,
+        rows,
         assignments,
         replace,
         revision_number=None,
         classifier_version=CLASSIFIER_VERSION,
         suggest_only=False,
     )
+
+
+async def _locked_rows(
+    session: AsyncSession, item_id: UUID, scheme_ids: Sequence[UUID]
+) -> defaultdict[UUID, list[ItemConcept]]:
+    """The Document's rows of ``scheme_ids`` by scheme, read and locked in one query."""
+
+    rows: defaultdict[UUID, list[ItemConcept]] = defaultdict(list)
+    if scheme_ids:
+        for row in await session.scalars(
+            select(ItemConcept)
+            .where(ItemConcept.item_id == item_id, ItemConcept.scheme_id.in_(set(scheme_ids)))
+            .with_for_update()
+        ):
+            rows[row.scheme_id].append(row)
+    return rows
 
 
 async def _profile_concepts(session: AsyncSession, item_id: UUID) -> set[UUID]:

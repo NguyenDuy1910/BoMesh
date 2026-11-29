@@ -17,7 +17,10 @@
     The label (for example D12) identifies the concept in your answer; the
     path names its broader concepts; the scope note says when to use the
     concept and what belongs elsewhere; alt labels are other words for it;
-    examples are titles of documents that clearly belong to it.
+    examples are titles of documents that clearly belong to it. A heading
+    ending with "its candidate concepts are listed in each document's part"
+    has no concept lines here: the document's part lists that scheme's
+    candidates in the same format.
   </schemes_format>
 
   <document_part>
@@ -29,7 +32,8 @@
     (lexical: the concept's words appear in the text; card: the text is
     similar to the concept's description; knn: similar reviewed documents
     carry it; prior: a rule makes it likely). For a scheme listed as "any
-    label of scheme", choose among all of its concepts above.
+    label of scheme", choose among all of its concepts, listed above or right
+    after it.
   </document_part>
 
   <classification_rules>

@@ -27,7 +27,7 @@ export interface NewChatComposerProps {
  */
 export function NewChatComposer({ placeholder, project, lg }: NewChatComposerProps) {
   const { member } = useWorkspace();
-  const key = project ? `proj:${project}` : "home";
+  const key = project ? `proj:${project}` : "new";
   const files = useComposerFiles(key);
   const [draft, setDraft] = useDraft(key);
   const [scope, setScope] = useState<ConversationScope>({});

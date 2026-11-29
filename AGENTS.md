@@ -327,7 +327,7 @@ response streaming
 
 aligned with the documented conversation architecture.
 
-Temporal or other workflow infrastructure must not leak into the public agent contract unless explicitly designed there.
+Workflow or job-execution infrastructure must not leak into the public agent contract unless explicitly designed there.
 
 ---
 
@@ -416,8 +416,8 @@ authorization-aware retrieval
 cross-capability orchestration
 → services
 
-Temporal
-→ services.workflow
+ingestion execution (queue, advisory locks, run/sync workers)
+→ services.ingestion.worker
 
 HTTP/FastAPI
 → backend/api
@@ -470,6 +470,14 @@ Rules:
   decision and is made only by editing `.env` at the user's request.
 * Tests that need a model use fakes or the configured value; they never pin a
   different model.
+* Local benchmarks (`python -m eval.bench_ingest run --llm-profile backend/eval/.env.bench`)
+  may also use the models and endpoint named in the git-ignored
+  `backend/eval/.env.bench` the user configures, in the benchmark's scratch
+  processes only.
+* The bulk ingestion script (`python -m script.ingestion_prod <profile> …`)
+  may also use the models and endpoint named in the git-ignored
+  `backend/script/ingestion_prod/.env.ingestion` the user configures, in the
+  script's own process only.
 
 ---
 

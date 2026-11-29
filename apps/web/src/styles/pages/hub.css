@@ -1,54 +1,95 @@
 /* Knowledge — Browse (features/hub.js). Prefix: cat-.
-   Content first: the first classification scheme's concepts as pills, one bar right above the results (a compact
-   search field, inline filter buttons → popovers, one Filters sheet on phones; views, sort and layout at its end),
-   what the search understood (concept chips, the meanings of an ambiguous term), a document grid — or one group per
-   meaning; the quick preview is a drawer. The document card lives in resources.css. Tokens only. */
+   Top row: the title, then Search (an icon that opens into a field on phones) and Ask AI centred over the page, the map and
+   Contribute. Landing: "Explore by" — a lens per classification scheme, its top concepts as a topic index (icon, name,
+   definition, busiest narrower concepts as one quiet line) — then the newest documents. One concept chosen: a plain section
+   header (path, icon and name, definition, other names, other parents, related, then tabs to move within its family), the
+   filter bar (one button per scheme, More filters), what the search understood, and the results with their heading (count,
+   chips, views, sort, layout). The document card lives in resources.css. Tokens only; no tone fills here. */
 
-/* ───── Concept pills and search ───── */
-.cat-top { display: flex; flex-direction: column; gap: 12px; margin-bottom: 20px; }
-.cat-top:empty { display: none; }
-/* Search: the bar's first control, in the filter buttons' height and shape; a fixed width, so typing never reflows the filters.
-   Web (HeroUI SearchField): the group is the field; clear sits at its end. */
-.cat-search.search-field { display: flex; flex: 0 1 260px; min-width: 180px; max-width: none; }
-.cat-search .search-field__group { width: 100%; height: 32px; padding: 0 4px 0 12px; gap: 4px; border: 0; border-radius: var(--radius-3xl); background: transparent; box-shadow: inset 0 0 0 1px var(--border); transition: box-shadow var(--dur-fast), background-color var(--dur-fast); --search-field-group-bg: transparent; }
-.cat-search .search-field__group:hover:not(:focus-within) { background: var(--default-soft); }
-.cat-search .search-field__group:focus-within { background: var(--surface); box-shadow: inset 0 0 0 1px var(--accent), 0 0 0 3px var(--accent-soft); }
-.cat-search .search-field__search-icon { flex: none; width: 16px; height: 16px; margin: 0; color: var(--muted); }
-.cat-search .search-field__input { height: 100%; padding: 0 4px 0 6px; font-size: 13px; }
-.cat-search .search-field__clear-button { flex: none; }
-.cat-pills { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.cat-pills::-webkit-scrollbar { display: none; }
-.cat-pill { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: var(--radius-full); background: var(--default-soft); color: var(--foreground); font-size: 13px; font-weight: 500; white-space: nowrap; transition: background-color var(--dur-fast), color var(--dur-fast); }
-.cat-pill:hover { background: var(--default); }
-.cat-pill.is-on { background: var(--foreground); color: var(--background); }
-.cat-pill:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cat-pill--more { color: var(--muted); background: transparent; padding: 0 10px; }
-.cat-pill__n { font-size: 12px; font-weight: 400; opacity: .65; font-variant-numeric: tabular-nums; }
-.cat-pills--sub { margin-top: -4px; }
-.cat-pills--sub .cat-pill { height: 28px; padding: 0 12px; font-size: 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--separator); }
-.cat-pills--sub .cat-pill:hover { background: var(--default-soft); }
-.cat-pills--sub .cat-pill.is-on { background: var(--accent-soft); color: var(--accent-soft-foreground); box-shadow: none; }
-/* Concept pills lead with the concept's icon in its family's color (--tone from conceptLook); chosen, they take a soft wash of it
-   with a hairline, so the chosen concept and its narrower ones read as one family. */
-.cat-pill--concept, .cat-pills--sub .cat-pill--concept { padding-left: 6px; }
-.cat-pill__ic { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); background: color-mix(in oklab, var(--tone) 16%, transparent); color: color-mix(in oklab, var(--tone) 78%, var(--foreground)); }
-.cat-pill__ic .i { width: 12px; height: 12px; stroke-width: 2; }
-.cat-pill--concept.is-on, .cat-pills--sub .cat-pill--concept.is-on { background: color-mix(in oklab, var(--tone) 16%, transparent); color: color-mix(in oklab, var(--tone) 72%, var(--foreground)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 38%, transparent); }
-.cat-pills--sub .cat-pill__ic { width: 16px; height: 16px; background: none; }
+/* ───── Top row: Search and Ask AI centred over the page (CompactHeader's centre slot), the map and Contribute on the right ───── */
+.topbar__inner.has-center { position: relative; }
+.topbar__center { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(560px, 44%); }
+.cat-tools { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cat-tools .cat-topsearch { flex: 1 1 auto; width: auto; max-width: none; }
+.cat-searchbtn { display: none; }
+.cat-askbtn { flex: none; }
+.cat-askbtn > .i { color: var(--accent); }
+/* Narrower: the tools sit between the title and the actions instead of over the page's centre. */
+@container app (max-width: 1023px) {
+  .topbar__inner.has-center .topbar__context { flex: 0 1 auto; }
+  .topbar__center { position: static; transform: none; flex: 1 1 auto; width: auto; max-width: 480px; margin: 0 auto; }
+}
 
+/* ───── Landing: explore by each scheme ───── */
+/* The way-in sits on the page itself: the lens tabs flush left (no "Explore by" label, no description — the tabs and the topics say
+   it), then the topic index; the newest documents follow under their own heading. */
+.cat-explore { display: flex; flex-direction: column; gap: 10px; margin-bottom: 32px; min-width: 0; }
+.cat-explore__head { display: flex; align-items: center; min-width: 0; }
+.cat-explore__title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; }
+.cat-explore__head .section-tabs { min-width: 0; }
+/* Compact lens tabs: a 28 px segmented control. */
+.cat-explore__head .tabs__list { padding: 3px; }
+.cat-explore__head .tabs__tab { height: 28px; padding: 0 11px; gap: 5px; font-size: 13px; }
+.cat-explore__head .tabs__tab .i { width: 14px; height: 14px; }
+.cat-explore__more { margin-top: -2px; }
+/* A topic index, not a grid of boxes: rows separated by hairlines, in as many ~420 px columns as fit (two on desktop, one on phones).
+   GOV.UK moved its topic browse from a grid to a list after A/B testing showed people find things faster in a list. Each row is one
+   link: icon in its family's tone, name, a one-line definition, its busiest narrower concepts as a quiet line, a chevron. Hover tints
+   the row; no borders around it, no shadow. */
+.cat-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); column-gap: 40px; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--separator); }
+.cat-topics > li { min-width: 0; border-bottom: 1px solid var(--separator); }
+.cat-topic { display: grid; grid-template-columns: 20px minmax(0, 1fr) 16px; align-items: start; column-gap: 12px; margin: 0 -10px; padding: 14px 10px; border-radius: var(--radius-lg); color: var(--foreground); text-decoration: none; transition: background-color var(--dur-fast) var(--ease-out); }
+.cat-topic:hover { background: color-mix(in oklab, var(--default) 55%, transparent); }
+.cat-topic:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cat-topic__ic { display: inline-flex; padding-top: 1px; color: color-mix(in oklab, var(--tone) 85%, var(--foreground)); }
+.cat-topic__ic .i { width: 18px; height: 18px; }
+[data-theme="dark"] .cat-topic__ic { color: color-mix(in oklab, var(--tone) 55%, white); }
+.cat-topic__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cat-topic__name { font-size: 14.5px; line-height: 20px; font-weight: 600; letter-spacing: -.005em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cat-topic__def { font-size: 13px; line-height: 19px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cat-topic__kids { margin-top: 4px; font-size: 12.5px; line-height: 18px; color: color-mix(in oklab, var(--foreground) 78%, var(--muted)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.cat-topic__sep { margin: 0 6px; color: var(--muted); opacity: .7; }
+.cat-topic__more { color: var(--muted); }
+.cat-topic__chev { display: inline-flex; align-self: center; color: var(--muted); opacity: .55; transition: opacity var(--dur-fast), transform var(--dur-fast) var(--ease-out); }
+.cat-topic:hover .cat-topic__chev, .cat-topic:focus-visible .cat-topic__chev { opacity: 1; transform: translateX(2px); }
+.cat-skel-topic { display: flex; flex-direction: column; gap: 6px; padding: 16px 0; }
+@media (prefers-reduced-motion: reduce) { .cat-topic, .cat-topic__chev { transition: none; } .cat-topic:hover .cat-topic__chev { transform: none; } }
 
-/* ───── Filter bar: inline filters · Views · sort · layout ───── */
+/* ───── A concept's page: a plain section header — where it sits, what it means, where to go next ───── */
+.cat-concept { display: flex; flex-direction: column; gap: 8px; min-width: 0; margin-bottom: 20px; }
+.cat-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; min-width: 0; margin-left: -6px; color: var(--muted); }
+.cat-crumbs > .i { flex: none; opacity: .6; }
+.cat-crumb { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 6px; border-radius: var(--radius-md); background: none; font-size: 13px; color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
+.cat-crumb:hover { background: var(--default-soft); color: var(--foreground); }
+.cat-crumb:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.cat-concept__title { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.cat-concept__title h2 { margin: 0; min-width: 0; font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -.015em; }
+.cat-concept__ic { flex: none; display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-lg); background: color-mix(in oklab, var(--tone) 13%, var(--surface)); color: color-mix(in oklab, var(--tone) 80%, var(--foreground)); }
+.cat-concept__ic .i { width: 20px; height: 20px; }
+.cat-concept__def { margin: 0; max-width: 72ch; font-size: 14px; line-height: 21px; color: var(--muted); }
+.cat-concept__facts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; font-size: 13px; line-height: 19px; }
+.cat-concept__fact { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.cat-concept__k { flex: none; font-size: 12px; font-weight: 500; color: var(--muted); }
+/* Move within the family: underline tabs (All, then each narrower concept of the top concept) that never change while you move. */
+.cat-sub { margin-top: 8px; }
+/* A chosen tab's own narrower concepts, under the tabs; the chosen one pressed. Then what the chosen concept means. */
+.cat-concept__subs { display: flex; flex-wrap: wrap; gap: 6px; }
+.cat-concept__about { display: flex; flex-direction: column; gap: 6px; }
+/* A concept to go to: a quiet outlined chip with its icon, its name, its count when it is one of the results' facets. */
+.cat-cl { display: inline-flex; align-items: center; gap: 6px; height: 28px; max-width: 280px; padding: 0 10px 0 8px; border-radius: var(--radius-full); background: transparent; box-shadow: inset 0 0 0 1px var(--border); color: var(--foreground); font-size: 12.5px; font-weight: 500; transition: background-color var(--dur-fast); }
+.cat-cl > .i { flex: none; color: color-mix(in oklab, var(--tone) 80%, var(--foreground)); }
+.cat-cl:hover { background: var(--default-soft); }
+.cat-cl:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.cat-cl[aria-pressed="true"] { background: color-mix(in oklab, var(--tone) 12%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone) 45%, var(--border)); }
+.cat-cl[aria-pressed="true"]:hover { background: color-mix(in oklab, var(--tone) 18%, var(--surface)); }
+.cat-cl__n { font-size: 12px; font-weight: 400; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ───── Filter bar: one button per scheme · More filters (one Filters sheet on phones) ───── */
 .cat-bar { display: flex; align-items: center; gap: 8px; min-width: 0; margin-bottom: 16px; }
 .cat-bar__filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
-.cat-bar__end { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
-.cat-bar .filter-button { max-width: 240px; }
+.cat-bar .filter-button { max-width: 260px; }
 .cat-bar .filter-button .truncate { min-width: 0; }
 .cat-fb-all { display: none; }
-.cat-bar .cat-views { max-width: 200px; }
-.cat-bar .cat-views > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cat-bar .cat-views.is-set { color: var(--accent-soft-foreground); }
-.cat-layoutsw { display: inline-flex; }
-.cat-layoutsw button { padding: 0 8px; }
 
 /* ───── What the search understood: concept chips (× searches without one), the meanings of an ambiguous term ───── */
 .cat-interp { display: flex; flex-direction: column; gap: 8px; margin: -4px 0 16px; min-width: 0; }
@@ -75,10 +116,24 @@
 .cat-chip:hover { background: var(--accent-soft-hover); }
 .cat-chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .cat-chip__k { font-weight: 400; opacity: .75; flex: none; }
+/* The words that named a concept by another of its names ("cbvc"): quieter, after the concept. */
+.cat-chip__via { flex: none; font-weight: 400; opacity: .7; }
 .cat-chip .i { flex: none; }
-.cat-results { min-width: 0; }
-/* Compact document tiles: as many columns as fit at ≥ 216 px; two on phones. */
-.cat-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(216px, 1fr)); gap: 16px 14px; }
+/* Views, sort and layout at the end of the results heading. */
+.cat-head__end { display: flex; align-items: center; gap: 4px; flex: none; }
+.cat-head__end .cat-views { max-width: 200px; }
+.cat-head__end .cat-views > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-head__end .cat-views.is-set { color: var(--accent-soft-foreground); }
+.cat-layoutsw { display: inline-flex; }
+.cat-layoutsw button { padding: 0 8px; }
+.cat-results { min-width: 0; container: cat-results / inline-size; }
+/* Document cards: six a row on desktop, one fewer for every ~170 px the results column loses (two on phones). */
+.cat-cards { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 12px; }
+@container cat-results (max-width: 1019px) { .cat-cards { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@container cat-results (max-width: 849px) { .cat-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@container cat-results (max-width: 679px) { .cat-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@container cat-results (max-width: 509px) { .cat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; } }
+@container cat-results (max-width: 319px) { .cat-cards { grid-template-columns: minmax(0, 1fr); } }
 .cat-locked { display: flex; align-items: center; gap: 8px; width: fit-content; margin-top: 20px; padding: 6px 10px; border-radius: var(--radius-lg); background: transparent; font-size: 13px; color: var(--muted); cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast); }
 .cat-locked:hover { background: var(--default-soft); color: var(--foreground); }
 .cat-locked:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -93,8 +148,6 @@
 .cat-qgroup--compact .cat-qgroup__title { font-size: 13px; color: var(--muted); }
 
 /* Skeletons */
-.cat-skel-search { display: block; width: 260px; max-width: 100%; height: 32px; border-radius: var(--radius-3xl); }
-.cat-skel-pill { display: block; flex: none; height: 32px; border-radius: var(--radius-full); }
 .cat-skel-media { display: block; aspect-ratio: 16 / 10; border-radius: 0; }
 
 /* ───── Filter popovers (rendered in the overlay layer, so not scoped to .cat) ───── */
@@ -152,24 +205,35 @@
 
 /* ───── Responsive ───── */
 @container app (max-width: 1023px) {
-  /* Tablets: Views and Sort keep their icons (and aria-labels), so filters, views, sort and layout share one line; it wraps if not. */
-  .cat-bar { flex-wrap: wrap; row-gap: 8px; }
-  .cat-bar .cat-views > span, .cat-bar .cat-sort > span, .cat-bar .cat-sort > .i:last-of-type, .cat-bar .cat-views > .i:last-of-type { display: none; }
+  /* Tablets: Views and Sort keep their icons (and aria-labels). */
+  .cat-head__end .cat-views > span, .cat-head__end .cat-sort > span, .cat-head__end .cat-sort > .i:last-of-type, .cat-head__end .cat-views > .i:last-of-type { display: none; }
 }
 @container app (max-width: 679px) {
-  .cat-top { gap: 10px; margin-bottom: 16px; }
-  /* Phones: search fills the bar beside Filters, views and sort. */
-  .cat-search.search-field { flex: 1 1 0; min-width: 0; }
-  .cat-search .search-field__group { height: 40px; }
-  .cat-search .search-field__input { font-size: 15px; }
-  .cat-pills { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: -2px -16px; padding: 2px 16px; }
+  /* Phones: Search is an icon that opens into a field taking the whole row; Ask AI is an icon; the page's own search replaces the
+     global one and the map (a wide-screen view) steps out. An open search takes the whole row until it folds back. */
+  .topbar__inner:has(.cat-askbtn) .topbar-search, .cat-mapbtn { display: none; }
+  .topbar__center { flex: 0 0 auto; max-width: none; margin: 0 0 0 auto; }
+  .cat-tools { gap: 4px; }
+  .cat-topsearch:not(.is-open) { display: none; }
+  .cat-searchbtn { display: inline-flex; }
+  .cat-askbtn { width: var(--control-sm); min-width: var(--control-sm); padding: 0; }
+  .cat-askbtn > span { display: none; }
+  .topbar__inner:has(.cat-topsearch.is-open) :is(.topbar__context, .topbar__end, .cat-searchbtn, .cat-askbtn) { display: none; }
+  .topbar__inner:has(.cat-topsearch.is-open) .topbar__center { flex: 1 1 auto; margin: 0; }
+  .cat-explore { margin-bottom: 28px; }
+  /* The lenses scroll sideways; the topic index is one column. */
+  .cat-topic { padding: 12px 10px; }
+  .cat-topic__def { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .cat-concept__title h2 { font-size: 20px; line-height: 28px; }
+  .cat-concept__ic { width: 36px; height: 36px; }
   /* One Filters button (bottom sheet) instead of a row of filter buttons. */
   .cat-bar { flex-wrap: nowrap; margin-bottom: 12px; }
   .cat-bar__filters { display: none; }
   .cat-fb-all { display: inline-flex; height: 40px; }
-  .cat-bar .cat-layoutsw { display: none; }
-  .cat-bar .cat-views, .cat-bar .cat-sort { height: 40px; }
-  .cat-bar .cat-views > span, .cat-bar .cat-sort > span, .cat-bar .cat-sort > .i:last-of-type, .cat-bar .cat-views > .i:last-of-type { display: none; }
+  .cat-head__end .cat-layoutsw { display: none; }
   .cat-chips { margin-left: 0; flex-basis: 100%; order: 3; }
-  .cat-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+  .cat-interp { margin-top: -2px; }
+  .cat-interp__k { flex-basis: 100%; }
+  .cat-chip--concept, .cat-qopt { max-width: 100%; }
+  .cat-qgroups { gap: 24px; }
 }

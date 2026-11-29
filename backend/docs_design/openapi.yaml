@@ -5647,7 +5647,7 @@ paths:
         - Knowledge
       operationId: ListConceptProposals
       summary: List concept proposals.
-      description: 'Newest first. Filter: `state`, `scheme`, `kind`, `origin`. Proposals come from clustering the unclassified pool, from reviewers'' repeated corrections and from members; the classifier never creates concepts.'
+      description: 'Newest first. Filter: `state`, `scheme`, `kind`, `origin`. Proposals come from clustering the unclassified pool, from reviewers'' repeated corrections, from members and from source catalogue categories no concept matched in a batch import; the classifier never creates concepts.'
       x-permission: conceptProposals.list
       parameters:
         - $ref: '#/components/parameters/Workspace'
@@ -14153,7 +14153,8 @@ components:
             - SCHEDULE
             - PLATFORM_RETRY
             - TAXONOMY
-          description: TAXONOMY = started by PublishConceptScheme to reclassify the documents a new version affects; system-only (CreateIngestionRun with TAXONOMY → INVALID_ARGUMENT on `trigger`). RetryIngestionRun keeps `classifyOnly`.
+            - BULK
+          description: TAXONOMY = started by PublishConceptScheme to reclassify the documents a new version affects; system-only (CreateIngestionRun with TAXONOMY → INVALID_ARGUMENT on `trigger`). BULK = created by the operator's bulk ingestion script, in process, and processed only by its `bulk` lane worker (`document_contract.md` "Bulk ingestion"); output only (CreateIngestionRun with BULK → INVALID_ARGUMENT on `trigger`; RetryIngestionRun of a BULK run starts a MANUAL or PLATFORM_RETRY run). RetryIngestionRun keeps `classifyOnly`.
         state:
           type: string
           enum:
@@ -14405,6 +14406,7 @@ components:
         errorClass:
           type: string
           readOnly: true
+          description: "Provider-neutral failure category of a FAILED task, never a raw message: `unsupported_format`, `content_unavailable`, `timeout` (past the document's processing deadline), `resource_limit` (parsing needed more memory than allowed), `parser_crash` (the parsing process crashed on the file, also when read again in a fresh one), `provider_refused`, `provider_unavailable` (the model provider stayed unavailable for this document while it served others), `interrupted`, `internal`."
         createTime:
           type: string
           format: date-time
@@ -16495,6 +16497,7 @@ components:
             - CLUSTER
             - CORRECTION
             - MEMBER
+            - SOURCE
           readOnly: true
         state:
           type: string

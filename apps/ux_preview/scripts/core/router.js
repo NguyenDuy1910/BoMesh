@@ -21,8 +21,7 @@ route('/workspaces', { page: 'workspaces', mode: 'auth', title: 'Choose a worksp
 // A public workspace's own address (/w/{code}): join it as a member. Works signed out (sign in or create an account, then back
 // here); a private or unknown workspace answers the same way (features/auth.js).
 route('/w/:code', { page: 'joinWorkspace', mode: 'auth', title: 'Join a workspace' });
-// Member — Home is the knowledge-first landing in every workspace; `module` routes exist only where the workspace has that module on (core/workspace.js)
-route('/home', { page: 'home', mode: 'workspace', nav: 'home', title: 'Home' });
+// Member — Knowledge (/knowledge) is the landing in every workspace, New chat (/chat) second; `module` routes exist only where the workspace has that module on (core/workspace.js)
 route('/spaces', { page: 'spaces', mode: 'workspace', nav: 'spaces', title: 'Spaces', module: 'spaces', simLoad: true });
 route('/space/:id', { page: 'space', mode: 'workspace', nav: 'space', title: 'Space', module: 'spaces', simLoad: true });
 route('/work', { page: 'work', mode: 'workspace', nav: 'work', title: 'Work', module: 'work', simLoad: true });
@@ -76,6 +75,8 @@ const REDIRECTS = [
   [/^\/access$/, () => '/people'], [/^\/p\/models$/, () => '/p/health'], [/^\/review$/, () => '/chat'], [/^\/knowledge\/browse$/, () => '/knowledge'],
   // All conversations and the Recent page became the sidebar's Recent list; My library's Contributions became My contributions.
   [/^\/(chats|recent)$/, () => '/chat'],
+  // Home was retired: its old address opens the landing (Knowledge).
+  [/^\/home$/, () => '/knowledge'],
   [/^\/knowledge\/library$/, (m, q) => (q.tab === 'contributions' ? `/contributions?${q.open ? 'open=' + encodeURIComponent(q.open) : ''}` : q.tab === 'recent' ? '/chat' : null)],
   [/^\/(documents|knowledge-health)$/, () => '/studio'],
   // Old Studio sections (Review, Taxonomy, Library, Master data, Quality, Knowledge flow) and Documents views (Issues →
@@ -89,7 +90,7 @@ const REDIRECTS = [
 ];
 
 function parseHash() {
-  const h = decodeURI(location.hash.slice(1)) || (S.signedIn ? homeRoute() : '/signin');
+  const h = decodeURI(location.hash.slice(1)) || (S.signedIn ? landingRoute() : '/signin');
   let [p, q = ''] = h.split('?');
   // Redirects apply in order and chain (e.g. /documents → /studio, then Knowledge Studio rewrites its old tab).
   for (const [re, to] of REDIRECTS) {
@@ -113,6 +114,13 @@ function setQuery(patch) {
   const qs = new URLSearchParams(q).toString();
   history.replaceState(null, '', '#' + S.cur.path + (qs ? '?' + qs : ''));
   render();
+}
+/** Patch query params as a new history entry: a move people expect Back to undo (opening another concept's page). */
+function pushQuery(patch) {
+  const q = { ...S.cur.query, ...patch };
+  Object.keys(q).forEach(k => (q[k] === '' || q[k] == null) && delete q[k]);
+  const qs = new URLSearchParams(q).toString();
+  go(S.cur.path + (qs ? '?' + qs : ''));
 }
 /** Run an action after navigation settles (e.g. open a dialog on the destination page). */
 function goThen(path, fn) { go(path); setTimeout(fn, 60); }

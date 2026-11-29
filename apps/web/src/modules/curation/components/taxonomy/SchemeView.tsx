@@ -11,8 +11,8 @@ import { errorMessage } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
 import { freeDomainColor } from "@/lib/tones";
 import { useWorkspace } from "@/lib/workspace";
-import { conceptIcon } from "@/modules/home/domainIcon";
 import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
+import { conceptIcon } from "@/modules/knowledge/conceptIcon";
 import { fold } from "@/modules/knowledge/model";
 import {
   ancestorsOf,

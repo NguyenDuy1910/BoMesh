@@ -274,7 +274,7 @@
     const dark = resolvedTheme() === 'dark';
     return `<div class="ds" id="ds-scroll" data-keep-scroll>
       <header class="ds-top"><div class="ds-top__inner">
-        ${btn('Back to app', { v: 'ghost', size: 'sm', icon: 'arrow-left', href: S.signedIn ? homeRoute() : '/signin' })}
+        ${btn('Back to app', { v: 'ghost', size: 'sm', icon: 'arrow-left', href: S.signedIn ? landingRoute() : '/signin' })}
         <span class="grow"></span>
         ${btn(dark ? 'Light mode' : 'Dark mode', { size: 'sm', icon: dark ? 'sun' : 'moon', act: 'ds-theme' })}
       </div></header>

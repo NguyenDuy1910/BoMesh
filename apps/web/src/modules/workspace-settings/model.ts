@@ -1,7 +1,7 @@
 /**
  * Workspace settings (preview `features/settings.js`, `core/workspace.js`): name
  * validation, the workspace setup — template defaults, modules, space types and
- * AI workflows — and the Home map background, mapped onto `Workspace` and
+ * AI workflows — and the knowledge map background, mapped onto `Workspace` and
  * `WorkspaceSettings`. Pure; covered by `tests/workspace-settings.test.mts`.
  */
 
@@ -164,7 +164,7 @@ export function resetBody(settings: Settings | null | undefined, template: Templ
   });
 }
 
-/* ── Map background (preview `features/home.js` `home-bg`, docs/HOME.md "Map background") ── */
+/* ── Map background (Knowledge › Map, docs/KNOWLEDGE_MAP.md) ── */
 
 export type MapBackground = Schema<"MapBackground">;
 

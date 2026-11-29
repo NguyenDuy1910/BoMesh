@@ -43,7 +43,7 @@ type Row = { kind: "folder"; item: Item } | { kind: "doc"; item: Item };
 type Overlay = { kind: "new"; parent: string } | { kind: "import"; parent: string } | { kind: "edit"; folder: Item } | { kind: "access"; folder: Item } | null;
 
 /**
- * Contents (preview `contentsTab`): the collection's structure (the folder tree Home draws) and its documents in one
+ * Contents (preview `contentsTab`): the collection's structure (the folder tree the knowledge map draws) and its documents in one
  * place — a folder tree beside the open folder's folders and documents. Folders are made, described, moved and
  * removed here, documents are moved between them, and a folder can take its own access. `?folder=<id>` opens a folder.
  */

@@ -663,7 +663,7 @@ Table concept_proposals {
   definition text
   broader_concept_id uuid [note: 'new_concept only']
   target_concept_id uuid [note: 'Set exactly for label']
-  origin varchar(16) [not null, note: 'cluster | correction | member']
+  origin varchar(16) [not null, note: 'cluster | correction | member | source']
   state varchar(16) [not null, default: 'open', note: 'open | accepted | rejected; decided_at set exactly when not open']
   concept_id uuid [note: 'The draft Concept that accepting created']
   decided_by_user_id uuid
@@ -736,18 +736,22 @@ Table document_profiles {
   issuer_concept_id uuid [note: 'An authority Concept of the Document tenant (trigger)']
   campus_concept_id uuid [note: 'An authority Concept of the Document tenant (trigger)']
   document_number varchar(128) [note: 'As printed: 123/QĐ-ĐHCNKT-ĐT']
+  document_number_key varchar(128) [note: 'document_number without whitespace, lower-cased (set with it, CHECK both or neither): what supersession references match']
   issued_on date
   effective_on date
   applicability_level varchar(16) [note: 'institution | unit | program | cohort; NULL = unknown, treated as institution']
   applicability_cohorts smallint[] [not null, default: `{}`, note: 'Entry years']
   applicability_confidence real
-  field_sources jsonb [not null, default: `{}`, note: '{field: extracted|human}; extraction never overwrites human fields']
-  unresolved_supersedes text[] [not null, default: `{}`, note: 'Superseded document numbers not yet matched to an Item']
+  field_sources jsonb [not null, default: `{}`, note: '{field: extracted|source|human}; extraction never overwrites source or human fields']
+  unresolved_supersedes text[] [not null, default: `{}`, note: 'Keys (as document_number_key) of superseded numbers not yet matched to an Item']
   revision_number int
+  source_metadata jsonb [note: 'The source catalogue record a batch import created the Document from: {record, source, url, metadata (raw, as the source gave it), normalized, categories [{id, name, path, kind}], digest}; NULL for uploads and connector Documents; CHECK object or NULL']
   updated_at timestamptz [not null]
   indexes {
     issuer_concept_id
     issued_on
+    document_number_key [note: 'Resolving a supersession reference']
+    unresolved_supersedes [type: gin, note: 'The documents waiting for a number (@>)']
   }
 }
 
@@ -1008,7 +1012,7 @@ Table external_resources {
 Table ingestion_runs {
   id uuid [pk]
   tenant_id uuid [not null]
-  trigger_type varchar(16) [not null, note: 'manual | api | schedule | platform_retry | taxonomy (reclassification after a scheme publish)']
+  trigger_type varchar(16) [not null, note: 'manual | api | schedule | platform_retry | taxonomy (reclassification after a scheme publish) | bulk (the bulk ingestion script, in process; only bulk lane workers claim it, default lane workers never do)']
   scope jsonb [not null, default: `{}`, note: 'IngestionRun.selector as asked: {item_ids (<= 1000), filter (AIP-160 text), filter_item_ids (items the filter names; the filter is echoed only to readers of all of them)}. Scheduled runs: a filter on their source and PENDING or OUTDATED']
   status varchar(16) [not null, default: 'queued', note: 'queued | running | succeeded | failed | cancelled. succeeded allows failed tasks; failed means the run itself stopped']
   configuration jsonb [not null, default: `{}`, note: 'Fixed at creation: processing_version, models, batch_max_items, batch_max_bytes, parallelism, classification {concepts (ids), note, rerank {scheme_code: [concept ids]}, schemes (codes; empty = all)}, classify_only, read_images (IngestionRun.readImages)']
@@ -1037,7 +1041,7 @@ Table ingestion_run_items {
   batch_number int [note: 'Assigned by the run planner; null until planned']
   phases jsonb [not null, default: `[]`, note: '[{phase, state, started_at, finished_at, done, total}]; IngestionTask.phase is the last entry']
   error jsonb [note: 'user-safe google.rpc.Status why this Document was not processed']
-  error_class varchar(64) [note: 'provider-neutral failure category (timeout, rate_limited, unsupported_format, provider_refused, interrupted (its worker died mid-task), …); never a raw message']
+  error_class varchar(64) [note: 'provider-neutral failure category: unsupported_format | content_unavailable | timeout | resource_limit | provider_refused | provider_unavailable | interrupted (its worker died mid-task) | internal; transient provider errors are retried, never a class; never a raw message']
   revision_number int [note: 'item revision this task processed, recorded at start. A finish whose revision or governing Collection changed meanwhile leaves index_status pending and marks the payload dirty']
   chunk_count int
   started_at timestamptz

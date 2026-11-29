@@ -16,9 +16,17 @@ Four things are genuinely OpenRouter-specific and are normalized here:
   therefore never named by the agent;
 * ``session_id``, OpenRouter's sticky-routing key, which mirrors the request's
   ``prompt_cache_key`` so every request of one conversation reaches the
-  provider endpoint holding its warm prompt cache; and
+  provider endpoint holding its warm prompt cache — sent only when the base URL
+  is OpenRouter's own; any other OpenAI-compatible endpoint (a local proxy) gets
+  the plain OpenAI request; and
 * embeddings, which are a separate API with a separate client and a raw payload
   contract, deliberately not routed through the Responses client.
+
+Non-streaming responses and embeddings are asked again while they fail
+transiently, and an exhausted key or a provider that stays down raises
+:class:`~bomesh.provider_gate.ProviderUnavailableError`
+(:func:`~bomesh.provider_gate.call_with_retries`). Streaming requests keep the
+SDK's own retries: the agent's sampling loop owns what follows.
 """
 
 from __future__ import annotations
@@ -36,9 +44,11 @@ from openai.types.responses import (
 )
 
 from bomesh.document_index import EmbeddingRejectedError
+from bomesh.provider_gate import DEFAULT_RETRY_POLICY, RetryPolicy, call_with_retries
 
-#: Embedding responses no retry can change: bad request, key, credit, model.
-_REJECTED_EMBEDDING_STATUSES = frozenset({400, 401, 402, 403, 404, 422})
+#: Embedding responses no retry can change: bad request, unknown model, a
+#: refused input. (A rejected key or spent credit is ProviderUnavailableError.)
+_REJECTED_EMBEDDING_STATUSES = frozenset({400, 403, 404, 413, 422})
 #: Idle seconds an embedding connection stays open (httpx defaults to 5): a
 #: search a minute after the last one reuses it instead of a new TLS handshake.
 _EMBEDDING_KEEPALIVE_SECONDS = 60.0
@@ -62,6 +72,7 @@ class OpenRouterTransport:
         timeout: float = 60.0,
         client: httpx.AsyncClient | None = None,
         responses_client: AsyncOpenAI | None = None,
+        retry_policy: RetryPolicy = DEFAULT_RETRY_POLICY,
     ) -> None:
         self.api_key = api_key or os.getenv("OPENROUTER_API_KEY")
         self.model = model or os.getenv("OPENROUTER_MODEL")
@@ -73,6 +84,8 @@ class OpenRouterTransport:
         if timeout <= 0:
             raise ValueError("timeout must be greater than zero")
         self._base_url = base_url.rstrip("/")
+        # OpenRouter's own request fields only where OpenRouter answers.
+        self._openrouter = (httpx.URL(self._base_url).host or "").endswith("openrouter.ai")
         self._headers = {
             "Authorization": f"Bearer {self.api_key}",
             "Content-Type": "application/json",
@@ -93,6 +106,8 @@ class OpenRouterTransport:
         # should not open a second connection pool it never uses.
         self._responses_client = responses_client
         self._owns_responses_client = responses_client is None
+        self._single_attempt_client: AsyncOpenAI | None = None
+        self._retry_policy = retry_policy
 
     def _responses(self) -> AsyncOpenAI:
         if self._responses_client is None:
@@ -103,6 +118,13 @@ class OpenRouterTransport:
                 timeout=self._timeout,
             )
         return self._responses_client
+
+    def _single_attempt(self) -> AsyncOpenAI:
+        """The Responses client without SDK retries: :func:`call_with_retries` owns them."""
+
+        if self._single_attempt_client is None:
+            self._single_attempt_client = self._responses().with_options(max_retries=0)
+        return self._single_attempt_client
 
     async def responses(
         self,
@@ -115,10 +137,14 @@ class OpenRouterTransport:
 
         if "stream" in params:
             raise ValueError("use stream_response for streaming Responses requests")
-        response = await self._responses().responses.create(
-            model=self._model(model),
-            input=input,
-            **_with_session(params),
+        selected_model = self._model(model)
+        session_params = self._with_session(params)
+        response = await call_with_retries(
+            self.provider,
+            lambda: self._single_attempt().responses.create(
+                model=selected_model, input=input, **session_params
+            ),
+            policy=self._retry_policy,
         )
         return cast(Response, response)
 
@@ -137,7 +163,7 @@ class OpenRouterTransport:
             model=self._model(model),
             input=input,
             stream=True,
-            **_with_session(params),
+            **self._with_session(params),
         )
         return cast(AsyncStream[ResponseStreamEvent], stream)
 
@@ -158,14 +184,22 @@ class OpenRouterTransport:
         selected_model = model or self.embedding_model
         if not selected_model:
             raise ValueError("OpenRouter embedding model is required")
-        response = await self._client.post(
-            f"{self._base_url}/embeddings",
-            headers=self._headers,
-            json={"model": selected_model, "input": input, **params},
-        )
-        if response.status_code in _REJECTED_EMBEDDING_STATUSES:
-            raise EmbeddingRejectedError(response.status_code, _error_detail(response))
-        response.raise_for_status()
+
+        async def post() -> httpx.Response:
+            response = await self._client.post(
+                f"{self._base_url}/embeddings",
+                headers=self._headers,
+                json={"model": selected_model, "input": input, **params},
+            )
+            return response.raise_for_status()
+
+        try:
+            response = await call_with_retries(self.provider, post, policy=self._retry_policy)
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if status in _REJECTED_EMBEDDING_STATUSES:
+                raise EmbeddingRejectedError(status, _error_detail(exc.response)) from exc
+            raise
         payload = response.json()
         if not isinstance(payload, dict):
             raise ValueError("OpenRouter returned a non-object response")
@@ -194,6 +228,11 @@ class OpenRouterTransport:
             await self._client.aclose()
         if self._owns_responses_client and self._responses_client is not None:
             await self._responses_client.close()
+
+    def _with_session(self, params: dict[str, Any]) -> dict[str, Any]:
+        """``session_id`` (OpenRouter's sticky route) only on OpenRouter; elsewhere the plain request."""
+
+        return _with_session(params) if self._openrouter else params
 
     def _model(self, model: str | None) -> str:
         selected_model = model or self.model

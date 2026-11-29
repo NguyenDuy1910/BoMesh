@@ -5,7 +5,7 @@ import test from "node:test";
 import "./support/register-aliases.mjs";
 
 const { DOMAIN_COLORS, freeDomainColor, categoryColor } = await import("../src/lib/tones.ts");
-const { CONCEPT_ICONS } = await import("../src/modules/home/domainIcon.ts");
+const { CONCEPT_ICONS } = await import("../src/modules/knowledge/conceptIcon.ts");
 const tx = await import("../src/modules/knowledge/taxonomy.ts");
 const model = await import("../src/modules/knowledge/model.ts");
 
@@ -50,7 +50,7 @@ const taxonomy = tx.buildTaxonomy(
   ],
 );
 
-test("schemes: tab order, classification vs authority, the first scheme, lookup by name or ID", () => {
+test("schemes: tab order, classification vs authority, lookup by name or ID", () => {
   assert.deepEqual(
     taxonomy.schemes.map((s) => tx.resourceKey(s.name)),
     ["domain", "document-type", "function", "org-unit"],
@@ -63,8 +63,6 @@ test("schemes: tab order, classification vs authority, the first scheme, lookup 
     tx.authoritySchemes(taxonomy).map((s) => tx.resourceKey(s.name)),
     ["org-unit"],
   );
-  assert.equal(tx.firstScheme(taxonomy)?.name, `${W}/domain`);
-  assert.equal(tx.firstScheme(tx.EMPTY_TAXONOMY), null);
   assert.equal(tx.schemeByName(taxonomy, "document-type")?.name, `${W}/document-type`);
   assert.equal(tx.schemeByName(taxonomy, `${W}/function`)?.displayName, "Nghiệp vụ");
   assert.equal(tx.schemeOfConcept(D("cv")), `${W}/domain`);
@@ -180,9 +178,11 @@ test("Browse facets: one per classification scheme (by scheme ID, prefixes = the
   assert.ok(concepts.every((s) => s.excludedFromFilter));
   assert.equal(model.catalogSearchRequest(p, "w", { facets: false }).facetSpecs, undefined);
 
-  // Links: scheme facets first, then the static ones; a concept's Browse link filters its own scheme.
+  // Links: scheme facets first, then the static ones; a concept's Browse link filters its own scheme and, outside the first
+  // scheme, names it as the page's scheme (`by`), so filters ticked in other schemes later keep the concept's page.
   assert.equal(model.catalogHref({ filters: { type: ["pdf"], domain: ["ai"] } }), "/knowledge?domain=ai&type=pdf");
-  assert.equal(model.conceptHref(T("regulation")), "/knowledge?document-type=regulation");
+  assert.equal(model.conceptHref(taxonomy, D("ai")), "/knowledge?domain=ai");
+  assert.equal(model.conceptHref(taxonomy, T("regulation")), "/knowledge?document-type=regulation&by=document-type");
 });
 
 test("Browse facet options: each scheme takes its own concepts from the concept facets, once each, in the scheme's order", () => {

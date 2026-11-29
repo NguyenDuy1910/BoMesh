@@ -8,7 +8,8 @@ import { createContext, useContext, useLayoutEffect, useState, type ReactNode } 
  * (components/ui) or `<PageChrome/>` once; the CompactHeader reads the state.
  *
  * - Index pages: `title` is the page's H1 in the top row, with `extra` (chips), `meta` (a short dynamic
- *   status, never a static description) and `actions` (compact, icon-only on phones).
+ *   status, never a static description), `center` (the page's own tools centred over the page, e.g. Browse's search
+ *   and Ask AI) and `actions` (compact, icon-only on phones).
  * - Entity pages (`hero: true`): the page renders its own `.page-hero` H1; the top row keeps the trail and
  *   actions and fades `title` in once the hero scrolls away (`is-past-hero` on `#main`).
  * - `crumbs`: the parents, a quiet trail (only the nearest one, as a Back button, on phones). The last crumb,
@@ -25,6 +26,8 @@ export interface PageChromeState {
   extra?: ReactNode;
   meta?: ReactNode;
   actions?: ReactNode;
+  /** Index pages: tools centred in the top row over the page (preview `pageHeader({ center })`). */
+  center?: ReactNode;
   crumbs?: Crumb[];
   /** The page draws its own H1 (`.page-hero` or a reader head); the top row only peeks the title. */
   hero?: boolean;

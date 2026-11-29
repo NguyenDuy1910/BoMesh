@@ -32,6 +32,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from bomesh.db.models.knowledge import ItemConcept
+from bomesh.provider_gate import EMBEDDING_GATE, ProviderUnavailableError, provider_gate
 from bomesh.storage import DocumentStorage, ObjectNotFoundError
 from bomesh.storage.keys import IMMUTABLE_CACHE_CONTROL, taxonomy_cards_key
 
@@ -119,7 +120,10 @@ class Signals:
         if not probe:
             return {}
         try:
-            vector = await embedder.embed_query(probe)
+            async with provider_gate(EMBEDDING_GATE).slot():
+                vector = await embedder.embed_query(probe)
+        except ProviderUnavailableError:
+            raise
         except Exception:
             log.warning("classification probe embedding failed", exc_info=True)
             return {}
@@ -127,6 +131,8 @@ class Signals:
         for code in schemes:
             try:
                 cards = await self._cards(plan, plan.scheme(code), embedder)
+            except ProviderUnavailableError:
+                raise
             except Exception:
                 log.warning("concept cards of scheme %s unavailable", code, exc_info=True)
                 continue
@@ -163,7 +169,10 @@ class Signals:
             if missing:
                 for start in range(0, len(missing), CARD_BATCH):
                     batch = missing[start : start + CARD_BATCH]
-                    vectors = await embedder.embed_documents([card_text(scheme, concept) for concept in batch])
+                    async with provider_gate(EMBEDDING_GATE).slot():
+                        vectors = await embedder.embed_documents(
+                            [card_text(scheme, concept) for concept in batch]
+                        )
                     for concept, card in zip(batch, vectors, strict=True):
                         cards[concept.id] = card
                 await self._store_cards(key, scheme, model, cards)

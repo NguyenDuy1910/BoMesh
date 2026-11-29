@@ -8,7 +8,14 @@ pure (no database, no storage I/O): identities, the block rules, the codec,
 picture externalization and the read projection.
 """
 
-from .codec import MEDIA_TYPE, StructureDecodeError, decode_document, decode_json, encode
+from .codec import (
+    MEDIA_TYPE,
+    StructureDecodeError,
+    decode_document,
+    decode_json,
+    encode,
+    well_formed,
+)
 from .identity import (
     CELL_RANGE_PATTERN,
     MAX_HIGHLIGHT_BOXES,
@@ -74,4 +81,5 @@ __all__ = [
     "externalize_pictures",
     "node_ref",
     "self_ref",
+    "well_formed",
 ]

@@ -21,7 +21,6 @@ dependencies = [
     "qdrant-client>=1.16",
     "sqlalchemy[asyncio]>=2.0,<3",
     "textual>=8,<9",
-    "temporalio>=1.32,<2",
     "uvicorn[standard]>=0.52.1",
     "docling>=2.121,<2.122",
     "pillow>=12,<13",
@@ -29,6 +28,8 @@ dependencies = [
     # Legacy .xls workbooks, converted to .xlsx before parsing.
     "xlrd>=2.0.2,<3",
     "pypdfium2>=5,<6",
+    # RAR and 7z archives expanded into documents (ctypes over the system libarchive).
+    "libarchive-c>=5.1,<6",
     "atlassian-python-api>=5.0.3,<6",
     "docker>=7,<8",
     "croniter>=6.2.4",

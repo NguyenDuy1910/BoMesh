@@ -6845,10 +6845,10 @@ export interface components {
             /** @description Optional on create (default false); immutable. Read the text inside every picture of the documents (Office files, HTML, the typed pages of PDFs) with the configured vision model, placed with each picture. Slower, and one model call per distinct picture. Scanned PDF pages are transcribed whatever this says. True without a configured vision model → FAILED_PRECONDITION (400) reason VISION_MODEL_UNAVAILABLE. A retry keeps the retried run's value. */
             readImages?: boolean;
             /**
-             * @description TAXONOMY = started by PublishConceptScheme to reclassify the documents a new version affects; system-only (CreateIngestionRun with TAXONOMY → INVALID_ARGUMENT on `trigger`). RetryIngestionRun keeps `classifyOnly`.
+             * @description TAXONOMY = started by PublishConceptScheme to reclassify the documents a new version affects; system-only (CreateIngestionRun with TAXONOMY → INVALID_ARGUMENT on `trigger`). BULK = created by the operator's bulk ingestion script, in process, and processed only by its `bulk` lane worker (`document_contract.md` "Bulk ingestion"); output only (CreateIngestionRun with BULK → INVALID_ARGUMENT on `trigger`; RetryIngestionRun of a BULK run starts a MANUAL or PLATFORM_RETRY run). RetryIngestionRun keeps `classifyOnly`.
              * @enum {string}
              */
-            trigger?: "MANUAL" | "API" | "SCHEDULE" | "PLATFORM_RETRY" | "TAXONOMY";
+            trigger?: "MANUAL" | "API" | "SCHEDULE" | "PLATFORM_RETRY" | "TAXONOMY" | "BULK";
             /** @enum {string} */
             readonly state?: "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
             /** @description Counts only tasks whose item the caller can see (Item visibility rule); platform callers get full counts without names. */
@@ -6956,6 +6956,7 @@ export interface components {
             readonly phase?: "QUEUED" | "FETCHING" | "PARSING" | "OCR" | "CLASSIFYING" | "CHUNKING" | "EMBEDDING" | "INDEXING";
             readonly phases?: components["schemas"]["IngestionTaskPhase"][];
             readonly error?: components["schemas"]["Status"];
+            /** @description Provider-neutral failure category of a FAILED task, never a raw message: `unsupported_format`, `content_unavailable`, `timeout` (past the document's processing deadline), `resource_limit` (parsing needed more memory than allowed), `parser_crash` (the parsing process crashed on the file, also when read again in a fresh one), `provider_refused`, `provider_unavailable` (the model provider stayed unavailable for this document while it served others), `interrupted`, `internal`. */
             readonly errorClass?: string;
             /** Format: date-time */
             readonly createTime?: string;
@@ -8044,7 +8045,7 @@ export interface components {
             /** @description LABEL: the concept that would get the label. */
             readonly targetConcept?: string;
             /** @enum {string} */
-            readonly origin?: "CLUSTER" | "CORRECTION" | "MEMBER";
+            readonly origin?: "CLUSTER" | "CORRECTION" | "MEMBER" | "SOURCE";
             /** @enum {string} */
             readonly state?: "OPEN" | "ACCEPTED" | "REJECTED";
             /** @description The DRAFT concept accepting created (NEW_CONCEPT). */

@@ -168,7 +168,9 @@ Evidence passages → bounded context → one citable reference per chunk
   pass over the documents labeled with them (accepted labels through
   `concept_closure`, OR within a scheme, AND across schemes, ≤ 5,000 readable
   documents, `search_item_content(within_item_ids=…)`; `scope.documents` only
-  widens and is unchanged). Passes are fused by RRF, then each chunk's score is
+  widens and is unchanged). Passes are fused by RRF (chunks a pass scores
+  equally share their rank, so the backend's arbitrary order among them does
+  not separate them), then each chunk's score is
   multiplied by `1 + 0.5·match` (share of the reading's schemes its document —
   or its section, for section labels — carries), `1.3` when the document applies
   to the searcher's program, faculty or cohort (`Member.affiliation`) or to a
@@ -177,7 +179,8 @@ Evidence passages → bounded context → one citable reference per chunk
   document supersedes it (unless the query asks for history). With several
   queries a chunk takes its best multiplier.
 - **Applicability exclusion.** A document whose applicability is explicit
-  (entered by a person, or extracted with confidence ≥ 0.9) and names another
+  (entered by a person, stated by the source catalogue it was imported
+  from, or extracted with confidence ≥ 0.9) and names another
   unit or program than the searcher's is dropped, unless the query names that
   unit. Institution-wide documents and unknown scope are always kept; an
   unsure scope is only not boosted.

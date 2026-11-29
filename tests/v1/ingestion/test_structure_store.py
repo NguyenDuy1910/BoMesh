@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 from docx import Document as DocxDocument
+from docling_core.types.doc import DocItemLabel, DoclingDocument
 from openpyxl import Workbook
 from PIL import Image
 from sqlalchemy import select, update
@@ -17,8 +18,9 @@ from sqlalchemy import select, update
 from bomesh.connector.processing import DoclingChunker
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Item, ItemRevision
-from bomesh.document_structure import StructureManifest, StructureView
+from bomesh.document_structure import StructureManifest
 from bomesh.runtime import AppRuntime
+from bomesh.services.knowledge_items.original_parser import OriginalParser, shared_downloads
 from bomesh.services.knowledge_items.structure_store import StructureStore
 from bomesh.storage.keys import content_key
 from harness import Fakes, World
@@ -208,3 +210,61 @@ async def test_every_chunk_points_at_blocks_of_its_structure_and_quotes_plain_te
             assert view.unit_index(ref) is not None
         assert not any(marker in chunk.quote for marker in ("**", "](", "```"))
     assert view.total > 0
+
+
+class _Processor:
+    """Parses any file into a one-line document."""
+
+    def parse_path(self, path: Any, *, file_name: str, **_: Any) -> DoclingDocument:
+        document = DoclingDocument(name=file_name)
+        document.add_text(label=DocItemLabel.TEXT, text=path.read_bytes().decode())
+        return document
+
+
+class _ShownAsIs:
+    """The Original preview of a PDF is the PDF itself."""
+
+    def __init__(self, key: str) -> None:
+        self._key = key
+
+    async def pdf_key(self, item_id: Any, revision_number: int | None = None) -> str:
+        return self._key
+
+    def stored_pdf_key(self, item: Item, revision: ItemRevision) -> str | None:
+        return self._key
+
+
+async def test_one_task_downloads_its_original_once_for_the_parse_and_the_locator(
+    fakes: Fakes, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = b"%PDF-1.4 scanned pages"
+    document = await _stored_document(
+        world, fakes, name="scan.pdf", mime_type="application/pdf", data=data
+    )
+    revision = document.current_revision
+    assert revision is not None
+    key = content_key(document.workspace_code, revision.content_id)
+    downloads: list[str] = []
+    download = fakes.storage.download_to_path
+
+    async def counting(object_key: str, path: Any, *, max_bytes: int) -> Any:
+        downloads.append(object_key)
+        return await download(object_key, path, max_bytes=max_bytes)
+
+    monkeypatch.setattr(fakes.storage, "download_to_path", counting)
+    parser = OriginalParser(
+        object_storage=fakes.storage,
+        processor=_Processor(),  # type: ignore[arg-type]
+        pdfs=_ShownAsIs(key),
+    )
+
+    async with shared_downloads():
+        parsed = await parser.parse(document, revision=revision)
+        async with parser.shown_pdf(document, revision) as shown:
+            assert shown is not None and shown.read_bytes() == data
+    assert parsed.texts[0].text == data.decode()
+    assert downloads == [key]
+
+    # Outside a task's scope, each read downloads its own copy.
+    await parser.parse(document, revision=revision)
+    assert downloads == [key, key]

@@ -7,7 +7,9 @@ Engines: :mod:`.run_engine` (Ingestion Run state), :mod:`.source_store` and
 
 Process: :mod:`.worker` (``python -m bomesh.services.ingestion.worker``) claims
 runs and syncs from PostgreSQL with advisory locks, fires due schedules and
-runs index upkeep; :mod:`.executor` executes one run.
+runs index upkeep; :mod:`.executor` executes one run. Workers belong to a lane:
+``default`` claims every run except trigger ``bulk``, ``bulk`` only those
+(the bulk ingestion script's in-process worker, ``worker.run_lane``).
 
 Cross-domain API (light modules):
 

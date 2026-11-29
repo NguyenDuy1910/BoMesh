@@ -29,8 +29,14 @@ _NO_COLLECTION_ID = "__no_collection_id__"
 _SEARCH_RETRY_DELAYS = (0.5, 1.0)
 #: Points per upsert request. Qdrant refuses a JSON body over 32 MiB, and one
 #: point (a 1536-float vector in JSON plus its payload) is about 35 KB: a
-#: document of a thousand chunks would not fit in one request.
+#: document of a thousand chunks would not fit in one request. Points are built
+#: per request, so a large document never holds all its SDK points at once.
 _UPSERT_BATCH_POINTS = 256
+#: Dense candidates are found on int8-quantized vectors, then re-scored with the
+#: original vectors (on disk) over twice as many candidates.
+_DENSE_SEARCH_PARAMS = qmodels.SearchParams(
+    quantization=qmodels.QuantizationSearchParams(rescore=True, oversampling=2.0)
+)
 
 
 class _QdrantBackend:
@@ -91,56 +97,32 @@ class _QdrantBackend:
         if inspect.isawaitable(result):
             await result
 
-    async def upsert_points(
-        self,
-        points: list[Any],
-        *,
-        collection_name: str | None = None,
-    ) -> None:
-        for start in range(0, len(points), _UPSERT_BATCH_POINTS):
-            await self._maybe_await(
-                self.client.upsert(
-                    collection_name=collection_name or self.collection_name,
-                    points=points[start : start + _UPSERT_BATCH_POINTS],
-                )
-            )
-
     async def replace_item_points(
         self,
         *,
         item_id: str,
         tenant_id: str,
-        records: Iterable[Any],
-        vectors: Iterable[Iterable[float]],
+        records: Sequence[Any],
+        vectors: Sequence[Sequence[float]],
     ) -> None:
         """Replace one Item's derived records without exposing SDK models."""
 
-        resolved_records = list(records)
-        resolved_vectors = [list(vector) for vector in vectors]
-        if len(resolved_records) != len(resolved_vectors):
+        if len(records) != len(vectors):
             raise ValueError("every indexed chunk requires one embedding")
         await self.tombstone_item_points(item_id, tenant_id=tenant_id)
-        await self.upsert_points(
-            [
-                qmodels.PointStruct(
-                    id=record.point_id,
-                    vector={
-                        DENSE_VECTOR_NAME: vector,
-                        SPARSE_VECTOR_NAME: qmodels.Document(
-                            text=record.payload.contextual_text,
-                            model=BM25_MODEL,
-                            options=BM25_OPTIONS,
-                        ),
-                    },
-                    payload=record.payload.to_payload(),
+        for start in range(0, len(records), _UPSERT_BATCH_POINTS):
+            end = start + _UPSERT_BATCH_POINTS
+            await self._maybe_await(
+                self.client.upsert(
+                    collection_name=self.collection_name,
+                    points=[
+                        _point(record, vector)
+                        for record, vector in zip(
+                            records[start:end], vectors[start:end], strict=True
+                        )
+                    ],
                 )
-                for record, vector in zip(
-                    resolved_records,
-                    resolved_vectors,
-                    strict=True,
-                )
-            ]
-        )
+            )
 
     async def search_item_points(
         self,
@@ -358,6 +340,7 @@ class _QdrantBackend:
                     query=vector,
                     using=DENSE_VECTOR_NAME,
                     filter=query_filter,
+                    params=_DENSE_SEARCH_PARAMS,
                     limit=candidate_limit,
                 ),
                 qmodels.Prefetch(
@@ -513,6 +496,23 @@ class _QdrantBackend:
         if inspect.isawaitable(value):
             return await value
         return value
+
+
+def _point(record: Any, vector: Sequence[float]) -> qmodels.PointStruct:
+    """One index record as a Qdrant point: dense vector, server-side BM25, payload."""
+
+    return qmodels.PointStruct(
+        id=record.point_id,
+        vector={
+            DENSE_VECTOR_NAME: list(vector),
+            SPARSE_VECTOR_NAME: qmodels.Document(
+                text=record.payload.contextual_text,
+                model=BM25_MODEL,
+                options=BM25_OPTIONS,
+            ),
+        },
+        payload=record.payload.to_payload(),
+    )
 
 
 def _ids(values: Iterable[str]) -> list[str]:

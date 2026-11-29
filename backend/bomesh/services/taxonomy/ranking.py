@@ -399,7 +399,7 @@ async def item_signals(
         concepts,
         is_superseded,
     ) in rows.tuples():
-        explicit = source == "human" or (
+        explicit = source in ("human", "source") or (
             source == "extracted"
             and confidence is not None
             and confidence >= APPLICABILITY_AUTO_THRESHOLD
@@ -496,14 +496,23 @@ def factor(
 
 def fuse(passes: Sequence[Sequence[ContextualChunk]]) -> list[ContextualChunk]:
     """One list of the passes' chunks: a single pass keeps its scores; several are
-    fused by reciprocal rank (each chunk once, scored ``Σ 1/(k + rank)``)."""
+    fused by reciprocal rank (each chunk once, scored ``Σ 1/(k + rank)``).
+
+    Chunks a pass scores equally share their rank (the first one's position):
+    which of them a backend lists first is arbitrary, and must not change how
+    they rank once boosted."""
     non_empty = [chunks for chunks in passes if chunks]
     if len(non_empty) <= 1:
         return list(non_empty[0]) if non_empty else []
     scores: dict[str, float] = {}
     first: dict[str, ContextualChunk] = {}
     for chunks in non_empty:
-        for rank, chunk in enumerate(chunks, start=1):
+        rank, previous = 0, None
+        for position, chunk in enumerate(chunks, start=1):
+            score = chunk.relevance_score
+            if score is None or score != previous:
+                rank = position
+            previous = score
             scores[chunk.id] = scores.get(chunk.id, 0.0) + 1.0 / (RRF_K + rank)
             first.setdefault(chunk.id, chunk)
     return [

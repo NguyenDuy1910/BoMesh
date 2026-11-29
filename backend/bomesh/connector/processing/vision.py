@@ -1,16 +1,19 @@
-"""The configured vision model, and the text it reads inside pictures.
+"""The configured vision model, its one HTTP client, and the text it reads inside pictures.
 
-Scanned PDF pages go through Docling's VLM pipeline with this model
-(``docling._vision_converter``). Pictures inside documents — slides saved as
-images, diagrams, screenshots — are read here, one call per distinct picture,
-only for a run that asks for it (``IngestionRun.readImages``).
+Scanned PDF pages (:mod:`.transcription`) and pictures inside documents —
+slides saved as images, diagrams, screenshots — are read through one
+:class:`VisionClient` per processor, so every request reuses its connections.
+Each request holds a slot of the process's vision gate and is asked again
+while the provider fails transiently (:mod:`bomesh.provider_gate`); a provider
+that cannot serve anyone raises :class:`~bomesh.provider_gate.ProviderUnavailableError`
+unchanged, never as the document's failure. Pictures are read one call per
+distinct picture, only for a run that asks for it (``IngestionRun.readImages``).
 """
 
 from __future__ import annotations
 
 import base64
 import hashlib
-import time
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -25,6 +28,8 @@ from docling_core.types.doc import (
     PictureMeta,
 )
 from PIL.Image import Image
+
+from bomesh.provider_gate import VISION_GATE, call_with_retries_sync, provider_gate
 
 from . import DoclingTranscriptionError
 
@@ -41,12 +46,6 @@ _PICTURE_PROMPT = (
     "summarize, translate, describe or invent anything. Output only the Markdown. "
     f"If the image has no text, reply with exactly {_NO_TEXT}."
 )
-#: The model stopped before the end (a runaway repetition, or content withheld).
-_INCOMPLETE_FINISH_REASONS = frozenset({"length", "content_filter"})
-#: Busy (rate-limited) or failing upstream: worth asking again shortly.
-_RETRY_STATUSES = frozenset({408, 429, 500, 502, 503, 504})
-#: Waits before the 2nd, 3rd and 4th attempt; a Retry-After header wins when shorter than a minute.
-_RETRY_DELAYS = (2.0, 5.0, 15.0)
 
 #: PNG bytes → the text in the picture ("" when it has none).
 PictureReader = Callable[[bytes], str]
@@ -60,7 +59,9 @@ class VisionModel:
     base_url: str
     model: str
     timeout_seconds: float = 120.0
-    concurrency: int = 2
+    #: Pages of one document read at once (``BOMESH_VISION_CONCURRENCY``); the
+    #: process's vision gate bounds the requests of every document together.
+    concurrency: int = 4
     max_tokens: int = 8192
 
     def __post_init__(self) -> None:
@@ -70,68 +71,91 @@ class VisionModel:
             raise ValueError("vision model limits must be positive")
 
 
-def picture_reader(
-    vision: VisionModel, *, transport: httpx.BaseTransport | None = None
-) -> PictureReader:
-    """Read one picture with ``vision``; any failure is a :class:`DoclingTranscriptionError`.
+#: The model stopped before the end: its output limit, or content withheld.
+INCOMPLETE_FINISH_REASONS = frozenset({"length", "content_filter"})
 
-    A rate limit or an upstream error is asked again (``_RETRY_DELAYS``);
-    only the last failure fails the picture.
+
+@dataclass(frozen=True, slots=True)
+class VisionReply:
+    """What the model wrote for one image, and why it stopped (``finish_reason``)."""
+
+    text: str
+    finish_reason: str
+
+    @property
+    def complete(self) -> bool:
+        return self.finish_reason not in INCOMPLETE_FINISH_REASONS
+
+
+class VisionClient:
+    """The vision model behind one HTTP client, shared by every page and picture request.
+
+    Safe to use from several threads at once. Built on first use, never
+    pickled: a processor creates it lazily in the process that reads.
     """
 
-    client = httpx.Client(
-        base_url=vision.base_url.rstrip("/"),
-        headers={"Authorization": f"Bearer {vision.api_key}"},
-        timeout=vision.timeout_seconds,
-        transport=transport,
-    )
+    def __init__(self, vision: VisionModel, *, transport: httpx.BaseTransport | None = None) -> None:
+        self.vision = vision
+        self._client = httpx.Client(
+            base_url=vision.base_url.rstrip("/"),
+            headers={"Authorization": f"Bearer {vision.api_key}"},
+            timeout=vision.timeout_seconds,
+            transport=transport,
+        )
 
-    def post(body: dict[str, object]) -> httpx.Response:
-        for delay in _RETRY_DELAYS:
-            try:
-                response = client.post("/chat/completions", json=body)
-            except httpx.TransportError:
-                time.sleep(delay)
-                continue
-            if response.status_code not in _RETRY_STATUSES:
-                return response.raise_for_status()
-            time.sleep(_retry_after(response, default=delay))
-        return client.post("/chat/completions", json=body).raise_for_status()
+    def read(self, png: bytes, prompt: str) -> VisionReply:
+        """The model's reply to ``prompt`` about the PNG image ``png``.
 
-    def read(png: bytes) -> str:
+        Any reply that is not a finished or cut-short answer — an HTTP error
+        after the retries, a body without a choice, a provider error inside a
+        200 — is a :class:`DoclingTranscriptionError`: never an empty text.
+        """
+
         image = f"data:image/png;base64,{base64.b64encode(png).decode('ascii')}"
         body = {
-            "model": vision.model,
-            "max_tokens": vision.max_tokens,
+            "model": self.vision.model,
+            "max_tokens": self.vision.max_tokens,
             "temperature": 0,
             "messages": [
                 {
                     "role": "user",
                     "content": [
-                        {"type": "text", "text": _PICTURE_PROMPT},
                         {"type": "image_url", "image_url": {"url": image}},
+                        {"type": "text", "text": prompt},
                     ],
                 }
             ],
         }
         try:
-            choice = post(body).json()["choices"][0]
-        except (httpx.HTTPError, ValueError, LookupError, TypeError) as exc:
-            raise DoclingTranscriptionError("the vision model could not read a picture") from exc
-        if choice.get("finish_reason") in _INCOMPLETE_FINISH_REASONS:
+            with provider_gate(VISION_GATE).slot_sync():
+                response = call_with_retries_sync(
+                    "vision",
+                    lambda: self._client.post("/chat/completions", json=body).raise_for_status(),
+                )
+            payload = response.json()
+            failed = bool(payload.get("error"))
+            choice = payload["choices"][0]
+            finish_reason = str(choice.get("finish_reason") or "")
+            text = str((choice.get("message") or {}).get("content") or "").strip()
+        except (httpx.HTTPError, ValueError, LookupError, TypeError, AttributeError) as exc:
+            raise DoclingTranscriptionError("the vision model did not answer") from exc
+        if failed or finish_reason == "error" or not (finish_reason or text):
+            # OpenRouter reports a provider failing mid-answer as a 200 whose
+            # choice finished with "error": that empty text is not the image's.
+            raise DoclingTranscriptionError("the vision model did not finish its answer")
+        return VisionReply(text=text, finish_reason=finish_reason)
+
+
+def picture_reader(client: VisionClient) -> PictureReader:
+    """Read one picture through ``client``; any failure is a :class:`DoclingTranscriptionError`."""
+
+    def read(png: bytes) -> str:
+        reply = client.read(png, _PICTURE_PROMPT)
+        if not reply.complete:
             raise DoclingTranscriptionError("the vision model did not finish reading a picture")
-        text = str((choice.get("message") or {}).get("content") or "").strip()
-        return "" if text == _NO_TEXT else text
+        return "" if reply.text == _NO_TEXT else reply.text
 
     return read
-
-
-def _retry_after(response: httpx.Response, *, default: float) -> float:
-    try:
-        seconds = float(response.headers.get("retry-after", ""))
-    except ValueError:
-        return default
-    return seconds if 0 <= seconds <= 60 else default
 
 
 def read_pictures(
@@ -195,8 +219,11 @@ def _png(image: Image | None) -> bytes | None:
 
 
 __all__ = [
+    "INCOMPLETE_FINISH_REASONS",
     "PictureReader",
+    "VisionClient",
     "VisionModel",
+    "VisionReply",
     "picture_descriptions",
     "picture_reader",
     "read_pictures",

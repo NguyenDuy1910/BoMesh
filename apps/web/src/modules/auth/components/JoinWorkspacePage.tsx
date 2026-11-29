@@ -48,7 +48,7 @@ export function JoinWorkspacePage({ code }: { code: string }) {
   const lookup = useQuery({ queryKey: ["join-workspace", code, session?.user.name], queryFn: () => lookUp(code), enabled: !!session, retry: false, staleTime: 0 });
   const already = lookup.data?.member ?? null;
 
-  /** Into the workspace, replacing the link in history. A new member landing on Home gets its welcome card, which confirms
+  /** Into the workspace, replacing the link in history. A new member landing on Knowledge gets its welcome card, which confirms
       the join in place of the toast. */
   const enter = async (workspace: Schema<"Workspace">, joined: boolean) => {
     const id = resourceId(workspace.name);

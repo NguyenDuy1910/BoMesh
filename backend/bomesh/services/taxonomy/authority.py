@@ -17,7 +17,7 @@ ORG_UNIT_SCHEME = "org-unit"
 PROGRAM_SCHEME = "program"
 AUTHORITY_SCHEMES = (ORG_UNIT_SCHEME, PROGRAM_SCHEME)
 #: An extracted applicability at or above this confidence is explicit
-#: (``conversation_loop.md`` "Knowledge retrieval"): ranking may exclude another unit's document. A human-entered one always is.
+#: (``conversation_loop.md`` "Knowledge retrieval"): ranking may exclude another unit's document. A human-entered or source-stated one always is.
 APPLICABILITY_AUTO_THRESHOLD = 0.9
 
 

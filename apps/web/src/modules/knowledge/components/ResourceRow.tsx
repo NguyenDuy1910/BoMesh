@@ -28,14 +28,14 @@ export function ResDot() {
   );
 }
 
-/** Interactive children never trigger the row/card. */
-export const stop = (e: SyntheticEvent) => e.stopPropagation();
+/** Interactive children never trigger the row. */
+const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /** "Updated just now" / "Updated yesterday" / "Updated 3 days ago" (preview lower-cases the first two). */
 export const updatedLabel = (value?: string) => `Đã cập nhật ${relInline(value)}`;
 
-/** Enter/Space on the row or card itself (not on a control inside it) opens it. */
-export function onActivateKey(open: () => void) {
+/** Enter/Space on the row itself (not on a control inside it) opens it. */
+function onActivateKey(open: () => void) {
   return (e: KeyboardEvent) => {
     if (e.target !== e.currentTarget) return;
     if (e.key === "Enter" || e.key === " ") {
@@ -55,7 +55,7 @@ export function ConceptChips({ resource: r, max = 2 }: { resource: Resource; max
   return (
     <span className="res-concepts" onClick={stop}>
       {ids.slice(0, max).map((c) => (
-        <ConceptTag key={c} taxonomy={taxonomy} concept={c} href={conceptHref(c)} />
+        <ConceptTag key={c} taxonomy={taxonomy} concept={c} href={conceptHref(taxonomy, c)} />
       ))}
       {rest.length ? (
         <span className="res-concepts__more" title={rest.map((c) => conceptLabel(taxonomy, c)).join(", ")} translate="no">

@@ -47,6 +47,7 @@ from bomesh.iam.visibility import ItemVisibility
 from bomesh.services.ingestion.common import is_platform_caller, run_name
 from bomesh.services.ingestion.run_engine import (
     ACTIVE_RUN_STATUSES,
+    BULK_TRIGGER,
     INTERNAL,
     RETRYABLE_ITEM_STATUSES,
     IngestionRunService,
@@ -82,8 +83,9 @@ MAX_SELECTED_ITEMS = 1000
 MAX_CLASSIFICATION_CONCEPTS = 50
 MAX_CLASSIFICATION_NOTE = 1000
 PAUSED_MESSAGE = "Ingestion is paused for this workspace."
-#: Triggers a caller may ask for; ``SCHEDULE`` is set only by a Source's schedule and
-#: ``TAXONOMY`` only by the system (reclassification after a taxonomy publish).
+#: Triggers a caller may ask for; ``SCHEDULE`` is set only by a Source's schedule,
+#: ``TAXONOMY`` only by the system (reclassification after a taxonomy publish) and
+#: ``BULK`` only by the bulk ingestion script (:meth:`IngestionRuns.create_bulk`).
 _REQUESTED_TRIGGERS = {"MANUAL": "manual", "API": "api", "PLATFORM_RETRY": "platform_retry"}
 #: Window of the throughput, failure rate and error classes without a ``createTime`` bound.
 SUMMARY_WINDOW = timedelta(hours=1)
@@ -112,7 +114,7 @@ class IngestionRunRecord:
     run_id: UUID
     #: ``ingestion_runs.status`` (queued, running, succeeded, failed, cancelled).
     state: str
-    #: ``ingestion_runs.trigger_type`` (manual, api, schedule, platform_retry).
+    #: ``ingestion_runs.trigger_type`` (manual, api, schedule, platform_retry, taxonomy, bulk).
     trigger: str
     counts: RunCounts
     selector: RunSelection | None
@@ -192,6 +194,63 @@ class IngestionRuns:
         ``classification.concepts`` are concept resource names here; the run stores
         their ids. Nothing selected is an empty run that succeeds at once.
         """
+        return await self._create(
+            ctx,
+            workspace_id,
+            selector,
+            classification=classification,
+            read_images=read_images,
+            classify_only=classify_only,
+            trigger=trigger,
+            bulk=False,
+            request_id=request_id,
+            validate_only=validate_only,
+        )
+
+    async def create_bulk(
+        self,
+        ctx: RequestContext,
+        workspace_id: UUID,
+        item_ids: Sequence[UUID],
+        *,
+        read_images: bool = False,
+        request_id: UUID | None = None,
+    ) -> IngestionRunRecord:
+        """A run of trigger BULK over ``item_ids`` (at most :data:`MAX_SELECTED_ITEMS`).
+
+        In-process callers only — the bulk ingestion script (``document_contract.md``
+        "Bulk ingestion"); the API never creates one. Exactly CreateIngestionRun's
+        checks, snapshot, audit, ``requestId`` replay and launch for ``ctx``; only
+        ``bulk`` lane workers claim the run, so it is processed with the script's
+        model profile.
+        """
+        return await self._create(
+            ctx,
+            workspace_id,
+            RunSelection(items=tuple(item_ids)),
+            classification=None,
+            read_images=read_images,
+            classify_only=False,
+            trigger="BULK",
+            bulk=True,
+            request_id=request_id,
+            validate_only=False,
+        )
+
+    async def _create(
+        self,
+        ctx: RequestContext,
+        workspace_id: UUID,
+        selector: RunSelection | None,
+        *,
+        classification: RunClassification | None,
+        read_images: bool,
+        classify_only: bool,
+        trigger: str,
+        bulk: bool,
+        request_id: UUID | None,
+        validate_only: bool,
+    ) -> IngestionRunRecord:
         named = selector is not None and bool(selector.items)
         collections = await self._processable_collections(
             ctx, workspace_id, required=not named
@@ -203,7 +262,7 @@ class IngestionRuns:
                 reason="VISION_MODEL_UNAVAILABLE",
             )
         platform = await is_platform_caller(ctx, workspace_id)
-        db_trigger = _requested_trigger(trigger, platform=platform)
+        db_trigger = BULK_TRIGGER if bulk else _requested_trigger(trigger, platform=platform)
         selection, reviewed = await self._resolve(ctx, workspace_id, selector, collections)
         collections = collections | reviewed
         classification = await self._classification(workspace_id, classification)
@@ -258,7 +317,6 @@ class IngestionRuns:
             if key is not None:
                 await idempotency.remember(key, name)
             run_id, item_count = run.id, run.item_count
-        # [temporal-disabled] await self._engine.launch(run_id, workspace_id, item_count=item_count)
         await self._engine.launch(run_id, item_count=item_count)
         return await self._read(workspace_id, run_id, visibility)
 
@@ -336,7 +394,6 @@ class IngestionRuns:
             if key is not None:
                 await idempotency.remember(key, name)
             new_id, item_count = run.id, run.item_count
-        # [temporal-disabled] await self._engine.launch(new_id, workspace_id, item_count=item_count)
         await self._engine.launch(new_id, item_count=item_count)
         return await self._read(workspace_id, new_id, visibility)
 
@@ -350,10 +407,6 @@ class IngestionRuns:
             ctx, WorkspaceRef(workspace_id), "ingestionRuns.get", write=False
         )
         visibility = await self._visibility(ctx, workspace_id)
-        # [temporal-disabled] An open run whose workflow Temporal lost ended as FAILED first:
-        # async with transaction_scope(self._sessions) as session:
-        #     run = await _run(session, workspace_id, run_id)
-        # await self._engine.refresh(run)
         return await self._read(workspace_id, run_id, visibility)
 
     async def list(
@@ -694,6 +747,10 @@ def _requested_trigger(trigger: str, *, platform: bool) -> str:
     if trigger == "TAXONOMY":
         raise InvalidArgument.for_field(
             "trigger", "TAXONOMY is set only by the system for reclassification runs."
+        )
+    if trigger == "BULK":
+        raise InvalidArgument.for_field(
+            "trigger", "BULK is set only by the bulk ingestion script."
         )
     if trigger not in _REQUESTED_TRIGGERS:
         raise InvalidArgument.for_field(

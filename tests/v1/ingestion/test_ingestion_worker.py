@@ -7,6 +7,7 @@ advisory locks live on their own connections, as in production.
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from typing import Any
@@ -14,7 +15,7 @@ from uuid import UUID, uuid4
 
 import docx
 import pytest
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from bomesh.db.models import (
     IngestionRun,
@@ -22,12 +23,18 @@ from bomesh.db.models import (
     IngestionSync,
     IntegrationConnection,
     Item,
+    ItemIndexState,
+    ItemRevision,
     Tenant,
 )
 from bomesh.document_index import EmbeddingRejectedError
 from bomesh.errors import StatusCode
+from bomesh.iam.authorizer import Authorizer, Principal
+from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.runtime import AppRuntime
-from bomesh.services.ingestion.executor import BatchRetry
+from bomesh.services import DocumentProcessingError
+from bomesh.services.ingestion.executor import BatchRetry, _error_class
+from bomesh.services.knowledge_items.original_parser import ParseLimitExceeded, ParserCrashed
 from bomesh.services.ingestion.run_engine import (
     IngestionRunService,
     LockClaim,
@@ -35,13 +42,15 @@ from bomesh.services.ingestion.run_engine import (
     RunSelection,
     run_lock_key,
 )
-from bomesh.services.ingestion.worker import IngestionWorker
+from bomesh.services.ingestion.runs import IngestionRuns
+from bomesh.services.ingestion.worker import IngestionWorker, run_lane
+from bomesh.services.kernel.context import RequestContext
 from bomesh.services.knowledge_items.item_store import ItemService, item_content_key
 from bomesh.services.previews.manifest import representation_key
 from bomesh.storage.keys import COVER, content_key, derived_key, new_content_id
 from bomesh.services.previews.engine import PREVIEW_CHANNEL, PreviewEngine, preview_request
-from config import IngestionWorkerConfig
-from harness import TEST_DATABASE_URL, Sessions, World
+from config import IngestionWorkerConfig, RunLane
+from harness import TEST_DATABASE_URL, Fakes, Sessions, World, build_runtime, harness_config
 from runs_support import document, held_lock, task_items
 
 pytestmark = pytest.mark.asyncio
@@ -53,7 +62,11 @@ class _Ingestion:
     Calls from ``block_from`` on wait for ``gate``; call ``refuse_call`` is
     refused by the model provider. A ``stubborn`` core ignores a cancel and
     finishes its document anyway once ``gate`` opens: a stale executor that
-    would like to write.
+    would like to write. Call ``hang_call`` never finishes on its own; call
+    ``unavailable_call`` (every call from ``unavailable_from`` on) meets a
+    provider that cannot serve anyone (asking to wait ``retry_after``); calls
+    in ``unreadable_calls`` fail for their content. Each call takes ``hold``
+    seconds.
     """
 
     def __init__(
@@ -63,19 +76,35 @@ class _Ingestion:
         block_from: int | None = None,
         refuse_call: int | None = None,
         stubborn: bool = False,
+        hang_call: int | None = None,
+        unavailable_call: int | None = None,
+        unavailable_from: int | None = None,
+        unreadable_calls: frozenset[int] = frozenset(),
+        retry_after: float = 0.4,
+        hold: float = 0.01,
     ) -> None:
         self._sessions = sessions
         self._block_from = block_from
         self._refuse_call = refuse_call
         self._stubborn = stubborn
+        self._hang_call = hang_call
+        self._unavailable_call = unavailable_call
+        self._unavailable_from = unavailable_from
+        self._unreadable_calls = unreadable_calls
+        self._retry_after = retry_after
+        self._hold = hold
         self.gate = asyncio.Event()
         self.calls: list[UUID] = []
+        self.started: list[float] = []
+        self.unavailable_at: float | None = None
         self.blocked = asyncio.Event()
         self.cancelled = asyncio.Event()
         self.finished: list[UUID] = []
         self.classification_plans = 0
         self.classified: list[UUID] = []
         self.read_images: list[bool] = []
+        self.in_flight = 0
+        self.most_in_flight = 0
 
     def processing_version(self) -> str:
         return "test-version"
@@ -100,24 +129,43 @@ class _Ingestion:
     ) -> int:
         call = len(self.calls)
         self.calls.append(document_id)
+        self.started.append(asyncio.get_running_loop().time())
         self.read_images.append(read_images)
-        async with self._sessions.begin() as session:
-            await ItemService(session).mark_index_processing(document_id)
-        progress("parsing", 0, 1)
-        if call == self._refuse_call:
-            raise EmbeddingRejectedError(402, "no credit left")
-        if self._block_from is not None and call >= self._block_from:
-            self.blocked.set()
-            try:
-                await self.gate.wait()
-            except asyncio.CancelledError:
-                self.cancelled.set()
-                if not self._stubborn:
+        self.in_flight += 1
+        self.most_in_flight = max(self.most_in_flight, self.in_flight)
+        try:
+            async with self._sessions.begin() as session:
+                await ItemService(session).mark_index_processing(document_id)
+            progress("parsing", 0, 1)
+            if call == self._refuse_call:
+                raise EmbeddingRejectedError(402, "no credit left")
+            if call in self._unreadable_calls:
+                raise DocumentProcessingError("The file could not be read.")
+            if call == self._unavailable_call or (
+                self._unavailable_from is not None and call >= self._unavailable_from
+            ):
+                self.unavailable_at = asyncio.get_running_loop().time()
+                raise ProviderUnavailableError("openrouter", "quota", retry_after=self._retry_after)
+            if call == self._hang_call:
+                try:
+                    await asyncio.Event().wait()
+                except asyncio.CancelledError:
+                    self.cancelled.set()
                     raise
-                await self.gate.wait()
-        await asyncio.sleep(0.01)
-        self.finished.append(document_id)
-        return 2
+            if self._block_from is not None and call >= self._block_from:
+                self.blocked.set()
+                try:
+                    await self.gate.wait()
+                except asyncio.CancelledError:
+                    self.cancelled.set()
+                    if not self._stubborn:
+                        raise
+                    await self.gate.wait()
+            await asyncio.sleep(self._hold)
+            self.finished.append(document_id)
+            return 2
+        finally:
+            self.in_flight -= 1
 
 
 class _Archives:
@@ -131,7 +179,10 @@ def _worker(
     *,
     max_concurrent_runs: int = 2,
     max_concurrent_documents: int = 4,
+    document_timeout_seconds: float = 900.0,
     previews: PreviewEngine | None = None,
+    lane: RunLane = "default",
+    stop_when_idle: bool = False,
 ) -> IngestionWorker:
     return IngestionWorker(
         sessions=runtime.sessions(),
@@ -139,21 +190,35 @@ def _worker(
         ingestion=ingestion,  # type: ignore[arg-type]
         archives=_Archives(),  # type: ignore[arg-type]
         syncs=runtime.source_sync_service(),
-        config=IngestionWorkerConfig(
+        config=_worker_config(
             max_concurrent_runs=max_concurrent_runs,
             max_concurrent_documents=max_concurrent_documents,
-            poll_seconds=0.05,
-            graceful_shutdown_seconds=5,
-            lock_database_url=TEST_DATABASE_URL,
+            document_timeout_seconds=document_timeout_seconds,
         ),
         retry=BatchRetry(initial_seconds=0.01, maximum_seconds=0.01),
         status_poll_seconds=0.05,
         previews=previews,
+        lane=lane,
+        stop_when_idle=stop_when_idle,
+    )
+
+
+def _worker_config(**limits: Any) -> IngestionWorkerConfig:
+    return IngestionWorkerConfig(
+        poll_seconds=0.05,
+        graceful_shutdown_seconds=5,
+        lock_database_url=TEST_DATABASE_URL,
+        **limits,
     )
 
 
 async def _queue(
-    runtime: AppRuntime, workspace: Tenant, item_ids: list[UUID], *, read_images: bool = False
+    runtime: AppRuntime,
+    workspace: Tenant,
+    item_ids: list[UUID],
+    *,
+    read_images: bool = False,
+    trigger: str = "manual",
 ) -> UUID:
     """A QUEUED run over ``item_ids``: what CreateIngestionRun leaves for the workers."""
     engine = runtime.ingestion_run_service()
@@ -163,7 +228,7 @@ async def _queue(
             workspace_id=workspace.id,
             selection=RunSelection(items=tuple(item_ids)),
             collections=None,
-            trigger="manual",
+            trigger=trigger,
             created_by_user_id=None,
             read_images=read_images,
         )
@@ -370,6 +435,135 @@ async def test_a_provider_refusal_stops_every_batch_and_fails_the_run(
     assert await _index_statuses(sessions, rest) == {"pending"}
 
 
+async def test_a_document_past_its_deadline_fails_as_timeout_and_frees_its_slot(
+    sessions: Sessions, world: World, runtime: AppRuntime
+) -> None:
+    workspace, items = await _documents(sessions, world, 3)
+    run_id = await _queue(runtime, workspace, items)
+    ingestion = _Ingestion(sessions, hang_call=0)
+    # One slot: the others start only once the hung one gave it back.
+    worker = _worker(
+        runtime, ingestion, max_concurrent_documents=1, document_timeout_seconds=0.5
+    )
+    task = asyncio.create_task(worker.run())
+    try:
+        await _until_finished(sessions, run_id)
+    finally:
+        await _stop(worker, task)
+
+    hung, *rest = ingestion.calls
+    tasks = await task_items(sessions, run_id)
+    assert ingestion.cancelled.is_set()
+    assert (await _run(sessions, run_id)).status == "succeeded"
+    assert (tasks[hung].status, tasks[hung].error_class) == ("failed", "timeout")
+    assert tasks[hung].error is not None and "1-minute limit" in tasks[hung].error["message"]
+    assert await _index_statuses(sessions, [hung]) == {"failed"}
+    assert sorted(rest) == sorted(item for item in items if item != hung)
+    assert {tasks[item].status for item in rest} == {"succeeded"}
+
+
+async def test_an_unavailable_provider_requeues_the_document_and_pauses_the_run(
+    sessions: Sessions, world: World, runtime: AppRuntime
+) -> None:
+    workspace, items = await _documents(sessions, world, 4)
+    run_id = await _queue(runtime, workspace, items)
+    ingestion = _Ingestion(sessions, unavailable_call=0, retry_after=0.5)
+    worker = _worker(runtime, ingestion, max_concurrent_documents=1)
+    task = asyncio.create_task(worker.run())
+    try:
+        await _until_finished(sessions, run_id)
+    finally:
+        await _stop(worker, task)
+
+    tasks = await task_items(sessions, run_id)
+    unavailable = ingestion.calls[0]
+    assert (await _run(sessions, run_id)).status == "succeeded"
+    # Not failed: queued again and processed once the provider answered.
+    assert {row.status for row in tasks.values()} == {"succeeded"}
+    assert tasks[unavailable].error_class is None
+    assert ingestion.calls.count(unavailable) == 2
+    assert sorted(set(ingestion.calls)) == sorted(items)
+    # Nothing started while the run was paused (retry_after 0.5 s, jitter ±20%).
+    assert ingestion.unavailable_at is not None
+    assert ingestion.started[1] - ingestion.unavailable_at >= 0.4
+
+
+async def test_an_outage_fails_no_document_even_when_probes_fail_for_their_content(
+    sessions: Sessions, world: World, runtime: AppRuntime
+) -> None:
+    workspace, items = await _documents(sessions, world, 5)
+    run_id = await _queue(runtime, workspace, items)
+    # The provider serves nobody; two probes fail for their own content. Such a
+    # probe says nothing about the provider: the run must stay paused, and no
+    # Document gets a strike from an outage that serves nobody.
+    ingestion = _Ingestion(
+        sessions, unavailable_from=0, unreadable_calls=frozenset({3, 7}), retry_after=0.05
+    )
+    worker = _worker(runtime, ingestion, max_concurrent_documents=3)
+    task = asyncio.create_task(worker.run())
+    try:
+        deadline = asyncio.get_running_loop().time() + 15
+        while len(ingestion.calls) < 16:
+            assert asyncio.get_running_loop().time() < deadline, "the probes stopped"
+            await asyncio.sleep(0.02)
+        # Past the burst that found the outage, Documents start one at a time.
+        ingestion.most_in_flight = ingestion.in_flight
+        while len(ingestion.calls) < 24:
+            assert asyncio.get_running_loop().time() < deadline, "the probes stopped"
+            await asyncio.sleep(0.02)
+        assert ingestion.most_in_flight <= 1
+    finally:
+        await _stop(worker, task)
+
+    tasks = await task_items(sessions, run_id)
+    unreadable = {ingestion.calls[3], ingestion.calls[7]}
+    assert (await _run(sessions, run_id)).finished_at is None
+    assert {tasks[item].status for item in unreadable} == {"failed"}
+    assert {tasks[item].error_class for item in items} - {None} == {
+        tasks[ingestion.calls[3]].error_class
+    }
+    # The others wait for the provider (one may still be in flight at the stop).
+    assert {tasks[item].status for item in items if item not in unreadable} <= {
+        "queued",
+        "running",
+    }
+
+
+async def test_a_parser_crash_is_its_own_error_class() -> None:
+    assert _error_class(ParserCrashed("crashed twice")) == "parser_crash"
+    assert _error_class(ParseLimitExceeded("too much memory")) == "resource_limit"
+    assert _error_class(DocumentProcessingError("unreadable")) == "unsupported_format"
+
+
+async def test_a_batch_processes_its_documents_side_by_side_within_the_slots(
+    sessions: Sessions, world: World, runtime: AppRuntime
+) -> None:
+    workspace, items = await _documents(sessions, world, 6)
+    run_id = await _queue(runtime, workspace, items)
+    # One batch at a time: any overlap is within a batch.
+    async with sessions.begin() as session:
+        run = await session.get(IngestionRun, run_id)
+        assert run is not None
+        run.configuration = {**run.configuration, "parallelism": 1}
+    ingestion = _Ingestion(sessions, hold=0.3)
+    worker = _worker(runtime, ingestion, max_concurrent_documents=3)
+    task = asyncio.create_task(worker.run())
+    try:
+        await _until_finished(sessions, run_id)
+    finally:
+        await _stop(worker, task)
+
+    tasks = await task_items(sessions, run_id)
+    assert {row.status for row in tasks.values()} == {"succeeded"}
+    sizes: dict[int, int] = {}
+    for row in tasks.values():
+        assert row.batch_number is not None
+        sizes[row.batch_number] = sizes.get(row.batch_number, 0) + 1
+    assert sizes == {0: 3, 1: 3}
+    assert ingestion.most_in_flight == 3
+
+
+
 async def test_two_workers_never_execute_the_same_run(
     sessions: Sessions, world: World, runtime: AppRuntime
 ) -> None:
@@ -388,6 +582,104 @@ async def test_two_workers_never_execute_the_same_run(
     calls = sorted((len(ingestion.calls) for ingestion in ingestions))
     assert calls == [0, 6]
     assert sum(ingestion.classification_plans for ingestion in ingestions) == 1
+
+
+async def test_a_default_worker_never_claims_bulk_runs_and_a_bulk_worker_only_those(
+    sessions: Sessions, world: World, runtime: AppRuntime
+) -> None:
+    workspace, items = await _documents(sessions, world, 3)
+    manual = await _queue(runtime, workspace, items[:1])
+    bulk = await _queue(runtime, workspace, items[1:2], trigger="bulk")
+    ingestion = _Ingestion(sessions)
+    default = _worker(runtime, ingestion)
+    task = asyncio.create_task(default.run())
+    try:
+        await _until_finished(sessions, manual)
+        await asyncio.sleep(0.3)
+    finally:
+        await _stop(default, task)
+    assert ingestion.calls == items[:1]
+    assert (await _run(sessions, bulk)).status == "queued"
+
+    waiting = await _queue(runtime, workspace, items[2:])
+    bulk_ingestion = _Ingestion(sessions)
+    # Returns by itself once its lane has nothing left to claim.
+    await asyncio.wait_for(
+        _worker(runtime, bulk_ingestion, lane="bulk", stop_when_idle=True).run(), timeout=15
+    )
+    assert bulk_ingestion.calls == items[1:2]
+    assert (await _run(sessions, bulk)).status == "succeeded"
+    assert (await _run(sessions, waiting)).status == "queued"
+
+
+async def test_a_bulk_worker_runs_no_maintenance() -> None:
+    with pytest.raises(ValueError):
+        IngestionWorker(
+            sessions=None,  # type: ignore[arg-type]
+            runs=None,  # type: ignore[arg-type]
+            ingestion=None,  # type: ignore[arg-type]
+            archives=None,  # type: ignore[arg-type]
+            syncs=None,  # type: ignore[arg-type]
+            config=_worker_config(),
+            maintenance=(("upkeep", 60.0, lambda: asyncio.sleep(0, 0)),),
+            lane="bulk",
+        )
+
+
+async def test_the_bulk_lane_runner_processes_a_bulk_run_end_to_end_and_returns_when_idle(
+    sessions: Sessions, world: World, fakes: Fakes
+) -> None:
+    config = replace(harness_config(), ingestion_worker=_worker_config(parse_processes=0))
+    runtime = build_runtime(sessions, fakes, config)
+    try:
+        admin = await world.make_user()
+        workspace = await world.make_workspace(admin)
+        library = await world.make_collection(workspace, item_name="Library")
+        notes = await world.make_document(
+            library, item_name="refunds.md", mime_type="text/markdown", published=False
+        )
+        data = b"# Refunds\n\nRefunds are paid within thirty days of approval.\n"
+        revision = notes.current_revision
+        assert revision is not None
+        async with sessions.begin() as session:
+            await session.execute(
+                update(ItemRevision)
+                .where(ItemRevision.id == revision.id)
+                .values(size_bytes=len(data))
+            )
+        fakes.storage.put_bytes(data, content_key(notes.workspace_code, revision.content_id))
+        # A web-flow run waits for a default worker; the bulk lane never takes it.
+        waiting = await _queue(runtime, workspace, [(await document(sessions, library)).id])
+        record = await IngestionRuns.from_runtime(runtime).create_bulk(
+            RequestContext(Principal(admin.id), Authorizer(sessions)), workspace.id, [notes.id]
+        )
+
+        await asyncio.wait_for(run_lane(runtime, stop_when_idle=True), timeout=60)
+
+        run = await _run(sessions, record.run_id)
+        assert (run.trigger_type, run.status) == ("bulk", "succeeded")
+        assert (await task_items(sessions, record.run_id))[notes.id].status == "succeeded"
+        async with sessions.begin() as session:
+            state = await session.get(ItemIndexState, notes.id)
+            assert state is not None
+            assert (state.index_status, state.processed_version) == (
+                "ready",
+                runtime.processing_version(),
+            )
+        assert any(
+            point.payload["item_id"] == str(notes.id) for point in fakes.index_backend.points.values()
+        )
+        assert (await _run(sessions, waiting)).status == "queued"
+
+        # Without stop_when_idle it waits for work until told to stop.
+        stop = asyncio.Event()
+        lane = asyncio.create_task(run_lane(runtime, stop=stop))
+        await asyncio.sleep(0.3)
+        assert not lane.done()
+        stop.set()
+        await asyncio.wait_for(lane, timeout=15)
+    finally:
+        await runtime.aclose()
 
 
 async def test_a_due_schedule_fires_once_and_moves_to_its_next_firing(

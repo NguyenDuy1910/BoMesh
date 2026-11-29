@@ -34,7 +34,7 @@ import { needsTools } from "./parts";
 
 /**
  * My contributions (`/contributions`, preview `P.contributions`): what the member shared, where it stands and
- * what to do next, one server page of a group at a time (search matches the document name). `?open=<id>` (Home,
+ * what to do next, one server page of a group at a time (search matches the document name). `?open=<id>` (
  * the bell, the Reader, the submit toast) opens that contribution once.
  */
 export function ContributionsPage() {

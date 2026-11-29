@@ -67,7 +67,7 @@
     const total = groups.reduce((a, g) => a + g.rows.length, 0);
     // Documents never paginate here: their full set (with filters and sort) is Knowledge.
     const open = groups.find(g => g.id === query.tab && g.id !== 'docs');
-    // Same wording as Home and ⌘K: "Ask AI", answered with sources.
+    // Same wording as ⌘K: "Ask AI", answered with sources.
     const ask = `<button type="button" class="card card--action srch-ask" data-act="srch-ask">${itemIcon('sparkles', 'accent')}<span class="grow stack"><span class="medium">Ask AI</span><span class="t-sm muted truncate"><span translate="no">“${esc(q)}”</span><span aria-hidden="true"> · </span><span>Answer with sources</span></span></span>${ic('arrow-right', 'muted')}</button>`;
     const more = g => (g.id === 'docs'
       ? linkBtn(g.rows.length > PER_GROUP ? `See all ${fmtNum(g.rows.length)} in Knowledge` : 'Open in Knowledge', { href: catalogHref({ q }), icon: 'arrow-right' })

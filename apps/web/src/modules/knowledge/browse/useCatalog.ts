@@ -11,7 +11,7 @@ import { searchItems, type SearchItemsInterpretation, type SearchItemsRequest, t
 import { facetOptions, UPDATED_WINDOWS } from "../model";
 import { knowledgeKeys, useKnowledgeBases, useTaxonomy } from "../queries";
 import { conceptNameOf, conceptPathText } from "../taxonomy";
-import { activeCount, apiParams, BROWSE_ONLY_FIELD, BROWSE_SCOPE, browseSearchRequest, modelFacets, PER_PAGE, setKey, type BrowseFacetDef, type BrowseFacetId, type BrowseParams } from "./catalog";
+import { activeCount, apiParams, BROWSE_ONLY_FIELD, BROWSE_SCOPE, browseSearchRequest, modelFacets, parseBrowseQuery, PER_PAGE, setKey, type BrowseFacetDef, type BrowseFacetId, type BrowseParams } from "./catalog";
 import { useFacetLabel } from "./labels";
 
 export interface BrowseOption {
@@ -32,6 +32,9 @@ export interface CatalogView {
   rows: SearchItemsResult[];
   total: number;
   facets: Partial<Record<BrowseFacetId, BrowseOption[]>>;
+  /** The whole catalog's counts per scheme facet (no words, no filters): which narrower concepts a concept page offers and in
+   *  what order, so choosing filters never reshapes its tabs. */
+  catalogCounts: Partial<Record<BrowseFacetId, readonly { value: string; count: number | null }[]>>;
   /** How the query was read (the concepts it names, ambiguities and their result groups); absent when it names none. */
   interpretation?: SearchItemsInterpretation;
   /** Documents the caller can browse (search placeholder). */
@@ -94,6 +97,19 @@ export function useCatalog(p: BrowseParams, facets: readonly BrowseFacetDef[]): 
   const probe = useQuery({ queryKey: knowledgeKeys.search(ws, POOL_PROBE), queryFn: () => searchItems(ws, POOL_PROBE), enabled: !unfiltered, staleTime: 10 * 60_000, retry: false });
   const poolSize = unfiltered && server.data && !server.isPlaceholderData ? (server.data.totalSize ?? 0) : (probe.data?.totalSize ?? null);
 
+  /* The whole catalog's concept counts: the landing's own request (usually cached), or this one when it is the landing. */
+  const landing = useMemo(() => parseBrowseQuery({}, facets), [facetKey]); // eslint-disable-line react-hooks/exhaustive-deps -- `facetKey` captures the facets
+  const baseRequest = useMemo(() => browseSearchRequest(landing, ws, { facets, pageSize: PER_PAGE }), [landing, ws]); // eslint-disable-line react-hooks/exhaustive-deps -- `landing` follows the facets
+  const base = useQuery({
+    queryKey: knowledgeKeys.search(ws, baseRequest),
+    queryFn: ({ signal }) => searchItems(ws, baseRequest, { signal }),
+    enabled: !taxonomy.isPending && !unfiltered,
+    staleTime: 60_000,
+    retry: false,
+  });
+  const baseData = unfiltered && !server.isPlaceholderData ? server.data : base.data;
+  const catalogCounts = facetOptions(baseData?.facets, apiParams(landing), { taxonomy: t }, modelFacets(facets.filter((f) => f.scheme)));
+
   /* Labels. Owners are named by the searches' `document.owner` facet (`displayName`): no member read per owner. */
   const ownerNames = useMemo(() => {
     const names = new Map<string, string>();
@@ -155,6 +171,7 @@ export function useCatalog(p: BrowseParams, facets: readonly BrowseFacetDef[]): 
     rows: data?.results ?? [],
     total: data?.totalSize ?? 0,
     facets: out,
+    catalogCounts,
     interpretation: data?.interpretation,
     hasNext: !!data?.nextPageToken,
     isPending: server.isPending,

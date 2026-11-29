@@ -70,3 +70,8 @@ Desktop.ini
 
 # Browser network captures carry bearer tokens
 *.har
+
+# Bulk ingestion script: model profile (secrets), per-profile ledgers, reports and logs
+/backend/script/ingestion_prod/.env.ingestion
+/backend/script/ingestion_prod/*/state.sqlite*
+/backend/script/ingestion_prod/*/reports/

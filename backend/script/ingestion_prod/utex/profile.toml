@@ -1,0 +1,417 @@
+# HCM-UTE: the crawl output (python -m script.ingestion_prod utex crawl) into the hcmute workspace.
+# Keys: ../README.md. Runtime state lives under the data root: ingest/state.sqlite, reports/.
+
+[workspace]
+code = "hcmute"
+member = "hcmute.curator"                # the acting member (username or e-mail); audit rows name it
+collection = "Kho tài liệu chung"        # folders below come from seed_fixtures/hcmute/collections.json
+
+[corpus]
+root = "~/Documents/workspace/bomesh_corpus/utex"   # the data root: web/, <source>/, records/, categories/, …
+layout = "records"                       # import what records/<source>.jsonl lists (files and metadata-only records)
+# Upload ids some sites prefix to file names ("4f4c…_cvdi-617-Bieu-mau-19" → "cvdi-617-Bieu-mau-19").
+display_name_strip = '^[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}_'
+
+# Records → documents. A file several records share takes the metadata of the first source below
+# (the curriculum catalogue's record wins over the bare web file). Metadata-only records become one
+# generated Markdown document each. Issuer/applicability come from the record only for these kinds.
+[import]
+sources = ["aao", "libopac", "sdh", "stiao", "jte", "libol", "web", "drive"]
+record_documents = true
+issuer_kinds = ["quy_che_van_ban", "ke_hoach_thong_bao", "bieu_mau", "chuong_trinh_dao_tao", "de_cuong"]
+applicability_kinds = ["quy_che_van_ban", "ke_hoach_thong_bao", "bieu_mau", "chuong_trinh_dao_tao", "de_cuong", "de_thi"]
+proposal_min_records = 5                 # an unresolved subject/program/course category needs this many records
+
+[processing]
+cohort_size = 1000                       # documents per bulk run (at most 1000)
+max_in_flight = 300                      # queued + running documents of the open cohorts
+import_concurrency = 6                   # documents uploaded at once
+read_images = false                      # pictures are not read by the vision model (scans still are)
+min_free_gib = 40                        # preflight refuses below this much free disk
+
+# Worker capacity of this process (the shell's values win; never models or resources).
+[environment]
+BOMESH_INGESTION_MAX_CONCURRENT_RUNS = "4"
+BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS = "8"
+BOMESH_INGESTION_PARSE_PROCESSES = "4"
+
+# ---------------------------------------------------------------------------- folders
+# A file's site is its record's unit (source_metadata.site), else the folder under web/ (e.g.
+# web/fit.hcmute.edu.vn/… → "fit"); a record naming its faculty takes that faculty's site
+# ([mapping.faculties]). Rules apply in order; the first match wins.
+[mapping]
+site_segment = 1
+site_suffix = ".hcmute.edu.vn"
+default = "Văn bản & quy định của Trường"
+
+# Faculty and institute sites → their folder ({unit} below).
+[mapping.units]
+fme = "Khoa Cơ khí Chế tạo máy"
+feee = "Khoa Điện – Điện tử"
+feet = "Khoa Giao thông và Năng lượng"   # former Khoa Cơ khí Động lực (subdomain fae)
+fit = "Khoa Công nghệ Thông tin"
+fce = "Khoa Xây dựng"
+civiltech = "Khoa Xây dựng"
+fcft = "Khoa Công nghệ Hóa học và Thực phẩm"
+fgam = "Khoa In và Truyền thông"
+ffl = "Khoa Ngoại ngữ"
+ite = "Viện Sư phạm Kỹ thuật"
+fe = "Khoa Kinh tế"
+fas = "Khoa Khoa học Ứng dụng"
+fpi = "Khoa Chính trị và Luật"
+fgtfd = "Khoa Thời trang và Du lịch"
+
+# Faculty names sources print (old and new names, as in org-unit.csv; case, accents and dashes
+# do not matter) → site. A unit folder's own name always counts.
+[mapping.faculties]
+fme = ["Khoa Cơ khí", "Khoa Cơ khí Chế tạo máy", "CKM"]
+feee = ["Khoa Điện - Điện tử", "Khoa Điện Điện tử", "Khoa Điện"]
+feet = ["Khoa Cơ khí Động lực", "Khoa Giao thông và Năng lượng"]
+fit = ["Khoa CNTT"]
+fcft = ["Khoa Hóa học và Khoa học Sự sống", "Khoa Công nghệ Hóa học và Thực phẩm"]
+fgam = ["Khoa Mỹ thuật và Truyền thông", "Khoa In và Truyền thông"]
+ite = ["Viện SPKT"]
+fas = ["Khoa KHUD"]
+
+# Academic catalogues (before the unit rules: a thesis naming its faculty is still a thesis).
+[[mapping.rules]]
+sources = ["libol"]
+kinds = ["luan_an", "luan_van", "khoa_luan_do_an"]
+folder = "Học thuật & nghiên cứu/Thư mục thư viện/Khóa luận, luận văn & luận án"
+
+[[mapping.rules]]
+sources = ["libol"]
+kinds = ["giao_trinh_bai_giang"]
+folder = "Học thuật & nghiên cứu/Thư mục thư viện/Giáo trình & sách"
+
+[[mapping.rules]]
+sources = ["libol"]
+folder = "Học thuật & nghiên cứu/Thư mục thư viện/Tài liệu khác"
+
+[[mapping.rules]]
+sources = ["sdh"]
+kinds = ["luan_an", "luan_van"]
+folder = "Học thuật & nghiên cứu/Luận án & luận văn sau đại học"
+
+[[mapping.rules]]
+sources = ["sdh"]
+folder = "Văn bản & quy định của Trường/Đào tạo"
+
+[[mapping.rules]]
+sources = ["stiao"]
+kinds = ["nghien_cuu"]
+folder = "Học thuật & nghiên cứu/Đề tài & dự án nghiên cứu"
+
+[[mapping.rules]]
+sources = ["stiao"]
+folder = "Văn bản & quy định của Trường/Khoa học & Công nghệ"
+
+[[mapping.rules]]
+sources = ["jte"]
+folder = "Học thuật & nghiên cứu/Bài báo tạp chí"
+
+# Curricula, course descriptions and syllabi: the program's faculty, else the school-level folder.
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+units = true
+roles = ["syllabus"]
+folder = "{unit}/Đề cương học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+roles = ["syllabus"]
+folder = "Học thuật & nghiên cứu/Đề cương học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+units = true
+kinds = ["de_cuong"]
+folder = "{unit}/Đề cương học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+kinds = ["de_cuong"]
+folder = "Học thuật & nghiên cứu/Đề cương học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+units = true
+kinds = ["chuong_trinh_dao_tao"]
+folder = "{unit}/Chương trình đào tạo & học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+units = true
+record = "record"
+folder = "{unit}/Chương trình đào tạo & học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+kinds = ["chuong_trinh_dao_tao"]
+folder = "Học thuật & nghiên cứu/Chương trình đào tạo & học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+record = "record"
+folder = "Học thuật & nghiên cứu/Chương trình đào tạo & học phần"
+
+[[mapping.rules]]
+sources = ["aao", "libopac"]
+folder = "Văn bản & quy định của Trường/Đào tạo"
+
+# Faculty files: the crawler's kind picks the subfolder; kind khac stays at the faculty root.
+[[mapping.rules]]
+units = true
+kinds = ["giao_trinh_bai_giang"]
+exts = [".ppt", ".pptx"]
+folder = "{unit}/Bài giảng & slide"
+
+[[mapping.rules]]
+units = true
+kinds = ["de_thi"]
+folder = "{unit}/Đề thi & đáp án"
+
+[[mapping.rules]]
+units = true
+kinds = ["chuong_trinh_dao_tao"]
+folder = "{unit}/Chương trình đào tạo & học phần"
+
+[[mapping.rules]]
+units = true
+kinds = ["de_cuong"]
+folder = "{unit}/Đề cương học phần"
+
+[[mapping.rules]]
+units = true
+kinds = ["giao_trinh_bai_giang"]
+folder = "{unit}/Giáo trình & tài liệu tham khảo"
+
+[[mapping.rules]]
+units = true
+kinds = ["khoa_luan_do_an", "luan_van", "luan_an"]
+folder = "{unit}/Đồ án, khóa luận & luận văn"
+
+[[mapping.rules]]
+units = true
+kinds = ["bieu_mau", "quy_che_van_ban", "ke_hoach_thong_bao", "nghien_cuu"]
+folder = "{unit}/Văn bản & thông báo của đơn vị"
+
+[[mapping.rules]]
+units = true
+folder = "{unit}"
+
+# School-level files: keyword and kind overrides first, then the office site's folder.
+[[mapping.rules]]
+words = '(?:^|-)tuyen-sinh(?:-|$)'
+folder = "Văn bản & quy định của Trường/Tuyển sinh"
+
+[[mapping.rules]]
+kinds = ["chuong_trinh_dao_tao"]
+folder = "Văn bản & quy định của Trường/Đào tạo"
+
+[[mapping.rules]]
+kinds = ["nghien_cuu"]
+folder = "Văn bản & quy định của Trường/Khoa học & Công nghệ"
+
+[[mapping.rules]]
+sites = ["aao", "sdh", "nmo", "daotaotuxa", "fie", "lms"]
+folder = "Văn bản & quy định của Trường/Đào tạo"
+
+[[mapping.rules]]
+sites = ["binhphuoc"]
+folder = "Văn bản & quy định của Trường/Tuyển sinh"
+
+[[mapping.rules]]
+sites = ["alumni"]
+folder = "Văn bản & quy định của Trường/Công tác sinh viên"
+
+[[mapping.rules]]
+sites = ["stiao", "aspt2022"]
+folder = "Văn bản & quy định của Trường/Khoa học & Công nghệ"
+
+[[mapping.rules]]
+sites = ["oia"]
+folder = "Văn bản & quy định của Trường/Hợp tác quốc tế & đối ngoại"
+
+[[mapping.rules]]
+sites = ["qao"]
+folder = "Văn bản & quy định của Trường/Đảm bảo chất lượng & kiểm định"
+
+[[mapping.rules]]
+sites = ["tcns", "dangbo", "hd", "pr"]
+folder = "Văn bản & quy định của Trường/Tổ chức, nhân sự & hành chính"
+
+[[mapping.rules]]
+sites = ["emo"]
+folder = "Văn bản & quy định của Trường/Tài chính & cơ sở vật chất"
+
+[[mapping.rules]]
+sites = ["lib", "trungtamtinhoc"]
+folder = "Văn bản & quy định của Trường/Hạ tầng số, thông tin & thư viện"
+
+# ---------------------------------------------------------------------------- held back
+# Likely personal data, matched on the slug of the path and title; reported, never uploaded.
+[exclude]
+unless = '(?:^|-)(?:de-cuong|dcct)(?:-|$)'   # course outlines lecturers sent through a form
+student_numbers = true                      # a student number in the file name
+
+[[exclude.rules]]
+reason = "form upload (File responses)"
+pattern = '(?:^|-)file-responses(?:-|$)'
+
+[[exclude.rules]]
+reason = "personal document"
+pattern = '(?:^|-)(?:van-bang|cccd|cmnd|can-cuoc|ly-lich|llkh|so-yeu-ly-lich|giay-khai-sinh|hoc-ba|ho-so-ung-tuyen|screenshot|anh-chup-man-hinh)(?:-|$)'
+
+# ---------------------------------------------------------------------------- crawl
+# `utex crawl` (README "Crawl"): every [crawl.sources.<name>] with enabled = true unless --sources names
+# others. Data under [corpus] root: records/<source>.jsonl, categories/, state/, failed/, reports/.
+[crawl]
+rate = 2.0                        # request starts per second per host (default)
+concurrency = 4                   # requests in flight per host (default)
+total_concurrency = 32            # requests in flight overall
+timeout = 90
+retries = 4                       # network errors / 429 / 5xx, exponential backoff + jitter, Retry-After honoured
+max_file_mb = 500
+
+# Old ASP.NET portals on one shared IIS (no robots.txt): ~1 request/s each.
+[crawl.hosts."aao.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 2
+[crawl.hosts."sdh.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 2
+[crawl.hosts."fme.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 2
+[crawl.hosts."feee.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 2
+[crawl.hosts."fce.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 2
+[crawl.hosts."fcft.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 2
+[crawl.hosts."feet.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 2
+[crawl.hosts."library.hcmute.edu.vn"]
+rate = 1.0
+concurrency = 1
+
+# Every *.hcmute.edu.vn site from the homepage + organisation chart; one record per stored file.
+[crawl.sources.web]
+rate = 2.0
+concurrency = 4
+# hosts = ["fit.hcmute.edu.vn"]   # only these hosts (default: all discovered)
+# seeds = ["https://hcmute.edu.vn/"]
+max_pages_per_host = 30000        # 0 = no cap
+max_depth = 0                     # link depth from a site's root (0 = none)
+external_files = false            # documents hosted outside hcmute.edu.vn that university pages link
+queue_drive = true                # hand Google Drive / Docs links to the drive source
+skip_hosts = [                    # other sources' hosts, closed sites, robots-disallowed library
+  "thuvienso.hcmute.edu.vn", "library.hcmute.edu.vn", "libopac.hcmute.edu.vn", "odilo.hcmute.edu.vn",
+  "utexlms.hcmute.edu.vn", "utex.hcmute.edu.vn", "fhqx.hcmute.edu.vn", "fgtfd.hcmute.edu.vn",
+]
+
+# Google Drive / Docs files and folders the web pages link (after web in the same run).
+[crawl.sources.drive]
+rate = 4.0
+concurrency = 6
+
+# Digital library: robots.txt disallows every crawler → off; runs only with --sources thuvienso --i-have-consent.
+[crawl.sources.thuvienso]
+enabled = false
+rate = 1.0
+concurrency = 2
+# categories = ["do-an-khoa-luan-tot-nghiep"]   # default: all
+max_pages = 0                     # listing pages per category (0 = all)
+force = false                     # also documents the library marks read-only (only with its permission)
+
+# Libol 5.0 OPAC (library.hcmute.edu.vn/Libol50, no robots.txt, no login): metadata-only MARC records by ID walk.
+# Full first run ≈ 76.6k MARC pages + one holdings page per LA record (~24k) ≈ 100k requests ≈ 28 h at 1 req/s;
+# later runs read the new-records feed and continue past the last ID.
+[crawl.sources.libol]
+rate = 1.0                        # ≤ 1 request/s (polite; the OPAC is a single classic-ASP server)
+concurrency = 1
+base_url = "http://library.hcmute.edu.vn/Libol50/search/"   # https chain is incomplete (no intermediate cert)
+types = ["LA", "SH"]              # MARC 927 material types emitted: LA theses, SH books/textbooks; ["*"] = all (opt-in)
+holdings_types = ["LA"]           # also fetch the ISBD view (holdings barcodes incl. SKL…/SKC…, OPAC access-point ids)
+thesis_holdings = true            # … and for any type whose 245$b/502 is a thesis statement (theses catalogued as SH)
+drop_tags = ["911", "912"]        # cataloguer names: not kept in raw or normalised metadata
+start_id = 1
+end_id = 0                        # 0 = open-ended
+max_consecutive_empty = 300       # stop after this many empty IDs past the highest known ID
+feed_overlap_days = 14            # incremental: re-read the new-records feed from last run minus this
+feed_hint_days = 365              # first run: feed window that yields the highest catalogued ID
+
+[crawl.sources.libol.type_labels] # 927 code → category name (codes without a label keep the code)
+LA = "Luận văn, luận án"
+SH = "Sách"
+
+# Phòng Đào tạo: curriculum pages + cohort indexes (menu "Chương trình đào tạo") → curriculum PDFs parsed into
+# program (curriculum/<file>) and course (course/<code>) records; regulation tables → regulation/<file> records.
+# PDFs the old crawl stored under web/ are reused (file index), only new ones are downloaded to <root>/aao/.
+[crawl.sources.aao]
+rate = 1.0
+concurrency = 2
+regulations = true
+regulation_pages = [
+  "fb49599f-d6e6-402e-806f-94cbc153e9e1",   # Danh mục quy định - quy chế
+  "877e543f-2ed2-4beb-8e9e-c79fe7993944",   # Danh mục quy định - quy chế giảng viên
+]
+skip_menu = ["Đề án mở ngành"]                # program-opening proposals: documents, not curricula
+# only_programs = ["Công nghệ kỹ thuật máy tính"]   # restrict to programs whose name contains these (default: all)
+
+# Library guidebook (libopac.hcmute.edu.vn/guidebook, no robots.txt): course tree, reading lists (JSON) and
+# syllabus PDFs assets/files/<course code>.pdf. ~2.1k courses × (2 JSON + 1 PDF) ≈ 6.3k requests ≈ 2 h at 1 req/s.
+[crawl.sources.libopac]
+rate = 1.0
+concurrency = 1
+
+# Graduate school (old ASP.NET CMS, GET-only: topic page + "Các tin khác" chain, no postbacks): dissertation /
+# defense articles → sdh:article/<guid> (thesis fields + typed PDFs: full text, summaries vi/en, information page,
+# publication list); the two Excel catalogues → one metadata-only record per row (sdh:thesis/<level>/<hash>).
+# ≈ 150 articles + their PDFs (most already under web/, reused by URL / sha256) + 2 workbooks.
+[crawl.sources.sdh]
+rate = 1.0
+concurrency = 2
+topics = [
+  "711102db-44ce-450d-94ed-c92f35f2f6dd",   # Toàn văn Luận án Tiến sĩ
+  "6fa0138f-dcc1-448a-92eb-ea6ffe1041b0",   # Bảo vệ LATS ở đơn vị chuyên môn (cấp Khoa/Viện)
+  "13cd6295-4746-43c4-af7e-7f6dcf568db2",   # Bảo vệ LATS cấp Trường
+  "9f0df9f9-1b9c-4a2b-a7b8-cc777ce6e7a4",   # Danh mục LATS & LVTN thạc sĩ (Excel catalogues)
+  # "4f6bf39b-34aa-4b75-b93d-723978292646", # Thông tin tốt nghiệp (generic article records)
+  # "a45c2f69-8507-4630-b119-53aad971079b", # Thông báo (incl. master's defense schedules; ~340 articles)
+]
+# catalogues = []                 # extra workbook URLs parsed row by row (besides those the topics link)
+
+# Science & technology office (same CMS): ministry project articles + Excel / text-PDF project and publication lists
+# → stiao:project/<code> (merged across lists), stiao:publication/<hash>, stiao:article/<guid>.
+[crawl.sources.stiao]
+rate = 1.0
+concurrency = 2
+topics = [
+  "1ad71244-6351-46ba-9b57-cd58e7cb62ed",   # Đề tài NCKH (cấp Trường, yearly lists)
+  "ee071324-1eed-42a9-ae02-d4c472796729",   # Đề tài NCKH cấp Bộ (= 2019)
+  "f939bbe3-bdb5-48ef-83a4-6cb51d7ba7a0",   # … cấp Bộ 2020
+  "a39cf2ce-a7e2-4f54-aa57-17e5ff822b17",   # … cấp Bộ 2021
+  "1b79be8d-a88d-4cf0-aa0a-7a85273d7c7a",   # … cấp Bộ 2022
+  "4d8dd410-1823-4ab9-aa90-b9623d0f9274",   # … cấp Bộ 2023
+  "7f4a1865-80a8-49b1-982c-745f83f7b100",   # … cấp Bộ 2024
+  "04d2c5c0-3fd6-476a-b851-6871705dc8ab",   # Công trình khoa học (publication lists)
+  "73b6d7b0-b345-4022-a64d-5773520b1a16",   # Đề tài Sinh viên
+]
+# lists = []                      # extra list URLs (.xls/.xlsx/.pdf) parsed row by row
+
+# Journal of Technical Education Science (OJS 3.3): OAI-PMH oai_dc (incremental from=) + landing page per article
+# (DOI, affiliations, issue, categories, licence) + PDF galley when a Creative Commons licence is stated.
+# ≈ 15 OAI pages + 1.45k landing pages + 1.45k PDFs.
+[crawl.sources.jte]
+rate = 1.0
+concurrency = 2
+base_url = "https://jte.edu.vn/index.php/jte"
+skip_sets = ["jte:TOC", "jte:Sub-cover", "jte:front-p"]   # front matter
+download_pdf = true
+landing_pages = true

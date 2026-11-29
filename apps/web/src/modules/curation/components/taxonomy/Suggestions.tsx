@@ -2,7 +2,7 @@
 
 import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, EyeOff, Layers, Lightbulb, Pencil, Plus, Sparkles, User, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, EyeOff, Layers, Library, Lightbulb, Pencil, Plus, Sparkles, User, X } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -45,6 +45,7 @@ const ORIGIN = {
   CLUSTER: ["Gom từ tài liệu chưa phân loại", Layers],
   CORRECTION: ["Từ chỉnh sửa của người duyệt", Pencil],
   MEMBER: ["Do thành viên đề xuất", User],
+  SOURCE: ["Từ danh mục nguồn đã nhập", Library],
 } as const;
 
 /** A held per-document decision on a card's concept. */

@@ -5,8 +5,10 @@ type) names a :class:`Format`: the representation ``kind``, either
 :attr:`Producer.AS_IS` (the original is the representation) or the producer
 that makes it, and the platform file class of a Document with that content
 (``items.item_type``, :mod:`bomesh.services.knowledge_items.file_types`).
-Adding a format is adding a row; nothing else in the engine or the client
-knows file formats.
+For previews, adding a format is adding a row; nothing else in the engine or
+the client knows file formats. Whether a format is also knowledge (parsed and
+indexed) is the connector's (``FinxFileExtensions``, the Docling processor,
+the archive reader), not this table's.
 """
 
 from __future__ import annotations
@@ -53,7 +55,7 @@ class Producer(StrEnum):
     TABLE = "table"
     #: Charset detection → UTF-8 text.
     TEXT = "text"
-    #: ZIP central directory → ARCHIVE JSON.
+    #: Archive entry list (ZIP central directory, RAR and 7z headers) → ARCHIVE JSON.
     ARCHIVE = "archive"
 
 
@@ -240,7 +242,7 @@ FORMATS: dict[str, Format] = {
         },
         media_type="AUDIO",
     ),
-    **_rows("ARCHIVE", Producer.ARCHIVE, "archive", "zip"),
+    **_rows("ARCHIVE", Producer.ARCHIVE, "archive", "zip rar 7z"),
 }
 
 #: A MIME type → its registry row, for files whose extension is unknown.
@@ -322,6 +324,10 @@ BY_MIME_TYPE: dict[str, str] = {
     "audio/x-flac": "flac",
     "application/zip": "zip",
     "application/x-zip-compressed": "zip",
+    "application/vnd.rar": "rar",
+    "application/x-rar-compressed": "rar",
+    "application/x-rar": "rar",
+    "application/x-7z-compressed": "7z",
 }
 
 

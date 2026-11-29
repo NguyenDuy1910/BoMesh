@@ -18,6 +18,7 @@ import pytest_asyncio
 from harness import Fakes, World, principal
 from knowledge_support import Knowledge
 from sqlalchemy import func, select, update
+from sqlalchemy.exc import DBAPIError
 from taxonomy_support import C, R, S, Taxonomy, rule, seed_taxonomy
 
 from bomesh.db.engine import transaction_scope
@@ -582,7 +583,8 @@ async def test_profiles_keep_human_fields_and_resolve_supersessions(
     async with transaction_scope(setup.sessions) as session:
         profile = await session.get(DocumentProfile, new.id)
         assert profile is not None
-        assert profile.unresolved_supersedes == ["45/QĐ-X"]
+        assert profile.unresolved_supersedes == ["45/qđ-x"]
+        assert profile.document_number_key == "123/qđ-x"
         assert profile.field_sources["number"] == "extracted"
 
     # A person numbers the old document (spacing and case differ): the pending
@@ -643,6 +645,96 @@ async def test_profiles_keep_human_fields_and_resolve_supersessions(
         )
         records = await profiles.profile_records(session, [old.id])
     assert records[old.id].number == "45/qđ - X"
+
+
+async def test_supersession_prefers_the_exact_number_then_its_key(setup: Setup) -> None:
+    tenant = setup.workspace.id
+    printed = await setup.document("Quyết định 7 in hoa")
+    lowered = await setup.document("Quyết định 7 in thường")
+    first = await setup.document("Thay thế chính xác")
+    second = await setup.document("Thay thế theo khoá")
+    async with transaction_scope(setup.sessions) as session:
+        await profiles.set_issuance(
+            session, printed.id, tenant, profiles.IssuanceInput(number="7/QĐ-Y")
+        )
+        await profiles.set_issuance(
+            session, lowered.id, tenant, profiles.IssuanceInput(number="7/qđ-y")
+        )
+        # An exact printed match wins; a number no document has waits under its key.
+        await profiles.write_extracted_profile(
+            session,
+            first.id,
+            tenant,
+            ExtractedMetadata(supersedes=("7/QĐ-Y", "8/QĐ - Y", "8/qđ-y")),
+            revision_number=1,
+        )
+        # No exact match: every document with the same key.
+        await profiles.write_extracted_profile(
+            session,
+            second.id,
+            tenant,
+            ExtractedMetadata(supersedes=("7 / Qđ-Y",)),
+            revision_number=1,
+        )
+    async with transaction_scope(setup.sessions) as session:
+        records = await profiles.profile_records(session, [first.id, second.id])
+        waiting = await session.get(DocumentProfile, first.id)
+    assert records[first.id].supersedes == (printed.id,)
+    assert set(records[second.id].supersedes) == {printed.id, lowered.id}
+    assert waiting is not None and waiting.unresolved_supersedes == ["8/qđ-y"]
+
+
+async def test_resolving_a_number_locks_only_the_profiles_waiting_for_it(
+    setup: Setup,
+) -> None:
+    tenant = setup.workspace.id
+    waiting = await setup.document("Chờ số 45")
+    others = [await setup.document(f"Chờ số khác {n}") for n in range(4)]
+    numbered = await setup.document("Quyết định 45")
+    async with transaction_scope(setup.sessions) as session:
+        await profiles.write_extracted_profile(
+            session, waiting.id, tenant, ExtractedMetadata(supersedes=("45/QĐ-X",)),
+            revision_number=1,
+        )
+        for n, other in enumerate(others):
+            await profiles.write_extracted_profile(
+                session, other.id, tenant,
+                ExtractedMetadata(supersedes=(f"{100 + n}/QĐ-X",)), revision_number=1,
+            )
+
+    def lock(item_id: UUID) -> Any:
+        return (
+            select(DocumentProfile.item_id)
+            .where(DocumentProfile.item_id == item_id)
+            .with_for_update(nowait=True)
+        )
+
+    async with setup.sessions() as session, session.begin():
+        await profiles.set_issuance(
+            session, numbered.id, tenant, profiles.IssuanceInput(number="45/qđ - X")
+        )
+        # Still inside the resolving transaction: the profiles waiting for
+        # other numbers are free, the one it resolved is locked.
+        async with setup.sessions() as probe, probe.begin():
+            for other in others:
+                assert await probe.scalar(lock(other.id)) == other.id
+        with pytest.raises(DBAPIError):
+            async with setup.sessions() as probe, probe.begin():
+                await probe.scalar(lock(waiting.id))
+
+    async with transaction_scope(setup.sessions) as session:
+        records = await profiles.profile_records(session, [waiting.id, *(o.id for o in others)])
+        rows = {
+            row.item_id: row.unresolved_supersedes
+            for row in await session.scalars(
+                select(DocumentProfile).where(
+                    DocumentProfile.item_id.in_([waiting.id, *(o.id for o in others)])
+                )
+            )
+        }
+    assert records[waiting.id].supersedes == (numbered.id,)
+    assert rows[waiting.id] == []
+    assert all(rows[o.id] == [f"{100 + n}/qđ-x"] for n, o in enumerate(others))
 
 
 async def test_classify_document_reuses_the_structure_without_indexing(

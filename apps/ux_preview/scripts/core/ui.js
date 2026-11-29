@@ -118,10 +118,11 @@ const tick = (on, { yes = 'Allowed', no = 'Not allowed' } = {}) =>
       `desc` as its meta lines); the top row keeps the parent trail and the actions, and shows the title once the block
     scrolls away. `heading` replaces the hero's plain H1 when the title is interactive (e.g. rename). `inPage: true` is for
     surfaces that draw their own identity block with the H1 (the reader): the top row treats it as a hero but nothing is
-    rendered. Returns the HTML to place first in the page ('' for index pages). */
-function pageHeader({ title, desc = '', meta = '', actions = '', extra = '', lead = '', heading = '', inPage = false }) {
+    rendered. `center` (index pages): tools centred in the top row over the page (Browse's search and Ask AI). Returns the HTML to
+    place first in the page ('' for index pages). */
+function pageHeader({ title, desc = '', meta = '', actions = '', extra = '', lead = '', heading = '', inPage = false, center = '' }) {
   // Index pages: `heading` (e.g. editableTitle({ tag: 'h1', cls: 'topbar__title' })) replaces the top row's plain H1.
-  S.head = { title, extra, actions, meta: lead || inPage ? '' : meta || desc, hero: !!lead || inPage, heading: lead || inPage ? '' : heading };
+  S.head = { title, extra, actions, center, meta: lead || inPage ? '' : meta || desc, hero: !!lead || inPage, heading: lead || inPage ? '' : heading };
   if (!lead) return '';
   return `<header class="page-hero" id="page-hero"><div class="page-hero__lead">${lead}</div><div class="page-hero__body"><div class="page-hero__title-row">${heading || `<h1 class="page-hero__title">${esc(title)}</h1>`}${extra}</div>${desc ? `<div class="page-hero__meta">${desc}</div>` : ''}</div></header>`;
 }
@@ -301,11 +302,12 @@ function tabs(items, active, base, { variant = 'secondary', act, label = 'Sectio
     - bind:  dotted S.ui path (dialogs/pickers); `live` re-renders on each keystroke;
     - act:   A[act](el, e) runs on each keystroke (with or without bind).
     Always has a clear (×) button while non-empty (CSS-driven, so it appears without a re-render); Escape clears too.
-    size: sm (toolbars, default) | md (dialogs/pickers) | lg (page-level search). full: no max width. enter: A[enter] on ↵. */
-function searchField({ uiKey, bind, act, value, placeholder = 'Search', id, size = 'sm', autofocus, label, full, live, enter, cls = '' }) {
+    size: sm (toolbars, default) | md (dialogs/pickers) | lg (page-level search). full: no max width. enter: A[enter] on ↵.
+    blur: A[blur] when the person leaves the field; esc: A[esc] on Escape once the field is empty (a non-empty one clears first). */
+function searchField({ uiKey, bind, act, value, placeholder = 'Search', id, size = 'sm', autofocus, label, full, live, enter, blur, esc: onEsc, cls = '' }) {
   const v = value ?? (uiKey ? ui(uiKey).q : bind ? getPath(bind) : '') ?? '';
   id = id || (uiKey ? uiKey + '-q' : bind ? 'sf-' + bind.replace(/\W/g, '-') : 'sf-' + (act || 'q'));
-  const attrs = [uiKey ? `data-input="ui-q" data-ui="${uiKey}"` : act ? `data-input="${act}"` : '', bind && `data-bind="${bind}"`, live && 'data-live', enter && `data-enter="${enter}"`, autofocus && 'data-autofocus'].filter(Boolean).join(' ');
+  const attrs = [uiKey ? `data-input="ui-q" data-ui="${uiKey}"` : act ? `data-input="${act}"` : '', bind && `data-bind="${bind}"`, live && 'data-live', enter && `data-enter="${enter}"`, blur && `data-blur="${blur}"`, onEsc && `data-esc="${onEsc}"`, autofocus && 'data-autofocus'].filter(Boolean).join(' ');
   return `<div class="${cx('search-field', 'search-field--' + size, (full || size === 'lg') && 'search-field--full', cls)}">${ic('search', size === 'lg' ? 'i-lg' : '')}<input class="${cx('input', size !== 'md' && 'input--' + size)}" id="${id}" type="search" placeholder="${esc(placeholder || ' ')}" value="${esc(v)}" ${attrs} aria-label="${esc(label || placeholder)}" autocomplete="off" enterkeyhint="search"><span class="search-field__clear">${iconBtn('x', 'Clear search', { size: 'sm', act: 'search-clear' })}</span></div>`;
 }
 /** Single-select filter (dropdown). options: [[value,label],…]; '' = any. */

@@ -25,7 +25,7 @@ from sqlalchemy import (
     select,
     text,
 )
-from sqlalchemy.dialects.postgresql import ARRAY, REAL
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, REAL
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import (
     Mapped,
@@ -649,14 +649,23 @@ class DocumentProfile(Base):
     """Typed issuance and applicability metadata of one Document (1:1, off ``items``).
 
     Processing writes it without touching ``items`` (and its etag), like
-    :class:`ItemIndexState`. ``field_sources`` marks human-set fields that
-    extraction never overwrites.
+    :class:`ItemIndexState`. ``field_sources`` marks fields a person set
+    (``human``) or a source catalogue gave (``source``): extraction never
+    overwrites either. ``source_metadata`` is the catalogue record the
+    Document was imported from, as the source gave it.
     """
 
     __tablename__ = "document_profiles"
     __table_args__ = (
         Index(None, "issuer_concept_id"),
         Index(None, "issued_on"),
+        # Supersession resolution: a number's documents, and the documents waiting for it.
+        Index(None, "document_number_key"),
+        Index(None, "unresolved_supersedes", postgresql_using="gin"),
+        CheckConstraint(
+            "(document_number IS NULL) = (document_number_key IS NULL)",
+            name="document_number_has_key",
+        ),
         CheckConstraint(
             one_of("applicability_level", APPLICABILITY_LEVELS, nullable=True),
             name="applicability_level_is_valid",
@@ -667,6 +676,10 @@ class DocumentProfile(Base):
             name="applicability_confidence_is_valid",
         ),
         CheckConstraint("jsonb_typeof(field_sources) = 'object'", name="field_sources_is_object"),
+        CheckConstraint(
+            "source_metadata IS NULL OR jsonb_typeof(source_metadata) = 'object'",
+            name="source_metadata_is_object",
+        ),
     )
 
     item_id: Mapped[UUID] = uuid_fk("items.id", primary_key=True)
@@ -675,6 +688,8 @@ class DocumentProfile(Base):
     campus_concept_id: Mapped[UUID | None] = uuid_fk("concepts.id")
     #: As printed, e.g. ``123/QĐ-ĐHCNKT-ĐT``.
     document_number: Mapped[str | None] = mapped_column(String(128))
+    #: ``document_number`` without whitespace, lower-cased: what references match.
+    document_number_key: Mapped[str | None] = mapped_column(String(128))
     issued_on: Mapped[date | None] = mapped_column(Date)
     effective_on: Mapped[date | None] = mapped_column(Date)
     #: NULL = unknown, treated as institution.
@@ -687,11 +702,15 @@ class DocumentProfile(Base):
         server_default=text("'{}'::smallint[]"),
     )
     applicability_confidence: Mapped[float | None] = mapped_column(REAL)
-    #: ``{field: extracted | human}``.
+    #: ``{field: extracted | source | human}``.
     field_sources: Mapped[JsonObject] = json_object()
-    #: Superseded document numbers not yet matched to an Item.
+    #: Keys (as ``document_number_key``) of superseded numbers not yet matched to an Item.
     unresolved_supersedes: Mapped[list[str]] = text_array()
     revision_number: Mapped[int | None] = mapped_column(Integer)
+    #: The source record a batch import created the Document from (``document_contract.md``
+    #: "Source metadata"): ``{record, source, url, metadata, normalized, categories, digest}``;
+    #: NULL for uploads and connector Documents.
+    source_metadata: Mapped[JsonObject | None] = mapped_column(JSONB(none_as_null=True))
     updated_at: Mapped[datetime] = updated_now()
 
 

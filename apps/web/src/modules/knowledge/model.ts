@@ -449,8 +449,13 @@ export function catalogHref(p: Partial<CatalogParams> = {}): string {
   return "/knowledge" + (qs ? `?${qs}` : "");
 }
 
-/** Browse filtered to one concept (preview `conceptHref`): its scheme's facet, narrower concepts included. */
-export const conceptHref = (concept: string) => catalogHref({ filters: { [lastSegment(schemeOfConcept(concept))]: [lastSegment(concept)] } });
+/** Browse filtered to one concept (preview `conceptHref`): its scheme's facet, narrower concepts included — that concept's
+ *  page. `by` names the page's scheme when it isn't the first, so concepts chosen in other schemes later narrow the page. */
+export function conceptHref(t: Taxonomy, concept: string): string {
+  const scheme = schemeOfConcept(concept);
+  const href = catalogHref({ filters: { [lastSegment(scheme)]: [lastSegment(concept)] } });
+  return scheme === classSchemes(t)[0]?.name ? href : `${href}${href.includes("?") ? "&" : "?"}by=${encodeURIComponent(lastSegment(scheme))}`;
+}
 
 export const activeFilterCount = (p: CatalogParams) =>
   Object.values(p.filters).reduce((n, v) => n + (v?.length ?? 0), 0) + (p.saved ? 1 : 0);

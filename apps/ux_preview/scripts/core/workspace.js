@@ -24,7 +24,7 @@ const WORKFLOWS = {
   'draft': { label: 'Draft a document', desc: 'A first draft grounded in your sources — proposals, decision records, announcements.', icon: 'pencil', kind: 'draft', spaceTypes: null, audience: 'any' },
 };
 
-/** levels: the knowledge map's level vocabulary (Home). The first four name depths 1–4 (root collection = 1);
+/** levels: the knowledge map's level vocabulary (Knowledge › Map). The first four name depths 1–4 (root collection = 1);
     any entry can be picked by a collection or folder through its `level`. */
 const TEMPLATES = {
   enterprise: {
@@ -40,7 +40,7 @@ const TEMPLATES = {
     levels: ['Faculty', 'Academic department', 'Program group', 'Major', 'Administrative office', 'Forms'],
   },
 };
-/** Optional modules. Home, Knowledge, Inbox and Conversations are core: every workspace has them. */
+/** Optional modules. New chat, Knowledge, Inbox and Conversations are core: every workspace has them. */
 const MODULES = {
   spaces: { label: 'Spaces', desc: 'Organise people, materials and work by team, project, office or course.' },
   work: { label: 'Work', desc: 'AI workflows that produce reviews, drafts, study guides and quizzes.' },
@@ -65,8 +65,8 @@ const LATER_PHASE_MODULES = new Set(['work']);
 function hasModule(m, ws = curWs()) { return !LATER_PHASE_MODULES.has(m) && (ws?.modules?.[m] ?? wsTemplate(ws).modules[m] ?? false); }
 const spaceTypeIds = (ws = curWs()) => ws?.spaceTypes || wsTemplate(ws).spaceTypes;
 const spaceType = id => SPACE_TYPES[id] || SPACE_TYPES.team;
-/** Where a signed-in person lands: the knowledge-first Home, in every workspace. */
-const homeRoute = () => '/home';
+/** Where a signed-in person lands: Knowledge (Browse), in every workspace — what the workspace holds, by topic; New chat is one row below. */
+const landingRoute = () => '/knowledge';
 
 /* ── Spaces ── */
 const spaceById = id => D.spaces?.find(s => s.id === id);
@@ -110,7 +110,7 @@ function enterWorkspace(id, { quiet } = {}) {
   (D.wsOpened ??= {})[id] = Date.now();
   persist(); applyTheme();
   if (changed && !quiet) toast(`Switched to ${w.name}`, { tone: 'accent' });
-  go(homeRoute());
+  go(landingRoute());
 }
 
 /* ── Public workspaces ──

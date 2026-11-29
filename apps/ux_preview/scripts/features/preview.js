@@ -4,8 +4,8 @@
    cited passages marked where indexing located them: boxes over the PDF pages, tinted cells in the grid, the quote in a text
    view (backend document_viewer.md "Citations open in the Original"). The reading bar says what is marked and steps through
    the citations (document by document); a passage that can't be marked there shows its quote above the file. One primary
-   action — Open full document, at the same passage. Ask and Download live in ⋯. Editing, sharing and versions live in the
-   Reader.
+   action — Open full document, at the same passage. Ask about this document and Download sit beside it as quiet buttons (two
+   actions don't need a ⋯). Editing, sharing and versions live in the Reader.
 
    X.preview.open({ cites?: [Citation], n?, from?, id?, q? }) — X.openCitation (content.js) is how citations get here.
    A['doc-preview'] reads data-id / data-q / data-cite (X.cite.data) from the clicked element. Prefix: pv-. */
@@ -91,7 +91,7 @@
       desc,
       head: bar,
       body,
-      foot: iconBtn('more', 'More actions', { menu: 'pv-more', data: { id: d.id } }) + btn('Open full document', { v: 'primary', icon: 'arrow-up-right', act: 'pv-open' }),
+      foot: btn('Download', { v: 'ghost', icon: 'download', act: 'pv-download', data: { id: d.id }, cls: 'pv-act' }) + (isSearchable(d) ? btn('Ask about this document', { v: 'secondary', icon: 'sparkles', act: 'pv-ask', data: { id: d.id }, cls: 'pv-act' }) : '') + btn('Open full document', { v: 'primary', icon: 'arrow-up-right', act: 'pv-open' }),
       after: root => settle(root, d),
     };
   };
@@ -123,13 +123,8 @@
   };
   /** Open full document: the Reader at the same passage (pinned, so a table row stays the row that was cited). */
   A['pv-open'] = () => { const c = current(); if (!c) return; if (c.cite) X.rdr.pin(c.cite); closeModal(); go(fullHref(c)); };
-  MENUS['pv-more'] = el => {
-    const d = docById(el.dataset.id); if (!d) return [];
-    return [
-      isSearchable(d) && { label: 'Ask about this document', icon: 'sparkles', run: () => { closeModal(); go('/doc/' + d.id + '?ask=1'); } },
-      { label: 'Download', icon: 'download', run: () => X.downloadDocument?.(d) },
-    ].filter(Boolean);
-  };
+  A['pv-ask'] = el => { const d = docById(el.dataset.id); if (!d) return; closeModal(); go('/doc/' + d.id + '?ask=1'); };
+  A['pv-download'] = el => { const d = docById(el.dataset.id); if (d) X.downloadDocument?.(d); };
   /** Generic entry point: any element with data-act="doc-preview" data-id="…" (optionally data-q, or data-cite for a citation). */
   A['doc-preview'] = el => {
     const s = el.dataset, c = s.cite && X.cite.parse(s.cite);

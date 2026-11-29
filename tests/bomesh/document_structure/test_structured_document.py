@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from docling_core.types.doc import DocItemLabel, DoclingDocument, TableCell, TableData
 from docx import Document as WordDocument
 from docx.shared import Inches
 from openpyxl import Workbook
@@ -213,6 +214,33 @@ def test_encoding_is_deterministic_and_round_trips(processor, tmp_path):
     assert gzip.decompress(data)[:1] == b"{"
     assert encode(decode_document(data)) == data
     assert encode(_parse(processor, _docx(tmp_path))) == data
+
+
+def test_text_left_with_utf16_surrogates_is_encoded_well_formed():
+    # Whatever an extractor leaves (here a lone high surrogate and a pair in a
+    # table cell), the Structured Document is stored, never refused.
+    document = DoclingDocument(name="thesis.pdf")
+    document.add_text(label=DocItemLabel.TEXT, text="lone \ud835 end")
+    document.add_table(
+        data=TableData(
+            num_rows=1,
+            num_cols=1,
+            table_cells=[
+                TableCell(
+                    text="\ud835\udc4b\u0305:5,52",
+                    start_row_offset_idx=0,
+                    end_row_offset_idx=1,
+                    start_col_offset_idx=0,
+                    end_col_offset_idx=1,
+                )
+            ],
+        )
+    )
+
+    stored = decode_document(encode(document))
+
+    assert stored.texts[0].text == "lone \ufffd end"
+    assert stored.tables[0].data.table_cells[0].text == "\U0001d44b\u0305:5,52"
 
 
 def test_pictures_are_stored_by_reference_once(processor, tmp_path):

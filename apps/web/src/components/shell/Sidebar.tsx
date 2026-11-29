@@ -19,6 +19,7 @@ import {
   isNavItemActive,
   librarySections,
   isComingSoon,
+  LANDING_PATH,
   manageNav,
   memberNav,
   PLATFORM_NAV,
@@ -93,10 +94,11 @@ interface NavRowProps {
 }
 
 /**
- * Rows whose page Next prefetches while the sidebar is on screen: the main journeys (Home, New chat). Every other row,
- * sub-row and Recent conversation loads on click, so rendering the sidebar doesn't fetch a dozen pages nobody opens.
+ * Rows whose page Next prefetches while the sidebar is on screen: the main journeys (Knowledge, the landing, and New chat).
+ * Every other row, sub-row and Recent conversation loads on click, so rendering the sidebar doesn't fetch a dozen pages
+ * nobody opens.
  */
-const PREFETCHED: Readonly<Record<string, true>> = { home: true, chat: true };
+const PREFETCHED: Readonly<Record<string, true>> = { knowledge: true, chat: true };
 
 /**
  * One sidebar row (preview `navItem`). While you're in its area and the sidebar is expanded, its sections show as
@@ -393,7 +395,7 @@ function PlatformNav({ route, rail, badges = {} }: { route: RouteInfo; rail: boo
         }))
       : [];
   const back: NavItem | null = current
-    ? { id: "back", label: (mm) => mm.nav.backTo({ name: current.displayName }), icon: ArrowLeft, href: "/home" }
+    ? { id: "back", label: (mm) => mm.nav.backTo({ name: current.displayName }), icon: ArrowLeft, href: LANDING_PATH }
     : null;
   return (
     <>

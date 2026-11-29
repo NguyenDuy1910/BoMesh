@@ -9,7 +9,7 @@ import { toast } from "@/components/ui/Toast";
 import { WorkspaceMark } from "@/components/ui/WorkspaceMark";
 import { resourceId, type Schema } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
-import { PLATFORM_CONSOLE, type ShellMode } from "@/lib/navigation";
+import { LANDING_PATH, PLATFORM_CONSOLE, type ShellMode } from "@/lib/navigation";
 import { isPlatformOperator, useSession } from "@/lib/session";
 import { listMyWorkspaces, rememberedWorkspace, rememberWorkspace, useOptionalWorkspace } from "@/lib/workspace";
 import { markWorkspaceOpened } from "@/modules/auth/api";
@@ -55,7 +55,7 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
     else
       void rememberWorkspace(id).then(() => {
         queryClient.clear();
-        router.push("/home");
+        router.push(LANDING_PATH);
       });
     if (id !== activeId) toast(`Đã chuyển sang ${workspace.displayName}`, { tone: "accent" });
   };
@@ -105,7 +105,7 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
           <Dropdown.Section>
             {operator ? (
               platform ? (
-                <Dropdown.Item id="back" textValue="Quay lại không gian làm việc" onAction={() => router.push("/home")}>
+                <Dropdown.Item id="back" textValue="Quay lại không gian làm việc" onAction={() => router.push(LANDING_PATH)}>
                   <ArrowLeft className="i" aria-hidden />
                   <Label>Quay lại không gian làm việc</Label>
                 </Dropdown.Item>

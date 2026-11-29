@@ -10,7 +10,7 @@ import { AttachMenu, AttachmentChip, type ComposerAttachments } from "@/modules/
 import type { ConversationScope } from "../api";
 import { ScopePicker, useScope } from "./ScopePicker";
 
-/** Drafts per place ("home", "proj:<id>", a conversation id): they never leak between threads and survive navigation. */
+/** Drafts per place ("new" for New chat, "proj:<id>", a conversation id): they never leak between threads and survive navigation. */
 const drafts = new Map<string, string>();
 
 export function useDraft(key: string): [string, (value: string) => void] {

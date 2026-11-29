@@ -9,6 +9,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { welcomesOnArrival } from "@/components/shell/tour";
 import { toast } from "@/components/ui";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { LANDING_PATH } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
 import { openWorkspace, routeAfterSignIn, signOut } from "@/modules/auth/api";
 import { AuthLayout, AuthMark as Mark } from "@/modules/auth/components/AuthLayout";
@@ -25,7 +26,7 @@ import { parseTarget, roleWord } from "../model";
 async function targetPath(target: string | undefined): Promise<{ workspace: string; path: string } | null> {
   const t = parseTarget(target);
   if (!t) return null;
-  if (t.kind === "workspace") return { workspace: t.workspace, path: "/home" };
+  if (t.kind === "workspace") return { workspace: t.workspace, path: LANDING_PATH };
   if (t.kind === "space") return { workspace: t.workspace, path: `/space/${t.id}` };
   if (t.kind === "conversation") return { workspace: t.workspace, path: `/chat/${t.id}` };
   const item = await getItem(t.workspace, t.id, "BASIC");
@@ -83,7 +84,7 @@ export function ShareLandingPage({ token }: { token: string }) {
   });
 
   // A share you can read, or an invite with nothing left to grant (or just accepted): open it, replacing the link. A new
-  // member landing on Home gets its welcome card, which confirms the join in place of the toast.
+  // member landing on Knowledge gets its welcome card, which confirms the join in place of the toast.
   useEffect(() => {
     if (!r?.canOpen || started.current) return;
     started.current = true;

@@ -56,7 +56,7 @@ RELATION_KINDS = ("broader", "related")
 MAPPING_MATCH_TYPES = ("exact", "close", "broad", "narrow")
 RULE_EFFECTS = ("implies", "prior")
 PROPOSAL_KINDS = ("new_concept", "label")
-PROPOSAL_ORIGINS = ("cluster", "correction", "member")
+PROPOSAL_ORIGINS = ("cluster", "correction", "member", "source")
 PROPOSAL_STATES = ("open", "accepted", "rejected")
 
 

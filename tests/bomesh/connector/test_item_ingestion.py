@@ -502,7 +502,8 @@ async def test_item_index_replacement_uses_deterministic_bounded_payloads() -> N
     assert payload["item_id"] == str(document.id)
     assert payload["chunk_id"] == f"{document.id}:0"
     assert payload["chunk_text"] == "grounded content"
-    assert "Document: sample" in payload["contextual_text"]
+    assert "contextual_text" not in payload
+    assert payload["context_prefix"] == "Document: sample\nSection: Summary\n\n"
     assert payload["content_type"] == "text"
     assert payload["section_path"] == ["Summary"]
     assert payload["refs"] == ["texts/1", "texts/2"]

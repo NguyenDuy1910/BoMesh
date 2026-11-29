@@ -31,7 +31,7 @@ the caller's transaction):
   workspace overview, knowledge gaps and IAM analysis (Workspaces).
 - :func:`~.indexing.reconcile_dirty_payloads` — the scheduled payload retry;
   :func:`~.purge.purge_deleted_items` — the scheduled purge of items past
-  ``purgeTime`` (maintenance activities).
+  ``purgeTime`` (ingestion worker upkeep).
 - :mod:`.summary`: ``get_item_summary`` — a visibility-checked reference summary;
   ``visible_or_discoverable_summary`` / ``is_visible_or_discoverable_root`` also
   admit LOCKED discoverable roots (access requests); ``readable_item_ids``,

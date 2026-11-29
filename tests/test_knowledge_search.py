@@ -41,6 +41,7 @@ from bomesh.knowledge import (
     ReadScope,
     SemanticReranker,
 )
+from bomesh.services.taxonomy.ranking import RRF_K, fuse
 
 DOC_1 = "8c1f2d3e-0000-4000-8000-000000000001"
 DOC_2 = "8c1f2d3e-0000-4000-8000-000000000002"
@@ -116,6 +117,19 @@ def _chunk(
 
 
 DOCUMENT = _chunk()
+
+
+def test_chunks_a_pass_scores_equally_share_their_fused_rank() -> None:
+    # Two equally relevant chunks listed in either order by the backend fuse to
+    # the same score; the arbitrary listing order must not separate them.
+    a, b, c = (_chunk(chunk_id=name, score=score) for name, score in (("a", 0.9), ("b", 0.9), ("c", 0.5)))
+    one = {chunk.id: chunk.relevance_score for chunk in fuse([[a, b, c], [b, a]])}
+    other = {chunk.id: chunk.relevance_score for chunk in fuse([[b, a, c], [a, b]])}
+
+    assert one == other
+    assert one["a"] == one["b"] == 2 / (RRF_K + 1)
+    # "c" ranks third in its pass: two chunks score above it.
+    assert one["c"] == 1 / (RRF_K + 3)
 
 
 def _target(chunk: ContextualChunk) -> CitationTarget:
@@ -365,10 +379,7 @@ class StubIndexBackend:
                     "collection_item_id": "collection-1",
                     "content_type": "text",
                     "chunk_text": " Employees receive 20 days of annual leave.\n",
-                    "contextual_text": (
-                        "Document: Leave policy\nSection: Annual leave\n\n "
-                        "Employees receive 20 days of annual leave.\n"
-                    ),
+                    "context_prefix": "Document: Leave policy\nSection: Annual leave\n\n",
                     "connector_key": "confluence",
                     "external_id": DOC_1,
                     "source_url": "https://knowledge.example/leave-policy",
@@ -423,7 +434,9 @@ async def test_item_index_search_embeds_and_rebuilds_contextual_chunks() -> None
     assert document.highlights == (Highlight(page=2, boxes=((0.1, 0.2, 0.5, 0.3),)),)
     assert (document.revision_number, document.structure_version) == (2, VERSION)
     assert document.chunk_text == " Employees receive 20 days of annual leave.\n"
-    assert document.contextual_text.endswith(" annual leave.\n")
+    assert document.contextual_text == (
+        "Document: Leave policy\nSection: Annual leave\n\n Employees receive 20 days of annual leave.\n"
+    )
 
 
 @pytest.mark.asyncio

@@ -430,7 +430,7 @@
   }
   function sideList(title, items, actions = '') { return items.length ? section(title, list(items, 'sp-side-list'), { actions }) : ''; }
   function overviewTab(sp, { manage, visitor, newInHeader }) {
-    // The space's own queue is counted on its tab, so Up next leaves it out (Home still shows it). Empty sections are omitted.
+    // The space's own queue is counted on its tab, so Up next leaves it out. Empty sections are omitted.
     const upcoming = X.upNext ? X.upNext({ space: sp.id, limit: 5, queue: false }) : [];
     const next = upcoming.length ? section('Up next', X.upNextList(upcoming, { space: sp.id })) : '';
     // Staff start work from the header; members get the same workflows here.

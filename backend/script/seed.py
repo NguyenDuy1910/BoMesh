@@ -46,7 +46,7 @@ import asyncio
 import csv
 import json
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -1012,8 +1012,11 @@ async def _seed_workspace(api: _Api, seeded: _Seeded, ws: SeedWorkspace) -> str:
     return f"{ws.code}: " + " · ".join(parts)
 
 
-async def seed_structure(seeded: _Seeded, *, password: str) -> list[str]:
-    """The platform templates, then each workspace's taxonomy, affiliations and folders."""
+async def seed_structure(
+    seeded: _Seeded, *, password: str, workspaces: Sequence[str] | None = None
+) -> list[str]:
+    """The platform templates, then each workspace's (or only ``workspaces``') taxonomy,
+    affiliations and folders."""
     lines: list[str] = []
     runtime = AppRuntime()
     try:
@@ -1024,6 +1027,8 @@ async def seed_structure(seeded: _Seeded, *, password: str) -> list[str]:
             published = [await _publish(platform, "", scheme.code) for scheme in TEMPLATE_SCHEMES]
             lines.append(f"templates: {'; '.join(templates)} · published {', '.join(published)}")
             for ws in WORKSPACES:
+                if workspaces is not None and ws.code not in workspaces:
+                    continue
                 api = await _Api.sign_in(http, ws.curator, password)
                 lines.append(await _seed_workspace(api, seeded, ws))
     finally:

@@ -35,48 +35,32 @@
 .res-prov { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 12px; }
 .res-path { word-break: break-word; }
 
-/* ───── Document card (X.res.card): a compact tile — the top of the first page, file icon + title, one line on what it's for, its
-   concepts as colored tags, then how fresh; indexing and trust only when they matter. Calm at rest; hover raises the border and
-   shows Save + ⋯. ───── */
-.doc-card { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); overflow: hidden; cursor: pointer; transition: box-shadow var(--dur-fast); container-type: inline-size; }
-@media (hover: hover) {
-  .doc-card:hover { box-shadow: inset 0 0 0 1px var(--border-secondary), 0 6px 16px -8px color-mix(in oklab, var(--foreground) 22%, transparent); }
-}
-.doc-card:focus-visible { outline: none; box-shadow: inset 0 0 0 1px var(--card-border), 0 0 0 2px var(--focus); }
-.doc-card__media { position: relative; border-bottom: 1px solid var(--separator); }
-/* Secondary actions stay out of the way: shown on hover or keyboard focus, always on touch, and Save stays visible once saved. */
-.doc-card__actions { position: absolute; z-index: 2; top: 6px; right: 6px; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-lg); background: color-mix(in oklab, var(--surface) 92%, transparent); box-shadow: var(--surface-shadow), 0 0 0 1px var(--separator); opacity: 0; transition: opacity var(--dur-fast); }
-.doc-card:hover .doc-card__actions, .doc-card:focus-within .doc-card__actions, .doc-card__actions:has(.res-save.is-on) { opacity: 1; }
-@media (hover: hover) {
-  .doc-card:not(:hover):not(:focus-within) .res-save.is-on ~ * { display: none; }
-}
-@media (hover: none) { .doc-card__actions { opacity: 1; } }
-.doc-card__body { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; padding: 10px 12px 11px; }
+/* ───── Document card (X.res.card): its cover (the top of its first page) in one 16:10 frame, Save on its top right, then the file
+   icon and title, summary and its first concept at the foot. The title's link is stretched over the card; Save sits above it. Cards
+   in a row match heights (the grid stretches them; the tag row takes the leftover space). ───── */
+.doc-card { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-xl); background: var(--surface); border: 1px solid var(--border); overflow: hidden; transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out), transform 150ms var(--ease-out); }
+.doc-card:hover, .doc-card:has(.doc-card__link:focus-visible) { border-color: color-mix(in oklab, var(--accent) 28%, var(--border)); box-shadow: var(--lift-shadow); transform: translateY(-2px); }
+.doc-card:has(.doc-card__link:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.doc-card__media { position: relative; flex: none; border-bottom: 1px solid var(--separator); }
+/* Save: 32 px on the frame's top right, a 44 px hit area, above the card's link. */
+.doc-card__save { position: absolute; z-index: 2; top: 6px; right: 6px; display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); color: var(--muted); transition: color var(--dur-fast), border-color var(--dur-fast); }
+.doc-card__save > .i { width: 16px; height: 16px; }
+.doc-card__save::before { content: ""; position: absolute; inset: -6px; }
+.doc-card__save:hover { color: var(--foreground); border-color: color-mix(in oklab, var(--foreground) 20%, var(--border)); }
+.doc-card__save.is-on { color: var(--accent-soft-foreground); }
+.doc-card__save:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.doc-card__body { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-width: 0; padding: 12px 14px 14px; }
 .doc-card__head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .doc-card__head > .file-icon { width: 20px; height: 20px; margin-top: 0; border-radius: 5px; font-size: 6px; }
-.doc-card__title { flex: 1 1 auto; min-width: 0; font-size: 13px; line-height: 20px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.doc-card__about { font-size: 12px; line-height: 17px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.doc-card__meta { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: auto; padding-top: 2px; font-size: 12px; line-height: 18px; color: var(--muted); }
-/* The first concept tag sits just above the meta line, at the card's foot, with +n for the rest. */
-.doc-card__tags { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: auto; padding-top: 4px; }
-.doc-card__tags > .concept-tag { flex: 0 1 auto; }
-.doc-card__tags + .doc-card__meta { margin-top: 0; }
-.doc-card__more { flex: none; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); font-variant-numeric: tabular-nums; }
-.doc-card__where { flex: 0 1 auto; min-width: 0; }
-.doc-card__when { flex: none; margin-right: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.doc-card__where + .doc-card__when::before { content: "·"; margin-right: 6px; }
-/* Indexing and trust sit at the line's end, above the card's own click target. */
-.doc-card__meta > .chip, .doc-card__ok { position: relative; z-index: 1; flex: none; }
-.doc-card__ok { display: inline-flex; color: var(--success-soft-foreground); }
-/* Narrow tiles (two columns on phones): where it lives keeps its own line; when, indexing and trust share the next. */
-@container (max-width: 220px) {
-  .doc-card__meta { flex-wrap: wrap; row-gap: 0; }
-  .doc-card__where { flex-basis: 100%; }
-  .doc-card__where + .doc-card__when::before { content: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .doc-card, .doc-card__actions { transition: none; }
-}
+.doc-card__title { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.doc-card__link { color: inherit; text-decoration: none; outline: none; }
+.doc-card__link::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; }
+.doc-card__about { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* The first concept (accent) and +n for the rest, at the card's foot. */
+.doc-card__tags { display: flex; align-items: center; gap: 5px; min-width: 0; margin-top: auto; padding-top: 6px; }
+.doc-card__tag { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 22px; padding: 0 8px; border-radius: var(--radius-md); background: var(--accent-soft); color: var(--accent-soft-foreground); font-size: 11.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-card__tag--more { flex: none; background: var(--default); color: var(--default-foreground); font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .doc-card { transition: none; } .doc-card:hover, .doc-card:has(.doc-card__link:focus-visible) { transform: none; } }
 
 /* Cover frame (DocumentFacet.cover): one fixed 16:10 frame, so the grid never shifts while covers load. Images are ≤ 480 px WebPs,
    lazy and async-decoded. A page fills the frame's width and shows its top — where a document's title and headings are. */

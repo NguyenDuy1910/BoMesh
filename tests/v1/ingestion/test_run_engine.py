@@ -29,7 +29,12 @@ from bomesh.document_index import EmbeddingRejectedError
 from bomesh.errors import StatusCode
 from bomesh.runtime import AppRuntime
 from bomesh.services import DocumentProcessingError, current_processing_version
-from bomesh.services.ingestion.executor import PLAN_AHEAD, ProviderRefused, RunExecutor
+from bomesh.services.ingestion.executor import (
+    PLAN_AHEAD,
+    ProviderRefused,
+    RunExecutor,
+    _ProgressWriter,
+)
 from bomesh.services.knowledge_items.archive_expansion import ArchiveExpansionResult
 from bomesh.services.ingestion.run_engine import (
     IngestionRunService,
@@ -40,6 +45,7 @@ from bomesh.services.ingestion.run_engine import (
 )
 from bomesh.services.knowledge_items.indexing import (
     INTERRUPTED_MESSAGE,
+    PhaseRecorder,
     reconcile_dirty_payloads,
 )
 from bomesh.services.knowledge_items.item_store import ItemService, item_content_key
@@ -53,7 +59,6 @@ pytestmark = pytest.mark.asyncio
 SIGNATURE = {
     "embedding_model": "test-embedding",
     "index_schema_version": 1,
-    "contextualization_enabled": False,
     "contextualization_model": None,
 }
 CURRENT = current_processing_version(SIGNATURE)
@@ -182,7 +187,7 @@ async def test_a_small_run_is_spread_over_its_parallelism(
     assert len(planned) == len(set(planned)) == 5
 
 
-async def test_batches_are_packed_by_size_and_planning_is_idempotent(
+async def test_batches_are_packed_by_size_and_each_document_is_planned_once(
     sessions: Sessions, world: World
 ) -> None:
     workspace, handbook = await _workspace(world)
@@ -196,8 +201,6 @@ async def test_batches_are_packed_by_size_and_planning_is_idempotent(
     assert await engine.start(run_id) == (True, 4)
 
     first = await engine.plan_batches(run_id, first_batch_number=0, max_batches=2)
-    # A repeated planning call answers with the batches it already made.
-    assert await engine.plan_batches(run_id, first_batch_number=0, max_batches=2) == first
     rest = await engine.plan_batches(run_id, first_batch_number=2, max_batches=5)
 
     packed = [
@@ -205,7 +208,7 @@ async def test_batches_are_packed_by_size_and_planning_is_idempotent(
         for number, item_ids in first + rest
     ]
     # At most three per batch and 100 bytes, smallest first; a file over the
-    # byte limit is a batch of its own.
+    # byte limit is a batch of its own; a planned Document is never planned again.
     assert packed == [(0, [10, 10, 10]), (1, [10, 60]), (2, [60]), (3, [500])]
     assert await engine.plan_batches(run_id, first_batch_number=4, max_batches=5) == []
 
@@ -289,13 +292,15 @@ def _executor(
     run_id: UUID,
     ingestion: _Ingestion,
     archives: _Archives | None = None,
+    *,
+    documents: int = 4,
 ) -> RunExecutor:
     return RunExecutor(
         run_id,
         runs=engine,
         ingestion=ingestion,  # type: ignore[arg-type]
         archives=archives or _Archives(),  # type: ignore[arg-type]
-        documents=asyncio.Semaphore(4),
+        documents=asyncio.Semaphore(documents),
     )
 
 
@@ -317,7 +322,8 @@ async def test_one_failing_document_does_not_fail_its_batch_and_a_retry_skips_fi
     )
     executor = _executor(engine, run_id, ingestion)
 
-    # The index is down while the flaky one runs: the batch fails and is retried.
+    # The index is down while the flaky one runs: once the batch's Documents
+    # (processed side by side) settled, the batch fails and is retried.
     with pytest.raises(ConnectionError):
         await executor.process_batch(workspace.id, [good, broken, flaky])
     tasks = await task_items(sessions, run_id)
@@ -338,7 +344,7 @@ async def test_one_failing_document_does_not_fail_its_batch_and_a_retry_skips_fi
     assert tasks[flaky].error_class is None
     assert [phase["phase"] for phase in tasks[flaky].phases] == ["parsing", "storing"]
     # Finished Documents were not processed a second time.
-    assert ingestion.calls == [good, broken, flaky, flaky]
+    assert sorted(ingestion.calls) == sorted([good, broken, flaky, flaky])
 
     await engine.finish(run_id, outcome="succeeded")
     assert (await _run(sessions, run_id)).status == "succeeded"
@@ -356,7 +362,8 @@ async def test_a_provider_refusal_stops_the_run_and_cancels_what_is_left(
     await engine.start(run_id)
     ingestion = _Ingestion({refused: [EmbeddingRejectedError(402, "no credit left")]})
 
-    executor = _executor(engine, run_id, ingestion)
+    # One document slot: ``behind`` waits for it while ``refused`` is processed.
+    executor = _executor(engine, run_id, ingestion, documents=1)
     with pytest.raises(ProviderRefused) as raised:
         await executor.process_batch(workspace.id, [refused, behind])
     assert "no credit" not in str(raised.value)
@@ -459,6 +466,52 @@ async def test_an_archives_members_join_the_run_that_expanded_it(
     tasks = await task_items(sessions, run_id)
     assert {tasks[member].status for member in members} == {"succeeded"}
     assert sorted(ingestion.calls) == sorted(members)
+
+
+async def test_progress_is_written_on_phase_changes_in_one_statement_and_otherwise_debounced(
+    sessions: Sessions, world: World
+) -> None:
+    workspace, handbook = await _workspace(world)
+    first = (await document(sessions, handbook)).id
+    second = (await document(sessions, handbook)).id
+    engine = _engine(sessions)
+    run_id = await _create(engine, sessions, workspace, _subtree(handbook.id))
+    await engine.start(run_id)
+    assert await engine.claim_item(run_id, first)
+    assert await engine.claim_item(run_id, second)
+    writes: list[dict[UUID, Any]] = []
+
+    async def write(phases: Any) -> None:
+        await engine.record_phases(run_id, phases)
+        writes.append(dict(phases))
+
+    progress = _ProgressWriter(write, tick=0.01, debounce=0.3)
+    one, two = PhaseRecorder(), PhaseRecorder()
+    progress.track(first, one)
+    progress.track(second, two)
+    one("parsing", 0, 0)
+    two("parsing", 0, 0)
+    # Both phase changes: one write for both tasks.
+    assert set(progress.due()) == {first, second}
+    for done in range(1, 50):
+        one("embedding", done, 50)
+    # A phase change is due at once; the counts after it are not, until debounced.
+    assert set(progress.due()) == {first}
+    for done in range(1, 50):
+        one("embedding", done + 1, 50)
+    assert progress.due() == {}
+    await asyncio.sleep(0.35)
+    assert set(progress.due()) == {first}
+
+    two("storing", 1, 1)
+    runner = asyncio.create_task(progress.run())
+    while not writes:
+        await asyncio.sleep(0.01)
+    runner.cancel()
+    tasks = await task_items(sessions, run_id)
+    assert writes == [{second: two.phases}]
+    assert [phase["phase"] for phase in tasks[second].phases] == ["parsing", "storing"]
+    assert tasks[first].phases == []
 
 
 async def test_a_scheduled_run_processes_what_its_source_left_pending(
@@ -641,11 +694,53 @@ async def test_documents_left_processing_outside_any_active_run_wait_again(
     await engine.start(run_id)
     await _claim_and_mark_processing(engine, sessions, run_id, held)
 
-    await engine.release_orphaned_documents()
+    async with held_lock(run_lock_key(run_id)):
+        await engine.release_orphaned_documents()
 
     assert await _index_status(sessions, stray) == "pending"
-    # A Document an active run holds is left alone.
+    # A Document a live worker's run holds is left alone.
     assert await _index_status(sessions, held) == "processing"
+    assert (await task_items(sessions, run_id))[held].status == "running"
+
+
+async def test_the_next_start_of_any_lane_releases_what_a_hard_killed_worker_left_running(
+    sessions: Sessions, world: World
+) -> None:
+    # kill -9 mid-document: the task stays running, the Document processing,
+    # and the worker's lock is gone with its connection.
+    workspace, handbook = await _workspace(world)
+    killed = (await document(sessions, handbook)).id
+    waiting = (await document(sessions, handbook)).id
+    alive = (await document(sessions, handbook)).id
+    engine = _engine(sessions, batch_max_items=1)
+    bulk = await _create(engine, sessions, workspace, RunSelection(items=(killed, waiting)))
+    await set_run(sessions, bulk, trigger_type="bulk")
+    await engine.start(bulk)
+    await engine.plan_batches(bulk, first_batch_number=0, max_batches=2)
+    await _claim_and_mark_processing(engine, sessions, bulk, killed)
+    other = await _create(engine, sessions, workspace, RunSelection(items=(alive,)))
+    await engine.start(other)
+    await _claim_and_mark_processing(engine, sessions, other, alive)
+
+    # Any worker's start (here: not the bulk lane's) while another worker runs ``other``.
+    async with held_lock(run_lock_key(other)):
+        await engine.release_orphaned_documents()
+
+    tasks = await task_items(sessions, bulk)
+    assert (tasks[killed].status, tasks[killed].error_class) == ("failed", "interrupted")
+    assert tasks[killed].error == {"code": StatusCode.ABORTED, "message": INTERRUPTED_MESSAGE}
+    assert await _index_status(sessions, killed) == "pending"
+    assert (tasks[waiting].status, tasks[waiting].batch_number) == ("queued", None)
+    # The run itself waits for a worker of its lane to resume it.
+    assert (await _run(sessions, bulk)).status == "running"
+    assert (await task_items(sessions, other))[alive].status == "running"
+    assert await _index_status(sessions, alive) == "processing"
+    # The bulk lane's worker then recovers the run as usual and plans the rest.
+    recovered = await engine.recover(bulk)
+    assert recovered is not None
+    assert await engine.plan_batches(bulk, first_batch_number=recovered[1], max_batches=2) == [
+        (recovered[1], [waiting])
+    ]
 
 
 # -- Maintenance -------------------------------------------------------------------

@@ -3,7 +3,7 @@
 Domain packages (``identity``, ``workspaces``, ``knowledge_items``,
 ``knowledge_curation``, ``library``, ``ingestion``, ``conversations``,
 ``artifacts``, ``collaboration``, ``operations``) build on ``kernel``;
-``workflow`` and ``agent_runtime`` are shared. Import names from the module
+``agent_runtime`` is shared. Import names from the module
 that defines them. This module holds the shared errors, status and version
 constants and sandbox state.
 """
@@ -60,26 +60,24 @@ def processing_version(
     representation_version: int | str,
     embedding_model: str,
     index_schema_version: int | str,
-    contextualization_enabled: bool,
-    contextualization_model: str | None,
 ) -> str:
     """Name the processing configuration a Document's index was built with.
 
     A ready Document whose ``item_index_states.processed_version`` differs from the current
-    one is outdated. ``representation_version`` is the preview representation
-    the chunks' highlights index. Any data-preserving upgrade script that writes
+    one is outdated. It names what the stored index depends on: the parse
+    profile (parser, chunker, and ``representation_version``, the preview
+    representation the chunks' highlights index), the embedding model and the
+    index schema. The chat models (classification, contextualization) are not
+    part of it: a change of model never outdates indexed Documents; each point
+    records the model that wrote its context (``context_model``) and each run
+    its configuration. Any data-preserving upgrade script that writes
     ``processed_version`` must use this same format.
     """
 
-    context = (
-        contextualization_model
-        if contextualization_enabled and contextualization_model
-        else "off"
-    )
     return (
         f"parser={parser_version};chunker={chunker_version};"
         f"representation={representation_version};"
-        f"embedding={embedding_model};schema={index_schema_version};context={context}"
+        f"embedding={embedding_model};schema={index_schema_version}"
     )
 
 
@@ -94,8 +92,6 @@ def current_processing_version(signature: Mapping[str, Any]) -> str:
         representation_version=REPRESENTATION_VERSION,
         embedding_model=str(signature["embedding_model"]),
         index_schema_version=signature["index_schema_version"],
-        contextualization_enabled=bool(signature["contextualization_enabled"]),
-        contextualization_model=signature.get("contextualization_model"),
     )
 
 

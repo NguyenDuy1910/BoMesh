@@ -1,4 +1,4 @@
-/** Requests module: shared pieces other slices import (Home, Spaces, Shell, Chat). */
+/** Requests module: shared pieces other slices import (Spaces, Shell, Chat). */
 export { AskSpaceDialog, type AskSpaceDialogProps } from "./components/AskSpaceDialog";
 export { RequestQueue } from "./components/RequestQueue";
 export { RequestRow } from "./components/RequestRow";
