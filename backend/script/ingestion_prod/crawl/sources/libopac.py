@@ -25,7 +25,6 @@ Records: ``course/<code>`` (kind record: course card with the reading list and t
 ``prior_courses``; the Libol records it cites are listed as ``libol:<id>``) and ``syllabus/<code>``
 (kind file, role syllabus) per course with a syllabus PDF. Categories: faculty (organization) → program
 (program, MOET code as ``notation``, ``start_year``) →
-a syllabus PDF. Categories: faculty (organization) → program (program, MOET code as ``notation``) →
 course (course; courses taught in several programs list them in ``related``). Polite by default:
 one request at a time, ≤ 1 request/s (``[crawl.sources.libopac]``); ``only_programs`` (program names
 or guidebook ids) restricts a run to the courses of those programs.
@@ -40,7 +39,6 @@ from typing import Any
 from urllib.parse import urljoin
 
 import pypdfium2 as pdfium
-
 from bs4 import BeautifulSoup
 
 from script.ingestion_prod.crawl.base import (
@@ -69,13 +67,19 @@ MOET_LEVEL = {"7": "bachelor", "8": "master", "9": "doctoral"}
 #: Pages of a syllabus read for its header fields (they sit on page 1–2; descriptions can spill over).
 SYLLABUS_PAGES = 3
 _SYL_NAME_EN = re.compile(r"Tên\s+(?:tiếng|Tiếng|TIẾNG)\s+(?:Anh|ANH)\s*(?:\([^)\n]*\))?\s*:\s*(.+)")
-_SYL_CODE = re.compile(r"Mã\s+(?:học\s+phần|môn\s+học)\s*:?\s*([A-Z]{2,6})\s?(\d{4,8}[A-Z]?)", re.IGNORECASE)
-_SYL_CREDITS = re.compile(r"Số\s+tín\s+chỉ\s*(?:\([^)\n]*\))?\s*:?\s*(\d{1,2})(?:\s*tín\s*chỉ)?\s*(\(\s*\d+\s*/\s*\d+\s*/\s*\d+\s*\))?",
-                          re.IGNORECASE)
-_SYL_PREREQUISITE = re.compile(r"(?:Môn\s+học|Học\s+phần)\s+tiên\s+quyết\s*:?\s*(.*)", re.IGNORECASE)
-_SYL_PRIOR = re.compile(r"(?:Môn\s+học|Học\s+phần)\s+(?:học\s+)?trước\s*:?\s*(.*)", re.IGNORECASE)
+#: English syllabi (code ``…E``): "1. Course title: Mechanical Vibrations Course code: MEVI220820E".
+_SYL_TITLE_EN = re.compile(r"Course\s+title\s*:\s*(.+?)(?:\s+Course\s+code\b.*)?$", re.IGNORECASE | re.MULTILINE)
+_SYL_CODE = re.compile(r"(?:Mã\s+(?:học\s+phần|môn\s+học)|Course\s+code)\s*:?\s*([A-Z]{2,6})\s?(\d{4,8}[A-Z]?)",
+                       re.IGNORECASE)
+_SYL_CREDITS = re.compile(r"(?:Số\s+tín\s+chỉ|Credits)\s*(?:\([^)\n]*\))?\s*:?\s*(\d{1,2})(?:\s*tín\s*chỉ)?\s*"
+                          r"(\(\s*\d+\s*/\s*\d+\s*/\s*\d+\s*\))?", re.IGNORECASE)
+_SYL_PREREQUISITE = re.compile(r"(?:(?:Môn\s+học|Học\s+phần)\s+tiên\s+quyết|Prerequisites?(?:\s+courses?)?)[ \t]*:?[ \t]*(.*)",
+                               re.IGNORECASE)
+_SYL_PRIOR = re.compile(r"(?:(?:Môn\s+học|Học\s+phần)\s+(?:học\s+)?trước|(?:Previous|Prior)\s+courses?)[ \t]*:?[ \t]*(.*)",
+                        re.IGNORECASE)
 _SYL_DESCRIPTION = re.compile(
-    r"^[ \t]*\d{1,2}\s*\.\s*Mô\s+tả\s+(?:tóm\s+tắt\s+)?(?:nội\s+dung\s+)?(?:học\s+phần|môn\s+học)\b[^\n]*\n",
+    r"^[ \t]*\d{1,2}\s*\.\s*(?:Mô\s*tả\s*(?:tóm\s*tắt\s*)?(?:nội\s*dung\s*)?(?:học\s*phần|môn\s*học)|Course\s+description)"
+    r"\b[^\n]*\n",
     re.IGNORECASE | re.MULTILINE)
 _SYL_HEADING = re.compile(r"^[ \t]*\d{1,2}\s*\.\s*[A-ZÀ-Ỹ]", re.MULTILINE)
 _NONE = re.compile(r"^(?:không(?:\s+có)?|none|n/?a|-+)\.?$", re.IGNORECASE)
@@ -105,6 +109,12 @@ def parse_programs(html: str) -> dict[str, dict[str, str]]:
         if cells and cells[0].isdigit():
             programs[cells[0]] = {header[i]: cells[i] for i in range(min(len(header), len(cells))) if header[i]}
     return programs
+
+
+def course_code(course: dict[str, Any]) -> str:
+    """``KyHieu`` as a code: spaces, dots and soft hyphens the librarians typed removed
+    ("MATH 133101" → ``MATH133101``)."""
+    return re.sub(r"[\s.\u00ad]", "", str(course.get("KyHieu") or "")).upper()
 
 
 def info_fields(info: str) -> dict[str, str]:
@@ -145,6 +155,14 @@ def _line(value: str) -> str:
     return "" if _NONE.fullmatch(value) else value
 
 
+def _first(pattern: re.Pattern[str], text: str) -> str:
+    """The first non-empty value ``pattern`` captures (a bare heading line captures nothing)."""
+    for match in pattern.finditer(text):
+        if value := _line(match.group(1)):
+            return value
+    return ""
+
+
 def parse_syllabus(text: str) -> dict[str, Any]:
     """Header facts of a syllabus (đề cương chi tiết) as printed: ``code``, ``name_en``, ``credits``
     (int), ``credits_raw`` ("3 (2/1/8)"), ``prerequisite_courses``, ``prior_courses`` and
@@ -152,21 +170,21 @@ def parse_syllabus(text: str) -> dict[str, Any]:
     found: dict[str, Any] = {}
     if match := _SYL_CODE.search(text):
         found["code"] = (match.group(1) + match.group(2)).upper()
-    if (match := _SYL_NAME_EN.search(text)) and (value := _line(match.group(1))):
+    if (match := _SYL_NAME_EN.search(text) or _SYL_TITLE_EN.search(text)) and (value := _line(match.group(1))):
         found["name_en"] = value
     if match := _SYL_CREDITS.search(text):
         found["credits"] = int(match.group(1))
         found["credits_raw"] = match.group(1) + (f" {re.sub(r'\s+', '', match.group(2))}" if match.group(2) else "")
-    if (match := _SYL_PREREQUISITE.search(text)) and (value := _line(match.group(1))):
+    if value := _first(_SYL_PREREQUISITE, text):
         found["prerequisite_courses"] = value
-    if (match := _SYL_PRIOR.search(text)) and (value := _line(match.group(1))):
+    if value := _first(_SYL_PRIOR, text):
         found["prior_courses"] = value
     if match := _SYL_DESCRIPTION.search(text):
         rest = text[match.end():]
         end = _SYL_HEADING.search(rest)
         body = rest[: end.start()] if end else rest[:3000]
         lines = [line.strip() for line in body.splitlines() if line.strip() and not line.strip().isdigit()]
-        if description := re.sub(r"\s+", " ", " ".join(lines)).strip():
+        if description := re.sub(r"\s+", " ", re.sub(r"[\uf000-\uf8ff]", " ", " ".join(lines))).strip():
             found["description"] = description
     return found
 
@@ -270,23 +288,30 @@ class LibopacSource(Source):
         key = f"mon:{mon_id}"
         state = ctx.checkpoint.get(key)
         if state and state["status"] == "done" and not ctx.refresh and "course" in state["data"]:
-            data = state["data"]
-        else:
-            course_url = urljoin(self.base, COURSE.format(id=mon_id))
-            try:
-                course = await ctx.http.get_json(course_url)
-                reading = await ctx.http.get_json(urljoin(self.base, READING_LIST.format(id=mon_id)))
-            except (FetchError, ValueError) as error:
-                ctx.fail(key, course_url, stage="fetch", error=error)
+            cached = state["data"]
+            raw = str(cached["course"].get("KyHieu") or "").strip()
+            # Saved before printed codes were cleaned ("MATH 133101"): its syllabus was never looked up.
+            stale = "code" not in cached and raw != course_code(cached["course"]) and \
+                COURSE_CODE.fullmatch(course_code(cached["course"]))
+            if not stale:
+                self.emit_course(mon_id, memberships, cached)
                 return
-            if not isinstance(course, dict):
-                ctx.fail(key, course_url, stage="parse", error=f"course JSON is {type(course).__name__}")
-                return
-            code = str(course.get("KyHieu") or "").strip()
-            syllabus = await self.syllabus(code, mon_id) if COURSE_CODE.fullmatch(code) else None
-            data = {"course": course, "reading": reading if isinstance(reading, list) else [], "syllabus": syllabus}
-            ctx.checkpoint.mark(key, url=course_url, kind="course", **data)
-        self.emit_course(mon_id, memberships, data)
+        course_url = urljoin(self.base, COURSE.format(id=mon_id))
+        try:
+            course = await ctx.http.get_json(course_url)
+            reading = await ctx.http.get_json(urljoin(self.base, READING_LIST.format(id=mon_id)))
+        except (FetchError, ValueError) as error:
+            ctx.fail(key, course_url, stage="fetch", error=error)
+            return
+        if not isinstance(course, dict):
+            ctx.fail(key, course_url, stage="parse", error=f"course JSON is {type(course).__name__}")
+            return
+        code = course_code(course)
+        syllabus = await self.syllabus(code, mon_id) if COURSE_CODE.fullmatch(code) else None
+        data = {"course": course, "reading": reading if isinstance(reading, list) else [], "syllabus": syllabus,
+                "code": code}
+        self.emit_course(mon_id, memberships, data)  # records first, then the key is done
+        ctx.checkpoint.mark(key, url=course_url, kind="course", **data)
 
     async def syllabus(self, code: str, mon_id: str) -> dict[str, Any] | None:
         """FileRef of ``assets/files/<code>.pdf``; None when the library has none (404)."""
@@ -302,12 +327,35 @@ class LibopacSource(Source):
             ctx.fail(f"syllabus:{code}", url, stage="download", error=error, context={"mon": mon_id})
             return None
 
+    def syllabus_facts(self, syllabus: dict[str, Any], code: str) -> dict[str, Any]:
+        """``parse_syllabus`` of the stored PDF plus ``parse``: parsed | no_text_layer | unreadable
+        (``code_mismatch`` when the PDF prints another course code)."""
+        ctx = self.ctx
+        try:
+            text = syllabus_text(ctx.root / syllabus["path"])
+        except (OSError, pdfium.PdfiumError) as error:
+            ctx.stats["syllabus_unreadable"] += 1
+            return {"parse": "unreadable", "error": str(error)[:200]}
+        if not text.strip():
+            ctx.stats["syllabus_no_text_layer"] += 1
+            return {"parse": "no_text_layer"}
+        facts = parse_syllabus(text)
+        facts["parse"] = "parsed"
+        if facts.get("code") and facts["code"] not in (code, f"{code}E"):  # …E: the English version
+            facts["parse"] = "code_mismatch"
+            ctx.stats["syllabus_code_mismatch"] += 1
+        ctx.stats["syllabus_parsed"] += 1
+        return facts
+
     def emit_course(self, mon_id: str, memberships: list[dict[str, str]], data: dict[str, Any]) -> None:
         ctx = self.ctx
         course = data["course"]
-        code = str(course.get("KyHieu") or "").strip()
+        code = course_code(course)
         name = str(course.get("TenMon") or "").strip() or memberships[0]["tree_name"]
         local = code if COURSE_CODE.fullmatch(code) else f"mon-{mon_id}"
+        if local != f"mon-{mon_id}":  # stored under mon-<id> while its printed code was not cleaned
+            ctx.records.delete(f"{self.name}:course/mon-{mon_id}")
+            ctx.categories.delete(f"{self.name}:course/mon-{mon_id}")
         owner = ctx.checkpoint.get(f"code:{local}")
         if owner is None:
             ctx.checkpoint.mark(f"code:{local}", kind="code", mon=mon_id)
@@ -328,32 +376,46 @@ class LibopacSource(Source):
         reading = [reading_item(item) for item in reading_raw if isinstance(item, dict)]
         levels = {MOET_LEVEL.get(m["moet_code"][:1], "") for m in memberships if m.get("moet_code")}
         single = len(program_ids) == 1
+        syllabus = data.get("syllabus")
+        if syllabus and not syllabus.get("path"):  # dry run: not downloaded, existence unknown
+            syllabus = None
+        facts = self.syllabus_facts(syllabus, code) if syllabus else {}
         normalized = {
             "title": f"{name} ({code})" if code else name,
+            "abstract": facts.get("description", ""),
             "document_type": "giao_trinh_bai_giang",
             "language": "vi",
             "identifiers": {"course_code": code},
             "access": "public",
-            "course": {"code": code, "name": name},
+            "course": {"code": code, "name": name, "name_en": facts.get("name_en", ""),
+                       "credits": facts.get("credits")},
+            "credits_raw": facts.get("credits_raw", ""),
+            "prerequisite_courses": facts.get("prerequisite_courses", ""),
+            "prior_courses": facts.get("prior_courses", ""),
+            "syllabus_parse": facts.get("parse", ""),
             "faculty": faculties[0] if len(faculties) == 1 else "",
-            "program": {"name": memberships[0]["program"], "moet_code": memberships[0]["moet_code"]} if single else {},
+            "program": {"name": memberships[0]["program"], "moet_code": memberships[0]["moet_code"],
+                        "start_year": memberships[0]["start_year"]} if single else {},
             "degree_level": levels.pop() if len(levels) == 1 else "",
-            "programs": [{"name": m["program"], "moet_code": m["moet_code"], "faculty": m["faculty"]}
-                         for m in memberships],
+            "programs": [{"name": m["program"], "moet_code": m["moet_code"], "faculty": m["faculty"],
+                          "start_year": m["start_year"]} for m in memberships],
             "reading_list": reading,
             "related_records": [f"libol:{item['libol_id']}" for item in reading if item.get("libol_id")],
         }
         categories = [*program_ids, f"course/{local}"]
         source_page = urljoin(self.base, TREE)
         source_metadata = {"mon_id": mon_id, "course": course, "reading_list": reading_raw, "tree": memberships}
-        syllabus = data.get("syllabus")
-        if syllabus and not syllabus.get("path"):  # dry run: not downloaded, existence unknown
-            syllabus = None
-        body = [f"# {name} ({code})" if code else f"# {name}", "", f"- Mã học phần: {code}" if code else "",
+        body = [f"# {name} ({code})" if code else f"# {name}", "", f"- Mã học phần: {code}" if code else None,
+                f"- Tên tiếng Anh: {facts['name_en']}" if facts.get("name_en") else None,
+                f"- Số tín chỉ: {facts['credits_raw']}" if facts.get("credits_raw") else None,
+                f"- Môn học tiên quyết: {facts['prerequisite_courses']}" if facts.get("prerequisite_courses") else None,
+                f"- Môn học trước: {facts['prior_courses']}" if facts.get("prior_courses") else None,
                 "- Thuộc chương trình đào tạo: " + "; ".join(
                     f"{m['program']}" + (f" ({m['moet_code']})" if m.get("moet_code") else "") for m in memberships)]
         if syllabus and syllabus.get("url"):
             body.append(f"- Đề cương chi tiết: {syllabus['url']}")
+        if facts.get("description"):
+            body += ["", "## Mô tả học phần", "", facts["description"]]
         body += reading_list_markdown(reading)
         ctx.emit(new_record(
             self.name, f"course/{local}", kind="record", url=urljoin(self.base, COURSE.format(id=mon_id)),
@@ -374,4 +436,5 @@ class LibopacSource(Source):
 
 SOURCE = LibopacSource
 
-__all__ = ["SOURCE", "LibopacSource", "info_fields", "parse_programs", "parse_tree", "reading_item"]
+__all__ = ["SOURCE", "LibopacSource", "info_fields", "parse_programs", "parse_syllabus", "parse_tree",
+           "reading_item", "syllabus_text"]

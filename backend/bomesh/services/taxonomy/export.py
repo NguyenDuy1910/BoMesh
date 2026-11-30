@@ -24,7 +24,13 @@ from bomesh.services.taxonomy.snapshot import ConceptView, SchemeSnapshot, from_
 from bomesh.services.taxonomy.support import TaxonomyDeps, authorize, load_scheme
 
 FORMATS = {"turtle": "text/turtle", "json_ld": "application/ld+json"}
-_MATCH = {"exact": "exactMatch", "close": "closeMatch", "broad": "broadMatch", "narrow": "narrowMatch"}
+_MATCH = {
+    "exact": "exactMatch",
+    "close": "closeMatch",
+    "broad": "broadMatch",
+    "narrow": "narrowMatch",
+    "related": "relatedMatch",
+}
 _PREFIXES = {
     "skos": "http://www.w3.org/2004/02/skos/core#",
     "dct": "http://purl.org/dc/terms/",

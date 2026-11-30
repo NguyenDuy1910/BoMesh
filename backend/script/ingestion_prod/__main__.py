@@ -16,6 +16,8 @@ Commands (see README.md for the operator procedure):
     process [--qdrant-bulk]        process imported documents in bulk cohort runs
     run [--limit N] [--qdrant-bulk]  import and process, pipelined
     concepts [--apply]             map source categories to concepts; --apply proposes the rest
+    taxonomy [--apply]             rebuild the classification fixtures (org-unit, program, course,
+                                   domain) from the curriculum catalogue; reports/taxonomy-<ts>.md
     status | report                ledger + database summary (report writes reports/*.md)
     retry --error-class C [C ...]  queue failed documents of those classes again ('*' = all)
     publish (--folder P | --all-processed) [--dry-run]
@@ -100,6 +102,8 @@ def parser() -> argparse.ArgumentParser:
     run.add_argument("--qdrant-bulk", action="store_true", help="Qdrant indexing threshold 0 meanwhile")
     concepts = commands.add_parser("concepts", help="map source categories to published concepts")
     concepts.add_argument("--apply", action="store_true", help="propose unresolved categories to curators")
+    taxonomy = commands.add_parser("taxonomy", help="rebuild the classification fixtures from the curriculum catalogue")
+    taxonomy.add_argument("--apply", action="store_true", help="write the fixture CSVs (then run init)")
     commands.add_parser("status", help="print the ledger and database summary")
     commands.add_parser("report", help="write reports/<timestamp>.md")
     retry = commands.add_parser("retry", help="queue failed documents of the given error classes again")
@@ -634,6 +638,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             return plan(profile, console, apply=args.apply, threads=args.threads)
         if args.command == "init":
             return asyncio.run(init(profile, console, password=args.password))
+        if args.command == "taxonomy":
+            from script.ingestion_prod.taxonomy_build import build_taxonomy
+
+            return asyncio.run(build_taxonomy(profile, console, llm, apply=args.apply))
         return asyncio.run(on_stack(args, profile, llm, console))
     except KeyboardInterrupt:
         console.say("force-quit: open runs resume on the next start")

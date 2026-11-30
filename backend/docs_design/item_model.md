@@ -308,10 +308,11 @@ different Item than the one stored).
 set of independent concept schemes per workspace (`concept_schemes`), forked
 from platform templates (`tenant_id` NULL). A *classification* scheme
 (domain, function, document type, audience) labels Documents; an *authority*
-scheme (org unit, program) supplies metadata values (issuer, applicability,
-member affiliation) and never labels. Each scheme carries its cardinality
-(`min_labels`, `max_labels`, `has_primary`), `max_depth`,
-`assign_top_concepts`, section labels, LLM policy and thresholds.
+scheme (org unit, program, course) supplies metadata values (issuer,
+applicability, member affiliation) or query and classifier hints, and never
+labels. Each scheme carries its cardinality (`min_labels`, `max_labels`,
+`has_primary`), `max_depth`, `assign_top_concepts`, section labels, LLM policy
+and thresholds.
 
 - **Concepts** (`concepts`): `notation` is the immutable API ID, never reused;
   `draft → published → deprecated` (+ `concept_replacements`); a never
@@ -329,7 +330,9 @@ member affiliation) and never labels. Each scheme carries its cardinality
   with source, confidence, state (`suggested | accepted | rejected`), version
   and evidence; `item_classifications` records the per-scheme outcome
   (assigned, empty, uncertain, failed). Rules (`concept_rules`), groups,
-  mappings and proposals complete the model.
+  mappings (`concept_mappings`: SKOS `exact`, `close`, `broad`, `narrow` or
+  `related` match to an external code or another scheme's notation) and
+  proposals complete the model.
 - **Metadata**: `document_profiles` (issuer, number, dates, applicability),
   `document_applicability`, `document_supersessions`; `member_affiliations`.
 
@@ -356,6 +359,34 @@ member affiliation) and never labels. Each scheme carries its cardinality
 
 An invalid or over-long `match_patterns` entry (RE2) is refused on write
 (`INVALID_ARGUMENT`), not warned.
+
+The **course** authority scheme (`authority.COURSE_SCHEME`, seeded for HCM-UTE)
+is flat (`max_depth` 1), `llm_policy` never, without thresholds. A concept is
+one course: `notation` = the course code lowercased (`INPR130285` →
+`inpr130285`), `vi` prefLabel = the Vietnamese course name, `en` altLabel = the
+English name, `vi` altLabels = name variants, a one-sentence definition, and
+mappings `program:<program notation>:broad` (each program it belongs to),
+`domain:<domain notation>:close` (its best domain) and `ddc:<class>:related`
+(the dominant Dewey class of its textbooks). Generic course names ("Khóa luận
+tốt nghiệp", "Toán 1") are shared by several codes, so W1 is expected there and
+tolerated; a course is therefore recognized by its code (any case, an optional
+space: `MATH 132401`), or by a name of two or more words only one course
+carries. A course is never applicability. It is used by the classifier's course
+prior (`document_contract.md` "Processing"), by query interpretation (a named
+course joins the authorities in its own pass, taking no words from the
+classification terms; ranking then never excludes documents applying to the
+course's programs or their faculties) and by bulk ingestion, which matches a
+source category to a course by notation.
+
+A **Dewey mapping** (`ddc:<class>:close` on a domain concept) names the DDC
+class its courses' reading lists dominate: a class (`621.3`) covers its own
+number and every number under it, a range (`620-629`) its interval. Bulk
+ingestion matches a library-catalogue `subject` category carrying a Dewey
+number to the concept whose close/exact `ddc` mapping covers it, the narrowest
+first, and shows the match to the classifier as a source-category hint. The HCM-UTE
+fixtures (domain DDC mappings, programs, courses) are rebuilt from the library's
+curriculum catalogue by `script.ingestion_prod <profile> taxonomy`
+(`script/ingestion_prod/README.md` "Taxonomy build").
 
 Every reference is same-tenant; template rows reference only template rows.
 Rejected: one `topics` tree (one axis cannot hold domain, function, type and

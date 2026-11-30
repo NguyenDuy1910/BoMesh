@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 from collections.abc import Mapping, Sequence
 
@@ -20,6 +21,7 @@ from bomesh.document_index import (
     ChunkContextGenerator,
     ClassificationCache,
     ClassificationRequest,
+    ContextCache,
     ContextualChunk,
     DocumentClassification,
     IndexProgress,
@@ -32,6 +34,9 @@ log = logging.getLogger(__name__)
 _DOCUMENT_CONTEXT_MAX_CHARACTERS = 12_000
 _DOCUMENT_CONTEXT_METADATA_MAX_CHARACTERS = 3_000
 _DOCUMENT_CONTEXT_CHUNK_MAX_CHARACTERS = 2_000
+#: The line of a classification context after which the chunk excerpts follow;
+#: the lines before it are the Document's metadata.
+CLASSIFICATION_EXCERPTS_HEADING = "Leading canonical chunk excerpts:"
 #: A window is the run of neighbouring chunks one contextualization prompt
 #: shows in full; one call asks for the context of every chunk of it (the
 #: window is sent once, not once per batch). Kept well under the provider's
@@ -137,6 +142,7 @@ async def build_contextual_chunks(
     progress: IndexProgress | None = None,
     known_contexts: Mapping[str, str] | None = None,
     classification_cache: ClassificationCache | None = None,
+    context_cache: ContextCache | None = None,
 ) -> tuple[list[ContextualChunk], DocumentClassification | None]:
     """Build retrieval text without modifying the chunks' block refs.
 
@@ -154,6 +160,8 @@ async def build_contextual_chunks(
     chunks and the classification, ``None`` when none was made or it failed.
     ``classification_cache`` holds the Document's earlier classification
     answers: an unchanged document, taxonomy and model cost no model call.
+    ``context_cache`` keeps each window's answer as soon as it arrives, so a
+    processing that stopped before the points were written loses none of them.
     """
 
     validated = _validate_chunks(chunks, item)
@@ -182,6 +190,7 @@ async def build_contextual_chunks(
             # reuse key, so windows are situated by the Document's own summary only.
             own_summary=own_summary,
             known=known_contexts or {},
+            cache=context_cache,
             progress=progress,
         )
     contextual = []
@@ -279,9 +288,14 @@ async def _contextualize(
     *,
     own_summary: str | None,
     known: Mapping[str, str],
+    cache: ContextCache | None,
     progress: IndexProgress | None,
 ) -> dict[int, tuple[str, str]]:
-    """``chunk_index`` → (context, reuse key) for every chunk that got one."""
+    """``chunk_index`` → (context, reuse key) for every chunk that got one.
+
+    A window's answer is read from ``cache`` when it holds it (the same
+    window asked for the same chunks) and stored there as soon as it arrives.
+    """
 
     needed = _needs_context(chunks)
     total = len(chunks)
@@ -289,7 +303,7 @@ async def _contextualize(
     if progress is not None:
         progress("contextualizing", done, total)
     result: dict[int, tuple[str, str]] = {}
-    asked: list[tuple[str, list[Chunk], list[int], dict[int, str]]] = []
+    asked: list[tuple[str, list[Chunk], list[int], dict[int, str], str]] = []
     reused = 0
     for window in _windows(chunks):
         overview = _overview(item, chunks, window, own_summary=own_summary)
@@ -308,7 +322,7 @@ async def _contextualize(
             else:
                 targets.append(index)
         if targets:
-            asked.append((overview, list(window), targets, keys))
+            asked.append((overview, list(window), targets, keys, _answer_key(window_key, targets)))
     done += reused
     if progress is not None:
         progress("contextualizing", done, total)
@@ -316,28 +330,41 @@ async def _contextualize(
     gate = asyncio.Semaphore(_WINDOW_CONCURRENCY)
     usage = ModelUsage()
 
-    async def run(overview: str, window: list[Chunk], targets: list[int], keys: dict[int, str]) -> None:
-        nonlocal done, usage
+    async def run(
+        overview: str,
+        window: list[Chunk],
+        targets: list[int],
+        keys: dict[int, str],
+        answer_key: str,
+    ) -> None:
+        nonlocal done, reused, usage
         async with gate:
-            try:
-                answer = await generator.describe_window(
-                    title=item.title, overview=overview, window=window, targets=targets
-                )
-            except ProviderUnavailableError:
-                raise
-            except Exception as exc:  # noqa: BLE001 - enrichment is best effort
-                log.warning(
-                    "semantic context generation failed for a window of item %s; "
-                    "using structural context: %s",
-                    item.id,
-                    type(exc).__name__,
-                )
-                answer = None
-        if answer is not None:
-            usage += answer.usage
-            for index, context in answer.contexts.items():
-                if index in keys:
-                    result[index] = (context, keys[index])
+            contexts = await _stored_contexts(cache, answer_key, targets) if cache is not None else None
+            if contexts is not None:
+                reused += len(contexts)
+            else:
+                try:
+                    answer = await generator.describe_window(
+                        title=item.title, overview=overview, window=window, targets=targets
+                    )
+                except ProviderUnavailableError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - enrichment is best effort
+                    log.warning(
+                        "semantic context generation failed for a window of item %s; "
+                        "using structural context: %s",
+                        item.id,
+                        type(exc).__name__,
+                    )
+                    answer = None
+                if answer is not None:
+                    usage += answer.usage
+                    contexts = answer.contexts
+                    if cache is not None and contexts:
+                        await _store_contexts(cache, answer_key, contexts)
+        for index, context in (contexts or {}).items():
+            if index in keys:
+                result[index] = (context, keys[index])
         done += len(targets)
         if progress is not None:
             progress("contextualizing", done, total)
@@ -459,6 +486,54 @@ def _context_key(window_key: str, chunk: Chunk) -> str:
     return hashlib.sha256(f"{window_key}:{chunk.chunk_index}".encode()).hexdigest()
 
 
+def _answer_key(window_key: str, targets: Sequence[int]) -> str:
+    """The reuse key of one window's answer: its window's key and the chunks it asks for."""
+
+    asked = ",".join(str(index) for index in targets)
+    return hashlib.sha256(f"{window_key}:answer:{asked}".encode()).hexdigest()
+
+
+async def _stored_contexts(
+    cache: ContextCache, key: str, targets: Sequence[int]
+) -> dict[int, str] | None:
+    """The contexts stored under ``key``; an unreadable store or entry is none."""
+
+    try:
+        stored = await cache.get(key)
+    except Exception as exc:  # noqa: BLE001 - reuse is best effort
+        log.warning("stored window contexts %s unavailable: %s", key, type(exc).__name__)
+        return None
+    if stored is None:
+        return None
+    try:
+        decoded = json.loads(stored)
+    except ValueError:
+        decoded = None
+    wanted = set(targets)
+    contexts = (
+        {
+            int(index): text
+            for index, text in decoded.items()
+            if index.isdigit() and int(index) in wanted and isinstance(text, str) and text
+        }
+        if isinstance(decoded, dict)
+        else {}
+    )
+    if not contexts:
+        log.warning("stored window contexts %s are unreadable; asking again", key)
+        return None
+    return contexts
+
+
+async def _store_contexts(cache: ContextCache, key: str, contexts: Mapping[int, str]) -> None:
+    try:
+        await cache.put(
+            key, json.dumps({str(index): contexts[index] for index in sorted(contexts)}, ensure_ascii=False)
+        )
+    except Exception as exc:  # noqa: BLE001 - storing is best effort
+        log.warning("could not store window contexts %s: %s", key, type(exc).__name__)
+
+
 def classification_context(
     item: DocumentItem,
     chunks: Sequence[Chunk],
@@ -496,7 +571,7 @@ def classification_context(
         "\n".join(metadata),
         _DOCUMENT_CONTEXT_METADATA_MAX_CHARACTERS,
     )
-    lines = [metadata_text, "Leading canonical chunk excerpts:"]
+    lines = [metadata_text, CLASSIFICATION_EXCERPTS_HEADING]
     remaining = _DOCUMENT_CONTEXT_MAX_CHARACTERS - sum(
         _prompt_text_length(line) + 1 for line in lines
     )
@@ -518,7 +593,7 @@ def sample_document_context(title: str, text: str) -> str:
 
     lines = [
         _prompt_text_prefix(f"Document: {title}", _DOCUMENT_CONTEXT_METADATA_MAX_CHARACTERS),
-        "Leading canonical chunk excerpts:",
+        CLASSIFICATION_EXCERPTS_HEADING,
     ]
     remaining = _DOCUMENT_CONTEXT_MAX_CHARACTERS - sum(
         _prompt_text_length(line) + 1 for line in lines

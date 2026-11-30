@@ -45,7 +45,7 @@ TENANT = uuid4()
 
 class Taxonomy:
     """A small vn-university taxonomy: D (domain), F (function), T (document-type),
-    A (audience) and the org-unit / program authorities."""
+    A (audience) and the org-unit / program / course authorities."""
 
     def __init__(self) -> None:
         self.ids: dict[str, UUID] = {}
@@ -209,6 +209,36 @@ def _taxonomy() -> Taxonomy:
         llm_policy="never",
         auto_threshold=None,
         review_threshold=None,
+        assign_top_concepts=True,
+    )
+    courses = {
+        "inpr130285": ("Nhập môn lập trình", "it-ai"),
+        "math132401": ("Toán 1", "it-khdl"),
+        "phys130902": ("Vật lý 1", "ee-dien-tu"),
+        "elec130101": ("Mạch điện", "ee-dien-tu"),
+        "thes499901": ("Khóa luận tốt nghiệp", "it-ai"),
+        "thes499902": ("Khóa luận tốt nghiệp", "ee-dien-tu"),
+    }
+    t.scheme(
+        "course",
+        [
+            t.concept(
+                "course",
+                notation,
+                name,
+                mappings=(
+                    ("program", "p-7480203", None, "broad"),
+                    ("domain", domain, None, "close"),
+                    ("ddc", "005.133", None, "related"),
+                ),
+            )
+            for notation, (name, domain) in courses.items()
+        ],
+        purpose="authority",
+        llm_policy="never",
+        auto_threshold=None,
+        review_threshold=None,
+        max_depth=1,
         assign_top_concepts=True,
     )
     return t
@@ -405,6 +435,59 @@ def test_program_applicability_gives_a_domain_prior() -> None:
 
     scored = {candidate.concept_id: dict(candidate.scores) for candidate in prepared.candidates["domain"]}
     assert scored[t.ids["domain:it-khdl"]]["prior"] == pytest.approx(0.6)
+
+
+def _domain_prior(prepared: PreparedDocument, notation: str, t: Taxonomy) -> float | None:
+    scored = {candidate.concept_id: dict(candidate.scores) for candidate in prepared.candidates["domain"]}
+    return scored.get(t.ids[f"domain:{notation}"], {}).get("prior")
+
+
+@pytest.mark.parametrize(
+    ("title", "head"),
+    [
+        ("Đề cương INPR130285", ""),
+        ("Đề cương học phần", "Mã học phần: inpr 130285"),
+        ("Đề cương Nhập môn lập trình", ""),
+    ],
+)
+def test_a_course_named_by_code_or_unique_title_name_gives_a_domain_prior(title: str, head: str) -> None:
+    t, plan = _plan()
+    prepared = _prepare(plan, _doc(title, head))
+
+    assert _domain_prior(prepared, "it-ai", t) == pytest.approx(pipeline.COURSE_PRIOR_WEIGHT)
+    # A course is not applicability.
+    assert prepared.metadata.program_ids == ()
+
+
+def test_a_course_code_in_the_catalogue_metadata_gives_a_prior_but_not_in_excerpts() -> None:
+    t, plan = _plan()
+    metadata = "Document: Tài liệu\nSource catalogue categories: Môn học > INPR130285"
+    in_metadata = DocumentInput(title="Tài liệu", head="", context=f"{metadata}\nLeading canonical chunk excerpts:\n[0] ...")
+    in_excerpts = DocumentInput(
+        title="Tài liệu", head="", context="Document: Tài liệu\nLeading canonical chunk excerpts:\n[3] xem INPR130285"
+    )
+
+    assert _domain_prior(_prepare(plan, in_metadata), "it-ai", t) == pytest.approx(0.6)
+    assert _domain_prior(_prepare(plan, in_excerpts), "it-ai", t) is None
+
+
+@pytest.mark.parametrize(
+    ("title", "head"),
+    [
+        # A curriculum naming more than three courses is about none of them.
+        ("Thời khóa biểu INPR130285, MATH 132401, PHYS130902, ELEC130101", ""),
+        # A course name counts only in the title.
+        ("Tài liệu học tập", "Bài giảng môn Nhập môn lập trình"),
+        # A name several courses share names none of them.
+        ("Khóa luận tốt nghiệp", ""),
+    ],
+)
+def test_no_course_prior_without_a_clear_course(title: str, head: str) -> None:
+    t, plan = _plan()
+    prepared = _prepare(plan, _doc(title, head))
+
+    assert _domain_prior(prepared, "it-ai", t) is None
+    assert _domain_prior(prepared, "ee-dien-tu", t) is None
 
 
 # --------------------------------------------------------------------------- lexical

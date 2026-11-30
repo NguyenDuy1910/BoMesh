@@ -4701,7 +4701,7 @@ paths:
         - Knowledge
       operationId: ExportConceptSchemeVersion
       summary: Export a version as SKOS.
-      description: 'The version''s snapshot as SKOS: a `skos:ConceptScheme`, its `skos:Concept`s with `skos:inScheme`, `skos:topConceptOf`, `skos:notation`, `skos:prefLabel`/`altLabel`/`hiddenLabel` with language tags, `skos:definition`, `skos:scopeNote`, `skos:example`, `skos:broader`/`narrower`/`related`, `skos:exactMatch`/`closeMatch`/`broadMatch`/`narrowMatch`, `dct:isReplacedBy` and `owl:deprecated` for deprecated concepts, and `skos:Collection` with `skos:member` for groups. Concept IRIs are the resource names under the API base URL. `format` TURTLE (default) or JSON_LD. Workspace taxonomy is workspace content: a platform grant does not reach it (platform callers read the templates `conceptSchemes/…` instead).'
+      description: 'The version''s snapshot as SKOS: a `skos:ConceptScheme`, its `skos:Concept`s with `skos:inScheme`, `skos:topConceptOf`, `skos:notation`, `skos:prefLabel`/`altLabel`/`hiddenLabel` with language tags, `skos:definition`, `skos:scopeNote`, `skos:example`, `skos:broader`/`narrower`/`related`, `skos:exactMatch`/`closeMatch`/`broadMatch`/`narrowMatch`/`relatedMatch`, `dct:isReplacedBy` and `owl:deprecated` for deprecated concepts, and `skos:Collection` with `skos:member` for groups. Concept IRIs are the resource names under the API base URL. `format` TURTLE (default) or JSON_LD. Workspace taxonomy is workspace content: a platform grant does not reach it (platform callers read the templates `conceptSchemes/…` instead).'
       x-permission: conceptSchemes.get
       parameters:
         - $ref: '#/components/parameters/Workspace'
@@ -5474,7 +5474,7 @@ paths:
         - Knowledge
       operationId: ExportTemplateConceptSchemeVersion
       summary: Export a version as SKOS.
-      description: 'The version''s snapshot as SKOS: a `skos:ConceptScheme`, its `skos:Concept`s with `skos:inScheme`, `skos:topConceptOf`, `skos:notation`, `skos:prefLabel`/`altLabel`/`hiddenLabel` with language tags, `skos:definition`, `skos:scopeNote`, `skos:example`, `skos:broader`/`narrower`/`related`, `skos:exactMatch`/`closeMatch`/`broadMatch`/`narrowMatch`, `dct:isReplacedBy` and `owl:deprecated` for deprecated concepts, and `skos:Collection` with `skos:member` for groups. Concept IRIs are the resource names under the API base URL. `format` TURTLE (default) or JSON_LD. On a platform template. Platform templates (`conceptSchemes/…`) are readable by platform callers holding the permission on the platform and by members holding it in any workspace (to fork them); workspace schemes only by that workspace''s members (platform callers never read a workspace''s taxonomy).'
+      description: 'The version''s snapshot as SKOS: a `skos:ConceptScheme`, its `skos:Concept`s with `skos:inScheme`, `skos:topConceptOf`, `skos:notation`, `skos:prefLabel`/`altLabel`/`hiddenLabel` with language tags, `skos:definition`, `skos:scopeNote`, `skos:example`, `skos:broader`/`narrower`/`related`, `skos:exactMatch`/`closeMatch`/`broadMatch`/`narrowMatch`/`relatedMatch`, `dct:isReplacedBy` and `owl:deprecated` for deprecated concepts, and `skos:Collection` with `skos:member` for groups. Concept IRIs are the resource names under the API base URL. `format` TURTLE (default) or JSON_LD. On a platform template. Platform templates (`conceptSchemes/…`) are readable by platform callers holding the permission on the platform and by members holding it in any workspace (to fork them); workspace schemes only by that workspace''s members (platform callers never read a workspace''s taxonomy).'
       x-permission: conceptSchemes.get
       parameters:
         - $ref: '#/components/parameters/PathConceptScheme'
@@ -15801,7 +15801,8 @@ components:
             - CLOSE
             - BROAD
             - NARROW
-          description: skos:exactMatch, closeMatch, broadMatch, narrowMatch.
+            - RELATED
+          description: skos:exactMatch, closeMatch, broadMatch, narrowMatch, relatedMatch.
       additionalProperties: false
     Concept:
       type: object
@@ -16297,7 +16298,7 @@ components:
           description: '`true` or `false`.'
         mappings:
           type: string
-          description: '`|`-separated `system:code:match` (match `exact`, `close`, `broad`, `narrow`).'
+          description: '`|`-separated `system:code:match` (match `exact`, `close`, `broad`, `narrow`, `related`).'
       additionalProperties: false
     ImportConceptsRequest:
       type: object

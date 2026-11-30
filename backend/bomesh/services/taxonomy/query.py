@@ -18,6 +18,11 @@ classification schemes is resolved deterministically:
 
 A concept in a ``query_expansion`` group stands for every member of the group
 ("quy định" → {Quy chế, Quy định, Hướng dẫn}).
+
+Courses are found in a separate pass that takes no span from the label matching
+(a course name such as "Hệ quản trị cơ sở dữ liệu" keeps the domain term "cơ sở
+dữ liệu"): a printed course code ("INPR130285", "MATH 132401") or a course name of
+two or more words only one course carries adds the course to the authorities.
 """
 
 from __future__ import annotations
@@ -25,11 +30,16 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import deque
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from uuid import UUID
 
-from bomesh.services.taxonomy.authority import AUTHORITY_SCHEMES
+from bomesh.services.taxonomy.authority import (
+    AUTHORITY_SCHEMES,
+    course_codes,
+    course_names,
+    course_notations,
+)
 from bomesh.services.taxonomy.normalize import fold, normalize_label
 from bomesh.services.taxonomy.snapshot import SchemeSnapshot, TaxonomySnapshot
 
@@ -83,7 +93,9 @@ class Ambiguity:
 
 @dataclass(frozen=True, slots=True)
 class Interpretation:
-    """What one query names. ``authorities`` are the org-unit/program concepts it names."""
+    """What one query names. ``authorities`` are the org-unit, program and course
+    concepts it names (a course by its code or its unique name, without taking the
+    words it spans from ``terms``)."""
 
     terms: tuple[InterpretedTerm, ...] = ()
     ambiguities: tuple[Ambiguity, ...] = ()
@@ -195,6 +207,14 @@ class LabelIndex:
         self._folded = folded
         self._automaton = _Automaton(normalized)
         self._folded_automaton = _Automaton(folded)
+        names = course_names(taxonomy)
+        self._course_codes = course_notations(taxonomy)
+        self._course_names = _unique(names.items(), _tokens)
+        self._folded_course_names = _unique(
+            names.items(), lambda label: tuple(fold(token) for token in _tokens(label))
+        )
+        self._course_automaton = _Automaton(self._course_names)
+        self._folded_course_automaton = _Automaton(self._folded_course_names)
 
     def _groups(
         self,
@@ -265,6 +285,37 @@ class LabelIndex:
             for start, end, targets in found
         ]
 
+    def courses(self, query: str) -> set[UUID]:
+        """The course concepts ``query`` names by code or unique name (its own pass:
+        the spans :meth:`spans` reads stay untouched)."""
+        found = {
+            self._course_codes[notation]
+            for notation in course_codes(unicodedata.normalize("NFC", query))
+            if notation in self._course_codes
+        }
+        tokens = list(_tokens(query))
+        for _start, _end, pattern in _longest(self._course_automaton.matches(tokens), taken=set()):
+            found.add(self._course_names[pattern])
+        if tokens and _mostly_unaccented(tokens):
+            folded_tokens = [fold(token) for token in tokens]
+            for _start, _end, pattern in _longest(
+                self._folded_course_automaton.matches(folded_tokens), taken=set()
+            ):
+                found.add(self._folded_course_names[pattern])
+        return found
+
+
+def _unique(
+    names: Iterable[tuple[str, UUID]], key: Callable[[str], tuple[str, ...]]
+) -> dict[tuple[str, ...], UUID]:
+    """Token key → course, for the keys exactly one course's names produce."""
+    carriers: dict[tuple[str, ...], set[UUID]] = {}
+    for label, course in names:
+        tokens = key(label)
+        if tokens:
+            carriers.setdefault(tokens, set()).add(course)
+    return {tokens: next(iter(ids)) for tokens, ids in carriers.items() if len(ids) == 1}
+
 
 def _longest(
     matches: list[tuple[int, int, tuple[str, ...]]], *, taken: set[int]
@@ -307,7 +358,7 @@ def label_index(taxonomy: TaxonomySnapshot) -> LabelIndex:
 def interpret(index: LabelIndex, query: str) -> Interpretation:
     """What ``query`` names, cross-scheme labels resolved by §8.2's rules (in order)."""
     spans = index.spans(query)
-    authorities: set[UUID] = set()
+    authorities: set[UUID] = index.courses(query)
     resolved: list[tuple[int, str, str, set[UUID]]] = []
     pending: list[tuple[int, str, dict[str, set[UUID]]]] = []
     for position, (text, targets) in enumerate(spans):

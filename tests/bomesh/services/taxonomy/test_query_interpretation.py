@@ -61,8 +61,19 @@ def _taxonomy():
     dt = _concept("function", "dt", "Đào tạo")
     function = [dt, _concept("function", "dt-do-an", "Thực tập, đồ án & khóa luận", "khóa luận", broader=(dt.id,))]
     it = _concept("domain", "it", "Công nghệ thông tin")
-    domain = [it, _concept("domain", "it-tgmt", "Thị giác máy tính", "nhận diện khuôn mặt", broader=(it.id,))]
+    domain = [
+        it,
+        _concept("domain", "it-tgmt", "Thị giác máy tính", "nhận diện khuôn mặt", broader=(it.id,)),
+        _concept("domain", "it-csdl", "Cơ sở dữ liệu", broader=(it.id,)),
+    ]
     units = [_concept("org-unit", "khoa-co-khi", "Khoa Cơ khí")]
+    courses = [
+        _concept("course", "inpr130285", "Nhập môn lập trình", "Introduction to Programming"),
+        _concept("course", "math132401", "Toán 1"),
+        _concept("course", "dbms330284", "Hệ quản trị cơ sở dữ liệu"),
+        _concept("course", "thes499901", "Khóa luận tốt nghiệp"),
+        _concept("course", "thes499902", "Khóa luận tốt nghiệp"),
+    ]
     taxonomy = TaxonomySnapshot(
         tenant_id=uuid4(),
         schemes={
@@ -70,9 +81,10 @@ def _taxonomy():
             "function": _scheme("function", 1, function),
             "document-type": _scheme("document-type", 2, types, (group,)),
             "org-unit": _scheme("org-unit", 10, units, purpose="authority"),
+            "course": _scheme("course", 12, courses, purpose="authority"),
         },
     )
-    notation = {c.id: c.notation for c in (*types, *function, *domain, *units)}
+    notation = {c.id: c.notation for c in (*types, *function, *domain, *units, *courses)}
     return label_index(taxonomy), notation
 
 
@@ -126,3 +138,27 @@ def test_longest_match_folding_authorities_and_history() -> None:
     )
     assert _read("lịch sử quy chế")[3] is True
     assert _read("quy chế")[3] is False
+
+
+def test_course_codes_and_unique_names_are_authorities() -> None:
+    # A code in any case, with or without the space.
+    assert _read("đề cương INPR130285")[2] == {"inpr130285"}
+    assert _read("MATH 132401 và inpr130285")[2] == {"math132401", "inpr130285"}
+    # A code no course carries names nothing.
+    assert _read("ABCD123456")[2] == set()
+    # A name only one course carries, accented or folded, in any language.
+    assert _read("giáo trình Nhập môn lập trình")[2] == {"inpr130285"}
+    assert _read("giao trinh nhap mon lap trinh")[2] == {"inpr130285"}
+    assert _read("introduction to programming slides")[2] == {"inpr130285"}
+    # A name several courses share names none of them.
+    assert _read("khóa luận tốt nghiệp")[2] == set()
+
+
+def test_a_course_name_keeps_the_terms_it_spans() -> None:
+    terms, ambiguities, authorities, _ = _read("khóa luận Hệ quản trị cơ sở dữ liệu")
+    assert terms == [
+        ("khóa luận", "document-type", ["do-an-khoa-luan"]),
+        ("cơ sở dữ liệu", "domain", ["it-csdl"]),
+    ]
+    assert ambiguities == []
+    assert authorities == {"dbms330284"}

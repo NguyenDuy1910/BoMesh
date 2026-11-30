@@ -286,10 +286,12 @@ class CrawlContext:
             self.stats["failures_resolved"] += 1
 
     def sync(self) -> None:
-        """fsync the stores; the checkpoint runs it before every commit, so a durable ``done`` key
-        always has its records (emitted before the mark) on disk."""
+        """fsync the stores and commit the file index; the checkpoint runs it before every
+        commit, so a durable ``done`` key always has its records (emitted before the mark) on
+        disk and its downloads indexed (never fetched again after a kill)."""
         for store in (self.records, self.categories, self.failures):
             store.sync()
+        self.files.index.commit()
 
     # ---------------------------------------------------------------- logging
     def event(self, event: str, **fields: Any) -> None:

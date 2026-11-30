@@ -23,6 +23,7 @@ from bomesh.document_index import (
     ChunkContextGenerator,
     ClassificationCache,
     ClassificationRequest,
+    ContextCache,
     ContextualChunk,
     DocumentClassification,
     IndexingContext,
@@ -187,6 +188,7 @@ async def build_index_records(
     progress: IndexProgress | None = None,
     known_contexts: Mapping[str, str] | None = None,
     classification_cache: ClassificationCache | None = None,
+    context_cache: ContextCache | None = None,
     embedding_model: str | None = None,
 ) -> tuple[list[_IndexedChunkRecord], DocumentClassification | None]:
     """Contextualize canonical chunks and build deterministic index records.
@@ -196,7 +198,8 @@ async def build_index_records(
     points; ``embedding_model`` is recorded on each point for vector reuse, and
     the contextualizer's model on each point it wrote a context for (a reused
     context was written by the same model: the reuse key names it);
-    ``classification_cache`` holds the Document's earlier classification answers.
+    ``classification_cache`` holds the Document's earlier classification answers
+    and ``context_cache`` its window contexts.
     """
 
     contextual_chunks, classified = await build_contextual_chunks(
@@ -209,6 +212,7 @@ async def build_index_records(
         progress=progress,
         known_contexts=known_contexts,
         classification_cache=classification_cache,
+        context_cache=context_cache,
     )
     context_model = semantic_contextualizer.model_name if semantic_contextualizer else None
     return [

@@ -195,7 +195,7 @@ def _mappings(values: Sequence[MappingValue], path: str, problems: list[FieldVio
             problems.append(FieldViolation(f"{where}.code", "A code of 1–64 characters is required."))
             continue
         if match not in MAPPING_MATCH_TYPES:
-            problems.append(FieldViolation(f"{where}.match", "EXACT, CLOSE, BROAD or NARROW."))
+            problems.append(FieldViolation(f"{where}.match", "EXACT, CLOSE, BROAD, NARROW or RELATED."))
             continue
         if (system, code) in seen:
             problems.append(FieldViolation(where, f"'{system}:{code}' is listed twice."))

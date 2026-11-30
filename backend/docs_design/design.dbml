@@ -610,7 +610,7 @@ Table concept_mappings {
   target_system varchar(32) [not null, note: 'moet-program | isced-f-2013 | …']
   target_code varchar(64) [not null]
   target_label text
-  match_type varchar(8) [not null, note: 'exact | close | broad | narrow']
+  match_type varchar(8) [not null, note: 'exact | close | broad | narrow | related']
   indexes {
     (concept_id, target_system, target_code) [pk]
   }

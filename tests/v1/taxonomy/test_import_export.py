@@ -24,7 +24,7 @@ ROWS: list[dict[str, Any]] = [
         "scopeNote": "Không gồm robot.",
         "matchPatterns": "\\bAI\\b",
         "timeSensitive": "true",
-        "mappings": "isced:0613:close",
+        "mappings": "isced:0613:close|ddc:005.133:related",
     },
     {"notation": "ml", "broader": "it", "prefVi": "Học máy", "definition": "Học từ dữ liệu."},
     {"notation": "dl", "broader": "ai", "prefVi": "Học sâu", "definition": "Mạng nơ-ron sâu."},
@@ -73,7 +73,10 @@ async def test_import_validate_only_then_apply(tx: TaxonomyScene) -> None:
         ["\\bAI\\b"],
         True,
     )
-    assert ai["mappings"] == [{"system": "isced", "code": "0613", "match": "CLOSE"}]
+    assert sorted(ai["mappings"], key=lambda mapping: mapping["system"]) == [
+        {"system": "ddc", "code": "005.133", "match": "RELATED"},
+        {"system": "isced", "code": "0613", "match": "CLOSE"},
+    ]
     ml = await tx.ok(await tx.api.get(tx.url("conceptSchemes/domain/concepts/ml")))
     assert ml["broader"] == [tx.concept_name("domain", "it")]
     dl = await tx.ok(await tx.api.get(tx.url("conceptSchemes/domain/concepts/dl")))
@@ -179,6 +182,7 @@ async def test_export_turtle(tx: TaxonomyScene) -> None:
         f"skos:narrower {iri['dl']}",
         f"skos:related {iri['ml']}",
         "skos:closeMatch <urn:isced:0613>",
+        "skos:relatedMatch <urn:ddc:005.133>",
         f"skos:inScheme <{base}workspaces/{tx.ws.id}/conceptSchemes/domain>",
     ):
         assert statement in ai, (statement, ai)
@@ -223,6 +227,7 @@ async def test_export_json_ld(tx: TaxonomyScene) -> None:
     assert refs("skos:narrower") == [tx.concept_name("domain", "dl")]
     assert refs("skos:related") == [tx.concept_name("domain", "ml")]
     assert ai["skos:closeMatch"] == [{"@id": "urn:isced:0613"}]
+    assert ai["skos:relatedMatch"] == [{"@id": "urn:ddc:005.133"}]
     group = nodes[f"workspaces/{tx.ws.id}/conceptSchemes/domain/groups/core"]
     assert group["@type"] == "skos:Collection"
     assert [ref["@id"].rsplit("/", 1)[1] for ref in group["skos:member"]] == ["it", "ai"]

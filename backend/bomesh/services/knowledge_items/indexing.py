@@ -57,6 +57,7 @@ from bomesh.db.models import (
 )
 from bomesh.document_index import (
     ClassificationCache,
+    ContextCache,
     DocumentClassification,
     EmbeddingRejectedError,
     IndexingContext,
@@ -77,7 +78,10 @@ from bomesh.services.knowledge_curation.access import (
     deciding_collection,
     open_new_document_contributions,
 )
-from bomesh.services.knowledge_items.classification_answers import StoredClassifications
+from bomesh.services.knowledge_items.classification_answers import (
+    StoredClassifications,
+    StoredContexts,
+)
 from bomesh.services.knowledge_items.item_store import ItemService
 from bomesh.services.knowledge_items.original_parser import (
     OriginalParser,
@@ -206,6 +210,7 @@ class ItemIngestionService:
         pdfs: OriginalParser | None = None,
         chunker: DoclingChunker | None = None,
         classifications: StoredClassifications | None = None,
+        contexts: StoredContexts | None = None,
         signals: Signals | None = None,
     ) -> None:
         """``pdfs`` reads the PDF a document's Original preview shows, where its
@@ -220,6 +225,9 @@ class ItemIngestionService:
         self._chunker = chunker or DoclingChunker()
         #: Where classification answers are kept for reuse; ``None`` asks every time.
         self._classifications = classifications
+        #: Where window contexts are kept as they are written; ``None`` keeps them
+        #: only on the index points.
+        self._contexts = contexts
         self._signals = signals
 
     def processing_version(self) -> str:
@@ -347,6 +355,11 @@ class ItemIngestionService:
                 ancestor_ids=started.ancestor_ids,
                 source_id=started.source_id,
                 classification_cache=self._classification_cache(document, revision),
+                context_cache=(
+                    self._contexts.of(document.workspace_code, revision.content_id)
+                    if self._contexts is not None
+                    else None
+                ),
                 progress=progress,
             )
 
@@ -442,6 +455,7 @@ class ItemIngestionService:
         ancestor_ids: tuple[UUID, ...] = (),
         source_id: UUID | None = None,
         classification_cache: ClassificationCache | None = None,
+        context_cache: ContextCache | None = None,
         progress: IndexProgress | None = None,
     ) -> int:
         """Index the chunks of revision ``context.revision_number``'s Structured Document.
@@ -449,7 +463,8 @@ class ItemIngestionService:
         With a ``plan`` the Document is classified too: ``ancestor_ids`` and
         ``source_id`` are what its collection and source rules match.
         ``classification_cache`` holds earlier classification answers of the
-        content (:class:`StoredClassifications`).
+        content (:class:`StoredClassifications`), ``context_cache`` its window
+        contexts (:class:`StoredContexts`).
         """
 
         try:
@@ -478,6 +493,7 @@ class ItemIngestionService:
                 context=context,
                 classification=prepared.request if prepared is not None else None,
                 classification_cache=classification_cache,
+                context_cache=context_cache,
                 progress=progress,
             )
 

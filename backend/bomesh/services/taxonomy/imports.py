@@ -105,7 +105,10 @@ def row_changes(
             code, _, match = rest.rpartition(":")
             if not system or not code or match.lower() not in MAPPING_MATCH_TYPES:
                 problems.append(
-                    FieldViolation(f"{prefix}mappings", f"'{part}' is not system:code:match (exact, close, broad, narrow).")
+                    FieldViolation(
+                        f"{prefix}mappings",
+                        f"'{part}' is not system:code:match (exact, close, broad, narrow, related).",
+                    )
                 )
                 continue
             mappings.append((system, code, None, match.lower()))

@@ -116,6 +116,7 @@ async def test_item_ingestion_owns_the_source_neutral_indexing_sequence(
             context: IndexingContext,
             classification: Any = None,
             classification_cache: Any = None,
+            context_cache: Any = None,
             progress: Any = None,
         ) -> tuple[int, None]:
             assert len(chunks) == 1

@@ -263,7 +263,7 @@ identity**. One file is one folder: its original and everything built from it.
 | Key | Holds | Lifecycle |
 | --- | --- | --- |
 | `workspaces/{code}/files/{content_id}/original` | the bytes of a file: uploads, conversation images and attachments, source originals, archive members, artifacts | kept until no live revision references `content_id` (purge) |
-| `workspaces/{code}/files/{content_id}/{product}-v{n}[/{part}]` | what producers build from that file: `preview-v1` (the representation the Original preview shows), `thumbnail-v2` (the cover), the Structured Document `structure-v1/{fingerprint}.json.gz` (one per parse profile; `document_contract.md` "Structured Document") and the images it references `images-v1/{sha256}.png` (named by content hash, shared by every fingerprint), the vision model's readings of scanned PDF pages `ocr-v1/{fingerprint}-p{first}-{last}.json` (the fingerprint names model, prompt and output bound, so processing the same file again reuses them), the classification answers `classification-v2/{key}.json` (the key names model, prompt, published scheme versions, concept rules, classifier version, note and the document's part; `document_contract.md` "Classification reuse") | rebuildable (a Structured Document a citation names is rebuilt only by the same parse profile); deleted with the file's folder |
+| `workspaces/{code}/files/{content_id}/{product}-v{n}[/{part}]` | what producers build from that file: `preview-v1` (the representation the Original preview shows), `thumbnail-v2` (the cover), the Structured Document `structure-v1/{fingerprint}.json.gz` (one per parse profile; `document_contract.md` "Structured Document") and the images it references `images-v1/{sha256}.png` (named by content hash, shared by every fingerprint), the vision model's readings of scanned PDF pages `ocr-v1/{fingerprint}-p{first}-{last}.json` (the fingerprint names model, prompt and output bound, so processing the same file again reuses them), the classification answers `classification-v2/{key}.json` (the key names model, prompt, published scheme versions, concept rules, classifier version, note and the document's part; `document_contract.md` "Classification reuse"), the chunk contexts of each contextualization window `context-v1/{key}.json` (the key names the window's reuse key and the chunks asked for; `document_contract.md` "Reuse") | rebuildable (a Structured Document a citation names is rebuilt only by the same parse profile); deleted with the file's folder |
 | `workspaces/{code}/taxonomies/{scheme}/{version}/cards-{embedding_model}.json` | the concept-card embeddings of one published classification scheme version (labels, definition, scope note, examples), computed by the first classification that needs them (`document_contract.md` "Processing") | rebuildable; immutable per version and embedding model |
 | `workspaces/{code}/branding/{kind}/{asset_id}` | workspace images that are not Documents: `logo`, `map-background` | deleted when replaced or removed |
 | `workspaces/{code}/exports/{operation_id}.csv`, `platform/exports/{operation_id}.csv` | results of finished export Operations | deleted once `result_expires_at` has passed |
@@ -348,7 +348,10 @@ dedicated connection; that connection must reach PostgreSQL directly, not
 through transaction pooling. A worker that dies closes the connection, so
 PostgreSQL frees the lock and the next worker to take it recovers the run:
 tasks left `running` fail as `interrupted` (their Documents return to
-`pending`), queued tasks are planned again, and the run resumes. A graceful
+`pending`), queued tasks are planned again, and the run resumes. Every
+worker, whatever its lane, also releases at start the `running` tasks of the
+active runs whose lock no one holds, the same way, so a run of another lane
+shows no document in progress until its own lane resumes it. A graceful
 shutdown instead returns the tasks in flight to `queued`. A cancel is a
 status write: a run no worker holds is settled at once, an owned one by its
 worker within seconds. A worker that loses its lock connection stops its runs

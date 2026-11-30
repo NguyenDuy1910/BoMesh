@@ -2,10 +2,15 @@
 mapping of source categories to published concepts (with proposals for the rest).
 
 Matching is exact on folded labels (no case, accents, punctuation), notations and
-MOET codes against the workspace's PUBLISHED concepts; nothing is guessed and no
-concept is ever created: an unresolved ``subject``/``program``/``course`` category
-of enough imported records becomes a ``concept_proposals`` row (``origin = source``)
-a curator decides.
+MOET codes against the workspace's PUBLISHED concepts; a label two concepts of a scheme
+share matches neither. A course category carrying its code matches the ``course``
+authority by notation (the lowercased code) only — never another course of the same
+name. A Dewey number (a ``subject`` category of the library catalogue: ``621.314``)
+matches the concept whose ``ddc`` closeMatch/exactMatch mapping covers it, the narrowest
+first (``ddc:621.3`` = the class and everything under it, ``ddc:620-629`` = a range).
+Nothing is guessed and no concept is ever created: an unresolved
+``subject``/``program``/``course`` category of enough imported records becomes a
+``concept_proposals`` row (``origin = source``) a curator decides.
 """
 
 from __future__ import annotations
@@ -27,7 +32,11 @@ from sqlalchemy import select
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import ConceptProposal, ConceptProposalItem, ConceptScheme, Item
 from bomesh.runtime import AppRuntime
-from bomesh.services.taxonomy.authority import ORG_UNIT_SCHEME, PROGRAM_SCHEME
+from bomesh.services.taxonomy.authority import (
+    COURSE_SCHEME,
+    ORG_UNIT_SCHEME,
+    PROGRAM_SCHEME,
+)
 from bomesh.services.taxonomy.profiles import SourceProfileInput
 from bomesh.services.taxonomy.proposal_jobs import create_proposal
 from bomesh.services.taxonomy.snapshot import load_published
@@ -38,7 +47,11 @@ log = logging.getLogger(__name__)
 
 #: The ``concept_mappings`` system of the national (MOET) program codes.
 MOET_SYSTEM = "moet-program"
+#: The ``concept_mappings`` system of Dewey Decimal Classification numbers.
+DDC_SYSTEM = "ddc"
+_DDC_MATCHES = ("exact", "close")
 _MOET = re.compile(r"(?<!\d)(7\d{6}|8\d{6}|9\d{6})(?!\d)")
+_DDC = re.compile(r"\d{3}(?:\.\d+)?")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 #: Documents a proposal names as evidence at most.
 MAX_EVIDENCE = 50
@@ -49,20 +62,39 @@ class Match:
     scheme: str
     concept_id: UUID
     label: str
-    #: ``label``, ``notation`` or ``moet``.
+    #: ``label``, ``notation``, ``moet`` or ``ddc``.
     how: str
+
+
+def ddc_covers(target: str, number: str) -> float | None:
+    """The width of the ``ddc`` mapping ``target`` (a class ``621.3`` or a range
+    ``620-629`` / ``005.1-005.9``) when it covers the Dewey ``number``, else None.
+    A class covers its own number and every number under it."""
+    low, _, high = target.partition("-")
+    if not _DDC.fullmatch(low) or (high and not _DDC.fullmatch(high)):
+        return None
+    if not high:
+        return 10.0 ** -len(low.partition(".")[2]) if number.startswith(low) else None
+    places = max(len(low.partition(".")[2]), len(high.partition(".")[2]))
+    base, _, fraction = number.partition(".")
+    value = float(f"{base}.{fraction[:places]}" if places and fraction else base)
+    return float(high) - float(low) + 10.0**-places if float(low) <= value <= float(high) else None
 
 
 @dataclass
 class _Scheme:
     labels: dict[str, UUID] = field(default_factory=dict)
+    #: Folded labels more than one concept of the scheme carries (never matched).
+    shared: set[str] = field(default_factory=set)
     notations: dict[str, UUID] = field(default_factory=dict)
     moet: dict[str, UUID] = field(default_factory=dict)
+    #: (ddc mapping target, concept) of closeMatch/exactMatch mappings.
+    ddc: list[tuple[str, UUID]] = field(default_factory=list)
     names: dict[UUID, str] = field(default_factory=dict)
 
 
 class ConceptIndex:
-    """The workspace's published concepts by folded label, notation and MOET code."""
+    """The workspace's published concepts by folded label, notation, MOET code and Dewey mapping."""
 
     def __init__(self, schemes: Mapping[str, _Scheme], scheme_ids: Mapping[str, UUID]) -> None:
         self._schemes = schemes
@@ -86,11 +118,13 @@ class ConceptIndex:
                     *(label for _language, label in concept.alt_labels),
                     *(label for _language, label in concept.hidden_labels),
                 ):
-                    if folded := fold_name(text):
-                        held.labels.setdefault(folded, concept.id)
-                for system, target, _label, _match in concept.mappings:
+                    if (folded := fold_name(text)) and held.labels.setdefault(folded, concept.id) != concept.id:
+                        held.shared.add(folded)
+                for system, target, _label, match in concept.mappings:
                     if system == MOET_SYSTEM:
                         held.moet.setdefault(target, concept.id)
+                    elif system == DDC_SYSTEM and match in _DDC_MATCHES:
+                        held.ddc.append((target, concept.id))
         return cls(schemes, {code: scheme.scheme_id for code, scheme in taxonomy.schemes.items()})
 
     def has(self, scheme: str) -> bool:
@@ -100,21 +134,30 @@ class ConceptIndex:
         return self._schemes[scheme].names.get(concept_id, str(concept_id))
 
     def match(self, schemes: Iterable[str], name: str, *, code: str = "") -> Match | None:
-        """The first scheme's concept with ``code`` as MOET code or notation, else ``name`` as a label."""
+        """The first scheme's concept with ``code`` as MOET code or notation, else ``name`` as a
+        label (not one the scheme's concepts share; in ``course`` only when no code is given),
+        else the narrowest ``ddc`` mapping covering ``code`` as a Dewey number."""
         folded = fold_name(name)
         for scheme in schemes:
             held = self._schemes.get(scheme)
             if held is None:
                 continue
+            label = "" if folded in held.shared or (scheme == COURSE_SCHEME and code) else folded
             for value, table, how in (
                 (code, held.moet, "moet"),
                 (code.casefold(), held.notations, "notation"),
                 (name.strip().casefold(), held.notations, "notation"),
-                (folded, held.labels, "label"),
+                (label, held.labels, "label"),
             ):
                 if value and value in table:
                     concept_id = table[value]
                     return Match(scheme, concept_id, held.names.get(concept_id, value), how)
+            if held.ddc and _DDC.fullmatch(code):
+                covering = [(width, target, concept_id) for target, concept_id in held.ddc
+                            if (width := ddc_covers(target, code)) is not None]
+                if covering:
+                    _width, _target, concept_id = min(covering, key=lambda entry: (entry[0], entry[1]))
+                    return Match(scheme, concept_id, held.names.get(concept_id, code), "ddc")
         return None
 
     def program(self, moet_code: str, name: str = "") -> UUID | None:
@@ -230,6 +273,8 @@ class CategoryRow:
     name: str
     path: str
     parent: str | None
+    #: ``category_code``: a MOET code, a course code, a Dewey number, or "".
+    code: str = ""
     records: int = 0
     items: list[UUID] = field(default_factory=list)
     match: Match | None = None
@@ -250,6 +295,7 @@ def category_rows(
             name=str(category.get("name") or ""),
             path=" › ".join(category.get("path") or [category.get("name") or cid]),
             parent=category.get("parent"),
+            code=category_code(category),
         )
         for cid, category in categories.items()
     }
@@ -277,7 +323,7 @@ def category_rows(
         if not any(index.has(scheme) for scheme in schemes):
             row.status = "no scheme"
             continue
-        row.match = index.match(schemes, row.name, code=category_code(categories[row.id]))
+        row.match = index.match(schemes, row.name, code=row.code)
         row.status = "matched" if row.match else "unresolved"
     return sorted(rows.values(), key=lambda row: (row.source, row.kind, -row.records, row.path))
 
@@ -306,6 +352,8 @@ async def propose(
         if scheme_id is None:
             row.status = "no scheme"
             continue
+        # A course is its code: two courses of one name are two proposals.
+        name = f"{row.name} ({row.code})" if scheme_code == COURSE_SCHEME and row.code else row.name
         async with transaction_scope(runtime.sessions()) as session:
             scheme = await session.get(ConceptScheme, scheme_id)
             assert scheme is not None
@@ -317,7 +365,7 @@ async def propose(
                     )
                 )
                 # As stored: create_proposal keeps 255 characters of the name.
-                if fold_name(proposal.proposal_name) == fold_name(row.name[:255])
+                if fold_name(proposal.proposal_name) == fold_name(name[:255])
             ]
             live = set(
                 await session.scalars(
@@ -350,7 +398,7 @@ async def propose(
                     scheme,
                     kind="new_concept",
                     origin="source",
-                    name=row.name,
+                    name=name,
                     definition=(
                         f"Danh mục nguồn {row.id} ({row.path}) của {row.records} bản ghi đã nhập; "
                         "chưa khớp khái niệm đã công bố nào."

@@ -251,6 +251,27 @@ def test_a_record_hash_is_trusted_only_while_the_size_matches(tmp_path: Path) ->
     assert [row.excluded for row, _found in scanned][-1] == "personal document"
 
 
+def test_plan_apply_stores_the_records_with_their_verdicts_settled(tmp_path: Path) -> None:
+    from script.ingestion_prod.__main__ import plan_corpus
+    from script.ingestion_prod.console import Console
+
+    (tmp_path / "records").mkdir()
+    (tmp_path / "web").mkdir()
+    (tmp_path / "web" / "a.md").write_bytes(b"# A\n\nalpha\n")
+    (tmp_path / "web" / "copy.md").write_bytes(b"# A\n\nalpha\n")
+    lines = [
+        {"id": "web:a", "kind": "file", "files": [{"path": "web/a.md", "bytes": 11, "url": "u"}]},
+        {"id": "web:copy", "kind": "file", "files": [{"path": "web/copy.md", "bytes": 11, "url": "v"}]},
+    ]
+    (tmp_path / "records" / "web.jsonl").write_text("\n".join(json.dumps(line) for line in lines) + "\n")
+    plan_profile = profile(corpus={"root": str(tmp_path), "layout": "records"})
+    assert plan_corpus(plan_profile, Console(), apply=True, threads=1) == 0  # type: ignore[arg-type]
+    ledger = Ledger.open(plan_profile.ledger_path, workspace="w")  # type: ignore[attr-defined]
+    verdicts = {row["id"]: row["verdict"] for row in ledger.query("SELECT id, verdict FROM records")}
+    assert verdicts == {"web:a": "import", "web:copy": "duplicate"}
+    assert [doc.path for doc in ledger.documents((PLANNED,))] == ["web/a.md"]
+
+
 # --------------------------------------------------------------------------- cohorts
 
 
@@ -362,16 +383,38 @@ def test_outcomes_resume_and_settle_each_document_of_a_cohort(tmp_path: Path) ->
     assert reopened.count(IMPORTED) == 3
 
 
-def test_adopting_and_replanning_follow_the_database(tmp_path: Path) -> None:
+def test_a_task_its_dead_worker_left_is_taken_again_not_failed(tmp_path: Path) -> None:
+    """A hard kill fails the dead worker's running tasks as ``interrupted``: the next
+    cohort retakes those documents instead of leaving them to ``retry``."""
     ledger = Ledger.open(tmp_path / "state.sqlite", workspace="w")
     ledger.apply_plan([planned("a.md", "a"), planned("b.md", "b", position=1)])
     ledger.mark_imported("a", "i-a")
     ledger.mark_imported("b", "i-b")
+    ledger.record_run("run-1", ["i-a", "i-b"])
+    ledger.record_outcomes(
+        "run-1",
+        {"i-a": Outcome("failed", "interrupted", "worker stopped"), "i-b": Outcome("failed", "parse_error", "bad")},
+        run_status="running",
+        finished=False,
+    )
+    states = {d.sha256: (d.state, d.run_id) for d in ledger.documents()}
+    assert states == {"a": (IMPORTED, None), "b": (FAILED, "run-1")}
+
+
+def test_adopting_and_replanning_follow_the_database(tmp_path: Path) -> None:
+    ledger = Ledger.open(tmp_path / "state.sqlite", workspace="w")
+    ledger.apply_plan([planned("a.md", "a"), planned("b.md", "b", position=1), planned("c.md", "c", position=2)])
+    for sha in "abc":
+        ledger.mark_imported(sha, f"i-{sha}")
+    # An unrecorded run (killed between creating it and the ledger write) holds a and c.
     ledger.adopt("i-a", "run-x")
+    ledger.adopt("i-c", "run-x")
     ledger.replan("b")
     docs = {d.sha256: d for d in ledger.documents()}
     assert (docs["a"].state, docs["a"].run_id) == (QUEUED, "run-x")
+    assert (docs["c"].state, docs["c"].run_id) == (QUEUED, "run-x")
     assert ledger.open_runs() == ["run-x"]
+    assert [(row["run_id"], row["cohort"], row["item_count"]) for row in ledger.runs()] == [("run-x", 1, 2)]
     assert (docs["b"].state, docs["b"].item_id) == (PLANNED, None)
 
 

@@ -22,6 +22,14 @@ issuer_kinds = ["quy_che_van_ban", "ke_hoach_thong_bao", "bieu_mau", "chuong_tri
 applicability_kinds = ["quy_che_van_ban", "ke_hoach_thong_bao", "bieu_mau", "chuong_trinh_dao_tao", "de_cuong", "de_thi"]
 proposal_min_records = 5                 # an unresolved subject/program/course category needs this many records
 
+# Course categories (aao, libopac) match the course authority by notation = lowercased course code,
+# then a domain label; an unknown course code is proposed in the course scheme.
+[import.match_schemes]
+course = ["course", "domain"]
+
+[import.proposal_schemes]
+course = "course"
+
 [processing]
 cohort_size = 1000                       # documents per bulk run (at most 1000)
 max_in_flight = 300                      # queued + running documents of the open cohorts

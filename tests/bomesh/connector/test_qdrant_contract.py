@@ -481,6 +481,83 @@ async def test_processing_the_same_content_again_reuses_contexts_and_vectors() -
     assert [record.payload.to_payload() for record in backend.records] == first_payloads  # type: ignore[attr-defined]
 
 
+class _ContextCache:
+    """The file's window contexts (object storage in production)."""
+
+    def __init__(self) -> None:
+        self.stored: dict[str, str] = {}
+
+    async def get(self, key: str) -> str | None:
+        return self.stored.get(key)
+
+    async def put(self, key: str, answer: str) -> None:
+        self.stored[key] = answer
+
+
+class _KilledBackend(_Backend):
+    """The process dies after contextualizing, before any point is written."""
+
+    async def replace_item_points(self, **kwargs: object) -> None:
+        raise KeyboardInterrupt
+
+
+@pytest.mark.asyncio
+async def test_contexts_written_before_a_hard_kill_are_reused_from_the_file() -> None:
+    cache = _ContextCache()
+    killed = _SemanticContextualizer()
+    with pytest.raises(KeyboardInterrupt):
+        await ItemIndex(  # type: ignore[arg-type]
+            backend=_KilledBackend(), embedder=_Embedder(), semantic_contextualizer=killed
+        ).index_item_content(_document(), _many(30), context=_context(), context_cache=cache)
+    assert len(killed.calls) == 2 and len(cache.stored) == 2
+
+    # The next process: no previous points, the same file.
+    backend = _Backend()
+    resumed = _SemanticContextualizer()
+    await ItemIndex(  # type: ignore[arg-type]
+        backend=backend, embedder=_Embedder(), semantic_contextualizer=resumed
+    ).index_item_content(_document(), _many(30), context=_context(), context_cache=cache)
+
+    assert resumed.calls == []
+    payloads = [record.payload.to_payload() for record in backend.records]  # type: ignore[attr-defined]
+    assert payloads[29]["semantic_context"] == "Chunk 29 describes the BANK-42 approved lending policy."
+    assert all(payload["context_model"] == "configured-contextualization-model" for payload in payloads)
+
+
+@pytest.mark.asyncio
+async def test_a_stored_window_answer_is_reused_only_for_the_same_window_and_targets() -> None:
+    cache = _ContextCache()
+    await _contextualize_with(cache, _many(4), _SemanticContextualizer())
+    [key] = cache.stored
+
+    # A changed chunk changes the window: asked again, stored under a new key.
+    changed = [*_many(3), _chunk().model_copy(update={"id": "x", "chunk_index": 3, "chunk_text": "new"})]
+    again = _SemanticContextualizer()
+    await _contextualize_with(cache, changed, again)
+    assert len(again.calls) == 1 and len(cache.stored) == 2
+
+    # An unreadable entry (a torn write, an old format) is asked again, never trusted.
+    cache.stored[key] = '{"0": "Chunk 0'
+    torn = _SemanticContextualizer()
+    contextual = await _contextualize_with(cache, _many(4), torn)
+    assert len(torn.calls) == 1
+    assert contextual[0].context.semantic == "Chunk 0 describes the BANK-42 approved lending policy."
+
+
+async def _contextualize_with(
+    cache: _ContextCache, chunks: list[Chunk], contextualizer: _SemanticContextualizer
+) -> list[ContextualChunk]:
+    contextual, _ = await build_contextual_chunks(
+        chunks,
+        _document(),
+        revision_number=1,
+        structure_version=_STRUCTURE_VERSION,
+        semantic_contextualizer=contextualizer,  # type: ignore[arg-type]
+        context_cache=cache,
+    )
+    return contextual
+
+
 @pytest.mark.asyncio
 async def test_each_point_records_the_model_that_wrote_its_context() -> None:
     backend = _Backend()

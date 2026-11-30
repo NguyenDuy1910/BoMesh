@@ -203,6 +203,7 @@ def convert(config: CrawlConfig, console: Console, *, move: bool = True) -> int:
                 source=ctx.source,
                 duplicate=bool(duplicate_of),
                 fetched_at=fetched_at,
+                commit=False,
             )
             if not (root / rel).is_file():
                 counts["files_missing_on_disk"] += 1
