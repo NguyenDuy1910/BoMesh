@@ -227,7 +227,7 @@ password is `19102003` (`--password` overrides). It seeds two CAMPUS workspaces:
 
 | Code | Workspace | Seeded structure |
 | --- | --- | --- |
-| `hcmute` | *Trường Đại học Công nghệ Kỹ thuật TP. Hồ Chí Minh* | shared root collection *Kho tài liệu chung* (`workspaceMembers` → `collectionViewer`, accepts contributions) with the faculty/office folders of `seed_fixtures/hcmute/collections.json`; restricted root *Kho bài giảng nội bộ* (no `workspaceMembers` grant, discoverable); space *Khoa Công nghệ Thông tin* (`khoa-cntt`); the forked university templates plus the `domain` scheme and the `org-unit` and `program` authorities of `seed_fixtures/hcmute/` with its `rules.csv` |
+| `hcmute` | *Trường Đại học Công nghệ Kỹ thuật TP. Hồ Chí Minh* | shared root collection *Kho tài liệu chung* (`workspaceMembers` → `collectionViewer`, accepts contributions) with the faculty/office folders of `seed_fixtures/hcmute/collections.json`; restricted root *Kho bài giảng nội bộ* (no `workspaceMembers` grant, discoverable); space *Khoa Công nghệ Thông tin* (`khoa-cntt`); the forked university templates plus the `domain` scheme and the `org-unit`, `program` and `course` authorities of `seed_fixtures/hcmute/` (rebuilt from the library's curriculum catalogue by `script.ingestion_prod utex taxonomy --apply`) with its `rules.csv` |
 | `ftu-hcmc` | *Phân hiệu Trường Đại học Ngoại thương tại TP. Hồ Chí Minh* | the forked university templates only: collections and its own schemes come with its ingestion |
 
 A workspace's display name is the organization's official name; its code is

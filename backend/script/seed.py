@@ -23,7 +23,7 @@ an API. It runs in two steps:
    - as each CAMPUS workspace's knowledge administrator, the templates are
      forked (a re-run applies the template's non-conflicting changes), the
      workspace's own schemes from ``seed_fixtures/{fixtures}`` (domain and the
-     org-unit and program authorities) are created or restored, every scheme
+     org-unit, program and course authorities) are created or restored, every scheme
      is published, the template's and the workspace's ``rules.csv`` become
      ConceptRules, the seeded students' affiliations are imported
      (ImportMemberAffiliations) and ``collections.json`` is imported into the
@@ -225,6 +225,14 @@ PROGRAM = SeedScheme(
     position=6,
     classification=False,
 )
+COURSE = SeedScheme(
+    "course",
+    "Học phần",
+    "Học phần (môn học) theo mã học phần của trường: học phần mà tài liệu phục vụ — đề cương, "
+    "giáo trình, tài liệu tham khảo; liên kết ngành đào tạo, lĩnh vực và lớp DDC.",
+    position=7,
+    classification=False,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,7 +275,7 @@ HCMUTE = SeedWorkspace(
         "Thông báo, tài liệu môn học và yêu cầu gửi văn phòng Khoa Công nghệ Thông tin.",
     ),
     fixtures="hcmute",
-    schemes=(DOMAIN, ORG_UNIT, PROGRAM),
+    schemes=(DOMAIN, ORG_UNIT, PROGRAM, COURSE),
 )
 FTU_HCMC = SeedWorkspace(
     code="ftu-hcmc",

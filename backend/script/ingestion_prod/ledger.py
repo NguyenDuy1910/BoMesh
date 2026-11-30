@@ -8,7 +8,7 @@ row per content (``sha256``) the plan imports, and its life:
 
     planned ─import─▶ imported ─cohort─▶ queued ─run─▶ processed | failed | not_selected
        │                  ▲                  │
-       └▶ import_failed ──┘ (retried)        └─ cancelled task ─▶ imported (taken again)
+       └▶ import_failed ──┘ (retried)        └─ cancelled or interrupted task ─▶ imported (taken again)
 
 ``failed`` rows go back to ``imported`` through ``retry``; ``dropped`` rows were
 planned but a later plan no longer imports them. ``runs``: the cohort runs the
@@ -43,6 +43,8 @@ QUEUED, PROCESSED, FAILED, NOT_SELECTED, DROPPED = (
 )
 #: States whose document exists in the workspace.
 IN_WORKSPACE = (IMPORTED, QUEUED, PROCESSED, FAILED, NOT_SELECTED)
+#: The error class of a task whose worker died under it (``run_engine.INTERRUPTED``).
+INTERRUPTED = "interrupted"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -553,11 +555,12 @@ class Ledger:
     def adopt(self, item_id: str, run_id: str) -> None:
         """A document the database shows in a bulk run the ledger did not record."""
         with self.transaction() as db:
+            # An aggregate SELECT always yields a row: the conflict clause keeps one row per run.
             db.execute(
                 "INSERT INTO runs (run_id, cohort, item_count, created_at, status)"
-                " SELECT ?, coalesce(max(cohort), 0) + 1, 0, ?, 'queued' FROM runs"
-                " WHERE NOT EXISTS (SELECT 1 FROM runs WHERE run_id = ?)",
-                (run_id, now(), run_id),
+                " SELECT ?, coalesce(max(cohort), 0) + 1, 1, ?, 'queued' FROM runs WHERE true"
+                " ON CONFLICT (run_id) DO UPDATE SET item_count = item_count + 1",
+                (run_id, now()),
             )
             db.execute(
                 "UPDATE documents SET state = ?, run_id = ? WHERE item_id = ?",
@@ -629,7 +632,9 @@ def _state(outcome: Outcome | None, *, finished: bool) -> str | None:
     if outcome.status == "succeeded":
         return PROCESSED
     if outcome.status == "failed":
-        return FAILED
+        # Its worker died under it (a hard kill; run_engine's ``interrupted`` class):
+        # not the document's failure, so the next cohort takes it again.
+        return IMPORTED if outcome.error_class == INTERRUPTED else FAILED
     if outcome.status == "cancelled":
         return IMPORTED
     if outcome.status == "NOT_SELECTED":

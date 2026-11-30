@@ -54,7 +54,10 @@ from bomesh.services.ingestion.oauth_flow import IntegrationAuthorizationService
 from bomesh.services.ingestion.run_engine import IngestionRunService
 from bomesh.services.ingestion.source_sync import SourceSyncService
 from bomesh.services.knowledge_items.archive_expansion import ArchiveExpansionService
-from bomesh.services.knowledge_items.classification_answers import StoredClassifications
+from bomesh.services.knowledge_items.classification_answers import (
+    StoredClassifications,
+    StoredContexts,
+)
 from bomesh.services.knowledge_items.indexing import ItemIngestionService
 from bomesh.services.knowledge_items.original_parser import OriginalParser
 from bomesh.services.knowledge_items.parse_pool import ParsePool
@@ -368,6 +371,7 @@ class AppRuntime:
                 structures=self.structure_store(),
                 pdfs=self.original_parser(),
                 classifications=StoredClassifications(self.object_storage()),
+                contexts=StoredContexts(self.object_storage()),
                 signals=Signals(
                     sessions=self.sessions(),
                     index=self.item_index(),

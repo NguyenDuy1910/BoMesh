@@ -40,7 +40,7 @@ from bomesh.services.taxonomy.records import (
 Purpose = Literal["CLASSIFICATION", "AUTHORITY"]
 LlmPolicy = Literal["ALWAYS", "FALLBACK", "NEVER"]
 ConceptState = Literal["DRAFT", "PUBLISHED", "DEPRECATED", "DELETED"]
-MatchType = Literal["EXACT", "CLOSE", "BROAD", "NARROW"]
+MatchType = Literal["EXACT", "CLOSE", "BROAD", "NARROW", "RELATED"]
 
 # -- Concept schemes -----------------------------------------------------------------
 

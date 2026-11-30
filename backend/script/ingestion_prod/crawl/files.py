@@ -95,7 +95,6 @@ class FileIndex:
         self.claimed: set[str] = (
             set()
         )  # destinations being written by running downloads
-        self._dirty = 0
 
     @staticmethod
     def canonical(url: str) -> str:
@@ -155,8 +154,15 @@ class FileIndex:
         source: str,
         duplicate: bool = False,
         fetched_at: float | None = None,
+        commit: bool = True,
     ) -> None:
-        """Add one stored file to the index (downloads and the manifest conversion)."""
+        """Add one stored file to the index (downloads and the manifest conversion).
+
+        Several crawl processes share ``files.sqlite`` (one per running source), so a download is
+        committed at once: an open write transaction would hold the database's single write lock
+        through the next downloads and make every other process fail with "database is locked".
+        ``commit=False`` batches rows for the one-off manifest conversion, which commits at its end.
+        """
         self.db.execute(
             "INSERT OR REPLACE INTO files(url, path, sha256, bytes, mime, source, duplicate, fetched_at) "
             "VALUES (?,?,?,?,?,?,?,?)",
@@ -171,13 +177,11 @@ class FileIndex:
                 fetched_at or time.time(),
             ),
         )
-        self._dirty += 1
-        if self._dirty >= 200:
-            self.commit()
+        if commit:
+            self.db.commit()
 
     def commit(self) -> None:
         self.db.commit()
-        self._dirty = 0
 
     def close(self) -> None:
         self.commit()

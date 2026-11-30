@@ -16,9 +16,11 @@ Per scheme in scope:
   their target; a scheme is settled when the settled concepts reach
   ``min_labels`` (any for ``fallback``/``never`` schemes). Settled schemes are
   shown to the model as context, never asked.
-- ``prior`` rules (and a program's ``closeMatch``/``exactMatch`` mapping to a
-  classification concept, at :data:`PROGRAM_PRIOR_WEIGHT`) add a ``prior``
-  signal; lexical (Aho-Corasick, title ×3), card and kNN signals complete the
+- ``prior`` rules (and the ``closeMatch``/``exactMatch`` mapping to a
+  classification concept of a program the applicability names, at
+  :data:`PROGRAM_PRIOR_WEIGHT`, or of a course the Document names by code or
+  unique title name, at :data:`COURSE_PRIOR_WEIGHT`, see ``courses.py``) add a
+  ``prior`` signal; lexical (Aho-Corasick, title ×3), card and kNN signals complete the
   candidates; the top :data:`SHORTLIST_SIZE` form an ``always`` scheme's
   shortlist. A ``fallback`` scheme without ≥ 2 pattern hits may take any label.
 - ``never`` schemes are decided by rules alone.
@@ -48,7 +50,7 @@ from bomesh.document_index import (
     SectionExcerpt,
     classification_context,
 )
-from bomesh.services.taxonomy.authority import PROGRAM_SCHEME
+from bomesh.services.taxonomy.authority import COURSE_SCHEME, PROGRAM_SCHEME
 from bomesh.services.taxonomy.normalize import normalize_label
 from bomesh.services.taxonomy.snapshot import (
     ConceptView,
@@ -68,6 +70,7 @@ from .calibration import (
     held_below_auto,
     route,
 )
+from .courses import CourseIndex
 from .metadata import (
     AuthorityIndex,
     ExtractedMetadata,
@@ -96,7 +99,11 @@ SECTION_CHARACTERS = 600
 MIN_SECTIONS = 3
 #: A program named by the applicability favors the classification concepts it maps to.
 PROGRAM_PRIOR_WEIGHT = 0.6
-PROGRAM_PRIOR_MATCHES = ("exact", "close")
+#: A course the Document names favors the classification concepts it maps to.
+COURSE_PRIOR_WEIGHT = 0.6
+#: Authority scheme → the weight of its concepts' priors.
+AUTHORITY_PRIOR_WEIGHTS = {PROGRAM_SCHEME: PROGRAM_PRIOR_WEIGHT, COURSE_SCHEME: COURSE_PRIOR_WEIGHT}
+AUTHORITY_PRIOR_MATCHES = ("exact", "close")
 #: Weights of the candidate sources in the combined score (normalized over the available ones).
 SIGNAL_WEIGHTS = {"lexical": 0.35, "card": 0.25, "knn": 0.25, "prior": 0.15}
 #: A lexical score saturates: hits / (hits + LEXICAL_HALF) with title hits counted ×3.
@@ -138,12 +145,13 @@ class _PlanIndex:
     lexical: Mapping[str, AhoCorasick[UUID]]
     patterns: Mapping[str, tuple[tuple[UUID, CompiledPattern], ...]]
     authority: AuthorityIndex
+    courses: CourseIndex
     label_of: Mapping[UUID, str]
     targets: Mapping[str, frozenset[UUID]]
     #: scheme code → the concepts a run restricts it to (rerank / concepts option).
     restricted: Mapping[str, frozenset[UUID]]
-    #: program concept → classification target → prior weight.
-    program_priors: Mapping[UUID, Mapping[UUID, float]]
+    #: program or course concept → classification target → prior weight.
+    authority_priors: Mapping[UUID, Mapping[UUID, float]]
 
 
 @dataclass(frozen=True, slots=True)
@@ -323,36 +331,41 @@ def _restricted(
     return restricted
 
 
-def _program_priors(taxonomy: TaxonomySnapshot, codes: Sequence[str]) -> dict[UUID, dict[UUID, float]]:
-    programs = taxonomy.schemes.get(PROGRAM_SCHEME)
-    if programs is None:
-        return {}
+def _authority_priors(
+    taxonomy: TaxonomySnapshot, codes: Sequence[str]
+) -> dict[UUID, dict[UUID, float]]:
+    """Program and course concept → the classification targets its exact/close
+    mappings name (spread to assignable descendants) → prior weight."""
     by_notation = {
         code: {concept.notation: concept.id for concept in taxonomy.schemes[code].concepts.values()}
         for code in codes
     }
     priors: dict[UUID, dict[UUID, float]] = {}
-    for program in programs.concepts.values():
-        for system, target_code, _label, match in program.mappings:
-            if system not in by_notation or match not in PROGRAM_PRIOR_MATCHES:
-                continue
-            target = by_notation[system].get(target_code)
-            if target is None:
-                continue
-            scheme = taxonomy.schemes[system]
-            spread = (
-                {target: 0}
-                if is_target(scheme, target)
-                else {
-                    descendant: distance
-                    for descendant, distance in scheme.descendants(target).items()
-                    if is_target(scheme, descendant)
-                }
-            )
-            bucket = priors.setdefault(program.id, {})
-            for concept, distance in spread.items():
-                weight = round(PROGRAM_PRIOR_WEIGHT * PRIOR_DECAY**distance, 4)
-                bucket[concept] = max(bucket.get(concept, 0.0), weight)
+    for authority_code, base in AUTHORITY_PRIOR_WEIGHTS.items():
+        authority = taxonomy.schemes.get(authority_code)
+        if authority is None:
+            continue
+        for source in authority.concepts.values():
+            for system, target_code, _label, match in source.mappings:
+                if system not in by_notation or match not in AUTHORITY_PRIOR_MATCHES:
+                    continue
+                target = by_notation[system].get(target_code)
+                if target is None:
+                    continue
+                scheme = taxonomy.schemes[system]
+                spread = (
+                    {target: 0}
+                    if is_target(scheme, target)
+                    else {
+                        descendant: distance
+                        for descendant, distance in scheme.descendants(target).items()
+                        if is_target(scheme, descendant)
+                    }
+                )
+                bucket = priors.setdefault(source.id, {})
+                for concept, distance in spread.items():
+                    weight = round(base * PRIOR_DECAY**distance, 4)
+                    bucket[concept] = max(bucket.get(concept, 0.0), weight)
     return priors
 
 
@@ -513,10 +526,11 @@ def build_plan(
         lexical=lexical,
         patterns=patterns,
         authority=AuthorityIndex.build(taxonomy),
+        courses=CourseIndex.build(taxonomy),
         label_of=label_of,
         targets=targets,
         restricted=restricted,
-        program_priors=_program_priors(taxonomy, codes),
+        authority_priors=_authority_priors(taxonomy, codes),
     )
     return ClassificationPlan(
         tenant_id=tenant_id,
@@ -679,8 +693,9 @@ async def prepare(
             plan.taxonomy, plan.rules, held, doc.ancestor_ids, doc.source_id
         ).items()
     }
-    for program in metadata.program_ids:
-        for concept, weight in index.program_priors.get(program, {}).items():
+    courses = index.courses.find(title=doc.title, head=doc.head, context=doc.context)
+    for source in (*metadata.program_ids, *courses):
+        for concept, weight in index.authority_priors.get(source, {}).items():
             priors[concept] = max(priors.get(concept, 0.0), weight)
 
     asked = [
@@ -1072,6 +1087,7 @@ def decide(
 
 
 __all__ = [
+    "COURSE_PRIOR_WEIGHT",
     "MIN_SECTIONS",
     "PROGRAM_PRIOR_WEIGHT",
     "SIGNAL_WEIGHTS",

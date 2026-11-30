@@ -383,7 +383,7 @@ def _serve(
     threading.Thread(
         target=_watch_memory, args=(memory_bytes,), name="bomesh-parse-memory", daemon=True
     ).start()
-    threading.Thread(target=_watch_parent, name="bomesh-parse-parent", daemon=True).start()
+    exit_with_parent()
     if initializer is not None:
         initializer()
     file_processor = pickle.loads(processor)
@@ -419,14 +419,23 @@ def _watch_memory(limit: int) -> None:
         time.sleep(MEMORY_POLL_SECONDS)
 
 
-def _watch_parent() -> None:
-    """Exit once the parent process is gone, whatever this child is doing.
+def exit_with_parent() -> None:
+    """In a multiprocessing child: exit at once, whatever it is doing, when the
+    parent process dies — even by SIGKILL, which gives the parent no chance to
+    stop its children (daemonic children are stopped only by a parent that
+    exits normally). Usable as a process pool's ``initializer``."""
 
-    Daemonic children are stopped only by a parent that exits normally. The
-    parent holds the only write end of the sentinel pipe multiprocessing gives
-    each child (inheritable by no other process), so the pipe reaches EOF when
-    the parent dies however it died. Being re-parented counts too: a
-    forkserver child's parent is the forkserver, which exits with the parent.
+    threading.Thread(target=_watch_parent, name="bomesh-parent-watch", daemon=True).start()
+
+
+def _watch_parent() -> None:
+    """``os._exit`` once the parent is gone.
+
+    The parent holds the write end of the sentinel pipe multiprocessing gives
+    each child (inheritable by no spawned process), so the pipe reaches EOF
+    when the parent dies however it died. Being re-parented counts too: a
+    forked sibling may hold that end, and a forkserver child's parent is the
+    forkserver, which exits with the parent.
     """
 
     parent = multiprocessing.parent_process()
@@ -456,4 +465,5 @@ __all__ = [
     "ParsePool",
     "ParseProcessDied",
     "excluding_parse_waits",
+    "exit_with_parent",
 ]

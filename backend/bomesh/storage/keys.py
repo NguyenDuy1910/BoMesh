@@ -67,6 +67,11 @@ PICTURE = "images"
 #: document's part), so processing it again asks the model only when one of
 #: them changed.
 CLASSIFICATION = "classification"
+#: The contextualization model's window contexts for a file, one part per
+#: answer (``context-v1/{key}.json``: model, prompt version, title, overview,
+#: the window and the chunks asked for), stored as each window is answered, so
+#: processing stopped half-way pays only for the windows still missing.
+CONTEXT = "context"
 
 #: Branding kinds (``…/branding/{kind}/{id}``).
 MAP_BACKGROUND = "map-background"
@@ -233,6 +238,7 @@ def _part(value: str) -> str:
 __all__ = [
     "BRANDING",
     "CLASSIFICATION",
+    "CONTEXT",
     "COVER",
     "EXPORTS",
     "FILES",

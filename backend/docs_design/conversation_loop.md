@@ -163,7 +163,10 @@ Evidence passages → bounded context → one citable reference per chunk
   schemes share is settled by fixed rules (another scheme already named → the
   other scheme; a domain term without a document type → the document type),
   else it stays ambiguous. A concept in a `query_expansion` group stands for
-  the whole group.
+  the whole group. A course (`item_model.md` §4.13) is found in a separate
+  pass that takes no words from those terms: its code (`INPR130285`,
+  `MATH 132401`, any case) or a name of two or more words only one course
+  carries names it, as the org-unit/program labels do.
 - **Boost, never filter.** Each reading that names concepts adds a recall
   pass over the documents labeled with them (accepted labels through
   `concept_closure`, OR within a scheme, AND across schemes, ≤ 5,000 readable
@@ -182,8 +185,9 @@ Evidence passages → bounded context → one citable reference per chunk
   (entered by a person, stated by the source catalogue it was imported
   from, or extracted with confidence ≥ 0.9) and names another
   unit or program than the searcher's is dropped, unless the query names that
-  unit. Institution-wide documents and unknown scope are always kept; an
-  unsure scope is only not boosted.
+  unit or program, or a course of that program (the course's programs and
+  their faculties count as named). Institution-wide documents and unknown
+  scope are always kept; an unsure scope is only not boosted.
 - **Readings for the model.** The tool result starts with how each query was
   read (`"khóa luận" → Nghiệp vụ: Thực tập, đồ án & khóa luận`). When a query is
   ambiguous, the evidence comes in one group per reading (up to three, an equal

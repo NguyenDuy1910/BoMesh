@@ -253,6 +253,19 @@ class ClassificationCache(Protocol):
     async def put(self, key: str, answer: str) -> None: ...
 
 
+class ContextCache(Protocol):
+    """Window contexts already paid for, by reuse key; best effort.
+
+    Kept with the file as soon as a window is answered, so a Document whose
+    processing stopped before its points were written (a kill, a deadline, a
+    shutdown) pays only for the windows still missing when processed again.
+    """
+
+    async def get(self, key: str) -> str | None: ...
+
+    async def put(self, key: str, answer: str) -> None: ...
+
+
 @runtime_checkable
 class ChunkContextGenerator(Protocol):
     """Optional semantic context generation used before chunk embedding."""
@@ -332,6 +345,7 @@ class ContextualChunk(BaseModel):
 
 
 from .contextualization import (
+    CLASSIFICATION_EXCERPTS_HEADING,
     ContextualChunkBuilder,
     build_contextual_chunks,
     classification_context,
@@ -422,6 +436,7 @@ from .index import ItemIndex
 __all__ = [
     "BM25_MODEL",
     "BM25_OPTIONS",
+    "CLASSIFICATION_EXCERPTS_HEADING",
     "DEFAULT_HYBRID_CANDIDATE_LIMIT",
     "DENSE_VECTOR_NAME",
     "INDEX_SCHEMA_VERSION",
@@ -432,6 +447,7 @@ __all__ = [
     "ClassificationCache",
     "ClassificationPrompt",
     "ClassificationRequest",
+    "ContextCache",
     "ContextualChunk",
     "ContextualChunkBuilder",
     "DocumentClassification",

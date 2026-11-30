@@ -17,27 +17,69 @@ cd backend && uv run python -m script.ingestion_prod <profile> <command> [option
 | `crawl [--sources S …] [--limit N] [--dry-run] [--refresh] [--quiet]` | run the source adapters into the data root (see "Crawl"): records, categories, downloaded files; resumable, incremental |
 | `crawl-report [--sources S …]` | per source: records (file / metadata-only / excluded), bytes, categories, failures, frontier, document types, metadata completeness; writes `reports/<ts>-crawl-report.json` |
 | `retry-failed [--sources S …]` | retry the entries of `failed/<source>.jsonl` (a source re-queues their checkpoint keys, then runs) |
-| `crawl-convert [--keep-in-place]` | once: the old website crawler's `manifest.jsonl` + `state.sqlite` → `records/web.jsonl`, `records/drive.jsonl`, `state/` (no download); the old files move to `legacy/` |
+| `crawl-convert [--keep-in-place]` | once (re-run it after a crash or Ctrl-C: it skips what is converted and ends in the same state): the old website crawler's `manifest.jsonl` + `state.sqlite` → `records/web.jsonl`, `records/drive.jsonl`, `state/` (no download); the old files move to `legacy/` last |
 | `init [--password P]` | seed the workspace through `script/seed.py` (platform templates, taxonomy, rules, folders incl. the academic folders; idempotent), then verify target, mapped folders, permissions and the published schemes the import matches against |
 | `preflight` | go/no-go: root `.env` + `.env.ingestion`, corpus (records present), DB schema (tables, columns, CHECKs) and IAM catalog, ledger ↔ DB, workspace/member/collection/permissions/target folders, object storage (probe written + deleted), ONE chat call per configured model, ONE embedding call, Qdrant collection config, free disk, bulk lane free |
-| `plan [--apply]` | `layout = "records"`: read `records/<source>.jsonl` in `[import] sources` order (files of an imported role; metadata-only records → generated Markdown under `ingest/generated/`; `excluded` records skipped), else walk the tree; dedupe by `sha256`/inode, leave out certain failures (empty, unsupported incl. images, over upload/processing limit, PDF over the page cap or unreadable, held personal data, a record's content changed after import), map each file to its folder; prints counts by format, folder, reason and source. Dry run unless `--apply` (writes `<root>/ingest/state.sqlite` and the generated documents) |
-| `import [--limit N]` | create the planned documents UNPUBLISHED (CreateItem → object → CompleteItemUpload); archives are expanded later by their run. Idempotent: ledger + content `requestId` + same-content check in the folder |
+| `plan [--apply]` | `layout = "records"`: read `records/<source>.jsonl` in `[import] sources` order (files of an imported role; metadata-only records → generated Markdown under `ingest/generated/`; `excluded` records skipped), else walk the tree; dedupe by `sha256`/inode, leave out certain failures (empty, unsupported incl. images, over upload/processing limit, PDF over the page cap or unreadable, held personal data, a record's content changed after import), map each file to its folder; prints counts by format, folder, reason and source. Dry run unless `--apply` (holds the bulk lane; writes `<root>/ingest/state.sqlite` in one transaction and the generated documents) |
+| `import [--limit N]` | create the planned documents UNPUBLISHED (CreateItem → object → CompleteItemUpload); archives are expanded later by their run. Idempotent: ledger + content `requestId` + same-content check in the folder (a document still waiting for its bytes only when this content's `requestId` created it) |
 | `process [--qdrant-bulk]` | bulk runs (trigger `BULK`, ≤ `cohort_size` items) while queued+running documents stay ≤ `max_in_flight`; live line: done/failed/in flight/rate/ETA/provider pauses |
 | `run [--limit N] [--qdrant-bulk]` | import and process pipelined |
-| `concepts [--apply]` | map source categories (`categories/*.jsonl`) to published concepts by folded label, notation or MOET code; writes `reports/concepts-<ts>.md`/`.csv`; `--apply` proposes unresolved subject/program/course categories with ≥ `proposal_min_records` imported records (ConceptProposal origin SOURCE, the documents as evidence) |
+| `concepts [--apply]` | map source categories (`categories/*.jsonl`) to published concepts by folded label (a label two concepts of a scheme share matches neither), notation, MOET code, course code (`[import.match_schemes] course = ["course", "domain"]`: the course authority by notation = lowercased code) or Dewey number (a `subject` category such as Libol's `ddc/621.3` → the domain concept whose `ddc:` close/exact mapping covers it, narrowest first); writes `reports/concepts-<ts>.md`/`.csv`; `--apply` proposes unresolved subject/program/course categories with ≥ `proposal_min_records` imported records (ConceptProposal origin SOURCE, the documents as evidence; a course proposal is named "name (CODE)") |
+| `taxonomy [--apply]` | rebuild the workspace's classification fixtures (`seed_fixtures/<fixtures>/`: `org-unit`, `program`, `course`, `domain` CSVs) from `records/libopac.jsonl` + `categories/libopac.jsonl` (+ `records/aao.jsonl`); see "Taxonomy build". Dry run writes `reports/taxonomy-<ts>.md` and the would-be CSVs under `reports/taxonomy-<ts>/`; `--apply` (only without violations) writes the fixtures and `taxonomy-build-report.csv`, then run `init` to publish |
 | `status` / `report` | per source (records layout): discovered, full text, metadata only, downloaded, imported, duplicate/excluded/skipped, failures by reason (crawl `failed/`, import, processing), categories + parent relations, metadata completeness, classification coverage; then ledger + DB summary (state, error class, format, folder, tasks incl. archive members, chunks, phase time, throughput); `report` writes `reports/<timestamp>.md` |
 | `retry --error-class C [C …]` | failed documents of those classes (`'*'` = all) wait for the next cohort; then `process` |
-| `publish --folder P \| --all-processed [--dry-run]` | publish processed, unpublished documents the script imported (and their archive members), one audited PublishItem each — never automatic |
-
-Ctrl-C: stops cohort creation and the lane; running documents are queued again
-and the next `process`/`run` resumes the open runs (Ctrl-C twice force-quits;
-the next start still resumes). `--qdrant-bulk` sets the collection's
-`indexing_threshold` to 0 for the command and restores it at the end, also on
-Ctrl-C; a value an interrupted run left is restored by the next start.
+| `publish --folder P \| --all-processed [--dry-run]` | publish processed, unpublished documents the script imported (and their archive members), one audited PublishItem each, each marked in the ledger as it is published — never automatic |
 
 Every command logs to `<root>/reports/<timestamp>-<command>.log` (keys and
-the DB password are masked). Only one import/process/run/retry/publish runs at
-a time per database (advisory lock); do not `plan --apply` while one runs.
+the DB password are masked). Only one import/process/run/retry/publish/`plan
+--apply` runs at a time per database (advisory lock).
+
+## Stopping, crashes and resume
+
+Every command is safe to stop at any point — Ctrl-C, SIGTERM, `kill -9`, the
+laptop sleeping or the process dying — and the **same command resumes** it.
+Nothing needs repairing by hand.
+
+- **Ctrl-C / SIGTERM** (`process`/`run`): cohort creation and the lane stop;
+  running documents go back to `queued` and the next `process`/`run` resumes
+  the open runs. Ctrl-C twice force-quits, like a hard kill.
+- **Hard kill** (`kill -9`, crash, power loss): PostgreSQL frees the bulk lane
+  and run locks with the dead connection. At the next start of any worker (this
+  script's `bulk` lane or the docker `default` lane) the tasks the dead lane
+  left `running` fail as `interrupted` and their documents return to
+  `pending`; the next `process`/`run` resumes the open runs and puts those
+  documents into its next cohort (the old run's task list keeps
+  `failed`/`interrupted`; no `retry` needed). Parse child processes exit within a second of
+  their parent's death. A cohort run created just before the kill but not yet
+  in the ledger is adopted (its documents are not queued twice; a retried
+  creation replays the same run by `requestId`).
+- **Paid model work survives**: scanned-page OCR, each contextualization
+  window and every classification answer are stored with the file as soon as
+  they return, the parse is stored per parse profile; a resumed document only
+  pays for what was missing. Embeddings of documents in flight are recomputed.
+- **`--qdrant-bulk`**: the threshold is restored at the end, also on Ctrl-C;
+  after a hard kill the next command of this profile (any command, while the
+  bulk lane is free) restores it.
+- **Durability**: the ledger and the crawl checkpoints commit with
+  `synchronous=FULL`; a crawl checkpoint commit first fsyncs the records,
+  categories and failures it covers and commits `state/files.sqlite`, so a
+  key marked done always has its records on disk and its downloads indexed (a
+  hard kill redoes at most the last batch: 200 changes or 5 s). Downloads are
+  fsynced before their rename. macOS `fsync` does not flush the drive cache
+  (`F_FULLFSYNC`): a sudden power cut, not a kill or a kernel panic, can still
+  lose the last seconds — the next run redoes them.
+
+| stage | Ctrl-C | hard kill |
+| --- | --- | --- |
+| `crawl` (every source) | stores closed, checkpoint committed; resumes | at most the last batch redone (records fsynced before the done mark; sdh catalogues and web article dates re-run until complete) |
+| `crawl-convert` | partial records kept, nothing moved; re-run completes it | same, without compaction; legacy files move only at the very end |
+| `plan --apply` | previous plan kept | previous plan kept (one transaction, bulk lane held) |
+| `import` | finished documents recorded; re-run continues | an Item created without its bytes is taken over by the next run only if this content's `requestId` created it |
+| `process` / `run` | running documents requeued, open runs resumed | dead tasks `interrupted` → documents `pending` → reprocessed; unrecorded cohort run adopted |
+| `retry` | ledger only (one statement) | same |
+| `publish` | each document marked as published | a document published but not yet marked is recorded by the next `publish`; its search payload is applied by the default worker's payload reconciliation |
+| `concepts --apply` | one proposal per category per transaction | re-run finds the proposals made and only adds new evidence |
+| `taxonomy --apply` | fixtures untouched until the end (written last); model answers already returned are cached | same |
 
 ## Files
 
@@ -64,6 +106,31 @@ It overlays this process only, before the configuration loads; the root `.env`
 fills everything else (DB, Qdrant, RustFS). Exported shell variables win over
 the root `.env` (use them to point at scratch resources).
 
+## Taxonomy build
+
+`taxonomy [--apply]` (`taxonomy_build.py`) rebuilds a workspace's classification fixtures from its
+curriculum catalogue — for utex the library guidebook (`crawl --sources libopac`; `records/aao.jsonl`
+adds curriculum names, credits and descriptions when present). The fixture directory is the
+workspace's in `script/seed.py` (`hcmute` → `seed_fixtures/hcmute/`); any profile whose workspace has
+fixtures and a `libopac`-shaped catalogue (faculty → program with `notation` = MOET code → course
+records with `normalized.course`, `reading_list`, `abstract`) can use it.
+
+| scheme | what the build does |
+| --- | --- |
+| `org-unit` | each catalogue faculty matched by folded label; the rest adjudicated by the model among the existing units (the catalogue name becomes an altVi), else added with a factual definition |
+| `program` | reconciled by MOET code (`p-<code>`; `7310403V`-style variants count as the base code): catalogue names → altVi (unless another program carries them), start year → a scope-note sentence; missing programs (master's `8…`, doctoral `9…`) added with level, faculty (`org-unit:<n>`) and the domain concept their specialised courses share (`domainMatch`); disagreements with existing mappings are reported, not changed |
+| `course` (authority, flat, `llmPolicy` NEVER) | one concept per course code: `notation` = lowercased code, `prefVi` name, `altVi` variants, `altEn` syllabus English name, `definition` = first sentence of the Vietnamese syllabus description (else "Học phần <name>, <n> tín chỉ, thuộc CTĐT …"), mappings `program:<p>:broad`, `domain:<d>:close`, `ddc:<class>:related` (dominant Dewey class of its textbooks) |
+| `domain` | every course mapped to its deepest fitting concept: exact label match, else label containment + Dewey statistics + code prefix + program domain, a clear winner decides; the rest go to the model in batches of 25 (JSON, existing notations only, or an explicit proposal). Proposals are consolidated once; a new concept needs ≥ 3 courses, a level-1/2 parent, a definition and no label clash; a new top concept (a broad field no top covers) needs level-2 children, ≥ 5 courses and fewer than 20 tops. A course name becomes an altLabel (`vi`, or `en` without Vietnamese letters) only when it passes the gates (no digits, no course-title words, no clash) and the model confirms it is a synonym of the whole concept. Each concept gets `ddc:<class>:close` for the Dewey classes its courses' reading lists dominate (≥ 60 % share, ≥ 2 courses; the narrowest class wins at lookup), each confirmed by the model as a closeMatch; rejected classes are listed in the report |
+
+Validation before writing: notation pattern, labels disjoint within a concept (I2), no broader
+cycle (I3), depth ≤ 3 (I6), definition + `vi` prefLabel (I7), mapping targets exist, the course
+scheme flat; W1 shared labels and W3 top-concept count are reported. The report
+(`reports/taxonomy-<ts>.md`) lists counts before/after, coverage, every course decision with its
+evidence, unmapped courses with the reason, new concepts, alt labels, DDC mappings and the decisions
+a curator must confirm. The model is the profile's `BOMESH_CONTEXTUALIZATION_MODEL`; its answers are
+cached in `<root>/state/taxonomy-llm.jsonl` per batch and per course line, so a re-run asks only for
+courses whose evidence changed.
+
 ## Crawl
 
 All data of a profile lives under its `[corpus] root` (utex: `~/Documents/workspace/bomesh_corpus/utex`):
@@ -74,7 +141,7 @@ All data of a profile lives under its `[corpus] root` (utex: `~/Documents/worksp
   records/<source>.jsonl      one record per document or metadata-only item (upsert by id; last line wins)
   categories/<source>.jsonl   the source's classification nodes (name, path, parent, kind, count)
   state/crawl-<source>.sqlite checkpoint: frontier, handled keys, ETag/Last-Modified, cursors
-  state/files.sqlite          every stored URL → path + sha256 (all sources): never downloaded twice
+  state/files.sqlite          every stored URL → path + sha256 (all sources): never downloaded twice; shared by sources crawled in parallel processes, so each download commits at once
   failed/<source>.jsonl       failed fetches/parses (retry-failed)
   ingest/state.sqlite         import ledger;  reports/   crawl/import reports, crawl-<source>.log (JSON lines)
   legacy/                     the old crawler's manifest.jsonl, state.sqlite, crawl.log (after crawl-convert)
@@ -103,7 +170,7 @@ data: never imported), `fetched_at`.
 | `stiao` | Phòng KHCN (same CMS): research projects and lecturers' publications | `stiao:project/<code>` merged from the ministry project article ("Tên đề tài / Mã số / Chủ nhiệm / Kinh phí / Thời gian / Tình trạng", results-summary PDF) and every Excel / text-PDF list row naming the code (draft sheets "(2)" dropped, "phe duyet"/"ban in" preferred; scanned PDFs stay documents); funding level (`bo`, `truong`, `sinh_vien`, `nafosted`, `tinh`, `htqt`, …), faculty from the group rows, budget in VND when the unit is printed (or the figure is written out in đồng, ≥ 1,000,000). `stiao:publication/<hash>` per paper (title, authors, venue, year, indexing class). Student ids, e-mails and phone numbers are dropped from every cell |
 | `jte` | Journal of Technical Education Science (jte.edu.vn, OJS 3.3) | OAI-PMH `oai_dc` (front-matter sets skipped; incremental `from=`, resumption token saved) + the landing page (DOI, affiliations, keywords, issue, OJS categories, licence, references in `source_metadata`). PDF galleys downloaded only under a stated Creative Commons licence (`normalized.license`), else metadata-only. Categories: `section:<set>`, `issue:<id>`, `category:<path>` (subject, parent as the journal shows it) |
 | `aao` | Phòng Đào tạo (old ASP.NET CMS): curricula of every program and cohort, regulation tables | Menu "Chương trình đào tạo" → faculty → program pages (one file per cohort, "khóa 2026/2023/2018") + the cohort index tables (program, managing faculty, variant group); files already under `web/` are reused through the file index. Text-layer PDFs are parsed from their ruled tables (PDFium): header (MOET code, vi/en name, level, duration, credits, managing unit, version), credit blocks, course catalogue, semester plan (semester, phase, prerequisites) and Appendix I descriptions joined by course code/name. `aao:curriculum/<file>` (kind file, program × cohort; scans kept with `parse.status = no_text_layer`), `aao:course/<code>` (kind record, course card over all curricula; per-curriculum occurrences in `source_metadata`), `aao:regulation/<file>` per row of the "Danh mục quy định - quy chế" tables (signing date → `issued`, decision number, signer, effective date, "Hết hiệu lực" status). Categories: `faculty/` (organization) → `program/<MOET>[-variant]` (program, `notation` = MOET code) → `course/<code>` (course; shared courses list their programs in `related`); `regulations/<guid>` (document_type). `only_programs` restricts a run |
-| `libopac` | library guidebook "Tra cứu tài liệu theo đề cương môn học" (libopac.hcmute.edu.vn/guidebook, no robots.txt) | Only the read endpoints: course tree (`controller=ChuongTrinhDaoTao`, `var data`), program list (`action=danhsach`: MOET code, start year), `GiaoTrinh&action=load_mon` / `load` JSON per course and `assets/files/<course code>.pdf` (404 = no syllabus); librarian pages, write/delete actions and Google-Form links are never requested. `libopac:course/<code>` (kind record: reading list — textbook/reference, publisher, year, copies, DDC, call number, Libol id → `related_records` `libol:<id>`), `libopac:syllabus/<code>` (kind file, role `syllabus`). Categories: `faculty/<n>` → `program/<n>` (`notation` = MOET code) → `course/<code>`. 1 request/s, one at a time |
+| `libopac` | library guidebook "Tra cứu tài liệu theo đề cương môn học" (libopac.hcmute.edu.vn/guidebook, no robots.txt) | Only the read endpoints: course tree (`controller=ChuongTrinhDaoTao`, `var data`), program list (`action=danhsach`: MOET code, start year), `GiaoTrinh&action=load_mon` / `load` JSON per course and `assets/files/<course code>.pdf` (404 = no syllabus); librarian pages, write/delete actions and Google-Form links are never requested. `libopac:course/<code>` (kind record: reading list — textbook/reference, publisher, year, copies, DDC, call number, Libol id → `related_records` `libol:<id>`; syllabus facts read from the PDF's text layer, Vietnamese or English syllabus — `course.name_en`, `course.credits`, `credits_raw`, `prerequisite_courses`, `prior_courses`, `abstract` = the course description, `syllabus_parse` parsed/no_text_layer/unreadable/code_mismatch; programs with `start_year`), `libopac:syllabus/<code>` (kind file, role `syllabus`). Categories: `faculty/<n>` → `program/<n>` (`notation` = MOET code, `start_year`) → `course/<code>`. 1 request/s, one at a time; a re-run without `--refresh` re-parses the stored syllabi without requests |
 
 Rules: robots.txt is honoured for pages, sitemaps and listings; a file linked from a page is
 fetched like a reader clicking it. No login, no forms, no CAPTCHA. Files whose name or spreadsheet

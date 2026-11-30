@@ -47,6 +47,7 @@ from bomesh.document_index import ContextualChunk
 from bomesh.services.taxonomy.authority import (
     APPLICABILITY_AUTO_THRESHOLD,
     PROGRAM_SCHEME,
+    course_programs,
     program_faculties,
 )
 from bomesh.services.taxonomy.query import Interpretation, Option, interpret, label_index
@@ -104,8 +105,9 @@ class QueryPlan:
     taxonomy: TaxonomySnapshot
     interpretation: Interpretation
     affiliation: Affiliation | None
-    #: Org-unit/program concepts the query names, with their hierarchy and
-    #: faculty links: a document applying to one of them is never excluded.
+    #: Org-unit/program/course concepts the query names, with their hierarchy,
+    #: a course's programs and faculty links: a document applying to one of them
+    #: is never excluded.
     named: frozenset[UUID]
 
     def reading(self, option: Option | None = None) -> Reading:
@@ -225,16 +227,18 @@ def _descendants(taxonomy: TaxonomySnapshot, concept_id: UUID) -> set[UUID]:
 def _with_hierarchy(
     taxonomy: TaxonomySnapshot, concepts: Iterable[UUID], *, descendants: bool
 ) -> frozenset[UUID]:
-    """``concepts`` with their ancestors, their programs' faculties (and those
-    faculties' ancestors) and, with ``descendants``, everything below them and the
-    programs of the units among them."""
+    """``concepts`` with their ancestors, a course's programs, the programs'
+    faculties (and those faculties' ancestors) and, with ``descendants``,
+    everything below them and the programs of the units among them."""
     found: set[UUID] = set()
     for concept_id in concepts:
         found.add(concept_id)
         found.update(_ancestors(taxonomy, concept_id))
-        for unit in program_faculties(taxonomy, concept_id):
-            found.add(unit)
-            found.update(_ancestors(taxonomy, unit))
+        for linked in (concept_id, *course_programs(taxonomy, concept_id)):
+            found.add(linked)
+            for unit in program_faculties(taxonomy, linked):
+                found.add(unit)
+                found.update(_ancestors(taxonomy, unit))
         if descendants:
             below = {concept_id, *_descendants(taxonomy, concept_id)}
             found.update(below)

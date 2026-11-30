@@ -243,7 +243,10 @@ def count_pages(
     counts: dict[str, int] = {}
     if not paths:
         return counts
-    with ProcessPoolExecutor(max_workers=processes) as pool:
+    from bomesh.services.knowledge_items.parse_pool import exit_with_parent
+
+    # A killed plan leaves no page counter running.
+    with ProcessPoolExecutor(max_workers=processes, initializer=exit_with_parent) as pool:
         for done, (path, pages) in enumerate(
             zip(paths, pool.map(pdf_pages, [str(root / p) for p in paths], chunksize=8), strict=True),
             start=1,

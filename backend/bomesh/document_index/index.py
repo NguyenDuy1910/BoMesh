@@ -15,6 +15,7 @@ from bomesh.document_index import (
     ChunkContextGenerator,
     ClassificationCache,
     ClassificationRequest,
+    ContextCache,
     ContextualChunk,
     DocumentClassification,
     EmbeddingService,
@@ -95,6 +96,7 @@ class ItemIndex:
         context: IndexingContext,
         classification: ClassificationRequest | None = None,
         classification_cache: ClassificationCache | None = None,
+        context_cache: ContextCache | None = None,
         progress: IndexProgress | None = None,
     ) -> tuple[int, DocumentClassification | None]:
         """Classify, contextualize, embed, and replace all indexed content for one Item.
@@ -105,7 +107,8 @@ class ItemIndex:
         model are unchanged keeps its vector (no embedding call). Returns the
         chunk count and the classification (``None`` when none was asked for, no
         contextualizer is configured, or it failed). ``classification_cache``
-        holds the Item's content's earlier classification answers.
+        holds the Item's content's earlier classification answers and
+        ``context_cache`` its window contexts, kept as each window is answered.
         """
 
         embedder = self._require_embedder()
@@ -119,6 +122,7 @@ class ItemIndex:
             semantic_contextualizer=self._semantic_contextualizer,
             classification=classification,
             classification_cache=classification_cache,
+            context_cache=context_cache,
             progress=progress,
             known_contexts=known_contexts,
             embedding_model=embedder.embedding_model,

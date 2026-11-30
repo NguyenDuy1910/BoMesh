@@ -267,11 +267,16 @@ the bulk ingestion script ("Bulk ingestion";
 `bomesh.services.ingestion.worker.run_lane`), the same executor — parsing
 processes, deadlines, provider pauses, recovery — under the script's model
 profile. The script creates its runs in process
-(`IngestionRuns.create_bulk`, CreateIngestionRun's checks and audit for the
-acting member); the API never creates a `BULK` run. Claims take the run's
+(`IngestionRuns.create_bulk`, CreateIngestionRun's checks, audit and
+`requestId` replay for the acting member); the API never creates a `BULK` run. Claims take the run's
 advisory lock, so two script processes never run the same run, and a `BULK`
 run left by a stopped script waits — queued or interrupted — until a `bulk`
-lane worker resumes it.
+lane worker resumes it. At start every worker, whatever its lane, releases
+the tasks of active runs no worker holds: tasks left `running` fail as
+`interrupted` and their documents return to `pending`, exactly as the run's
+next worker would; the run stays queued or running until a worker of its own
+lane resumes it, so a `BULK` run of a killed script shows no document in
+progress meanwhile.
 
 **Processing limits.** A worker processes at most
 `BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS` documents at once (default 8:
@@ -302,7 +307,8 @@ memory passes 1.5 GiB (`BOMESH_INGESTION_PARSE_MEMORY_BYTES`, shared imports
 included): its document fails with errorClass `resource_limit`. A child killed
 by a signal (a native crash) is replaced and the file parsed once more in a
 fresh one; crashing again fails the document with errorClass `parser_crash` —
-the worker itself is never taken down by a file. Text a parser leaves with
+the worker itself is never taken down by a file. A child exits by itself
+within a second when the worker process dies, even by SIGKILL. Text a parser leaves with
 UTF-16 surrogates (a PDF's mathematical letters) is stored well-formed: a pair
 as the character it encodes, a lone one as U+FFFD. Chunking and citation
 locating run in worker threads:
@@ -321,12 +327,12 @@ A run task reports `FETCHING`, `PARSING` (parse and chunk), `CLASSIFYING`,
 `CLASSIFYING` labels the document with the workspace's published taxonomy
 (`api_design.md` §5 ConceptScheme, `item_model.md` "Taxonomy"): every
 classification scheme (facet) at its published version — the university
-template's domain, function, document type and audience — with the org-unit
-and program authorities read for metadata. It runs when the workspace has a
-published classification scheme; the run's `classification` narrows each
-scheme's candidates to its concepts and the concepts under them, and adds its
-note. The plan (schemes, live ConceptRules, short labels, matchers,
-fingerprint) is built once per run. Per document, after chunking, the
+template's domain, function, document type and audience — with the org-unit,
+program and course authorities read for metadata and priors. It runs when the
+workspace has a published classification scheme; the run's `classification`
+narrows each scheme's candidates to its concepts and the concepts under them,
+and adds its note. The plan (schemes, live ConceptRules, short labels,
+matchers, fingerprint) is built once per run. Per document, after chunking, the
 deterministic steps come first and the model last:
 
 1. **Metadata by rules.** From the title and the leading text (at most 4,000
@@ -366,8 +372,20 @@ deterministic steps come first and the model last:
    adds its weight to the concept as a `prior` signal; a prior on a concept
    that cannot be assigned (a top concept) spreads to the assignable
    published concepts under it, the weight × 0.8 per level down (issuing unit
-   → function, program → domain). A scheme whose `llmPolicy` is `NEVER` is
-   labeled by patterns and rules only.
+   → function, program → domain). An applicability program, and a course the
+   document names, add a `prior` of 0.6 (`PROGRAM_PRIOR_WEIGHT`,
+   `COURSE_PRIOR_WEIGHT`, the same decay under a top concept) to each
+   classification concept their `exact`/`close` mappings name (a course's
+   `domain:<notation>:close`); `broad`, `narrow` and `related` mappings (a
+   course's programs, its Dewey class) give none. A course is named by its code
+   (`INPR130285`, `MATH 132401`, any case) in the title, the leading text or the
+   metadata part of the classification context (the source catalogue's title
+   and categories, not the chunk excerpts), resolved to a published course
+   notation, or by a course name in the title only, when the name has two or
+   more words and no other course carries it. A document naming more than three
+   courses (a curriculum, a timetable) gets no course prior; a course is never
+   applicability. Several sources of one concept keep the highest prior. A
+   scheme whose `llmPolicy` is `NEVER` is labeled by patterns and rules only.
 4. **Candidates.** Each unsettled scheme's concepts are scored from four
    sources, each 0..1: **lexical** (Aho-Corasick over the normalized
    preferred, alternative and hidden labels; longest non-overlapping match; a
@@ -573,8 +591,13 @@ again (*Process again*, a retry, a reindex) reads its current points first: a
 chunk whose key is unchanged keeps its context without a model call, and a
 point whose contextual text and embedding model are unchanged keeps its vector
 without an embedding call. A changed chunk changes its window's key, so that
-window is written again. Scanned-page transcriptions are reused the same way
-per content (see Formats).
+window is written again. Each window's answer is also stored with the file as
+soon as it arrives, `workspaces/{code}/files/{content_id}/context-v1/{key}.json`,
+keyed by the window's reuse key and the chunk ids asked for: a document whose
+processing stopped before its points were written (a kill, a deadline, a
+shutdown) pays only for the windows still missing; an unreadable entry is
+asked again, and reuse never fails processing. Scanned-page transcriptions are
+reused the same way per content (see Formats).
 
 **Embedding provider.** `EMBEDDING_MODEL` names the model in OpenRouter's
 `vendor/model` form (`openai/text-embedding-3-small`); that name is the model
@@ -866,8 +889,10 @@ audit and idempotency are the API's own:
    **UNPUBLISHED** by `CreateItem` (`published=false`, in process only), its
    object stored at the upload key and `CompleteItemUpload`. The `requestId`
    derives from the content; before creating, a live document of the member
-   with the same name and size in the folder is checked by content and taken
-   over, so a re-run never duplicates. Archives are uploaded whole; their run
+   with the same name and size in the folder is taken over when its stored
+   bytes have the content, or — still waiting for its bytes — when this
+   content's `requestId` created it (an interrupted import), so a re-run never
+   duplicates and never binds other bytes. Archives are uploaded whole; their run
    expands them ("Archives") into documents as unpublished as the archive.
 3. **Process.** Imported documents are processed in runs of trigger `BULK`
    (`IngestionRuns.create_bulk`, at most 1000 explicit items each), created
@@ -876,10 +901,16 @@ audit and idempotency are the API's own:
    `.env.ingestion` ("Run lanes"); the default lane never claims them. Each
    document's task outcome and `errorClass` is kept in the ledger; stopping the
    script queues its running documents again and the next start resumes the
-   open runs.
+   open runs; a document whose task a dead worker left (`interrupted`) is
+   taken again by the next cohort. A cohort's `requestId` derives from its cohort number and
+   documents, so creating it again replays the run; a run created but not
+   recorded (the script killed in between) is adopted by the next start from
+   the open `BULK` runs holding the ledger's documents.
 4. **Publish.** Nothing is published automatically: after review, the
    script's `publish` publishes a chosen scope (a folder, or everything
-   processed) through PublishItem, one audited call per document.
+   processed) through PublishItem, one audited call per document, each
+   recorded in the ledger as it is published (the next `publish` records the
+   documents the database shows published that the ledger missed).
 
 The source URL of a crawled file stays in the data root's records and the
 ledger, not on the document (a record's URL is in its `source_metadata`).
