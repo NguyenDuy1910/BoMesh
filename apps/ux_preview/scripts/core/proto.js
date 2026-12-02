@@ -4,8 +4,9 @@
    data reset. */
 const DEMO_WORKSPACES = [['ws-northwind', 'Northwind'], ['ws-finx', 'Finx'], ['ws-campus', 'UTE']];
 const JOURNEYS = [
-  { ws: 'ws-northwind', who: 'member', title: 'Sign in and ask a question', run: () => { S.signedIn = false; go('/signin'); } },
+  { ws: 'ws-northwind', who: 'member', title: 'Sign in and ask a question', run: () => { S.signedIn = false; persist(); goThen(landing(), () => A['au-signin-open']?.()); } },
   { ws: 'ws-northwind', who: 'member', title: 'Session expires while you work', run: () => goThen('/knowledge', () => X.expireSession?.()) },
+  { ws: 'ws-northwind', who: 'admin', title: 'Admin signs in from /signin', run: () => { S.signedIn = false; persist(); go('/signin'); } },
   { ws: 'ws-northwind', who: 'member', title: 'Start a conversation: ask or pick up', run: () => go('/chat') },
   { ws: 'ws-northwind', who: 'member', title: 'Verify where an answer came from', run: () => goThen('/chat/c1', () => A['cite-open']?.({ dataset: { msg: 'm2', n: '1' } })) },
   { ws: 'ws-northwind', who: 'member', title: 'Find verified sales material', run: () => go('/knowledge?subject=d-sales&trust=verified') },
@@ -40,6 +41,8 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'engineer', title: 'Draft ADR-042 from earlier decisions', run: () => go('/work/w-draft-adr042') },
   { ws: 'ws-finx', who: 'engineer', title: 'Pick up what you just read', run: () => go('/chat') },
   { ws: 'ws-finx', who: 'engineer', title: 'Keep related chats in a project', run: () => go('/projects') },
+  { ws: 'ws-finx', who: 'engineer', title: 'Community: the guild’s onboarding path', run: () => go('/space/sp-fx-guild') },
+  { ws: 'ws-finx', who: 'engineer', title: 'Community: what the guild learned from incidents', run: () => go('/space/sp-fx-guild?stage=g3') },
   { ws: 'ws-finx', who: 'lead', title: 'Review contributions to Payments Platform', run: () => go(docsHref('review')) },
   { ws: 'ws-finx', who: 'lead', title: 'Compare event streaming platforms', run: () => go('/work/w-review-stream') },
   { ws: 'ws-finx', who: 'lead', title: 'Manage who can see Payments Platform', run: () => go('/studio/collections/kb-fx-pay') },
@@ -66,8 +69,19 @@ const JOURNEYS = [
   { ws: 'ws-campus', who: 'campusadmin', title: 'Confirm what the classifier left for review', run: () => go(taxonomyHref('suggestions')) },
   { ws: 'ws-campus', who: 'student', title: 'Search “khóa luận” and pick what you meant', run: () => go('/knowledge?q=kh%C3%B3a%20lu%E1%BA%ADn') },
   { ws: 'ws-campus', who: 'campusadmin', title: 'Make UTE public so applicants can join', run: () => { utePublic(false); go('/settings'); } },
-  { ws: 'ws-campus', who: 'applicant', title: 'Join UTE as an applicant and ask about admissions', run: () => { utePublic(true); leaveWorkspace('ws-campus'); go('/workspaces'); } },
-  { ws: 'ws-campus', who: 'applicant', title: 'Join UTE from its shared link (signed out)', run: () => { utePublic(true); leaveWorkspace('ws-campus'); S.signedIn = false; persist(); go('/w/ute'); } },
+  { ws: 'ws-campus', who: 'applicant', title: 'Browse UTE signed out, sign in to open a document', run: () => { visitUte(); go('/knowledge'); } },
+  { ws: 'ws-campus', who: 'applicant', title: 'Ask the assistant as a visitor', run: () => { visitUte(); go('/chat'); } },
+  { ws: 'ws-campus', who: 'applicant', title: 'Join UTE while signed in, then ask about admissions', run: () => { utePublic(true); leaveWorkspace('ws-campus'); go('/chat'); } },
+  { ws: 'ws-campus', who: 'student', title: 'Community: a study path built from the course documents', run: () => { X.spaceAsOf?.('sp-ute-trr', false); go('/space/sp-ute-trr'); } },
+  { ws: 'ws-campus', who: 'student', title: 'Community: learn one stage, then review it', run: () => { X.spaceAsOf?.('sp-ute-trr', false); go('/space/sp-ute-trr?stage=s4&view=review'); } },
+  { ws: 'ws-campus', who: 'student', title: 'Community: a reading path for a research group', run: () => go('/space/sp-ute-nckh') },
+  { ws: 'ws-campus', who: 'student', title: 'Community lifecycle 1: the assistant builds the path from the admin’s documents', run: () => { X.spaceAsOf?.('sp-ute-trr', true); goThen('/space/sp-ute-trr', () => X.spacePathBuild?.('sp-ute-trr')); } },
+  { ws: 'ws-campus', who: 'student', title: 'Community lifecycle 2: today, with members’ documents and discussions', run: () => { X.spaceAsOf?.('sp-ute-trr', false); go('/space/sp-ute-trr'); } },
+  { ws: 'ws-campus', who: 'student', title: 'Community: read a study guide members made', run: () => go('/space/sp-ute-trr?tab=discussions&post=po-trr-sg') },
+  { ws: 'ws-campus', who: 'student', title: 'Community: stuck on a question, ask the group', run: () => go('/space/sp-ute-trr?tab=discussions&post=po-trr-4') },
+  { ws: 'ws-campus', who: 'student', title: 'Community: share a useful answer from a private chat', run: () => goThen('/chat/ute-c6', () => { const c = convById('ute-c6'); X.spaceShareAnswer?.(c, c?.messages.find(m => m.role === 'assistant')); }) },
+  { ws: 'ws-campus', who: 'newstudent', title: 'Community: look into an open study group and join', run: () => go('/space/sp-ute-trr') },
+  { ws: 'ws-campus', who: 'lecturer', title: 'Community: create one with a name, a purpose and documents', run: () => goThen('/spaces', () => A['sp-create']?.({ dataset: {} })) },
   { ws: 'ws-northwind', who: 'operator', title: 'Create a workspace for a customer', run: () => goThen('/p/workspaces', () => A['pws-create']?.()) },
   { ws: 'ws-northwind', who: 'operator', title: 'Investigate degraded processing', run: () => go('/p/health') },
   { ws: 'ws-northwind', who: 'operator', title: 'Check indexing health without seeing content', run: () => go('/p/indexing') },
@@ -77,9 +91,11 @@ function utePublic(on) {
   D.workspaces.find(w => w.id === 'ws-campus').visibility = on ? 'public' : 'private';
   persist();
 }
+/** UTE as a signed-out visitor sees it: public, the applicant not (yet) a member. */
+function visitUte() { utePublic(true); leaveWorkspace('ws-campus'); S.signedIn = false; persist(); }
 const personaLabel = k => PERSONAS[k]?.label || k;
 function setPersona(p) {
-  S.persona = p; S.ui.prefs = null; S.signedIn = true; persist();
+  S.persona = p; S.ui.prefs = null; S.signedIn = true; S.expired = false; S.modal = null; persist();
   if (S.cur.r.mode === 'platform' && !isOperator()) go(landingRoute()); else refresh();
 }
 function renderProto() {
@@ -134,7 +150,7 @@ MENUS.journeys = () => {
     [...new Set(JOURNEYS.filter(j => j.ws === ws).map(j => j.who))].forEach(who => {
       out.push({ section: `${wl} · ${personaLabel(who)}` });
       JOURNEYS.filter(j => j.ws === ws && j.who === who).forEach(j => out.push({ label: j.title, run: () => {
-        S.persona = who; S.ui = {}; S.signedIn = true;
+        S.persona = who; S.ui = {}; S.signedIn = true; S.expired = false; S.modal = null;
         if (S.ws !== ws && !(ws === 'ws-northwind' && S.ws === 'ws-nwfin')) { S.ws = ws; applyTheme(); }
         persist(); j.run();
       } }));

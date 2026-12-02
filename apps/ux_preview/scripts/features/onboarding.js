@@ -3,9 +3,9 @@
 
    - New members (first 30 days): New chat greets them by name with one line on what the place is for (X.onboarding.title), and
      Getting started sits under its composer (X.onboarding.gettingStarted) until its three steps are done or it's hidden.
-   - The first time a new member's landing (Knowledge) has finished loading in a workspace, the welcome card offers the product
-     tour (chat.js; it walks New chat and the sidebar) or Later.
-   Exports: X.onboarding.{ isNew, title, gettingStarted, welcomes, afterLanding }. Prefix: onb-. */
+   - The product tour (chat.js) is by choice only: Getting started's "Take the tour" and Help › Product tour. Nothing opens by
+     itself after joining, so the action a visitor joined for runs uninterrupted.
+   Exports: X.onboarding.{ title, gettingStarted }. Prefix: onb-. */
 (() => {
   const NEW_FOR = 30 * DAY;   // how long a member counts as new
 
@@ -50,31 +50,6 @@
     </section>`;
   }
 
-  /* ═══════════════ Welcome: a new member's first visit ═══════════════
-     One onboarding entry, by choice. The first time a new member's New chat has finished loading in a workspace (nothing else
-     open), a welcome card offers the product tour (chat.js) or Later. It also confirms joining: joining shows no toast of its own
-     when the card is due (welcomes). One way out: Later (or Escape) is an answer, remembered per person and workspace; Take a
-     quick tour counts once the tour ends. Getting started's "Take the tour" and Help › Product tour bring the tour back. */
-  const welcomes = () => isNew() && !X.tour.seen() && !X.tour.busy();
-  function welcomeMaybe() {
-    if (!S.signedIn || S.cur?.r.page !== 'catalog' || S.navLoading || !['live', 'empty'].includes(S.pageState)) return;
-    if (S.modal || S.drawer || S.palette || S.menu || S.popover || !welcomes()) return;
-    openModal('onb-welcome', { steps: X.tour.count() });
-  }
-  M['onb-welcome'] = ({ steps }) => ({
-    title: `Welcome to ${curWs().name}`, icon: 'sparkles', size: 'sm', guard: true, noClose: true,
-    desc: esc('Here you ask questions and get answers from the documents you can read, with their sources.'),
-    footStart: `<span class="t-sm muted">${esc(plural(steps, 'step'))}</span>`,
-    foot: btn('Later', { act: 'onb-welcome-later' }) + btn('Take a quick tour', { v: 'primary', act: 'onb-welcome-tour' }),
-  });
-  A['onb-welcome-later'] = () => { X.tour.markSeen(); closeModal(); };
-  A['onb-welcome-tour'] = () => { closeModal(); X.startTour(); };
-  /* Escape answers Later (an open menu or the palette takes it first). */
-  window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || S.modal?.name !== 'onb-welcome' || S.menu || S.palette || S.popover) return;
-    e.preventDefault(); e.stopImmediatePropagation(); A['onb-welcome-later']();
-  }, true);
-
   /* ═══════════════ Actions ═══════════════ */
   A['onb-ask'] = () => { const t = $('#chat-input'); if (!t) return; t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.focus({ preventScroll: true }); };
   A['onb-tour'] = () => X.startTour();
@@ -85,7 +60,5 @@
     toast('Getting started hidden', { action: { label: 'Undo', run: () => { delete D.gettingStarted[id]; persist(); refresh(); } } });
   };
 
-  /** After the landing (Knowledge) renders: a new member's first visit gets the welcome card. */
-  const afterLanding = () => setTimeout(welcomeMaybe);
-  X.onboarding = { isNew, title, gettingStarted, welcomes, afterLanding };
+  X.onboarding = { title, gettingStarted };
 })();

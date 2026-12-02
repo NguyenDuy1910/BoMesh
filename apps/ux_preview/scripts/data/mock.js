@@ -309,11 +309,14 @@ const docsIn = kbId => D.docs.filter(d => d.kb === kbId && !d.archived && (!d.st
 const groupMembers = gid => D.members.filter(m => m.groups.includes(gid));
 const actorName = id => id === 'system' ? 'BoMesh' : (memberById(id)?.name || id);
 const KB_ROLE_RANK = { none: 0, viewer: 1, editor: 2, owner: 3 };
+/** What the all-members principal (general access "All members") holds on a collection: viewer, or nothing. */
+const allMembersRole = kb => (!kb.personal && kb.general === 'workspace' ? 'viewer' : null);
 /** The caller's role on a collection: owner | editor | viewer | none (visible, locked) | null (hidden).
-    Personal bases belong to their owner; admins own everything; otherwise the best of a direct user
-    share, the per-persona `access` map (seeded workspaces) and the `memberRole` default (Northwind). */
+    A visitor holds only what all members hold. Personal bases belong to their owner; admins own everything; otherwise the best
+    of a direct user share, the per-persona `access` map (seeded workspaces) and the `memberRole` default (Northwind). */
 function kbRole(kb) {
   if (!kb) return null;
+  if (isVisitor()) return allMembersRole(kb);
   if (kb.personal) return !kb.owner || kb.owner === me().id ? 'owner' : null;
   if (isAdmin()) return 'owner';
   const cands = [kb.access ? kb.access[S.persona] : kb.memberRole, ...(kb.shares || []).filter(s => s.kind === 'user' && s.id === me().id).map(s => s.role)].filter(r => r != null);

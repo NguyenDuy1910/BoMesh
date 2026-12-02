@@ -40,7 +40,7 @@
     const bar = isDirty(f, ws) ? `<div class="savebar" role="region" aria-label="Unsaved changes"><span class="savebar__text">Unsaved changes</span>${btn('Discard', { v: 'ghost', act: 'set-discard', disabled: f.busy })}${btn('Save changes', { v: 'primary', act: 'set-save', loading: f.busy, disabled: f.busy })}</div>` : '';
     return `${archiveNotice(ws)}<div class="set-form">
       ${formSection('Workspace name', 'Shown in navigation, invitations and emails.', nameField)}
-      ${formSection('Logo', 'Shown instead of the first letter in the sidebar, the workspace list and the join page. PNG, JPEG or WebP up to 1 MB; any shape is fitted whole into the square.', logoHtml(ws))}
+      ${formSection('Logo', 'Shown instead of the first letter in the sidebar and the workspace list. PNG, JPEG or WebP up to 1 MB; any shape is fitted whole into the square.', logoHtml(ws))}
       ${formSection('Web address', 'Where people sign in to this workspace. It’s set when the workspace is created and can’t be changed.', address)}
       ${formSection('Who can join', 'A public workspace lets anyone with a BoMesh account join by themselves as a member.', joinHtml(ws))}
     </div>${advancedHtml(ws)}${bar}`;
@@ -85,8 +85,9 @@
   A['set-logo-remove'] = () => { const ws = curWs(); if (ws.logo) applyLogo(ws, null, 'Removed the workspace logo', 'Logo removed'); };
 
   /* ── Who can join: private (invited people only) or public (anyone with an account joins as a member) ──
-     Each change applies at once with Undo, like Workspace setup. Going public says plainly what a new member gets, with the
-     collections open to all members, and suggests reviewing access first; going private keeps everyone who already joined. */
+     Each change applies at once with Undo, like Workspace setup. Going public says plainly what a new member gets and what anyone
+     browses without an account, with the collections open to all members, and suggests reviewing access first; going private
+     keeps everyone who already joined. */
   /** The join link: shown as the product's address; the prototype copies its own working one (#/w/{code}). */
   const joinLink = ws => `${location.href.split('#')[0]}#/w/${ws.code}`;
   /** Collections every member reads (general access All members). */
@@ -98,7 +99,7 @@
       ['public', 'Anyone with an account', 'They join by themselves and become members.', 'globe'],
     ] });
     if (!pub) return `<div class="set-join">${choice}</div>`;
-    const link = field({ id: 'set-join-link', label: 'Join link', desc: 'Share it on your website or in announcements. It opens a page with Join; people sign in or create an account first.',
+    const link = field({ id: 'set-join-link', label: 'Join link', desc: 'Share it on your website or in announcements. It opens the workspace for anyone to browse; people sign in when they open a document or ask the assistant, and join as they do.',
       control: `<div class="set-url set-url--copy"><span class="set-url__prefix" aria-hidden="true">bomesh.app/w/</span>${input({ id: 'set-join-link', value: ws.code, attrs: 'readonly aria-label="Join link"' })}${iconBtn('copy', 'Copy join link', { size: 'sm', act: 'copy', data: { text: joinLink(ws), msg: 'Join link copied' } })}</div>` });
     return `<div class="set-join">${choice}${link}</div>`;
   }
@@ -120,7 +121,7 @@
       const kbs = memberKbs();
       confirmAction({
         title: `Make ${ws.name} public?`, icon: 'globe', confirm: 'Make public',
-        body: `<span>${esc('Anyone with a BoMesh account can join and becomes a member right away.')}</span> <span>${esc(`New members read the ${plural(kbs.length, 'collection')} open to all members, contribute documents for review and use the assistant.`)}</span>`
+        body: `<span>${esc('Anyone with a BoMesh account can join and becomes a member right away.')}</span> <span>${esc(`New members read the ${plural(kbs.length, 'collection')} open to all members, contribute documents for review and use the assistant.`)}</span> <span>${esc('Anyone, even without an account, can browse the titles and summaries in those collections. Reading content or asking the assistant needs an account.')}</span>`
           + (kbs.length && kbs.length <= 6 ? `<span class="set-vis-names" translate="no">${esc(kbs.map(k => k.name).join(' · '))}</span>` : '')
           + `<span class="set-vis-review"><span>${esc('If any of them shouldn’t reach people outside your organization, review collection access first.')}</span> ${linkBtn('Review collections', { act: 'set-vis-kbs', icon: 'arrow-right' })}</span>`,
         onConfirm: () => setVisibility(ws, 'public'),

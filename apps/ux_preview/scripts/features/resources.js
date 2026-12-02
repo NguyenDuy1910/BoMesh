@@ -36,8 +36,9 @@
       ? btn(on ? 'Saved' : 'Save', { size, icon: on ? 'bookmark-filled' : 'bookmark', act: 'res-save', data: { id: d.id }, cls: cx('res-save', on && 'is-on'), aria: `aria-pressed="${on}"` })
       : btn('', { v: 'ghost', size, icon: on ? 'bookmark-filled' : 'bookmark', tip: on ? 'Remove from saved' : 'Save', act: 'res-save', data: { id: d.id }, muted: !on, cls: cx('res-save', on && 'is-on'), aria: `aria-pressed="${on}"` });
   };
-  /** ⋯ for a resource. ctx names the surface ('peek'), so the menu leaves out what that surface already shows. */
-  const moreBtn = (d, size = 'sm', ctx = '') => iconBtn('more', 'More actions', { size, menu: 'res-more', data: { id: d.id, ...(ctx ? { ctx } : {}) } });
+  /** ⋯ for a resource. ctx names the surface ('peek'), so the menu leaves out what that surface already shows. A visitor has none
+      (every entry in it is a member's step). */
+  const moreBtn = (d, size = 'sm', ctx = '') => (isVisitor() ? '' : iconBtn('more', 'More actions', { size, menu: 'res-more', data: { id: d.id, ...(ctx ? { ctx } : {}) } }));
   /** "Google Drive · Academic regulations & procedures" with the source glyph (none for uploads: it would only say "a file"). */
   function provenance(d, { kb = true } = {}) {
     const r = res(d), glyph = r.source.app && r.source.app !== 'upload' ? appIcon(r.source.app, 'sm') : '';
@@ -64,9 +65,10 @@
   /** Fictional-data marker for demo workspaces. */
   const demoChip = () => (isDemoWs() ? chip('Demo data', { size: 'sm', icon: 'info', tip: curWs().demo }) : '');
   /** Knowledge's personal sections. Browse is Knowledge itself; Saved · My files are pages of their own that the sidebar lists as
-      sub-rows of Knowledge while you're in it (core/shell.js navItem) — no tab bar on the page. Managing collections lives in Manage. */
+      sub-rows of Knowledge while you're in it (core/shell.js navItem) — no tab bar on the page. Managing collections lives in Manage.
+      A visitor gets the sections a new member gets (My files where the workspace gives everyone one), empty. */
   function librarySections() {
-    const kb = visibleKbs().find(k => k.personal);
+    const kb = visibleKbs().find(k => k.personal) || (isVisitor() && D.kbs.some(k => k.personal && !k.archived));
     return [
       { id: 'saved', label: 'Saved', to: '/knowledge/library?tab=saved' },
       kb && { id: 'files', label: 'My files', to: '/knowledge/library?tab=files' },
@@ -91,17 +93,19 @@
   /* ═══════════════ Row, card, table ═══════════════ */
   /** Rich list row. opts: q (highlight + snippet), act (default open), data, active, trail (always-visible next step, e.g. Revise or
       Process), reveal (secondary actions shown with Save and ⋯ on hover/focus), select (uiKey for checkbox), hide (['kb']: context every
-      row in the list shares — My files — so it isn't repeated on each row). The file icon names the type. Save and ⋯ appear on hover
-      or keyboard focus (always on touch); a saved bookmark stays visible. */
-  function row(d, { q = '', act = 'res-open', data, active = false, trail = '', reveal = '', select, compact = false, hide = [] } = {}) {
+      row in the list shares — My files — so it isn't repeated on each row; ['concepts']: the list has its own topic navigation),
+      origin (HTML in place of the collection name: who shared it, in a space), about (HTML in place of the summary, e.g. a pin's
+      note; shown on compact rows too). The file icon names the type. Save and ⋯ appear on hover or keyboard focus (always on
+      touch); a saved bookmark stays visible. */
+  function row(d, { q = '', act = 'res-open', data, active = false, trail = '', reveal = '', select, compact = false, hide = [], origin = '', about: note = '' } = {}) {
     const r = res(d), toks = tokens(q);
     // The best matching passage of the document's own text (never its running header: a title-only match shows the summary instead);
     // the raw text excerpt only when the document has no indexed chunks.
     const snip = !q ? '' : chunksOf(d).length ? matchPassage(d, q)?.html || '' : resSnippet(d, q);
-    const meta = [!hide.includes('kb') && esc(r.kb?.name || ''), `Updated ${esc(rel(d.updated).replace(/^(Just now|Yesterday)$/, m => m.toLowerCase()))}`].filter(Boolean).join('<span class="res-dot" aria-hidden="true">·</span>');
+    const meta = [origin || (!hide.includes('kb') && esc(r.kb?.name || '')), `Updated ${esc(rel(d.updated).replace(/^(Just now|Yesterday)$/, m => m.toLowerCase()))}`].filter(Boolean).join('<span class="res-dot" aria-hidden="true">·</span>');
     // The source glyph says where a document comes from; for an upload it adds nothing, so it's left out.
     const src = r.source.app && r.source.app !== 'upload' ? appIcon(r.source.app, 'sm') : '';
-    const about = compact ? '' : snip || markTokens(blurb(d), toks);
+    const about = note || (compact ? '' : snip || markTokens(blurb(d), toks));
     const desc = about ? `<span class="res-row__summary" translate="no">${about}</span>` : '';
     const title = docTitle(d);
     const sel = select ? `<span class="res-row__check">${checkbox({ checked: !!ui(select).sel?.[d.id], act: 'sel-toggle', data: { ui: select, id: d.id }, aria: 'Select ' + title })}</span>` : '';
@@ -111,7 +115,7 @@
         <span class="res-row__title"><span class="truncate" translate="no">${markTokens(title, toks)}</span>${trustChip(d, { quiet: true })}${statusChip(d)}</span>
         <span class="res-row__meta">${src}${meta}</span>
         ${desc}
-        ${compact ? '' : conceptChips(d)}
+        ${compact || hide.includes('concepts') ? '' : conceptChips(d)}
       </span>
       <span class="res-row__trail">${trail}<span class="reveal-on-hover">${reveal}${saveBtn(d)}${moreBtn(d)}</span></span>
     </div>`;
@@ -289,10 +293,15 @@
   A['kn-revalidate'] = el => { const f = S.ui[el.dataset.form]; if (f?.touched && el.value.trim()) { f.touched = false; refreshLayer(); } };
   /** A document row anywhere (library, search, Related, spaces' materials): preview first, open full later (preview.js). */
   A['res-open'] = el => { const { id, q } = el.dataset; X.preview.open({ id, q }); };
+  /** Save / remove from saved, with Undo. A visitor signs in first, then the document is saved (never un-saved by the resume). */
   A['res-save'] = el => {
     const d = docById(el.dataset.id); if (!d) return;
-    const on = toggleSaved(d.id); refresh();
-    toast(on ? `Saved “${docTitle(d)}”` : `Removed “${docTitle(d)}” from saved`, { action: { label: 'Undo', run: () => { toggleSaved(d.id); refresh(); } } });
+    const visitor = isVisitor();
+    requireMember(null, () => {
+      if (visitor && isSaved(d.id)) { refresh(); return; }
+      const on = toggleSaved(d.id); refresh();
+      toast(on ? `Saved “${docTitle(d)}”` : `Removed “${docTitle(d)}” from saved`, { action: { label: 'Undo', run: () => { toggleSaved(d.id); refresh(); } } });
+    });
   };
   /** Copy link: a share of the document to the workspace (/s/{share}); it grants nothing (features/shares.js). */
   A['res-copy-link'] = el => X.shares.copyShare('doc', el.dataset.id);

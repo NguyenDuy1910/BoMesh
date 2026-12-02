@@ -546,7 +546,8 @@ function catalogSearch(p, pool = catalogPool()) {
 }
 
 /* ═══════════════ Personal state: saved, recent, views ═══════════════ */
-const userList = key => { const m = (D[key] ??= {}); return (m[me().id] ??= []); };
+/** The caller's own list (saved, recent, views). A visitor has none (nothing is stored for them). */
+const userList = key => { if (isVisitor()) return []; const m = (D[key] ??= {}); return (m[me().id] ??= []); };
 const isSaved = id => userList('saved').includes(id);
 /** Toggle a saved resource; returns the new state. */
 function toggleSaved(id) { const l = userList('saved'), i = l.indexOf(id); if (i >= 0) l.splice(i, 1); else l.unshift(id); persist(); return i < 0; }

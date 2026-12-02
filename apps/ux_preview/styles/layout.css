@@ -97,6 +97,12 @@ body.is-device { background: var(--surface-secondary); }
 .user-button__name { font-size: var(--text-sm); font-weight: 500; line-height: 18px; }
 .user-button__meta { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
 .user-button > .i { color: var(--muted); }
+/* Visitor footer: the account button's shape with an accent-tinted mark; the arrow nudges on hover so it reads as "continue". */
+.sidebar__signin-mark { --av-bg: var(--accent-soft); --av-fg: var(--accent-soft-foreground); transition: background-color var(--dur-fast), color var(--dur-fast); }
+.sidebar__signin:hover .sidebar__signin-mark { --av-bg: var(--accent); --av-fg: var(--accent-foreground); }
+.sidebar__signin .sidebar__signin-go { transition: transform var(--dur-fast), color var(--dur-fast); }
+.sidebar__signin:hover .sidebar__signin-go { transform: translateX(2px); color: var(--foreground); }
+.sidebar__signin:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
 
 /* Icon rail (desktop, collapsed): the same sidebar at 56 px — workspace mark, expand, search, one icon per page (its name a
    tooltip and still the link's accessible name), groups split by hairlines, counts as small corner badges, the avatar. */

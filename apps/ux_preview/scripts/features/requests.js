@@ -214,7 +214,7 @@
     const q = hasQueue ? queueAll() : [];
     // No requests yet: the empty state's New request is the page's one primary action (no second copy in the header).
     const firstRequest = tab === 'mine' && !myRows.length;
-    const head = pageHeader({ title: 'Requests', actions: firstRequest ? '' : btn('New request', { v: 'primary', icon: 'plus', href: '/requests/new' }) });
+    const head = pageHeader({ title: 'Requests', actions: firstRequest ? '' : btn('New request', { v: 'primary', icon: 'plus', act: 'rq-new' }) });
     const tb = hasQueue ? contextBar(tabs([
       { id: 'mine', label: 'My requests', count: myRows.filter(isOpen).length || '' },
       { id: 'queue', label: 'Queue', count: q.filter(r => ACTIONABLE.includes(r.status)).length || '', alert: q.some(overdue) },
@@ -224,7 +224,7 @@
   };
 
   function mineView(rows) {
-    const empty = () => emptyState({ icon: 'clipboard', boxed: true, title: 'No requests yet', desc: 'Ask a team or office for something they handle. The assistant checks the rules before you send.', actions: btn('New request', { v: 'primary', icon: 'plus', href: '/requests/new' }) });
+    const empty = () => emptyState({ icon: 'clipboard', boxed: true, title: 'No requests yet', desc: 'Ask a team or office for something they handle. The assistant checks the rules before you send.', actions: btn('New request', { v: 'primary', icon: 'plus', act: 'rq-new' }) });
     return gate({
       loading: () => skelRows(4), empty,
       ok: () => {
@@ -496,14 +496,17 @@
     toast(t.question ? `Question sent to ${teamWord(spaceById(t.space))}` : `Request sent to ${spaceById(t.space)?.name || 'the office'}`);
     go('/requests/' + r.id);
   };
-  A['rq-new'] = el => {
-    const d = { ...(el?.dataset || {}) }, qs = new URLSearchParams();
+  /** New request (optionally for a type, a space or from a conversation): the request types, or a space's only one. A visitor
+      signs in first. */
+  A['rq-new'] = el => { const d = { ...(el?.dataset || {}) }; requireMember('request', () => newRequest(d)); };
+  function newRequest(d) {
+    const qs = new URLSearchParams();
     // A space that takes a single kind of request opens its form directly.
     if (d.space && !d.type) { const only = types().filter(t => t.space === d.space && !t.question && !t.archived); if (only.length === 1) d.type = only[0].id; }
     ['type', 'space', 'course', 'q', 'conv'].forEach(k => d[k] && qs.set(k, d[k]));
     delete S.ui.rqNew;
     go('/requests/new' + (qs.toString() ? '?' + qs : ''));
-  };
+  }
   /** The passage a rule check relied on: the shared document preview, the passage marked on the Original. */
   A['rq-quote'] = el => X.openCitation(X.cite.parse(el.dataset.cite));
 

@@ -18,9 +18,9 @@ route('/signup', { page: 'signup', mode: 'auth', title: 'Create account' });
 route('/password-reset', { page: 'passwordReset', mode: 'auth', title: 'Reset your password' });
 route('/password-reset/:token', { page: 'passwordResetToken', mode: 'auth', title: 'Choose a new password' });
 route('/workspaces', { page: 'workspaces', mode: 'auth', title: 'Choose a workspace' });
-// A public workspace's own address (/w/{code}): join it as a member. Works signed out (sign in or create an account, then back
-// here); a private or unknown workspace answers the same way (features/auth.js).
-route('/w/:code', { page: 'joinWorkspace', mode: 'auth', title: 'Join a workspace' });
+// A public workspace's own address (/w/{code}): opens it (as a visitor, or straight in for a member); a private, archived or
+// unknown workspace answers "This link doesn't work" (features/auth.js).
+route('/w/:code', { page: 'wsLink', mode: 'auth', title: 'Workspace link' });
 // Member — Knowledge (/knowledge) is the landing in every workspace, New chat (/chat) second; `module` routes exist only where the workspace has that module on (core/workspace.js)
 route('/spaces', { page: 'spaces', mode: 'workspace', nav: 'spaces', title: 'Spaces', module: 'spaces', simLoad: true });
 route('/space/:id', { page: 'space', mode: 'workspace', nav: 'space', title: 'Space', module: 'spaces', simLoad: true });
@@ -90,7 +90,7 @@ const REDIRECTS = [
 ];
 
 function parseHash() {
-  const h = decodeURI(location.hash.slice(1)) || (S.signedIn ? landingRoute() : '/signin');
+  const h = decodeURI(location.hash.slice(1)) || landing();
   let [p, q = ''] = h.split('?');
   // Redirects apply in order and chain (e.g. /documents → /studio, then Knowledge Studio rewrites its old tab).
   for (const [re, to] of REDIRECTS) {

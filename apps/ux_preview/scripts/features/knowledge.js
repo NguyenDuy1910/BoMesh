@@ -58,9 +58,8 @@
       if (userIds && !userIds.includes(id)) return;
       const best = kb.shares.filter(x => covers(x, id)).sort((a, b) => ROLE_RANK[b.role] - ROLE_RANK[a.role])[0];
       const role = best ? best.role
-        : kb.general === 'workspace' ? 'viewer'
-          : kb.general === 'private' ? null
-            : storedRole(kb, key) == null ? null : 'none';
+        : allMembersRole(kb) || (kb.general === 'private' ? null
+          : storedRole(kb, key) == null ? null : 'none');
       setPersonaKbRole(kb, id, role);
     });
   }
@@ -965,7 +964,7 @@
       foot: btn('Close', { v: 'ghost', act: 'close-modal' }),
     };
   };
-  A['kb-request'] = el => { S.ui.kbReq = { kb: el.dataset.kb, role: 'viewer', note: '', touched: false, busy: false }; openModal('kb-request', {}); };
+  A['kb-request'] = el => { const kb = el.dataset.kb; requireMember(null, () => { S.ui.kbReq = { kb, role: 'viewer', note: '', touched: false, busy: false }; openModal('kb-request', {}); }); };
   M['kb-request'] = () => {
     const f = ui('kbReq'), kb = kbById(f.kb), err = f.touched && !f.note.trim() ? 'Tell the owners why you need access.' : '', dis = f.busy ? 'disabled' : '';
     return {
