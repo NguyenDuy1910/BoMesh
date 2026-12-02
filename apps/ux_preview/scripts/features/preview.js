@@ -54,7 +54,8 @@
     fetchFor(S.ui.docPrev);
     openModal('doc-preview', {});
   }
-  X.preview = { open };
+  /** Opening a document is a member's step: a visitor is asked to sign in first (requireMember), then it opens. */
+  X.preview = { open: p => requireMember({ doc: p.id || p.cites?.[0]?.item }, () => open(p)) };
 
   M['doc-preview'] = () => {
     const p = pv(), cur = current(), d = cur && docById(cur.id), c = cur?.cite;
@@ -128,6 +129,6 @@
   /** Generic entry point: any element with data-act="doc-preview" data-id="…" (optionally data-q, or data-cite for a citation). */
   A['doc-preview'] = el => {
     const s = el.dataset, c = s.cite && X.cite.parse(s.cite);
-    if (c) X.openCitation(c); else open({ id: s.id, q: s.q });
+    if (c) X.openCitation(c); else X.preview.open({ id: s.id, q: s.q });
   };
 })();

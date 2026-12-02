@@ -1,6 +1,6 @@
 # New chat
 
-New chat (`/chat`, `P.chats` in `features/chat.js`, top-row title "New chat") is where people ask: the second row of the sidebar's Workspace group, right under Knowledge. It is not the landing: the landing route (`landingRoute()` in `core/workspace.js`) is Knowledge › Browse (`/knowledge`, [KNOWLEDGE_HUB.md](KNOWLEDGE_HUB.md)), opened after sign-in, a workspace switch, joining a public workspace, accepting a workspace invite and *Back to workspace* from the platform console. Old Home links redirect to `/knowledge`; `/chats` and `/recent` redirect to `/chat`. There is no Home page.
+New chat (`/chat`, `P.chats` in `features/chat.js`, top-row title "New chat") is where people ask: the second row of the sidebar's Workspace group, right under Knowledge. It is not the landing: the landing route (`landingRoute()` in `core/workspace.js`) is Knowledge › Browse (`/knowledge`, [KNOWLEDGE_HUB.md](KNOWLEDGE_HUB.md)), opened after sign-in, a workspace switch, joining a public workspace from the chooser, accepting a workspace invite, a workspace's own address (`/w/{code}`) and *Back to workspace* from the platform console. Opening BoMesh signed out lands on the first public workspace's Browse as a visitor ([PRODUCT_FLOW.md](PRODUCT_FLOW.md) › Browse first, sign in on action). Old Home links redirect to `/knowledge`; `/chats` and `/recent` redirect to `/chat`. There is no Home page.
 
 Its one job: within a few seconds a person — above all a new one — can **ask**, with answers grounded in the documents they can read, and a newcomer knows what to do first.
 
@@ -81,13 +81,13 @@ Unchanged from New chat: the last three documents opened, as one-click context c
 
 Starters, chips and counts come from the published, readable, shared pool (`sharedPool()`), the same visibility rule as every other listing (`item_model.md` §6). Someone who joins a public workspace is an ordinary new member: Getting started, the starters of the Member role. Starters are configured text, and New chat never shows an answer it hasn't grounded: asking always goes through AI Chat.
 
-## Welcome and product tour
+**Visitors.** In a public workspace, a visitor (signed out, or signed in without membership) reaches New chat from the sidebar or *Ask AI* and sees the title, the composer (*Attach* asks to sign in, then opens its menu; *Search in* picks among the collections they can see) and the starters — no Getting started, no context chips, no conversations. They can write; sending (Enter or ↑) opens *Sign in to continue* — *Sign in to ask the assistant.* *You'll join {workspace}.* (signed in: *Join {workspace} to continue* → *Join and continue*). Once signed in they join quietly and the question is sent exactly as typed and answered, with the toast *You joined {workspace}*. No model call runs before that.
 
-One onboarding entry, chosen by the person rather than started on them.
+## Getting started and product tour
 
-**Welcome card** (`onb-welcome` modal, `features/onboarding.js`). On a new member's first visit to the landing (Knowledge › Browse) in a workspace, once it has finished loading (`AFTER.catalog` → `X.onboarding.afterLanding()`; no skeletons left, nothing else open), a small centred dialog greets them: *Welcome to {workspace}*, one sentence (*Here you ask questions and get answers from the documents you can read, with their sources.*), the tour's length (*{n} steps*, the tour's step count) and two actions — primary *Take a quick tour*, secondary *Later*. The card also confirms joining: whoever just joined and lands on Knowledge while the card is due (`X.onboarding.welcomes()`) gets no separate *You joined {workspace}* toast (a card already answered on this device still toasts). One way out: *Later* (or Escape; no ×, and a click outside does nothing) is an answer and leaves Getting started as the place to begin. The answer is kept per person and workspace on this device; *Take a quick tour* counts as answered once the tour ends, so a reload mid-tour brings the card back.
+By choice only: nothing opens by itself when someone joins or first lands, so the action a visitor signed in for runs uninterrupted.
 
-**The tour** (chat.js; from the welcome card — *Take a quick tour* opens New chat —, Getting started's *Take the tour*, and Help › Product tour, which opens `/chat` first). It waits until New chat has finished loading, then walks through, in order:
+**The tour** (chat.js; from Getting started's *Take the tour* and Help › Product tour, which opens `/chat` first). It waits until New chat has finished loading, then walks through, in order:
 1. *Ask anything* — the composer (`#chat-ask`);
 2. *What to do first* — Getting started (`.onb-start`);
 3. *Knowledge* (`#nav-knowledge`) — browse everything by domain, work, document type and audience; a concept opens its documents;
@@ -98,7 +98,7 @@ One onboarding entry, chosen by the person rather than started on them.
 - **Steps resolve when the card is painted**: a step whose target isn't on screen is skipped (Getting started once hidden or done, the sidebar rows on phones), so the count is always the same once New chat has loaded. If a target goes away mid-step the tour moves on to the next one on screen.
 - **Follows its target.** The ring, the scrim's hole and the card follow the target when the tour scrolls it into view, the window resizes or the layout changes; between steps they glide. Focus moves to the card's *Next* only when the step changes, never on a repaint; Tab stays inside the card.
 - **Placement** follows where the target is. A sidebar target (Knowledge, New chat, Search) gets the card to its right, else its left, else below or above. A main-content target gets it below, then above, then to the right, then the left — so the card never sits over the sidebar while below or above fits. Either way it never covers the target while any spot fits. Below 680 px it is a bottom sheet, with the target scrolled into the space above it (a target taller than that space is aligned to its top).
-- **Ending.** *Done* closes the tour, focuses the composer and shows *You're all set. Ask your first question or open a document.*; Skip and Escape return focus where it was (else the composer). However it ends, the welcome card counts as answered.
+- **Ending.** *Done* closes the tour, focuses the composer and shows *You're all set. Ask your first question or open a document.*; Skip and Escape return focus where it was (else the composer).
 
 ## States and responsiveness
 
@@ -112,7 +112,7 @@ UTE has a **New student** persona (Trương Gia Bảo, K25 · CNTT, joined two d
 ## API and open decision
 
 The web client's Home reads `GetMemberHome` (response `MemberHome` in `backend/docs_design/openapi.yaml`). For New chat:
-- still needed: `starterPrompts[] {title, prompt}` → suggestions (the short title on the pill, the prompt fills the box); `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` → Getting started and the welcome card (hiding Getting started and answering the welcome card are per-browser preferences, not stored); `continue.recentItems` → *Ask about what you just read*;
+- still needed: `starterPrompts[] {title, prompt}` → suggestions (the short title on the pill, the prompt fills the box); `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` → Getting started (hiding it is a per-browser preference, not stored); `continue.recentItems` → *Ask about what you just read*;
 - unused by the UX: `recommended[]` (picks) and the domain list (domain cards); `recentlyPublished` was already unused.
 
 **Open decision:** drop the unused fields, or rename the method/resource away from "home", when the web client is ported. The backend contract is unchanged until then.

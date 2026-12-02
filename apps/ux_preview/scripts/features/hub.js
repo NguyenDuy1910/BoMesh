@@ -134,11 +134,13 @@
   /* ═══════════════ Search ═══════════════ */
   /** The top row's tools. Centred over the page: Search — a labelled field on wide screens (an icon that opens into one on phones; it
       stays open while it holds words) — and Ask AI with its label (an answer with sources: about the words, the filtered set, or —
-      on the landing — anything in the workspace). Right: the map and Contribute. */
+      on the landing — anything in the workspace). Right: the map and Contribute. A visitor's search runs on Enter, once they've
+      signed in. */
   function headTools(p, query = {}) {
-    const open = !!p.q || !!cui().searching;
+    const open = !!p.q || !!cui().searching, visitor = isVisitor();
     // The field shows the words as typed (query.q), not the trimmed search (p.q): a trailing space must survive the re-render.
-    const field = searchField({ act: 'cat-q', value: query.q || '', id: 'cat-q', placeholder: 'Search rules, forms, guides…', label: 'Search documents', blur: 'cat-search-blur', esc: 'cat-search-close', cls: cx('cat-topsearch', open && 'is-open') });
+    const words = visitor ? { bind: 'catVisitor.q', enter: 'cat-q-gate' } : { act: 'cat-q', value: query.q || '' };
+    const field = searchField({ ...words, id: 'cat-q', placeholder: 'Search rules, forms, guides…', label: 'Search documents', blur: 'cat-search-blur', esc: 'cat-search-close', cls: cx('cat-topsearch', open && 'is-open') });
     const askTip = p.q ? 'Get an answer with sources from these documents' : activeFilterCount(p) ? 'Get an overview with sources from these documents' : 'Ask AI — answers with sources from the documents you can read';
     const center = `<div class="cat-tools">${field}${iconBtn('search', 'Search documents', { act: 'cat-search-open', size: 'sm', cls: 'cat-searchbtn' })}${btn('Ask AI', { size: 'sm', icon: 'sparkles', act: 'cat-ask', tip: askTip, cls: 'cat-askbtn' })}</div>`;
     return { center, actions: iconBtn('network', 'Knowledge map', { href: '/knowledge/map', size: 'sm', cls: 'cat-mapbtn' }) + X.res.uploadBtn() };
@@ -365,13 +367,13 @@
     });
     return `<div class="page page--wide cat">${head}${body}</div>`;
   };
-  /** Browse is the landing: a new member's first visit gets the welcome card (onboarding.js). */
-  AFTER.catalog = () => X.onboarding.afterLanding();
 
   /* ═══════════════ Actions ═══════════════ */
   /** New words, a new reading: the chips set aside and the meanings picked belong to the old query. Typing keeps the field open even
       once it is empty again; leaving it empty (or Escape on an empty field) folds it back to the icon. */
   A['cat-q'] = el => { Object.assign(cui(), { page: 1, searching: true }); setQuery({ q: el.value, ignore: '', pick: '' }); };
+  /** A visitor's search: Enter asks them to sign in, then the words they typed run. */
+  A['cat-q-gate'] = el => { const q = el.value.trim(); if (q) requireMember('search', () => { Object.assign(cui(), { page: 1, searching: true }); setQuery({ q, ignore: '', pick: '' }); }); };
   A['cat-q-clear'] = () => { Object.assign(cui(), { page: 1, searching: true }); setQuery({ q: '', ignore: '', pick: '' }); $('#cat-q')?.focus(); };
   A['cat-search-open'] = () => { cui().searching = true; refresh(); $('#cat-q')?.focus(); };
   A['cat-search-blur'] = el => { if (el.value.trim() || !cui().searching) return; cui().searching = false; refresh(); };
@@ -446,8 +448,10 @@
       } },
     ].filter(Boolean);
   };
-  /** Save this view: saved at once under a name made from the search and filters, with that name open for editing in the heading. */
-  A['cat-save-view'] = () => {
+  /** Save this view: saved at once under a name made from the search and filters, with that name open for editing in the heading.
+      A visitor signs in first. */
+  A['cat-save-view'] = () => requireMember(null, saveView);
+  function saveView() {
     const p = cur(), labels = filterLabels(p).join(' · ');
     const name = (p.q && labels ? `${p.q} · ${labels}` : labels || p.q || 'My view').slice(0, 60);
     const v = { id: uid('vw'), name, query: qsOf(p), created: Date.now() };
@@ -455,7 +459,7 @@
     // The menu hands focus back to Views as it closes: put it in the name once that's done.
     requestAnimationFrame(() => { const i = $('#cat-view-name'); i?.focus(); i?.select(); });
     toast(`Saved view “${name}”`, { action: { label: 'Undo', run: () => { const l = myViews(), i = l.indexOf(v); if (i >= 0) l.splice(i, 1); cui().renaming = ''; persist(); refresh(); } } });
-  };
+  }
   A['cat-view-rename'] = el => { const v = viewById(el.dataset.id); if (!v) return; Object.assign(cui(), { renaming: v.id, renameVal: v.name }); refresh(); };
   A['cat-view-rename-cancel'] = () => { if (!cui().renaming) return; cui().renaming = ''; refresh(); };
   /** Enter or leaving the field. Idempotent; an empty or unchanged name just closes it. */

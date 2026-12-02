@@ -92,15 +92,16 @@
      Submit for review; what the contributor confirmed travels with the submission (submission.confirmed, read by aiOf).
      Upload to My files and Submit a new version stay one step. */
   /** A['contribute']({dataset:{kb?, folder?, versionOf?, private?}}). kb preselects a base (a personal base means My files);
-      folder (a collection's Contents) is where its files land when they stay in that collection. */
-  A['contribute'] = el => {
+      folder (a collection's Contents) is where its files land when they stay in that collection. A visitor signs in first. */
+  A['contribute'] = el => requireMember(el?.dataset?.private === '1' ? null : 'contribute', () => contribute(el));
+  function contribute(el) {
     const ds = el?.dataset || {}, kb = kbById(ds.kb), base = ds.versionOf ? docById(ds.versionOf) : null;
     if (base && (!canShare() || !canSeeDoc(base))) { toast('You can’t submit a new version of this document', { tone: 'danger' }); return; }
     const share = !!base || (canShare() && ds.private !== '1' && !kb?.personal);
     if (!share && !personalKb()) { toast('You can’t add files to any collection', { tone: 'danger' }); return; }
     S.ui.ctb = { mode: share ? 'share' : 'private', step: 'pick', meta: {}, kb: kb && contributionTargets().includes(kb) ? kb.id : '', folder: kb && folderById(ds.folder)?.kb === kb.id ? ds.folder : '', note: '', files: [], notes: [], capped: false, reading: false, busy: false, versionOf: base?.id || '', touched: false, showNote: false };
     openModal('contribute', {});
-  };
+  }
   M['contribute'] = () => {
     const f = ui('ctb');
     if (f.step === 'analyzing') return analyzingDialog(f);

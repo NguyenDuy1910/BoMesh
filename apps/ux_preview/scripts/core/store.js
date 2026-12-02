@@ -4,6 +4,7 @@
    overlays and unsaved drafts do not. */
 const S = {
   persona: 'member', ws: 'ws-northwind', signedIn: true,
+  expired: false,                 // the session ended: the session-expired dialog stays over every page until they sign in or out
   theme: 'light',                 // light | dark | system (resolved on <html data-theme>)
   ui: {},                         // per-screen view state, see ui()
   modal: null, drawer: null, menu: null, palette: null, toasts: [],
@@ -22,11 +23,19 @@ function getPath(path) { return path.split('.').reduce((o, k) => o?.[k], S.ui); 
 function setPath(path, val) { const ks = path.split('.'); const last = ks.pop(); const o = ks.reduce((o, k) => (o[k] ??= {}), S.ui); o[last] = val; }
 
 /* ── Personas & permissions ── */
-const me = () => PERSONAS[S.persona];
-const can = p => me().perms.includes(p);
+/** Signed out, nobody is anyone: no name, no permissions, no workspace. */
+const SIGNED_OUT = Object.freeze({ id: 'signed-out', name: '', email: '', role: '', perms: [], workspaces: [] });
+const me = () => (S.signedIn ? PERSONAS[S.persona] : SIGNED_OUT);
+/** A visitor: signed out, or signed in without being a member of the workspace on screen (an active public one — the guard in
+    core/app.js sends everyone else away). A visitor reads what all members read and sees the workspace as a brand-new Member. */
+const isVisitor = () => !me().workspaces?.includes(S.ws);
+/** Platform permissions are the person's own. In a workspace, a visitor holds the predefined Member role's permissions — they
+    decide which pages and entry points show, exactly as for a new member — while every action asks to sign in first
+    (requireMember in core/workspace.js). */
+const can = p => (p.startsWith('platform.') || !isVisitor() ? me().perms : roleById('r-member')?.perms || []).includes(p);
 /** Workspace admin = may manage the workspace (permission-based, never persona-name based). */
 const isAdmin = () => can('tenant.manage');
-const isOperator = () => S.persona === 'operator';
+const isOperator = () => S.signedIn && S.persona === 'operator';
 
 /* ── Persistence ── */
 const STORE_KEY = 'bomesh-prototype-v8';
@@ -38,8 +47,8 @@ function snapshot() {
   const pick = (src, keys) => Object.fromEntries(keys.filter(k => src[k] !== undefined).map(k => [k, src[k]]));
   const globalKeys = DATA_KEYS.filter(k => !WS_DATA_KEYS.has(k)), wsKeys = DATA_KEYS.filter(k => WS_DATA_KEYS.has(k));
   return {
-    version: 16, savedAt: Date.now(),   // 16: documents are analyzed or held with a value assessment (older saves have neither)
-    context: { persona: S.persona, ws: S.ws, signedIn: S.signedIn, theme: S.theme, look: S.look, lang: S.lang, collapsed: S.collapsed, protoMin: S.protoMin, read: [...S.inbox.read], dismissed: [...S.inbox.dismissed] },
+    version: 22, savedAt: Date.now(),   // 22: the path is each space's home (stages, review, private progress); content joins Discussions
+    context: { persona: S.persona, ws: S.ws, signedIn: S.signedIn, expired: S.expired, theme: S.theme, look: S.look, lang: S.lang, collapsed: S.collapsed, protoMin: S.protoMin, read: [...S.inbox.read], dismissed: [...S.inbox.dismissed] },
     profiles: Object.fromEntries(Object.entries(PERSONAS).map(([id, p]) => [id, { name: p.name }])),
     data: { global: pick(DB.global, globalKeys), ws: Object.fromEntries(Object.entries(DB.ws).map(([id, store]) => [id, pick(store, wsKeys)])) },
   };
@@ -48,7 +57,7 @@ function persistNow() { clearTimeout(_persistTimer); try { localStorage.setItem(
 function persist() { clearTimeout(_persistTimer); _persistTimer = setTimeout(persistNow, 300); }
 function hydrate() {
   let saved; try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (_) { return; }
-  if (!saved || saved.version !== 16 || !saved.data?.global) return;
+  if (!saved || saved.version !== 22 || !saved.data?.global) return;
   const seeded = { workspaces: D.workspaces, pWorkspaces: D.pWorkspaces };
   Object.entries(saved.data.global).forEach(([k, v]) => { if (DATA_KEYS.includes(k)) DB.global[k] = v; });
   // Demo workspaces added to the seeds after this save (e.g. a new demo workspace) still appear, in seed order.
@@ -61,6 +70,7 @@ function hydrate() {
   if (PERSONAS[c.persona]) S.persona = c.persona;
   if (D.pWorkspaces.some(w => w.id === c.ws)) S.ws = c.ws;
   if (typeof c.signedIn === 'boolean') S.signedIn = c.signedIn;
+  S.expired = S.signedIn && !!c.expired;
   if (['light', 'dark', 'system'].includes(c.theme)) S.theme = c.theme;
   // A named theme is its bundle: a stored BoMesh look always follows the current default definition.
   if (validLook(c.look)) S.look = c.look.theme === 'bomesh' ? { ...DEFAULT_LOOK } : { ...DEFAULT_LOOK, ...c.look };

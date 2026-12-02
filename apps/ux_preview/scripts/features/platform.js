@@ -199,7 +199,7 @@
     log('Restored workspace', 'Workspaces', w.name, w.id); wsLog(w, 'Restored workspace'); refresh(); refreshLayer();
     toast(`Restored ${w.name}`, { action: { label: 'Undo', run: () => { w.status = 'archived'; w.archiveDecision = dec; log('Archived workspace', 'Workspaces', w.name, w.id); refresh(); refreshLayer(); } } });
   }
-  A['pws-open'] = el => { if (wsById(el.dataset.id)) openDrawer('pf-ws', { id: el.dataset.id }); };
+  A['pws-open'] = el => { if (wsById(el.dataset.id)) { S.ui.pfRank = null; openDrawer('pf-ws', { id: el.dataset.id }); } };
   A['pf-ws-enter'] = el => { const w = wsById(el.dataset.id); if (w) openWs(w); };
   A['pf-ws-copy'] = el => { const w = wsById(el.dataset.id); if (w) copyText('https://' + wsUrl(w), 'Copied workspace URL'); };
   A['pf-ws-suspend'] = el => { const w = wsById(el.dataset.id); if (w) suspendWs(w); };
@@ -224,6 +224,31 @@
     log('Declined archive request', 'Workspaces', w.name, w.id); wsLog(w, 'Archive request declined');
     closeModal(); refresh(); refreshLayer();
     toast(`Declined. ${w.name}’s admins see your reason.`);
+  };
+  /* ── Directory rank: the order of public workspaces (core/workspace.js byDirectory); rank 1 is where people land signed out.
+     Only platform admins set it. A whole number from 1, or empty to list the workspace after the ranked ones; applies on Enter
+     or when the field loses focus, at once, with Undo. ── */
+  const rankUi = () => ui('pfRank', { err: '' });
+  function rankSection(w) {
+    if (!isPublicWs(w)) return '';
+    const err = rankUi().err;
+    return `<div class="drawer__section"><h3 class="drawer__section-title">Public directory</h3>${field({ id: 'pf-ws-rank', label: 'Directory rank', optional: true, error: err,
+      desc: 'Public workspaces are listed by rank, then by members. Rank 1 is where people land when they open BoMesh signed out.',
+      control: input({ id: 'pf-ws-rank', type: 'number', value: w.directoryRank ?? '', placeholder: 'Not ranked', onEnter: 'pf-ws-rank', invalid: !!err, cls: 'pf-rank', attrs: `min="1" step="1" inputmode="numeric" data-blur="pf-ws-rank" data-id="${w.id}"` }) })}</div>`;
+  }
+  function setRank(w, rank) {
+    const before = w.directoryRank;
+    const apply = r => { if (r == null) delete w.directoryRank; else w.directoryRank = r; log(r == null ? 'Cleared directory rank' : 'Set directory rank', 'Workspaces', `${w.name}${r == null ? '' : ' → ' + r}`, w.id); refresh(); refreshLayer(); };
+    apply(rank);
+    toast(rank == null ? `${w.name} is no longer ranked in the public directory` : `${w.name} is rank ${rank} in the public directory`, { action: { label: 'Undo', run: () => apply(before) } });
+  }
+  A['pf-ws-rank'] = el => {
+    const w = wsById(el.dataset.id); if (!w || !isPublicWs(w)) return;
+    const v = el.value.trim(), u = rankUi();
+    if (v && !/^[1-9]\d{0,3}$/.test(v)) { u.err = 'Use a whole number from 1, or leave it empty.'; refreshLayer(); $('#pf-ws-rank')?.focus(); return; }
+    if (u.err) { u.err = ''; refreshLayer(); }
+    const rank = v ? +v : null;
+    if (rank !== (w.directoryRank ?? null)) setRank(w, rank);
   };
 
   DR['pf-ws'] = ({ id }) => {
@@ -254,7 +279,7 @@
       ])}</div>
         <div class="drawer__section"><div class="pf-sec-head"><h3 class="drawer__section-title">Questions, last 14 days</h3><span class="t-xs muted num">${fmtNum(total)}</span></div>
           ${off ? `<p class="t-sm muted">No questions while ${w.status === 'archived' ? 'archived' : 'suspended'}.</p>` : sparkline(vals, { height: 48 }) + axis(labels[0], 'Today')}</div>
-        <div class="drawer__section"><h3 class="drawer__section-title">Admins</h3>${list(admins.map(a => item({ lead: avatar(a.name, 'sm'), title: esc(a.name), desc: esc(a.email), trail: a.owner ? chip('Owner', { size: 'sm' }) : '' })))}</div>`,
+        <div class="drawer__section"><h3 class="drawer__section-title">Admins</h3>${list(admins.map(a => item({ lead: avatar(a.name, 'sm'), title: esc(a.name), desc: esc(a.email), trail: a.owner ? chip('Owner', { size: 'sm' }) : '' })))}</div>${rankSection(w)}`,
       headActions: ['active', 'new'].includes(w.status) ? iconBtn('pause', 'Suspend workspace', { act: 'pf-ws-suspend', data: { id: w.id } }) : '',
       foot,
     };

@@ -237,13 +237,14 @@ function paletteResults(raw) {
     add('Go to', PLATFORM_NAV.filter(n => m(n.label)).map(n => ({ label: n.label, icon: n.icon, run: () => go(n.to) })));
     return out;
   }
-  const unread = X.inboxUnread?.() || 0;
+  // A visitor gets pages and actions; typed words offer Search documents / Ask AI, which ask them to sign in (no results of their own).
+  const visitor = isVisitor(), unread = visitor ? 0 : X.inboxUnread?.() || 0;
   // Inbox (the bell's popover) leads, then the sidebar's own pages in its order: Workspace, Your work, Manage. Typing also finds a
   // row's sections (Saved, Review, Sources…), named with their parent. New chat is that page row (with its shortcut), not a
   // second action row.
   const inbox = { label: 'Inbox', icon: 'inbox', meta: unread ? `${unread} unread` : '', run: () => A['inbox-show']?.() };
   const withKids = n => [n.id === 'chat' ? { ...n, meta: '⌘⇧O', run: () => A['chat-new']?.() } : n, ...(q ? navKids(n).map(k => ({ label: k.label, icon: n.icon, meta: n.label, to: k.to })) : [])];
-  const pages = [inbox, ...[...memberNav(), ...yourWorkNav(), ...manageNav()].flatMap(withKids), ...(isOperator() ? [{ label: 'Platform console', to: '/p/workspaces', icon: 'layers' }] : [])];
+  const pages = [...(visitor ? [] : [inbox]), ...[...memberNav(), ...yourWorkNav(), ...manageNav()].flatMap(withKids), ...(isOperator() ? [{ label: 'Platform console', to: '/p/workspaces', icon: 'layers' }] : [])];
   const goTo = pages.filter(p => m(p.label) || m(tr(p.label) || '')).sort((a, b) => strong(b.label) - strong(a.label)).slice(0, q ? 6 : 4).map(p => ({ label: p.label, icon: p.icon, meta: p.meta, run: p.run || (() => go(p.to)), hit: strong(p.label) }));
   const actions = [
     canContribute() && { label: 'Contribute a document', icon: 'upload', run: () => A['contribute']?.() },
@@ -265,6 +266,7 @@ function paletteResults(raw) {
   const search = { label: `Search documents for “${q}”`, icon: 'search', meta: 'Knowledge', run: () => go(catalogHref({ q })) };
   const ask = { label: `Ask AI “${q}”`, icon: 'sparkles', meta: 'Answer with sources', run: () => A['chat-ask']?.({ dataset: { q } }) };
   add('Search or ask', question ? [ask, search] : [search, ask]);
+  if (visitor) { add('Go to', goTo.filter(x => !hits.includes(x))); add('Actions', actions.filter(x => !hits.includes(x))); return out; }
   add('Documents', catalogSearch(parseCatalogQuery({ q })).rows.slice(0, 5).map(({ doc: d }) => ({ label: bareName(d.name), icon: typeMeta(d).icon, meta: kbById(d.kb)?.name || '', run: () => go('/doc/' + d.id + '?q=' + encodeURIComponent(q)) })));
   add('Conversations', myConvs().filter(c => m(c.title)).slice(0, 4).map(c => ({ label: c.title, icon: 'message', meta: rel(c.at), run: () => go('/chat/' + c.id) })));
   // A base opens its documents in Knowledge; a locked one asks for access.
@@ -288,6 +290,7 @@ function paletteHtml() {
   const ph = S.cur.r.mode === 'platform' ? 'Search workspaces, users, pages…' : 'Search, ask or go to…';
   return `<div class="backdrop" data-act="palette-close" data-anim="palette-bd"></div><div class="${cx('palette', touch && 'palette--touch')}" role="dialog" aria-modal="true" aria-label="Search" data-anim="palette"><div class="palette__input">${ic('search', 'i-lg')}<input id="palette-q" type="search" placeholder="${ph}" value="${esc(p.q)}" autocomplete="off" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant="pi-${p.sel}">${touch ? btn('Cancel', { v: 'ghost', size: 'sm', act: 'palette-close' }) : kbd('Esc')}</div><div class="palette__list" id="palette-list" role="listbox" aria-label="Results">${flat.length ? listHtml : emptyState({ icon: 'search', title: 'No matches', desc: 'Try a different word.', compact: true })}</div><div class="palette__foot"><span>${kbd('↑')} ${kbd('↓')} to move</span><span>${kbd('↵')} to open</span><span>${kbd('Esc')} to close</span></div></div>`;
 }
+/** ⌘K. Opens for everyone; for a visitor, searching or asking from it asks them to sign in first. */
 function openPalette(q = '') { S.menu = null; _returnFocus = document.activeElement; S.palette = { q, sel: 0 }; renderLayer(); requestAnimationFrame(() => $('#palette-q')?.focus()); }
 function closePalette() { S.palette = null; renderLayer(); returnFocus(); }
 A.palette = () => openPalette();

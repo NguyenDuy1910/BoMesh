@@ -11,14 +11,25 @@ function render() {
     if (cur.r.simLoad && !S.visited.has(cur.path)) { S.navLoading = true; setTimeout(() => { S.navLoading = false; render(); }, 380); }
     S.visited.add(cur.path);
   }
-  if (!S.signedIn && cur.r.mode !== 'auth' && cur.r.mode !== 'proto') { history.replaceState(null, '', '#/signin'); return render(); }
-  // A workspace you aren't in (a visitor who left, an account that hasn't joined yet) opens the workspace chooser instead.
-  if (cur.r.mode === 'workspace' && !me().workspaces?.includes(S.ws)) { history.replaceState(null, '', '#/workspaces'); return render(); }
+  if (!S.signedIn && cur.r.mode === 'platform') { history.replaceState(null, '', '#/signin'); return render(); }
+  if (cur.r.mode === 'workspace' && isVisitor()) {
+    // Not a member here: an active public workspace opens as a visitor (signed out, or in no workspace, the first public one);
+    // otherwise Sign in, or the workspace chooser for someone signed in.
+    const pub = isPreviewable(curWs()) ? curWs() : !workspacesForMe().length ? publicWorkspaces()[0] : null;
+    if (!pub) { history.replaceState(null, '', S.signedIn ? '#/workspaces' : '#/signin'); return render(); }
+    previewWorkspace(pub.id);
+    // A visitor opens the member sidebar's pages; any other address shows its parent page (or Browse) with the sign-in dialog,
+    // which then goes there.
+    if (!visitorMay(cur)) { history.replaceState(null, '', '#' + routeBase(cur)); render(); return requireMember(routeAction(cur), () => go(cur.full)); }
+  }
+  // An expired session keeps its dialog over every app page, reloads included, until the person signs in again or signs out.
+  if (S.expired && S.signedIn && (cur.r.mode === 'workspace' || cur.r.mode === 'platform') && S.modal?.name !== 'sessionExpired') setTimeout(() => X.expireSession?.());
   const snap = snapshotFocus('#app');
   const app = $('#app');
   const denied = cur.r.perm && !can(cur.r.perm);
   const moduleOff = cur.r.module && !hasModule(cur.r.module);
-  S.crumbs = null; S.topbarEnd = ''; S.head = null;
+  // A page may set S.room (its own sidebar: a space is a place of its own) and S.aside (a pane beside the page).
+  S.crumbs = null; S.topbarEnd = ''; S.head = null; S.room = null; S.aside = '';
   let html;
   try {
     const fn = P[cur.r.page];
@@ -32,7 +43,8 @@ function render() {
     app.className = ''; app.innerHTML = html;
   } else {
     app.className = cx('app', S.collapsed && 'is-collapsed', S.navOpen && 'is-nav-open');
-    app.innerHTML = sidebar() + `<main class="main" id="main">${topbar()}<div class="${cx('main__scroll', cur.r.bare && 'main__scroll--bare')}" id="scroll" data-keep-scroll>${html}</div></main>` + (S.navOpen ? '<div class="sidebar-backdrop" data-act="nav-close"></div>' : '');
+    const scroll = `<div class="${cx('main__scroll', cur.r.bare && 'main__scroll--bare')}" id="scroll" data-keep-scroll>${html}</div>`;
+    app.innerHTML = sidebar() + `<main class="main" id="main">${topbar()}${S.aside ? `<div class="split main__split">${scroll}${S.aside}</div>` : scroll}</main>` + (S.navOpen ? '<div class="sidebar-backdrop" data-act="nav-close"></div>' : '');
   }
   renderLayer(true);
   renderProto();
@@ -209,7 +221,8 @@ function boot() {
   hydrate();
   applyTheme(); applyLang();
   syncMemberships();
-  if (!PERSONAS[S.persona].workspaces?.includes(S.ws)) S.ws = PERSONAS[S.persona].workspaces?.[0] || S.ws;
-  if (!location.hash) history.replaceState(null, '', S.signedIn ? '#' + landingRoute() : '#/signin');
+  // A public workspace someone was previewing stays on screen; otherwise a member opens one of their own.
+  if (isVisitor() && !isPreviewable(curWs())) S.ws = me().workspaces?.[0] || S.ws;
+  if (!location.hash) history.replaceState(null, '', '#' + landing());
   render();
 }

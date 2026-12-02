@@ -180,8 +180,7 @@
   }
 
   /* ── /s/:token ── */
-  const shUi = key => { const u = ui('sh', {}); if (u.key !== key) Object.assign(u, { key, busy: false, requested: false }); return u; };
-  const nextOf = key => encodeURIComponent('/s/' + key);
+  const shUi = key => { const u = ui('sh', {}); if (u.key !== key) Object.assign(u, { key, busy: false, requested: false, asked: false }); return u; };
   const signedAs = key => `<p class="au-foot">${X.sentence('Signed in as {0} · {1}', `<span class="medium" translate="no">${esc(me().email)}</span>`, linkBtn('Use another account', { act: 'sh-switch', data: { key } }))}</p>`;
   const homeBtn = () => btn('Go to BoMesh', { v: 'secondary', size: 'lg', full: true, act: 'sh-home' });
   const mark = (icon, warn) => `<span class="${cx('au-mark', warn && 'au-mark--warn')}">${ic(icon)}</span>`;
@@ -200,9 +199,11 @@
   };
   P.share = ({ params }) => {
     const key = params.token, u = shUi(key);
+    // Signed out: the sign-in dialog opens over the page (once per link; Sign in brings it back); after it the link resolves.
     if (!S.signedIn) {
+      if (!u.asked) { u.asked = true; setTimeout(() => { if (!S.signedIn && !S.modal) X.signinGate(null, null, { mode: 'link' }); }); }
       return page('link', false, 'Sign in to open this link', 'Links open for people with a BoMesh account. If you were invited, create one with any email.',
-        btn('Sign in', { v: 'primary', size: 'lg', full: true, href: `/signin?next=${nextOf(key)}` }) + btn('Create account', { v: 'secondary', size: 'lg', full: true, href: `/signup?next=${nextOf(key)}` }));
+        btn('Sign in', { v: 'primary', size: 'lg', full: true, act: 'sh-signin' }));
     }
     const r = resolve(key);
     if (r.canOpen) {
@@ -235,8 +236,7 @@
     const r = accept(key);
     if (!r.canOpen) { refresh(); return; }
     openTarget(r);
-    // A workspace invite opens the landing (Knowledge), whose welcome card greets a new member (it confirms the join itself).
-    if (!(r.path === landingRoute() && X.onboarding.welcomes())) toast(`You joined ${r.name || r.wsName}`);
+    toast(`You joined ${r.name || r.wsName}`);
   };
   A['sh-request'] = async el => {
     const key = el.dataset.key, u = shUi(key), r = resolve(key); if (u.busy || r.reason !== 'NO_ACCESS') return;
@@ -249,8 +249,9 @@
     Object.assign(u, { busy: false, requested: true }); persist(); refresh();
     toast('Request sent. You’ll get a notification when someone approves it.');
   };
-  A['sh-switch'] = el => { S.signedIn = false; persist(); go(`/signin?next=${nextOf(el.dataset.key)}`); };
-  A['sh-home'] = () => { const mine = workspacesForMe(); if (!mine.length) go('/workspaces'); else enterWorkspace(mine.some(w => w.id === S.ws) ? S.ws : mine[0].id, { quiet: true }); };
+  A['sh-signin'] = () => X.signinGate(null, null, { mode: 'link' });
+  A['sh-switch'] = () => X.switchAccount();
+  A['sh-home'] = () => { const mine = workspacesForMe(); if (!mine.length) go(landing()); else enterWorkspace(mine.some(w => w.id === S.ws) ? S.ws : mine[0].id, { quiet: true }); };
 
   /** Create account from a link: the new account is a persona here, signed in and sent back to the link. */
   X.shares.newAccount = ({ name, email }) => {

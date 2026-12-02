@@ -137,7 +137,7 @@ A['proj-title-done'] = el => {
   toast(`Renamed to “${name}”`, { action: { label: 'Undo', run: () => { p.name = before; save(); } } });
 };
 A['proj-delete'] = el => { const p = byId(el.dataset.id); if (p) remove(p); };
-A['proj-new'] = () => openName();
+A['proj-new'] = () => requireMember('project', openName);
 /** Delete is reversible (its conversations stay in Recent, documents stay in Knowledge): it happens at once, Undo restores
     the project and its conversations. Deleting the open project goes one level up, to Projects. */
 function remove(p) {
