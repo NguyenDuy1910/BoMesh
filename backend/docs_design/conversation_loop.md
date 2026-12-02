@@ -154,6 +154,16 @@ surrounding chunks of each selected chunk (one index read)
 Evidence passages → bounded context → one citable reference per chunk
 ```
 
+- **Published knowledge only.** The assistant retrieves only published,
+  indexed documents (`document_contract.md` "Analysis and indexing"):
+  unpublished documents are never embedded, so they have no points, and the
+  points a document keeps after it is unpublished are excluded for every
+  caller — `knowledge_search` passes no editable collections to the access
+  pre-filter (`published = true` only), unlike Studio's SearchItems, which
+  lets editors find them. A `HELD` document (published, assessment not yet
+  acknowledged) has no points either. The assistant therefore never searches,
+  quotes or cites an unpublished document; a document the member attaches to
+  the turn is read through its Structured Document, as an explicit choice.
 - **Query interpretation (taxonomy).** The input schema does not change: the
   tool reads every query itself (`bomesh.services.taxonomy.query`), the way
   SearchItems does. Published labels of every classification scheme, the

@@ -156,9 +156,12 @@ Document state is independent facts that clients never collapse:
   one `varchar` with a CHECK, never one boolean per value.
 - The indexing state is `item_index_states`, one row per Document created
   with it by the AFTER INSERT trigger `trg_items_index_state`:
-  `index_status` (`pending | processing | ready | failed | unsupported`),
+  `index_status` (`pending | processing | analyzed | held | ready | failed |
+  unsupported`: `analyzed` = analysis done, not indexed because unpublished;
+  `held` = published, value assessment awaiting an acknowledgement),
   `processed_version` (the processing configuration the index was built
-  with), `indexed_revision_number` (the revision the chunks belong to) and
+  with, or the analysis version while `analyzed`/`held`),
+  `indexed_revision_number` (the revision the analysis or chunks belong to) and
   `payload_dirty_at`. It is off `items` because an Ingestion Run writes it
   several times per Document per run and the payload sync clears it: on
   `items` every such write was a new row version that also moved
@@ -174,7 +177,15 @@ The API maps these to `state`, `document.contentState`,
 `processing_version()` of the current configuration (parser, chunker,
 preview representation version — citation highlights index the
 representation —, embedding model, index schema; never the chat or
-contextualization model, which points and runs only record). The
+contextualization model, which points and runs only record), or
+`index_status = analyzed` with one that differs from `analysis_version()`
+(parser, chunker, representation and analysis versions). The value
+assessment of a Document's current revision lives in targeted
+`document_profiles` columns (`assessment_verdict`, `assessment_value`,
+`assessment_flags`, `assessment_revision`, `content_simhash`, the
+per-revision acknowledgement) beside the issuance metadata, because the
+publish gate, the review queue filters and the flags facet read them
+(`item_model.md` §5 row 54). The
 private `item_uploads` ledger is never exposed: it holds what a pending upload
 promised (`content_id`, `mime_type`, `size_bytes`, `file_name`) until
 completion turns it into revision 1, its `status` and `error_code` (for
@@ -194,9 +205,10 @@ pending upload's; and the revision's `exports.cover`) through read-only `Item`
 attributes built like the index views, so a page of Items stays one
 statement; the revision and upload rows themselves load only on request.
 `contributions` holds review of one candidate Document; a NEW_DOCUMENT
-candidate is processed (an explicit Ingestion Run) before it is decided, and
-approval moves or publishes it, or appends a revision, in one transaction and
-never starts an Ingestion Run. `item_shortcuts` shows a Document inside another Collection
+candidate is analyzed (an explicit Ingestion Run, no embedding) before it is
+decided, and approval moves or publishes it, or appends a revision, in one
+transaction that also appends the published Document to the tenant's queued
+`publish` Ingestion Run, which indexes it. `item_shortcuts` shows a Document inside another Collection
 without changing its canonical parent or granting access. `saved_items`,
 `recent_items`, `space_materials` and `message_items` are references outside
 the tree; every read re-checks access to the referenced Item. `space_materials`
@@ -314,7 +326,8 @@ Rules:
 
 ```text
 upload / archive upload / source sync  ->  Item (+ item_index_states pending) + item_revisions
-Ingestion Run (manual | api | schedule | platform_retry | taxonomy | bulk) -> ingestion_run_items -> processed index
+Ingestion Run (manual | api | schedule | platform_retry | taxonomy | bulk) -> ingestion_run_items -> analysis (+ index when published)
+publication (PublishItem | ApproveContribution | bulk publish)  ->  append to the queued publish (or bulk) run -> index
 ```
 
 Adding data changes only the inventory: an upload stores its bytes and
@@ -323,15 +336,23 @@ updates (back to pending when the provider version changed) or tombstones
 Documents. Neither parses, contextualizes, embeds, indexes, or starts a
 processing workflow.
 
-Processing happens only in an Ingestion Run. `ingestion_runs` is execution
+Processing happens only in an Ingestion Run, in two phases
+(`document_contract.md` "Analysis and indexing"): analysis (parse, chunk,
+classification, value assessment) for every selected Document, and indexing
+(contextualization, embedding, Qdrant points) only for published ones whose
+assessment is ok or acknowledged. An explicit run analyzes; a publication
+appends its Document, in the publishing transaction, to the tenant's queued
+run of trigger `publish` (fewer than 1000 items, else a new one; the bulk
+script appends to a `bulk` run), so indexing starts without a person creating
+a run and coalesces many publications into few runs. `ingestion_runs` is execution
 history; `ingestion_run_items` records each Document's participation (status,
 phases with timings, user-safe error, chunk count). The Item keeps its single
 identity across any number of runs: re-indexing after a model change is a new
-run over the same Items, never a new upload. The run's Documents are fixed
+run over the same Items, never a new upload. An explicit run's Documents are fixed
 when it is created (one `INSERT ... SELECT`), so uploads that arrive while it
-executes wait for a later run. An archive is the one exception that grows a
-run: processing it unpacks its members into new pending Documents, which are
-appended to the same run.
+executes wait for a later run. Two exceptions grow a run: processing an
+archive unpacks its members into new pending Documents, which are appended to
+the same run, and publications append to a still queued `publish` or `bulk` run.
 
 `item_index_states.index_status` stays the one source of truth for a Document's processing
 state; run items are history, and the Document's latest run item supplies the
@@ -432,9 +453,12 @@ or `all_members` (every active member of the Item's tenant, collection scope
 only); space grants take user principals only, because a space member is a
 person with a join time. Workspace access requires both an active membership
 and tenant-scope role assignments; platform roles are a separate scope.
-A public tenant (`tenants.visibility`) only lets a signed-in user create their
-own membership with the predefined member role; there is no baseline public
-role and no access without a membership. `groups` are
+A public tenant (`tenants.visibility`) lets a signed-in user create their
+own membership with the predefined member role, and lets a non-member preview
+its catalog read-only as the `all_members` principal reads it (Browse scope,
+no content; `auth_contract.md` "Visitor preview"); there is no baseline
+public role, no grant row for visitors and no other access without a
+membership. `groups` are
 principals, not a second authorization system. Only Collections carry item
 grants; effective permission is tenant grants plus grants up the canonical
 chain to the first `inherit_access = false` Collection, and for a space,
@@ -539,6 +563,7 @@ with the provider's row, not with the canonical one.
 | `external_resources.provider_data` | the connector: provider facts about one external object (labels, owners, provider path and kind, hierarchy, its cache) | provider-specific; the canonical Item never holds them |
 | `item_revisions.exports` | the producers of derived products (representation, cover, Structured Document manifest, archive expansion summary) | manifests of products, read with their revision |
 | `document_profiles.source_metadata` | the batch import (`document_contract.md` "Source metadata"): the source catalogue record a Document was created from — record id, source, URL, the raw fields as the source gave them, the normalised snapshot and the source categories with their paths | catalogue fields differ per source (MARC, OJS, curricula) and are read whole: by CLASSIFYING as hints and by reviewers as lineage; what queries filter on (issuer, number, dates, applicability) is copied into the typed profile columns with field source `source` |
+| `document_profiles.assessment` | the value assessment (`document_contract.md` "Value assessment"): `reasons`, `evidence` (count per detector), `duplicates` (item ids), `model`, `prompt_version` | evidence and reasons are read whole for display and audit; what the gate, filters and facet read (verdict, value, flags, revision, acknowledgement) are typed columns |
 | `contributions.suggestions`/`flags`, `request_types.fields`/`rules`, `requests.fields`/`assistant_context`/`eligibility`, `artifacts.evidence_review`, `evidence_review_cells.citations`, `message_citations.highlights` | their service, typed in the API | small documents read whole with the row |
 | `ingestion_runs.scope`/`configuration`, `ingestion_run_items.phases`, `ingestion_syncs.failures`, `operations.error`, `*.error` | the run, sync or operation | snapshots and google.rpc.Status, read whole |
 | `conversations.state`, `sandbox_sessions.manifest`/`provider_state` | the assistant runtime | never exposed |
@@ -615,7 +640,8 @@ merge, upload lineage, the faceted taxonomy) are justified in `item_model.md`
 | per-recipient `notifications` only (`notification_reads` dropped) | dismiss and undelete of a broadcast notice are per member | broadcast rows plus a read table plus a dismissal table |
 | `code` columns (see "ID policy") | client-chosen `{resource}Id` values had no column | using the uuid only (cannot honour client IDs) |
 | `ingestion_sources.sync_checkpoint` (jsonb, nullable) | the API rewrite dropped the connector cursor, so every sync re-listed the whole Source and incremental providers (Google Drive's Changes API) never reported deletions: removed files stayed live | a full listing plus a `last_seen_at` sweep (one complete crawl per sync, and a crawl that misses a file through a transient error would tombstone it); a `source_checkpoints` table (one row per source with no identity or lifecycle of its own). Impact: one opaque, connector-owned cursor per source; written only when a sync finished without failures, cleared when `config` is replaced so the next sync re-scans |
-| `tenants.visibility` (`private \| public`) | a workspace could only be entered by admin invitation; public workspaces (a university open to applicants) need self-service joining and a public listing | an invite link shared publicly (it expires, is single-audience and cannot be listed); a `public` flag in `tenants.settings` (it filters ListWorkspaces, so it must be an indexed-capable column, and JSON settings are never filtered). Impact: one column; joining reuses `tenant_memberships` and `role_assignments` (`roles/workspaceMember`), so no new access path exists |
+| `tenants.visibility` (`private \| public`) | a workspace could only be entered by admin invitation; public workspaces (a university open to applicants) need self-service joining and a public listing | an invite link shared publicly (it expires, is single-audience and cannot be listed); a `public` flag in `tenants.settings` (it filters ListWorkspaces, so it must be an indexed-capable column, and JSON settings are never filtered). Impact: one column; joining reuses `tenant_memberships` and `role_assignments` (`roles/workspaceMember`), and the visitor preview evaluates the existing `all_members` grants, so no new grant path exists |
+| `tenants.directory_rank` (integer, nullable, `>= 1`) | with several public workspaces a client without membership must open one default workspace and list the others in a stable, curated order; member count alone lets the largest workspace win forever and cannot be curated | ordering by `memberCount` only (not curated); a platform setting naming one default workspace (orders nothing else, and a second truth that drifts when that workspace turns private or is archived); a `featured` boolean (no order among several). Impact: one nullable column, sorts ListWorkspaces `visibility = PUBLIC` (a few rows; no index); NULL for every existing tenant. Implementation status: not in `bomesh/db/models/` yet |
 
 Targeted columns, each a filter, authorization or lifecycle input:
 `tenants.template`, `demo`, `ingestion_paused_at` and the `creating |
@@ -740,6 +766,9 @@ Indexes follow known access paths, not every foreign key:
   `item_index_states (payload_dirty_at) WHERE payload_dirty_at IS NOT NULL`;
   documents per processing state by `item_index_states (index_status, item_id)`
   (`indexingState` filters probe one state's set instead of a subquery per row);
+  documents per assessment verdict by `document_profiles (assessment_verdict,
+  item_id)` and per flag by a GIN index on `assessment_flags` (the review
+  queue, `document.assessment.*` filters and the flags facet);
   live revisions by `item_revisions (created_at) WHERE deleted_at IS NULL` and
   content-less documents by `items (tenant_id, created_at) WHERE
   current_revision_id IS NULL AND item_kind = 'document'` (Home's recently

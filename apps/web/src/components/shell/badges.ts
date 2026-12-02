@@ -100,6 +100,16 @@ export function useNavBadges(): NavCounts {
     (await call(api.GET("/api/v1/workspaces/{workspace}/contributions", { params: { path, query: { pageSize: 1, filter: 'state = "IN_REVIEW"' } } })))
       .totalSize ?? 0,
   );
+  // Published documents held back by their value assessment wait on a reviewer's acknowledgement (preview `heldDocs`).
+  const held = useCount("held", has("documents"), async () =>
+    (
+      await call(
+        api.GET("/api/v1/workspaces/{workspace}/items", {
+          params: { path, query: { pageSize: 1, filter: "itemKind = DOCUMENT AND document.publicationState = PUBLISHED AND document.indexingState = HELD" } },
+        }),
+      )
+    ).totalSize ?? 0,
+  );
   const sources = useCount("sources", has("sources"), async () =>
     (await call(api.GET("/api/v1/workspaces/{workspace}/sources", { params: { path, query: { pageSize: 1, filter: FAILING } } }))).totalSize ?? 0,
   );
@@ -130,12 +140,12 @@ export function useNavBadges(): NavCounts {
   const sourceProblems = (sources ?? 0) + (accounts ?? 0);
   const ownerRequests = admin ? 0 : (access ?? 0);
   const studio = {
-    documents: count(review),
+    documents: count((review ?? 0) + (held ?? 0)),
     collections: count(ownerRequests),
     sources: count(sourceProblems, "danger"),
   };
   // The Studio row carries the landing section's count: decisions in Documents, else broken sources, else access requests.
-  const landing = studioLanding(sections, { documents: review, sources: sourceProblems });
+  const landing = studioLanding(sections, { documents: (review ?? 0) + (held ?? 0), sources: sourceProblems });
   const studioRow = landing === "documents" ? studio.documents : landing === "sources" ? studio.sources : studio.collections;
 
   return {

@@ -45,9 +45,9 @@ export type QualityPart = (typeof QUALITY_PARTS)[number];
 /**
  * Items per Documents view and per Quality list: `review` (ready to decide), `processing` (not processed yet), of which
  * `waiting` waits on the caller (submissions, failures, changes at the source) and `submissions` are new documents'
- * submissions.
+ * submissions; `held` are published documents whose value assessment waits on an acknowledgement.
  */
-export type DocCounts = Readonly<Record<"review" | "processing" | "waiting" | "submissions" | QualityPart, number>>;
+export type DocCounts = Readonly<Record<"review" | "processing" | "waiting" | "submissions" | "held" | QualityPart, number>>;
 
 /** What a Documents view counts (All carries no count). */
 export const viewCount = (c: DocCounts, view: DocView) => (view === "all" ? 0 : c[view]);
@@ -78,8 +78,8 @@ export const qualityOf = (quality: string | null | undefined): QualityPart | "" 
 /** The Quality list with something in it (an address that names none), else Re-verification due. */
 export const firstQualityPart = (counts: DocCounts | undefined): QualityPart => QUALITY_PARTS.find((p) => counts?.[p]) ?? "reverify";
 
-/** What keeps documents from people: Review, and what waits on the caller in Processing (the Studio landing). */
-export const decisionCount = (c: Pick<DocCounts, "review" | "waiting">) => c.review + c.waiting;
+/** What keeps documents from people: Review, what waits on the caller in Processing, and held documents (the Studio landing). */
+export const decisionCount = (c: Pick<DocCounts, "review" | "waiting" | "held">) => c.review + c.waiting + c.held;
 
 /* ═══════════════ Submissions ═══════════════ */
 
@@ -254,8 +254,12 @@ export function processingLine(r: DocRow): string {
       return submission ? "Chuyển sang Chờ duyệt sau khi xử lý xong" : "Tìm kiếm không thấy tài liệu này";
     case "processing":
       return "Đang đọc, phân loại, cho phép tra cứu…";
+    case "analyzed":
+      return submission ? "Chờ duyệt" : "Được index khi công bố";
+    case "held":
+      return "Được index khi bạn xác nhận";
     case "ready":
-      return r.publication === "published" ? `Tra cứu được · v${versionOf(r.item?.document?.revision) ?? 1}` : submission ? "Chờ duyệt" : "Sẵn sàng công bố";
+      return r.publication === "published" ? `Tra cứu được · v${versionOf(r.item?.document?.revision) ?? 1}` : submission ? "Chờ duyệt" : "Đã index · tra cứu được khi công bố";
     case "failed":
       return (r.item?.document?.indexingError?.message && serverText(r.item.document.indexingError.message)) || "Dừng giữa chừng";
     case "outdated":
@@ -274,6 +278,7 @@ export type DocOp =
   | "update"
   | "source"
   | "republish"
+  | "confirm"
   | "unpublish"
   | "edit"
   | "move"
@@ -284,7 +289,7 @@ export type DocOp =
   | "archive";
 
 /** Fixes a row shows as a visible button (actionable states only); everything else lives in ⋯. */
-const ROW_FIX: Readonly<Partial<Record<DocOp, true>>> = { process: true, retry: true, replace: true, update: true, republish: true, source: true };
+const ROW_FIX: Readonly<Partial<Record<DocOp, true>>> = { process: true, retry: true, replace: true, update: true, republish: true, confirm: true, source: true };
 export const isRowFix = (op: DocOp) => !!ROW_FIX[op];
 
 const LIVE: readonly LifecycleKey[] = ["published", "update", "stored", "queued", "failed", "publishing"];
@@ -328,7 +333,15 @@ export function opsFor(row: DocRow): { main: DocOp; more: DocOp[]; tail: DocOp[]
   const hasItem = !!row.item;
   const settled = row.publication === "published" || unpublished;
   const main: DocOp =
-    k === "analyzing" || k === "review" ? "review" : settled && hasItem ? (processOp(row) ?? (unpublished ? "republish" : "open")) : hasItem ? "open" : "review";
+    k === "analyzing" || k === "review"
+      ? "review"
+      : settled && hasItem
+        ? row.processing === "held" && row.publication === "published"
+          ? "confirm"
+          : (processOp(row) ?? (unpublished ? "republish" : "open"))
+        : hasItem
+          ? "open"
+          : "review";
   const editable = live || unpublished;
   const more = [
     main !== "open" && hasItem && "open",

@@ -1,9 +1,11 @@
 """Permission-scoped retrieval policy over indexed Item content.
 
 PostgreSQL decides, the index pre-filters (``item_model.md`` §4.10): the
-readable and editable collections are computed per search, the index returns
-only points of readable collections that are published or editable, and every
-hit is re-checked against the visibility rule before any text is returned.
+readable collections are computed per search (the access may add editable
+ones; the assistant's grants none: it reads published documents only), the
+index returns only points of readable collections that are published or
+editable, and every hit is re-checked against the visibility rule before any
+text is returned.
 """
 
 from __future__ import annotations

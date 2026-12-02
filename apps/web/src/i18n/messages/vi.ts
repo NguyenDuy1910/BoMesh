@@ -137,8 +137,10 @@ export const vi = {
     /** Can search and the assistant use it? */
     processing: {
       pending: { label: NOT_PROCESSED, desc: "Trợ lý chưa đọc, chưa phân loại tài liệu này. Tìm kiếm và trợ lý chưa dùng được." },
-      processing: { label: PROCESSING, desc: "Trợ lý đang đọc, phân loại theo chủ đề và chuẩn bị cho tra cứu." },
-      ready: { label: "Đã xử lý", desc: "Đã đọc và phân loại: tìm kiếm và trợ lý dùng được tài liệu này sau khi công bố." },
+      processing: { label: PROCESSING, desc: "Trợ lý đang đọc, phân loại và đánh giá; tài liệu đã công bố được index luôn." },
+      analyzed: { label: "Đã phân tích — chưa index", desc: "Đã đọc, phân loại và đánh giá giá trị. Tài liệu được index khi được công bố." },
+      held: { label: "Chờ xác nhận", desc: "Đã công bố nhưng trợ lý gắn cảnh báo. Tài liệu được index khi người duyệt xác nhận nên công bố." },
+      ready: { label: "Đã xử lý", desc: "Đã đọc, phân loại và index: tìm kiếm và trợ lý dùng được khi tài liệu đang công bố." },
       failed: { label: PROCESSING_FAILED, desc: "Không đọc được tệp hoặc chưa chuẩn bị được cho tra cứu. Hãy xử lý lại trong Đang xử lý." },
       outdated: { label: CHANGED_AT_SOURCE, desc: "Bản gốc đã thay đổi sau lần xử lý gần nhất. Câu trả lời dùng phiên bản trước cho đến khi xử lý lại." },
       unsupported: { label: "Không hỗ trợ", desc: "Không xử lý được hình ảnh và tệp nén. Người đọc vẫn tải xuống được." },
@@ -163,6 +165,7 @@ export const vi = {
       },
       publishing: { label: PROCESSING, desc: "Trợ lý đang đọc và phân loại. Vài phút nữa là tra cứu được." },
       published: { label: PUBLISHED, desc: "Tra cứu được và trợ lý dùng được." },
+      held: { label: "Chờ xác nhận", desc: "Đã công bố nhưng trợ lý gắn cảnh báo. Tài liệu chưa được index cho đến khi người duyệt xác nhận nên công bố." },
       update: { label: CHANGED_AT_SOURCE, desc: "Bản gốc đã thay đổi. Câu trả lời dùng phiên bản trước cho đến khi xử lý lại." },
       failed: { label: PROCESSING_FAILED, desc: "Không đọc được tệp hoặc chưa chuẩn bị được cho tra cứu. Cách khắc phục nằm ở Tài liệu → Sự cố." },
       merged: { label: "Đã công bố thành phiên bản mới", desc: "Đã thay thế phiên bản trước của tài liệu." },

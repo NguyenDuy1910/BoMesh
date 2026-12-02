@@ -51,6 +51,10 @@ PARSER_VERSION = "docling-2.121-r7"
 #: v6: chunks carry the highlights of their blocks in the Original preview; v7: a
 #: glyph drawn after its line (a fallback font's) is read in its place there).
 CHUNKER_VERSION = "docling-hybrid-line-v7"
+#: Bumped when ANALYZE's own output changes for the same parse (what the
+#: classification call reads, the value assessment's detectors and verdict).
+#: The taxonomy is not part of it: its changes reclassify through runs of their own.
+ANALYSIS_VERSION = "a1"
 
 
 def processing_version(
@@ -92,6 +96,23 @@ def current_processing_version(signature: Mapping[str, Any]) -> str:
         representation_version=REPRESENTATION_VERSION,
         embedding_model=str(signature["embedding_model"]),
         index_schema_version=signature["index_schema_version"],
+    )
+
+
+def analysis_version() -> str:
+    """Name the configuration a Document's analysis (ANALYZE) was made with.
+
+    An ``analyzed`` Document whose ``item_index_states.processed_version``
+    differs reads as outdated. It names what INDEX reuses (the parse profile:
+    parser, chunker, preview representation) and :data:`ANALYSIS_VERSION`;
+    never the embedding or contextualization model, which ANALYZE does not use.
+    """
+
+    from bomesh.services.previews.manifest import REPRESENTATION_VERSION
+
+    return (
+        f"parser={PARSER_VERSION};chunker={CHUNKER_VERSION};"
+        f"representation={REPRESENTATION_VERSION};analysis={ANALYSIS_VERSION}"
     )
 
 

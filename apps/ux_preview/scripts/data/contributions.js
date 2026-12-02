@@ -2,8 +2,8 @@
 /* Contribution seeds: submissions in every lifecycle stage for both workspaces, plus
    per-source publishing policy. Assistant suggestions (concepts and
    flags) are not seeded — core/lifecycle.js computes them from the same rules it uses
-   for new uploads. A new document's submission is processed before review: those with
-   status 'ready' were (they're in Review, classified by processing); the rest wait in
+   for new uploads. A new document's submission is analyzed before review: those with
+   status 'ready' were (seeded as 'analyzed': they're in Review, classified and assessed, not indexed); the rest wait in
    Documents → Processing. `classTitle` is the clean name processing wrote for a messy file
    name (aiOf's `title`); the others have none. Loaded after data/knowledge.js. Finx records are fictional demo data. */
 
@@ -15,6 +15,8 @@
     const d = mkDoc(kb, id, name, { addedBy: actorName(by) || 'Sync', updated: events.length ? events.at(-1).at : at, status, source: source || 'upload', ...o });
     Object.assign(d, Object.fromEntries(Object.entries({ kind, concepts: concepts?.map((id, i) => ({ id, state: 'accepted', source: 'llm', primary: i === 0 })), summary, views, folder, classTitle }).filter(([, v]) => v !== undefined)));
     d.stage = stage;
+    // An open submission of a new document is analyzed, never indexed, until it's published.
+    if (stage === 'review' && !versionOf && status === 'ready') d.status = 'analyzed';
     d.submission = { by, at, note, kbBy: 'contributor', ...(versionOf ? { versionOf } : {}), ...(via ? { via } : {}), events: [ev(at, by, 'submitted', note), ...events] };
     if (stage === 'published' && !o.passages) d.passages = 40;
     D.docs.push(d);

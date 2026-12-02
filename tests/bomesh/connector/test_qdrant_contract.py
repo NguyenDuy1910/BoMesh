@@ -38,6 +38,7 @@ from bomesh.document_index import (
     build_contextual_chunks,
     classification_prompt,
 )
+from bomesh.document_index.contextualization import classify_chunks
 from bomesh.document_index.payload import _contextual_chunk_from_point
 from bomesh.document_structure import Highlight
 from bomesh.provider_gate import ProviderUnavailableError
@@ -99,17 +100,33 @@ async def _contextualize(
     classification: ClassificationRequest | None = None,
     progress: IndexProgress | None = None,
     known_contexts: dict[str, str] | None = None,
+    classification_cache: Any = None,
 ) -> tuple[list[ContextualChunk], DocumentClassification | None]:
-    return await build_contextual_chunks(
+    """ANALYZE's CLASSIFYING (with a ``classification``), then INDEX's contextualizing
+    fed the classification's summary — what a run does to a published document."""
+    classified = (
+        await classify_chunks(
+            chunks,
+            item,
+            semantic_contextualizer=semantic_contextualizer,
+            classification=classification,
+            classification_cache=classification_cache,
+            progress=progress,
+        )
+        if classification is not None
+        else None
+    )
+    contextual = await build_contextual_chunks(
         chunks,
         item,
         revision_number=1,
         structure_version=_STRUCTURE_VERSION,
         semantic_contextualizer=semantic_contextualizer,
-        classification=classification,
         progress=progress,
         known_contexts=known_contexts,
+        analysis_summary=classified.summary if classified is not None else None,
     )
+    return contextual, classified
 
 
 class _Embedder:
@@ -547,7 +564,7 @@ async def test_a_stored_window_answer_is_reused_only_for_the_same_window_and_tar
 async def _contextualize_with(
     cache: _ContextCache, chunks: list[Chunk], contextualizer: _SemanticContextualizer
 ) -> list[ContextualChunk]:
-    contextual, _ = await build_contextual_chunks(
+    return await build_contextual_chunks(
         chunks,
         _document(),
         revision_number=1,
@@ -555,7 +572,6 @@ async def _contextualize_with(
         semantic_contextualizer=contextualizer,  # type: ignore[arg-type]
         context_cache=cache,
     )
-    return contextual
 
 
 @pytest.mark.asyncio
@@ -763,6 +779,7 @@ _CLASSIFIED = DocumentClassification(
         "audience": SchemeAnswer(none=True, certainty="medium"),
     },
     summary="The retail lending policy.",
+    model="configured-contextualization-model",
 )
 
 
@@ -795,6 +812,7 @@ async def test_classifying_runs_once_before_contextualizing_and_feeds_the_summar
         schemes={"domain": SchemeAnswer(labels=("D3",)), "audience": SchemeAnswer(none=True)},
         summary="The retail lending policy.",
         dropped=("D1",),
+        model="configured-contextualization-model",
     )
     [request] = transport.profile_requests
     assert request["model"] == transport.model

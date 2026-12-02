@@ -138,28 +138,22 @@ async def build_contextual_chunks(
     revision_number: int,
     structure_version: str,
     semantic_contextualizer: ChunkContextGenerator | None = None,
-    classification: ClassificationRequest | None = None,
     progress: IndexProgress | None = None,
     known_contexts: Mapping[str, str] | None = None,
-    classification_cache: ClassificationCache | None = None,
     context_cache: ContextCache | None = None,
-) -> tuple[list[ContextualChunk], DocumentClassification | None]:
-    """Build retrieval text without modifying the chunks' block refs.
+    analysis_summary: str | None = None,
+) -> list[ContextualChunk]:
+    """Build retrieval text without modifying the chunks' block refs (INDEX).
 
     ``revision_number`` and ``structure_version`` name the Structured Document
-    the chunks were cut from; every retrieval chunk carries them.
-
-    With a ``classification`` the Document is first classified (step 0, the
-    CLASSIFYING step, :func:`_classification_step`); the model's summary
-    stands in for a missing item summary in every chunk's structural context. Then the
-    chunks are contextualized window by window (:func:`_windows`): one call
-    per window asks for all its chunks. ``known_contexts`` maps a
-    reuse key (:func:`_context_key`) to a context written before — the
-    Document's previous index — so unchanged chunks cost no model call. Tiny
-    and tabular content is not sent (:func:`_needs_context`). Returns the
-    chunks and the classification, ``None`` when none was made or it failed.
-    ``classification_cache`` holds the Document's earlier classification
-    answers: an unchanged document, taxonomy and model cost no model call.
+    the chunks were cut from; every retrieval chunk carries them. The Document
+    was classified by ANALYZE (:func:`classify_chunks`) before: its model
+    summary (``analysis_summary``) stands in for a missing item summary in
+    every chunk's structural context. The chunks are contextualized window by
+    window (:func:`_windows`): one call per window asks for all its chunks.
+    ``known_contexts`` maps a reuse key (:func:`_context_key`) to a context
+    written before — the Document's previous index — so unchanged chunks cost
+    no model call. Tiny and tabular content is not sent (:func:`_needs_context`).
     ``context_cache`` keeps each window's answer as soon as it arrives, so a
     processing that stopped before the points were written loses none of them.
     """
@@ -167,18 +161,7 @@ async def build_contextual_chunks(
     validated = _validate_chunks(chunks, item)
     chunk_builder = ContextualChunkBuilder()
     own_summary = _metadata_scalar(item.metadata, "summary")
-    classified = await _classification_step(
-        semantic_contextualizer,
-        item,
-        validated,
-        classification=classification,
-        summary=own_summary,
-        cache=classification_cache,
-        progress=progress,
-    )
-    summary = own_summary
-    if summary is None and classified is not None:
-        summary = classified.summary
+    summary = own_summary or (analysis_summary.strip() if analysis_summary else None) or None
 
     semantic: dict[int, tuple[str, str]] = {}
     if semantic_contextualizer is not None:
@@ -210,7 +193,7 @@ async def build_contextual_chunks(
                 semantic_key=semantic_key,
             )
         )
-    return contextual, classified
+    return contextual
 
 
 async def classify_chunks(
@@ -222,8 +205,8 @@ async def classify_chunks(
     classification_cache: ClassificationCache | None = None,
     progress: IndexProgress | None = None,
 ) -> DocumentClassification | None:
-    """Step 0 alone (classifyOnly runs): exactly what :func:`build_contextual_chunks`
-    does before contextualizing, without contextualizing anything."""
+    """CLASSIFYING (ANALYZE): the Document's classification from its chunks; no
+    contextualizing, embedding or storing."""
 
     return await _classification_step(
         semantic_contextualizer,
@@ -272,7 +255,7 @@ async def _classification_step(
         raise
     except Exception as exc:  # noqa: BLE001 - classification is best effort
         log.warning(
-            "document classification failed for item %s; indexing it unclassified: %s",
+            "document classification failed for item %s; its labels stay unchanged: %s",
             item.id,
             type(exc).__name__,
         )

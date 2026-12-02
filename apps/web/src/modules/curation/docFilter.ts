@@ -1,4 +1,5 @@
 import { docTypeOf, itemTypeOf } from "../knowledge/fileClass";
+import { ASSESS_CLAUSE, assessFilterOf, assessFlagOf, flagClause, type AssessFilter, type AssessmentFlag } from "./assessment";
 import { PROCESSING_ORDER, PROCESSING_STATE, type ProcessingKey } from "./lifecycle";
 import type { QueueFilter } from "./model";
 
@@ -11,12 +12,15 @@ import type { QueueFilter } from "./model";
  * Pure (no React) so the mapping is unit-tested.
  */
 
-/** All's URL state: `?processing= &kb= &pub= &src= &type= &concept= &q=` (bare IDs; `concept={schemeId}/{conceptId}`;
- *  `src=upload` or `contrib` = no source; `type=pdf`). */
+/** All's URL state: `?processing= &kb= &pub= &assess= &flag= &src= &type= &concept= &q=` (bare IDs;
+ *  `concept={schemeId}/{conceptId}`; `src=upload` or `contrib` = no source; `type=pdf`; `assess=needs` is the
+ *  value assessment's review queue, `flag=PERSONAL_DATA` one of its flags). */
 export interface DocQuery {
   processing: ProcessingKey | "";
   kb: string;
   pub: "published" | "unpublished" | "";
+  assess: AssessFilter | "";
+  flag: AssessmentFlag | "";
   src: string;
   type: string;
   concept: string;
@@ -24,7 +28,7 @@ export interface DocQuery {
 }
 
 /** The facets (filter dropdowns); the processing pills and search are apart. */
-export const DOC_FACETS = ["kb", "pub", "src", "type", "concept"] as const;
+export const DOC_FACETS = ["kb", "pub", "assess", "flag", "src", "type", "concept"] as const;
 export type DocFacet = (typeof DOC_FACETS)[number];
 
 /** Origin values without a source: uploads by editors and members' contributions (the API can't tell them apart). */
@@ -38,6 +42,8 @@ export function docQueryOf(get: (key: string) => string | null): DocQuery {
     processing: (PROCESSING_ORDER as readonly string[]).includes(processing) ? (processing as ProcessingKey) : "",
     kb: get("kb") ?? "",
     pub: pub === "published" || pub === "unpublished" ? pub : "",
+    assess: assessFilterOf(get("assess")),
+    flag: assessFlagOf(get("flag")),
     src: get("src") ?? "",
     type: get("type") ?? "",
     concept: get("concept") ?? "",
@@ -74,6 +80,8 @@ export function documentFilter(query: DocQuery, { workspace, scope }: { workspac
   else if (scope.length) and.push(scope.length === 1 ? `ancestors:${aipString(scope[0])}` : `(${scope.map((s) => `ancestors:${aipString(s)}`).join(" OR ")})`);
   if (query.processing) and.push(`document.indexingState = ${PROCESSING_STATE[query.processing]}`);
   if (query.pub) and.push(`document.publicationState = ${query.pub.toUpperCase()}`);
+  if (query.assess) and.push(ASSESS_CLAUSE[query.assess]);
+  if (query.flag) and.push(flagClause(query.flag));
   if (query.src) and.push(NO_SOURCE[query.src] ? "document.origin.source = null" : `document.origin.source = ${aipString(full(workspace, "sources", query.src))}`);
   if (query.type) and.push(`itemType = ${itemTypeOf(docTypeOf(query.type))}`);
   if (query.concept) and.push(`document.concepts:${aipString(conceptOfParam(workspace, query.concept))}`);
@@ -100,7 +108,7 @@ const anyOf = (field: string, values: readonly string[]) => `(${values.map((v) =
 const OPEN = '(state = "IN_REVIEW" OR state = "ANALYZING")';
 
 /** Review (ListContributions): open submissions ready to decide — every new version, a new document once processed (or a format that can't be). */
-export const REVIEW_READY = `${OPEN} AND (kind = NEW_REVISION OR itemIndexingState = SUCCEEDED OR itemIndexingState = OUTDATED OR itemIndexingState = UNSUPPORTED)`;
+export const REVIEW_READY = `${OPEN} AND (kind = NEW_REVISION OR itemIndexingState = ANALYZED OR itemIndexingState = SUCCEEDED OR itemIndexingState = OUTDATED OR itemIndexingState = UNSUPPORTED)`;
 
 /**
  * Processing's submissions (ListContributions): members' new documents not processed yet. A source's candidates are
@@ -112,7 +120,11 @@ export const SUBMISSIONS_TO_PROCESS = `${OPEN} AND kind = NEW_DOCUMENT AND origi
 export const TO_PROCESS_STATES = ["PENDING", "RUNNING", "FAILED", "OUTDATED"] as const;
 
 /** The scoped knowledge documents (ListItems) with `clauses` ANDed. */
-export const curatedFilter = (scope: readonly string[], ...clauses: string[]) => listFilter([documentFilter({ processing: "", kb: "", pub: "", src: "", type: "", concept: "", q: "" }, { workspace: "", scope }), ...clauses].filter(Boolean).join(" AND "));
+export const curatedFilter = (scope: readonly string[], ...clauses: string[]) =>
+  listFilter([documentFilter({ processing: "", kb: "", pub: "", assess: "", flag: "", src: "", type: "", concept: "", q: "" }, { workspace: "", scope }), ...clauses].filter(Boolean).join(" AND "));
+
+/** Published documents held back by their value assessment (ListItems): not indexed until acknowledged. */
+export const heldFilter = (scope: readonly string[]) => curatedFilter(scope, "document.publicationState = PUBLISHED", "document.indexingState = HELD");
 
 /** Processing's documents (ListItems): not processed, failed or changed since (`states` narrows it, e.g. a pill). */
 export const documentsToProcess = (scope: readonly string[], states: readonly string[] = TO_PROCESS_STATES) => curatedFilter(scope, anyOf("document.indexingState", states));

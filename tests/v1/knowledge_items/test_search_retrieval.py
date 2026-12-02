@@ -16,6 +16,7 @@ from sqlalchemy import update
 from bomesh.agent.models import AgentContext
 from bomesh.document_index.index import ItemIndex
 from bomesh.runtime import AppRuntime
+from bomesh.services.knowledge_items.indexing import sync_item_payloads
 from bomesh.services.knowledge_items.search import retrieve_passages
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Item
@@ -225,6 +226,37 @@ async def test_agent_retriever_rechecks_hits_and_scopes_subtrees(
     facts = evidence[0].document
     assert facts is not None
     assert (facts.collection_title, facts.mime_type, facts.updated_at) == ("Benefits", visible.mime_type, visible.updated_at)
+
+
+async def test_agent_retriever_reads_published_documents_only_even_for_editors(
+    runtime, world: World, knowledge: Knowledge
+) -> None:
+    _, workspace, _, editor, handbook = await _world(world)
+    published = await world.make_document(handbook, item_name="Travel policy")
+    withdrawn = await world.make_document(handbook, item_name="Travel draft")
+    await knowledge.index(published, ["travel allowance per diem"])
+    await knowledge.index(withdrawn, ["travel allowance per diem draft"])
+    # Unpublished after indexing: its points stay, their payload says unpublished.
+    async with transaction_scope(knowledge.sessions) as session:
+        row = await session.get(Item, withdrawn.id)
+        assert row is not None
+        await ItemService(session).set_publication(row, published=False)
+    await sync_item_payloads(knowledge.sessions, runtime.item_index(), [withdrawn.id])
+    assert knowledge.payload(withdrawn)["published"] is False
+    retriever = runtime.knowledge_retriever()
+    scoped = AgentContext(
+        user_id=str(editor.id), tenant_id=str(workspace.id), collection_item_ids=(str(handbook.id),)
+    )
+    attached = AgentContext(
+        user_id=str(editor.id), tenant_id=str(workspace.id), document_item_ids=(str(withdrawn.id),)
+    )
+
+    found = await retriever.search(["travel allowance"], limit=5, ctx=scoped)
+    named = await retriever.search(["travel allowance"], limit=5, ctx=attached)
+
+    assert {item.item_id for item in found} == {str(published.id)}
+    # A document the request names itself is still read as its caller may see it.
+    assert {item.item_id for item in named} == {str(withdrawn.id)}
 
 
 async def test_retrieve_passages_applies_the_callers_visibility(

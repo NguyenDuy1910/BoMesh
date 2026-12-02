@@ -6,7 +6,19 @@ as the API (acting as the profile's member, audited), and processed by this
 process's own `bulk` lane worker with the model profile in `.env.ingestion`.
 The web contribution flow is not involved; the docker worker (`default` lane)
 never takes these runs. Design: `backend/docs_design/document_contract.md`
-"Bulk ingestion" and "Run lanes".
+"Bulk ingestion", "Run lanes" and "Document value gate".
+
+Processing has two phases. `process`/`run` **analyze** the unpublished
+documents — parse, chunks, metadata, facets and the value assessment (verdict
+`ok | review | reject`, flags `personal_data`, `junk`, `low_value`,
+`duplicate`, `test_content`, `unreadable`, short reasons, near-duplicates),
+one classification call per document, no contextualization, no embedding, no
+Qdrant write. The admin reviews (Knowledge Studio "Cần duyệt" or the review
+sheet `status` writes), then `publish` publishes the scope and **indexes** it:
+publishing puts each document into a publish run of trigger `BULK` that this
+process's bulk lane executes (contextualization, embedding, Qdrant points,
+reusing the analysis). A flagged document is published only with an
+acknowledgement (`--include-flagged --note "…"`), stored and audited per document.
 
 ```bash
 cd backend && uv run python -m script.ingestion_prod <profile> <command> [options]
@@ -22,13 +34,13 @@ cd backend && uv run python -m script.ingestion_prod <profile> <command> [option
 | `preflight` | go/no-go: root `.env` + `.env.ingestion`, corpus (records present), DB schema (tables, columns, CHECKs) and IAM catalog, ledger ↔ DB, workspace/member/collection/permissions/target folders, object storage (probe written + deleted), ONE chat call per configured model, ONE embedding call, Qdrant collection config, free disk, bulk lane free |
 | `plan [--apply]` | `layout = "records"`: read `records/<source>.jsonl` in `[import] sources` order (files of an imported role; metadata-only records → generated Markdown under `ingest/generated/`; `excluded` records skipped), else walk the tree; dedupe by `sha256`/inode, leave out certain failures (empty, unsupported incl. images, over upload/processing limit, PDF over the page cap or unreadable, held personal data, a record's content changed after import), map each file to its folder; prints counts by format, folder, reason and source. Dry run unless `--apply` (holds the bulk lane; writes `<root>/ingest/state.sqlite` in one transaction and the generated documents) |
 | `import [--limit N]` | create the planned documents UNPUBLISHED (CreateItem → object → CompleteItemUpload); archives are expanded later by their run. Idempotent: ledger + content `requestId` + same-content check in the folder (a document still waiting for its bytes only when this content's `requestId` created it) |
-| `process [--qdrant-bulk]` | bulk runs (trigger `BULK`, ≤ `cohort_size` items) while queued+running documents stay ≤ `max_in_flight`; live line: done/failed/in flight/rate/ETA/provider pauses |
-| `run [--limit N] [--qdrant-bulk]` | import and process pipelined |
+| `process` | ANALYZE the imported documents in bulk runs (trigger `BULK`, ≤ `cohort_size` items) while queued+running documents stay ≤ `max_in_flight`; each analyzed document's assessment (verdict, value, flags, reasons, near-duplicates) is copied into the ledger; live line: done/failed/flagged/in flight/rate/ETA/provider pauses; ends with the counts per verdict |
+| `run [--limit N]` | import and analyze pipelined |
 | `concepts [--apply]` | map source categories (`categories/*.jsonl`) to published concepts by folded label (a label two concepts of a scheme share matches neither), notation, MOET code, course code (`[import.match_schemes] course = ["course", "domain"]`: the course authority by notation = lowercased code) or Dewey number (a `subject` category such as Libol's `ddc/621.3` → the domain concept whose `ddc:` close/exact mapping covers it, narrowest first); writes `reports/concepts-<ts>.md`/`.csv`; `--apply` proposes unresolved subject/program/course categories with ≥ `proposal_min_records` imported records (ConceptProposal origin SOURCE, the documents as evidence; a course proposal is named "name (CODE)") |
 | `taxonomy [--apply]` | rebuild the workspace's classification fixtures (`seed_fixtures/<fixtures>/`: `org-unit`, `program`, `course`, `domain` CSVs) from `records/libopac.jsonl` + `categories/libopac.jsonl` (+ `records/aao.jsonl`); see "Taxonomy build". Dry run writes `reports/taxonomy-<ts>.md` and the would-be CSVs under `reports/taxonomy-<ts>/`; `--apply` (only without violations) writes the fixtures and `taxonomy-build-report.csv`, then run `init` to publish |
-| `status` / `report` | per source (records layout): discovered, full text, metadata only, downloaded, imported, duplicate/excluded/skipped, failures by reason (crawl `failed/`, import, processing), categories + parent relations, metadata completeness, classification coverage; then ledger + DB summary (state, error class, format, folder, tasks incl. archive members, chunks, phase time, throughput); `report` writes `reports/<timestamp>.md` |
-| `retry --error-class C [C …]` | failed documents of those classes (`'*'` = all) wait for the next cohort; then `process` |
-| `publish --folder P \| --all-processed [--dry-run]` | publish processed, unpublished documents the script imported (and their archive members), one audited PublishItem each, each marked in the ledger as it is published — never automatic |
+| `status` / `report` | per source (records layout): discovered, full text, metadata only, downloaded, imported, duplicate/excluded/skipped, failures by reason (crawl `failed/`, import, processing), categories + parent relations, metadata completeness, classification coverage; then ledger + DB summary (state, error class, format, folder, analysis tasks incl. archive members, chunks, phase time, throughput); then the review: documents per verdict and per flag, the top reasons, index states (`analyzed`, `held`, `ready`, …), flagged unpublished / published-but-held / acknowledged counts. Both write the review sheet `reports/review-<ts>.csv` (record id, title, folder, verdict, flags, reasons, duplicates, item link; `reject` and `review` first; UTF-8 with BOM for Excel; links = first `BOMESH_WEB_ORIGINS` entry, else `http://localhost:3000`) and refresh the ledger's copy of the assessments; `report` also writes `reports/<timestamp>.md` |
+| `retry --error-class C [C …]` | failed documents of those classes (`'*'` = all) wait for the next cohort; then `process` (a published document's run analyzes and indexes it) |
+| `publish --folder P \| --all-processed [--include-flagged --note "…"] [--no-index] [--qdrant-bulk] [--dry-run]` | publish the analyzed, unpublished documents the script imported (and their archive members), one audited PublishItem each, each marked in the ledger as it is published — never automatic. **Flagged** documents (their current revision's assessment is REVIEW/REJECT, not acknowledged) are skipped and counted by flag unless `--include-flagged --note "…"` (≤ 500 chars): then each is published with that acknowledgement (stored on the document, audited as AcknowledgeAssessment) and published documents their index run HELD are released. Then the bulk lane indexes the publish runs until they finish (live line: published, indexed/total, failed, in flight, rate, ETA, pauses; the end lists ready/held/failed). `--no-index`: publish only, the runs wait for the next `publish`. `--qdrant-bulk`: Qdrant indexing threshold 0 while indexing. `--dry-run`: list the scope and the skipped flagged documents |
 
 Every command logs to `<root>/reports/<timestamp>-<command>.log` (keys and
 the DB password are masked). Only one import/process/run/retry/publish/`plan
@@ -40,9 +52,10 @@ Every command is safe to stop at any point — Ctrl-C, SIGTERM, `kill -9`, the
 laptop sleeping or the process dying — and the **same command resumes** it.
 Nothing needs repairing by hand.
 
-- **Ctrl-C / SIGTERM** (`process`/`run`): cohort creation and the lane stop;
-  running documents go back to `queued` and the next `process`/`run` resumes
-  the open runs. Ctrl-C twice force-quits, like a hard kill.
+- **Ctrl-C / SIGTERM** (`process`/`run`/`publish`): cohort creation, publishing
+  (between two documents) and the lane stop; running documents go back to
+  `queued` and the next `process`/`run` (or `publish`) resumes the open runs.
+  Ctrl-C twice force-quits, like a hard kill.
 - **Hard kill** (`kill -9`, crash, power loss): PostgreSQL frees the bulk lane
   and run locks with the dead connection. At the next start of any worker (this
   script's `bulk` lane or the docker `default` lane) the tasks the dead lane
@@ -56,8 +69,9 @@ Nothing needs repairing by hand.
 - **Paid model work survives**: scanned-page OCR, each contextualization
   window and every classification answer are stored with the file as soon as
   they return, the parse is stored per parse profile; a resumed document only
-  pays for what was missing. Embeddings of documents in flight are recomputed.
-- **`--qdrant-bulk`**: the threshold is restored at the end, also on Ctrl-C;
+  pays for what was missing, and indexing reuses the analysis (no re-parse,
+  no re-classification). Embeddings of documents in flight are recomputed.
+- **`publish --qdrant-bulk`**: the threshold is restored at the end, also on Ctrl-C;
   after a hard kill the next command of this profile (any command, while the
   bulk lane is free) restores it.
 - **Durability**: the ledger and the crawl checkpoints commit with
@@ -75,9 +89,9 @@ Nothing needs repairing by hand.
 | `crawl-convert` | partial records kept, nothing moved; re-run completes it | same, without compaction; legacy files move only at the very end |
 | `plan --apply` | previous plan kept | previous plan kept (one transaction, bulk lane held) |
 | `import` | finished documents recorded; re-run continues | an Item created without its bytes is taken over by the next run only if this content's `requestId` created it |
-| `process` / `run` | running documents requeued, open runs resumed | dead tasks `interrupted` → documents `pending` → reprocessed; unrecorded cohort run adopted |
+| `process` / `run` | running documents requeued, open runs resumed | dead tasks `interrupted` → documents `pending` → reanalyzed; unrecorded cohort run adopted |
 | `retry` | ledger only (one statement) | same |
-| `publish` | each document marked as published | a document published but not yet marked is recorded by the next `publish`; its search payload is applied by the default worker's payload reconciliation |
+| `publish` | publishing stops between two documents, each marked as published (with its acknowledgement note); the lane gives running documents back to their index runs; the next `publish` (any scope) resumes them | a document published but not yet marked is recorded by the next `publish`; dead index tasks leave their documents `pending`, and the next `publish` runs the published documents left unindexed again (a failed one becomes `failed` in the ledger: `retry` + `process`); its search payload is applied by the default worker's payload reconciliation |
 | `concepts --apply` | one proposal per category per transaction | re-run finds the proposals made and only adds new evidence |
 | `taxonomy --apply` | fixtures untouched until the end (written last); model answers already returned are cached | same |
 
@@ -223,23 +237,38 @@ The local stack (root `.env`: Postgres `bomesh`, Qdrant `bomesh`, RustFS) is the
    uv run python -m script.ingestion_prod utex plan --apply
    uv run python -m script.ingestion_prod utex preflight     # now also checks every planned folder
    ```
-4. **Run** — import and process, pipelined (start with `--limit 50` to watch a first cohort):
+4. **Analyze** — import and analyze, pipelined (start with `--limit 50` to watch a first
+   cohort); no embedding happens here, so this is the cheap pass over everything:
    ```bash
-   uv run python -m script.ingestion_prod utex run --qdrant-bulk
+   uv run python -m script.ingestion_prod utex run
    ```
    Ctrl-C any time; the same command resumes. A provider outage pauses runs
    (shown as `pauses N`); they resume by themselves.
-5. **Check** — `status`, `report` (writes `utex/reports/<ts>.md`); requeue
-   transient failures with `retry --error-class timeout provider_unavailable`
-   (classes as the report lists them) and `process` again.
-6. **Review** in Knowledge Studio (documents are unpublished; concepts and
-   profiles were assigned during processing).
-7. **Publish** the reviewed scope:
+5. **Check** — `status` (or `report`, which also writes `utex/reports/<ts>.md`):
+   documents per verdict (`ok`, `review`, `reject`, `not assessed`) and flag, the
+   top reasons, and the review sheet `reports/review-<ts>.csv`. Requeue transient
+   failures with `retry --error-class timeout provider_unavailable` (classes as the
+   report lists them) and `process` again.
+6. **Review** — in Knowledge Studio ("Cần duyệt": filter by verdict/flag; the
+   documents are unpublished, found by title, metadata, concepts and folder — not
+   by semantic search) or in the review sheet (sorted `reject`, `review` first; each
+   line links to the document). Delete what must not be published (personal-data
+   lists, junk, test files); note the folders that are clean.
+7. **Publish → index** — publishing starts indexing automatically: the bulk lane of
+   this command contextualizes and embeds the published documents (9router, the
+   `.env.ingestion` models) until the index runs finish. Flagged documents are
+   skipped unless acknowledged:
    ```bash
    uv run python -m script.ingestion_prod utex publish --folder "Khoa Công nghệ Thông tin" --dry-run
-   uv run python -m script.ingestion_prod utex publish --folder "Khoa Công nghệ Thông tin"
-   uv run python -m script.ingestion_prod utex publish --all-processed
+   uv run python -m script.ingestion_prod utex publish --folder "Khoa Công nghệ Thông tin" --qdrant-bulk
+   uv run python -m script.ingestion_prod utex publish --folder "Khoa Công nghệ Thông tin" \
+       --include-flagged --note "Đã rà soát: danh sách liên hệ của phòng ban, được phép công bố"
+   uv run python -m script.ingestion_prod utex publish --all-processed --qdrant-bulk
    ```
+   The note (≤ 500 characters) is stored with each flagged document and audited as
+   AcknowledgeAssessment. `--no-index` only publishes (the next `publish` indexes).
+   Documents the index run HELD (published, then flagged by an analysis made at
+   indexing time) are released by `publish --include-flagged --note "…"`.
 
 A ledger belongs to one database: after `make db-reset`, move
 `utex/state.sqlite` away before planning again (preflight says so).

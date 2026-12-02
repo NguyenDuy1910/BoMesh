@@ -40,6 +40,7 @@ import { knowledgeKeys, useItem, useKnowledgeBases, useKnowledgeModel, useMember
 import { classSchemes, conceptLabel, conceptsOf, conceptState, docAssignments, schemeLabel, schemeOfConcept } from "@/modules/knowledge/taxonomy";
 
 import { pageContributionsOf, type IngestionRun } from "../api";
+import { ASSESS_FILTER_LABEL, ASSESS_FILTERS, ASSESSMENT_FLAGS, FLAG_META as ASSESS_FLAG_META } from "../assessment";
 import { conceptParam, DOC_FACETS, docQueryOf, documentFilter, listFilter, type DocFacet, type DocQuery } from "../docFilter";
 import { canProcess, isCandidate, PROCESSING_ORDER, type PublicationKey } from "../lifecycle";
 import {
@@ -71,6 +72,7 @@ import { ProcessingQueue } from "./review/ProcessingQueue";
 import { ReverifyQueue } from "./review/ReverifyQueue";
 import { SubmissionsQueue } from "./review/SubmissionsQueue";
 import { OP_META, useDocOps } from "./useDocOps";
+import { AssessmentTag } from "./Assessment";
 
 const PER = 25;
 /** "All matching" Publish / Unpublish / Archive read the matching documents first, at most this many. */
@@ -150,7 +152,7 @@ export function DocumentsSection() {
   );
 }
 
-const ZERO: DocCounts = { review: 0, processing: 0, waiting: 0, submissions: 0, reverify: 0, details: 0, duplicates: 0 };
+const ZERO: DocCounts = { review: 0, processing: 0, waiting: 0, submissions: 0, held: 0, reverify: 0, details: 0, duplicates: 0 };
 
 /** A view that's done: say so, and point at the step that has something (preview `viewDone`). */
 function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; href: (v: DocView) => string }) {
@@ -223,8 +225,8 @@ function QualityList({ part, counts }: { part: QualityPart; counts: DocCounts | 
   );
 }
 
-const FACET_LABEL: Readonly<Record<DocFacet, string>> = { kb: "Kho tài liệu", pub: "Công bố", src: "Nguồn gốc", type: "Loại", concept: "Khái niệm" };
-const NO_QUERY: Record<keyof DocQuery, string> = { processing: "", kb: "", pub: "", src: "", type: "", concept: "", q: "" };
+const FACET_LABEL: Readonly<Record<DocFacet, string>> = { kb: "Kho tài liệu", pub: "Công bố", assess: "Đánh giá", flag: "Cảnh báo", src: "Nguồn gốc", type: "Loại", concept: "Khái niệm" };
+const NO_QUERY: Record<keyof DocQuery, string> = { processing: "", kb: "", pub: "", assess: "", flag: "", src: "", type: "", concept: "", q: "" };
 
 /** Publication as a quiet line with its icon (preview `pubCell`). */
 const PUB_ICON: Readonly<Record<PublicationKey, LucideIcon>> = { published: Eye, unpublished: EyeOff, review: Clock, changes: Pencil, rejected: CircleX };
@@ -356,6 +358,9 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
       ["published", msg.state.publication.published.label],
       ["unpublished", msg.state.publication.unpublished.label],
     ],
+    // Đánh giá: Cần duyệt is the value assessment's review queue (flagged, nobody acknowledged); Cảnh báo narrows by flag.
+    assess: ASSESS_FILTERS.map((k) => [k, ASSESS_FILTER_LABEL[k]] as [string, string]),
+    flag: ASSESSMENT_FLAGS.map((k) => [k, ASSESS_FLAG_META[k].label] as [string, string]),
     src: originOpts,
     type: typeOpts,
     concept: conceptOpts,
@@ -363,7 +368,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   const facetValue = (k: DocFacet) => (k === "concept" ? conceptParam(query.concept) : resourceId(query[k]) || query[k]);
   const facets = DOC_FACETS.filter((k) => facetOpts[k].length > 1 || query[k]).map((k) => [k, FACET_LABEL[k], facetOpts[k]] as const);
   const nSet = DOC_FACETS.filter((k) => query[k]).length;
-  const clearFacets = () => setParam({ kb: "", pub: "", src: "", type: "", concept: "", processing: "" });
+  const clearFacets = () => setParam({ kb: "", pub: "", assess: "", flag: "", src: "", type: "", concept: "", processing: "" });
   const sortLabel = sort.column === "name" ? "Tên" : "Mới cập nhật";
   const procOpts = PROCESSING_ORDER.map((k) => ({ value: k, label: msg.state.processing[k].label }));
   const qualityTotal = counts ? qualityCount(counts) : 0;
@@ -384,14 +389,17 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
               <div className="cell-title truncate" title={r.title} translate="no">
                 {r.title}
               </div>
-              <div className="cell-sub truncate">
-                <span translate="no">{where}</span>
-                {from ? (
-                  <>
-                    <span aria-hidden="true"> · </span>
-                    <span translate="no">{r.source ? <SourceName source={r.source} /> : from}</span>
-                  </>
-                ) : null}
+              <div className="cur-sub-row">
+                <AssessmentTag item={r.item} />
+                <div className="cell-sub truncate">
+                  <span translate="no">{where}</span>
+                  {from ? (
+                    <>
+                      <span aria-hidden="true"> · </span>
+                      <span translate="no">{r.source ? <SourceName source={r.source} /> : from}</span>
+                    </>
+                  ) : null}
+                </div>
               </div>
             </div>
           </div>
@@ -436,7 +444,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
         // Its classification and who chose it (preview `conceptCell`): the primary concept of the first scheme as its tag,
         // +n for the rest (names in the tooltip). A submission's is the assistant's once it's processed.
         const inReview = r.publication === "review" || r.publication === "changes";
-        const classified = !inReview || r.processing === "ready";
+        const classified = !inReview || r.processing === "ready" || r.processing === "analyzed";
         const order = classification.map((s) => s.name ?? "");
         const schemeOf = (a: DocumentConcept) => a.scheme ?? schemeOfConcept(a.concept ?? "");
         const list = (classified ? docAssignments(taxonomy, r.assignments) : [])
@@ -482,13 +490,14 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   const selectedRows = () => [...selected.values()].filter((r) => !!r.item);
   const allPage = rows.length > 0 && rows.every((r) => selected.has(r.id));
   const more = !!list.data?.nextPageToken || page > 1;
-  const clearSelection = () => {
-    setSelected(new Map());
+  /** Clears the selection, or keeps only `keep` selected (what a bulk Publish skipped because it's flagged). */
+  const clearSelection = (keep: readonly DocRow[] = []) => {
+    setSelected(new Map(keep.map((r) => [r.id, r])));
     setAllMatching(false);
   };
   /** Publish, Unpublish and Archive act on rows; "all matching" reads the matching documents first, then their latest
    *  contributions a page's worth of documents per read (like the page itself). */
-  const actOn = async (act: (rows: DocRow[], done: () => void) => Promise<void>) => {
+  const actOn = async (act: (rows: DocRow[], done: (keep?: readonly DocRow[]) => void) => Promise<void>) => {
     if (!allMatching) return act(selectedRows(), clearSelection);
     const items = await listAllItems(ws, { filter, view: "FULL" }, MATCHING_MAX);
     if (items.length >= MATCHING_MAX) toast(`Chỉ bao gồm ${fmtNum(MATCHING_MAX)} tài liệu khớp đầu tiên`, { tone: "warning" });
@@ -622,6 +631,16 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
             ))}
         </div>
       ) : null}
+      {counts?.held && !query.assess && query.processing !== "held" ? (
+        // Published but held back by its value assessment (preview notice "n published documents are waiting for your confirmation").
+        <div className="cur-held-note" role="status">
+          <ShieldCheck className="i i-sm" aria-hidden />
+          <span className="grow">{`${plural(counts.held, "published document")} đang chờ bạn xác nhận trước khi được index`}</span>
+          <TextAction size="sm" onPress={() => setParam({ processing: "held" })}>
+            Xem
+          </TextAction>
+        </div>
+      ) : null}
       {!rows.length ? (
         <NoMatches what="tài liệu" onClear={() => setParam(NO_QUERY)} />
       ) : (
@@ -670,7 +689,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
               />
             }
           />
-          <BulkBar count={selected.size} label={allMatching ? "Đã chọn tất cả tài liệu khớp" : ""} onClear={clearSelection}>
+          <BulkBar count={selected.size} label={allMatching ? "Đã chọn tất cả tài liệu khớp" : ""} onClear={() => clearSelection()}>
             {allPage && more && !allMatching ? (
               <TextAction size="sm" onPress={() => setAllMatching(true)}>
                 Chọn tất cả tài liệu khớp

@@ -1,11 +1,15 @@
 """The bulk ingestion script end to end on PostgreSQL, with the harness's fake models,
-embedder, index and storage: plan → import (idempotent) → process through the bulk
-lane (never the default one) → ledger outcomes → publish a reviewed scope."""
+embedder, index and storage: plan → import (idempotent) → process (ANALYZE only) through
+the bulk lane (never the default one) → ledger outcomes and assessments → review sheet →
+publish a reviewed scope (flagged documents skipped unless acknowledged) → the bulk lane
+indexes the published documents."""
 
 from __future__ import annotations
 
 import asyncio
+import csv
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -20,7 +24,14 @@ from harness import (
 )
 from sqlalchemy import func, select, update
 
-from bomesh.db.models import IngestionRun, Item
+from bomesh.db.models import (
+    AuditLog,
+    DocumentProfile,
+    IngestionRun,
+    IngestionRunItem,
+    Item,
+    ItemRevision,
+)
 from bomesh.services.ingestion.runs import IngestionRuns
 from bomesh.services.ingestion.worker import run_lane
 from bomesh.services.knowledge_items.item_store import PURPOSE_KNOWLEDGE
@@ -35,12 +46,25 @@ from script.ingestion_prod.corpus import (
     scan_tree,
 )
 from script.ingestion_prod.importer import Importer
-from script.ingestion_prod.ledger import IMPORTED, PLANNED, PROCESSED, QUEUED, Ledger
+from script.ingestion_prod.ledger import ANALYZED, IMPORTED, PLANNED, QUEUED, Ledger
 from script.ingestion_prod.lock import BulkLaneLock
 from script.ingestion_prod.preflight import OK, Preflight
 from script.ingestion_prod.processing import Processor, cohort_request_id
 from script.ingestion_prod.profile import parse_profile
-from script.ingestion_prod.publish import candidates, publish, settle_published
+from script.ingestion_prod.publish import (
+    Indexer,
+    candidates,
+    publish,
+    reindex,
+    settle_published,
+    stranded,
+)
+from script.ingestion_prod.review import (
+    refresh_ledger,
+    review_rows,
+    summarize,
+    write_review_csv,
+)
 from script.ingestion_prod.workspace import resolve_target
 
 pytestmark = pytest.mark.asyncio
@@ -201,37 +225,156 @@ async def test_import_process_and_publish_a_corpus_end_to_end(
         interrupted_run = await asyncio.wait_for(creating, timeout=15)
         assert interrupted_run.interrupted and interrupted_run.cohorts == 0
 
-        # the next start resumes the open run with its own bulk lane
+        # the next start resumes the open run with its own bulk lane: unpublished → ANALYZE only
         summary = await asyncio.wait_for(
             Processor(runtime, target, ledger, profile, Console()).run(asyncio.Event()), timeout=60
         )
-        assert (summary.processed, summary.failed, summary.cohorts) == (2, 0, 0)
-        assert ledger.count(PROCESSED) == 2 and ledger.open_runs() == []
+        assert (summary.analyzed, summary.failed, summary.cohorts) == (2, 0, 0)
+        assert ledger.count(ANALYZED) == 2 and ledger.open_runs() == []
+        assert ledger.unassessed() == [], "the assessments were copied into the ledger"
         async with sessions.begin() as session:
             run = await session.get(IngestionRun, run_id)
             assert run is not None and run.status == "succeeded"
         documents = await _documents(sessions, workspace.id)
         assert {name: (published, index) for name, (_, published, _, index) in documents.items()} == {
-            "refunds": (False, "ready"),
-            "leave": (False, "ready"),
+            "refunds": (False, "analyzed"),
+            "leave": (False, "analyzed"),
         }
+        assert fakes.index_backend.points == {}, "analysis never embeds nor writes Qdrant points"
 
-        # publish a reviewed scope, per item
-        scope = await candidates(runtime, target, ledger, folder="Handbook/Policies")
-        assert [candidate.name for candidate in scope] == ["leave"]
-        published, failures = await publish(runtime, target, ledger, scope)
-        assert (published, failures) == (1, [])
+        # the review: "leave" is flagged (its current revision's assessment needs review)
+        ids = {doc.path: UUID(doc.item_id) for doc in ledger.documents() if doc.item_id}
+        leave_id, refunds_id = ids["Handbook/Policies/leave.md"], ids["Handbook/refunds.md"]
+        async with sessions.begin() as session:
+            for item_id, verdict, flags, reasons in (
+                (leave_id, "review", ["personal_data"], ["Danh sách số điện thoại"]),
+                (refunds_id, "ok", [], []),
+            ):
+                revision = await session.scalar(
+                    select(ItemRevision.revision_number)
+                    .join(Item, Item.current_revision_id == ItemRevision.id)
+                    .where(Item.id == item_id)
+                )
+                await session.execute(
+                    update(DocumentProfile)
+                    .where(DocumentProfile.item_id == item_id)
+                    .values(
+                        assessment_verdict=verdict,
+                        assessment_value="low" if flags else "high",
+                        assessment_flags=flags,
+                        assessment_revision=revision,
+                        assessment={
+                            "reasons": reasons,
+                            "evidence": {"phone": 14} if flags else {},
+                            "duplicates": [str(refunds_id)] if flags else [],
+                            "model": None,
+                            "prompt_version": "test",
+                        },
+                    )
+                )
+        rows = await review_rows(runtime, target, ledger)
+        assert [(row.title, row.verdict, row.flagged) for row in rows] == [
+            ("leave", "review", True),
+            ("refunds", "ok", False),
+        ]
+        refresh_ledger(ledger, rows)
+        assert {doc.display_name: (doc.verdict, doc.flags, doc.reasons) for doc in ledger.documents()} == {
+            "refunds": ("ok", (), ()),
+            "leave": ("review", ("personal_data",), ("Danh sách số điện thoại",)),
+        }
+        review = summarize(rows)
+        assert (review.verdicts, review.flags, review.flagged_unpublished) == (
+            {"review": 1, "ok": 1},
+            {"personal_data": 1},
+            1,
+        )
+        sheet = write_review_csv(profile, rows, origin="http://web.test", created=datetime(2026, 11, 30, 8, 0))
+        assert sheet == tmp_path / "corpus" / "reports" / "review-20261130-080000.csv"
+        with sheet.open(encoding="utf-8-sig", newline="") as handle:
+            lines = list(csv.DictReader(handle))
+        assert [(line["title"], line["folder"], line["verdict"], line["flags"]) for line in lines] == [
+            ("leave", "Handbook/Policies", "review", "personal_data"),
+            ("refunds", "Handbook", "ok", ""),
+        ]
+        assert lines[0]["duplicates"] == f"refunds http://web.test/doc/{refunds_id}"
+        assert lines[0]["item link"] == f"http://web.test/doc/{leave_id}"
+
+        # publish everything analyzed: the flagged document is skipped; the bulk lane indexes the rest
+        scope = await candidates(runtime, target, ledger, folder=None, include_flagged=False)
+        assert ([c.name for c in scope.publish], [c.name for c in scope.skipped]) == (["refunds"], ["leave"])
+        assert scope.skipped[0].flags == ("personal_data",)
+        progress = await publish(runtime, target, ledger, scope.publish)
+        assert (progress.published, progress.acknowledged, progress.failures) == (1, 0, [])
+        async with sessions.begin() as session:
+            publish_run = (
+                await session.execute(
+                    select(IngestionRun.trigger_type, IngestionRun.status, IngestionRun.configuration).where(
+                        IngestionRun.tenant_id == workspace.id, IngestionRun.id != UUID(run_id)
+                    )
+                )
+            ).one()
+        assert (publish_run.trigger_type, publish_run.status) == ("bulk", "queued")
+        assert publish_run.configuration.get("publish") is True
+        indexed = await asyncio.wait_for(
+            Indexer(runtime, target, ledger, Console(), poll_seconds=0.05).run(asyncio.Event()), timeout=60
+        )
+        assert (indexed.runs, dict(indexed.tasks), dict(indexed.states)) == (1, {"succeeded": 1}, {"ready": 1})
         documents = await _documents(sessions, workspace.id)
-        assert (documents["leave"][1], documents["refunds"][1]) == (True, False)
-        assert [doc.path for doc in ledger.documents() if doc.published_at] == ["Handbook/Policies/leave.md"]
+        assert {name: (published, index) for name, (_, published, _, index) in documents.items()} == {
+            "refunds": (True, "ready"),
+            "leave": (False, "analyzed"),
+        }
+        assert {point.payload["item_id"] for point in fakes.index_backend.points.values()} == {str(refunds_id)}
+
+        # a flagged document needs the acknowledgement note; it is stored and audited per document
+        scope = await candidates(runtime, target, ledger, folder="Handbook", include_flagged=True)
+        assert ([c.name for c in scope.publish], scope.skipped, scope.acknowledged) == (["leave"], [], 1)
+        with pytest.raises(ValueError, match="acknowledgement note"):
+            await publish(runtime, target, ledger, scope.publish)
+        note = "Đã kiểm tra: số điện thoại là của phòng ban"
+        progress = await publish(runtime, target, ledger, scope.publish, note=note)
+        assert (progress.published, progress.acknowledged, progress.failures) == (1, 1, [])
+        # its publish run is cancelled before any lane took it (a run dead with its lane ends the
+        # same way): the next publish finds the published document unindexed and runs it again
+        async with sessions.begin() as session:
+            await session.execute(
+                update(IngestionRun)
+                .where(IngestionRun.tenant_id == workspace.id, IngestionRun.status == "queued")
+                .values(status="cancelled", finished_at=func.now())
+            )
+            await session.execute(
+                update(IngestionRunItem).where(IngestionRunItem.item_id == leave_id).values(status="cancelled")
+            )
+        assert await stranded(runtime, target, ledger) == ([leave_id], {})
+        assert len(await reindex(runtime, target, [leave_id], read_images=False)) == 1
+        assert await stranded(runtime, target, ledger) == ([], {})
+        indexed = await asyncio.wait_for(
+            Indexer(runtime, target, ledger, Console(), poll_seconds=0.05).run(asyncio.Event()), timeout=60
+        )
+        assert (indexed.runs, dict(indexed.states)) == (1, {"ready": 1})
+        assert {point.payload["item_id"] for point in fakes.index_backend.points.values()} == {
+            str(refunds_id),
+            str(leave_id),
+        }
+        async with sessions.begin() as session:
+            profile_row = await session.get(DocumentProfile, leave_id)
+            assert profile_row is not None and profile_row.assessment_note == note
+            audited = (
+                await session.execute(
+                    select(AuditLog.action, AuditLog.details).where(
+                        AuditLog.tenant_id == workspace.id, AuditLog.action == "AcknowledgeAssessment"
+                    )
+                )
+            ).all()
+        assert [(action, details.get("note")) for action, details in audited] == [("AcknowledgeAssessment", note)]
+        published_docs = {doc.display_name: (bool(doc.published_at), doc.acknowledged_note) for doc in ledger.documents()}
+        assert published_docs == {"refunds": (True, None), "leave": (True, note)}
+        nothing_left = await candidates(runtime, target, ledger, folder=None, include_flagged=True)
+        assert (nothing_left.publish, nothing_left.skipped) == ([], [])
 
         # a publish killed between PublishItem and its ledger mark: the next publish records it
-        await items.publish(target.context(runtime), workspace.id, interrupted, etag=None)
+        ledger.query("UPDATE documents SET published_at = NULL WHERE item_id = ?", (str(refunds_id),))
         assert await settle_published(runtime, target, ledger) == 1
-        assert sorted(doc.path for doc in ledger.documents() if doc.published_at) == [
-            "Handbook/Policies/leave.md",
-            "Handbook/refunds.md",
-        ]
         assert await settle_published(runtime, target, ledger) == 0
     finally:
         await runtime.aclose()

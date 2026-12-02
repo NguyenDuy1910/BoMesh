@@ -236,12 +236,14 @@ Creating a document and completing its upload only add it to the inventory:
 the bytes are stored and the Item reads back with `indexingState: PENDING`.
 Nothing is parsed, contextualized, embedded or indexed, and no workflow
 starts — uploading 100 files creates 100 pending documents and zero runs,
-whichever collection they land in. Processing is a separate, explicit
+whichever collection they land in. Analysis is a separate, explicit
 `CreateIngestionRun` (`api_design.md` §6), started by a person, an API client
-or a Source schedule; a person may start one right after uploading.
-Publishing, approving a contribution or rolling back a revision never starts
-one either: a submission is processed before it is reviewed, so the reviewer
-decides on the assistant's classification (`item_model.md` 4.7). A `CONVERSATION_ATTACHMENT` needs no run to be usable in chat:
+or a Source schedule; a person may start one right after uploading. A
+submission is analyzed before it is reviewed, so the reviewer decides on the
+assistant's classification and value assessment (`item_model.md` 4.7).
+Indexing is different: it happens only for published documents, and
+publishing starts it ("Analysis and indexing"). Rolling back a revision
+starts nothing. A `CONVERSATION_ATTACHMENT` needs no run to be usable in chat:
 the agent reads it through its Structured Document, which the first read
 parses and stores (never converting a legacy format in the request).
 
@@ -320,10 +322,84 @@ written at each phase change, batched across the run's documents every 2 s;
 counts within a phase at most every 30 s. The `ingestion-worker` container is
 limited to `WORKER_MEMORY_LIMIT` (default 8 GiB).
 
+## Analysis and indexing
+
+Processing has two phases, and a run takes each document as far as its state
+allows:
+
+- **ANALYZE** — any publication state: fetch, parse into the Structured
+  Document, chunk, metadata extraction, facet classification and the value
+  assessment ("Value assessment"). No contextualization, no embedding, no
+  search-index write. One classification model call per document at most;
+  the assessment rides in it. The task reports `FETCHING`, `PARSING` and
+  `CLASSIFYING` and ends `SUCCEEDED` with `chunkCount` = the chunks analyzed.
+- **INDEX** — published documents only: contextual retrieval text,
+  embedding, index points. It reuses the analysis: the chunks are derived
+  again, deterministically and without a model, from the stored Structured
+  Document (`PARSING` shows briefly; nothing is parsed), and nothing is
+  classified again unless the analysis is outdated. The task reports
+  `CHUNKING`, `EMBEDDING` and `INDEXING`.
+
+The analysis version (`bomesh.services.analysis_version()`: parser, chunker
+and representation versions plus `ANALYSIS_VERSION`, bumped when the
+classification input or the assessment detectors change; the taxonomy is not
+part of it — taxonomy changes go through reclassification runs) is stored in
+`item_index_states.processed_version` while a document is `analyzed` or
+`held`; `processing_version()` replaces it once the document is indexed.
+
+An unpublished document ends a run `ANALYZED` and has no vectors: Studio finds
+it by title, metadata, concepts, folder and assessment (PostgreSQL listings
+and filters), never by semantic search, and the assistant never retrieves or
+cites it. A published document whose analysis is current and whose
+assessment is `OK` — or acknowledged for its current revision — is indexed
+(`SUCCEEDED`). A published document whose assessment needs review and is not
+acknowledged is analyzed only and **held** (`HELD`): not indexed, and listed
+in Studio's review queue until someone with `items.publish` acknowledges it
+(PublishItem with `acknowledgeAssessment`, below) or unpublishes it.
+
+**Publishing starts indexing.** PublishItem, ApproveContribution and the bulk
+script's `publish` enqueue the document for indexing in the same transaction
+as the publication: it is appended to the workspace's queued run of trigger
+`PUBLISH` while that run holds fewer than 1000 documents, else a new one is
+created — so publishing many documents one by one coalesces into few runs,
+claimed by the `default` lane like any run. The bulk script appends to a
+`BULK` run instead, so its `bulk` lane worker serves them with the script's
+model profile ("Bulk ingestion"). A `PUBLISH` run is system-made (output only:
+CreateIngestionRun with it is INVALID_ARGUMENT on `trigger`), audited through
+the publication that made it, and processes each document as any run does: a
+document never analyzed, or analyzed for an older revision, is analyzed first,
+then indexed — or held, when its fresh assessment needs review and the
+publication did not acknowledge it (an acknowledgement sent with the
+publication is stored for the current revision before any assessment exists
+and covers whatever that assessment says). Publishing enqueues nothing for a
+document whose index is current (`SUCCEEDED`) or that is `UNSUPPORTED`; every
+other state — `PENDING`, `ANALYZED`, `HELD`, `FAILED`, `OUTDATED` — is
+enqueued. A document with a queued task in another active run (not
+classify-only) is not appended: that task reads the publication state afresh
+once its analysis ends and indexes the document then. A document running in
+another run is appended anyway; the per-document lock serializes the two, and
+a task that finds the index already current ends `SUCCEEDED` without work.
+Releasing a held document (PublishItem with `acknowledgeAssessment` on a
+`HELD` document) enqueues it the same way.
+
+**Unpublish and publish again.** Unpublishing keeps the index points and
+re-applies their payload (`published=false`, the existing payload sync), so
+search and the assistant stop serving them at once. Publishing again with a
+current index re-applies the payload and embeds nothing. A new revision of a
+published document is processed by an explicit run, as any content change:
+analyzed and indexed in one run (held when its assessment needs review and the
+new revision is not acknowledged).
+
+**Explicit runs.** CreateIngestionRun over published documents analyzes (or
+reuses the analysis) and indexes them; over unpublished documents it analyzes
+only. Neither path embeds an unpublished document.
+
 ## Processing
 
-A run task reports `FETCHING`, `PARSING` (parse and chunk), `CLASSIFYING`,
-`CHUNKING` (contextual retrieval text per chunk), `EMBEDDING` and `INDEXING`.
+A run task reports `FETCHING`, `PARSING` (parse and chunk) and `CLASSIFYING`
+(classification and value assessment) — the ANALYZE phase — then, for a
+published document only, `CHUNKING` (contextual retrieval text per chunk),
+`EMBEDDING` and `INDEXING` — the INDEX phase ("Analysis and indexing").
 `CLASSIFYING` labels the document with the workspace's published taxonomy
 (`api_design.md` §5 ConceptScheme, `item_model.md` "Taxonomy"): every
 classification scheme (facet) at its published version — the university
@@ -395,7 +471,10 @@ deterministic steps come first and the model last:
    chunks among documents with accepted labels of the scheme a person
    reviewed, the document itself excluded, grouped by document) and
    **prior**. The combined score keeps the top 12 as the scheme's shortlist,
-   each with its score per source.
+   each with its score per source. The excerpt's embedding (title and leading
+   text) is one probe computed in memory for the card and kNN signals, never
+   stored: analysis embeds no chunk and writes nothing to the index, and kNN
+   reads only indexed — published — chunks.
 5. **One model call, only when a scheme is unsettled.** When every scheme in
    scope is settled by patterns and rules, the model is not called (and the
    document gets no summary or title suggestion). Otherwise one call to the
@@ -502,7 +581,7 @@ at `workspaces/{code}/taxonomies/{scheme}/{version}/cards-{embedding_model}.json
 (cached in process); another embedding model writes its own file. Without an
 embedder, candidates come from labels, rules and priors only.
 
-**Writes.** When the index is recorded current (unchanged revision and
+**Writes.** When the analysis is recorded current (unchanged revision and
 governing collection), the results replace the document's machine rows:
 `item_concepts` (concept, primary, section, confidence, `source` RULE,
 LEXICAL, KNN or LLM, state, scheme and classifier versions, evidence),
@@ -522,8 +601,10 @@ ConfirmConceptAssignments, RejectConceptAssignments or a person's UpdateItem
 `document.concepts` make the labels a person's.
 
 Classification is best effort: a provider error or a second unreadable
-answer is logged, the document is indexed, its rows are unchanged and each
-asked scheme records outcome `FAILED`. A provider that cannot serve any
+answer is logged, the analysis completes (and a published document is
+indexed), its rows are unchanged and each asked scheme records outcome
+`FAILED`; the value assessment then rests on its detectors ("Value
+assessment"). A provider that cannot serve any
 document (see "Model provider availability") is not such an error: it stops
 the document, which its run processes again later. Classification never changes `publicationState`
 and is not part of the processing version: a taxonomy or classifier change
@@ -532,7 +613,10 @@ never makes documents `OUTDATED`.
 **Classify-only runs.** A run with `classifyOnly` runs `CLASSIFYING` alone:
 it reads the stored Structured Document (parsing only a content that has none
 for the current profile) and its chunks, contextualizes and embeds nothing,
-leaves the index and `indexingState` untouched, and writes the rows above.
+leaves the index and `indexingState` untouched, and writes the rows above and
+the value assessment (its acknowledgement kept: same revision). It never
+holds or un-indexes a document; a changed assessment counts at the next
+publication or run.
 Publishing a scheme (`api_design.md` §5) calls
 `services/taxonomy/reclassify.schedule_reclassification`, which queues such
 runs (`trigger` TAXONOMY, at most 1000 documents each) over exactly the documents a change needs the
@@ -720,6 +804,74 @@ content.
   `bomesh/document_structure` knows Docling's schema; the API exposes BoMesh's
   projection (`ContentNode`), never Docling JSON.
 
+## Value assessment
+
+`CLASSIFYING` also judges whether a document is worth publishing: workspace
+knowledge (study, teaching, research, regulations, procedures, forms) rather
+than personal-data lists, junk, test content or a copy. The assessment
+belongs to the document's current revision and is stored on
+`document_profiles` (`item_model.md` §5): `assessment_verdict`,
+`assessment_value`, `assessment_flags`, `assessment` (jsonb: `reasons`,
+`evidence` — count per detector —, `duplicates` — item ids —, `model`,
+`prompt_version`), `assessment_revision`, `content_simhash` and the
+acknowledgement (`assessment_acknowledged_revision`, `_by_user_id`, `_at`,
+`assessment_note`). Code: `bomesh.services.taxonomy.assessment`.
+
+**Detectors** (deterministic, no model), over the Structured Document's text
+and tables:
+
+- **Personal data** (`personal_data`), Vietnamese identifiers counted as
+  distinct values/persons against configurable thresholds: CCCD (12 digits,
+  leading 0, with context), CMND (9 digits with context), phone numbers
+  (Vietnamese mobile and landline formats), e-mail addresses, MSSV/student IDs
+  with context, date-of-birth columns, bank accounts with context, home
+  addresses with context; and table shapes: a header row pairing a person-name
+  column with ID, phone, e-mail or date-of-birth columns, Google Form response
+  sheets. A single contact line in a notice (an office phone or e-mail) is not
+  personal data.
+- **Junk** (`junk`, `unreadable`, `test_content`): too little text after
+  cleaning, a garbled or OCR-noise ratio, repeated boilerplate only, test or
+  sample markers (`test`, `lorem ipsum`, `zztest`), an empty template with no
+  instructional text. A blank form (biểu mẫu) is valuable and is never flagged
+  for being blank.
+- **Near-duplicate** (`duplicate`): a 64-bit simhash of the normalised text
+  (`content_simhash`) within Hamming distance 3, at a similar length, of an
+  analyzed or published document of the same workspace; the other documents'
+  ids go to `assessment.duplicates`.
+
+**Model** (the same classification call, structured output): `value`
+(`high | medium | low | none`: usefulness for the workspace's knowledge),
+`flags` from the list above, `reasons` (at most three short Vietnamese
+phrases). The instructions flag personal-data lists (grade lists, attendance,
+contact lists, CVs, ID scans). Model flags merge with the detectors' except
+`duplicate`, which only the simhash sets. Without a model answer (every scheme
+settled by patterns and rules, no published scheme, a failed call) the
+detectors alone decide; the model part of an earlier assessment of the same
+revision is kept, else `value` is unset.
+
+**Verdict** — one pure function of the assessment package, tested:
+`reject` when the document is test content, or junk or unreadable with model
+value `none`; else `review` when any flag is set or the value is `low` or
+`none`; else `ok`. Every analysis — classify-only runs included — recomputes
+it for the current revision.
+
+**The gate.** Publishing (PublishItem, ApproveContribution, the bulk script)
+a document whose current-revision verdict is `review` or `reject` and is not
+acknowledged for that revision fails with FAILED_PRECONDITION reason
+`ASSESSMENT_REVIEW_REQUIRED`, `ErrorInfo.metadata` `{verdict, flags
+(comma-separated), revisionNumber}`, unless the call sends
+`acknowledgeAssessment: true` with an `assessmentNote` (required, non-blank,
+at most 500 characters). The acknowledgement is stored for the current
+revision and audited (`AcknowledgeAssessment`, details `{verdict, flags,
+note, revisionNumber}`); a new revision that is still flagged needs a new
+one. A document with no assessment of its current revision publishes freely;
+its publish run analyzes it and holds it when flagged ("Analysis and
+indexing"). The bulk script's `publish` skips flagged documents unless
+`--include-flagged --note "…"` acknowledges them. API:
+`document.assessment` (`api_design.md` §4), filters
+`document.assessment.verdict`, `document.assessment.flags`,
+`document.assessment.acknowledged`, facet `document.assessment.flags`.
+
 ## States
 
 Document state is four independent fields, never collapsed
@@ -730,7 +882,16 @@ Document state is four independent fields, never collapsed
 | `state` | `ACTIVE`, `DELETED` | `items.deleted_at` | DeleteItem / UndeleteItem |
 | `document.contentState` | `PENDING`, `AVAILABLE`, `FAILED` | derived: `items.current_revision_id` set → `AVAILABLE`, else `item_uploads.status = failed` → `FAILED`, else `PENDING` | upload completion |
 | `document.publicationState` | `PUBLISHED`, `UNPUBLISHED` | `items.is_published` | PublishItem / UnpublishItem, contribution approval, source policy |
-| `document.indexingState` | `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `OUTDATED`, `UNSUPPORTED` | `item_index_states.index_status` + `processed_version` | ingestion runs only |
+| `document.indexingState` | `PENDING`, `RUNNING`, `ANALYZED`, `HELD`, `SUCCEEDED`, `FAILED`, `OUTDATED`, `UNSUPPORTED` | `item_index_states.index_status` + `processed_version` | ingestion runs only (publishing enqueues one, "Analysis and indexing") |
+
+`indexingState` maps `index_status`: `pending` → `PENDING`, `processing` →
+`RUNNING`, `analyzed` → `ANALYZED` (analysis done, not indexed because
+unpublished), `held` → `HELD` (published, assessment needs an acknowledgement;
+not indexed), `ready` → `SUCCEEDED`, `failed` → `FAILED`, `unsupported` →
+`UNSUPPORTED`; `OUTDATED` is `ready` with another `processing_version()` or
+`analyzed` with another `analysis_version()`. `HELD` never reads `OUTDATED`:
+it waits for a person first. Unpublishing an indexed document leaves it
+`SUCCEEDED` (points kept, payload `published=false`).
 
 Internal `item_index_states.index_status` and `item_uploads.status` keep
 storage-oriented values; mapping belongs at the `backend/api` boundary and
@@ -747,10 +908,12 @@ FAILED -> AVAILABLE                     (retry after a valid object is present)
 AVAILABLE -> AVAILABLE                  (idempotent completion)
 ```
 
-`AVAILABLE` does not imply searchable. A `SUCCEEDED` document whose index was
-built with a different processing version than the current one is
-`OUTDATED`. The processing version (`processing_version()`, stored as
-`item_index_states.processed_version`) names what the stored index depends
+`AVAILABLE` does not imply searchable: only a `SUCCEEDED` (or `OUTDATED`
+indexed) document has index points, served while it is published. A `SUCCEEDED` document whose
+index was built with a different processing version than the current one is
+`OUTDATED`, and so is an `ANALYZED` document whose analysis version differs.
+The processing version (`processing_version()`, stored as
+`item_index_states.processed_version` once indexed) names what the stored index depends
 on: the parse profile (parser, chunker and preview representation versions),
 the embedding model and the index schema version. The chat models —
 classification and contextualization — are not part of it: switching them
@@ -801,8 +964,11 @@ NEW_REVISION contribution of another class is `FAILED_PRECONDITION` reason
 `ITEM_TYPE_MISMATCH` (at create and approve), and a source version of another
 class is not appended (the sync reports it). `document.mimeType`, `sizeBytes`
 and `fileName` follow the current revision, and a content change resets derived preview metadata and sets
-`indexingState: PENDING`. `document.indexedRevision` names the revision the
-search index was built from; citations name their own revision. Revisions are
+`indexingState: PENDING`; a published document is analyzed and indexed again
+by an explicit run — an approved NEW_REVISION is enqueued into the `PUBLISH`
+run like a publication — and held when its new revision is flagged and not
+acknowledged. `document.indexedRevision` names the revision the analysis and,
+once indexed, the search index were built from; citations name their own revision. Revisions are
 read with `ListItemRevisions` / `GetItemRevision`.
 
 ## Archives
@@ -827,8 +993,8 @@ An Ingestion Run that includes the archive expands it. Each accepted member
 becomes an ordinary pending `KNOWLEDGE` document — published exactly when the
 archive is — whose `parentItem` is the
 **archive's collection** — its own Item, upload ledger row, revision and
-object — and is appended to that same run as a task, so it is parsed,
-contextually chunked, embedded, indexed and cited exactly like a file uploaded
+object — and is appended to that same run as a task, so it is analyzed —
+and, published, contextually chunked, embedded, indexed and cited — exactly like a file uploaded
 directly. Members are collection children, not document children,
 because retrieval scopes every chunk by its
 governing collection. Lineage is kept on the child's upload ledger row
@@ -894,12 +1060,14 @@ audit and idempotency are the API's own:
    content's `requestId` created it (an interrupted import), so a re-run never
    duplicates and never binds other bytes. Archives are uploaded whole; their run
    expands them ("Archives") into documents as unpublished as the archive.
-3. **Process.** Imported documents are processed in runs of trigger `BULK`
+3. **Analyze.** Imported documents are analyzed (ANALYZE only: they are
+   unpublished, so nothing is embedded) in runs of trigger `BULK`
    (`IngestionRuns.create_bulk`, at most 1000 explicit items each), created
    while the queued and running documents of the open runs stay under a bound.
    The script's own `bulk` lane worker executes them with the model profile of
    `.env.ingestion` ("Run lanes"); the default lane never claims them. Each
-   document's task outcome and `errorClass` is kept in the ledger; stopping the
+   document's task outcome, `errorClass` and assessment verdict and flags are
+   kept in the ledger and its reports; stopping the
    script queues its running documents again and the next start resumes the
    open runs; a document whose task a dead worker left (`interrupted`) is
    taken again by the next cohort. A cohort's `requestId` derives from its cohort number and
@@ -908,9 +1076,24 @@ audit and idempotency are the API's own:
    the open `BULK` runs holding the ledger's documents.
 4. **Publish.** Nothing is published automatically: after review, the
    script's `publish` publishes a chosen scope (a folder, or everything
-   processed) through PublishItem, one audited call per document, each
+   analyzed) through PublishItem, one audited call per document, each
    recorded in the ledger as it is published (the next `publish` records the
-   documents the database shows published that the ledger missed).
+   documents the database shows published that the ledger missed). It skips
+   documents that need an acknowledgement — the current revision's
+   assessment is `review` or `reject` and not acknowledged for that revision
+   (reported per flag) — unless `--include-flagged --note "…"` acknowledges
+   them (the note becomes each one's `assessmentNote`); that option also
+   releases the scope's `HELD` published documents. Each publication appends
+   its document to a `BULK` run ("Analysis and indexing"), which `publish`
+   executes itself in the script's `bulk` lane with the `.env.ingestion`
+   profile, waiting until those runs finish (`--no-index` publishes only; the
+   next `publish` indexes). Before publishing, it re-runs in a `BULK` run the
+   published documents an earlier `publish` left unindexed (a cancelled run, a
+   dead lane), and records failed ones in the ledger (`retry`, `process`).
+   `--qdrant-bulk` belongs to `publish`: analysis writes no index points.
+   `status` and `report` also write `reports/review-<ts>.csv` (record id,
+   title, folder, verdict, flags, reasons, duplicates, item link
+   `<web origin>/doc/<id>`).
 
 The source URL of a crawled file stays in the data root's records and the
 ledger, not on the document (a record's URL is in its `source_metadata`).
@@ -971,6 +1154,8 @@ Errors are `google.rpc.Status` with `ErrorInfo {reason, domain:
 | Validated content of another file class than `itemType` | upload `FAILED` (`contentState: FAILED`) | `ITEM_TYPE_MISMATCH` (upload error code) |
 | NEW_REVISION candidate of another file class than `replacesItem` | `FAILED_PRECONDITION` | `ITEM_TYPE_MISMATCH` |
 | Content change while a contribution on the item is open | `FAILED_PRECONDITION` | `CONTRIBUTION_OPEN` |
+| Publishing or approving a document whose current-revision assessment is `review`/`reject` and not acknowledged, without `acknowledgeAssessment` | `FAILED_PRECONDITION` (`metadata`: `verdict`, `flags`, `revisionNumber`) | `ASSESSMENT_REVIEW_REQUIRED` |
+| `acknowledgeAssessment` without a non-blank `assessmentNote`, a note over 500 characters, or a note without `acknowledgeAssessment` | `INVALID_ARGUMENT` (field `assessmentNote`) | — |
 | Stale `etag` | `ABORTED` | `ETAG_MISMATCH` |
 | Unknown or deleted item | `NOT_FOUND` | — |
 | Throttled | `RESOURCE_EXHAUSTED` | — |
@@ -980,5 +1165,6 @@ Errors are `google.rpc.Status` with `ErrorInfo {reason, domain:
 Implementation must converge `CreateItem` and `CreateItemMedia` on one
 document creation pipeline, keep object storage inside `bomesh.storage`, keep
 content lifecycle in Item services, and keep processing in
-`ItemIngestionService`, reached only through an Ingestion Run. No public
+`ItemIngestionService`, reached only through an Ingestion Run (publishing
+enqueues the document into one, never processes it in the request). No public
 upload ID and no upload-triggered processing.

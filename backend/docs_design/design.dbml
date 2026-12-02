@@ -132,14 +132,15 @@ Table tenants {
   demo boolean [not null, default: false, note: 'set on create']
   status varchar(16) [not null, default: 'active', note: 'creating | active | suspended | archived. creating while the CreateWorkspace operation runs']
   ingestion_paused_at timestamptz [note: 'Workspace.ingestionState is PAUSED while set: no ingestion run and no source sync starts']
-  visibility varchar(16) [not null, default: 'private', note: 'private | public (Workspace.visibility). public: any signed-in user can find it (ListWorkspaces visibility = PUBLIC) and join it (:join makes an active membership with roles/workspaceMember)']
+  visibility varchar(16) [not null, default: 'private', note: 'private | public (Workspace.visibility). public: listed in the public directory to anyone (ListWorkspaces visibility = PUBLIC), previewable by visitors as the all_members principal reads it in the Browse scope (auth_contract.md "Visitor preview"), and joinable by any signed-in user (:join makes an active membership with roles/workspaceMember)']
+  directory_rank integer [note: 'Workspace.directoryRank: place in the public directory, ascending, NULL after every ranked tenant (then member count descending, then tenant_name); rank 1 is the default workspace a client without membership opens. Set only by platform admins. CHECK: NULL or >= 1']
   settings jsonb [not null, default: `{}`, note: 'WorkspaceSettings {modules {spaces, work, requests}, branding {accent_color, map_background {image_id, file_name, content_type, size_bytes, width, height, strength, updated_by_user_id, updated_at}, logo {image_id, file_name, content_type, size_bytes, width, height, updated_by_user_id, updated_at}}, space_types [{key, display_name, icon, enabled}], workflows [{key, enabled}], default_publishing_policy, reverification_duration} plus archive {archived_at, archived_by_user_id}. map_background.image_id names the Home map image, the object workspaces/{code}/branding/map-background/{image_id}, and logo.image_id the workspace logo, workspaces/{code}/branding/logo/{image_id} (database_architecture.md "Object storage"; never a stored key); one image of each per workspace, read whole with the settings, so no table or column of their own. Read whole with the tenant row; the settings etag is a hash of this document']
   created_at timestamptz [not null]
   updated_at timestamptz [not null]
   indexes {
     (status, created_at)
   }
-  Note: 'Access is granted only through tenant_memberships plus role_assignments; there is no anonymous tenant access. A public tenant only lets a signed-in user create their own membership (:join); it grants no access without one. Workspace.memberCount is computed from active tenant_memberships.'
+  Note: 'Access is granted only through tenant_memberships plus role_assignments; there is no anonymous or guest session. A public tenant lets a signed-in user create their own membership (:join), and lets a non-member (signed out or signed in) preview its catalog read-only as the all_members principal, without any grant row (auth_contract.md "Visitor preview"). Workspace.memberCount is computed from active tenant_memberships.'
 }
 
 // A named permission bundle. tenant_id is null for predefined roles, which is
@@ -394,15 +395,15 @@ Table items {
 // ingestion pipeline and the payload sync write it several times per run.
 Table item_index_states {
   item_id uuid [pk, note: 'A Document Item (a trigger rejects anything else); the row is created with the Document by trg_items_index_state']
-  index_status varchar(16) [not null, default: 'pending', note: 'pending | processing | ready | failed | unsupported. Adding data sets pending; only an Ingestion Run moves it further']
-  processed_version text [note: 'processing_version() of the configuration the current index was built with; ready AND processed_version <> current = outdated']
-  indexed_revision_number int [note: 'item_revisions.revision_number the current chunks were built from (citations name their revision themselves); null until indexed']
+  index_status varchar(16) [not null, default: 'pending', note: 'pending | processing | analyzed (analysis done; not indexed because unpublished) | held (published; value assessment needs an acknowledgement, not indexed) | ready (indexed) | failed | unsupported. Adding data sets pending; only an Ingestion Run moves it further (publishing enqueues one)']
+  processed_version text [note: 'ready: processing_version() of the configuration the current index was built with; analyzed/held: analysis_version() of the analysis. (ready AND processed_version <> processing_version()) OR (analyzed AND processed_version <> analysis_version()) = outdated']
+  indexed_revision_number int [note: 'item_revisions.revision_number the current analysis (analyzed, held) or chunks (ready) were built from (citations name their revision themselves); null until analyzed']
   payload_dirty_at timestamptz [note: 'set in the same transaction as a move, publish, unpublish, delete or undelete; cleared when the Qdrant payload (collection_item_id, published, is_deleted) has been re-applied. A scheduled job retries dirty rows']
   indexes {
     payload_dirty_at [note: 'partial WHERE payload_dirty_at IS NOT NULL']
     (index_status, item_id) [note: 'indexingState filters: the documents in one state as a set']
   }
-  Note: 'API document.indexingState reads it (OUTDATED = ready with another processed_version). Never physically deleted (Items are not either).'
+  Note: 'API document.indexingState reads it (OUTDATED = ready with another processing_version() or analyzed with another analysis_version(); held is never OUTDATED). Only ready rows of documents indexed while published have index points: unpublished documents are never embedded. Never physically deleted (Items are not either).'
 }
 
 // Immutable content versions of every Document Item: uploads, source
@@ -450,7 +451,7 @@ Table contributions {
   change_summary text
   external_version text [note: 'origin source + new_revision: the provider version under review; one open contribution per (replaces_item_id, external_version)']
   suggestions jsonb [not null, default: `{}`, note: '{collection_id, summary, title, collection_confidence, summary_confidence}. title is the display name CLASSIFYING wrote from the content. File type is deterministic from content and is never an assistant suggestion; suggested concepts are item_concepts rows of the candidate']
-  flags jsonb [not null, default: `[]`, note: '[{flag: duplicate | new_revision | personal_data | unsearchable_format, related_item_id}]']
+  flags jsonb [not null, default: `[]`, note: '[{flag: duplicate | new_revision | personal_data | unsearchable_format | junk | low_value, related_item_id, source}]. Entries with source assessment are replaced whenever the candidate\'s revision is assessed (personal_data; duplicate with the first near-duplicate as related_item_id; junk from junk, test_content or unreadable; low_value from low_value or value low/none); the other entries are untouched']
   state varchar(24) [not null, default: 'analyzing', note: 'analyzing | in_review | changes_requested | approved | rejected | withdrawn']
   decided_by_user_id uuid
   decision_note text
@@ -465,7 +466,7 @@ Table contributions {
     (ingestion_source_id, state)
     item_id [unique, note: 'Partial while state in (analyzing, in_review, changes_requested) and deleted_at is null: one open contribution per candidate']
   }
-  Note: 'Approval moves/publishes the candidate or appends a revision of replaces_item_id in one transaction, and accepts the approved concepts on the candidate (item_concepts). A NEW_DOCUMENT candidate is processed before approval (its run refreshes suggestions); approval never starts an Ingestion Run. Timeline events are audit_logs rows (resource_type contribution). audienceSummary is computed. Same-tenant references are trigger-checked.'
+  Note: 'Approval moves/publishes the candidate or appends a revision of replaces_item_id in one transaction, accepts the approved concepts on the candidate (item_concepts), stores and audits an assessment acknowledgement when given, and — being a publication — appends the published Document to the tenant\'s queued publish Ingestion Run. A NEW_DOCUMENT candidate is analyzed before approval (index_status analyzed, ready or unsupported; its run refreshes suggestions and the assessment); approval never re-analyzes it, the publish run indexes it. Timeline events are audit_logs rows (resource_type contribution). audienceSummary is computed. Same-tenant references are trigger-checked.'
 }
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -746,13 +747,26 @@ Table document_profiles {
   unresolved_supersedes text[] [not null, default: `{}`, note: 'Keys (as document_number_key) of superseded numbers not yet matched to an Item']
   revision_number int
   source_metadata jsonb [note: 'The source catalogue record a batch import created the Document from: {record, source, url, metadata (raw, as the source gave it), normalized, categories [{id, name, path, kind}], digest}; NULL for uploads and connector Documents; CHECK object or NULL']
+  assessment_verdict varchar(16) [note: 'Value assessment of revision assessment_revision (document.assessment.verdict): ok | review | reject; NULL until assessed. CHECK set exactly with assessment_revision']
+  assessment_value varchar(16) [note: 'high | medium | low | none (the model\'s usefulness judgement); NULL without a model answer for the revision']
+  assessment_flags text[] [not null, default: `{}`, note: 'personal_data | junk | low_value | duplicate | test_content | unreadable (detectors and model; duplicate from the simhash only)']
+  assessment jsonb [note: '{reasons [<= 3 short phrases], evidence {detector: count}, duplicates [item ids], model, prompt_version}; CHECK object or NULL']
+  assessment_revision int [note: 'item_revisions.revision_number the assessment was made for']
+  content_simhash bigint [note: '64-bit simhash of the normalised text of revision assessment_revision; near-duplicate = Hamming distance <= 3 at a similar length within the tenant']
+  assessment_acknowledged_revision int [note: 'Revision the acknowledgement covers (PublishItem/ApproveContribution acknowledgeAssessment); acknowledged = equals the current revision_number. May precede the assessment of that revision']
+  assessment_acknowledged_by_user_id uuid [note: 'Acknowledging member; NULL when no user principal acknowledged']
+  assessment_acknowledged_at timestamptz
+  assessment_note varchar(500) [note: 'assessmentNote: why the flagged document is published anyway (non-blank)']
   updated_at timestamptz [not null]
   indexes {
     issuer_concept_id
     issued_on
     document_number_key [note: 'Resolving a supersession reference']
     unresolved_supersedes [type: gin, note: 'The documents waiting for a number (@>)']
+    (assessment_verdict, item_id) [note: 'document.assessment.verdict filters and the review queue']
+    assessment_flags [type: gin, note: 'document.assessment.flags filter and facet']
   }
+  Note: 'The value assessment columns are written by every analysis (CLASSIFYING, classify-only runs included) for the current revision and read by the publish gate (ASSESSMENT_REVIEW_REQUIRED). The acknowledgement is per revision and audited (AcknowledgeAssessment). CHECKs: assessment_verdict_is_valid, assessment_value_is_valid, assessment_flags_are_valid (assessment_flags <@ the six values), assessment_has_revision ((assessment_verdict IS NULL) = (assessment_revision IS NULL)), assessment_is_object, assessment_acknowledgement_is_complete (assessment_acknowledged_revision, assessment_acknowledged_at and assessment_note all set or all NULL). content_simhash has no index: the near-duplicate test bit_count((a # b)::bit(64)) <= 3 scans the tenant\'s assessed profiles of live items, which no btree serves.'
 }
 
 Table document_applicability {
@@ -1004,22 +1018,23 @@ Table external_resources {
   }
 }
 
-// One explicit processing execution over a snapshot of Documents. Manual, API
-// and scheduled triggers all create one; the row is the queue: an ingestion
+// One processing execution over a snapshot of Documents: each is analyzed, and
+// indexed when published. Manual, API and scheduled triggers create one, and a
+// publication appends to the tenant's queued publish run; the row is the queue: an ingestion
 // worker owns a queued or running run while it holds the run's session-level
 // advisory lock, and the next worker recovers and resumes it if that worker dies.
 // Adding data (upload, sync) never creates one.
 Table ingestion_runs {
   id uuid [pk]
   tenant_id uuid [not null]
-  trigger_type varchar(16) [not null, note: 'manual | api | schedule | platform_retry | taxonomy (reclassification after a scheme publish) | bulk (the bulk ingestion script, in process; only bulk lane workers claim it, default lane workers never do)']
+  trigger_type varchar(16) [not null, note: 'manual | api | schedule | platform_retry | taxonomy (reclassification after a scheme publish) | bulk (the bulk ingestion script, in process — its analysis runs and the runs its publish appends to; only bulk lane workers claim it, default lane workers never do) | publish (made by a publication: PublishItem, ApproveContribution, a held document released; a publication appends to the tenant\'s queued publish run while item_count < 1000, else creates one; default lane)']
   scope jsonb [not null, default: `{}`, note: 'IngestionRun.selector as asked: {item_ids (<= 1000), filter (AIP-160 text), filter_item_ids (items the filter names; the filter is echoed only to readers of all of them)}. Scheduled runs: a filter on their source and PENDING or OUTDATED']
   status varchar(16) [not null, default: 'queued', note: 'queued | running | succeeded | failed | cancelled. succeeded allows failed tasks; failed means the run itself stopped']
   configuration jsonb [not null, default: `{}`, note: 'Fixed at creation: processing_version, models, batch_max_items, batch_max_bytes, parallelism, classification {concepts (ids), note, rerank {scheme_code: [concept ids]}, schemes (codes; empty = all)}, classify_only, read_images (IngestionRun.readImages)']
   item_count int [not null, default: 0]
   retry_of_run_id uuid [note: 'IngestionRun.retryOf; a run of the same tenant']
   error jsonb [note: 'user-safe google.rpc.Status when the run as a whole stopped']
-  created_by_user_id uuid [note: 'Null for scheduled runs']
+  created_by_user_id uuid [note: 'Null for scheduled runs; a publish run: the member whose publication created it']
   started_at timestamptz
   finished_at timestamptz
   created_at timestamptz [not null]

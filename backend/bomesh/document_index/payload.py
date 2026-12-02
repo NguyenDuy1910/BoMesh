@@ -21,11 +21,8 @@ from bomesh.document_index import (
     INDEX_SCHEMA_VERSION,
     ChunkContext,
     ChunkContextGenerator,
-    ClassificationCache,
-    ClassificationRequest,
     ContextCache,
     ContextualChunk,
-    DocumentClassification,
     IndexingContext,
     IndexProgress,
     build_contextual_chunks,
@@ -184,35 +181,33 @@ async def build_index_records(
     context: IndexingContext,
     *,
     semantic_contextualizer: ChunkContextGenerator | None = None,
-    classification: ClassificationRequest | None = None,
     progress: IndexProgress | None = None,
     known_contexts: Mapping[str, str] | None = None,
-    classification_cache: ClassificationCache | None = None,
     context_cache: ContextCache | None = None,
     embedding_model: str | None = None,
-) -> tuple[list[_IndexedChunkRecord], DocumentClassification | None]:
+    analysis_summary: str | None = None,
+) -> list[_IndexedChunkRecord]:
     """Contextualize canonical chunks and build deterministic index records.
 
-    The classification is returned to the caller, never written to a payload.
-    ``known_contexts`` (reuse key → context) come from the Document's previous
-    points; ``embedding_model`` is recorded on each point for vector reuse, and
-    the contextualizer's model on each point it wrote a context for (a reused
+    INDEX only: the Document was classified by ANALYZE before. ``known_contexts``
+    (reuse key → context) come from the Document's previous points;
+    ``embedding_model`` is recorded on each point for vector reuse, and the
+    contextualizer's model on each point it wrote a context for (a reused
     context was written by the same model: the reuse key names it);
-    ``classification_cache`` holds the Document's earlier classification answers
-    and ``context_cache`` its window contexts.
+    ``context_cache`` holds the Document's window contexts and ``analysis_summary``
+    is ANALYZE's summary of it (:func:`build_contextual_chunks`).
     """
 
-    contextual_chunks, classified = await build_contextual_chunks(
+    contextual_chunks = await build_contextual_chunks(
         chunks,
         item,
         revision_number=context.revision_number,
         structure_version=context.structure_version,
         semantic_contextualizer=semantic_contextualizer,
-        classification=classification,
         progress=progress,
         known_contexts=known_contexts,
-        classification_cache=classification_cache,
         context_cache=context_cache,
+        analysis_summary=analysis_summary,
     )
     context_model = semantic_contextualizer.model_name if semantic_contextualizer else None
     return [
@@ -220,7 +215,7 @@ async def build_index_records(
             chunk, context, embedding_model=embedding_model, context_model=context_model
         )
         for chunk in contextual_chunks
-    ], classified
+    ]
 
 
 def payload_contextual_text(payload: Mapping[str, object]) -> str | None:

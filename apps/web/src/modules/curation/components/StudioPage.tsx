@@ -13,6 +13,7 @@ import { SourcesSection, useSourcesNeedAttention } from "@/modules/ingestion";
 
 import { decisionCount } from "../model";
 import { useDocCounts } from "../queries";
+import { AckHost } from "./Assessment";
 import { DocumentsSection } from "./DocumentsSection";
 import { TaxonomySection } from "./TaxonomySection";
 
@@ -63,6 +64,7 @@ export function StudioPage() {
       ) : (
         <SourcesSection />
       )}
+      <AckHost />
     </Page>
   );
 }

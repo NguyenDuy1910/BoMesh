@@ -64,8 +64,10 @@
       and documents that stopped — couldn't be processed, or changed at their source. Not processed uploads are counted
       in the view's own badge, not here: they wait for someone to choose them. */
   const stopped = d => isCandidate(d) || ['failed', 'outdated'].includes(processingOf(d));
+  /** Published documents held back by their assessment: they aren't indexed until a reviewer confirms them. */
+  const heldDocs = () => curatedDocs().filter(d => stageOf(d) === 'published' && d.status === 'held');
   /** Items per view: entries to decide (a batch is one), what isn't processed (and how much of it waits on the caller),
-      documents to keep right. */
+      documents to keep right, and what the value assessment flagged (All's "Needs review"). */
   function counts() {
     const g = X.gov?.counts?.() || {}, proc = processingQueue();
     return {
@@ -75,10 +77,12 @@
       submissions: proc.filter(isCandidate).length,
       quality: (g.reverify || 0) + (g.details || 0) + (g.duplicates || 0),
       parts: { reverify: g.reverify || 0, details: g.details || 0, duplicates: g.duplicates || 0 },
+      needs: curatedDocs().filter(needsConfirmation).length,
     };
   }
-  /** What keeps documents from people (Review, and what waits in Processing): what the sub-row and the Studio badge count. */
-  const decisionCount = () => reviewQueue().length + openBatches().length + processingQueue().filter(stopped).length;
+  /** What keeps documents from people (Review, what waits in Processing, published documents held back by their
+      assessment): what the sub-row and the Studio badge count. */
+  const decisionCount = () => reviewQueue().length + openBatches().length + processingQueue().filter(stopped).length + heldDocs().length;
   /** For Overview → Knowledge health: counts per view, empty when the caller doesn't review. */
   X.reviewQueues = () => (canWork() ? counts() : {});
   /** The section the Studio opens on: what needs the caller first — decisions, then something broken, then the first one. */
@@ -153,6 +157,9 @@
     if (q.length) out.push({ id: 'cur-queue-' + q.length, icon: 'clock', tone: 'info', title: `${plural(q.length, 'document')} ${q.length === 1 ? 'is' : 'are'} waiting for your review`, body: names(q.map(d => d.name)), at: Math.max(...q.map(d => lastEvent(d).at)), to: docsHref('review'), cta: 'Review' });
     // A new submission is processed before it's reviewed: the assistant classifies it for the reviewer.
     if (subs.length) out.push({ id: 'cur-subs-' + subs.length, icon: 'play', tone: 'info', title: `${plural(subs.length, 'submission')} ${subs.length === 1 ? 'is' : 'are'} waiting to be processed`, body: names(subs.map(d => d.name)), at: Math.max(...subs.map(d => lastEvent(d).at)), to: docsHref('processing'), cta: 'Process' });
+    // Published but held back by its assessment: not indexed until a reviewer confirms it.
+    const held = heldDocs();
+    if (held.length) out.push({ id: 'cur-held-' + held.length, icon: 'shield', tone: 'warn', title: `${plural(held.length, 'published document')} ${held.length === 1 ? 'is' : 'are'} waiting for your confirmation`, body: names(held.map(d => d.name)), at: Math.max(...held.map(d => d.processedAt || d.updated)), to: docsHref('all', { assess: 'needs' }), cta: 'Review' });
     // Workspace admins already get one notice per base with failed publishes.
     if (!isAdmin()) reviewableKbs().forEach(kb => {
       const failed = curatedDocs().filter(d => d.kb === kb.id && lifeKey(d) === 'failed');
@@ -264,7 +271,7 @@
     const ts = r.ids.map(docById).map(d => d?.task?.state), n = s => ts.filter(x => x === s).length;
     const where = [`${fmtNum(r.done)} processed`, n('running') && `${fmtNum(n('running'))} in progress`, n('queued') && `${fmtNum(n('queued'))} waiting`, r.failed && `${fmtNum(r.failed)} failed`].filter(Boolean).join(' · ');
     const ctx = c?.concepts?.length ? `Classifying against ${plural(c.concepts.length, 'concept')} you chose${c.note ? ', with your context' : ''}` : c?.note ? 'Classifying with your context' : '';
-    return `<div class="proc-strip" role="status">${spinner('sm')}<div class="proc-strip__main"><div class="proc-strip__text"><span class="medium">${esc(`Processing ${plural(r.total, 'document')}`)}</span><span class="muted">${esc(`${where} · ${pct}%`)}</span>${ctx ? `<span class="muted" data-tip="${esc(c.concepts?.length ? c.concepts.map(conceptName).join(', ') : c.note)}">${esc(ctx)}</span>` : ''}</div>${progress(pct, '', 'Processing progress')}</div>
+    return `<div class="proc-strip" role="status">${spinner('sm')}<div class="proc-strip__main"><div class="proc-strip__text"><span class="medium">${esc(r.trigger === 'publish' ? `Indexing ${plural(r.total, 'published document')}` : `Processing ${plural(r.total, 'document')}`)}</span><span class="muted">${esc(`${where} · ${pct}%`)}</span>${ctx ? `<span class="muted" data-tip="${esc(c.concepts?.length ? c.concepts.map(conceptName).join(', ') : c.note)}">${esc(ctx)}</span>` : ''}</div>${progress(pct, '', 'Processing progress')}</div>
       ${view === 'processing' ? '' : btn('Show them', { v: 'ghost', size: 'sm', act: 'cur-show-processing' })}${btn('Stop', { v: 'ghost', size: 'sm', act: 'cur-stop-processing' })}</div>`;
   }
   A['cur-show-processing'] = () => setQuery({ view: 'processing', state: '', sel: '', quality: '' });
@@ -285,7 +292,7 @@
   const FILTERS = [['all', 'All'], ['flagged', 'Flagged'], ['version', 'New versions'], ['sync', 'From sources']];
   const FILTER_FN = {
     all: () => true,
-    flagged: d => flagsOf(d).length > 0,
+    flagged: d => flagsOf(d).length > 0 || needsConfirmation(d),
     version: d => !!d.submission?.versionOf,
     sync: d => d.submission?.via === 'sync',
   };
@@ -340,12 +347,39 @@
   }
   /** Blocking risks get a labelled chip (readable on touch); informational signals stay a small icon with a tooltip. */
   const FLAG_META = { duplicate: ['copy', 'Possible duplicate', 'warning', true], personal: ['shield', 'Personal data', 'danger', true], unreadable: ['alert-circle', 'Couldn’t be read', 'danger', true], version: ['history', 'New version', 'accent'], format: ['file', 'Can’t be searched', 'default'] };
+  /** The submission's own flags; personal data is the assessment's once the document is analyzed (assessTag). */
   function flagIcons(d) {
-    const flags = aiOf(d).flags || [];
+    const flags = (aiOf(d).flags || []).filter(x => !(x.type === 'personal' && assessmentOf(d)));
     const meta = x => FLAG_META[x.type] || FLAG_META.format;
     const chips = flags.filter(x => meta(x)[3]).map(x => { const [icon, label, tone] = meta(x); return chip(label, { tone, icon, size: 'sm', tip: x.text }); });
     const icons = flags.filter(x => !meta(x)[3]).map(x => { const [icon, tip, tone] = meta(x); return `<span class="cur-flag cur-flag--${tone}" data-tip="${esc(tip)}" role="img" aria-label="${esc(tip)}">${ic(icon, 'i-xs')}</span>`; });
     return chips.join('') + icons.join('');
+  }
+
+  /* ── Value assessment: what the analysis says a document is worth (core/lifecycle.js assessmentOf) ── */
+  const flagMeta = k => ASSESS_FLAGS[k] || { label: k, icon: 'alert', tone: 'warning', desc: '' };
+  /** A row's quiet tag: the first flag of a document that needs a confirmation (+n; verdict, flags and reasons in the tip),
+      Confirmed once a reviewer confirmed publishing it; nothing when it's fine or wasn't assessed. */
+  function assessTag(d) {
+    const a = assessmentOf(d); if (!a || a.verdict === 'ok') return '';
+    if (a.ack) return `<span class="cur-assess-tag" data-tip="${esc(`Publishing confirmed by ${actorName(a.ack.by)}: “${a.ack.note}”`)}">${ic('check', 'i-xs')}<span>Confirmed</span></span>`;
+    const v = ASSESS_VERDICT[a.verdict], f = a.flags.length ? flagMeta(a.flags[0]) : null;
+    const tip = [v.label, ...a.flags.map(k => flagMeta(k).label), ...a.reasons].join(' · ');
+    const tone = a.verdict === 'reject' || a.flags.includes('personal_data') ? 'danger' : 'warning';
+    return `<span class="cur-assess-tags">${chip(f ? f.label : v.label, { tone, icon: f ? f.icon : v.icon, size: 'sm', tip })}${a.flags.length > 1 ? `<span class="cur-concept-more" data-tip="${esc(a.flags.slice(1).map(k => flagMeta(k).label).join(', '))}">+${a.flags.length - 1}</span>` : ''}</span>`;
+  }
+  /** The assessment in full (drawer, Review inspector, the confirm dialog): verdict and value, each flag with what it means,
+      the assistant's reasons, the documents it duplicates, and who confirmed publishing it. */
+  function assessBody(d, { compact = false } = {}) {
+    const a = assessmentOf(d); if (!a) return '';
+    const v = ASSESS_VERDICT[a.verdict];
+    const head = `<div class="cur-assess__head">${chip(v.label, { tone: v.tone, icon: v.icon, size: 'sm', tip: v.desc })}<span class="cur-assess__value">${esc(ASSESS_VALUE[a.value] || '')}</span></div>`;
+    const flags = a.flags.length ? `<ul class="cur-assess__flags" aria-label="Flags">${a.flags.map(k => { const f = flagMeta(k); return `<li class="cur-assess__flag cur-assess__flag--${f.tone}">${ic(f.icon, 'i-xs')}<span><span class="medium">${esc(f.label)}</span>${compact || !f.desc ? '' : `<span class="muted" aria-hidden="true"> — </span><span class="muted">${esc(f.desc)}</span>`}</span></li>`; }).join('')}</ul>` : '';
+    const reasons = a.reasons.length ? `<ul class="cur-assess__reasons" aria-label="Why">${a.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul>` : '';
+    const dups = (a.duplicates || []).map(docById).filter(Boolean);
+    const dupHtml = dups.length ? `<div class="cur-assess__dups"><span class="t-label">Same text as</span>${dups.map(o => (canSeeDoc(o) ? `<a class="link truncate" href="#/doc/${esc(o.id)}" translate="no" data-tip="${esc(o.name)}">${esc(o.name)}</a>` : `<span class="muted">${esc('A document you can’t open')}</span>`)).join('')}</div>` : '';
+    const ack = a.ack ? `<div class="cur-assess__ack">${ic('check-circle', 'i-sm')}<div class="grow"><div class="t-sm">${esc(`Publishing confirmed by ${actorName(a.ack.by)}`)}<span class="muted"> · ${esc(rel(a.ack.at))}</span></div><blockquote class="cur-tl__text">“${esc(a.ack.note)}”</blockquote></div></div>` : '';
+    return `<div class="cur-assess">${head}${flags}${reasons}${dupHtml}${ack}</div>`;
   }
   function queueItem(d, active) {
     const u = ui(QK), via = d.submission?.via === 'sync';
@@ -356,7 +390,7 @@
       <span class="cur-item__body">
         <span class="cur-item__title truncate" data-tip="${esc(d.name)}">${esc(d.name)}</span>
         <span class="cur-item__meta">${who}</span>
-        <span class="cur-item__meta"><span class="truncate">${esc(kbById(d.kb)?.name || '')}</span><span class="cur-item__flags">${analyzing(d) ? lifeChip(d, 'sm') : flagIcons(d)}</span></span>
+        <span class="cur-item__meta"><span class="truncate">${esc(kbById(d.kb)?.name || '')}</span><span class="cur-item__flags">${analyzing(d) ? lifeChip(d, 'sm') : assessTag(d) + flagIcons(d)}</span></span>
       </span>
     </div>`;
   }
@@ -462,7 +496,7 @@
         return row('warning', 'copy', 'Possible duplicate', esc(`Looks like “${o.name}” (${Math.round((x.sim || 0) * 100)}% similar title).`), linkBtn('Compare', { act: 'cur-compare', data: { id: d.id, other: o.id } }), sw);
       }
       if (x.type === 'version') return seen ? row('accent', 'history', `Replaces v${res(o).version} of “${o.name}”`, 'The current version stays published until you approve.', linkBtn('Open current', { href: '/doc/' + o.id })) : '';
-      if (x.type === 'personal') return row('danger', 'shield', 'May contain personal data', 'Names, grades or ID numbers shouldn’t be shared. Check before publishing.');
+      if (x.type === 'personal') return assessmentOf(d) ? '' : row('danger', 'shield', 'May contain personal data', 'Names, grades or ID numbers shouldn’t be shared. Check before publishing.');
       if (x.type === 'format') return row('default', 'file', 'Can’t be searched', esc(x.text));
       if (x.type === 'unreadable') return row('danger', 'alert-circle', 'Couldn’t be read', esc(`${x.text} Published or not, it can’t be searched until the file is fixed.`));
       return '';
@@ -546,7 +580,7 @@
   function decisionBar(d, f) {
     const why = !f ? '' : blankTitle(d, f) ? 'Enter a document name.' : noKb(d, f) ? 'Choose a collection to publish to' : '';
     return `<footer class="cur-decide cur-decide--stack" role="group" aria-label="Decision">
-      ${btn(f ? 'Approve & publish' : 'Classifying…', { v: 'primary', icon: f ? 'check' : '', act: 'cur-approve', data: { id: d.id }, disabled: !f || !!why, loading: !f, tip: f ? why || 'Approve & publish (A)' : '', full: true })}
+      ${btn(f ? 'Approve & publish' : 'Classifying…', { v: 'primary', icon: f ? 'check' : '', act: 'cur-approve', data: { id: d.id }, disabled: !f || !!why, loading: !f, tip: f ? why || (needsConfirmation(d) ? 'Flagged: publishing it needs your confirmation (A)' : 'Approve & publish (A)') : '', full: true })}
       <div class="cur-decide__alt">${btn('Request changes', { v: 'outline', act: 'cur-changes', data: { id: d.id }, tip: 'Request changes (R)' })}${btn('Decline', { v: 'outline', act: 'cur-decline', data: { id: d.id }, cls: 'cur-decide__decline' })}</div>
     </footer>`;
   }
@@ -569,7 +603,9 @@
     </header>`;
     const found = flagsHtml(d, f), note = noteHtml(d);
     const context = note || found ? `<section class="cur-insp__sec cur-insp__ctx">${note}${found}</section>` : '';
-    const insp = `<aside class="cur-detail cur-insp" id="cur-detail" aria-label="${esc(d.name)}">${head}<div class="cur-insp__body" data-keep-scroll>${context}${suggestionsCard(d, f)}</div>${selecting ? '' : decisionBar(d, f)}</aside>`;
+    // The value assessment only when there's something to say: flagged, or confirmed already.
+    const a = assessmentOf(d), assess = a && a.verdict !== 'ok' ? `<section class="cur-insp__sec" aria-labelledby="cur-assess-h"><h3 class="cur-insp__h" id="cur-assess-h">Value assessment</h3>${assessBody(d, { compact: true })}</section>` : '';
+    const insp = `<aside class="cur-detail cur-insp" id="cur-detail" aria-label="${esc(d.name)}">${head}<div class="cur-insp__body" data-keep-scroll>${context}${assess}${suggestionsCard(d, f)}</div>${selecting ? '' : decisionBar(d, f)}</aside>`;
     return docPane(d) + insp;
   }
 
@@ -676,7 +712,7 @@
         if (!docs.length) return viewDone('processing', c);
         const live = new Set(docs.map(d => d.id));
         u.sel = Object.fromEntries(Object.entries(u.sel || {}).filter(([id, on]) => on && live.has(id)));
-        const hint = '<p class="gov-summary">Select what to process: the assistant reads, classifies and indexes it. Submissions go to Review once they’re processed.</p>';
+        const hint = '<p class="gov-summary">Select what to process: the assistant reads, classifies and checks each document; published ones are indexed too. Submissions go to Review once they’re processed.</p>';
         const kbOpts = queueKbs(docs).map(k => [k.id, k.name]);
         const toolbar = `<div class="toolbar">${searchField({ uiKey: PK, placeholder: 'Search documents' })}${kbOpts.length > 1 || u.kb ? filterButton('Collection', PK, 'kb', kbOpts) : ''}${clearFilters(PK, ['kb'])}</div>`;
         const states = PROC_PILLS.filter(([k]) => !k || k === u.state || docs.some(d => procShown(d) === k));
@@ -828,26 +864,69 @@
   const inQueue = id => { const d = docById(id); return d && stageOf(d) === 'review' && canReviewKb(kbById(d.kb)) ? d : null; };
   /** Approving needs a new document processed first (or a file type that can't be): it's what Review lists. */
   const approvable = id => { const d = inQueue(id); return d && readyToReview(d) ? d : null; };
+  /** Approve & publish; a flagged document needs the reviewer's confirmation and note first (the cur-ack dialog). */
   A['cur-approve'] = el => {
     const d = approvable(el.dataset.id), f = d && draftOf(d); if (!f || blankTitle(d, f) || noKb(d, f)) return;
-    const dec = decisionOf(d), o = docById(dec.asVersionOf || d.submission?.versionOf), kb = kbById(dec.kb || d.kb)?.name || 'its collection';
-    // Approving publishes only: a new document was processed before review; a new version waits in Processing.
-    const msg = o ? `Published v${res(o).version + 1} of “${o.name}”. Process it from Processing so search uses the new version.` : `Published “${dec.title || d.name}” to ${kb}`;
-    decide([d], () => approveAndPublish(d, dec), msg);
+    if (needsConfirmation(d)) { confirmPublish('approve', d); return; }
+    approveDoc(d);
   };
+  function approveDoc(d, assessmentNote = '') {
+    const dec = { ...decisionOf(d), ...(assessmentNote ? { assessmentNote } : {}) }, o = docById(dec.asVersionOf || d.submission?.versionOf), kb = kbById(dec.kb || d.kb)?.name || 'its collection';
+    // Approving publishes, which starts indexing a new document from its analysis; a new version waits in Processing.
+    const msg = o ? `Published v${res(o).version + 1} of “${o.name}”. Process it from Processing so search uses the new version.` : `Published “${dec.title || d.name}” to ${kb}. It’s being indexed.`;
+    decide([d], () => approveAndPublish(d, dec), msg);
+  }
+  /** Flagged by its assessment, or (a new version, not analyzed) by personal data in its name or note: bulk never publishes it. */
+  const flaggedForBulk = d => needsConfirmation(d) || (!assessmentOf(d) && hasFlag(d, 'personal'));
   A['cur-bulk-approve'] = () => {
     const ids = Object.keys(ui(QK).sel || {}).filter(id => ui(QK).sel[id]);
     const docs = ids.map(approvable).filter(Boolean);
-    const personal = docs.filter(d => !analyzing(d) && hasFlag(d, 'personal')), busy = docs.filter(analyzing);
-    const ok = docs.filter(d => !personal.includes(d) && !busy.includes(d));
-    const skipped = [personal.length && `${personal.length} with personal data`, busy.length && `${busy.length} still being classified`].filter(Boolean).join(' and ');
-    if (!ok.length) { toast(`Nothing published: ${skipped || 'select submissions first'}. Review ${personal.length + busy.length === 1 ? 'it' : 'them'} one by one.`, { tone: 'danger' }); return; }
+    const flagged = docs.filter(d => !analyzing(d) && flaggedForBulk(d)), busy = docs.filter(analyzing);
+    const ok = docs.filter(d => !flagged.includes(d) && !busy.includes(d));
+    const skipped = [flagged.length && `${flagged.length} flagged`, busy.length && `${busy.length} still being classified`].filter(Boolean).join(' and ');
+    if (!ok.length) { toast(`Nothing published: ${skipped || 'select submissions first'}. Review ${flagged.length + busy.length === 1 ? 'it' : 'them'} one by one.`, { tone: 'danger' }); return; }
     const decisions = new Map(ok.map(d => [d, decisionOf(d)]));
     const versions = ok.filter(d => d.submission?.versionOf || decisions.get(d).asVersionOf).length;
     decide(ok, () => ok.forEach(d => approveAndPublish(d, decisions.get(d))), `Published ${plural(ok.length, 'document')}${versions ? ` · ${plural(versions, 'new version')} to process` : ''}${skipped ? ` · skipped ${skipped}` : ''}`);
     // Keep the skipped ones selected so they're easy to find.
-    ui(QK).sel = Object.fromEntries([...personal, ...busy].map(d => [d.id, true])); refresh();
+    ui(QK).sel = Object.fromEntries([...flagged, ...busy].map(d => [d.id, true])); refresh();
   };
+
+  /* Publishing a flagged document (Publish, Approve & publish, or confirming one held after publishing): its assessment, who
+     will see it, and a required note — sent as acknowledgeAssessment + assessmentNote, kept with this version and audited. */
+  function confirmPublish(mode, d) { S.ui.curAck = { note: '', tried: false }; openModal('cur-ack', { mode, id: d.id }); }
+  const ACK_MODE = {
+    publish: { title: 'Publish a flagged document?', go: 'Publish' },
+    approve: { title: 'Approve & publish a flagged document?', go: 'Approve & publish' },
+    release: { title: 'Confirm and index this document?', go: 'Confirm and index' },
+  };
+  M['cur-ack'] = ({ mode, id }) => {
+    const d = docById(id), kb = d && kbById(d.kb), f = ui('curAck'), m = ACK_MODE[mode];
+    if (!d || !kb || !m || !needsConfirmation(d)) return { size: 'sm', title: 'Nothing to confirm', body: '', foot: btn('Close', { v: 'ghost', act: 'close-modal' }) };
+    const who = X.whoCanSee(kb, docFolder(d));
+    const err = f.tried && !f.note.trim() ? 'Say why it should be published. It’s kept with the document.' : '';
+    const doc = `<div class="cur-dec-doc">${fileIcon(d.type, 'sm')}<span class="truncate" translate="no" data-tip="${esc(d.name)}">${esc(d.name)}</span></div>`;
+    return {
+      size: 'md', icon: 'shield', tone: 'warning', title: m.title,
+      desc: esc(`${who.label} will be able to find and read it, and the assistant can quote it in answers.`),
+      // globalThis.field: core/ui.js's form field (this file's own `field` is the inspector's label row).
+      body: doc + assessBody(d, { compact: true }) + globalThis.field({ id: 'cur-ack-note', label: 'Why publish it?', required: true, error: err, desc: esc('Kept with this version of the document and in the audit log. Up to 500 characters.'),
+        control: textarea({ id: 'cur-ack-note', bind: 'curAck.note', value: f.note, rows: 3, invalid: !!err, placeholder: 'e.g. A public decision: it lists only names and student IDs, as the regulation requires.', attrs: `data-autofocus maxlength="500" ${err ? 'data-live' : ''}` }) }),
+      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(m.go, { v: 'primary', icon: 'check', act: 'cur-ack-go' }),
+    };
+  };
+  A['cur-ack-go'] = () => {
+    const f = ui('curAck'), { mode, id } = S.modal.props, d = docById(id), note = f.note.trim();
+    f.tried = true;
+    if (!note) { refreshLayer(); $('#cur-ack-note')?.focus(); return; }
+    closeModal(); if (!d || !needsConfirmation(d)) return;
+    if (mode === 'approve') { if (approvable(d.id)) approveDoc(d, note); return; }
+    const s = snapDoc(d), undo = { label: 'Undo', run: () => { restoreDoc(d, s); refresh(); } };
+    if (mode === 'release') { confirmAssessment(d, note); X.indexOnPublish([d]); refresh(); toast(`Confirmed “${d.name}”. It’s being indexed.`, { action: undo }); return; }
+    republish(d, note); refresh(); toast(publishedMsg(d), { action: undo });
+  };
+  /** After publishing one document: indexed already, being indexed, or not searchable until it's processed. */
+  const publishedMsg = d => (d.status === 'ready' ? `Published “${d.name}”` : d.status === 'processing' ? `Published “${d.name}”. It’s being indexed.` : `Published “${d.name}” · not processed yet, so search can’t find it`);
 
   /* Request changes / decline: a required message the contributor sees. */
   const QUICK = {
@@ -874,7 +953,8 @@
     return {
       size: 'md', title: changes ? 'Request changes' : n > 1 ? `Decline ${plural(n, 'submission')}` : 'Decline submission',
       icon: changes ? 'pencil' : 'x-circle', tone: changes ? 'warning' : 'danger', desc,
-      body: docs + field({ id: 'cur-msg', label: changes ? 'What should change?' : 'Reason', required: true, error: err, control: textarea({ id: 'cur-msg', bind: 'curDecide.text', value: f.text, rows: 4, invalid: !!err, placeholder: changes ? 'Be specific, so they can fix it in one go.' : 'Say why, so they know what to do instead.', attrs: `data-autofocus maxlength="600" ${err ? 'data-live' : ''}` }) })
+      // globalThis.field: core/ui.js's form field (this file's own `field` is the inspector's label row).
+      body: docs + globalThis.field({ id: 'cur-msg', label: changes ? 'What should change?' : 'Reason', required: true, error: err, control: textarea({ id: 'cur-msg', bind: 'curDecide.text', value: f.text, rows: 4, invalid: !!err, placeholder: changes ? 'Be specific, so they can fix it in one go.' : 'Say why, so they know what to do instead.', attrs: `data-autofocus maxlength="600" ${err ? 'data-live' : ''}` }) })
         + `<div class="cur-quick" role="group" aria-labelledby="cur-quick-label"><div class="t-label" id="cur-quick-label">Or start from a common reply</div>${quick}</div>`,
       footStart: 'You can undo right after.',
       foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(changes ? 'Send request' : n > 1 ? `Decline ${n}` : 'Decline', { v: changes ? 'primary' : 'danger', icon: changes ? 'send' : 'x-circle', act: 'cur-decide-go' }),
@@ -936,19 +1016,28 @@
 
   /* ═══════════════ All: the registry — filter, select, act; Quality lists what keeps knowledge right ═══════════════ */
   const SORTERS = { name: d => d.name.toLowerCase(), updated: d => d.updated };
-  const FACETS = ['kb', 'pub', 'proc', 'src', 'type', 'concept'];
+  const FACETS = ['kb', 'pub', 'proc', 'assess', 'flag', 'src', 'type', 'concept'];
   function syncFromQuery(u, query) {
-    const qs = JSON.stringify([query.processing, query.kb, query.src, query.concept, query.q]);
+    const qs = JSON.stringify([query.processing, query.kb, query.src, query.concept, query.q, query.assess, query.flag]);
     if (u._qs === qs) return;
-    Object.assign(u, { _qs: qs, proc: PROCESSING[query.processing] ? query.processing : '', kb: query.kb || '', src: query.src || '', concept: query.concept || '', q: query.q || '', type: '', pub: '', page: 1, sel: {} });
+    Object.assign(u, { _qs: qs, proc: PROCESSING[query.processing] ? query.processing : '', kb: query.kb || '', src: query.src || '', concept: query.concept || '', q: query.q || '', assess: ASSESS_OPTS[query.assess] ? query.assess : '', flag: ASSESS_FLAGS[query.flag] ? query.flag : '', type: '', pub: '', page: 1, sel: {} });
   }
+  /** The Assessment filter (?assess=): Needs review is the queue of what the value assessment flagged and nobody confirmed
+      (api: verdict REVIEW or REJECT, not acknowledged); the rest narrow by verdict or confirmation. */
+  const ASSESS_OPTS = {
+    needs: ['Needs review', d => needsConfirmation(d)],
+    reject: ['Not worth publishing', d => assessKey(d) === 'reject'],
+    confirmed: ['Confirmed by a reviewer', d => !!assessmentOf(d)?.ack],
+    ok: ['No issues', d => assessKey(d) === 'ok'],
+  };
+  const flagsKey = d => assessmentOf(d)?.flags || [];
   /** Who or what a document came from, in words: its source, its contributor, or the editor who uploaded it. */
   const originName = d => (srcKey(d) !== 'upload' ? srcById(d.source)?.name || res(d).source.name : contributorName(d));
   /** Processing state for the filter: documents and new documents' submissions have one (new versions and declined ones don't). */
   const procKey = d => (['published', 'unpublished'].includes(stageOf(d)) || isCandidate(d) ? processingOf(d) : '');
   const PUBS = { published: 'Published', unpublished: 'Unpublished', review: 'In review' };
   const pubKey = d => ({ changes: 'review' }[stageOf(d)] || stageOf(d));
-  const facetMatch = (d, u) => (!u.kb || d.kb === u.kb) && (!u.pub || pubKey(d) === u.pub) && (!u.proc || procKey(d) === u.proc) && (!u.src || originKey(d) === u.src) && (!u.type || docType(d) === u.type) && (!u.concept || matchesConcepts(d, [u.concept])) && matchesQ(AK, d.name, contributorName(d), kbById(d.kb)?.name);
+  const facetMatch = (d, u) => (!u.kb || d.kb === u.kb) && (!u.pub || pubKey(d) === u.pub) && (!u.proc || procKey(d) === u.proc) && (!u.assess || ASSESS_OPTS[u.assess]?.[1](d)) && (!u.flag || flagsKey(d).includes(u.flag)) && (!u.src || originKey(d) === u.src) && (!u.type || docType(d) === u.type) && (!u.concept || matchesConcepts(d, [u.concept])) && matchesQ(AK, d.name, contributorName(d), kbById(d.kb)?.name);
   function allRows(u) {
     const docs = curatedDocs(), rows = docs.filter(d => facetMatch(d, u));
     return { docs, rows: applySort(rows, AK, SORTERS) };
@@ -959,7 +1048,9 @@
     if (k === 'processing') return 'Reading, classifying, indexing…';
     if (k === 'failed') return d.error || 'Stopped partway';
     if (k === 'outdated') return 'The previous version answers';
-    if (k === 'ready') return inSearch(d) ? `Searchable · v${res(d).version}` : isCandidate(d) ? 'Ready for review' : 'Ready to publish';
+    if (k === 'analyzed') return isCandidate(d) ? 'Ready for review' : 'Indexed once it’s published';
+    if (k === 'held') return 'Indexed once you confirm it';
+    if (k === 'ready') return inSearch(d) ? `Searchable · v${res(d).version}` : isCandidate(d) ? 'Ready for review' : 'Indexed · searchable once published';
     return 'Download only';
   }
   /** Processing: its state (a chip) and what that means. While its run task is in flight (or just ended in the run on
@@ -1041,12 +1132,17 @@
     const on = !!ui(AK).sel?.[d.id];
     return `<tr class="table__row" data-act="cur-doc" data-id="${d.id}" tabindex="0" ${on ? 'aria-selected="true"' : ''}>
       ${selCheck(AK, d.id, 'Select ' + d.name)}
-      <td class="table__cell table__cell--primary"><div class="row gap-12">${fileIcon(d.type)}<div class="grow"><div class="cell-title truncate" data-tip="${esc(d.name)}">${esc(d.name)}</div><div class="cell-sub truncate">${docSub(d)}</div></div></div></td>
+      <td class="table__cell table__cell--primary"><div class="row gap-12">${fileIcon(d.type)}<div class="grow"><div class="cell-title truncate" data-tip="${esc(d.name)}">${esc(d.name)}</div><div class="cur-sub-row">${assessTag(d)}<span class="cell-sub truncate">${docSub(d)}</span></div></div></div></td>
       <td class="table__cell">${procCell(d)}</td>
       <td class="table__cell table__cell--hide-sm">${pubCell(d)}</td>
       <td class="table__cell table__cell--hide-sm">${conceptCell(d)}</td>
       <td class="table__cell muted cur-nowrap" data-tip="${esc(fmtDateTime(d.updated))}">${rel(d.updated)}</td>
       <td class="table__cell table__cell--actions"><div class="row gap-4 none">${rowFix(d)}<span class="reveal-on-hover">${iconBtn('more', 'More actions', { size: 'sm', menu: 'cur-row', data: { id: d.id, ctx: 'row' } })}</span></div></td></tr>`;
+  }
+  /** Published documents held back by their assessment, as one quiet line above All with a way to them (web `cur-held-note`). */
+  function heldNote(u) {
+    const n = heldDocs().length; if (!n || u.assess || u.proc === 'held') return '';
+    return `<div class="cur-held-note" role="status">${ic('shield-check', 'i-sm')}<span class="grow">${esc(`${plural(n, 'published document')} waiting for your confirmation before they’re indexed`)}</span>${linkBtn('Show', { act: 'cur-filter-set', data: { field: 'proc', value: 'held' } })}</div>`;
   }
   /** All filtered by quality (?quality=): one of the lists that keep published knowledge right, each row with its fix —
       Verify, add details, Compare (governance.js renders it). Show all documents clears it. */
@@ -1059,7 +1155,7 @@
   function documentsTab(query, c) {
     const part = qualityOf(query);
     if (part) return gate({ loading: () => skelRows(8), empty: () => qualityList(part, c), ok: () => qualityList(part, c) });
-    const u = ui(AK, { q: '', proc: '', kb: '', pub: '', src: '', type: '', concept: '', sort: { key: 'updated', dir: 'desc' }, page: 1, sel: {} });
+    const u = ui(AK, { q: '', proc: '', kb: '', pub: '', assess: '', flag: '', src: '', type: '', concept: '', sort: { key: 'updated', dir: 'desc' }, page: 1, sel: {} });
     syncFromQuery(u, query);
     const empty = () => emptyState({ icon: 'files', title: 'No documents yet', desc: 'Documents added to the collections you look after show up here, whatever their origin.', actions: canContribute() ? btn('Add documents', { v: 'primary', icon: 'upload', act: 'contribute' }) : '', boxed: true });
     return gate({
@@ -1080,7 +1176,7 @@
         const quality = c.quality ? `<button type="button" class="filter-button cur-qbtn" data-menu="cur-quality" aria-haspopup="menu" aria-expanded="false">${ic('shield-check')}<span>Quality</span>${badge(c.quality)}${ic('chevron-down')}</button>` : '';
         const toolbar = `<div class="toolbar cur-toolbar">${searchField({ uiKey: AK, placeholder: 'Search documents' })}
           <div class="cur-filters--wide">${wide}</div><div class="cur-filters--narrow">${narrow}</div>${quality}
-          <div class="toolbar__end cur-sortmenu">${btn(sortLabel, { v: 'ghost', size: 'sm', icon: 'sort', menu: 'cur-sort', aria: `aria-label="Sort: ${esc(sortLabel)}"` })}</div></div>${chips}`;
+          <div class="toolbar__end cur-sortmenu">${btn(sortLabel, { v: 'ghost', size: 'sm', icon: 'sort', menu: 'cur-sort', aria: `aria-label="Sort: ${esc(sortLabel)}"` })}</div></div>${chips}${heldNote(u)}`;
         if (!rows.length) return toolbar + noMatches(AK, FACETS, 'documents');
         const pageRows = paginate(rows, AK, PER);
         // Selecting the whole page offers the whole filtered list (the way to pick 1,000 documents to process at once).
@@ -1113,10 +1209,16 @@
       .map(id => [id, named ? `${schemeName(conceptById(id).scheme)} · ${conceptName(id)}` : conceptName(id)]);
     const pubs = Object.entries(PUBS).filter(([k]) => docs.some(d => pubKey(d) === k));
     const procs = PROCESSING_ORDER.filter(k => docs.some(d => procKey(d) === k)).map(k => [k, PROCESSING[k].label]);
+    // Assessment: shown once the analysis flagged something (Needs review is the queue reviewers work through); Flag narrows it.
+    const assessed = docs.filter(assessmentOf), anyFlag = assessed.some(d => assessKey(d) !== 'ok');
+    const assess = Object.entries(ASSESS_OPTS).filter(([k, [, fn]]) => k === u.assess || assessed.some(fn)).map(([k, [l]]) => [k, l]);
+    const flags = Object.keys(ASSESS_FLAGS).filter(k => k === u.flag || assessed.some(d => flagsKey(d).includes(k))).map(k => [k, ASSESS_FLAGS[k].label]);
     return [
       (kbs.length > 1 || u.kb) && { key: 'kb', label: 'Collection', opts: kbs.map(k => [k.id, k.name]) },
       (pubs.length > 1 || u.pub) && { key: 'pub', label: 'Publication', opts: pubs },
       (procs.length > 1 || u.proc) && { key: 'proc', label: 'Processing', opts: procs },
+      (anyFlag || u.assess) && { key: 'assess', label: 'Assessment', opts: assess },
+      (flags.length > 0 || u.flag) && (anyFlag || u.flag) && { key: 'flag', label: 'Flag', opts: flags },
       (origins.length > 1 || u.src) && { key: 'src', label: 'Origin', opts: origins },
       (types.length > 1 || u.type) && { key: 'type', label: 'Type', opts: types },
       (concepts.length > 1 || u.concept) && { key: 'concept', label: 'Concept', opts: concepts },
@@ -1139,13 +1241,21 @@
   const selectedIn = key => selIds(key).map(docById).filter(d => d && canReviewKb(kbById(d.kb)));
   const canPublish = d => stageOf(d) === 'unpublished' && !d.archived;
   const canUnpublish = d => stageOf(d) === 'published' && !d.archived;
-  /** Publish what's selected: readers see it at once; what isn't processed yet stays out of search until it is. */
+  /** Publish what's selected: readers see it at once and indexing starts (from the analysis, or analyzing first). Documents
+      the value assessment flagged are skipped — each needs a reviewer's confirmation — and stay selected. */
   function bulkPublish(key) {
     const docs = selectedIn(key).filter(canPublish);
     if (!docs.length) { toast('None of these are unpublished', { tone: 'danger' }); return; }
-    const snaps = docs.map(d => [d, snapDoc(d)]), raw = docs.filter(d => d.status !== 'ready').length;
-    docs.forEach(republish); ui(key).sel = {}; refresh();
-    toast(raw ? `Published ${plural(docs.length, 'document')} · ${raw} not processed yet, so search can’t find them` : `Published ${plural(docs.length, 'document')}`, { action: { label: 'Undo', run: () => { snaps.forEach(([d, s]) => restoreDoc(d, s)); refresh(); } } });
+    const flagged = docs.filter(needsConfirmation), ok = docs.filter(d => !flagged.includes(d));
+    const showFlagged = { label: 'Show them', run: () => setQuery({ view: 'all', quality: '', assess: 'needs' }) };
+    if (!ok.length) { toast(`Nothing published: ${flagged.length === 1 ? 'it was' : `all ${flagged.length} were`} flagged. Publish ${flagged.length === 1 ? 'it' : 'them'} one by one with a note.`, { tone: 'danger', action: showFlagged }); return; }
+    const snaps = ok.map(d => [d, snapDoc(d)]);
+    ok.forEach(d => republish(d, '', { index: false }));
+    X.indexOnPublish(ok);
+    const failed = ok.filter(d => d.status === 'failed').length;
+    ui(key).sel = Object.fromEntries(flagged.map(d => [d.id, true])); ui(key).allMatching = false; refresh();
+    const msg = `Published ${plural(ok.length, 'document')}${failed ? ` · ${failed} couldn’t be processed, so search can’t find them` : ''}${flagged.length ? ` · skipped ${flagged.length} flagged (still selected)` : ''}`;
+    toast(msg, { action: { label: 'Undo', run: () => { snaps.forEach(([d, s]) => restoreDoc(d, s)); refresh(); } } });
   }
   A['cur-bulk-publish'] = () => bulkPublish(AK);
   /** Process what's selected: one dialog that says what will happen, then one processing run. */
@@ -1195,7 +1305,7 @@
       desc: esc(all ? 'The AI reads and classifies each file. You can keep working.' : `The AI reads and classifies each file. About ${mins} min for ${fmtNum(pages)} pages; you can keep working.`),
       body: `<div class="proc">${concepts}${images}${context}</div>`,
       // Submissions it processes move on to Review with the assistant's classification.
-      footStart: todo.some(isCandidate) ? 'Submissions go to Review once they’re processed.' : '',
+      footStart: todo.some(isCandidate) ? 'Submissions go to Review once they’re processed.' : todo.some(d => !isPublishedStage(d)) ? 'Unpublished documents are analyzed only: they’re indexed once published.' : '',
       foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(all ? 'Process' : `Process ${plural(n, 'document')}`, { v: 'primary', icon: 'play', act: 'cur-process-go' }),
     };
   };
@@ -1253,7 +1363,10 @@
     // Changed at its source: process the source's version (never a file picker for synced documents).
     update: { label: 'Process the update', icon: 'refresh', run: d => X.processDocs([d], { msg: `Processing the update to ${d.name}` }) },
     source: { label: 'Open source', icon: 'plug', run: d => { closeDocDrawer(); if (can('source.manage') && A['src-open']) A['src-open']({ dataset: { id: d.source } }); else go(studioHref('sources')); } },
-    republish: { label: 'Publish', icon: 'eye', run: d => { const s = snapDoc(d); republish(d); refresh(); toast(d.status === 'ready' ? `Published “${d.name}”` : `Published “${d.name}” · not processed yet, so search can’t find it`, { action: { label: 'Undo', run: () => { restoreDoc(d, s); refresh(); } } }); } },
+    // A flagged document is published only with the reviewer's confirmation and note (cur-ack).
+    republish: { label: 'Publish', icon: 'eye', run: d => { if (needsConfirmation(d)) { closeDocDrawer(); confirmPublish('publish', d); return; } const s = snapDoc(d); republish(d); refresh(); toast(publishedMsg(d), { action: { label: 'Undo', run: () => { restoreDoc(d, s); refresh(); } } }); } },
+    // Published but held back by its assessment: confirm it, and it's indexed.
+    confirm: { label: 'Confirm…', icon: 'shield-check', run: d => { closeDocDrawer(); confirmPublish('release', d); } },
     unpublish: { label: 'Unpublish', icon: 'eye-off', run: d => unpublishDocs([d]) },
     edit: { label: 'Edit details…', icon: 'pencil', run: d => A['res-edit']({ dataset: { id: d.id } }) },
     move: { label: 'Move to…', icon: 'folder', run: d => A['doc-move']({ dataset: { id: d.id } }) },
@@ -1266,13 +1379,13 @@
     archive: { label: 'Archive', icon: 'archive', danger: true, run: d => X.archiveDocs([d], closeDocDrawer) },
   };
   /** Fixes a row shows as a visible button (actionable states only); everything else lives in ⋯. */
-  const ROW_FIX = new Set(['process', 'retry', 'replace', 'update', 'republish', 'source']);
+  const ROW_FIX = new Set(['process', 'retry', 'replace', 'update', 'republish', 'confirm', 'source']);
   /** May the caller open the document drawer? Reviewers of its base; editors for published documents (Classification and Upkeep). */
   const canOpenDoc = d => { const kb = d && kbById(d.kb); return !!kb && (canReviewKb(kb) || (canEditKb(kb) && isPublishedStage(d))); };
   /** { main, more, tail } operations for a document's lifecycle state. Editors who don't review the base only open, edit and
       download. A new document's submission is processed first (Process, or Process again), then reviewed. */
   function opsFor(d) {
-    const k = lifeKey(d), live = ['published', 'update', 'stored', 'queued', 'failed', 'publishing'].includes(k);
+    const k = lifeKey(d), live = ['published', 'update', 'stored', 'queued', 'failed', 'publishing', 'held'].includes(k);
     if (!canReviewKb(kbById(d.kb))) return { main: 'open', more: live ? ['edit'] : [], tail: ['download'] };
     const tail = ['download', !d.archived && k !== 'versioned' && 'archive'].filter(Boolean);
     if (isCandidate(d)) {
@@ -1281,7 +1394,7 @@
     }
     const synced = srcKey(d) !== 'upload' && !!srcById(d.source), raw = processingOf(d) === 'pending', broke = processingOf(d) === 'failed';
     const fixFailed = isLocked(d) ? (synced ? 'source' : 'replace') : 'retry';
-    const main = { analyzing: 'review', review: 'review', queued: 'process', failed: fixFailed, update: synced ? 'update' : 'replace', unpublished: raw ? 'process' : broke ? fixFailed : 'republish', versioned: versionTarget(d) ? 'original' : 'open' }[k] || 'open';
+    const main = { analyzing: 'review', review: 'review', queued: 'process', held: 'confirm', failed: fixFailed, update: synced ? 'update' : 'replace', unpublished: raw ? 'process' : broke ? fixFailed : 'republish', versioned: versionTarget(d) ? 'original' : 'open' }[k] || 'open';
     const more = [main !== 'open' && 'open', k === 'unpublished' && main !== 'republish' && 'republish', (live || k === 'unpublished') && 'edit', (live || k === 'unpublished') && !kbById(d.kb)?.personal && 'move', canUnpublish(d) && 'unpublish'].filter(Boolean);
     return { main, more, tail };
   }
@@ -1350,12 +1463,14 @@
         : { pending: { state: 'todo', text: cand ? 'Not processed yet: process it so the assistant classifies it for review' : 'Not processed yet: search and the assistant can’t use it', action: procBtn },
           processing: { state: 'current', busy: true, text: t?.state === 'queued' ? 'Waiting for a free slot' : at ? `Step ${at.n} of ${PROC_STEPS.length}` : 'Reading, classifying and indexing…', action: steps },
           ready: { state: 'done', text: `${cand ? 'Classified for review' : `v${v}`} · ${what}${d.classCtx?.concepts?.length ? ` · among ${plural(d.classCtx.concepts.length, 'concept')} chosen for its run` : ''}${d.classCtx?.note ? ' · with context for the AI' : ''}`, at: d.processedAt },
+          analyzed: { state: 'done', text: `${cand ? 'Classified for review' : 'Analyzed, not indexed'} · ${what}`, at: d.processedAt },
+          held: { state: 'issue', text: 'Analyzed and flagged: it isn’t indexed until you confirm it', at: d.processedAt, action: canReviewKb(kb) ? btn(OPS.confirm.label, { v: 'secondary', size: 'sm', icon: OPS.confirm.icon, act: 'cur-op', data: { id: d.id, op: 'confirm' } }) : '' },
           failed: { state: 'issue', text: at ? `Failed at ${at.label}: ${t.error || 'it stopped here'}` : d.error || 'Processing stopped partway', action: steps + procBtn },
           outdated: { state: 'issue', text: `Changed at the source · v${v} still answers until it’s processed again`, action: procBtn },
           unsupported: { state: 'skipped', text: 'This file type can’t be processed' } }[p];
     const searchable = inSearch(d) ? { state: 'done', text: `In search and answers · ${who}` }
       : k === 'update' ? { state: 'done', text: `Answers use v${v} until the update is processed` }
-        : { state: 'todo', text: st === 'published' ? 'Once it’s processed' : (st === 'unpublished' || cand) && p === 'ready' ? 'Once it’s published' : 'Once it’s published and processed' };
+        : { state: 'todo', text: p === 'held' ? 'Once you confirm it' : st === 'published' ? 'Once it’s processed' : (st === 'unpublished' || cand) && ['ready', 'analyzed'].includes(p) ? 'Once it’s published' : 'Once it’s published and processed' };
     return [['Received', received], ['Processed', processed], ['Reviewed', reviewed], ['Published', published], ['Searchable', searchable]].map(([label, s]) => ({ label, ...s }));
   }
   /** current = waiting on someone (clock) or, when busy, work in progress (spinning loader). */
@@ -1387,6 +1502,7 @@
     const events = (d.submission?.events || []).length;
     const body = `<div class="drawer__section"><div class="row gap-8 wrap">${lifeChip(d)}</div>${note ? `<div class="mt-12">${note}</div>` : ''}</div>
       <div class="drawer__section"><h3 class="drawer__section-title">Progress</h3>${stepper(d)}</div>
+      ${assessmentOf(d) ? `<div class="drawer__section"><h3 class="drawer__section-title">Value assessment</h3>${assessBody(d)}</div>` : ''}
       <div class="drawer__section">${disclosure({ path: 'curDocHistory', title: 'History', icon: 'history', summary: events ? plural(events, 'event') : '', body: timeline(d) })}</div>
       <div class="drawer__section"><h3 class="drawer__section-title">Details</h3>${published ? X.res.details(d) : kv([
         ['Collection', `<span class="stack gap-2"><a class="link" href="#${canEditKb(kb) ? kbContentsHref(kb, docFolder(d) || '') : kbHref(kb)}">${esc(kb.name)}</a>${docFolder(d) ? `<span class="t-xs muted" translate="no">${esc(folderPath(docFolder(d)).map(f => f.name).join(' › '))}</span>` : ''}</span>`],

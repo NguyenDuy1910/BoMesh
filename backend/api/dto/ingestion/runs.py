@@ -22,8 +22,10 @@ from bomesh.services.ingestion.tasks import IngestionTaskRecord, TaskPhase
 from bomesh.services.kernel.workspaces import workspace_name
 from bomesh.services.knowledge_items.names import item_name, parse_item, revision_name
 
-IndexingState = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"]
-RunTrigger = Literal["MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY", "BULK"]
+IndexingState = Literal[
+    "PENDING", "RUNNING", "ANALYZED", "HELD", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"
+]
+RunTrigger = Literal["MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY", "BULK", "PUBLISH"]
 RunState = Literal["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"]
 TaskPhaseName = Literal[
     "QUEUED", "FETCHING", "PARSING", "OCR", "CLASSIFYING", "CHUNKING", "EMBEDDING", "INDEXING"
@@ -31,7 +33,7 @@ TaskPhaseName = Literal[
 PhaseState = Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "SKIPPED"]
 
 _RUN_STATES = ("QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED")
-_TRIGGERS = ("MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY", "BULK")
+_TRIGGERS = ("MANUAL", "API", "SCHEDULE", "PLATFORM_RETRY", "TAXONOMY", "BULK", "PUBLISH")
 
 
 class IngestionRunSelectorMessage(ProtoMessage):
@@ -134,9 +136,14 @@ class SummarizeIngestionRunsResponse(ProtoMessage):
 
 
 def run_selector(
-    message: IngestionRunSelectorMessage | None, *, workspace_id: UUID, processing_version: str
+    message: IngestionRunSelectorMessage | None,
+    *,
+    workspace_id: UUID,
+    processing_version: str,
+    assessment_scope: Any = None,
 ) -> RunSelection | None:
-    """The selector with its items parsed and its filter compiled (the ListItems grammar).
+    """The selector with its items parsed and its filter compiled (the ListItems grammar;
+    ``assessment_scope`` as in :func:`item_filters`).
 
     Malformed names, filters and unknown filter fields are INVALID_ARGUMENT.
     """
@@ -145,7 +152,12 @@ def run_selector(
     text = (message.filter or "").strip() or None
     node = filtering.parse(text, field="selector.filter")
     where = (
-        item_filters(workspace_id, processing_version, field="selector.filter").compile(node)
+        item_filters(
+            workspace_id,
+            processing_version,
+            field="selector.filter",
+            assessment_scope=assessment_scope,
+        ).compile(node)
         if node is not None
         else None
     )

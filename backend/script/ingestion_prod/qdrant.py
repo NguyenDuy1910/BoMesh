@@ -1,7 +1,7 @@
 """The Qdrant collection's configuration: preflight checks and the ``--qdrant-bulk`` threshold.
 
-``--qdrant-bulk`` sets ``optimizers_config.indexing_threshold`` to 0 while the
-script processes (Qdrant stores points without building HNSW) and restores the
+``publish --qdrant-bulk`` sets ``optimizers_config.indexing_threshold`` to 0 while the
+script indexes (Qdrant stores points without building HNSW) and restores the
 value it found afterwards — also on Ctrl-C. The value to restore is kept in the
 ledger until restored, so a process that died mid-run is repaired by the next command.
 """
@@ -95,7 +95,7 @@ async def set_indexing_threshold(config: AppConfig, threshold: int) -> None:
 async def restore_stale_threshold(config: AppConfig, ledger: Ledger) -> int | None:
     """Restore a threshold an interrupted ``--qdrant-bulk`` run left at 0; the value restored.
 
-    Every command on the stack calls it first (``process``/``run --qdrant-bulk`` keep the
+    Every command on the stack calls it first (``publish --qdrant-bulk`` keeps the
     value and restore it at their end). Only while the bulk lane is free: a running
     ``--qdrant-bulk`` command owns the threshold. Call it without holding the lane.
     """

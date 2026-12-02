@@ -6,10 +6,13 @@ with its verdict and the ``source_metadata`` snapshot its document receives.
 the facts worth not reading again (``sha256``, PDF pages). ``documents``: one
 row per content (``sha256``) the plan imports, and its life:
 
-    planned ─import─▶ imported ─cohort─▶ queued ─run─▶ processed | failed | not_selected
+    planned ─import─▶ imported ─cohort─▶ queued ─run─▶ analyzed | failed | not_selected
        │                  ▲                  │
        └▶ import_failed ──┘ (retried)        └─ cancelled or interrupted task ─▶ imported (taken again)
 
+A cohort run ANALYZES (the documents are unpublished: no contextualization, no
+embedding); ``analyzed`` documents carry the assessment the run stored (verdict,
+value, flags, reasons, near-duplicates), copied from ``document_profiles``.
 ``failed`` rows go back to ``imported`` through ``retry``; ``dropped`` rows were
 planned but a later plan no longer imports them. ``runs``: the cohort runs the
 script created. The ledger is local and resumable; the database stays the source
@@ -31,18 +34,28 @@ from typing import Any
 from script.ingestion_prod.corpus import IMPORT, Cached, PlannedFile
 from script.ingestion_prod.records import RecordRow
 
-SCHEMA_VERSION = "2"
+SCHEMA_VERSION = "3"
 
 PLANNED, IMPORT_FAILED, IMPORTED = "planned", "import_failed", "imported"
-QUEUED, PROCESSED, FAILED, NOT_SELECTED, DROPPED = (
+QUEUED, ANALYZED, FAILED, NOT_SELECTED, DROPPED = (
     "queued",
-    "processed",
+    "analyzed",
     "failed",
     "not_selected",
     "dropped",
 )
 #: States whose document exists in the workspace.
-IN_WORKSPACE = (IMPORTED, QUEUED, PROCESSED, FAILED, NOT_SELECTED)
+IN_WORKSPACE = (IMPORTED, QUEUED, ANALYZED, FAILED, NOT_SELECTED)
+#: Columns schema 3 added to ``documents`` (an upgraded schema-2 ledger gains them).
+_V3_COLUMNS = (
+    "verdict TEXT",
+    "assessment_value TEXT",
+    "flags TEXT",
+    "reasons TEXT",
+    "duplicates TEXT",
+    "assessed_at TEXT",
+    "acknowledged_note TEXT",
+)
 #: The error class of a task whose worker died under it (``run_engine.INTERRUPTED``).
 INTERRUPTED = "interrupted"
 
@@ -107,7 +120,14 @@ CREATE TABLE IF NOT EXISTS documents (
     generated INTEGER NOT NULL DEFAULT 0,
     applied_digest TEXT,
     applied_title TEXT,
-    applied_summary TEXT
+    applied_summary TEXT,
+    verdict TEXT,
+    assessment_value TEXT,
+    flags TEXT,
+    reasons TEXT,
+    duplicates TEXT,
+    assessed_at TEXT,
+    acknowledged_note TEXT
 );
 CREATE INDEX IF NOT EXISTS documents_record ON documents (record_id);
 CREATE INDEX IF NOT EXISTS documents_state ON documents (state, position);
@@ -153,6 +173,15 @@ class Document:
     applied_digest: str | None = None
     applied_title: str | None = None
     applied_summary: str | None = None
+    #: The run's assessment (``ok``, ``review``, ``reject``; ``None`` until analyzed and copied).
+    verdict: str | None = None
+    assessment_value: str | None = None
+    flags: tuple[str, ...] = ()
+    reasons: tuple[str, ...] = ()
+    #: Item ids of the near-duplicates the assessment names.
+    duplicates: tuple[str, ...] = ()
+    #: The note this script published the document with despite its flags.
+    acknowledged_note: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,6 +202,17 @@ class Outcome:
     status: str  # queued, running, succeeded, failed, cancelled, NOT_SELECTED
     error_class: str | None = None
     error: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Assessment:
+    """A document's assessment as ``document_profiles`` holds it for its current revision."""
+
+    verdict: str
+    value: str | None = None
+    flags: tuple[str, ...] = ()
+    reasons: tuple[str, ...] = ()
+    duplicates: tuple[str, ...] = ()
 
 
 class Ledger:
@@ -196,7 +236,9 @@ class Ledger:
             if has_meta
             else None
         )
-        if held is not None and held[0] != SCHEMA_VERSION:
+        if held is not None and held[0] == "2":
+            _upgrade_from_2(connection)
+        elif held is not None and held[0] != SCHEMA_VERSION:
             connection.close()
             raise LedgerError(f"{path}: ledger schema {held[0]}, expected {SCHEMA_VERSION}")
         connection.executescript(_SCHEMA)
@@ -489,8 +531,8 @@ class Ledger:
                 (run_id, cohort, len(item_ids), now(), status),
             )
             db.executemany(
-                "UPDATE documents SET state = ?, run_id = ?, error_class = NULL, error = NULL"
-                " WHERE item_id = ?",
+                "UPDATE documents SET state = ?, run_id = ?, error_class = NULL, error = NULL,"
+                " assessed_at = NULL WHERE item_id = ?",
                 [(QUEUED, run_id, item_id) for item_id in item_ids],
             )
         return cohort
@@ -532,14 +574,14 @@ class Ledger:
                     continue
                 changed[state] += 1
                 db.execute(
-                    "UPDATE documents SET state = ?, error_class = ?, error = ?,"
+                    "UPDATE documents SET state = ?, error_class = ?, error = ?, assessed_at = NULL,"
                     " processed_at = ?, run_id = CASE WHEN ? = ? THEN NULL ELSE run_id END"
                     " WHERE sha256 = ?",
                     (
                         state,
                         outcome.error_class if outcome else None,
                         (outcome.error or "")[:2000] if outcome and outcome.error else None,
-                        now() if state in (PROCESSED, FAILED, NOT_SELECTED) else None,
+                        now() if state in (ANALYZED, FAILED, NOT_SELECTED) else None,
                         state,
                         IMPORTED,
                         row["sha256"],
@@ -577,11 +619,68 @@ class Ledger:
             params.extend(classes)
         return self._db.execute(sql, params).rowcount
 
-    def mark_published(self, item_id: str) -> None:
+    def mark_published(self, item_id: str, *, note: str | None = None) -> None:
+        """Published by this script; ``note`` = the acknowledgement it published (or released) a
+        flagged document with."""
         self._db.execute(
-            "UPDATE documents SET published_at = ? WHERE item_id = ? AND published_at IS NULL",
-            (now(), item_id),
+            "UPDATE documents SET published_at = coalesce(published_at, ?),"
+            " acknowledged_note = coalesce(?, acknowledged_note) WHERE item_id = ?",
+            (now(), note, item_id),
         )
+
+    def record_index_outcomes(self, outcomes: Mapping[str, Outcome]) -> int:
+        """Index tasks of published, analyzed documents (index runs): a failure makes the
+        document ``failed`` (``retry`` + ``process`` index it again: a run over a published
+        document indexes it); how many. An interrupted or cancelled task leaves it ``analyzed``
+        (the next ``publish`` runs the published documents left unindexed again), as does success."""
+        failures = [
+            (outcome.error_class, outcome.error[:2000] if outcome.error else None, now(), item_id, ANALYZED)
+            for item_id, outcome in outcomes.items()
+            if _state(outcome, finished=True) == FAILED
+        ]
+        with self.transaction() as db:
+            return sum(
+                db.execute(
+                    f"UPDATE documents SET state = '{FAILED}', error_class = ?, error = ?, run_id = NULL,"
+                    " processed_at = ? WHERE item_id = ? AND state = ? AND published_at IS NOT NULL",
+                    failure,
+                ).rowcount
+                for failure in failures
+            )
+
+    # -- assessments -----------------------------------------------------------
+
+    def unassessed(self) -> list[str]:
+        """Item ids of analyzed documents whose assessment is not copied yet."""
+        return [
+            row[0]
+            for row in self._db.execute(
+                "SELECT item_id FROM documents WHERE state = ? AND assessed_at IS NULL"
+                " AND item_id IS NOT NULL ORDER BY position",
+                (ANALYZED,),
+            )
+        ]
+
+    def record_assessments(self, assessments: Mapping[str, Assessment | None]) -> None:
+        """Copy each document's assessment (``None``: the database holds none for its revision)."""
+        stamp = now()
+        with self.transaction() as db:
+            db.executemany(
+                "UPDATE documents SET verdict = ?, assessment_value = ?, flags = ?, reasons = ?,"
+                " duplicates = ?, assessed_at = ? WHERE item_id = ?",
+                [
+                    (
+                        held.verdict if held else None,
+                        held.value if held else None,
+                        ",".join(held.flags) if held and held.flags else None,
+                        json.dumps(list(held.reasons), ensure_ascii=False) if held and held.reasons else None,
+                        json.dumps(list(held.duplicates)) if held and held.duplicates else None,
+                        stamp,
+                        item_id,
+                    )
+                    for item_id, held in assessments.items()
+                ],
+            )
 
     # -- summaries -------------------------------------------------------------
 
@@ -630,7 +729,7 @@ def _state(outcome: Outcome | None, *, finished: bool) -> str | None:
     if outcome is None:
         return NOT_SELECTED if finished else None
     if outcome.status == "succeeded":
-        return PROCESSED
+        return ANALYZED
     if outcome.status == "failed":
         # Its worker died under it (a hard kill; run_engine's ``interrupted`` class):
         # not the document's failure, so the next cohort takes it again.
@@ -641,6 +740,22 @@ def _state(outcome: Outcome | None, *, finished: bool) -> str | None:
         return NOT_SELECTED
     # queued or running: a finished run left it behind (cancelled run) → taken again.
     return IMPORTED if finished else None
+
+
+def _upgrade_from_2(db: sqlite3.Connection) -> None:
+    """Schema 2 → 3: the assessment columns; a succeeded cohort task now means ``analyzed``."""
+    db.execute("BEGIN IMMEDIATE")
+    try:
+        present = {row[1] for row in db.execute("PRAGMA table_info(documents)")}
+        for column in _V3_COLUMNS:
+            if column.split()[0] not in present:
+                db.execute(f"ALTER TABLE documents ADD COLUMN {column}")
+        db.execute("UPDATE documents SET state = ? WHERE state = 'processed'", (ANALYZED,))
+        db.execute("UPDATE meta SET value = ? WHERE key = 'schema_version'", (SCHEMA_VERSION,))
+    except BaseException:
+        db.execute("ROLLBACK")
+        raise
+    db.execute("COMMIT")
 
 
 def _document(row: sqlite3.Row) -> Document:
@@ -665,10 +780,17 @@ def _document(row: sqlite3.Row) -> Document:
         applied_digest=row["applied_digest"],
         applied_title=row["applied_title"],
         applied_summary=row["applied_summary"],
+        verdict=row["verdict"],
+        assessment_value=row["assessment_value"],
+        flags=tuple(row["flags"].split(",")) if row["flags"] else (),
+        reasons=tuple(json.loads(row["reasons"])) if row["reasons"] else (),
+        duplicates=tuple(json.loads(row["duplicates"])) if row["duplicates"] else (),
+        acknowledged_note=row["acknowledged_note"],
     )
 
 
 __all__ = [
+    "ANALYZED",
     "DROPPED",
     "FAILED",
     "IMPORTED",
@@ -676,8 +798,8 @@ __all__ = [
     "IN_WORKSPACE",
     "NOT_SELECTED",
     "PLANNED",
-    "PROCESSED",
     "QUEUED",
+    "Assessment",
     "Document",
     "Ledger",
     "LedgerError",

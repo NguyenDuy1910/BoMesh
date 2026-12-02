@@ -45,7 +45,6 @@ from bomesh.document_structure import (
 from bomesh.runtime import AppRuntime
 from bomesh.services.knowledge_items.item_store import ItemService
 from bomesh.services.knowledge_items.indexing import ItemIngestionService
-from bomesh.services.taxonomy.assignments import rule_placement
 from bomesh.services.taxonomy.classification import ClassificationPlan
 from bomesh.storage.keys import content_key, new_content_id
 from harness import ApiClient, Fakes, Sessions
@@ -159,8 +158,8 @@ class Knowledge:
         """Index ``texts`` as chunks ``{item}:{n}`` of ``document`` (its current payload
         state), each citing paragraph ``texts/{n}`` of a Structured Document stored for
         its current revision, marked SUCCEEDED for that revision; returns the chunk IDs.
-        With a ``plan`` the document is classified as a run classifies it (its
-        collections and source match rules)."""
+        With a ``plan`` the document is then classified as a run's CLASSIFYING does
+        (its collections and source match rules), from that Structured Document."""
         page = highlights[0].page if highlights else None
         version = await self.store_structure(document, paragraphs(texts, page=page))
         async with transaction_scope(self.sessions) as session:
@@ -174,7 +173,6 @@ class Knowledge:
             collection = path[-1]
             revision = await ItemService(session).current_revision(document.id)
             assert revision is not None
-            ancestor_ids, source_id = await rule_placement(session, row)
         canonical = DocumentItem(
             id=str(row.id),
             title=row.item_name,
@@ -212,10 +210,13 @@ class Knowledge:
                 structure_version=version,
             ),
             processed_version=self.runtime.processing_version(),
-            plan=plan,
-            ancestor_ids=ancestor_ids,
-            source_id=source_id,
         )
+        if plan is not None:
+            await ItemIngestionService(
+                self.sessions,
+                index=self.runtime.item_index(),
+                structures=self.runtime.structure_store(),
+            ).classify_document(row.id, tenant_id=row.tenant_id, plan=plan)
         return [chunk.id for chunk in chunks]
 
     async def add_revision(

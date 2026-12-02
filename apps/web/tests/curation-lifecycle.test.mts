@@ -30,6 +30,8 @@ test("processing follows indexingState, independent of publication", () => {
   const cases = [
     ["PENDING", "pending"],
     ["RUNNING", "processing"],
+    ["ANALYZED", "analyzed"],
+    ["HELD", "held"],
     ["SUCCEEDED", "ready"],
     ["FAILED", "failed"],
     ["OUTDATED", "outdated"],
@@ -41,7 +43,7 @@ test("processing follows indexingState, independent of publication", () => {
     }
     assert.equal(PROCESSING_STATE[key], indexingState);
   }
-  assert.deepEqual([...PROCESSING_ORDER], ["pending", "processing", "ready", "failed", "outdated", "unsupported"]);
+  assert.deepEqual([...PROCESSING_ORDER], ["pending", "processing", "analyzed", "held", "ready", "failed", "outdated", "unsupported"]);
 });
 
 test("processing: a new document's submission has its candidate's state; a new version's or a decided one isn't processed", () => {

@@ -60,7 +60,9 @@ ITEM_KINDS = ("collection", "document")
 COLLECTION_TYPES = ("standard", "personal", "conversation_artifacts")
 #: ``Document.contentState`` (derived, never stored; :attr:`Item.content_state`).
 CONTENT_STATES = ("pending", "available", "failed")
-INDEX_STATUSES = ("pending", "processing", "ready", "failed", "unsupported")
+#: ``analyzed``: ANALYZE done, not indexed (unpublished); ``held``: published, not
+#: indexed until its value assessment is acknowledged.
+INDEX_STATUSES = ("pending", "processing", "analyzed", "held", "ready", "failed", "unsupported")
 REVISION_AUTHORS = ("assistant", "user")
 UPLOAD_STATUSES = ("pending", "available", "failed")
 CONTRIBUTION_KINDS = ("new_document", "new_revision")
@@ -81,6 +83,19 @@ ITEM_CONCEPT_STATES = ("suggested", "accepted", "rejected")
 CLASSIFICATION_OUTCOMES = ("assigned", "empty", "uncertain", "failed")
 APPLICABILITY_LEVELS = ("institution", "unit", "program", "cohort")
 SUPERSESSION_SOURCES = ("extracted", "human")
+#: Value assessment of a Document (``document_profiles.assessment_*``).
+ASSESSMENT_VERDICTS = ("ok", "review", "reject")
+ASSESSMENT_VALUES = ("high", "medium", "low", "none")
+ASSESSMENT_FLAGS = (
+    "personal_data",
+    "junk",
+    "low_value",
+    "duplicate",
+    "test_content",
+    "unreadable",
+)
+#: ``document_profiles.assessment_note``: the acknowledgement's reason.
+ASSESSMENT_NOTE_LENGTH = 500
 
 
 class Item(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -288,9 +303,13 @@ class ItemIndexState(Base):
     item_id: Mapped[UUID] = uuid_fk("items.id", primary_key=True)
     #: Only an Ingestion Run moves a Document past ``pending``.
     index_status: Mapped[str] = choice("pending")
-    #: ``processing_version()`` the current index was built with; ready with
-    #: a different current version reads as outdated.
+    #: The version of the phase the Document reached: ``processing_version()`` the
+    #: current index was built with (``ready``), ``analysis_version()`` its
+    #: analysis was made with (``analyzed``/``held``); either, different from
+    #: today's, reads as outdated. Kept while the Document is pending or
+    #: processing again, so a run reuses an analysis still current.
     processed_version: Mapped[str | None] = mapped_column(Text)
+    #: The revision that phase covered (indexed, or analyzed).
     indexed_revision_number: Mapped[int | None] = mapped_column(Integer)
     #: Set with a move, (un)publish or (un)delete; cleared once the Qdrant
     #: payload has been re-applied.
@@ -653,6 +672,11 @@ class DocumentProfile(Base):
     (``human``) or a source catalogue gave (``source``): extraction never
     overwrites either. ``source_metadata`` is the catalogue record the
     Document was imported from, as the source gave it.
+
+    ``assessment_*`` is the value assessment of revision ``assessment_revision``
+    (``services.taxonomy.assessment``); the acknowledgement covers revision
+    ``assessment_acknowledged_revision`` (given at publish, possibly before the
+    revision was assessed).
     """
 
     __tablename__ = "document_profiles"
@@ -662,6 +686,8 @@ class DocumentProfile(Base):
         # Supersession resolution: a number's documents, and the documents waiting for it.
         Index(None, "document_number_key"),
         Index(None, "unresolved_supersedes", postgresql_using="gin"),
+        Index(None, "assessment_verdict", "item_id"),
+        Index(None, "assessment_flags", postgresql_using="gin"),
         CheckConstraint(
             "(document_number IS NULL) = (document_number_key IS NULL)",
             name="document_number_has_key",
@@ -679,6 +705,33 @@ class DocumentProfile(Base):
         CheckConstraint(
             "source_metadata IS NULL OR jsonb_typeof(source_metadata) = 'object'",
             name="source_metadata_is_object",
+        ),
+        CheckConstraint(
+            one_of("assessment_verdict", ASSESSMENT_VERDICTS, nullable=True),
+            name="assessment_verdict_is_valid",
+        ),
+        CheckConstraint(
+            one_of("assessment_value", ASSESSMENT_VALUES, nullable=True),
+            name="assessment_value_is_valid",
+        ),
+        CheckConstraint(
+            "assessment_flags <@ ARRAY["
+            + ", ".join(f"'{flag}'" for flag in ASSESSMENT_FLAGS)
+            + "]::text[]",
+            name="assessment_flags_are_valid",
+        ),
+        CheckConstraint(
+            "(assessment_verdict IS NULL) = (assessment_revision IS NULL)",
+            name="assessment_has_revision",
+        ),
+        CheckConstraint(
+            "assessment IS NULL OR jsonb_typeof(assessment) = 'object'",
+            name="assessment_is_object",
+        ),
+        CheckConstraint(
+            "(assessment_acknowledged_revision IS NULL) = (assessment_acknowledged_at IS NULL)"
+            " AND (assessment_acknowledged_revision IS NULL) = (assessment_note IS NULL)",
+            name="assessment_acknowledgement_is_complete",
         ),
     )
 
@@ -711,6 +764,24 @@ class DocumentProfile(Base):
     #: "Source metadata"): ``{record, source, url, metadata, normalized, categories, digest}``;
     #: NULL for uploads and connector Documents.
     source_metadata: Mapped[JsonObject | None] = mapped_column(JSONB(none_as_null=True))
+    #: ``ok | review | reject`` (``assessment.verdict``); NULL until assessed.
+    assessment_verdict: Mapped[str | None] = mapped_column(String(16))
+    #: The model's ``high | medium | low | none``; NULL without a model answer.
+    assessment_value: Mapped[str | None] = mapped_column(String(16))
+    #: :data:`ASSESSMENT_FLAGS` raised by the detectors and the model.
+    assessment_flags: Mapped[list[str]] = text_array()
+    #: ``{reasons: [str], evidence: {detector: count}, duplicates: [item id],
+    #: model, prompt_version}``.
+    assessment: Mapped[JsonObject | None] = mapped_column(JSONB(none_as_null=True))
+    #: The revision the assessment describes.
+    assessment_revision: Mapped[int | None] = mapped_column(Integer)
+    #: Simhash (64-bit, signed) of the assessed revision's normalized text: near duplicates.
+    content_simhash: Mapped[int | None] = mapped_column(BigInteger)
+    #: The revision a publisher acknowledged the assessment of (PublishItem/ApproveContribution).
+    assessment_acknowledged_revision: Mapped[int | None] = mapped_column(Integer)
+    assessment_acknowledged_by_user_id: Mapped[UUID | None] = uuid_fk("users.id")
+    assessment_acknowledged_at: Mapped[datetime | None] = timestamp()
+    assessment_note: Mapped[str | None] = mapped_column(String(ASSESSMENT_NOTE_LENGTH))
     updated_at: Mapped[datetime] = updated_now()
 
 

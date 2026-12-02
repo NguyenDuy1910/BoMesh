@@ -39,6 +39,7 @@ import { classSchemes, conceptLabel, docAssignments, schemeByName, schemeIconNam
 import { cleanName, lastEvent, taxonomyHref, versionOf, type Flag } from "../../model";
 import { noteLines, type NoteLink } from "../../noteLinks";
 import { useCollectionAudience } from "../../queries";
+import { AssessmentBody } from "../Assessment";
 import { FieldTag, PlainSelect, SourceName } from "../parts";
 import type { Draft, SubView } from "./types";
 
@@ -145,6 +146,15 @@ export function Inspector(p: InspectorProps) {
       </header>
       <div className="cur-insp__body">
         <Context view={v} memberNames={p.memberNames} onCompare={p.onCompare} />
+        {/* The value assessment only when there's something to say: flagged, or acknowledged already (preview `detailPanel`). */}
+        {item?.document?.assessment?.verdict && item.document.assessment.verdict !== "OK" ? (
+          <section className="cur-insp__sec" aria-labelledby="cur-assess-h">
+            <h3 className="cur-insp__h" id="cur-assess-h">
+              Đánh giá giá trị
+            </h3>
+            <AssessmentBody assessment={item.document.assessment} compact />
+          </section>
+        ) : null}
         <Classification {...p} />
       </div>
       {p.selecting ? null : <DecisionBar {...p} />}
@@ -159,7 +169,8 @@ function Context({ view: v, memberNames, onCompare }: { view: SubView; memberNam
   const last = lastEvent(c);
   const note = last.kind === "RESUBMITTED" && last.message ? last.message : c.note;
   const asked = [...(c.events ?? [])].reverse().find((e) => e.kind === "CHANGES_REQUESTED");
-  const flags = v.flags.filter((f, i, all) => all.findIndex((x) => x.type === f.type) === i);
+  // Personal data is the value assessment's once the candidate is analyzed (its section says it, with the reasons).
+  const flags = v.flags.filter((f, i, all) => all.findIndex((x) => x.type === f.type) === i && !(f.type === "personal" && v.sub.item?.document?.assessment));
   if (!note && !(last.kind === "RESUBMITTED" && asked) && !flags.length) return null;
   return (
     <section className="cur-insp__sec">

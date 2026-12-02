@@ -88,6 +88,8 @@ Columns: **Name** (collection › folder · origin: the source, the contributor,
 
 **Bulk bar.** Selecting rows shows "N selected"; with the whole page selected, *Select all matching* (no number) extends the selection to every document the filters match, and the bar then reads *All matching selected*. Actions: **Process** (opens the Process dialog) · Publish · Unpublish · Archive, each with Undo where it can be undone.
 
+**Value assessment.** Every analyzed document carries the assistant's assessment ([details](DOCUMENT_LIFECYCLE.md#value-assessment)). The **Assessment** filter (`?assess=`) is the review queue: *Needs review* lists what it flagged and nobody confirmed, *Not worth publishing*, *Confirmed by a reviewer* and *No issues* narrow by verdict; **Flag** (`?flag=`) narrows by *Personal data*, *Junk content*, *Low value*, *Near-duplicate*, *Test content* or *Unreadable*. A flagged row tags its first flag before where it lives. **Publish** on a flagged document opens the confirm dialog (a required note); bulk **Publish** publishes the rest, starts their indexing and keeps the flagged ones selected ("Published 18 documents · skipped 6 flagged (still selected)").
+
 **Quality.** A *Quality* menu button in the toolbar (with the number of items) switches the list to one of three lists that keep published knowledge right — **Re-verification due** (expired or never verified; *Verify* per row, *Verify selected*, *Ask owners*) · **Missing details** (owner or summary; *Edit details*) · **Possible duplicates** (rows open Compare; ⋯ *Keep newer, archive the other* · *Not duplicates*; merging keeps one document, moves every reference — saved, recent, space materials, shortcuts, conversation references — to it and archives the duplicate; Undo restores the duplicate only, the references stay on the kept document). The lists show as pills with their counts above the list (`quality=`), with *Show all documents* to clear the filter; the list itself is `X.gov.queue(part)` (`features/governance.js`). Nothing here holds a document back.
 
 ### Processing
@@ -117,7 +119,7 @@ Submissions ready to decide — new documents' submissions once processed (or in
 
 ### Processing a selection
 
-**The Process dialog** asks for one decision and offers one optional input. It never publishes: people review, then publish. It is the same dialog from Processing and All.
+**The Process dialog** asks for one decision and offers one optional input. It never publishes: people review, then publish. Unpublished documents are analyzed only (read, classified, assessed); published ones are indexed too. It is the same dialog from Processing and All.
 
 - **Header:** "Process N documents" for checked rows, with a subtitle saying the AI reads each file and classifies it, plus the estimate ("About X min for N pages; you can keep working"). For *Select all matching* (a filter, not a counted list) it reads "Process the matching documents", with no estimate.
 - **Concepts the assistant may use:** a segmented control, *All* | *Selected*, with one hint line under it ("The assistant may use every concept." / "…only these 6 concepts.").
@@ -347,7 +349,7 @@ Scheduled syncs read only changes and process what they bring in. A changed file
 | Processing is explicit (the Process dialog, a row's fix, a sync) | Nothing is processed on upload (`item_model.md`). With 1,000+ documents an admin chooses what to spend processing on, sees the estimate first and can stop |
 | Classify once per document, at processing time (`document_profile.md`) | One model call per document, not per chunk; its summary gives every chunk context (`<document_profile>` in `contextual_rag.md`) |
 | Concept assignments live in the index's metadata, never in chunk text | Re-classifying after a scheme publish is a metadata update, not a re-index: the rules can improve every week at no indexing cost |
-| Process a submission before reviewing it; approval publishes only (`item_model.md` 4.7) | The reviewer decides on the assistant's classification of the file, not a title guess, and the classification isn't redone after approval. The reviewer still chooses what to process (no automatic run on submit, so declined files cost nothing), and approval never starts a run |
+| Process a submission before reviewing it; approval publishes, and publishing starts indexing (`item_model.md` 4.7) | The reviewer decides on the assistant's classification and assessment of the file, not a title guess, and the classification isn't redone after approval. The reviewer still chooses what to process (no automatic run on submit, so declined files cost nothing); the run approval starts only indexes what was analyzed |
 | Corrections are suggestions, not rules | A reviewer's change fixes one document; a keyword changes thousands. Only workspace admins change the rules, with the effect stated and Undo |
 | Batches by reason (Held back by a sync) and groups by concept (Labels awaiting review) | Each answers one question with one decision; a sample makes the decision trustworthy |
 | Folders are the collection's structure, managed in Contents | Collections and folders are one Item hierarchy (`item_model.md`); the tree people browse on the knowledge map is the tree editors manage, so there is no second "organisation" concept to keep in sync |

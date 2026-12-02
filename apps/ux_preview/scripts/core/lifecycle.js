@@ -3,12 +3,17 @@
 
    Two independent states, as in the backend (item_model.md: publication and indexing are separate):
    publication  can readers see it? — stage: review → changes ⇄ review → rejected | published ⇄ unpublished
-   processing   can search and the assistant use it? — status: pending (not processed) | processing (read → classified →
-                indexed, one ingestion run) | ready | failed | outdated | unsupported
-   Nothing is processed until someone asks: editors select documents in Knowledge Studio → Documents → Processing and press
-   Process; a source's sync processes what it brings in. A submission is processed before it's reviewed, so the reviewer
-   decides on the assistant's classification; approving never processes anything.
-   A document is searchable only when it is published and processed (isSearchable).
+   processing   can search and the assistant use it? — status: pending (not processed) | processing (a run task) |
+                analyzed (read, classified and assessed; not indexed because it isn't published) | held (published, but its
+                value assessment needs a reviewer's confirmation before it's indexed) | ready (indexed) | failed | outdated |
+                unsupported
+   Two phases: ANALYZE (read → classify → assess value) runs for every document in an explicit run; INDEX (add context →
+   embed → store) runs only for published documents, and publishing starts it. Editors select documents in Knowledge Studio →
+   Documents and press Process; a source's sync processes what it brings in. A submission is analyzed before it's reviewed,
+   so the reviewer decides on the assistant's classification and assessment; approving publishes, which starts indexing.
+   A document the assessment flagged (personal data, junk, low value, duplicate, test content, unreadable) is published only
+   with a confirmation and a note (assessmentOf, needsConfirmation); bulk publishing skips it.
+   A document is searchable only when it is published and indexed (isSearchable).
    Contribute  Anyone with knowledge.contribute uploads a file and picks (or lets the assistant suggest) the collection.
                It is a submission (stage 'review'), visible only to its contributor and that base's reviewers.
    Process     Reviewers process a new document's submission (Documents → Processing): the assistant classifies it against
@@ -70,17 +75,18 @@ const LIFECYCLE = {
   review: { tone: 'accent', label: 'In review', icon: 'clock', desc: 'A reviewer will check it before it’s published.' },
   changes: { tone: 'warning', label: 'Changes requested', icon: 'pencil', desc: 'A reviewer asked for changes before it can be published.' },
   rejected: { tone: 'danger', label: 'Declined', icon: 'x-circle', desc: 'A reviewer declined it. It won’t be published.' },
-  queued: { tone: 'default', label: 'Not processed', icon: 'circle-dashed', desc: 'Published, but not processed yet: people can open it from its collection; search and the assistant can’t use it until it’s processed.' },
+  queued: { tone: 'default', label: 'Not processed', icon: 'circle-dashed', desc: 'Published, but not indexed yet: people can open it from its collection; search and the assistant can’t use it until it’s indexed.' },
   publishing: { tone: 'accent', label: 'Processing', icon: 'loader', live: true, desc: 'Being read, classified and indexed. It will be searchable in a few minutes.' },
   published: { tone: 'success', label: 'Published', icon: 'check-circle', quiet: true, desc: 'Searchable and available to the assistant.' },
   update: { tone: 'warning', label: 'Changed at the source', icon: 'refresh', desc: 'The original changed at its source. Answers use the previous version until it’s processed again.' },
+  held: { tone: 'warning', label: 'Awaiting confirmation', icon: 'shield', desc: 'Published, but the assistant flagged it. It isn’t indexed until a reviewer confirms it should be published.' },
   failed: { tone: 'danger', label: 'Processing failed', icon: 'alert-circle', desc: 'It couldn’t be read or indexed. Process it again from Documents → Processing.' },
   versioned: { tone: 'success', label: 'Published as new version', icon: 'check-circle', quiet: true, desc: 'It replaced the earlier version of the document.' },
   stored: { tone: 'default', label: 'Stored, not searchable', icon: 'file', desc: 'This file type can’t be searched. People can still download it.' },
   unpublished: { tone: 'default', label: 'Unpublished', icon: 'eye-off', desc: 'Hidden from readers, search and answers. Editors can publish it.' },
   archived: { tone: 'default', label: 'Archived', icon: 'archive', desc: 'Removed from the library.' },
 };
-const STATUS_TO_LIFE = { pending: 'queued', processing: 'publishing', ready: 'published', outdated: 'update', failed: 'failed', unsupported: 'stored' };
+const STATUS_TO_LIFE = { pending: 'queued', analyzed: 'queued', processing: 'publishing', ready: 'published', held: 'held', outdated: 'update', failed: 'failed', unsupported: 'stored' };
 /** { key, label, tone, icon, desc, live } */
 function lifecycleOf(d) {
   let key;
@@ -96,18 +102,20 @@ function lifecycleOf(d) {
 /** Lifecycle chip (STATUS.life in ui.js uses the same vocabulary). */
 const lifeChip = (d, size) => { const l = lifecycleOf(d); return chip(l.label, { tone: l.tone, variant: l.quiet ? 'tertiary' : 'soft', dot: true, live: !!l.live, size, tip: l.desc }); };
 
-/* ═══════════════ Processing: read → classified → indexed, only when someone asks ═══════════════ */
+/* ═══════════════ Processing: analyze for everyone, index once published ═══════════════ */
 /** A document's processing state (the backend's indexingState), whatever its publication. A new document's submission has
-    one (it's processed before review); a new version's or a declined one doesn't. */
+    one (it's analyzed before review); a new version's or a declined one doesn't. */
 const PROCESSING = {
   pending: { label: 'Not processed', tone: 'default', icon: 'circle-dashed', desc: 'Not read, classified or indexed yet. Search and the assistant can’t use it.' },
-  processing: { label: 'Processing', tone: 'accent', icon: 'loader', live: true, desc: 'Being read, classified against your schemes and indexed.' },
-  ready: { label: 'Processed', tone: 'success', icon: 'check', desc: 'Read, classified and indexed: search and the assistant can use it once it’s published.' },
+  processing: { label: 'Processing', tone: 'accent', icon: 'loader', live: true, desc: 'Being read, classified and checked; indexed too when it’s published.' },
+  analyzed: { label: 'Analyzed, not indexed', tone: 'default', icon: 'check', desc: 'Read, classified and checked for value. It’s indexed once it’s published.' },
+  held: { label: 'Awaiting confirmation', tone: 'warning', icon: 'shield', desc: 'Published, but the assistant flagged it. It’s indexed once a reviewer confirms it should be published.' },
+  ready: { label: 'Processed', tone: 'success', icon: 'check', desc: 'Read, classified and indexed: search and the assistant can use it while it’s published.' },
   failed: { label: 'Failed', tone: 'danger', icon: 'alert-circle', desc: 'It couldn’t be read or indexed. Process it again from Processing.' },
   outdated: { label: 'Changed at the source', tone: 'warning', icon: 'refresh', desc: 'Changed since it was processed. Answers use the previous version until it’s processed again.' },
   unsupported: { label: 'Not supported', tone: 'default', icon: 'file', desc: 'Images and archives can’t be processed. People can still download them.' },
 };
-const PROCESSING_ORDER = ['pending', 'processing', 'ready', 'failed', 'outdated', 'unsupported'];
+const PROCESSING_ORDER = ['pending', 'processing', 'analyzed', 'held', 'ready', 'failed', 'outdated', 'unsupported'];
 /** An open submission of a new document: its file is processed before a reviewer decides (a new version's is processed
     once it's approved). */
 const isCandidate = d => stageOf(d) === 'review' && !d.submission?.versionOf;
@@ -118,9 +126,9 @@ function processingOf(d) {
   return PROCESSING[d.status] ? d.status : 'ready';
 }
 /** Ready for a reviewer's decision: a new document once processed (or a format that can't be), or a new version. */
-const readyToReview = d => stageOf(d) === 'review' && (!isCandidate(d) || ['ready', 'outdated', 'unsupported'].includes(processingOf(d)));
+const readyToReview = d => stageOf(d) === 'review' && (!isCandidate(d) || ['analyzed', 'ready', 'outdated', 'unsupported'].includes(processingOf(d)));
 /** Can it be processed (again)? Not while it runs, not an image or archive, not a new version waiting for review. */
-const canProcess = d => !!d && !d.archived && (['published', 'unpublished'].includes(stageOf(d)) || isCandidate(d)) && ['pending', 'failed', 'outdated', 'ready'].includes(processingOf(d)) && !UNPROCESSABLE.includes(d.type);
+const canProcess = d => !!d && !d.archived && (['published', 'unpublished'].includes(stageOf(d)) || isCandidate(d)) && ['pending', 'analyzed', 'held', 'failed', 'outdated', 'ready'].includes(processingOf(d)) && !UNPROCESSABLE.includes(d.type);
 const UNPROCESSABLE = ['png', 'jpg', 'jpeg', 'zip'];
 /** Whether people can read it, in words (the publication state, apart from processing). */
 const publicationOf = d => ({ review: 'In review', changes: 'Changes requested', rejected: 'Declined', unpublished: 'Unpublished', versioned: 'Published as a new version of the document it updates' }[stageOf(d)] || 'Published');
@@ -129,6 +137,75 @@ const versionTarget = d => (stageOf(d) === 'versioned' ? docById(d.submission?.v
 /** In search: published and processed — the only documents search and the assistant use (catalog.js isSearchable only
     says the text is readable). */
 const inSearch = d => stageOf(d) === 'published' && d.status === 'ready';
+
+/* ═══════════════ Value assessment: is it worth publishing? ═══════════════
+   Analyzing a document also assesses it (backend document_profiles.assessment_*, api DocumentAssessment): deterministic
+   detectors (personal data in lists and tables, junk, test content, near-duplicates) plus the classification call's own
+   judgement of its value. d.assessment = { verdict: ok | review | reject, value: high | medium | low | none, flags: [keys of
+   ASSESS_FLAGS], reasons: [≤ 3 short phrases], duplicates: [doc ids], revision, ack?: { by, at, note } }. Absent until the
+   document is analyzed (documents indexed before the value gate have none). A flagged document is published only with a
+   reviewer's confirmation and a note (ack, per revision); otherwise publishing it fails and a sync or run holds it. */
+const ASSESS_FLAGS = {
+  personal_data: { label: 'Personal data', icon: 'shield', tone: 'danger', desc: 'Lists or records about people: names with student IDs, grades, phone numbers, e-mails or birth dates.' },
+  junk: { label: 'Junk content', icon: 'trash', tone: 'warning', desc: 'Too little readable text, garbled characters or only boilerplate.' },
+  low_value: { label: 'Low value', icon: 'thumbs-down', tone: 'warning', desc: 'Unlikely to help anyone study, teach, research or follow a procedure.' },
+  duplicate: { label: 'Near-duplicate', icon: 'copy', tone: 'warning', desc: 'Almost the same text as another document in the workspace.' },
+  test_content: { label: 'Test content', icon: 'flask', tone: 'warning', desc: 'Looks like a test or sample file.' },
+  unreadable: { label: 'Unreadable', icon: 'alert-circle', tone: 'danger', desc: 'Its text couldn’t be read.' },
+};
+const ASSESS_VERDICT = {
+  ok: { label: 'No issues', tone: 'success', icon: 'check-circle', desc: 'Worth publishing: nothing the assistant should flag.' },
+  review: { label: 'Needs review', tone: 'warning', icon: 'alert', desc: 'Check it before publishing: publishing needs your confirmation and a note.' },
+  reject: { label: 'Not worth publishing', tone: 'danger', icon: 'x-circle', desc: 'Test content, or junk with no value. Archive it unless you know better.' },
+};
+const ASSESS_VALUE = { high: 'High value', medium: 'Medium value', low: 'Low value', none: 'No value' };
+/** The verdict rule (backend: one pure function): reject test content, and junk or unreadable text the model finds no
+    value in; review anything flagged or of low or no value; else ok. */
+function assessVerdict(value, flags) {
+  const f = new Set(flags);
+  if (f.has('test_content') || ((f.has('junk') || f.has('unreadable')) && value === 'none')) return 'reject';
+  if (f.size || value === 'low' || value === 'none') return 'review';
+  return 'ok';
+}
+/** The document's assessment; an analyzed or held document seeded without one is assessed on first use (the mock's stand-in
+    for the analysis that wrote it). */
+function assessmentOf(d) {
+  if (!d) return null;
+  if (!d.assessment && ['analyzed', 'held'].includes(d.status) && !kbById(d.kb)?.personal) d.assessment = assessDoc(d);
+  return d.assessment || null;
+}
+/** Flagged and not confirmed for its current revision: publishing it needs a confirmation and a note. */
+const needsConfirmation = d => { const a = assessmentOf(d); return !!a && a.verdict !== 'ok' && !a.ack; };
+/** Documents → All's Assessment filter (?assess=): needs = review or reject (the "Needs review" queue). */
+const assessKey = d => assessmentOf(d)?.verdict || '';
+const PII_LIST_RE = /danh sách (sinh viên|lớp|học viên|liên hệ|điện thoại)|bảng điểm|điểm danh|contact list|attendance|grade list|\bcv\b|résumé|resume|transcript|salary|payslip|passport|national id|cccd|customer export/i;
+const LOW_RE = /\b(untitled|copy of)\b|không tiêu đề|bản sao của|^nháp/i;
+const TEST_RE = /\b(zztest|test|lorem ipsum|tải thử|thử nghiệm|sample file)\b/i;
+/** Assess a document as its analysis does (mock, deterministic): personal-data lists by their title, test files, untitled
+    scraps, unreadable text, near-duplicates of a published or analyzed document of the workspace analyzed before it (same
+    text: the same normalized title here, catalog.js normTitle), and the model's value (a list of people is of little use as
+    knowledge). */
+function assessDoc(d) {
+  const flags = [], reasons = [], t = normTitle(d.name);
+  const when = x => (x.status === 'processing' ? Infinity : x.processedAt ?? x.updated);
+  const dups = D.docs.filter(o => o !== d && !o.archived && ['ready', 'analyzed', 'held'].includes(o.status) && when(o) < when(d) && normTitle(o.name) === t).map(o => o.id).slice(0, 3);
+  const text = [d.name, d.submission?.note, d.summary].filter(Boolean).join(' ');
+  const list = /^danh sách|contact list|attendance|grade list|customer export/i.test(d.name);
+  if (PII_LIST_RE.test(text) || PERSONAL_RE.test(text)) { flags.push('personal_data'); reasons.push(list ? 'A list of people with their IDs or results' : 'Names people with their personal details'); }
+  if (TEST_RE.test(d.name)) { flags.push('test_content'); reasons.push('Looks like a test upload'); }
+  if (LOW_RE.test(d.name)) { flags.push('low_value'); reasons.push('An untitled scrap with little to learn from'); }
+  if (/no readable text/i.test(d.error || '')) { flags.push('unreadable'); reasons.push('No readable text'); }
+  if (dups.length) { flags.push('duplicate'); reasons.push('Same text as a document already in the workspace'); }
+  const value = flags.includes('test_content') || flags.includes('unreadable') ? 'none' : list || flags.includes('low_value') ? 'low' : flags.includes('personal_data') ? 'medium' : hashOf(d.id) % 3 ? 'high' : 'medium';
+  return { verdict: assessVerdict(value, flags), value, flags, reasons: reasons.slice(0, 3), duplicates: dups, revision: res(d).version };
+}
+/** Confirm publishing a flagged document (api acknowledgeAssessment + assessmentNote, ≤ 500 characters): kept with its
+    current revision and audited. */
+function confirmAssessment(d, note) {
+  const a = assessmentOf(d); if (!a) return;
+  a.ack = { by: me().id, at: Date.now(), note: note.trim().slice(0, 500) };
+  lifeAudit('Confirmed publishing a flagged document', `${d.name} · ${a.flags.map(f => ASSESS_FLAGS[f]?.label || f).join(', ')}`);
+}
 
 /* ═══════════════ Classification and what reviewers teach it ═══════════════ */
 /** Concepts the pipeline chose (not a person): applied by the assistant, or synced without anyone touching them. */
@@ -197,16 +274,21 @@ const openAssignmentBatches = (scheme = '') => (D.assignmentBatches || []).filte
 /** Processing runs started from Documents (D.runs with kind 'process', no source): the one in flight, if any. */
 const activeProcessRun = () => (D.runs || []).find(r => r.kind === 'process' && r.status === 'running') || null;
 /* ── A document's processing steps (an ingestion run task's `phases`, api IngestionTask): the pipeline's phases grouped
-   into the five steps people see. Task: { state: queued | running | succeeded | failed | cancelled, phases: [{ phase,
-   state, start, end }], error, ocr? }. A step the task went past without entering (no published concepts to choose among,
-   contextual retrieval off) was skipped. ── */
+   into the five steps people see — the first two analyze (every document), the last three index (published documents
+   only). Task: { state: queued | running | succeeded | failed | cancelled, phases: [{ phase, state, start, end }], error,
+   ocr?, stop? }. A step the task went past without entering (no published concepts to choose among, contextual retrieval
+   off) was skipped; `stop` says why a task ended after analyzing: 'unpublished' (indexed once it's published) or 'held'
+   (its assessment waits for a reviewer's confirmation); `reuse` marks a task that only indexes (publishing an analyzed
+   document reuses its analysis). ── */
 const PROC_STEPS = [
   { id: 'read', label: 'Read the file', phases: ['FETCHING', 'PARSING', 'OCR'], desc: 'Opens the file and splits it into passages', ocrDesc: 'Opens the file, recognizes its text and splits it into passages' },
-  { id: 'classify', label: 'Classify', phases: ['CLASSIFYING'], desc: 'Files it under each scheme’s concepts and reads its issuing details', skipped: 'Skipped: no published concepts to choose among' },
-  { id: 'context', label: 'Add context', phases: ['CHUNKING'], desc: 'Situates each passage in the document', skipped: 'Skipped: contextual retrieval is off' },
-  { id: 'embed', label: 'Embed', phases: ['EMBEDDING'], desc: 'Turns passages into vectors for search' },
-  { id: 'index', label: 'Index', phases: ['INDEXING'], desc: 'Stores them so search and the assistant find them' },
+  { id: 'classify', label: 'Classify and check', phases: ['CLASSIFYING'], desc: 'Files it under each scheme’s concepts, reads its issuing details and checks what it’s worth', skipped: 'Skipped: no published concepts to choose among' },
+  { id: 'context', label: 'Add context', phases: ['CHUNKING'], desc: 'Situates each passage in the document', skipped: 'Skipped: contextual retrieval is off', index: true },
+  { id: 'embed', label: 'Embed', phases: ['EMBEDDING'], desc: 'Turns passages into vectors for search', index: true },
+  { id: 'index', label: 'Index', phases: ['INDEXING'], desc: 'Stores them so search and the assistant find them', index: true },
 ];
+/** Why the index steps didn't run, per `task.stop`. */
+const STOP_WHY = { unpublished: 'Indexed once it’s published', held: 'Indexed once a reviewer confirms publishing it' };
 /** The task's steps: { ...step, state: todo | running | done | failed | skipped, ms } — ms: time spent so far (running) or
     in total. */
 function procSteps(task, now = Date.now()) {
@@ -217,7 +299,8 @@ function procSteps(task, now = Date.now()) {
     const ms = mine.reduce((a, p) => a + Math.max(0, (p.end || now) - (p.start || now)), 0);
     const state = mine.some(p => p.state === 'FAILED') ? 'failed' : mine.some(p => p.state === 'RUNNING') ? 'running'
       : mine.length ? 'done' : i < lastSeen || (task?.state === 'succeeded') ? 'skipped' : 'todo';
-    return { ...s, state: ended && state === 'running' ? 'todo' : state, ms: mine.length ? ms : 0, ocr: s.id === 'read' && ph.some(p => p.phase === 'OCR') };
+    const later = s.index && task?.stop && !mine.length ? { skipped: STOP_WHY[task.stop] } : !s.index && task?.reuse && !mine.length ? { skipped: 'Reused from its analysis' } : {};
+    return { ...s, ...later, state: ended && state === 'running' ? 'todo' : state, ms: mine.length ? ms : 0, ocr: s.id === 'read' && ph.some(p => p.phase === 'OCR') };
   });
 }
 /** The step it's at (running or failed), with its 1-based position. */
@@ -431,7 +514,7 @@ function aiOf(d) {
   const c = d.submission?.confirmed || null;
   const text = [d.name, d.submission?.note, c?.summary, d.summary].filter(Boolean).join(' ');
   const similar = similarDocs(d);
-  const done = isCandidate(d) && ['ready', 'outdated'].includes(d.status) ? classifiedOnProcessing(d) : null;
+  const done = isCandidate(d) && ['analyzed', 'ready', 'outdated'].includes(d.status) ? classifiedOnProcessing(d) : null;
   const matched = done ? done.result : classifyDoc(d, null, text);
   const mine = (c?.concepts || []).filter(conceptById), mineSchemes = new Set(mine.map(id => conceptById(id).scheme));
   const fromContributor = mine.map((id, i) => { const m = matched.assignments.find(x => x.id === id); return { id, state: 'accepted', source: 'human', conf: 1, ...(i === 0 || !mine.slice(0, i).some(o => conceptById(o).scheme === conceptById(id).scheme) ? { primary: true } : {}), why: { ...(m?.why || {}), contributor: true } }; });
@@ -608,12 +691,14 @@ function resubmit(d, { note = '', file } = {}) {
 /** Contributor withdraws a submission (tombstone). */
 function withdraw(d) { d.archived = true; event(d, 'withdrawn'); lifeAudit('Withdrew a submission', d.name); }
 /** Reviewer approves with the final classification and publishes. decision: { concepts (ids across schemes; omitted = the
-    assistant's assignments as they are, suggested ones still awaiting review), kb, summary, title?, asVersionOf }.
-    Approval never processes: a new document was processed before review and stays as it was (its index follows it to the
-    collection); a new version is appended Not processed, and waits in Documents → Processing. A reviewer's change to the
-    concepts is always recorded as a correction (label learning). `title` renames a new document (its file keeps its name).
+    assistant's assignments as they are, suggested ones still awaiting review), kb, summary, title?, asVersionOf,
+    assessmentNote? (confirms publishing a flagged document: api acknowledgeAssessment + assessmentNote) }.
+    A new document was analyzed before review; publishing it starts indexing from that analysis (X.indexOnPublish). A new
+    version is appended Not processed, and waits in Documents → Processing. A reviewer's change to the concepts is always
+    recorded as a correction (label learning). `title` renames a new document (its file keeps its name).
     Returns the published document. */
 function approveAndPublish(d, decision = {}) {
+  if (decision.assessmentNote) confirmAssessment(d, decision.assessmentNote);
   const ai = aiOf(d), aiIds = ai.concepts.map(x => x.id);
   const holder = { concepts: decision.concepts ? [] : ai.concepts.map(storedAssignment), uncertain: decision.concepts ? [] : [...(ai.uncertain || [])] };
   if (decision.concepts) { holder.uncertain = [...(ai.uncertain || [])]; setDocConcepts(holder, decision.concepts); }
@@ -640,13 +725,20 @@ function approveAndPublish(d, decision = {}) {
   if (decision.title) d.name = decision.title;
   Object.assign(d, { stage: 'published', status: unsupported ? 'unsupported' : processingOf(d), ...meta });
   lifeAudit('Approved and published a document', d.name);
+  X.indexOnPublish?.([d]);
   return d;
 }
 function requestChanges(d, text) { d.stage = 'changes'; event(d, 'changes', text); lifeAudit('Requested changes', d.name); }
 function rejectSubmission(d, text) { d.stage = 'rejected'; event(d, 'rejected', text); lifeAudit('Declined a submission', d.name); }
 function unpublish(d, text = '') { d.stage = 'unpublished'; event(d, 'unpublished', text); lifeAudit('Unpublished a document', d.name); }
-/** Publishing again keeps how far it was processed (unpublishing never removes the index). */
-function republish(d) { d.stage = 'published'; event(d, 'published'); lifeAudit('Published a document again', d.name); }
+/** Publishing (again) keeps how far it was processed (unpublishing never removes the index) and starts indexing what
+    isn't indexed yet (`index: false` when the caller starts it for many at once). A flagged document needs `note`, the
+    reviewer's confirmation (needsConfirmation). */
+function republish(d, note = '', { index = true } = {}) {
+  if (note) confirmAssessment(d, note);
+  d.stage = 'published'; event(d, 'published'); lifeAudit('Published a document again', d.name);
+  if (index) X.indexOnPublish?.([d]);
+}
 /** Restore a snapshot taken with snapDoc (Undo for any lifecycle change). */
 const snapDoc = d => JSON.parse(JSON.stringify(d));
 function restoreDoc(d, snap) { Object.keys(d).forEach(k => delete d[k]); Object.assign(d, snap); }

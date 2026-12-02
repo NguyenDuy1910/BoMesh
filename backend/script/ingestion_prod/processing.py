@@ -1,12 +1,16 @@
 """``process``: cohort runs of trigger BULK, executed by this process's bulk lane.
 
-Imported documents are processed in explicit-item runs (``IngestionRuns.create_bulk``,
+Imported documents are analyzed in explicit-item runs (``IngestionRuns.create_bulk``,
 at most 1000 items) while the queued and running documents of the open
-cohorts stay under ``max_in_flight``. The runs are executed in this process
-by ``run_lane(lane="bulk")`` with the profile's models: the default lane (the
-docker worker) never claims them. Each document's task outcome and error class
-lands in the ledger. Ctrl-C stops the lane — running documents are queued again
-— and the next start picks the open runs up again.
+cohorts stay under ``max_in_flight``. The documents are unpublished, so a run
+only ANALYZES them (parse, chunks, metadata, facets and the value assessment —
+one classification call each; no contextualization, no embedding, no Qdrant
+write): indexing starts when ``publish`` publishes them. The runs are executed
+in this process by ``run_lane(lane="bulk")`` with the profile's models: the
+default lane (the docker worker) never claims them. Each document's task
+outcome, error class and assessment (verdict, flags, reasons) land in the
+ledger. Ctrl-C stops the lane — running documents are queued again — and the
+next start picks the open runs up again.
 """
 
 from __future__ import annotations
@@ -29,20 +33,25 @@ from bomesh.services.ingestion.runs import IngestionRuns
 from bomesh.services.ingestion.worker import run_lane
 from script.ingestion_prod.console import Console, duration
 from script.ingestion_prod.ledger import (
+    ANALYZED,
     FAILED,
     IMPORT_FAILED,
     IMPORTED,
     NOT_SELECTED,
     PLANNED,
-    PROCESSED,
     QUEUED,
     Ledger,
     Outcome,
 )
 from script.ingestion_prod.profile import Profile
+from script.ingestion_prod.review import sync_assessments
 from script.ingestion_prod.workspace import Target
 
 log = logging.getLogger(__name__)
+
+#: A bulk run publishing appended documents to for indexing (``KnowledgeItemService.publish``
+#: with ``index_lane="bulk"``), as opposed to a cohort run this script created.
+PUBLISH_RUN = IngestionRun.configuration.contains({"publish": True})
 
 #: The executor's log line when a provider pauses a run (``executor.py``).
 PAUSE_MARK = "run paused"
@@ -153,7 +162,7 @@ async def reconcile(runtime: AppRuntime, ledger: Ledger) -> dict[str, int]:
     """Bring the ledger in line with the database before processing.
 
     A document whose Item is gone is planned again (the next import recreates
-    it); one the database shows in an open bulk run the ledger did not record
+    it); one the database shows in an open cohort run the ledger did not record
     (a crash between creating the run and writing the ledger) is adopted.
     """
     documents = [doc for doc in ledger.documents((IMPORTED, QUEUED)) if doc.item_id]
@@ -175,6 +184,7 @@ async def reconcile(runtime: AppRuntime, ledger: Ledger) -> dict[str, int]:
                         IngestionRunItem.item_id.in_(ids),
                         IngestionRun.trigger_type == BULK_TRIGGER,
                         IngestionRun.status.in_(ACTIVE_RUN_STATUSES),
+                        ~PUBLISH_RUN,
                     )
                     .order_by(IngestionRun.created_at)
                 )
@@ -194,9 +204,11 @@ async def reconcile(runtime: AppRuntime, ledger: Ledger) -> dict[str, int]:
 @dataclass
 class ProcessSummary:
     cohorts: int = 0
-    processed: int = 0
+    analyzed: int = 0
     failed: int = 0
     not_selected: int = 0
+    #: Analyzed documents by assessment verdict (ledger copy; ``None`` = no assessment).
+    verdicts: dict[str | None, int] = field(default_factory=dict)
     interrupted: bool = False
 
 
@@ -224,7 +236,7 @@ class Processor:
         importing: asyncio.Event | None = None,
         lane: bool = True,
     ) -> ProcessSummary:
-        """Process until nothing is left (or ``stop``); ``importing`` is set while the
+        """Analyze until nothing is left (or ``stop``); ``importing`` is set while the
         import still adds documents. ``lane=False`` leaves execution to another bulk-lane
         process (tests drive the lane themselves)."""
         settings = self._profile.processing
@@ -239,7 +251,7 @@ class Processor:
         lane_stop = asyncio.Event()
         lane_task = asyncio.create_task(run_lane(self._runtime, lane="bulk", stop=lane_stop)) if lane else None
         started = time.monotonic()
-        done_at_start = self._ledger.count(PROCESSED, FAILED, NOT_SELECTED)
+        done_at_start = self._ledger.count(ANALYZED, FAILED, NOT_SELECTED)
         failures = 0
         try:
             while not stop.is_set():
@@ -284,13 +296,15 @@ class Processor:
                 await asyncio.gather(lane_task, return_exceptions=True)
             logging.getLogger("bomesh.services.ingestion").removeHandler(self.pauses)
             await self.poll()
-        summary.processed = self._ledger.count(PROCESSED)
+        summary.analyzed = self._ledger.count(ANALYZED)
         summary.failed = self._ledger.count(FAILED)
         summary.not_selected = self._ledger.count(NOT_SELECTED)
+        summary.verdicts = dict(self._ledger.group_counts("verdict", where=f"state = '{ANALYZED}'"))
         return summary
 
     async def poll(self) -> tuple[int, list[str]]:
-        """Record the open runs' outcomes; the documents queued or running and the runs still open."""
+        """Record the open runs' outcomes and the analyzed documents' assessments; the
+        documents queued or running and the runs still open."""
         open_runs = self._ledger.open_runs()
         states = await run_states(self._runtime, open_runs)
         in_flight = 0
@@ -316,6 +330,7 @@ class Processor:
             if not state.finished:
                 in_flight += state.in_flight
                 still_open.append(run_id)
+        await sync_assessments(self._runtime, self._ledger)
         return in_flight, still_open
 
     async def _cohort(self, size: int) -> None:
@@ -337,7 +352,7 @@ class Processor:
         )
 
     def _line(self, started: float, done_at_start: int, in_flight: int, runs: int, importing: bool) -> str:
-        done = self._ledger.count(PROCESSED, FAILED, NOT_SELECTED)
+        done = self._ledger.count(ANALYZED, FAILED, NOT_SELECTED)
         failed = self._ledger.count(FAILED)
         remaining = self._ledger.count(IMPORTED, QUEUED) + (
             self._ledger.count(PLANNED, IMPORT_FAILED) if importing else 0
@@ -346,15 +361,18 @@ class Processor:
         finished_now = done - done_at_start
         rate = finished_now / elapsed * 60 if elapsed > 0 else 0.0
         eta = remaining / (finished_now / elapsed) if finished_now else None
+        verdicts = dict(self._ledger.group_counts("verdict", where=f"state = '{ANALYZED}'"))
         return (
-            f"process {done}/{done + remaining} · failed {failed} · in flight {in_flight} ({runs} runs)"
+            f"analyze {done}/{done + remaining} · failed {failed}"
+            f" · flagged {verdicts.get('review', 0) + verdicts.get('reject', 0)}"
+            f" · in flight {in_flight} ({runs} runs)"
             f" · {rate:.1f}/min · ETA {duration(eta)} · {self.pauses.describe()}"
             + (" · importing" if importing else "")
         )
 
 
-
 __all__ = [
+    "PUBLISH_RUN",
     "PauseWatch",
     "ProcessSummary",
     "Processor",

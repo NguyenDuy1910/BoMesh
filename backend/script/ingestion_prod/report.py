@@ -1,13 +1,15 @@
-"""``status`` and ``report``: the ledger and the database's view of the cohort runs.
+"""``status`` and ``report``: the ledger and the database's view of the cohort runs and the review.
 
-``status`` prints; ``report`` also writes ``reports/<timestamp>.md``. Runs do not
-record model tokens or calls; the report gives what they do record: task
-outcomes and error classes (archive members included), chunks, time per
-phase, and throughput. In the records layout it starts with one line per
-source: records discovered, with full text, metadata only, files downloaded,
-documents imported, duplicates and skipped, failures by reason (crawl, import,
-processing), categories and their parent relations, metadata completeness and
-classification coverage.
+``status`` prints; ``report`` also writes ``reports/<timestamp>.md``; both write the
+review sheet ``reports/review-<ts>.csv`` (``review.py``). Runs do not record model
+tokens or calls; the report gives what they do record: task outcomes and error
+classes of the analysis cohorts (archive members included), chunks, time per
+phase, and throughput; then the review: documents per assessment verdict and
+flag, the top reasons and the index states (analyzed, held, ready). In the
+records layout it starts with one line per source: records discovered, with
+full text, metadata only, files downloaded, documents imported, duplicates and
+skipped, failures by reason (crawl, import, processing), categories and their
+parent relations, metadata completeness and classification coverage.
 """
 
 from __future__ import annotations
@@ -21,15 +23,16 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 
 from bomesh.db.engine import transaction_scope
-from bomesh.db.models import IngestionRunItem, Item, ItemConcept, ItemUpload
+from bomesh.db.models import IngestionRunItem, ItemConcept
 from bomesh.runtime import AppRuntime
 from script.ingestion_prod.console import duration
 from script.ingestion_prod.crawl.store import iter_categories, iter_jsonl
-from script.ingestion_prod.ledger import IN_WORKSPACE, Ledger
+from script.ingestion_prod.ledger import ANALYZED, IN_WORKSPACE, Ledger
 from script.ingestion_prod.profile import Profile
+from script.ingestion_prod.review import ReviewSummary, render_review
 
 _LIMIT_DETAIL = re.compile(r" \(\d+ (?:MiB|pages)\)$")
 _CHUNK = 1000
@@ -59,7 +62,7 @@ class SourceLine:
     categories: int = 0
     relations: int = 0
     completeness: float = 0.0
-    processed: int = 0
+    analyzed: int = 0
     classified: int = 0
     #: Item ids of the source's documents (classification coverage).
     item_ids: list[str] = field(default_factory=list)
@@ -85,7 +88,7 @@ class Summary:
     task_seconds: list[float] = field(default_factory=list)
     span_seconds: float | None = None
     phase_seconds: Counter[str] = field(default_factory=Counter)
-    unpublished_ready: int = 0
+    review: ReviewSummary | None = None
     sources: list[SourceLine] = field(default_factory=list)
 
 
@@ -159,8 +162,8 @@ def source_lines(profile: Profile, ledger: Ledger) -> list[SourceLine]:
             held.failures[f"import: {(row['error'] or 'unknown').split(':')[0]}"] += 1
         elif row["state"] == "failed":
             held.failures[f"processing: {row['error_class'] or 'unknown'}"] += 1
-        if row["state"] == "processed":
-            held.processed += 1
+        if row["state"] == ANALYZED:
+            held.analyzed += 1
     for source in list(lines):
         for failure in iter_jsonl(root / "failed" / f"{source}.jsonl"):
             stage = failure.get("stage") or "crawl"
@@ -173,7 +176,7 @@ def source_lines(profile: Profile, ledger: Ledger) -> list[SourceLine]:
 
 
 async def add_database(summary: Summary, runtime: AppRuntime, ledger: Ledger) -> None:
-    """Tasks of the ledger's runs (archive members too) and the unpublished processed documents."""
+    """Tasks of the ledger's cohort runs (archive members too) and the sources' classification coverage."""
     run_ids = [UUID(run[1]) for run in summary.runs]
     known = set(ledger.by_item())
     started: list[datetime] = []
@@ -211,25 +214,6 @@ async def add_database(summary: Summary, runtime: AppRuntime, ledger: Ledger) ->
                     summary.phase_seconds[str(phase.get("phase"))] += seconds
     if started:
         summary.span_seconds = (max(finished) - min(started)).total_seconds()
-    items = [UUID(item) for item in known]
-    for start in range(0, len(items), _CHUNK):
-        chunk = items[start : start + _CHUNK]
-        async with transaction_scope(runtime.sessions()) as session:
-            summary.unpublished_ready += int(
-                await session.scalar(
-                    select(func.count())
-                    .select_from(Item)
-                    .outerjoin(ItemUpload, ItemUpload.item_id == Item.id)
-                    .where(
-                        or_(Item.id.in_(chunk), ItemUpload.archive_item_id.in_(chunk)),
-                        Item.item_kind == "document",
-                        Item.deleted_at.is_(None),
-                        Item.is_published.is_(False),
-                        Item.index_status == "ready",
-                    )
-                )
-                or 0
-            )
     for held in summary.sources:
         ids = [UUID(item) for item in held.item_ids if item]
         for start in range(0, len(ids), _CHUNK):
@@ -288,13 +272,13 @@ def render(summary: Summary, *, markdown: bool) -> list[str]:
         statuses = Counter(run[3] for run in summary.runs)
         lines.append(", ".join(f"{status} {count}" for status, count in sorted(statuses.items())) + f" ({len(summary.runs)} cohorts)")
     if summary.tasks:
-        lines.append(heading("Tasks (archive members included)"))
+        lines.append(heading("Analysis tasks (archive members included)"))
         lines += _pairs(summary.tasks.most_common(), ("status", "tasks"), markdown)
         if summary.members:
             lines.append("archive members: " + ", ".join(f"{k} {v}" for k, v in summary.members.most_common()))
         if summary.task_errors:
             lines += _pairs(summary.task_errors.most_common(), ("errorClass", "tasks"), markdown)
-        lines.append(f"chunks indexed: {summary.chunks}")
+        lines.append(f"chunks: {summary.chunks}")
         if summary.task_seconds:
             lines.append(
                 f"task time: median {duration(statistics.median(summary.task_seconds))}, "
@@ -312,7 +296,9 @@ def render(summary: Summary, *, markdown: bool) -> list[str]:
                 f"{phase} {duration(seconds)}" for phase, seconds in summary.phase_seconds.most_common()
             ))
         lines.append("model tokens/calls: not recorded by ingestion runs")
-    lines.append(f"\nprocessed and still unpublished (ready to review): {summary.unpublished_ready}")
+    if summary.review is not None:
+        lines.append("")
+        lines += render_review(summary.review, markdown=markdown)
     return lines
 
 
@@ -331,7 +317,7 @@ def _sources(sources: list[SourceLine], markdown: bool) -> list[str]:
             held.source, held.discovered, held.fulltext, held.metadata_only, held.downloaded, held.imported,
             held.duplicate, held.excluded, held.skipped, held.categories, held.relations,
             f"{held.completeness:.0%}",
-            f"{held.classified}/{held.processed} ({held.classified / held.processed:.0%})" if held.processed else "–",
+            f"{held.classified}/{held.analyzed} ({held.classified / held.analyzed:.0%})" if held.analyzed else "–",
         )
         for held in sources
     ]
@@ -348,7 +334,7 @@ def _sources(sources: list[SourceLine], markdown: bool) -> list[str]:
             lines.append(f"{'- ' if markdown else '  '}{held.source} — {reason}: {count}")
     lines.append(
         "completeness = share of title, abstract, authors, issued, document type, language, keywords and faculty "
-        "filled; classified = processed documents with a live concept label"
+        "filled; classified = analyzed documents with a live concept label"
     )
     return lines
 

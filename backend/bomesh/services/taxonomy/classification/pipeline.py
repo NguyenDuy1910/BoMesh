@@ -262,6 +262,12 @@ class ClassificationOutcome:
     #: False for rerank / scheme-filtered runs.
     write_profile: bool
     suggest_only: bool
+    #: The model's value assessment (``services.taxonomy.assessment``): ``value``
+    #: (None without an answer), ``flags`` and ``reasons``, and the model that answered.
+    value: str | None = None
+    flags: tuple[str, ...] = ()
+    reasons: tuple[str, ...] = ()
+    model: str | None = None
 
 
 # --------------------------------------------------------------------------- plan
@@ -1083,6 +1089,10 @@ def decide(
         model_called=request.needs_model and answer is not None,
         write_profile=plan.write_profile,
         suggest_only=suggest_only,
+        value=answer.value if answer is not None else None,
+        flags=answer.flags if answer is not None else (),
+        reasons=answer.reasons if answer is not None else (),
+        model=answer.model if answer is not None else None,
     )
 
 

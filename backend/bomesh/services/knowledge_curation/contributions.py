@@ -96,15 +96,21 @@ from bomesh.services.knowledge_items.items import (
 )
 from bomesh.services.knowledge_items.queries import indexing_state
 from bomesh.services.taxonomy import assignments
+from bomesh.services.taxonomy.assessment import (
+    assessment_contribution_flags,
+    carry_acknowledgement,
+    require_assessment_acknowledged,
+)
 from bomesh.services.taxonomy.names import parse_concept
 
 PUBLISH = "items.publish"
 CLOSED_DELETABLE = ("rejected", "withdrawn")
 REVIEWED_KIND = "contribution_reviewed"
 SUBMITTED_KIND = "contribution_submitted"
-#: ``index_status`` of a processed candidate: ``ready`` (indexingState SUCCEEDED or
-#: OUTDATED) or ``unsupported`` (a format processing cannot read).
-PROCESSED_INDEX_STATUSES = ("ready", "unsupported")
+#: ``index_status`` of an analyzed candidate: ``analyzed`` (indexingState ANALYZED or
+#: OUTDATED), ``ready`` (SUCCEEDED or OUTDATED) or ``unsupported`` (a format processing
+#: cannot read). It need not be indexed: approval starts indexing.
+PROCESSED_INDEX_STATUSES = ("analyzed", "ready", "unsupported")
 #: The suggestions CLASSIFYING replaces: summary and title, and their confidence.
 _CLASSIFIED_SUGGESTIONS = frozenset({"summary", "summary_confidence", "title"})
 
@@ -347,7 +353,12 @@ class ContributionService:
     async def approve(
         self, ctx: RequestContext, workspace_id: UUID, contribution_id: UUID, approval: Approval
     ) -> ContributionRecord:
-        """ApproveContribution: publish (or revise) in one transaction; never ingests."""
+        """ApproveContribution: publish (or revise) in one transaction, and start indexing.
+
+        The value gate applies to the candidate (``require_assessment_acknowledged``);
+        the published Document (the candidate, or the replaced Document with its new
+        revision) joins the workspace's open publish run in the same transaction.
+        """
         # contributions.review is collection-scoped: the decider check is on the contribution.
         await self._deps.workspaces.open(
             ctx, WorkspaceRef(workspace_id), "contributions.get", write=True
@@ -373,12 +384,31 @@ class ContributionService:
             _require_available(candidate)
             if contribution.kind == "new_document":
                 _require_processed(candidate)
+            await require_assessment_acknowledged(
+                session,
+                ctx,
+                candidate,
+                acknowledge=approval.acknowledge_assessment,
+                note=approval.assessment_note,
+            )
             contribution.state = "approved"
             contribution.target_item_id = target_id
             contribution.decided_by_user_id = ctx.user_id
             contribution.decided_at = await now(session)
             await session.flush()
-            published_id, dirty = await _apply_approval(session, ctx, contribution, target_id)
+            published_id, dirty, revision_number = await _apply_approval(
+                session, ctx, contribution, target_id
+            )
+            if revision_number is not None:
+                await carry_acknowledgement(
+                    session, contribution.item_id, published_id, revision_number
+                )
+            await self._deps.runs.enqueue_publication(
+                session,
+                workspace_id=workspace_id,
+                item_ids=(published_id,),
+                created_by_user_id=ctx.user_id,
+            )
             await set_document_metadata(
                 session, workspace_id, published_id, summary=approval.summary, title=title
             )
@@ -754,11 +784,11 @@ def _require_available(candidate: Item) -> None:
 
 
 def _require_processed(candidate: Item) -> None:
-    """Processing comes before review: indexingState SUCCEEDED, OUTDATED or UNSUPPORTED."""
+    """Analysis comes before review: indexingState ANALYZED, SUCCEEDED, OUTDATED or UNSUPPORTED."""
     if candidate.index_status not in PROCESSED_INDEX_STATUSES:
         raise FailedPrecondition(
             "Process the candidate before deciding it: its indexingState must be "
-            "SUCCEEDED, OUTDATED or UNSUPPORTED.",
+            "ANALYZED, SUCCEEDED, OUTDATED or UNSUPPORTED.",
             reason="CANDIDATE_NOT_PROCESSED",
         )
 
@@ -811,12 +841,13 @@ def _approved_title(value: str | None) -> str | None:
 
 async def _apply_approval(
     session: AsyncSession, ctx: RequestContext, contribution: Contribution, target_id: UUID
-) -> tuple[UUID, tuple[UUID, ...]]:
-    """The approval effect; returns the published document and the dirty index payloads."""
+) -> tuple[UUID, tuple[UUID, ...], int | None]:
+    """The approval effect; returns the published document, the dirty index payloads
+    and, for a NEW_REVISION, the revision number it appended."""
     workspace_id = contribution.tenant_id
     if contribution.kind == "new_revision":
         assert contribution.replaces_item_id is not None
-        await append_revision_from(
+        revision_number = await append_revision_from(
             session,
             contribution.item_id,
             contribution.replaces_item_id,
@@ -825,12 +856,12 @@ async def _apply_approval(
             summary=contribution.change_summary,
         )
         dirty = await delete_item(session, workspace_id, contribution.item_id)
-        return contribution.replaces_item_id, (contribution.replaces_item_id, *dirty)
+        return contribution.replaces_item_id, (contribution.replaces_item_id, *dirty), revision_number
     dirty: tuple[UUID, ...] = ()
     if contribution.origin == "member":
         dirty = await move_item(session, workspace_id, contribution.item_id, target_id)
     dirty = (*dirty, *await publish_item(session, workspace_id, contribution.item_id))
-    return contribution.item_id, dirty
+    return contribution.item_id, dirty, None
 
 
 async def _require_live(ctx: RequestContext, item_id: UUID, what: str) -> None:
@@ -969,7 +1000,8 @@ async def analyze_contribution(
     contribution: Contribution,
     candidate: Item,
 ) -> None:
-    """The system step ANALYZING → IN_REVIEW: suggestions and flags."""
+    """The system step ANALYZING → IN_REVIEW: suggestions and flags (the rule
+    analyzer's, and those the candidate's stored value assessment implies)."""
     analysis = await analyzer.analyze(
         session,
         candidate,
@@ -984,7 +1016,7 @@ async def analyze_contribution(
             "related_item_id": str(flag.related_item_id) if flag.related_item_id else None,
         }
         for flag in analysis.flags
-    ]
+    ] + await assessment_contribution_flags(session, candidate.id)
     contribution.state = "in_review"
     await session.flush()
     await _event(session, None, contribution, "AnalyzeContribution", "ANALYZED", None)

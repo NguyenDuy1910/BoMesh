@@ -820,7 +820,7 @@ seedWorkspace('ws-campus', () => {
   sub('kb-ute-cntt', 'f-ute-cntt-khdl', 'ute-sub-2', 'Ghi chú Tuần 4 — Chính quy hóa.md', 'u-ute-vy', P(4), { stage: 'changes', pages: 3, size: 12e3, note: 'Ghi chú bài giảng Tuần 4 có ví dụ bằng scikit-learn.',
     events: [ev(P(2, 3), 'u-ute-thao', 'changes', 'Cảm ơn Vy. Em bỏ phần lời giải Bài tập lớn 1 ra khỏi ghi chú rồi gửi lại nhé.')] });
   // Processed submissions: the CLASSIFYING step wrote a clean name for each messy file name (classTitle → aiOf's title).
-  sub('kb-ute-pdt', 'f-ute-pdt-quyche', 'ute-sub-3', 'QD.BanhanhCTDT.Kythuatdulieu.2026 - Signed (5).pdf', 'u-ute-quan', P(0, 3), { stage: 'review', status: 'ready', pages: 6, size: 412e3, note: 'Quyết định đã ký, cần đăng cho sinh viên khóa 2026.\nNguồn: https://aao.hcmute.edu.vn/Resources/Docs/SubDomain/aao/Quy%E1%BA%BFt%20%C4%91%E1%BB%8Bnh%20CTDT%20K%E1%BB%B9%20thu%E1%BA%ADt%20d%E1%BB%AF%20li%E1%BB%87u%20(2026).pdf\nTrang liên kết: https://aao.hcmute.edu.vn/?ArticleId=7f3c2a10-5b1e-4c2d-9a8e-1d2f3a4b5c6d',
+  sub('kb-ute-pdt', 'f-ute-pdt-quyche', 'ute-sub-3', 'QD.BanhanhCTDT.Kythuatdulieu.2026 - Signed (5).pdf', 'u-ute-quan', P(0, 3), { stage: 'review', status: 'analyzed', pages: 6, size: 412e3, note: 'Quyết định đã ký, cần đăng cho sinh viên khóa 2026.\nNguồn: https://aao.hcmute.edu.vn/Resources/Docs/SubDomain/aao/Quy%E1%BA%BFt%20%C4%91%E1%BB%8Bnh%20CTDT%20K%E1%BB%B9%20thu%E1%BA%ADt%20d%E1%BB%AF%20li%E1%BB%87u%20(2026).pdf\nTrang liên kết: https://aao.hcmute.edu.vn/?ArticleId=7f3c2a10-5b1e-4c2d-9a8e-1d2f3a4b5c6d',
     classTitle: 'Quyết định ban hành chương trình đào tạo ngành Kỹ thuật dữ liệu năm 2026' });
 
   /* A bulk upload of 1,000 digitised records (Phòng Đào tạo): unpublished and not processed yet, so admins pick which to
@@ -833,6 +833,19 @@ seedWorkspace('ws-campus', () => {
     k => `Danh sách sinh viên cảnh báo học vụ học kỳ ${(k % 2) + 1} năm ${YR(k)}.xlsx`,
     k => `Kế hoạch đào tạo năm học ${YR(k)}–${YR(k) + 1} — bản ${k}.pdf`,
   ] });
+  /* The first 25 records were analyzed (read, classified and checked for value; not indexed: they're unpublished), so
+     Documents → All shows their assessment — student lists flagged for personal data, the rest fine — plus a test upload
+     the assistant says isn't worth publishing. Their assessments are computed on first use (core/lifecycle.js assessDoc). */
+  D.docs.filter(d => /^ute-scan-00(0\d|1\d|2[0-5])$/.test(d.id)).forEach((d, i) => Object.assign(d, { status: 'analyzed', processedAt: P(0, 20) + i * 6e4, passages: 0 }));
+  // Scanned twice: the second copy is a duplicate of the first.
+  D.docs.find(d => d.id === 'ute-scan-0011').name = D.docs.find(d => d.id === 'ute-scan-0001').name;
+  D.docs.push(Object.assign(mkDoc('kb-ute-pdt', 'ute-scan-test', 'zztest — tải thử lần 2.docx', { status: 'analyzed', addedBy: 'Trần Thị Mai Phương', size: 9e3, pages: 1, updated: P(0, 21), passages: 0 }), { stage: 'unpublished', folder: 'f-ute-pdt-sohoa', processedAt: P(0, 20) }));
+  // Published, but flagged when it was processed: held (not indexed) until a reviewer confirms it.
+  D.docs.push(Object.assign(mkDoc('kb-ute-cntt', 'ute-held-1', 'Danh sách liên hệ giảng viên Khoa CNTT — HK2.xlsx', { status: 'held', source: 'src-ute-cntt', size: 48e3, pages: 1, updated: P(1, 3), passages: 0 }), { folder: 'f-ute-cntt-ht', processedAt: P(1, 3) }));
+  // Flagged, then confirmed by a reviewer with a note: published and indexed.
+  Object.assign(D.docs.find(d => d.id === 'ute-scan-0006'), { stage: 'published', status: 'ready', processedAt: P(0, 19),
+    assessment: { verdict: 'review', value: 'medium', flags: ['personal_data'], reasons: ['Names people with their personal details'], duplicates: [], revision: 1,
+      ack: { by: 'u-ute-phuong', at: P(0, 18), note: 'Quyết định công nhận tốt nghiệp được công khai theo quy chế; danh sách chỉ có họ tên và mã số sinh viên.' } } });
 
   /* ═══════════════ Sources ═══════════════ */
   D.accounts = [{ id: 'acc-ute-gd', app: 'gdrive', label: 'drive@ute.edu.vn', user: 'drive@ute.edu.vn', status: 'connected', connected: P(140), checked: ago(9 * MIN) }];

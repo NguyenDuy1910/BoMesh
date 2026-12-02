@@ -269,12 +269,19 @@ def test_item_carries_exactly_the_facet_of_its_kind(item: dict[str, Any], valid:
     assert validator.is_valid(item) is valid
 
 
-def test_item_shortcuts_target_documents_and_never_start_ingestion_on_approval() -> None:
+def test_item_shortcuts_target_documents_and_approval_publishes_into_indexing() -> None:
     schemas = contract()["components"]["schemas"]
     assert "DOCUMENT" in schemas["ItemShortcut"]["properties"]["targetItem"]["description"]
     approve = contract()["paths"]["/api/v1/workspaces/{workspace}/contributions/{contribution}:approve"]["post"]
-    assert "never starts an ingestion run" in approve["description"].lower()
-    assert "APPROVAL" not in schemas["IngestionRun"]["properties"]["trigger"]["enum"]
+    assert "PUBLISH ingestion run" in approve["description"]
+    assert "ASSESSMENT_REVIEW_REQUIRED" in approve["description"]
+    triggers = schemas["IngestionRun"]["properties"]["trigger"]["enum"]
+    assert "PUBLISH" in triggers and "APPROVAL" not in triggers
+    for request in ("PublishItemRequest", "ApproveContributionRequest"):
+        props = schemas[request]["properties"]
+        assert props["acknowledgeAssessment"]["type"] == "boolean"
+        assert props["assessmentNote"]["maxLength"] == 500
+    assert {"ANALYZED", "HELD"} <= set(schemas["IndexingState"]["enum"])
 
 
 def test_item_classification_and_states_match_the_schema_design() -> None:
