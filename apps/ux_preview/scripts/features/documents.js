@@ -42,17 +42,23 @@
   }
   X.downloadDocument = downloadDocument;
 
-  /* ── Processing (simulated): Not processed → Processing → Processed | Failed. Publication is separate. Each document's
-     latest run task (d.task, api IngestionTask) walks the pipeline's phases, so Documents → Processing shows its steps. ── */
+  /* ── Processing (simulated): Not processed → Processing → Analyzed | Awaiting confirmation | Processed | Failed. Two
+     phases: analyzing (read, classify and assess) runs for every document; indexing (context, embed, store) only for a
+     published document whose assessment needs no confirmation. Publishing an analyzed document indexes it, reusing the
+     analysis. Each document's latest run task (d.task, api IngestionTask) walks the pipeline's phases, so Documents shows
+     its steps. ── */
   const stillLocked = d => /password/i.test(d.error || '');
   const own = d => !!kbById(d.kb)?.personal;
-  /** Ticks (450 ms) per phase; private files aren't classified. */
+  /** Ticks (450 ms) per phase; private files aren't classified or assessed (only their owner uses them). */
   const PHASE_TICKS = { FETCHING: 1, PARSING: 1, CLASSIFYING: 2, CHUNKING: 2, EMBEDDING: 2, INDEXING: 1 };
-  const planOf = d => ['FETCHING', 'PARSING', ...(own(d) ? [] : ['CLASSIFYING']), 'CHUNKING', 'EMBEDDING', 'INDEXING'];
-  const queueTask = d => { d.task = { state: 'queued', phases: [], created: Date.now() }; };
+  const INDEX_PHASES = ['CHUNKING', 'EMBEDDING', 'INDEXING'];
+  /** 'index' reuses the analysis (publishing an analyzed document); otherwise analyze, then index if it may be. */
+  const planOf = (d, mode) => (mode === 'index' ? INDEX_PHASES : ['FETCHING', 'PARSING', ...(own(d) ? [] : ['CLASSIFYING']), ...INDEX_PHASES]);
+  const queueTask = (d, mode) => { d.task = { state: 'queued', phases: [], created: Date.now(), plan: planOf(d, mode), ...(mode === 'index' ? { reuse: true } : {}) }; };
   function startTask(d, now) {
+    const first = d.task.plan?.[0] || 'FETCHING';
     Object.assign(d.task, { state: 'running', start: now });
-    d.task.phases.push({ phase: 'FETCHING', state: 'RUNNING', start: now, left: PHASE_TICKS.FETCHING });
+    d.task.phases.push({ phase: first, state: 'RUNNING', start: now, left: PHASE_TICKS[first] });
   }
   /** The task stops where it is: its phase in flight is skipped. */
   function cancelTask(d, now = Date.now()) {
@@ -61,20 +67,30 @@
     if (cur?.state === 'RUNNING') Object.assign(cur, { state: 'SKIPPED', end: now });
     Object.assign(t, { state: 'cancelled', end: now });
   }
-  /** One document read, classified and indexed: the assistant files it under the concepts it picks in every scheme nobody filled,
-      within the run's classification context (`ctx`) when it has one. A submission's file is classified for its reviewer
-      instead: its suggestion becomes what the assistant chose (aiOf), and it moves on to Documents → Review. */
+  /** Analysis done: assess its value (a confirmation given for this revision still holds). */
+  function assess(d) {
+    const prev = assessmentOf(d), a = assessDoc(d);
+    if (prev?.ack && prev.revision === a.revision) a.ack = prev.ack;
+    d.assessment = a;
+  }
+  /** One document processed as far as its state allows: unpublished → Analyzed (a submission's suggestion becomes what the
+      assistant chose, aiOf, and it moves on to Review); published → Processed, or Awaiting confirmation when its assessment
+      needs a reviewer's; the assistant files it under the concepts it picks in every scheme nobody filled, within the run's
+      classification context (`ctx`) when it has one. */
   function finishOne(d, ctx = null) {
     delete d.fresh;
     if (d.archived || d.status !== 'processing') return null;
     if (stillLocked(d)) { d.status = 'failed'; return false; }
-    d.status = 'ready'; d.error = ''; d.processedAt = Date.now();
+    const stop = d.task?.stop;
+    d.status = stop === 'held' ? 'held' : stop ? 'analyzed' : 'ready'; d.error = ''; d.processedAt = Date.now();
+    if (d.task?.reuse) return true;
     if (isCandidate(d)) { if (ctx) d.classCtx = ctx; else delete d.classCtx; delete d.ai; aiOf(d); }
     else if (!own(d)) autoClassify(d, ctx);
     return true;
   }
   /** One tick of a running task: its phase goes on, or the next one starts, or the document is done (true), failed
-      (false; a locked file stops while it's read) or gone (null). undefined: still running. */
+      (false; a locked file stops while it's read) or gone (null). undefined: still running. After analyzing, a document
+      that isn't published, or whose assessment needs a confirmation, stops: it isn't indexed. */
   function stepTask(d, ctx, now) {
     const t = d.task, cur = t.phases.at(-1);
     if (d.archived || d.status !== 'processing') { cancelTask(d, now); return null; }
@@ -85,7 +101,12 @@
       return finishOne(d, ctx);
     }
     Object.assign(cur, { state: 'SUCCEEDED', end: now });
-    const plan = planOf(d), next = plan[plan.indexOf(cur.phase) + 1];
+    const plan = t.plan || planOf(d), next = plan[plan.indexOf(cur.phase) + 1];
+    if (next === INDEX_PHASES[0] && !own(d)) {
+      assess(d);
+      const stop = !isPublishedStage(d) ? 'unpublished' : needsConfirmation(d) ? 'held' : '';
+      if (stop) { Object.assign(t, { state: 'succeeded', end: now, stop }); return finishOne(d, ctx); }
+    }
     if (next) { t.phases.push({ phase: next, state: 'RUNNING', start: now, left: PHASE_TICKS[next] }); return undefined; }
     Object.assign(t, { state: 'succeeded', end: now });
     return finishOne(d, ctx);
@@ -94,13 +115,16 @@
   /** Where a reviewer goes next: processed submissions to Review, what failed to Processing. */
   const reviewNow = docs => ({ label: 'Review', run: () => go(docsHref('review', { sel: docs[0].id })) });
   const showFailed = { label: 'Show', run: () => go(docsHref('processing', { state: 'failed' })) };
-  /** A few documents at once (a row's fix, My files): one toast when they're done. */
-  function processDocs(docs, { msg, quiet } = {}) {
+  /** Flagged documents waiting for a confirmation: Documents → All, Assessment: Needs review. */
+  const showHeld = { label: 'Review', run: () => go(docsHref('all', { assess: 'needs' })) };
+  /** A few documents at once (a row's fix, My files, publishing): one toast when they're done. `mode` 'index' only
+      indexes (publishing an analyzed document reuses its analysis). */
+  function processDocs(docs, { msg, quiet, mode } = {}) {
     docs = docs.filter(processable);
     if (!docs.length) return 0;
     const now = Date.now();
-    docs.forEach(d => { d.status = 'processing'; queueTask(d); startTask(d, now); });
-    audit(docs.every(own) ? (docs.length === 1 ? 'Prepared a private file' : `Prepared ${plural(docs.length, 'private file')}`) : docs.length === 1 ? 'Processed a document' : `Processed ${plural(docs.length, 'document')}`, kbById(docs[0].kb)?.name || docs[0].name);
+    docs.forEach(d => { d.status = 'processing'; queueTask(d, mode); startTask(d, now); });
+    if (mode !== 'index') audit(docs.every(own) ? (docs.length === 1 ? 'Prepared a private file' : `Prepared ${plural(docs.length, 'private file')}`) : docs.length === 1 ? 'Processed a document' : `Processed ${plural(docs.length, 'document')}`, kbById(docs[0].kb)?.name || docs[0].name);
     refresh();
     if (msg && !quiet) toast(msg, { tone: 'accent' });
     const ok = [], bad = [];
@@ -110,26 +134,43 @@
       refresh();
       if (docs.some(d => d.task?.state === 'running')) return;
       clearInterval(timer);
-      // Private files (My files) are "ready" for their owner; shared documents are "processed"; submissions are ready for review.
-      const okSub = ok.filter(isCandidate), okOwn = ok.filter(own), okPub = ok.filter(d => !own(d) && !isCandidate(d));
-      const done = (list, verb) => list.length && toast(list.length === 1 ? `${list[0].name} is ${verb}` : `${plural(list.length, list === okOwn ? 'file' : 'document')} are ${verb}`, { action: list.length === 1 ? { label: 'Open', run: () => go('/doc/' + list[0].id) } : undefined });
-      done(okPub, 'processed'); done(okOwn, 'ready');
+      // Private files (My files) are "ready" for their owner; published documents are "processed" (indexed), unpublished
+      // ones "analyzed"; flagged published ones wait for a confirmation; submissions are ready for review.
+      const okSub = ok.filter(isCandidate), okOwn = ok.filter(own), rest = ok.filter(d => !own(d) && !isCandidate(d));
+      const okPub = rest.filter(d => d.status === 'ready'), okAn = rest.filter(d => d.status === 'analyzed'), held = rest.filter(d => d.status === 'held');
+      const done = (list, one, many, noun = 'document') => list.length && toast(list.length === 1 ? one.replace('{0}', list[0].name) : many.replace('{0}', plural(list.length, noun)), { action: list.length === 1 ? { label: 'Open', run: () => go('/doc/' + list[0].id) } : undefined });
+      done(okPub, '{0} is processed', '{0} are processed');
+      done(okAn, '{0} is analyzed. It’s indexed once it’s published.', '{0} are analyzed. They’re indexed once they’re published.');
+      done(okOwn, '{0} is ready', '{0} are ready', 'file');
+      if (held.length) toast(held.length === 1 ? `${held[0].name} is waiting for your confirmation before it’s indexed` : `${plural(held.length, 'document')} are waiting for your confirmation before they’re indexed`, { tone: 'accent', action: showHeld });
       if (okSub.length) toast(okSub.length === 1 ? `${okSub[0].name} is processed and ready for review` : `${plural(okSub.length, 'submission')} are processed and ready for review`, { action: reviewNow(okSub) });
       bad.forEach(d => toast(own(d) ? `Couldn’t prepare ${d.name}` : `Couldn’t process ${d.name}`, { tone: 'danger', action: own(d) || !can('knowledge.manage') || !canReviewKb(kbById(d.kb)) ? { label: 'Open', run: () => go('/doc/' + d.id) } : showFailed }));
     }, 450);
     return docs.length;
   }
   X.processDocs = processDocs;
+  /** Publishing starts indexing (api PublishItem / ApproveContribution enqueue a PUBLISH run): an analyzed document — or a
+      held one just confirmed — is indexed from its analysis; one never processed is analyzed, then indexed (or held when
+      the assessment flags it). Failed, running, indexed and unsupported documents are left as they are. A few documents
+      index on their own; many go through one publish run (the processing strip shows it). */
+  X.indexOnPublish = docs => {
+    const idx = docs.filter(d => isPublishedStage(d) && (d.status === 'analyzed' || (d.status === 'held' && !needsConfirmation(d))));
+    const full = docs.filter(d => isPublishedStage(d) && d.status === 'pending');
+    if (idx.length + full.length > 3) return processRun([...idx, ...full], { publish: true });
+    if (idx.length) processDocs(idx, { quiet: true, mode: 'index' });
+    if (full.length) processDocs(full, { quiet: true });
+  };
   /** Many documents at once (Documents → Process): one processing run (an ingestion run over the selection) that works
       through them in chunks, so the page shows how far it is. Processing never publishes. `context`: what the classify
-      step works with — { concepts: [ids] (empty = every concept), note } or null. `readImages`: the vision model reads text in pictures. */
-  function processRun(docs, { context = null, readImages = false } = {}) {
+      step works with — { concepts: [ids] (empty = every concept), note } or null. `readImages`: the vision model reads text
+      in pictures. `publish`: the run publishing started (trigger PUBLISH): analyzed documents are only indexed. */
+  function processRun(docs, { context = null, readImages = false, publish = false } = {}) {
     docs = docs.filter(processable);
     if (!docs.length) return null;
-    const run = { id: uid('pr'), kind: 'process', status: 'running', started: Date.now(), by: me().name, ids: docs.map(d => d.id), done: 0, failed: 0, total: docs.length, context, readImages };
+    const run = { id: uid('pr'), kind: 'process', status: 'running', started: Date.now(), by: me().name, ids: docs.map(d => d.id), done: 0, failed: 0, total: docs.length, context, readImages, ...(publish ? { trigger: 'publish' } : {}) };
     (D.runs ??= []).unshift(run);
-    docs.forEach(d => { d.status = 'processing'; queueTask(d); });
-    audit(`Started processing ${plural(docs.length, 'document')}`, kbById(docs[0].kb)?.name || '');
+    docs.forEach(d => { const mode = publish && d.status !== 'pending' ? 'index' : undefined; d.status = 'processing'; queueTask(d, mode); });
+    if (!publish) audit(`Started processing ${plural(docs.length, 'document')}`, kbById(docs[0].kb)?.name || '');
     drive(run);
     refresh();
     return run;
@@ -161,9 +202,10 @@
         clearInterval(timer); DRIVEN.delete(run.id); run.status = 'completed'; run.dur = Date.now() - run.started;
         audit(`Processed ${plural(run.done, 'document')}${run.failed ? ` · ${run.failed} failed` : ''}`, '');
         // Submissions it processed are ready for review: say so, and go there.
-        const subs = run.ids.map(docById).filter(d => d && isCandidate(d) && d.status === 'ready');
-        const msg = `Processed ${plural(run.done, 'document')}${run.failed ? ` · ${run.failed} failed` : ''}${subs.length ? ` · ${plural(subs.length, 'submission')} ready for review` : ''}`;
-        toast(msg, { tone: run.failed ? 'accent' : 'success', action: run.failed ? showFailed : subs.length ? reviewNow(subs) : undefined });
+        const subs = run.ids.map(docById).filter(d => d && isCandidate(d) && d.status === 'analyzed');
+        const held = run.ids.map(docById).filter(d => d?.status === 'held').length;
+        const msg = `Processed ${plural(run.done, 'document')}${run.failed ? ` · ${run.failed} failed` : ''}${subs.length ? ` · ${plural(subs.length, 'submission')} ready for review` : ''}${held ? ` · ${held} awaiting your confirmation` : ''}`;
+        toast(msg, { tone: run.failed ? 'accent' : 'success', action: run.failed ? showFailed : subs.length ? reviewNow(subs) : held ? showHeld : undefined });
       }
       refresh();
     }, 450);

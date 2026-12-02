@@ -35,6 +35,7 @@ from bomesh.db.models import (
     Concept,
     ConceptClosure,
     ConceptScheme,
+    DocumentProfile,
     Item,
     ItemClassification,
     ItemConcept,
@@ -47,7 +48,7 @@ from bomesh.document_index import ContextualChunk
 from bomesh.document_structure import CitationTarget
 from bomesh.errors import Unavailable
 from bomesh.iam.authorizer import WorkspaceAccess, WorkspaceRef
-from bomesh.iam.visibility import ItemVisibility
+from bomesh.iam.visibility import ItemVisibility, governing_collection_id
 from bomesh.knowledge import Evidence, ItemKnowledgeRetriever
 from bomesh.request_timing import stage
 from bomesh.services.kernel.context import RequestContext
@@ -120,12 +121,15 @@ INTERVAL_FACET_FIELDS = frozenset(_INTERVAL_FACETS)
 #: counts the assistant's labels nobody confirmed (Studio's Suggestions, one statement).
 _CONCEPT_FACETS = {"document.concepts": "accepted", "document.suggestedConcepts": "suggested"}
 CONCEPT_FACET_FIELDS = frozenset(_CONCEPT_FACETS)
+#: Counts per value-assessment flag (Studio's review queue).
+ASSESSMENT_FLAGS_FACET = "document.assessment.flags"
 FACET_FIELDS = frozenset(
     {
         *_SCALAR_FACETS,
         *_INTERVAL_FACETS,
         *_CONCEPT_FACETS,
         "document.uncertainSchemes",
+        ASSESSMENT_FLAGS_FACET,
         "ancestors",
         "spaces",
     }
@@ -458,6 +462,8 @@ class ItemSearchService:
                     if facet.field in _CONCEPT_FACETS
                     else await self._uncertain_facet(session, workspace_id, matching, limit)
                     if facet.field == "document.uncertainSchemes"
+                    else await self._assessment_flag_facet(session, visibility, matching, limit)
+                    if facet.field == ASSESSMENT_FLAGS_FACET
                     else await self._space_facet(session, workspace_id, matching, limit)
                     if facet.field == "spaces"
                     else await self._ancestor_facet(
@@ -691,6 +697,42 @@ class ItemSearchService:
         return tuple(
             FacetValue(value=code, display_name=name, document_count=int(count))
             for code, name, count in rows.tuples()
+        )
+
+    async def _assessment_flag_facet(
+        self, session: AsyncSession, visibility: ItemVisibility, matching: Any, limit: int
+    ) -> tuple[FacetValue, ...]:
+        """Counts per value-assessment flag (the ``document.assessment.flags:`` filter) of
+        the documents the caller edits (``document.assessment`` is the editors');
+        values are the UPPER_SNAKE flags."""
+        editable = list(visibility.editable)
+        if not editable:
+            return ()
+        flagged = (
+            select(
+                DocumentProfile.item_id,
+                func.unnest(DocumentProfile.assessment_flags).label("flag"),
+            )
+            .join(Item, Item.id == DocumentProfile.item_id)
+            .where(
+                DocumentProfile.item_id.in_(select(matching.c.id)),
+                or_(
+                    Item.parent_item_id.in_(editable),
+                    governing_collection_id(Item, live=True).in_(editable),
+                ),
+            )
+            .subquery("flagged")
+        )
+        documents = func.count(func.distinct(flagged.c.item_id))
+        rows = await session.execute(
+            select(func.upper(flagged.c.flag), documents)
+            .group_by(flagged.c.flag)
+            .order_by(documents.desc(), flagged.c.flag)
+            .limit(limit)
+        )
+        return tuple(
+            FacetValue(value=value, display_name=None, document_count=int(count))
+            for value, count in rows.tuples()
         )
 
     async def _ancestor_facet(

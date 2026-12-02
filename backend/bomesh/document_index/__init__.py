@@ -154,6 +154,10 @@ class SectionExcerpt:
 
 #: Issuance fields the model may be asked for when the rules did not find them.
 METADATA_FIELDS = ("number", "issue_date", "effective_date", "issuer", "applies_to")
+#: The value assessment the model answers with (``DocumentClassification.value``).
+ASSESSMENT_VALUES = ("high", "medium", "low", "none")
+#: Assessment flags the model may raise (``duplicate`` is found by the detectors only).
+ASSESSMENT_MODEL_FLAGS = ("personal_data", "junk", "low_value", "test_content", "unreadable")
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,6 +211,15 @@ class DocumentClassification:
     title: str | None = None
     #: Labels the model named outside what it was allowed (dropped and logged).
     dropped: tuple[str, ...] = ()
+    #: Value assessment: usefulness for the workspace's knowledge (``high``,
+    #: ``medium``, ``low``, ``none``; ``None`` when the answer gave none).
+    value: str | None = None
+    #: :data:`ASSESSMENT_MODEL_FLAGS` the model raised.
+    flags: tuple[str, ...] = ()
+    #: At most three short reasons, in the document's language.
+    reasons: tuple[str, ...] = ()
+    #: The model that answered.
+    model: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -434,6 +447,8 @@ class ItemContentIndex(Protocol):
 from .index import ItemIndex
 
 __all__ = [
+    "ASSESSMENT_MODEL_FLAGS",
+    "ASSESSMENT_VALUES",
     "BM25_MODEL",
     "BM25_OPTIONS",
     "CLASSIFICATION_EXCERPTS_HEADING",

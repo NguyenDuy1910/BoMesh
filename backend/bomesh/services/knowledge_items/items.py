@@ -98,6 +98,7 @@ from bomesh.services.knowledge_items.support import (
     require_document,
     require_no_open_contribution,
 )
+from bomesh.services.taxonomy.assessment import require_assessment_acknowledged
 from bomesh.services.taxonomy.assignments import ConceptEntry, set_document_concepts
 from bomesh.services.taxonomy.profiles import (
     ApplicabilityInput,
@@ -108,6 +109,7 @@ from bomesh.services.taxonomy.profiles import (
 from bomesh.services.taxonomy.names import concept_name
 from bomesh.storage import ObjectNotFoundError, ObjectStorageError
 from bomesh.storage.keys import IMMUTABLE_CACHE_CONTROL, content_key
+from config import RunLane
 
 MAX_DISPLAY_NAME = 512
 
@@ -921,37 +923,75 @@ class KnowledgeItemService:
             )
 
     async def publish(
-        self, ctx: RequestContext, workspace_id: UUID, item_id: UUID, *, etag: str | None
-    ) -> ItemRecord:
-        return await self._set_publication(ctx, workspace_id, item_id, etag=etag, published=True)
-
-    async def unpublish(
-        self, ctx: RequestContext, workspace_id: UUID, item_id: UUID, *, etag: str | None
-    ) -> ItemRecord:
-        return await self._set_publication(ctx, workspace_id, item_id, etag=etag, published=False)
-
-    async def _set_publication(
         self,
         ctx: RequestContext,
         workspace_id: UUID,
         item_id: UUID,
         *,
         etag: str | None,
-        published: bool,
+        acknowledge_assessment: bool = False,
+        assessment_note: str | None = None,
+        index_lane: RunLane = "default",
     ) -> ItemRecord:
+        """PublishItem: PUBLISHED, and indexing starts in the same transaction.
+
+        The value gate applies (``require_assessment_acknowledged``): a current
+        assessment that needs review fails ASSESSMENT_REVIEW_REQUIRED unless
+        ``acknowledge_assessment`` (with ``assessment_note``). An already
+        PUBLISHED Document fails, except a HELD one being acknowledged: it is
+        released for indexing. The Document joins the workspace's open publish
+        run (:meth:`IngestionRunService.enqueue_publication`); ``index_lane``
+        ``bulk`` (the bulk ingestion script) a bulk-lane run instead.
+        """
         await self._deps.workspaces.open(ctx, ItemRef(workspace_id, item_id), "items.publish", write=True)
         async with transaction_scope(self._deps.sessions) as session:
             item = await load_item(
                 session, ctx, workspace_id, item_id, permission="items.publish", for_update=True
             )
             check_etag(item, etag)
-            await _check_publishable(session, item, published=published)
-            await ItemService(session).set_publication(item, published=published)
+            release = bool(item.is_published) and item.index_status == "held" and acknowledge_assessment
+            if not release:
+                await _check_publishable(session, item, published=True)
+            await require_assessment_acknowledged(
+                session, ctx, item, acknowledge=acknowledge_assessment, note=assessment_note
+            )
+            if not release:
+                await ItemService(session).set_publication(item, published=True)
+                await Audit(session).record(
+                    ctx,
+                    workspace_id=workspace_id,
+                    category="knowledge",
+                    action="PublishItem",
+                    target=item_name(workspace_id, item_id),
+                )
+            await self._deps.runs.enqueue_publication(
+                session,
+                workspace_id=workspace_id,
+                item_ids=(item.id,),
+                bulk=index_lane == "bulk",
+                created_by_user_id=ctx.user_id,
+            )
+        if not release:
+            await self._deps.payloads.sync_payloads((item_id,))
+        return await self._reload(ctx, workspace_id, item_id)
+
+    async def unpublish(
+        self, ctx: RequestContext, workspace_id: UUID, item_id: UUID, *, etag: str | None
+    ) -> ItemRecord:
+        """UnpublishItem: its points stay (their payload says unpublished)."""
+        await self._deps.workspaces.open(ctx, ItemRef(workspace_id, item_id), "items.publish", write=True)
+        async with transaction_scope(self._deps.sessions) as session:
+            item = await load_item(
+                session, ctx, workspace_id, item_id, permission="items.publish", for_update=True
+            )
+            check_etag(item, etag)
+            await _check_publishable(session, item, published=False)
+            await ItemService(session).set_publication(item, published=False)
             await Audit(session).record(
                 ctx,
                 workspace_id=workspace_id,
                 category="knowledge",
-                action="PublishItem" if published else "UnpublishItem",
+                action="UnpublishItem",
                 target=item_name(workspace_id, item_id),
             )
         await self._deps.payloads.sync_payloads((item_id,))

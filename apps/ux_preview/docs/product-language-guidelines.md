@@ -210,7 +210,7 @@ Status chips, filters and descriptions use exactly these labels, in the preview 
 | Công việc của bạn | Cá nhân | Trò chuyện AI | Trò chuyện mới / Cuộc trò chuyện |
 | Nguồn (for a connector) | Nguồn dữ liệu | Đã thay đổi tại nguồn | Nguồn đã thay đổi |
 | Xử lý thất bại, "… thất bại" | Không xử lý được, "Không … được" | Có thể tìm kiếm | Tra cứu được |
-| Đến hạn rà soát, Đến hạn xác minh lại, Độ tin cậy | Cần xác minh lại, Xác minh | Đang phân tích, Đã phân tích | Đang xử lý, Đã xử lý |
+| Đến hạn rà soát, Đến hạn xác minh lại, Độ tin cậy | Cần xác minh lại, Xác minh | Đang phân tích, Đã phân tích (for processing in general) | Đang xử lý, Đã xử lý — except the processing state ANALYZED, which is exactly **Đã phân tích — chưa index** (analyzed, not indexed because unpublished; HELD is **Chờ xác nhận**) |
 | Đã lưu trữ (for stored uploads) | Đã tải lên | Đã yêu cầu chỉnh sửa (state) | Cần chỉnh sửa |
 | Hủy liên kết, Bỏ liên kết | Gỡ | Hoạt động (nav) | Nhật ký hoạt động |
 | Quản lý (sidebar group) | Quản trị | Vui lòng (routine copy), Xin lỗi | Hãy, or a bare verb |

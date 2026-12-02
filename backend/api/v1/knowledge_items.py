@@ -22,6 +22,8 @@ from api.dto.knowledge_items import (
     ITEM_ORDER,
     SHORTCUT_ORDER,
     EtagRequest,
+    caller_assessment_scope,
+    PublishItemRequest,
     GetIamPolicyRequest,
     ImportCollectionsRequest,
     ImportCollectionsResponse,
@@ -160,7 +162,11 @@ async def list_items(
     query, paging = list_query(
         params,
         parent=workspace_name(workspace),
-        filters=item_filters(workspace, runtime.processing_version()),
+        filters=item_filters(
+            workspace,
+            runtime.processing_version(),
+            assessment_scope=await caller_assessment_scope(ctx, workspace, params.filter),
+        ),
         order=ITEM_ORDER,
         view=view,
         show_locked=show_locked,
@@ -250,9 +256,18 @@ async def move_item(
 
 @router.post(f"{_ITEM}:publish", name="PublishItem")
 async def publish_item(
-    workspace: UUID, item: UUID, body: EtagRequest, ctx: Context, items: Items
+    workspace: UUID, item: UUID, body: PublishItemRequest, ctx: Context, items: Items
 ) -> ItemMessage:
-    return item_message(await items.publish(ctx, workspace, item, etag=body.etag))
+    return item_message(
+        await items.publish(
+            ctx,
+            workspace,
+            item,
+            etag=body.etag,
+            acknowledge_assessment=body.acknowledge_assessment,
+            assessment_note=body.assessment_note,
+        )
+    )
 
 
 @router.post(f"{_ITEM}:unpublish", name="UnpublishItem")
@@ -473,7 +488,11 @@ async def delete_item_shortcut(
 async def search_items(
     workspace: UUID, body: SearchItemsRequest, ctx: Context, searches: Searches, runtime: Runtime
 ) -> SearchItemsResponse:
-    filters = item_filters(workspace, runtime.processing_version())
+    filters = item_filters(
+        workspace,
+        runtime.processing_version(),
+        assessment_scope=await caller_assessment_scope(ctx, workspace, body.filter),
+    )
     node = parse(body.filter)
     facet_specs = body.facet_specs or []
     for spec in facet_specs:

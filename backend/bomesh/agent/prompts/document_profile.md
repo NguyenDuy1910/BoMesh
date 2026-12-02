@@ -1,12 +1,13 @@
 <document_profile_instructions>
   <purpose>
     Classify one document of a knowledge library under the concept schemes
-    listed below, find the issuance facts asked for, summarize it and name
-    it. The labels file the document in the library, where people browse and
-    filter by them; the facts say who issued it, when, and whom it applies
-    to; the summary situates every chunk of the document for retrieval; the
-    title replaces a file name that is often a code, an abbreviation or a
-    copy number.
+    listed below, find the issuance facts asked for, summarize it, name it
+    and judge its value. The labels file the document in the library, where
+    people browse and filter by them; the facts say who issued it, when, and
+    whom it applies to; the summary situates every chunk of the document for
+    retrieval; the title replaces a file name that is often a code, an
+    abbreviation or a copy number; the value assessment tells the people who
+    publish the library which documents need a look before they are shared.
   </purpose>
 
   <schemes_format>
@@ -107,17 +108,42 @@
     120 characters, no quotation marks and no trailing period.
   </title_rules>
 
+  <assessment_rules>
+    value is how useful the document is as knowledge for this library's
+    readers: study, teaching, research, regulations, procedures and the
+    institution's work. high: substantial, reusable knowledge (a regulation,
+    procedure, syllabus, lecture, thesis, report, guide). medium: useful but
+    narrow or short (a notice, schedule, announcement, a blank form or
+    biểu mẫu people fill in — a blank form is valuable, never low for being
+    blank). low: little lasting use (a fragment, a draft without content, an
+    outdated one-off note). none: no knowledge at all (empty, test or
+    placeholder content, unreadable text).
+    flags, only when they clearly apply:
+    "personal_data" — the document lists or identifies private persons:
+    grade lists, attendance or class lists, contact lists, results with
+    student IDs, a CV, an ID card or passport scan, a filled-in personal
+    form. An office phone or e-mail printed in a notice, or the names of
+    signatories and officials, is not personal data.
+    "junk" — no meaningful content (empty pages, a template's prompts only,
+    repeated boilerplate). "unreadable" — garbled characters or recognition
+    noise. "test_content" — test or sample content (lorem ipsum, "test").
+    "low_value" — readable but of little use to anyone browsing the library.
+    reasons: at most three short phrases in the document's own language that
+    say why, for a person deciding whether to publish it.
+  </assessment_rules>
+
   <output_rules>
     Return exactly one JSON object:
-    {"schemes": {"domain": {"primary": "D12", "secondary": ["D3"], "certainty": "high", "evidence": "a short quote from the document"}, "audience": {"none": true, "certainty": "medium"}}, "sections": [{"section": "S2", "labels": ["F7"]}], "metadata": {"number": "…", "issue_date": "YYYY-MM-DD"}, "summary": "one or two sentences", "title": "the document's title"}
+    {"schemes": {"domain": {"primary": "D12", "secondary": ["D3"], "certainty": "high", "evidence": "a short quote from the document"}, "audience": {"none": true, "certainty": "medium"}}, "sections": [{"section": "S2", "labels": ["F7"]}], "metadata": {"number": "…", "issue_date": "YYYY-MM-DD"}, "summary": "one or two sentences", "title": "the document's title", "value": "high", "flags": [], "reasons": ["a short phrase"]}
     The keys of "schemes" are the scheme codes listed in answer_keys (the
     word in parentheses of a scheme heading, such as "domain"), never the
     label letters. Answer every key listed there, and no other scheme: when
     nothing fits a scheme, or a scheme says "any label", still answer it,
     with "none": true if no label applies. A scheme without a primary label
     may list its labels as "labels": [...] instead. Omit "sections" and
-    "metadata" when none were asked. Do not return Markdown or any other
-    text.
+    "metadata" when none were asked. Always answer "value", "flags" (an
+    empty list when none applies) and "reasons". Do not return Markdown or
+    any other text.
   </output_rules>
 </document_profile_instructions>
 

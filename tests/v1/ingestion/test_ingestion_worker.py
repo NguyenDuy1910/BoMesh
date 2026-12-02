@@ -32,7 +32,7 @@ from bomesh.errors import StatusCode
 from bomesh.iam.authorizer import Authorizer, Principal
 from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.runtime import AppRuntime
-from bomesh.services import DocumentProcessingError
+from bomesh.services import DocumentProcessingError, analysis_version
 from bomesh.services.ingestion.executor import BatchRetry, _error_class
 from bomesh.services.knowledge_items.original_parser import ParseLimitExceeded, ParserCrashed
 from bomesh.services.ingestion.run_engine import (
@@ -46,6 +46,7 @@ from bomesh.services.ingestion.runs import IngestionRuns
 from bomesh.services.ingestion.worker import IngestionWorker, run_lane
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.knowledge_items.item_store import ItemService, item_content_key
+from bomesh.services.knowledge_items.items import KnowledgeItemService
 from bomesh.services.previews.manifest import representation_key
 from bomesh.storage.keys import COVER, content_key, derived_key, new_content_id
 from bomesh.services.previews.engine import PREVIEW_CHANNEL, PreviewEngine, preview_request
@@ -126,6 +127,7 @@ class _Ingestion:
         progress: Any,
         plan: Any = None,
         read_images: bool = False,
+        reuse_analysis: bool = False,
     ) -> int:
         call = len(self.calls)
         self.calls.append(document_id)
@@ -659,6 +661,30 @@ async def test_the_bulk_lane_runner_processes_a_bulk_run_end_to_end_and_returns_
         run = await _run(sessions, record.run_id)
         assert (run.trigger_type, run.status) == ("bulk", "succeeded")
         assert (await task_items(sessions, record.run_id))[notes.id].status == "succeeded"
+        async with sessions.begin() as session:
+            state = await session.get(ItemIndexState, notes.id)
+            assert state is not None
+            # Unpublished: analyzed only, nothing embedded or stored.
+            assert (state.index_status, state.processed_version) == ("analyzed", analysis_version())
+        assert not any(
+            point.payload["item_id"] == str(notes.id) for point in fakes.index_backend.points.values()
+        )
+
+        # The script's publish enqueues INDEX into a bulk-lane run; the bulk lane indexes it.
+        ctx = RequestContext(Principal(admin.id), Authorizer(sessions))
+        await KnowledgeItemService.from_runtime(runtime).publish(
+            ctx, workspace.id, notes.id, etag=None, index_lane="bulk"
+        )
+        async with sessions.begin() as session:
+            publish_run = await session.scalar(
+                select(IngestionRun).where(
+                    IngestionRun.tenant_id == workspace.id, IngestionRun.status == "queued",
+                    IngestionRun.trigger_type == "bulk",
+                )
+            )
+            assert publish_run is not None and publish_run.configuration["publish"] is True
+        await asyncio.wait_for(run_lane(runtime, stop_when_idle=True), timeout=60)
+        assert (await _run(sessions, publish_run.id)).status == "succeeded"
         async with sessions.begin() as session:
             state = await session.get(ItemIndexState, notes.id)
             assert state is not None

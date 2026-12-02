@@ -6,9 +6,9 @@ How a document becomes trusted knowledge in BoMesh. This extends the Knowledge H
 
 1. **Sharing is easy, publishing is deliberate.** Contributing takes a file, a destination (*Contribute to a collection* or *Upload to My files*) and a check of what the assistant read. Nothing anyone contributes reaches search, the Reader or the assistant until a reviewer approves it.
 2. **Three steps, three places.** Contribute in **Knowledge** and track in **Your work → My contributions** (contributors). Set up, review, publish and process in **Manage › Knowledge Studio** (collection owners, source admins and workspace admins). Operate indexing in the **Platform console → Indexing** (platform admins). No screen mixes two of these jobs.
-3. **Publishing and processing are separate.** Publication decides who may see a document; processing (read → classify → index) decides whether search and the assistant can use it. Uploading processes nothing; processing happens only in an explicit run someone starts. A document is searchable only when it is published **and** processed.
+3. **Publishing and processing are separate, and only what's published is indexed.** Publication decides who may see a document; processing decides whether search and the assistant can use it, in two phases: **analyzing** (read → classify → check its value) runs for any document in an explicit run someone starts, and **indexing** (add context → embed → store) runs only for published documents — publishing starts it. Uploading processes nothing. A document is searchable only when it is published **and** indexed; unpublished documents are found in the Studio by name, details, concepts and folder, never by meaning.
 4. **The assistant does the busywork; people decide.** When a document is contributed it suggests concepts in each classification scheme (existing ones only) with the evidence for each, the collection and a summary, and flags likely duplicates, new versions, personal data and unsearchable formats. The contributor confirms or edits before submitting; reviewers check and publish, and their classification changes are recorded as corrections that become label proposals. Only workspace admins change and publish the schemes.
-5. **Plain words.** People see *In review, Changes requested, Declined, Approve & publish, Published, Unpublished*, and processing states *Not processed, Processing, Processed, Failed, Changed at the source, Not supported*. Terms like "embedding" appear only in the platform console.
+5. **Plain words.** People see *In review, Changes requested, Declined, Approve & publish, Published, Unpublished*, and processing states *Not processed, Processing, Analyzed, not indexed, Awaiting confirmation, Processed, Failed, Changed at the source, Not supported*. Terms like "embedding" appear only in the platform console.
 6. **Access never widens by accident.** A submission is visible only to its contributor and the reviewers of its target collection. Approving publishes into that collection, so its access rules decide who can read it, and the review screen states who that will be. Platform admins see job metadata, never titles or content.
 
 ## Lifecycle
@@ -50,31 +50,51 @@ Every document has two independent states, as in the backend's Item (`backend/do
 | State | Backend field | Values people see | Changed by |
 | --- | --- | --- | --- |
 | Publication | `publicationState` (with the review stage) | In review · Changes requested · Published · Unpublished · Declined | Review decisions, a source's publishing policy, Publish / Unpublish |
-| Processing | `indexingState` | Not processed · Processing · Processed · Failed · Changed at the source · Not supported | Explicit ingestion runs only |
+| Processing | `indexingState` | Not processed · Processing · Analyzed, not indexed · Awaiting confirmation · Processed · Failed · Changed at the source · Not supported | Explicit ingestion runs (analysis, and indexing of published documents) and publishing (indexing) |
 
-Neither implies the other: a published document can be Not processed (people open it from its collection; search and the assistant can't use it), and a processed one can be Unpublished. **Searchable = published and processed.** A new document's submission is processed **before** it's reviewed (in review, Not processed until a reviewer processes it); a new version's is processed after it's approved. Document status chips (`status('doc')`) use the processing words; the lifecycle chip shows *Not processed*, *Processing*, *Processing failed* or *Changed at the source* for a published document that isn't searchable yet.
+Neither implies the other: a published document can be Not processed (people open it from its collection; search and the assistant can't use it), and an indexed one can be Unpublished (its index stays; republishing doesn't index it again). **Searchable = published and indexed.** A new document's submission is analyzed **before** it's reviewed (in review, Not processed until a reviewer processes it); approving publishes it, which indexes it from that analysis; a new version's is processed after it's approved. Document status chips (`status('doc')`) use the processing words; the lifecycle chip shows *Not processed*, *Processing*, *Awaiting confirmation*, *Processing failed* or *Changed at the source* for a published document that isn't searchable yet.
 
 ### Processing states
 
 | State (`indexingState`) | Meaning | Fix (in Documents) |
 | --- | --- | --- |
-| Not processed (`PENDING`) | Not read, classified or indexed yet; search and the assistant can't use it | *Process* |
-| Processing (`RUNNING`) | Being read, classified against the classification schemes and indexed | — (the processing strip offers Stop) |
-| Processed (`SUCCEEDED`) | Read, classified and indexed; searchable once published | *Publish* if unpublished |
+| Not processed (`PENDING`) | Not read, classified or indexed yet; search and the assistant can't use it | *Process* (or *Publish*, which analyzes then indexes it) |
+| Processing (`RUNNING`) | Being analyzed (read, classified against the classification schemes, its value checked), and indexed when it's published | — (the processing strip offers Stop) |
+| Analyzed, not indexed (`ANALYZED`) | Read, classified and assessed; not indexed because it isn't published | *Publish* (indexing starts; a flagged one needs a confirmation) |
+| Awaiting confirmation (`HELD`) | Published, but its value assessment flagged it and nobody confirmed it: not indexed | *Confirm…* (the confirm dialog; indexing starts) |
+| Processed (`SUCCEEDED`) | Read, classified and indexed; searchable while published | *Publish* if unpublished |
 | Failed (`FAILED`) | Couldn't be read or indexed; listed in Processing | *Process again*, Replace file (uploads), Open source (password-protected synced files) |
 | Changed at the source (`OUTDATED`) | Changed at the source since it was processed; answers use the previous version; listed in Processing | *Process the update* (re-reads from the source; never a file picker) |
 | Not supported (`UNSUPPORTED`) | Images and archives; download only | — |
 
-`PROCESSING` and `processingOf()` in `core/lifecycle.js` hold this vocabulary; `canProcess()` allows a run on published or unpublished documents and on new documents' submissions (`isCandidate`) that aren't running and aren't images or archives. `processingQueue()` is what Documents → Processing lists; `readyToReview()` what Review lists (a new document once processed, or in a format that can't be; a new version).
+`PROCESSING` and `processingOf()` in `core/lifecycle.js` hold this vocabulary; `canProcess()` allows a run on published or unpublished documents and on new documents' submissions (`isCandidate`) that aren't running and aren't images or archives. `processingQueue()` is what Documents → Processing lists; `readyToReview()` what Review lists (a new document once analyzed, or in a format that can't be; a new version). A run task's steps (`PROC_STEPS`) are *Read the file* and *Classify and check* (analysis), then *Add context*, *Embed* and *Index* (indexing); an unpublished document's task stops after analysis ("Indexed once it's published"), a held one's too ("Indexed once a reviewer confirms publishing it"), and publishing an analyzed document runs only the indexing steps ("Reused from its analysis").
+
+### Value assessment
+
+Analyzing a document also assesses it (`assessmentOf()`, api `Document.assessment`): deterministic detectors (personal data in lists and tables — student IDs, grades, phone numbers, e-mails, birth dates —, junk, test content, near-duplicates of a published or analyzed document) and the classification call's judgement of its value. People see:
+
+| | Values people see |
+| --- | --- |
+| Verdict | *No issues* · *Needs review* · *Not worth publishing* |
+| Value | *High value* · *Medium value* · *Low value* · *No value* |
+| Flags | *Personal data* · *Junk content* · *Low value* · *Near-duplicate* · *Test content* · *Unreadable* |
+
+plus up to three short reasons, the documents it duplicates (links; a document the caller can't open says so) and, once confirmed, who confirmed publishing it, when, and their note.
+
+- **Where it shows.** A row in Documents → All carries one quiet tag before where it lives: the first flag (+n, everything in the tip) while it needs a confirmation, *Confirmed* once someone confirmed it, nothing when it's fine. The document drawer has a **Value assessment** section under Progress; the Review inspector shows it above the form when the verdict isn't *No issues*; Review's queue items carry the same tag and its *Flagged* filter includes them.
+- **Needs review.** All's **Assessment** filter (`?assess=needs | reject | confirmed | ok`) is the review queue: *Needs review* lists what the assessment flagged (verdict review or reject) and nobody confirmed; **Flag** (`?flag=`) narrows it by flag. The Studio notice "n published documents are waiting for your confirmation · Review" and the processing toasts link to it.
+- **Publishing a flagged document needs a confirmation.** *Publish*, *Approve & publish* and a held document's *Confirm…* open one dialog: the assessment, who will see it, and a required note (*Why publish it?*, ≤ 500 characters) — sent as `acknowledgeAssessment` + `assessmentNote`, kept with that version and audited. A new version needs a new confirmation if it's still flagged.
+- **Bulk never publishes a flagged document.** All's bulk *Publish* publishes the rest, says how many it skipped and keeps them selected; bulk *Approve & publish* in Review skips them the same way.
 
 ### What starts processing
 
 Processing happens only through an explicit **ingestion run** (`X.processRun` in `features/documents.js`):
 
-- **The Process dialog** over a selection in Documents → Processing or All (a page, or *Select all matching*): *Concepts the assistant may use* (*All* | *Selected*), whether the vision model reads text in images (off by default) and optional context for the AI, then *Process N documents* for checked rows, or *Process the matching documents* for *Select all matching* (a filter: no number, no time estimate). It never publishes. [Details](KNOWLEDGE_STUDIO.md#processing-a-selection).
-- **Processing a submission before review.** A reviewer processes a new document's submission in Documents → Processing (its row's *Process*, or a selection). Its CLASSIFYING step matches the target collection's rules and the schemes' concepts against its title, note and text; the assignments it chooses and a summary replace the submission's suggestions (no confidence), and it moves to Review ("… is processed and ready for review · Review"). Approving never processes: the processed document keeps its index; an approved new version is Not processed and waits in Processing.
+- **The Process dialog** over a selection in Documents → Processing or All (a page, or *Select all matching*): *Concepts the assistant may use* (*All* | *Selected*), whether the vision model reads text in images (off by default) and optional context for the AI, then *Process N documents* for checked rows, or *Process the matching documents* for *Select all matching* (a filter: no number, no time estimate). It never publishes: unpublished documents are analyzed only ("Unpublished documents are analyzed only: they're indexed once published."). [Details](KNOWLEDGE_STUDIO.md#processing-a-selection).
+- **Processing a submission before review.** A reviewer processes a new document's submission in Documents → Processing (its row's *Process*, or a selection). Its CLASSIFYING step matches the target collection's rules and the schemes' concepts against its title, note and text and assesses its value; the assignments it chooses and a summary replace the submission's suggestions (no confidence), and it moves to Review ("… is processed and ready for review · Review"). Approving publishes it and indexing starts from that analysis; an approved new version is Not processed and waits in Processing.
+- **Publishing** (`X.indexOnPublish`): *Publish*, *Approve & publish* or a held document's *Confirm…* index what's analyzed (a few documents on their own, many in one publish run the processing strip shows as "Indexing n published documents"); a document never analyzed is analyzed first, then indexed — or held, when the assessment flags it.
 - **A row's fix**: *Process*, *Process again*, *Process the update*, from Processing, All or the document drawer.
-- **A source's sync**: it processes the clean files it publishes under its policy, but never a file it holds for review as a submission: a synced new document waits in Documents → Processing like a member's contribution and moves to Review once processed (ApproveContribution needs a processed NEW_DOCUMENT candidate whatever its origin). The preview's first-sync batches (*Held back by a sync*) are counted, not listed, and publish as one decision.
+- **A source's sync**: it processes the clean files it publishes under its policy, but never a file it holds for review as a submission: a synced new document waits in Documents → Processing like a member's contribution and moves to Review once analyzed (ApproveContribution needs an analyzed NEW_DOCUMENT candidate whatever its origin). The preview's first-sync batches (*Held back by a sync*) are counted, not listed, and publish as one decision.
 
 Stopping a run (`X.stopProcessRun`) keeps what's done processed and returns the rest to Not processed.
 
@@ -152,7 +172,7 @@ Prototype rules, deterministic, in `core/lifecycle.js` (`classifyDoc`, `conceptM
 - Flags (risks render as labelled chips, the rest as small icons with tips):
   - *Possible duplicate*: ≥ 55 % title similarity to a published document.
   - *New version*: the contributor submitted it as one.
-  - *Personal data*: CVs, salary documents, customer exports, card numbers, ID documents.
+  - *Personal data*: CVs, salary documents, customer exports, card numbers, ID documents (once the document is analyzed, its value assessment's *Personal data* flag replaces this one).
   - *File type*: images and archives can't be searched.
 
 ## Journeys
@@ -201,7 +221,9 @@ Platform console → **Indexing**:
 | Sections named after resources: **Documents** (All · Processing · Review) and **Classification** (scheme tabs · Suggestions) ([why](KNOWLEDGE_STUDIO.md#decisions-and-why)) | Names follow domain resources; a workflow page with modes and a stage bar mixed publication and processing in one sequence |
 | Publication and processing are two independent states, each with its own column; no stage bar | They change for different reasons and by different people; one bar implied an order that doesn't exist (a published document can be Not processed) |
 | Processing is explicit: nothing is processed on upload | Matches the backend (`item_model.md`); with 1,000+ documents an admin chooses what to process, sees the estimate and can stop |
-| A submission is processed before it's reviewed; approval never processes (`item_model.md` 4.7) | The reviewer decides on the assistant's classification of the file, not a guess from its title, and nothing is classified twice. The reviewer still chooses what to process — no automatic run on submit — so a file that will be declined costs nothing unless someone processes it |
+| A submission is analyzed before it's reviewed; approving publishes, and publishing starts indexing (`item_model.md` 4.7) | The reviewer decides on the assistant's classification and assessment of the file, not a guess from its title, and nothing is classified twice. The reviewer still chooses what to process — no automatic run on submit — so a file that will be declined costs nothing unless someone processes it |
+| Only published documents are indexed: analysis for every document, indexing started by publishing | Bulk-ingested archives are mostly never published; analyzing them (one model call) lets admins find, assess and choose what to publish without paying to embed what nobody will search. Unpublished documents are found by name, details, concepts and folder in the Studio |
+| A flagged document is published only with a confirmation and a note; bulk publishing skips it | A soft block: reviewers stay in control (a public decision listing students is legitimate), yet nobody publishes a grade list or a test file by accident, and the note explains the exception later |
 | Classification = faceted schemes (SKOS): concepts people browse and filter by, known by their labels, each with several classification signals; no separate category list | The classification target is exactly what readers see as Browse's tiles, concept pages and filters, so a document is never filed under something nobody can browse. Several schemes answer different questions (subject, work, document type, audience) instead of one overloaded tree; labels, rules, examples and patterns make classification explainable; publishing a scheme as a whole makes every change reviewable (errors, warnings, impact) |
 | Reviewers' classification changes are recorded as corrections and proposed to admins as labels, never applied automatically | The people closest to the documents improve the rules; admins stay in charge of what the rules say |
 | The contributor checks the details before submitting | The person who knows the file confirms concepts, collection and summary; reviewers check rather than fill in, and see what was confirmed |
@@ -212,15 +234,16 @@ Platform console → **Indexing**:
 | Approval publishes (no separate "Publish" step after approval) | Reviewers think "is this right and should people see it?", which is one decision. Processing comes before it, in Processing |
 | New versions go through review while the current version stays published | Knowledge never disappears during an update; the reviewer approves the change, not the whole document again |
 | Concept proposals collect evidence across documents, need a workspace admin, become Drafts and are only used once the scheme is published; they never hold publishing back | Prevents concept sprawl; admins see why a concept is wanted before creating it (Classification → Suggestions), and reviewers aren't blocked by a classification decision |
-| Personal-data and duplicate flags never block, but bulk approve skips flagged items | Reviewers stay in control; bulk speed never publishes a transcript by accident |
+| The submission's own duplicate flag never blocks; the value assessment's flags need a confirmation, and bulk approve skips anything flagged | Reviewers stay in control; bulk speed never publishes a transcript by accident |
 | Platform admins see job metadata only | Operating infrastructure doesn't require reading confidential documents |
 
 ## Backend alignment and open decisions
 
 - **Matches `backend/docs_design`:**
   - The Document is created before processing ("adding is not processing").
-  - Nothing is processed on upload; ingestion runs are explicit (a selection, a row's fix, a source's sync), and approval never starts ingestion: a reviewer processes a NEW_DOCUMENT candidate first (`CreateIngestionRun` with the candidate in `items[]`; its CLASSIFYING step replaces the contribution's suggested concepts and summary), and ApproveContribution answers `CANDIDATE_NOT_PROCESSED` until it is (unsupported formats pass). A NEW_REVISION is processed by a run after approval.
-  - `publicationState` and `indexingState` (PENDING / RUNNING / SUCCEEDED / FAILED / OUTDATED / UNSUPPORTED) are the Publication and Processing state columns; *OUTDATED* is Changed at the source in Processing.
+  - Nothing is processed on upload; analysis runs are explicit (a selection, a row's fix, a source's sync), and publishing (PublishItem, ApproveContribution) starts indexing in a PUBLISH run: a reviewer processes a NEW_DOCUMENT candidate first (`CreateIngestionRun` with the candidate in `items[]`; its CLASSIFYING step replaces the contribution's suggested concepts and summary and assesses it), and ApproveContribution answers `CANDIDATE_NOT_PROCESSED` until it is analyzed (unsupported formats pass). A NEW_REVISION is processed by a run after approval.
+  - `publicationState` and `indexingState` (PENDING / RUNNING / ANALYZED / HELD / SUCCEEDED / FAILED / OUTDATED / UNSUPPORTED) are the Publication and Processing state columns; *OUTDATED* is Changed at the source in Processing.
+  - `Document.assessment` (verdict, value, flags, reasons, duplicates, acknowledged, revisionNumber) is the Value assessment; PublishItem and ApproveContribution answer FAILED_PRECONDITION `ASSESSMENT_REVIEW_REQUIRED` for a flagged document unless `acknowledgeAssessment` + `assessmentNote` come with them; PublishItem with them releases a HELD document. All's Assessment filter is `document.assessment.verdict` / `document.assessment.acknowledged:*`, its Flag filter `document.assessment.flags:`.
   - Who can read a published document is the collection's role assignments (Everyone = `role_assignments.all_members`).
 - **Needs backend design:**
   - A review stage on Items (`review | changes | rejected | published | unpublished`) and its events, which are distinct from `status`.

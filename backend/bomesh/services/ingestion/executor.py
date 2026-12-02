@@ -54,6 +54,7 @@ from bomesh.services.ingestion.run_engine import (
     OwnershipLost,
     RunClassification,
     classifies_only,
+    publishes,
     reads_images,
 )
 from bomesh.services.knowledge_items.archive_expansion import ArchiveExpansionService
@@ -332,6 +333,9 @@ class RunExecutor:
         self._read_images = False
         #: The run's ``classifyOnly``: CLASSIFYING alone, on the Documents' current index.
         self._classify_only = False
+        #: A publish run (``publishes``): current analyses are reused, current
+        #: indexes left as they are.
+        self._publish = False
 
     def interrupt(self, reason: Interruption) -> None:
         """Stop executing for ``reason``; the first reason given wins.
@@ -381,6 +385,7 @@ class RunExecutor:
             ]
             self._read_images = reads_images(run.configuration)
             self._classify_only = classifies_only(run.configuration)
+            self._publish = publishes(run.configuration)
             plan = await self._ingestion.classification_plan(
                 run.tenant_id, RunClassification.from_configuration(run.configuration)
             )
@@ -679,7 +684,7 @@ class RunExecutor:
         recorder: PhaseRecorder,
         plan: ClassificationPlan | None,
     ) -> tuple[int | None, _Outcome]:
-        """The Document's chunk count (none when not indexed here) and whether
+        """The Document's chunk count (none when not processed here) and whether
         the model provider served it (an expanded archive calls no model)."""
         if self._classify_only:
             # CLASSIFYING alone on the current index: no expansion, chunking or embedding.
@@ -705,8 +710,10 @@ class RunExecutor:
             progress=recorder,
             plan=plan,
             read_images=self._read_images,
+            reuse_analysis=self._publish,
         )
-        return chunk_count, _Outcome.SERVED
+        # A publish of a Document whose index is current calls no model.
+        return chunk_count, _Outcome.SILENT if chunk_count is None else _Outcome.SERVED
 
     async def _fail(
         self, item_id: UUID, recorder: PhaseRecorder, message: str, error_class: str

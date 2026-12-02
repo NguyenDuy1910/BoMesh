@@ -94,38 +94,36 @@ class ItemIndex:
         chunks: Sequence[Chunk],
         *,
         context: IndexingContext,
-        classification: ClassificationRequest | None = None,
-        classification_cache: ClassificationCache | None = None,
         context_cache: ContextCache | None = None,
         progress: IndexProgress | None = None,
-    ) -> tuple[int, DocumentClassification | None]:
-        """Classify, contextualize, embed, and replace all indexed content for one Item.
+        analysis_summary: str | None = None,
+    ) -> int:
+        """INDEX: contextualize, embed, and replace all indexed content for one Item.
 
-        Work already done for unchanged content is reused from the Item's
-        current points: a chunk whose context key is unchanged keeps its
-        context (no model call), and a point whose contextual text and embedding
-        model are unchanged keeps its vector (no embedding call). Returns the
-        chunk count and the classification (``None`` when none was asked for, no
-        contextualizer is configured, or it failed). ``classification_cache``
-        holds the Item's content's earlier classification answers and
-        ``context_cache`` its window contexts, kept as each window is answered.
+        The Item was classified by ANALYZE (:meth:`classify_document`) before;
+        ``analysis_summary`` is that classification's summary, standing in for a
+        missing Item summary. Work already done for unchanged content is reused
+        from the Item's current points: a chunk whose context key is unchanged
+        keeps its context (no model call), and a point whose contextual text and
+        embedding model are unchanged keeps its vector (no embedding call).
+        ``context_cache`` holds the Item's content's window contexts, kept as
+        each window is answered. Returns the chunk count.
         """
 
         embedder = self._require_embedder()
         known_contexts, known_vectors = await self._previous_work(
             item.id, tenant_id=context.tenant_id, embedding_model=embedder.embedding_model
         )
-        records, classified = await build_index_records(
+        records = await build_index_records(
             chunks,
             item,
             context,
             semantic_contextualizer=self._semantic_contextualizer,
-            classification=classification,
-            classification_cache=classification_cache,
             context_cache=context_cache,
             progress=progress,
             known_contexts=known_contexts,
             embedding_model=embedder.embedding_model,
+            analysis_summary=analysis_summary,
         )
         texts = [record.payload.contextual_text for record in records]
         vectors = await _embed_texts(
@@ -149,7 +147,7 @@ class ItemIndex:
         )
         if progress is not None:
             progress("storing", len(records), len(records))
-        return len(records), classified
+        return len(records)
 
     async def _previous_work(
         self, item_id: str, *, tenant_id: str, embedding_model: str
@@ -346,9 +344,9 @@ class ItemIndex:
         cache: ClassificationCache | None = None,
         progress: IndexProgress | None = None,
     ) -> DocumentClassification | None:
-        """Step 0 of indexing alone (classifyOnly runs): no contextualizing,
-        embedding or storing. ``None`` when the model is needed but not
-        configured, or the call failed."""
+        """CLASSIFYING, ANALYZE's model step (and classifyOnly runs'): one call to
+        the contextualization model; no contextualizing, embedding or storing.
+        ``None`` when the model is needed but not configured, or the call failed."""
 
         return await classify_chunks(
             chunks,

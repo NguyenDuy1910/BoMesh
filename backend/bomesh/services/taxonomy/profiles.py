@@ -2,9 +2,12 @@
 
 The one writer of ``document_profiles``, ``document_applicability`` and
 ``document_supersessions``. Processing writes what it extracted
-(:func:`write_extracted_profile`); the batch import writes what a source
-catalogue states (:func:`write_source_profile`); people set issuance and
-applicability (UpdateItem ``document.issuance`` / ``document.applicability``).
+(:func:`write_extracted_profile`) and the value assessment
+(:func:`write_assessment`, from ``services.taxonomy.assessment``); the batch
+import writes what a source catalogue states (:func:`write_source_profile`);
+people set issuance and applicability (UpdateItem ``document.issuance`` /
+``document.applicability``) and acknowledge an assessment at publish
+(:func:`acknowledge_assessment`).
 ``field_sources`` marks each field ``extracted``, ``source`` or ``human``:
 extraction never overwrites a ``source`` or ``human`` field, and a source
 never overwrites a ``human`` one (``document_contract.md`` "Processing").
@@ -23,7 +26,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -103,6 +106,44 @@ class ProfileRecord:
     cohorts: tuple[int, ...]
     applicability_confidence: float | None
     field_sources: Mapping[str, str] = field(default_factory=dict)
+    #: The value assessment (None until a revision was assessed).
+    assessment: AssessmentRecord | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class AssessmentInput:
+    """One revision's value assessment as ``services.taxonomy.assessment`` decided it."""
+
+    #: ok | review | reject
+    verdict: str
+    #: high | medium | low | none; None without a model answer.
+    value: str | None
+    flags: tuple[str, ...]
+    reasons: tuple[str, ...]
+    #: Detector → count.
+    evidence: Mapping[str, int]
+    #: Near-duplicate Documents of the workspace.
+    duplicates: tuple[UUID, ...]
+    model: str | None
+    prompt_version: str | None
+    simhash: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class AssessmentRecord:
+    """``document.assessment`` as stored; ``acknowledged_*`` set when someone acknowledged
+    revision ``acknowledged_revision`` (reads show it only for the current revision)."""
+
+    verdict: str
+    value: str | None
+    flags: tuple[str, ...]
+    reasons: tuple[str, ...]
+    duplicates: tuple[UUID, ...]
+    revision_number: int
+    acknowledged_revision: int | None = None
+    acknowledged_by: UUID | None = None
+    acknowledged_at: datetime | None = None
+    note: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -198,6 +239,110 @@ async def write_extracted_profile(
     await session.flush()
     if profile.document_number_key and profile.document_number_key != previous_key:
         await _resolve_pending(session, tenant_id, item_id, profile.document_number_key)
+
+
+async def write_assessment(
+    session: AsyncSession, item_id: UUID, assessment: AssessmentInput, *, revision_number: int
+) -> DocumentProfile:
+    """Store revision ``revision_number``'s value assessment (replacing an older one).
+
+    The acknowledgement stays as it is: it names the revision it covers, so one
+    given for this revision (at publish, before the analysis) still covers it,
+    and one for an older revision no longer does.
+    """
+
+    profile = await _profile(session, item_id)
+    profile.assessment_verdict = assessment.verdict
+    profile.assessment_value = assessment.value
+    profile.assessment_flags = list(assessment.flags)
+    profile.assessment = {
+        "reasons": list(assessment.reasons),
+        "evidence": dict(assessment.evidence),
+        "duplicates": [str(item) for item in assessment.duplicates],
+        "model": assessment.model,
+        "prompt_version": assessment.prompt_version,
+    }
+    profile.assessment_revision = revision_number
+    profile.content_simhash = assessment.simhash
+    await session.flush()
+    return profile
+
+
+async def acknowledge_assessment(
+    session: AsyncSession,
+    item_id: UUID,
+    *,
+    revision_number: int,
+    user_id: UUID | None,
+    note: str,
+) -> DocumentProfile:
+    """A publisher acknowledged revision ``revision_number``'s assessment (whatever it says,
+    or will say once the revision is analyzed); ``user_id`` None for a system publish."""
+
+    profile = await _profile(session, item_id)
+    profile.assessment_acknowledged_revision = revision_number
+    profile.assessment_acknowledged_by_user_id = user_id
+    profile.assessment_acknowledged_at = await session.scalar(select(func.now()))
+    profile.assessment_note = note
+    await session.flush()
+    return profile
+
+
+async def carry_assessment(
+    session: AsyncSession, source_id: UUID, target_id: UUID, *, revision_number: int
+) -> None:
+    """ApproveContribution NEW_REVISION: the target's new revision has the candidate's
+    content, so it takes the candidate's assessment and acknowledgement (if any)."""
+
+    source = await session.get(DocumentProfile, source_id)
+    if source is None or (
+        source.assessment_verdict is None and source.assessment_acknowledged_at is None
+    ):
+        return
+    target = await _profile(session, target_id)
+    if source.assessment_verdict is not None:
+        target.assessment_verdict = source.assessment_verdict
+        target.assessment_value = source.assessment_value
+        target.assessment_flags = list(source.assessment_flags or ())
+        target.assessment = dict(source.assessment or {})
+        target.assessment_revision = revision_number
+        target.content_simhash = source.content_simhash
+    # The candidate's acknowledgement covers the content assessed (or, unassessed, its content).
+    if source.assessment_acknowledged_at is not None and source.assessment_revision in (
+        None,
+        source.assessment_acknowledged_revision,
+    ):
+        target.assessment_acknowledged_revision = revision_number
+        target.assessment_acknowledged_by_user_id = source.assessment_acknowledged_by_user_id
+        target.assessment_acknowledged_at = source.assessment_acknowledged_at
+        target.assessment_note = source.assessment_note
+    await session.flush()
+
+
+def assessment_record(profile: DocumentProfile) -> AssessmentRecord | None:
+    """The stored assessment of ``profile``; ``None`` until a revision was assessed."""
+
+    if profile.assessment_verdict is None or profile.assessment_revision is None:
+        return None
+    details = profile.assessment or {}
+    duplicates: list[UUID] = []
+    for value in details.get("duplicates") or ():
+        try:
+            duplicates.append(UUID(str(value)))
+        except ValueError:
+            continue
+    return AssessmentRecord(
+        verdict=profile.assessment_verdict,
+        value=profile.assessment_value,
+        flags=tuple(profile.assessment_flags or ()),
+        reasons=tuple(str(reason) for reason in details.get("reasons") or ()),
+        duplicates=tuple(duplicates),
+        revision_number=profile.assessment_revision,
+        acknowledged_revision=profile.assessment_acknowledged_revision,
+        acknowledged_by=profile.assessment_acknowledged_by_user_id,
+        acknowledged_at=profile.assessment_acknowledged_at,
+        note=profile.assessment_note,
+    )
 
 
 # ---- Batch import ----------------------------------------------------------------
@@ -481,6 +626,7 @@ async def profile_records(
             cohorts=tuple(profile.applicability_cohorts or ()),
             applicability_confidence=profile.applicability_confidence,
             field_sources=dict(profile.field_sources or {}),
+            assessment=assessment_record(profile),
         )
         for profile in profiles
     }
@@ -723,14 +869,20 @@ __all__ = [
     "APPLICABILITY_FIELD",
     "ISSUANCE_FIELD",
     "ApplicabilityInput",
+    "AssessmentInput",
+    "AssessmentRecord",
     "IssuanceInput",
     "ProfileRecord",
     "SourceProfileInput",
+    "acknowledge_assessment",
+    "assessment_record",
+    "carry_assessment",
     "classification_hints",
     "merge_profiles",
     "profile_records",
     "set_applicability",
     "set_issuance",
+    "write_assessment",
     "write_extracted_profile",
     "write_source_profile",
 ]

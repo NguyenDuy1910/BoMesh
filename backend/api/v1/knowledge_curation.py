@@ -145,6 +145,8 @@ async def approve_contribution(
         concepts=tuple(body.concepts) if body.concepts is not None else None,
         summary=body.summary,
         title=body.title,
+        acknowledge_assessment=body.acknowledge_assessment,
+        assessment_note=body.assessment_note,
     )
     return contribution_message(await contributions.approve(ctx, workspace, contribution, approval))
 

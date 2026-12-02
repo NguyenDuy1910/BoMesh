@@ -261,6 +261,7 @@ class _Ingestion:
         progress: Any,
         plan: Any = None,
         read_images: bool = False,
+        reuse_analysis: bool = False,
     ) -> int:
         self.calls.append(document_id)
         self.plans.append(plan)

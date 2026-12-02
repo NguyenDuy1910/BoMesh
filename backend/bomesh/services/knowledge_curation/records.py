@@ -59,6 +59,10 @@ class Approval:
     summary: str | None = None
     #: The published document's new ``displayName``; ``None`` keeps it.
     title: str | None = None
+    #: The value gate (``acknowledgeAssessment``/``assessmentNote``): approving a
+    #: candidate whose assessment needs review requires both.
+    acknowledge_assessment: bool = False
+    assessment_note: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

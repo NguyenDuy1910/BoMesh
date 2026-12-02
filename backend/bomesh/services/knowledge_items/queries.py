@@ -10,13 +10,14 @@ from dataclasses import dataclass
 from typing import Any
 from uuid import UUID, uuid4
 
-from sqlalchemy import ColumnElement, Text, and_, case, cast, func, select
+from sqlalchemy import ColumnElement, Text, and_, case, cast, func, or_, select
 from sqlalchemy.orm import aliased
 
 from bomesh.db.models import (
     Concept,
     ConceptClosure,
     ConceptScheme,
+    Contribution,
     DocumentApplicability,
     DocumentProfile,
     ExternalResource,
@@ -28,8 +29,11 @@ from bomesh.db.models import (
     ItemRevision,
     SpaceMaterial,
 )
+from bomesh.db.models.knowledge import OPEN_CONTRIBUTION_STATES
+from bomesh.iam.authorizer import Authorizer, Principal
 from bomesh.iam.policy import PERSONAL_COLLECTION_TYPE
-from bomesh.iam.visibility import below_document_reaching
+from bomesh.iam.visibility import EDIT, below_document_reaching, governing_collection_id
+from bomesh.services import analysis_version
 from bomesh.services.knowledge_items.item_store import collections_below, in_subtree
 from bomesh.services.taxonomy.ranking import labeled_with
 
@@ -116,12 +120,19 @@ MIME_TYPE: ColumnElement[Any] = (
 )
 
 
+#: ``document.indexingState`` values (``api_design.md``).
+INDEXING_STATES = (
+    "PENDING", "RUNNING", "ANALYZED", "HELD", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"
+)
+
+
 def indexing_state(
     processing_version: str,
     status: ColumnElement[Any] | None = None,
     version: ColumnElement[Any] | None = None,
 ) -> ColumnElement[Any]:
-    """``document.indexingState``; SUCCEEDED with another configuration is OUTDATED.
+    """``document.indexingState``; SUCCEEDED with another processing version, or
+    ANALYZED with another analysis version, is OUTDATED (HELD never is).
 
     ``status``/``version`` default to the Item's views of its index state; a caller
     reading ``item_index_states`` directly passes its columns (one row read, not one
@@ -132,6 +143,9 @@ def indexing_state(
         (status == "processing", "RUNNING"),
         (and_(status == "ready", version.is_distinct_from(processing_version)), "OUTDATED"),
         (status == "ready", "SUCCEEDED"),
+        (and_(status == "analyzed", version.is_distinct_from(analysis_version())), "OUTDATED"),
+        (status == "analyzed", "ANALYZED"),
+        (status == "held", "HELD"),
         (status == "failed", "FAILED"),
         (status == "unsupported", "UNSUPPORTED"),
         else_="PENDING",
@@ -151,13 +165,23 @@ def indexing_state_conditions(
 
     status = ItemIndexState.index_status
     version = ItemIndexState.processed_version
+    analysis = analysis_version()
     return {
         "RUNNING": in_state(status == "processing"),
-        "OUTDATED": in_state(status == "ready", version.is_distinct_from(processing_version)),
+        "OUTDATED": in_state(
+            or_(
+                and_(status == "ready", version.is_distinct_from(processing_version)),
+                and_(status == "analyzed", version.is_distinct_from(analysis)),
+            )
+        ),
         "SUCCEEDED": in_state(status == "ready", version == processing_version),
+        "ANALYZED": in_state(status == "analyzed", version == analysis),
+        "HELD": in_state(status == "held"),
         "FAILED": in_state(status == "failed"),
         "UNSUPPORTED": in_state(status == "unsupported"),
-        "PENDING": ~in_state(status.in_(("processing", "ready", "failed", "unsupported"))),
+        "PENDING": ~in_state(
+            status.in_(("processing", "analyzed", "held", "ready", "failed", "unsupported"))
+        ),
     }
 
 
@@ -245,6 +269,67 @@ ISSUER: ColumnElement[Any] = (
     .correlate(Item)
     .scalar_subquery()
 )
+#: ``document.assessment.verdict`` (``OK``, ``REVIEW``, ``REJECT``; unset until assessed).
+ASSESSMENT_VERDICT: ColumnElement[Any] = (
+    select(func.upper(DocumentProfile.assessment_verdict))
+    .where(DocumentProfile.item_id == Item.id)
+    .correlate(Item)
+    .scalar_subquery()
+)
+#: ``document.assessment.flags:*``: the assessment raised at least one flag.
+HAS_ASSESSMENT_FLAGS: ColumnElement[bool] = Item.id.in_(
+    select(DocumentProfile.item_id).where(func.cardinality(DocumentProfile.assessment_flags) > 0)
+)
+#: ``document.assessment.acknowledged``: when the current revision's assessment was
+#: acknowledged (unset when no acknowledgement covers the current revision).
+ASSESSMENT_ACKNOWLEDGED: ColumnElement[Any] = (
+    select(DocumentProfile.assessment_acknowledged_at)
+    .join(ItemRevision, ItemRevision.id == Item.current_revision_id)
+    .where(
+        DocumentProfile.item_id == Item.id,
+        DocumentProfile.assessment_acknowledged_revision == ItemRevision.revision_number,
+    )
+    .correlate(Item)
+    .scalar_subquery()
+)
+
+
+def has_assessment_flag(flag: str) -> ColumnElement[bool]:
+    """``document.assessment.flags:PERSONAL_DATA``: the assessment raised the flag (GIN)."""
+    return Item.id.in_(
+        select(DocumentProfile.item_id).where(
+            DocumentProfile.assessment_flags.contains([flag.lower()])
+        )
+    )
+
+
+async def assessment_scope(
+    authorizer: Authorizer, principal: Principal, workspace_id: UUID
+) -> ColumnElement[bool]:
+    """SQL over ``Item``: documents whose ``document.assessment`` the caller may see —
+    ``items.update`` on the governing collection, or reviewer of an open contribution on
+    the document. The ``document.assessment.*`` filters match only inside it, so a reader
+    filtering by them matches nothing (``api_design.md``: visible like ``qualityIssues``)."""
+    # Imported here: knowledge_curation imports this package.
+    from bomesh.services.knowledge_curation.access import reviewer_clause
+
+    editable = list(await authorizer.allowed_collections(principal, workspace_id, EDIT))
+    reviewed = await reviewer_clause(authorizer, principal, workspace_id)
+    branches: list[ColumnElement[bool]] = [
+        Item.id.in_(
+            select(Contribution.item_id).where(
+                Contribution.tenant_id == workspace_id,
+                Contribution.state.in_(OPEN_CONTRIBUTION_STATES),
+                reviewed,
+            )
+        )
+    ]
+    if editable:
+        branches += [
+            Item.parent_item_id.in_(editable),
+            governing_collection_id(Item, live=True).in_(editable),
+        ]
+    return or_(*branches)
 
 
 def applies_to(concept: Any) -> ColumnElement[bool]:

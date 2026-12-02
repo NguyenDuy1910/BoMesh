@@ -114,17 +114,16 @@ async def test_item_ingestion_owns_the_source_neutral_indexing_sequence(
             chunks: Any,
             *,
             context: IndexingContext,
-            classification: Any = None,
-            classification_cache: Any = None,
             context_cache: Any = None,
             progress: Any = None,
-        ) -> tuple[int, None]:
+            analysis_summary: Any = None,
+        ) -> int:
             assert len(chunks) == 1
             assert context.connector_key == "file"
             assert (context.revision_number, context.structure_version) == (1, VERSION)
-            assert classification is None
+            assert analysis_summary is None
             events.append("vectors")
-            return len(chunks), None
+            return len(chunks)
 
     monkeypatch.setattr(item_ingestion, "ItemService", Items)
     stored = _document("text/plain")

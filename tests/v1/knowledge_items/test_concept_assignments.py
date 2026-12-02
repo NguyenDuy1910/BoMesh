@@ -62,9 +62,9 @@ TEXTS = (
 
 
 class ScriptedIndex:
-    """The runtime's index with step 0 scripted: ``reply`` answers asked requests.
+    """The runtime's index with CLASSIFYING scripted: ``reply`` answers asked requests.
 
-    ``reply`` ``None`` is a model failure (step 0 is best effort: no answer).
+    ``reply`` ``None`` is a model failure (CLASSIFYING is best effort: no answer).
     """
 
     def __init__(self, inner: ItemIndex) -> None:
@@ -78,21 +78,10 @@ class ScriptedIndex:
     def __getattr__(self, name: str) -> Any:
         return getattr(self.inner, name)
 
-    async def index_item_content(
-        self,
-        item: Any,
-        chunks: Any,
-        *,
-        context: Any,
-        classification: Any = None,
-        **kwargs: Any,
-    ) -> tuple[int, DocumentClassification | None]:
-        kwargs.pop("classification_cache", None)
-        count, _ = await self.inner.index_item_content(
-            item, chunks, context=context, **kwargs
-        )
+    async def index_item_content(self, item: Any, chunks: Any, *, context: Any, **kwargs: Any) -> int:
+        count = await self.inner.index_item_content(item, chunks, context=context, **kwargs)
         self.indexed += 1
-        return count, self._answer(classification)
+        return count
 
     async def classify_document(
         self, item: Any, chunks: Any, *, classification: ClassificationRequest, **_: Any

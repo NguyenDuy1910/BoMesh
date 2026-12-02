@@ -94,8 +94,14 @@ Details are in `item_model.md`.
    materials, message items. References never grant access and never copy
    objects or embeddings.
 3. Deletion, content, publication and indexing are four independent document
-   states. Review state lives on `contributions`. Approval never starts
-   ingestion; processing is always an explicit ingestion run.
+   states. Review state lives on `contributions`. Analysis (parse, chunk,
+   metadata, classification, value assessment) is always an explicit ingestion
+   run, whatever the publication state. Indexing (contextualization,
+   embedding, search-index writes) happens only for published documents and
+   is started by publishing (PublishItem, ApproveContribution, the bulk
+   script's `publish`) or by an explicit run over published documents;
+   unpublished documents are never embedded. Publishing a document whose
+   value assessment is not OK needs an explicit, audited acknowledgement.
 4. "Readable" always means the visibility rule in `item_model.md` §6. Every
    derived surface (lists, search, facets, counts, home, shares, artifacts,
    tasks) re-checks it in PostgreSQL; the search index is only a pre-filter.

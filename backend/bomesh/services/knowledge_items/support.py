@@ -17,6 +17,7 @@ from bomesh.db.engine import SessionFactory
 from bomesh.db.models import (
     Concept,
     ConceptScheme,
+    Contribution,
     ExternalResource,
     IngestionRunItem,
     IngestionSource,
@@ -24,6 +25,7 @@ from bomesh.db.models import (
     ItemShortcut,
     ItemUpload,
 )
+from bomesh.db.models.knowledge import OPEN_CONTRIBUTION_STATES
 from bomesh.document_index import ItemIndex
 from bomesh.errors import (
     FailedPrecondition,
@@ -38,6 +40,7 @@ from bomesh.iam.visibility import (
     governing_collection_id,
     require_visible_item,
 )
+from bomesh.services import analysis_version
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.retention import purge_time
 from bomesh.services.kernel.workspaces import WorkspaceResolver
@@ -53,8 +56,10 @@ from bomesh.services.knowledge_items.item_store import (
 )
 from bomesh.services.knowledge_items.names import item_name
 from bomesh.services.knowledge_items.records import (
+    Acknowledgement,
     Ancestor,
     Applicability,
+    Assessment,
     CollectionFacet,
     ConceptKey,
     DocumentFacet,
@@ -72,6 +77,7 @@ from bomesh.storage.keys import content_key
 
 if TYPE_CHECKING:
     from bomesh.runtime import AppRuntime
+    from bomesh.services.ingestion.run_engine import IngestionRunService
     from bomesh.services.knowledge_items.structure_store import StructureStore
 
 READ = "items.get"
@@ -88,6 +94,8 @@ class KnowledgeDeps:
     index: ItemIndex
     previews: PreviewEngine
     payloads: ItemIngestionService
+    #: Publishing starts indexing here (:meth:`IngestionRunService.enqueue_publication`).
+    runs: IngestionRunService
     structures: StructureStore
     processing_version: Callable[[], str]
     request_hash_secret: bytes
@@ -106,6 +114,7 @@ class KnowledgeDeps:
             index=index,
             previews=runtime.preview_engine(),
             payloads=ItemIngestionService(sessions, index=index),
+            runs=runtime.ingestion_run_service(),
             structures=runtime.structure_store(),
             processing_version=runtime.processing_version,
             request_hash_secret=runtime.request_hash_secret(),
@@ -259,6 +268,8 @@ async def boundary_of(ctx: RequestContext, item_id: UUID) -> UUID | None:
 _INDEXING_STATES = {
     "pending": "PENDING",
     "processing": "RUNNING",
+    "analyzed": "ANALYZED",
+    "held": "HELD",
     "ready": "SUCCEEDED",
     "failed": "FAILED",
     "unsupported": "UNSUPPORTED",
@@ -266,8 +277,11 @@ _INDEXING_STATES = {
 
 
 def indexing_state(item: Item, processing_version: str) -> str:
+    """``Document.indexingState``: SUCCEEDED/ANALYZED made with another version is OUTDATED."""
     state = _INDEXING_STATES.get(item.index_status or "pending", "PENDING")
     if state == "SUCCEEDED" and item.processed_version != processing_version:
+        return "OUTDATED"
+    if state == "ANALYZED" and item.processed_version != analysis_version():
         return "OUTDATED"
     return state
 
@@ -598,6 +612,7 @@ class Projector:
         if self._now is None:
             self._now = await self._session.scalar(select(func.now()))
         assert self._now is not None
+        assessments = await self._assessments(items, held, profiles, revisions)
         return {
             item.id: DocumentFacet(
                 file_name=item.file_name,
@@ -629,9 +644,83 @@ class Projector:
                 editor=EDIT in held[(item.id, item.deleted_at is not None)],
                 last_run_id=last_task[item.id][0] if item.id in last_task else None,
                 indexing_error=_failure(item, last_task.get(item.id)),
+                assessment=assessments.get(item.id),
             )
             for item in items
         }
+
+    async def _assessments(
+        self,
+        items: Sequence[Item],
+        held: Mapping[tuple[UUID, bool], frozenset[str]],
+        profiles: Mapping[UUID, ProfileRecord],
+        revisions: Mapping[UUID, int],
+    ) -> dict[UUID, Assessment]:
+        """``document.assessment`` of the documents the caller edits, or reviews through an
+        open contribution; near duplicates the caller cannot read are left out."""
+        assessed = {
+            item.id: record.assessment
+            for item in items
+            if (record := profiles.get(item.id)) is not None and record.assessment is not None
+        }
+        if not assessed:
+            return {}
+        shown = {
+            item.id
+            for item in items
+            if item.id in assessed and EDIT in held[(item.id, item.deleted_at is not None)]
+        }
+        others = [item_id for item_id in assessed if item_id not in shown]
+        if others:
+            # Imported here: knowledge_curation imports this package.
+            from bomesh.services.knowledge_curation.access import is_reviewer
+
+            for contribution in await self._session.scalars(
+                select(Contribution).where(
+                    Contribution.item_id.in_(others),
+                    Contribution.state.in_(OPEN_CONTRIBUTION_STATES),
+                )
+            ):
+                if contribution.item_id not in shown and await is_reviewer(
+                    self._ctx.authorizer, self._ctx.principal, contribution
+                ):
+                    shown.add(contribution.item_id)
+        wanted = {
+            duplicate for item_id in shown for duplicate in assessed[item_id].duplicates
+        }
+        readable: set[UUID] = set()
+        if wanted:
+            visibility = await self._visibility()
+            readable = set(
+                await self._session.scalars(
+                    select(Item.id).where(Item.id.in_(wanted), visibility.clause())
+                )
+            )
+        result: dict[UUID, Assessment] = {}
+        for item_id in shown:
+            record = assessed[item_id]
+            current = revisions.get(item_id)
+            acknowledged = (
+                Acknowledgement(
+                    user_id=record.acknowledged_by,
+                    time=record.acknowledged_at,
+                    note=record.note,
+                )
+                if record.acknowledged_at is not None
+                and current is not None
+                and record.acknowledged_revision == current
+                else None
+            )
+            result[item_id] = Assessment(
+                verdict=record.verdict,
+                value=record.value,
+                flags=record.flags,
+                reasons=record.reasons,
+                duplicates=tuple(d for d in record.duplicates if d in readable),
+                revision_number=record.revision_number,
+                acknowledged=acknowledged,
+            )
+        return result
 
     async def _uploaders(self, item_ids: list[UUID]) -> dict[UUID, UUID]:
         """Who uploads each of the documents still awaiting their bytes."""

@@ -3,7 +3,7 @@ their filter/order maps."""
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, get_args
 from uuid import UUID
 
 from sqlalchemy import and_, case
@@ -33,7 +33,7 @@ from bomesh.services.knowledge_curation.records import (
     parse_contribution,
 )
 from bomesh.services.knowledge_items.names import item_name, parse_item
-from bomesh.services.knowledge_items.queries import indexing_state_conditions
+from bomesh.services.knowledge_items.queries import INDEXING_STATES, indexing_state_conditions
 from bomesh.services.workspaces.records import member_name, parse_member_name
 
 View = Literal["VIEW_UNSPECIFIED", "BASIC", "FULL"]
@@ -49,8 +49,13 @@ class ContributionSuggestionsMessage(ProtoMessage):
     title: str | None = None
 
 
+ContributionFlagKind = Literal[
+    "DUPLICATE", "NEW_REVISION", "PERSONAL_DATA", "UNSEARCHABLE_FORMAT", "JUNK", "LOW_VALUE"
+]
+
+
 class ContributionFlagMessage(ProtoMessage):
-    kind: Literal["DUPLICATE", "NEW_REVISION", "PERSONAL_DATA", "UNSEARCHABLE_FORMAT"]
+    kind: ContributionFlagKind
     related_item: str | None = None
 
 
@@ -80,7 +85,11 @@ class ContributionMessage(ProtoMessage):
     #: Output only: the candidate's title and how far it is processed.
     item_display_name: str | None = None
     item_indexing_state: (
-        Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"] | None
+        Literal[
+            "PENDING", "RUNNING", "ANALYZED", "HELD", "SUCCEEDED", "FAILED", "OUTDATED",
+            "UNSUPPORTED",
+        ]
+        | None
     ) = None
     target_collection: str | None = None
     replaces_item: str | None = None
@@ -113,6 +122,9 @@ class ApproveContributionRequest(ProtoMessage):
     concepts: list[str] | None = None
     summary: str | None = None
     title: str | None = None
+    #: The value gate: approve although the candidate's assessment needs review.
+    acknowledge_assessment: bool = False
+    assessment_note: str | None = None
 
 
 class DecisionRequest(ProtoMessage):
@@ -221,7 +233,7 @@ def contribution_filters(workspace_id: UUID, me: UUID, processing_version: str) 
                         queries.contribution_item_indexing_state(processing_version),
                     )
                 ),
-                ("PENDING", "RUNNING", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"),
+                INDEXING_STATES,
                 conditions={
                     value: and_(queries.candidate_shown(me), condition)
                     for value, condition in indexing_state_conditions(
@@ -238,10 +250,7 @@ def contribution_filters(workspace_id: UUID, me: UUID, processing_version: str) 
                 lambda name: parse_member_name(name, workspace_id, field="filter", me=me),
             ),
             "flags": repeated(
-                enum(
-                    Contribution.flags,
-                    ("DUPLICATE", "NEW_REVISION", "PERSONAL_DATA", "UNSEARCHABLE_FORMAT"),
-                ),
+                enum(Contribution.flags, get_args(ContributionFlagKind)),
                 has=queries.contribution_has_flag,
             ),
             "source": resource_name(

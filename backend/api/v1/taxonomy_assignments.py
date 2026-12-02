@@ -11,7 +11,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
-from api.dto.knowledge_items import item_filters, referenced_items
+from api.dto.knowledge_items import caller_assessment_scope, item_filters, referenced_items
 from api.dto.taxonomy_assignments import (
     CompileClassificationPromptResponse,
     ConfirmConceptAssignmentsRequest,
@@ -72,7 +72,11 @@ async def confirm_concept_assignments(
     classifications: Classifications,
     runtime: Runtime,
 ) -> ConfirmConceptAssignmentsResponse:
-    where = item_filters(workspace, runtime.processing_version()).compile(body.filter)
+    where = item_filters(
+        workspace,
+        runtime.processing_version(),
+        assessment_scope=await caller_assessment_scope(ctx, workspace, body.filter),
+    ).compile(body.filter)
     confirmed = await classifications.confirm(
         ctx,
         workspace,
@@ -93,7 +97,11 @@ async def reject_concept_assignments(
     classifications: Classifications,
     runtime: Runtime,
 ) -> RejectConceptAssignmentsResponse:
-    where = item_filters(workspace, runtime.processing_version()).compile(body.filter)
+    where = item_filters(
+        workspace,
+        runtime.processing_version(),
+        assessment_scope=await caller_assessment_scope(ctx, workspace, body.filter),
+    ).compile(body.filter)
     rejected = await classifications.reject(
         ctx,
         workspace,

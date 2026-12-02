@@ -8,7 +8,7 @@ from typing import Any, Literal, get_args
 from uuid import UUID
 
 from pydantic import Field
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, and_, case, false, select
 
 from api.aip.filtering import (
     And,
@@ -47,6 +47,7 @@ from bomesh.services.knowledge_items.names import (
 )
 from bomesh.services.knowledge_items.records import (
     Applicability,
+    Assessment,
     CollectionImportResult,
     CollectionImportRow,
     ConceptChoice,
@@ -252,6 +253,54 @@ def applicability_message(
     )
 
 
+AssessmentFlag = Literal[
+    "PERSONAL_DATA", "JUNK", "LOW_VALUE", "DUPLICATE", "TEST_CONTENT", "UNREADABLE"
+]
+
+
+class AssessmentAcknowledgement(ProtoMessage):
+    by: str | None = None
+    time: Timestamp | None = None
+    note: str | None = None
+
+
+class DocumentAssessment(ProtoMessage):
+    """Output only: the value assessment (editors and reviewers of an open contribution)."""
+
+    verdict: Literal["OK", "REVIEW", "REJECT"] | None = None
+    value: Literal["HIGH", "MEDIUM", "LOW", "NONE"] | None = None
+    flags: list[AssessmentFlag] | None = None
+    reasons: list[str] | None = None
+    duplicates: list[str] | None = None
+    acknowledged: AssessmentAcknowledgement | None = None
+    revision_number: int | None = None
+
+
+def assessment_message(
+    workspace_id: UUID, assessment: Assessment | None
+) -> DocumentAssessment | None:
+    if assessment is None:
+        return None
+    acknowledged = assessment.acknowledged
+    return DocumentAssessment(
+        verdict=assessment.verdict.upper(),  # type: ignore[arg-type]
+        value=assessment.value.upper() if assessment.value else None,  # type: ignore[arg-type]
+        flags=[flag.upper() for flag in assessment.flags],  # type: ignore[misc]
+        reasons=list(assessment.reasons),
+        duplicates=[item_name(workspace_id, item_id) for item_id in assessment.duplicates],
+        acknowledged=(
+            AssessmentAcknowledgement(
+                by=member_name(workspace_id, acknowledged.user_id) if acknowledged.user_id else None,
+                time=acknowledged.time,
+                note=acknowledged.note,
+            )
+            if acknowledged is not None
+            else None
+        ),
+        revision_number=assessment.revision_number,
+    )
+
+
 class DocumentFacet(ProtoMessage):
     file_name: str | None = None
     mime_type: str | None = None
@@ -268,7 +317,11 @@ class DocumentFacet(ProtoMessage):
     #: Output only: PERSONAL in a member's My files, STANDARD in shared collections.
     collection_kind: Literal["STANDARD", "PERSONAL"] | None = None
     indexing_state: (
-        Literal["PENDING", "RUNNING", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"] | None
+        Literal[
+            "PENDING", "RUNNING", "ANALYZED", "HELD", "SUCCEEDED", "FAILED", "OUTDATED",
+            "UNSUPPORTED",
+        ]
+        | None
     ) = None
     indexing_error: dict[str, Any] | None = None
     last_ingestion_run: str | None = None
@@ -277,6 +330,8 @@ class DocumentFacet(ProtoMessage):
     verification: ItemVerification | None = None
     origin: ItemOrigin | None = None
     quality_issues: list[ItemQualityIssue] | None = None
+    #: Output only: editors and reviewers of an open contribution on the document.
+    assessment: DocumentAssessment | None = None
     cover: DocumentCover | None = None
     upload_uri: str | None = None
 
@@ -413,6 +468,7 @@ def _document(record: ItemRecord) -> DocumentFacet:
             else None
         ),
         quality_issues=[] if facet.editor else None,
+        assessment=assessment_message(ws, facet.assessment),
         cover=cover_message(facet.cover),
         upload_uri=facet.upload_uri,
     )
@@ -555,6 +611,14 @@ class EtagRequest(ProtoMessage):
     """Body of the state-transition custom methods: an optional etag."""
 
     etag: str | None = None
+
+
+class PublishItemRequest(ProtoMessage):
+    """PublishItem: an optional etag and the value gate's acknowledgement."""
+
+    etag: str | None = None
+    acknowledge_assessment: bool = False
+    assessment_note: str | None = None
 
 
 class MoveItemRequest(ProtoMessage):
@@ -1202,13 +1266,34 @@ def facet_value_name(workspace_id: UUID, field: str, value: str) -> str:
 REFERENCE_FIELDS = ("parentItem", "ancestors")
 
 
+async def caller_assessment_scope(
+    ctx: Any, workspace_id: UUID, *filters: str | None
+) -> ColumnElement[bool] | None:
+    """The caller's :func:`queries.assessment_scope`, computed only when one of
+    ``filters`` names a ``document.assessment.*`` field."""
+    if not any(text and "document.assessment" in text for text in filters):
+        return None
+    return await queries.assessment_scope(ctx.authorizer, ctx.principal, workspace_id)
+
+
 def item_filters(
-    workspace_id: UUID, processing_version: str, *, field: str = "filter"
+    workspace_id: UUID,
+    processing_version: str,
+    *,
+    field: str = "filter",
+    assessment_scope: ColumnElement[bool] | None = None,
 ) -> FilterSchema:
     """The AIP-160 fields of ListItems and SearchItems (and of ingestion selectors).
 
-    ``field`` names the request field in INVALID_ARGUMENT errors.
+    ``field`` names the request field in INVALID_ARGUMENT errors. ``assessment_scope``
+    (:func:`queries.assessment_scope` of the caller) bounds the ``document.assessment.*``
+    fields to documents whose assessment the caller may see; without it they match
+    nothing (a reader filtering by them gets no documents, never an error).
     """
+    scope = assessment_scope if assessment_scope is not None else false()
+
+    def scoped_flag(flag: str) -> Any:
+        return and_(scope, queries.has_assessment_flag(flag))
 
     def item_reference(name: str) -> UUID | None:
         return parse_item(name, workspace_id, field=field) if name else None
@@ -1303,7 +1388,7 @@ def item_filters(
             "document.contentState": enum(queries.CONTENT_STATE, ("PENDING", "AVAILABLE", "FAILED")),
             "document.indexingState": enum(
                 queries.indexing_state(processing_version),
-                ("PENDING", "RUNNING", "SUCCEEDED", "FAILED", "OUTDATED", "UNSUPPORTED"),
+                queries.INDEXING_STATES,
                 conditions=queries.indexing_state_conditions(processing_version),
             ),
             "document.origin.source": resource_name(
@@ -1311,6 +1396,17 @@ def item_filters(
             ),
             "document.verification.state": enum(
                 queries.VERIFICATION_STATE, ("VERIFIED", "REVIEW_DUE", "UNVERIFIED")
+            ),
+            "document.assessment.verdict": enum(
+                case((scope, queries.ASSESSMENT_VERDICT)), ("OK", "REVIEW", "REJECT")
+            ),
+            "document.assessment.flags": repeated(
+                enum(queries.HAS_ASSESSMENT_FLAGS, get_args(AssessmentFlag)),
+                has=scoped_flag,
+                present=and_(scope, queries.HAS_ASSESSMENT_FLAGS),
+            ),
+            "document.assessment.acknowledged": timestamp(
+                case((scope, queries.ASSESSMENT_ACKNOWLEDGED))
             ),
             "updateTime": timestamp(Item.updated_at),
         },
@@ -1342,6 +1438,7 @@ FACET_FILTER_FIELDS = {
     "document.languageCode": "document.languageCode",
     "spaces": "spaces",
     "document.verification.state": "document.verification.state",
+    "document.assessment.flags": "document.assessment.flags",
     "updateTime": "updateTime",
 }
 
@@ -1413,15 +1510,19 @@ __all__ = [
     "BindingMessage",
     "ContentNode",
     "ContentReference",
+    "AssessmentAcknowledgement",
     "DocumentApplicability",
+    "DocumentAssessment",
     "DocumentConcept",
     "DocumentConceptEvidence",
     "DocumentFacet",
     "DocumentIssuance",
     "applicability_message",
+    "assessment_message",
     "document_concept",
     "issuance_message",
     "EtagRequest",
+    "PublishItemRequest",
     "GetIamPolicyRequest",
     "ImportCollectionsRequest",
     "ImportCollectionsResponse",

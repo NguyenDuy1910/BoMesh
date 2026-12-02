@@ -104,6 +104,28 @@ class Applicability:
 
 
 @dataclass(frozen=True, slots=True)
+class Acknowledgement:
+    """``AssessmentAcknowledgement``: who acknowledged the current revision's assessment."""
+
+    user_id: UUID | None
+    time: datetime
+    note: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Assessment:
+    """``DocumentAssessment``: lowercase storage values; ``duplicates`` readable items only."""
+
+    verdict: str
+    value: str | None
+    flags: tuple[str, ...]
+    reasons: tuple[str, ...]
+    duplicates: tuple[UUID, ...]
+    revision_number: int
+    #: Present only when it covers the current revision.
+    acknowledged: Acknowledgement | None = None
+
+@dataclass(frozen=True, slots=True)
 class DocumentFacet:
     file_name: str | None
     mime_type: str | None
@@ -135,6 +157,8 @@ class DocumentFacet:
     last_run_id: UUID | None = None
     #: That task's user-safe ``google.rpc.Status`` while the document is FAILED (``indexingError``).
     indexing_error: Mapping[str, Any] | None = None
+    #: ``document.assessment``: editors and the reviewers of an open contribution only.
+    assessment: Assessment | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -452,8 +476,10 @@ class FacetRequest:
 
 
 __all__ = [
+    "Acknowledgement",
     "Ancestor",
     "Applicability",
+    "Assessment",
     "CollectionFacet",
     "ConceptKey",
     "ConceptChoice",

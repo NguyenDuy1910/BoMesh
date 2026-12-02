@@ -2,9 +2,12 @@
 
 Adding data only registers Documents (``pending``) and stores their originals.
 Processing happens when someone — a person, an API client, the platform
-console or a Source's schedule — creates an Ingestion Run. A run snapshots its
+console or a Source's schedule — creates an Ingestion Run, and when a Document
+is published (:meth:`IngestionRunService.enqueue_publication`: a ``publish`` run,
+or a ``bulk`` one for the bulk ingestion script). A run snapshots its
 Documents into ``ingestion_run_items`` when it is created
-(:meth:`IngestionRunService.snapshot`), so later uploads never join it. The
+(:meth:`IngestionRunService.snapshot`), so later uploads never join it; a
+publish run still queued takes each Document published meanwhile. The
 QUEUED row is the queue: an ingestion worker
 (``bomesh.services.ingestion.worker``) owns a run while it holds the run's
 session-level advisory lock (:func:`run_lock_key`) and processes it in bounded
@@ -42,6 +45,7 @@ from sqlalchemy.orm import aliased
 
 from bomesh.db.engine import SessionFactory, transaction_scope
 from bomesh.db.models import (
+    DocumentProfile,
     ExternalResource,
     IngestionRun,
     IngestionRunItem,
@@ -54,10 +58,11 @@ from bomesh.db.models import (
 )
 from bomesh.errors import StatusCode
 from bomesh.iam.policy import PERSONAL_COLLECTION_TYPE
-from bomesh.services import current_processing_version
+from bomesh.services import analysis_version, current_processing_version
 from bomesh.services.ingestion.names import source_name
 from bomesh.services.knowledge_items.indexing import INTERRUPTED_MESSAGE
 from bomesh.services.knowledge_items.item_store import HIDDEN_TYPES, ItemService
+from bomesh.services.taxonomy.assessment import assessment_allows_indexing
 from config import IngestionRunConfig
 
 log = logging.getLogger(__name__)
@@ -70,6 +75,10 @@ SCHEDULED_STATES = ("PENDING", "OUTDATED")
 #: ``trigger_type`` of the bulk ingestion script's runs: only ``bulk`` lane
 #: workers claim them (``document_contract.md`` "Bulk ingestion").
 BULK_TRIGGER = "bulk"
+#: ``trigger_type`` of the runs publishing starts (default lane).
+PUBLISH_TRIGGER = "publish"
+#: Documents one publish run takes at most; more go to a new run.
+MAX_PUBLISH_RUN_ITEMS = 1000
 
 # Provider-neutral failure categories of a task (``errorClass``); never raw messages.
 PROVIDER_REFUSED = "provider_refused"
@@ -182,6 +191,12 @@ def reads_images(configuration: Mapping[str, Any]) -> bool:
 def classifies_only(configuration: Mapping[str, Any]) -> bool:
     """``ingestion_runs.configuration.classify_only``: the run's ``classifyOnly``."""
     return bool(configuration.get("classify_only"))
+
+
+def publishes(configuration: Mapping[str, Any]) -> bool:
+    """``ingestion_runs.configuration.publish``: a run publishing started, which
+    reuses current analyses and leaves current indexes as they are."""
+    return bool(configuration.get("publish"))
 
 
 @dataclass(frozen=True, slots=True)
@@ -340,6 +355,113 @@ class IngestionRunService:
             run_id, item_count = run.id, run.item_count
         await self.launch(run_id, item_count=item_count)
         return run_id
+
+    async def enqueue_publication(
+        self,
+        session: AsyncSession,
+        *,
+        workspace_id: UUID,
+        item_ids: Sequence[UUID],
+        bulk: bool = False,
+        created_by_user_id: UUID | None,
+    ) -> tuple[UUID, ...]:
+        """INDEX just-published Documents, in the caller's (publishing) transaction.
+
+        They join the workspace's open publish run — QUEUED, ``configuration.publish``,
+        trigger ``publish`` (default lane) or, with ``bulk`` (the bulk ingestion
+        script), ``bulk`` (bulk lane) — while it holds fewer than
+        :data:`MAX_PUBLISH_RUN_ITEMS`; else a new one. A run the worker started
+        is never joined (the row is locked and re-read). Left out: Documents that
+        are not processable (:func:`_candidate`'s rules), whose index is current
+        (``ready`` with today's processing version), or that wait QUEUED in an
+        active run that is not classify-only (it reads their publication when
+        it processes them). Nothing while the workspace's ingestion is paused or
+        the workspace is not ACTIVE (an explicit run processes them later).
+        Returns the runs the Documents joined.
+        """
+
+        if not item_ids:
+            return ()
+        workspace = await session.get(Tenant, workspace_id)
+        if (
+            workspace is None
+            or workspace.status != "active"
+            or workspace.ingestion_paused_at is not None
+        ):
+            return ()
+        # Serialized with snapshots: a run being created never takes a Document twice.
+        await session.execute(select(func.pg_advisory_xact_lock(_workspace_lock_key(workspace_id))))
+        signature = dict(self._processing_signature())
+        version = current_processing_version(signature)
+        waiting = (
+            select(IngestionRunItem.item_id)
+            .join(IngestionRun, IngestionRun.id == IngestionRunItem.run_id)
+            .where(
+                IngestionRunItem.item_id == Item.id,
+                IngestionRunItem.status == "queued",
+                IngestionRun.status.in_(ACTIVE_RUN_STATUSES),
+                ~IngestionRun.configuration.has_key("classify_only"),
+            )
+        )
+        pending = list(
+            await session.scalars(
+                select(Item.id)
+                .outerjoin(ItemUpload, ItemUpload.item_id == Item.id)
+                .where(
+                    Item.id.in_(list(dict.fromkeys(item_ids))),
+                    *_processable(workspace_id),
+                    ~and_(Item.index_status == "ready", Item.processed_version == version),
+                    ~exists(waiting),
+                )
+                .order_by(Item.id)
+            )
+        )
+        trigger = BULK_TRIGGER if bulk else PUBLISH_TRIGGER
+        joined: list[UUID] = []
+        while pending:
+            run = await session.scalar(
+                select(IngestionRun)
+                .where(
+                    IngestionRun.tenant_id == workspace_id,
+                    IngestionRun.trigger_type == trigger,
+                    IngestionRun.status == "queued",
+                    IngestionRun.configuration.contains({"publish": True}),
+                    IngestionRun.item_count < MAX_PUBLISH_RUN_ITEMS,
+                )
+                .order_by(IngestionRun.created_at, IngestionRun.id)
+                .limit(1)
+                .with_for_update()
+            )
+            if run is None:
+                run = IngestionRun(
+                    id=uuid4(),
+                    tenant_id=workspace_id,
+                    trigger_type=trigger,
+                    scope={},
+                    status="queued",
+                    configuration={
+                        **self._configuration(signature, version, None, read_images=False),
+                        "publish": True,
+                    },
+                    item_count=0,
+                    created_by_user_id=created_by_user_id,
+                )
+                session.add(run)
+                await session.flush()
+            taken = pending[: MAX_PUBLISH_RUN_ITEMS - run.item_count]
+            pending = pending[len(taken) :]
+            await session.execute(
+                pg_insert(IngestionRunItem)
+                .values([{"run_id": run.id, "item_id": item_id} for item_id in taken])
+                .on_conflict_do_nothing()
+            )
+            run.item_count = await _item_count(session, run.id)
+            scope = dict(run.scope)
+            scope["item_ids"] = sorted({*scope.get("item_ids", ()), *(str(i) for i in taken)})
+            run.scope = scope
+            await session.flush()
+            joined.append(run.id)
+        return tuple(dict.fromkeys(joined))
 
     # -- Cancelling ----------------------------------------------------------
 
@@ -926,7 +1048,13 @@ def _in_active_run(item_id: Any, *, except_run_id: UUID | None = None) -> Any:
 
 
 def _candidate(workspace_id: UUID, *, run_id: UUID | None = None) -> tuple[Any, ...]:
-    """A processable Document whose content is AVAILABLE, not held by another active run.
+    """A :func:`_processable` Document not held by another active run."""
+
+    return (*_processable(workspace_id), ~_in_active_run(Item.id, except_run_id=run_id))
+
+
+def _processable(workspace_id: UUID) -> tuple[Any, ...]:
+    """A Document of the workspace a run may process: content AVAILABLE, not UNSUPPORTED.
 
     Expects ``ItemUpload`` outer-joined: an upload's bytes must have arrived;
     a connector Item has its original from the sync that registered it.
@@ -948,18 +1076,24 @@ def _candidate(workspace_id: UUID, *, run_id: UUID | None = None) -> tuple[Any, 
                 MessageItem.item_id == Item.id, MessageItem.relation_type == "attachment"
             )
         ),
-        ~_in_active_run(Item.id, except_run_id=run_id),
     )
 
 
 def _state_filter(states: Sequence[str], version: str) -> Any:
+    analysis = analysis_version()
     predicates = {
         "PENDING": Item.index_status == "pending",
         "RUNNING": Item.index_status == "processing",
+        "ANALYZED": and_(Item.index_status == "analyzed", Item.processed_version == analysis),
+        "HELD": Item.index_status == "held",
         "SUCCEEDED": and_(Item.index_status == "ready", Item.processed_version == version),
         "FAILED": Item.index_status == "failed",
-        "OUTDATED": and_(
-            Item.index_status == "ready", Item.processed_version.is_distinct_from(version)
+        "OUTDATED": or_(
+            and_(Item.index_status == "ready", Item.processed_version.is_distinct_from(version)),
+            and_(
+                Item.index_status == "analyzed",
+                Item.processed_version.is_distinct_from(analysis),
+            ),
         ),
         "UNSUPPORTED": Item.index_status == "unsupported",
     }
@@ -1204,25 +1338,49 @@ async def _settle_items(
 
 
 async def _release_documents(session: AsyncSession, item_ids: Sequence[UUID], *, to: str) -> None:
-    """Move Documents a run left ``processing`` to ``pending`` or ``failed``."""
+    """Move Documents a run left ``processing`` to ``pending`` or ``failed``.
+
+    Waiting again (``pending``), a Document whose analysis of its current
+    revision is still current keeps it: ``analyzed`` when unpublished, ``held``
+    when published and its assessment awaits acknowledgement; ``pending`` (the
+    analysis reused by its next run) otherwise.
+    """
 
     if not item_ids:
         return
-    processing = list(
-        await session.scalars(
-            select(Item.id).where(
+    rows = (
+        await session.execute(
+            select(Item, ItemRevision.revision_number, DocumentProfile)
+            .outerjoin(ItemRevision, ItemRevision.id == Item.current_revision_id)
+            .outerjoin(DocumentProfile, DocumentProfile.item_id == Item.id)
+            .where(
                 Item.id.in_(list(item_ids)),
                 Item.index_status == "processing",
                 Item.deleted_at.is_(None),
             )
         )
-    )
+    ).all()
     items = ItemService(session)
-    for item_id in processing:
-        if to == "pending":
-            await items.mark_index_pending(item_id)
+    analysis = analysis_version()
+    for item, revision_number, profile in rows:
+        if to != "pending":
+            await items.mark_index_failed(item.id)
+            continue
+        analyzed = (
+            revision_number is not None
+            and item.processed_version == analysis
+            and item.indexed_revision_number == revision_number
+        )
+        if analyzed and not item.is_published:
+            held = False
+        elif analyzed and not assessment_allows_indexing(profile, revision_number):
+            held = True
         else:
-            await items.mark_index_failed(item_id)
+            await items.mark_index_pending(item.id)
+            continue
+        await items.mark_index_analyzed(
+            item.id, held=held, analysis_version=analysis, revision_number=revision_number
+        )
 
 
 def advisory_lock_key(namespace: str, value: UUID | str) -> int:
@@ -1257,7 +1415,9 @@ __all__ = [
     "CONTENT_UNAVAILABLE",
     "INTERNAL",
     "INTERRUPTED",
+    "MAX_PUBLISH_RUN_ITEMS",
     "PARSER_CRASH",
+    "PUBLISH_TRIGGER",
     "PROVIDER_REFUSED",
     "PROVIDER_UNAVAILABLE",
     "RESOURCE_LIMIT",
@@ -1276,5 +1436,6 @@ __all__ = [
     "classifies_only",
     "governing_collections",
     "live_collections",
+    "publishes",
     "run_lock_key",
 ]

@@ -70,7 +70,7 @@ async def probe(name: str, text: str) -> None:
             f"article_known={located} starts={body[:40]!r}"
         )
     print(f"clause chunks that do not say which article they belong to: {orphans}")
-    records, _ = await build_index_records(
+    records = await build_index_records(
         chunks,
         processed.item,
         IndexingContext(tenant_id="t", collection_item_id="c", connector_key="file"),

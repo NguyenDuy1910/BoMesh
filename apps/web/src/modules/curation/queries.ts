@@ -25,7 +25,7 @@ import {
   type Item,
 } from "./api";
 import { useHeldDecisions } from "./decisions";
-import { detailsFilter, documentsToProcess, publishedFilter, REVIEW_READY, reverifyFilter, SUBMISSIONS_TO_PROCESS, suggestedFilter, unclassifiedFilter } from "./docFilter";
+import { detailsFilter, documentsToProcess, heldFilter, publishedFilter, REVIEW_READY, reverifyFilter, SUBMISSIONS_TO_PROCESS, suggestedFilter, unclassifiedFilter } from "./docFilter";
 import { requiredSchemeNames, suggestedGroups, type SuggestedGroup } from "./governance";
 import type { DocCounts } from "./model";
 import { FIRST_RUN_PAGE, nextRunTaskCursor, taskKey, type RunTaskCursor } from "./processingSteps";
@@ -247,10 +247,11 @@ export function useDocCounts(): { data?: DocCountsData; isPending: boolean } {
       doc(detailsFilter(scope, undefined, requiredSchemeNames(taxonomy))),
       doc(publishedFilter(scope)),
       doc(publishedFilter(scope, { verified: true })),
+      doc(heldFilter(scope)),
     ],
     { enabled },
   );
-  const [review, submissions, docs, failing, reverify, details, published, verified] = counts.data;
+  const [review, submissions, docs, failing, reverify, details, published, verified, heldDocs] = counts.data;
   const undo = heldContributions(held).length;
   const data: DocCountsData | undefined =
     enabled && !counts.isPending
@@ -264,6 +265,7 @@ export function useDocCounts(): { data?: DocCountsData; isPending: boolean } {
           duplicates: 0,
           published: published ?? 0,
           verified: verified ?? 0,
+          held: heldDocs ?? 0,
         }
       : undefined;
   return { data, isPending: enabled && counts.isPending };

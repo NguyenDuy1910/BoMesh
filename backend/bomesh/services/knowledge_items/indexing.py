@@ -1,8 +1,16 @@
-"""The processing core: turn one stored Document into indexed knowledge.
+"""The processing core: turn one stored Document into analyzed, then indexed, knowledge.
 
 An Ingestion Run is the only caller of :meth:`ItemIngestionService.process_document`:
 uploads and connector Items alike have their original in object storage, and
 processing always starts from it. Adding data never comes through here.
+
+Two phases (``document_contract.md`` "Processing"): ANALYZE (parse into the
+Structured Document, chunk, classify, assess the Document's value) for every
+Document a run takes, and INDEX (contextualize, embed, store points) only for a
+published Document whose assessment allows it. An unpublished Document stops
+``analyzed``; a published one whose assessment awaits acknowledgement stops
+``held``.
+
 It also keeps the access fields of indexed points in step with PostgreSQL
 after a move, (un)publish or (un)delete (``payload_dirty_at``).
 """
@@ -10,11 +18,13 @@ after a move, (un)publish or (un)delete (``payload_dirty_at``).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncIterator, Iterable, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import Enum
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -67,11 +77,13 @@ from bomesh.document_index import (
 )
 from bomesh.document_structure import StructureManifest, StructureRef
 from bomesh.iam.authorizer import item_ancestry
+from bomesh.iam.policy import PERSONAL_COLLECTION_TYPE
 from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.services import (
     DocumentNotFoundError,
     DocumentProcessingError,
     DocumentUnavailableError,
+    analysis_version,
     current_processing_version,
 )
 from bomesh.services.knowledge_curation.access import (
@@ -96,9 +108,11 @@ from bomesh.services.knowledge_items.structure_store import (
 )
 from bomesh.services.previews.engine import revision_file_name
 from bomesh.services.previews.formats import Producer, classify
+from bomesh.services.taxonomy.assessment import assessment_allows_indexing, record_assessment
 from bomesh.services.taxonomy.assignments import replace_machine_assignments
 from bomesh.services.taxonomy.classification import (
     ClassificationOptions,
+    ClassificationOutcome,
     ClassificationPlan,
     PreparedDocument,
     Signals,
@@ -126,6 +140,9 @@ _KIND_BY_ITEM_TYPE = {
     "image": DocumentKind.IMAGE,
     "html": DocumentKind.WEB_PAGE,
 }
+#: Where ANALYZE keeps its summary of a file, beside its classification answers
+#: (:class:`StoredClassifications`), for an INDEX that reuses the analysis.
+_ANALYSIS_SUMMARY_KEY = "analysis-summary"
 
 
 class PhaseRecorder:
@@ -273,29 +290,34 @@ class ItemIngestionService:
         progress: IndexProgress | None = None,
         plan: ClassificationPlan | None = None,
         read_images: bool = False,
-    ) -> int:
-        """Chunk, classify, contextualize, embed and index one Document's current revision.
+        reuse_analysis: bool = False,
+    ) -> int | None:
+        """Process one Document's current revision as far as its state allows.
 
-        The revision's Structured Document is parsed first when it has none for
-        the current parse profile (:meth:`StructureStore.ensure`); its chunks
-        point at its blocks.
+        ANALYZE: the revision's Structured Document is parsed when it has none
+        for the current parse profile (:meth:`StructureStore.ensure`), chunked
+        (the chunks point at its blocks), classified against ``plan`` (the run's
+        :meth:`classification_plan`; rules match its collections and source, the
+        candidate of an open NEW_DOCUMENT contribution matches where it is headed)
+        and its value assessed; labels, outcomes, profile and assessment are
+        written with the index state. Then, reading the Document as it is now:
+        unpublished, it stops ``analyzed`` (a ``ready`` one whose index is still
+        current stays ``ready``); published but its assessment awaits
+        acknowledgement, it stops ``held``; else INDEX contextualizes, embeds
+        and stores its chunks and it is ``ready``. Stopping short of an index,
+        the points an earlier index left are deleted.
 
-        Uploads and connector Items alike. Authorization happened when the run
-        was created; this only requires the Document to belong to the tenant
-        and its original to be stored. ``plan`` is the run's
-        :meth:`classification_plan`: the Document is prepared against it after
-        chunking (rules match its collections and source; the candidate of an
-        open NEW_DOCUMENT contribution matches where it is headed), the model
-        answers inside indexing, and the labels, outcomes and profile are
-        written with the index state. ``read_images`` is the run's
-        ``readImages``: the vision model reads the text inside the Document's
-        pictures.
-        The index (and what CLASSIFYING chose) is recorded only if the
-        revision and governing collection did not change meanwhile; otherwise
-        the Document waits for another run and its payload is re-applied.
-        Returns the chunk count. A content problem raises
-        ``DocumentProcessingError`` (the Document is failed); anything else is
-        infrastructure and raises as is.
+        ``reuse_analysis`` (publish runs): a Document whose index is current is
+        left as it is (``None``), and an analysis still current for the revision
+        (``analysis_version()``) is reused — the stored Structured Document is
+        chunked again, nothing is parsed or classified. ``read_images`` is the
+        run's ``readImages``. Authorization happened when the run was created;
+        this only requires the Document to belong to the tenant and its original
+        to be stored. What a phase chose is recorded only if the revision and
+        governing collection did not change meanwhile; otherwise the Document
+        waits for another run and its payload is re-applied. Returns the chunk
+        count. A content problem raises ``DocumentProcessingError`` (the Document
+        is failed); anything else is infrastructure and raises as is.
         """
 
         if self._structures is None:
@@ -308,6 +330,12 @@ class ItemIngestionService:
             started = await self._load_processable(document_id, tenant_id=tenant_id)
             document = started.document
             revision = started.revision
+            reached = started.reached
+            if reuse_analysis and reached.indexed(
+                self.processing_version(), revision.revision_number
+            ):
+                return None
+            reused = reuse_analysis and reached.analyzed(revision.revision_number)
             try:
                 # The run has started: parsing is its first step, not a prelude.
                 async with transaction_scope(self._session_factory) as session:
@@ -316,8 +344,12 @@ class ItemIngestionService:
                     progress("parsing", 0, 0)
                 # The parse and the locator read one download of the original.
                 async with shared_downloads():
-                    structure = await self._structures.ensure(
-                        document, revision=revision, read_images=read_images
+                    structure = (
+                        await self._stored_structure(document, revision)
+                        if reused
+                        else await self._structures.ensure(
+                            document, revision=revision, read_images=read_images
+                        )
                     )
                     async with self._locating(document, revision, structure.document) as locator:
                         chunks = await asyncio.to_thread(
@@ -327,6 +359,14 @@ class ItemIngestionService:
                             revision=revision,
                             locator=locator,
                         )
+                item = _envelope(document, revision, source=started.source, hints=started.hints)
+                if reused:
+                    summary = await self._analysis_summary(document, revision)
+                    decision = await self._settle(started, chunks=None, analysis=None)
+                else:
+                    summary, decision = await self._analyze(
+                        started, item, chunks, plan=plan, progress=progress
+                    )
             except ProviderUnavailableError:
                 # Not the document's failure: its run queues it again.
                 raise
@@ -334,7 +374,11 @@ class ItemIngestionService:
                 await self._record_failure(document.id)
                 raise
 
-            item = _envelope(document, revision, source=started.source, hints=started.hints)
+            if decision is not _Decision.INDEX:
+                if decision is _Decision.STOP_AND_PURGE:
+                    # Not indexed: what an earlier index left is not this revision's.
+                    await self._index.purge_item_content(str(document.id), tenant_id=str(tenant_id))
+                return len(chunks)
             return await self.process_item_content(
                 document,
                 item,
@@ -346,22 +390,166 @@ class ItemIngestionService:
                         str(document.parent_item_id) if document.parent_item_id else None
                     ),
                     connector_key=item.source.provider.value,
-                    published=bool(document.is_published),
+                    # Indexed only once published (read under lock by ``_settle``).
+                    published=True,
                     revision_number=revision.revision_number,
                     structure_version=structure.ref.fingerprint,
                 ),
                 processed_version=self.processing_version(),
-                plan=plan,
-                ancestor_ids=started.ancestor_ids,
-                source_id=started.source_id,
-                classification_cache=self._classification_cache(document, revision),
                 context_cache=(
                     self._contexts.of(document.workspace_code, revision.content_id)
                     if self._contexts is not None
                     else None
                 ),
                 progress=progress,
+                analysis_summary=summary,
             )
+
+    async def _analyze(
+        self,
+        started: _ProcessingStart,
+        item: DocumentItem,
+        chunks: Sequence[Chunk],
+        *,
+        plan: ClassificationPlan | None,
+        progress: IndexProgress | None,
+    ) -> tuple[str | None, _Decision]:
+        """ANALYZE after chunking: classify (one model call at most), then record the
+        classification and assessment and settle the Document; the model's summary
+        (kept beside the file for a later INDEX) and what happens next."""
+
+        document, revision = started.document, started.revision
+        prepared = (
+            await self._prepare(
+                plan,
+                item,
+                chunks,
+                item_id=document.id,
+                ancestor_ids=started.ancestor_ids,
+                source_id=started.source_id,
+            )
+            if plan is not None
+            else None
+        )
+        classified = (
+            await self._index.classify_document(
+                item,
+                chunks,
+                classification=prepared.request,
+                cache=self._classification_cache(document, revision),
+                progress=progress,
+            )
+            if prepared is not None
+            else None
+        )
+        decision = await self._settle(
+            started, chunks=chunks, analysis=(plan, prepared, classified)
+        )
+        summary = classified.summary if classified is not None else None
+        if summary and decision is not _Decision.MOVED_ON:
+            await self._keep_analysis_summary(document, revision, summary)
+        return summary, decision
+
+    async def _settle(
+        self,
+        started: _ProcessingStart,
+        *,
+        chunks: Sequence[Chunk] | None,
+        analysis: tuple[
+            ClassificationPlan | None, PreparedDocument | None, DocumentClassification | None
+        ]
+        | None,
+    ) -> _Decision:
+        """Record the analysis (``None``: reused) and decide, on the Document as it is
+        now (locked), whether INDEX follows.
+
+        Unpublished: ``analyzed`` — a ``ready`` Document whose index is current
+        stays ``ready``. Published and its current revision's assessment awaits
+        acknowledgement: ``held``. Published otherwise: still ``processing``, the
+        analysis marked current so that an INDEX cut short reuses it.
+        """
+
+        revision_number = started.revision.revision_number
+        async with transaction_scope(self._session_factory) as session:
+            row = await session.get(
+                Item, started.document.id, with_for_update=True, populate_existing=True
+            )
+            if row is None:
+                return _Decision.MOVED_ON
+            items = ItemService(session)
+            if not await _content_is_current(
+                session,
+                items,
+                row,
+                revision_number=revision_number,
+                collection_item_id=str(started.collection_id),
+            ):
+                return _Decision.MOVED_ON
+            if analysis is not None:
+                assert chunks is not None
+                plan, prepared, classified = analysis
+                profile = await _record_analysis(
+                    session,
+                    row,
+                    plan,
+                    prepared,
+                    classified,
+                    chunks=chunks,
+                    revision_number=revision_number,
+                )
+            else:
+                profile = await session.scalar(
+                    select(DocumentProfile).where(DocumentProfile.item_id == row.id)
+                )
+            reached = started.reached
+            if not row.is_published:
+                if reached.indexed(self.processing_version(), revision_number):
+                    await items.set_index_state((row,), index_status="ready")
+                    return _Decision.STOP
+                held = False
+            elif started.personal or assessment_allows_indexing(profile, revision_number):
+                await items.set_index_state(
+                    (row,),
+                    processed_version=analysis_version(),
+                    indexed_revision_number=revision_number,
+                )
+                return _Decision.INDEX
+            else:
+                held = True
+            await items.mark_index_analyzed(
+                row.id,
+                held=held,
+                analysis_version=analysis_version(),
+                revision_number=revision_number,
+            )
+            return _Decision.STOP_AND_PURGE if reached.may_have_points else _Decision.STOP
+
+    async def _keep_analysis_summary(
+        self, document: Item, revision: ItemRevision, summary: str
+    ) -> None:
+        """Keep ANALYZE's summary beside the file, for an INDEX that reuses the analysis."""
+
+        cache = self._classification_cache(document, revision)
+        if cache is None:
+            return
+        try:
+            await cache.put(_ANALYSIS_SUMMARY_KEY, json.dumps({"summary": summary}, ensure_ascii=False))
+        except Exception:  # noqa: BLE001 - the summary only enriches chunk text
+            log.warning("analysis summary not kept item_id=%s", document.id, exc_info=True)
+
+    async def _analysis_summary(self, document: Item, revision: ItemRevision) -> str | None:
+        """The summary the Document's analysis kept (:meth:`_keep_analysis_summary`)."""
+
+        cache = self._classification_cache(document, revision)
+        if cache is None:
+            return None
+        try:
+            stored = await cache.get(_ANALYSIS_SUMMARY_KEY)
+            summary = json.loads(stored).get("summary") if stored else None
+        except Exception:  # noqa: BLE001 - the summary only enriches chunk text
+            log.warning("analysis summary unreadable item_id=%s", document.id, exc_info=True)
+            return None
+        return summary if isinstance(summary, str) and summary.strip() else None
 
     async def classify_document(
         self,
@@ -451,20 +639,16 @@ class ItemIngestionService:
         *,
         context: IndexingContext,
         processed_version: str,
-        plan: ClassificationPlan | None = None,
-        ancestor_ids: tuple[UUID, ...] = (),
-        source_id: UUID | None = None,
-        classification_cache: ClassificationCache | None = None,
         context_cache: ContextCache | None = None,
         progress: IndexProgress | None = None,
+        analysis_summary: str | None = None,
     ) -> int:
-        """Index the chunks of revision ``context.revision_number``'s Structured Document.
+        """INDEX the chunks of revision ``context.revision_number``'s Structured Document.
 
-        With a ``plan`` the Document is classified too: ``ancestor_ids`` and
-        ``source_id`` are what its collection and source rules match.
-        ``classification_cache`` holds earlier classification answers of the
-        content (:class:`StoredClassifications`), ``context_cache`` its window
-        contexts (:class:`StoredContexts`).
+        Contextualize, embed and store them; the Document is ``ready`` with
+        ``processed_version``. ``context_cache`` holds the content's window
+        contexts (:class:`StoredContexts`); ``analysis_summary`` is ANALYZE's
+        summary of it.
         """
 
         try:
@@ -475,37 +659,18 @@ class ItemIngestionService:
             if any(chunk.item_id != item.id for chunk in chunks):
                 raise ValueError("canonical chunk belongs to a different document")
 
-            prepared = (
-                await self._prepare(
-                    plan,
-                    item,
-                    chunks,
-                    item_id=stored.id,
-                    ancestor_ids=ancestor_ids,
-                    source_id=source_id,
-                )
-                if plan is not None
-                else None
-            )
-            count, classified = await self._index.index_item_content(
+            count = await self._index.index_item_content(
                 item,
                 chunks,
                 context=context,
-                classification=prepared.request if prepared is not None else None,
-                classification_cache=classification_cache,
                 context_cache=context_cache,
                 progress=progress,
+                analysis_summary=analysis_summary,
             )
 
             async with transaction_scope(self._session_factory) as session:
                 await self._record_indexed(
-                    session,
-                    stored.id,
-                    context=context,
-                    processed_version=processed_version,
-                    plan=plan,
-                    prepared=prepared,
-                    classified=classified,
+                    session, stored.id, context=context, processed_version=processed_version
                 )
             return count
         except ProviderUnavailableError:
@@ -722,11 +887,10 @@ class ItemIngestionService:
             if document.current_revision_id is None:
                 raise DocumentUnavailableError("the document has no stored original")
             path = await item_ancestry(session, document.id)
-            collection_id = next(
-                (node.item_id for node in path if node.item_kind == "collection"), None
-            )
-            if collection_id is None:
+            collection = next((node for node in path if node.item_kind == "collection"), None)
+            if collection is None:
                 raise DocumentUnavailableError("the document is not in a collection")
+            collection_id = collection.item_id
             revision = await ItemService(session).current_revision(document.id)
             if revision is None:
                 raise DocumentUnavailableError("the document has no stored original")
@@ -746,11 +910,17 @@ class ItemIngestionService:
             return _ProcessingStart(
                 document=document,
                 collection_id=collection_id,
+                personal=collection.item_type == PERSONAL_COLLECTION_TYPE,
                 revision=revision,
                 ancestor_ids=tuple(node.item_id for node in placement),
                 source=source,
                 source_id=source_id,
                 hints=classification_hints(source_metadata),
+                reached=_Reached(
+                    status=document.index_status,
+                    version=document.processed_version,
+                    revision_number=document.indexed_revision_number,
+                ),
             )
 
     @staticmethod
@@ -760,29 +930,26 @@ class ItemIngestionService:
         *,
         context: IndexingContext,
         processed_version: str,
-        plan: ClassificationPlan | None = None,
-        prepared: PreparedDocument | None = None,
-        classified: DocumentClassification | None = None,
     ) -> None:
-        """Mark the index current and record the classification (labels,
-        outcomes, profile and an open NEW_DOCUMENT contribution's suggestions),
-        unless the content or placement moved on meanwhile."""
+        """Mark the index current, unless the content or placement moved on meanwhile."""
 
         item = await session.get(Item, item_id, with_for_update=True, populate_existing=True)
         if item is None:
             return
         items = ItemService(session)
-        if not await _indexed_content_is_current(session, items, item, context):
+        if not await _content_is_current(
+            session,
+            items,
+            item,
+            revision_number=context.revision_number,
+            collection_item_id=context.collection_item_id,
+        ):
             return
         await items.mark_index_ready(
             item_id,
             processed_version=processed_version,
             indexed_revision_number=context.revision_number,
         )
-        if plan is not None and prepared is not None:
-            await _record_classification(
-                session, item, plan, prepared, classified, revision_number=context.revision_number
-            )
         if bool(item.is_published) != context.published:
             await items.mark_payload_dirty((item_id,), func.now())
 
@@ -811,6 +978,51 @@ class ItemIngestionService:
         return int.from_bytes(document_id.bytes[:8], byteorder="big", signed=True)
 
 
+class _Decision(Enum):
+    """What follows ANALYZE for one Document (:meth:`ItemIngestionService._settle`)."""
+
+    #: Published and its assessment allows it: INDEX.
+    INDEX = "index"
+    #: ``analyzed``/``held`` (or ``ready`` kept): nothing more.
+    STOP = "stop"
+    #: ``analyzed``/``held`` where an earlier index may have left points: delete them.
+    STOP_AND_PURGE = "stop_and_purge"
+    #: The revision or governing collection changed meanwhile: another run will do.
+    MOVED_ON = "moved_on"
+
+
+@dataclass(frozen=True, slots=True)
+class _Reached:
+    """The phase a Document had reached when processing started (its index state)."""
+
+    status: str | None
+    #: ``processing_version()`` (an index) or ``analysis_version()`` (an analysis).
+    version: str | None
+    revision_number: int | None
+
+    def indexed(self, processing_version: str, revision_number: int) -> bool:
+        """Its index is current for ``revision_number``."""
+        return (
+            self.status == "ready"
+            and self.version == processing_version
+            and self.revision_number == revision_number
+        )
+
+    def analyzed(self, revision_number: int) -> bool:
+        """Its analysis is current for ``revision_number`` (whatever its status now:
+        an INDEX cut short leaves it ``pending`` or ``failed`` with the analysis kept)."""
+        return (
+            self.status != "unsupported"
+            and self.version == analysis_version()
+            and self.revision_number == revision_number
+        )
+
+    @property
+    def may_have_points(self) -> bool:
+        """Whether an earlier INDEX may have left points (an index version was recorded)."""
+        return self.version is not None and self.version != analysis_version()
+
+
 @dataclass(frozen=True, slots=True)
 class _ProcessingStart:
     """What a run processes: the Document as it was when processing started."""
@@ -829,12 +1041,21 @@ class _ProcessingStart:
     #: What CLASSIFYING reads of the source record of a batch-imported Document
     #: (:func:`classification_hints`); empty otherwise.
     hints: dict[str, str | list[str]]
+    reached: _Reached
+    #: The governing collection is a PERSONAL one: its owner's own files, indexed
+    #: without the value gate (the gate guards what is published to others).
+    personal: bool = False
 
 
-async def _indexed_content_is_current(
-    session: AsyncSession, items: ItemService, item: Item, context: IndexingContext
+async def _content_is_current(
+    session: AsyncSession,
+    items: ItemService,
+    item: Item,
+    *,
+    revision_number: int,
+    collection_item_id: str,
 ) -> bool:
-    """Whether the points just written still describe the (locked) Document.
+    """Whether what a phase just made still describes the (locked) Document.
 
     Deleted meanwhile: the payload sync tombstones the live points. Another
     revision or governing collection meanwhile: the Document is pending again
@@ -846,13 +1067,38 @@ async def _indexed_content_is_current(
         return False
     current = await items.current_revision(item.id)
     revision = current.revision_number if current is not None else None
-    if revision == context.revision_number and (
-        str(await _governing_collection(session, item.id)) == context.collection_item_id
+    if revision == revision_number and (
+        str(await _governing_collection(session, item.id)) == collection_item_id
     ):
         return True
     await items.set_index_state((item,), index_status="pending")
     await items.mark_payload_dirty((item.id,), func.now())
     return False
+
+
+async def _record_analysis(
+    session: AsyncSession,
+    item: Item,
+    plan: ClassificationPlan | None,
+    prepared: PreparedDocument | None,
+    classified: DocumentClassification | None,
+    *,
+    chunks: Sequence[Chunk],
+    revision_number: int,
+) -> DocumentProfile:
+    """Write what ANALYZE found: the classification (when one was prepared) and the
+    value assessment of the revision (always; its model part from the classification)."""
+
+    outcome = (
+        await _record_classification(
+            session, item, plan, prepared, classified, revision_number=revision_number
+        )
+        if plan is not None and prepared is not None
+        else None
+    )
+    return await record_assessment(
+        session, item, revision_number=revision_number, chunks=chunks, outcome=outcome
+    )
 
 
 async def _record_classification(
@@ -863,13 +1109,14 @@ async def _record_classification(
     classified: DocumentClassification | None,
     *,
     revision_number: int,
-) -> None:
+) -> ClassificationOutcome:
     """Decide on the answer and write it: labels and outcomes per scheme, the
     extracted profile, and an open NEW_DOCUMENT contribution's suggestions.
 
     ``classified`` is ``None`` when the model failed: the schemes that needed
     it keep their labels (outcome ``failed``); the rest is written. The
     candidate of an open NEW_DOCUMENT contribution only gets suggestions.
+    Returns the decided outcome.
     """
 
     # Imported here: contributions imports this module (sync_item_payloads).
@@ -894,6 +1141,7 @@ async def _record_classification(
         )
     if contribution is not None and classified is not None:
         await record_classified_suggestions(session, contribution, outcome.summary, outcome.title)
+    return outcome
 
 
 async def _provider_identity(

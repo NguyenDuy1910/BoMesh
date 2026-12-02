@@ -180,8 +180,14 @@ export function updateItem(workspace: string, item: string, patch: Item, updateM
   );
 }
 
-export function publishItem(workspace: string, item: string, etag?: string): Promise<Item> {
-  return call(api.POST("/api/v1/workspaces/{workspace}/items/{item}:publish", { params: { path: it(workspace, item) }, body: { etag } }));
+/**
+ * Publishes a document; publishing starts its indexing. `assessmentNote` acknowledges a flagged value assessment
+ * (`acknowledgeAssessment` + `assessmentNote`; also releases a HELD document). Without it a flagged document answers
+ * FAILED_PRECONDITION reason ASSESSMENT_REVIEW_REQUIRED.
+ */
+export function publishItem(workspace: string, item: string, etag?: string, assessmentNote?: string): Promise<Item> {
+  const ack = assessmentNote ? { acknowledgeAssessment: true, assessmentNote } : {};
+  return call(api.POST("/api/v1/workspaces/{workspace}/items/{item}:publish", { params: { path: it(workspace, item) }, body: { etag, ...ack } }));
 }
 
 export function unpublishItem(workspace: string, item: string, etag?: string): Promise<Item> {

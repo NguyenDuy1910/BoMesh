@@ -2,6 +2,7 @@ import {
   Archive,
   CircleAlert,
   CircleCheck,
+  Shield,
   CircleDashed,
   CircleX,
   Clock,
@@ -145,6 +146,7 @@ export type LifecycleKey =
   | "queued"
   | "publishing"
   | "published"
+  | "held"
   | "update"
   | "failed"
   | "merged"
@@ -169,6 +171,7 @@ export const LIFECYCLE: Readonly<Record<LifecycleKey, LifecycleMeta>> = {
   queued: { tone: "default", icon: CircleDashed },
   publishing: { tone: "accent", icon: LoaderCircle, live: true },
   published: { tone: "success", icon: CircleCheck, quiet: true },
+  held: { tone: "warning", icon: Shield },
   update: { tone: "warning", icon: RefreshCw },
   failed: { tone: "danger", icon: CircleAlert },
   merged: { tone: "success", icon: CircleCheck, quiet: true },
@@ -179,6 +182,9 @@ export const LIFECYCLE: Readonly<Record<LifecycleKey, LifecycleMeta>> = {
 
 const INDEXING_TO_LIFE: Readonly<Record<string, LifecycleKey>> = {
   PENDING: "queued",
+  // Published and analyzed: its indexing (started by publishing) hasn't begun yet.
+  ANALYZED: "queued",
+  HELD: "held",
   RUNNING: "publishing",
   SUCCEEDED: "published",
   OUTDATED: "update",

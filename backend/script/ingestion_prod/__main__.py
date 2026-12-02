@@ -13,14 +13,19 @@ Commands (see README.md for the operator procedure):
     preflight                      go/no-go: environment, schema, stores, models, disk, lane
     plan [--apply]                 scan, dedupe, pre-filter, map; --apply writes the ledger
     import [--limit N]             create the planned documents UNPUBLISHED in their folders
-    process [--qdrant-bulk]        process imported documents in bulk cohort runs
-    run [--limit N] [--qdrant-bulk]  import and process, pipelined
+    process                        ANALYZE the imported (unpublished) documents in bulk cohort runs:
+                                   parse, metadata, facets, value assessment — no embedding
+    run [--limit N]                import and analyze, pipelined
     concepts [--apply]             map source categories to concepts; --apply proposes the rest
     taxonomy [--apply]             rebuild the classification fixtures (org-unit, program, course,
                                    domain) from the curriculum catalogue; reports/taxonomy-<ts>.md
-    status | report                ledger + database summary (report writes reports/*.md)
+    status | report                ledger + database summary, verdicts/flags/top reasons; both write
+                                   reports/review-<ts>.csv (report also reports/*.md)
     retry --error-class C [C ...]  queue failed documents of those classes again ('*' = all)
-    publish (--folder P | --all-processed) [--dry-run]
+    publish (--folder P | --all-processed) [--include-flagged --note TEXT] [--no-index]
+            [--qdrant-bulk] [--dry-run]
+                                   publish the analyzed scope (flagged documents skipped unless
+                                   acknowledged), then index it in the bulk lane until done
 """
 
 from __future__ import annotations
@@ -76,6 +81,8 @@ from script.llm_profile import LlmProfile
 log = logging.getLogger("script.ingestion_prod")
 
 INTERRUPTED = 130
+#: The longest acknowledgement note the API stores (``assessmentNote``).
+MAX_NOTE = 500
 
 
 def parser() -> argparse.ArgumentParser:
@@ -95,23 +102,29 @@ def parser() -> argparse.ArgumentParser:
     plan.add_argument("--threads", type=int, default=4, help="files hashed / PDFs counted at once")
     imports = commands.add_parser("import", help="create the planned documents, unpublished")
     imports.add_argument("--limit", type=int, help="import at most N documents")
-    process = commands.add_parser("process", help="process the imported documents")
-    process.add_argument("--qdrant-bulk", action="store_true", help="Qdrant indexing threshold 0 meanwhile")
-    run = commands.add_parser("run", help="import and process, pipelined")
+    commands.add_parser("process", help="analyze the imported documents (no embedding)")
+    run = commands.add_parser("run", help="import and analyze, pipelined")
     run.add_argument("--limit", type=int, help="import at most N documents")
-    run.add_argument("--qdrant-bulk", action="store_true", help="Qdrant indexing threshold 0 meanwhile")
     concepts = commands.add_parser("concepts", help="map source categories to published concepts")
     concepts.add_argument("--apply", action="store_true", help="propose unresolved categories to curators")
     taxonomy = commands.add_parser("taxonomy", help="rebuild the classification fixtures from the curriculum catalogue")
     taxonomy.add_argument("--apply", action="store_true", help="write the fixture CSVs (then run init)")
-    commands.add_parser("status", help="print the ledger and database summary")
-    commands.add_parser("report", help="write reports/<timestamp>.md")
+    commands.add_parser("status", help="print the ledger, database and review summary; write the review CSV")
+    commands.add_parser("report", help="write reports/<timestamp>.md and the review CSV")
     retry = commands.add_parser("retry", help="queue failed documents of the given error classes again")
     retry.add_argument("--error-class", nargs="+", required=True, metavar="CLASS", help="'*' = every class")
-    publish = commands.add_parser("publish", help="publish processed documents of a reviewed scope")
+    publish = commands.add_parser("publish", help="publish analyzed documents of a reviewed scope, then index them")
     scope = publish.add_mutually_exclusive_group(required=True)
     scope.add_argument("--folder", help="folder path under the collection (subfolders included)")
-    scope.add_argument("--all-processed", action="store_true", help="every processed document imported")
+    scope.add_argument("--all-processed", action="store_true", help="every analyzed document imported")
+    publish.add_argument(
+        "--include-flagged",
+        action="store_true",
+        help="also publish documents whose assessment needs review (and release held ones), with --note",
+    )
+    publish.add_argument("--note", help=f"acknowledgement stored and audited per flagged document (≤ {MAX_NOTE} chars)")
+    publish.add_argument("--no-index", action="store_true", help="only publish; the next publish runs the index runs")
+    publish.add_argument("--qdrant-bulk", action="store_true", help="Qdrant indexing threshold 0 while indexing")
     publish.add_argument("--dry-run", action="store_true", help="list the scope, publish nothing")
     add_crawl_commands(commands)
     return main
@@ -389,14 +402,12 @@ async def do_import(session: Session, *, limit: int | None) -> int:
     return 1 if progress.failed else 0
 
 
-async def do_process(
-    session: Session, *, qdrant_bulk: bool, pipelined: bool = False, limit: int | None = None
-) -> int:
-    """``process``, or with ``pipelined`` ``run``: the import feeds cohorts as it goes."""
+async def do_process(session: Session, *, pipelined: bool = False, limit: int | None = None) -> int:
+    """``process``, or with ``pipelined`` ``run``: the import feeds cohorts as it goes.
+    The documents are unpublished: the runs analyze them (no embedding, no Qdrant write)."""
     from script.ingestion_prod.importer import ImportAborted, Importer
     from script.ingestion_prod.lock import BulkLaneLock
     from script.ingestion_prod.processing import Processor
-    from script.ingestion_prod.qdrant import bulk_indexing
 
     console = session.console
     async with BulkLaneLock(session.config):
@@ -416,8 +427,7 @@ async def do_process(
             busy.set()
             import_task = asyncio.create_task(importer.run(session.stop, limit=limit))
             import_task.add_done_callback(lambda _: busy.clear())
-        async with bulk_indexing(session.config, session.ledger, enabled=qdrant_bulk):
-            summary = await processor.run(session.stop, importing=busy if import_task else None)
+        summary = await processor.run(session.stop, importing=busy if import_task else None)
         if import_task is not None:
             try:
                 progress = await import_task
@@ -425,10 +435,13 @@ async def do_process(
             except ImportAborted as error:
                 console.say(f"import stopped: {error}")
                 return 1
+    verdicts = ", ".join(f"{verdict or 'not assessed'} {count}" for verdict, count in summary.verdicts.items())
     console.say(
-        f"cohorts created {summary.cohorts}; documents processed {summary.processed}, "
-        f"failed {summary.failed}, not selected {summary.not_selected}"
+        f"cohorts created {summary.cohorts}; documents analyzed {summary.analyzed}"
+        + (f" ({verdicts})" if verdicts else "")
+        + f", failed {summary.failed}, not selected {summary.not_selected}"
     )
+    console.say("next: status (review sheet) → review in Knowledge Studio or the CSV → publish")
     if summary.interrupted:
         console.say("interrupted: the next process/run resumes the open runs")
         return INTERRUPTED
@@ -527,17 +540,32 @@ async def init(profile: Profile, console: Console, *, password: str | None) -> i
 
 
 async def status(session: Session, *, write: bool) -> int:
+    """The ledger, cohort-run and review summary; writes the review sheet (``report``: also the markdown)."""
     from script.ingestion_prod.report import (
         add_database,
         ledger_summary,
         render,
         write_report,
     )
+    from script.ingestion_prod.review import (
+        refresh_ledger,
+        review_rows,
+        summarize,
+        web_origin,
+        write_review_csv,
+    )
 
     summary = ledger_summary(session.profile, session.ledger)
     try:
         await add_database(summary, session.runtime, session.ledger)
-    except Exception as error:  # noqa: BLE001 - the ledger part is still useful
+        reviewed = await review_rows(session.runtime, await session.target(), session.ledger)
+        refresh_ledger(session.ledger, reviewed)
+        summary.review = summarize(reviewed)
+        summary.review.sheet = write_review_csv(
+            session.profile, reviewed, origin=web_origin(session.config), created=summary.created
+        )
+    except Exception as error:  # the ledger part is still useful
+        log.warning("database part of the summary failed", exc_info=True)
         session.console.say(f"(database unavailable: {type(error).__name__}: {error})")
     for line in render(summary, markdown=False):
         session.console.say(line)
@@ -558,38 +586,152 @@ async def retry(session: Session, classes: Sequence[str]) -> int:
     return 0
 
 
-async def publish(session: Session, *, folder: str | None, dry_run: bool) -> int:
+async def publish(
+    session: Session,
+    *,
+    folder: str | None,
+    include_flagged: bool,
+    note: str | None,
+    index: bool,
+    qdrant_bulk: bool,
+    dry_run: bool,
+) -> int:
+    """Publish the analyzed scope (flagged documents only with ``include_flagged`` + ``note``),
+    then run this process's bulk lane until the index runs have indexed it."""
     from script.ingestion_prod.lock import BulkLaneLock
-    from script.ingestion_prod.publish import candidates, settle_published
+    from script.ingestion_prod.publish import (
+        Indexer,
+        PublishProgress,
+        candidates,
+        open_index_runs,
+        reindex,
+        settle_published,
+        stranded,
+    )
     from script.ingestion_prod.publish import publish as publish_scope
+    from script.ingestion_prod.qdrant import bulk_indexing
 
     console = session.console
     async with BulkLaneLock(session.config):
         target = await session.target()
         if settled := await settle_published(session.runtime, target, session.ledger):
             console.say(f"{settled} documents an interrupted publish published are now marked in the ledger")
-        scope = await candidates(session.runtime, target, session.ledger, folder=folder)
+        scope = await candidates(
+            session.runtime, target, session.ledger, folder=folder, include_flagged=include_flagged
+        )
         where = repr(folder) if folder is not None else "every folder"
-        console.say(f"{len(scope)} processed, unpublished documents in {where}")
+        held = sum(candidate.held for candidate in scope.publish)
+        console.say(
+            f"{len(scope.publish) - held} analyzed, unpublished documents to publish in {where}"
+            + (f"; {held} held documents to release" if held else "")
+            + (f" ({scope.acknowledged} flagged, acknowledged with the note)" if scope.acknowledged else "")
+        )
+        if scope.skipped:
+            flags = Counter(flag for candidate in scope.skipped for flag in candidate.flags)
+            console.say(
+                f"{len(scope.skipped)} flagged documents skipped (assessment needs review"
+                + (": " + ", ".join(f"{flag} {count}" for flag, count in flags.most_common()) if flags else "")
+                + ') — review them (status writes the review sheet), then publish --include-flagged --note "…"'
+            )
         if dry_run:
-            for candidate in scope[:50]:
-                console.say(f"  {candidate.folder or '(collection root)'} / {candidate.name}")
-            if len(scope) > 50:
-                console.say(f"  … {len(scope) - 50} more")
+            for candidate in scope.publish[:50]:
+                mark = f"  [{candidate.verdict or 'held'}: {' '.join(candidate.flags)}]" if candidate.flagged else ""
+                console.say(f"  {candidate.folder or '(collection root)'} / {candidate.name}{mark}")
+            if len(scope.publish) > 50:
+                console.say(f"  … {len(scope.publish) - 50} more")
+            for candidate in scope.skipped[:20]:
+                console.say(
+                    f"  skipped: {candidate.folder or '(collection root)'} / {candidate.name}"
+                    f"  [{candidate.verdict or 'held'}: {' '.join(candidate.flags)}]"
+                )
             console.say("dry run: nothing published")
             return 0
-        published, failures = await publish_scope(session.runtime, target, session.ledger, scope)
-    console.say(f"published {published}; failed {len(failures)}")
-    for candidate, error in failures[:20]:
+        if index:
+            rerun, failed = await stranded(session.runtime, target, session.ledger)
+            if recorded := session.ledger.record_index_outcomes(failed):
+                console.say(
+                    f"{recorded} published documents failed indexing in an earlier publish: "
+                    "retry --error-class … then process indexes them again"
+                )
+            if rerun:
+                await reindex(
+                    session.runtime, target, rerun, read_images=session.profile.processing.read_images
+                )
+                console.say(f"{len(rerun)} published documents an interrupted publish left unindexed run again")
+            waiting = len(await open_index_runs(session.runtime, target.workspace_id, session.ledger))
+            if waiting:
+                console.say(f"{waiting} index runs open (earlier publishes included): indexed now")
+        progress = PublishProgress(len(scope.publish))
+        publishing = asyncio.Event()
+        publishing.set()
+        indexer = Indexer(
+            session.runtime,
+            target,
+            session.ledger,
+            console,
+            poll_seconds=session.profile.processing.poll_seconds,
+        )
+        async with bulk_indexing(session.config, session.ledger, enabled=qdrant_bulk and index):
+            indexing = (
+                asyncio.create_task(indexer.run(session.stop, publishing=publishing, status=progress.line))
+                if index
+                else None
+            )
+            try:
+                await publish_scope(
+                    session.runtime,
+                    target,
+                    session.ledger,
+                    scope.publish,
+                    note=note,
+                    stop=session.stop,
+                    progress=progress,
+                )
+            except BaseException:
+                session.stop.set()
+                if indexing is not None:
+                    await asyncio.gather(indexing, return_exceptions=True)
+                raise
+            finally:
+                publishing.clear()
+            summary = await indexing if indexing is not None else None
+    console.say(
+        f"published {progress.published} (acknowledged {progress.acknowledged}); "
+        f"flagged since the listing, skipped {len(progress.skipped)}; failed {len(progress.failures)}"
+    )
+    for candidate, error in progress.failures[:20]:
         console.say(f"  ✗ {candidate.folder} / {candidate.name}: {error}")
-    return 1 if failures else 0
+    if summary is not None:
+        console.say(
+            f"index runs {summary.runs}: tasks "
+            + (", ".join(f"{status} {count}" for status, count in summary.tasks.most_common()) or "none")
+            + "; documents "
+            + (", ".join(f"{state} {count}" for state, count in summary.states.most_common()) or "none")
+        )
+        if summary.states["held"]:
+            console.say(
+                f"  {summary.states['held']} held: the index run's analysis flagged them — review, then "
+                'publish --include-flagged --note "…" releases them'
+            )
+        if summary.task_errors:
+            console.say(
+                "  failed by class: "
+                + ", ".join(f"{error} {count}" for error, count in summary.task_errors.most_common())
+                + " — retry --error-class … then process indexes them again"
+            )
+    elif not session.stop.is_set():
+        console.say("--no-index: the published documents wait in publish runs; the next publish indexes them")
+    if session.stop.is_set():
+        console.say("interrupted: the next publish continues publishing and resumes the publish runs")
+        return INTERRUPTED
+    return 1 if progress.failures else 0
 
 
 async def on_stack(args: argparse.Namespace, profile: Profile, llm: LlmProfile, console: Console) -> int:
     session = Session(profile, llm, console)
     session.install_interrupt()
     try:
-        if not (args.command in ("process", "run") and args.qdrant_bulk):
+        if not (args.command == "publish" and args.qdrant_bulk and not args.no_index):
             await session.restore_qdrant()
         match args.command:
             case "preflight":
@@ -597,11 +739,9 @@ async def on_stack(args: argparse.Namespace, profile: Profile, llm: LlmProfile, 
             case "import":
                 return await do_import(session, limit=args.limit)
             case "process":
-                return await do_process(session, qdrant_bulk=args.qdrant_bulk)
+                return await do_process(session)
             case "run":
-                return await do_process(
-                    session, qdrant_bulk=args.qdrant_bulk, pipelined=True, limit=args.limit
-                )
+                return await do_process(session, pipelined=True, limit=args.limit)
             case "status":
                 return await status(session, write=False)
             case "report":
@@ -611,14 +751,39 @@ async def on_stack(args: argparse.Namespace, profile: Profile, llm: LlmProfile, 
             case "retry":
                 return await retry(session, args.error_class)
             case "publish":
-                return await publish(session, folder=args.folder, dry_run=args.dry_run)
+                return await publish(
+                    session,
+                    folder=args.folder,
+                    include_flagged=args.include_flagged,
+                    note=args.note.strip() if args.note else None,
+                    index=not args.no_index,
+                    qdrant_bulk=args.qdrant_bulk,
+                    dry_run=args.dry_run,
+                )
         raise AssertionError(args.command)
     finally:
         await session.close()
 
 
+def publish_problem(args: argparse.Namespace) -> str | None:
+    """What is wrong with ``publish``'s acknowledgement options (``None``: nothing)."""
+    if args.command != "publish":
+        return None
+    note = (args.note or "").strip()
+    if args.include_flagged and not note:
+        return "--include-flagged needs --note: the acknowledgement stored with each flagged document"
+    if note and not args.include_flagged:
+        return "--note acknowledges flagged documents: use it with --include-flagged"
+    if len(note) > MAX_NOTE:
+        return f"--note is {len(note)} characters; at most {MAX_NOTE}"
+    return None
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    args = parser().parse_args(argv)
+    cli = parser()
+    args = cli.parse_args(argv)
+    if problem := publish_problem(args):
+        cli.error(problem)
     console = Console()
     try:
         profile = load_profile(args.profile)
@@ -655,4 +820,4 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-__all__ = ["main", "parser"]
+__all__ = ["main", "parser", "publish_problem"]

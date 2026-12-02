@@ -973,6 +973,18 @@ class ItemService:
             indexed_revision_number=indexed_revision_number,
         )
 
+    async def mark_index_analyzed(
+        self, item_id: UUID, *, held: bool, analysis_version: str, revision_number: int
+    ) -> Item:
+        """ANALYZE done for ``revision_number``, not indexed: ``held`` (published, its
+        value assessment awaits acknowledgement) or ``analyzed`` (unpublished)."""
+        return await self._set_index_status(
+            item_id,
+            "held" if held else "analyzed",
+            processed_version=analysis_version,
+            indexed_revision_number=revision_number,
+        )
+
     async def set_index_state(self, items: Sequence[Item], **values: str | int | None) -> None:
         """Write the documents' :class:`ItemIndexState` (never their ``items`` row, so
         neither ``updated_at`` nor the etag moves) and keep their loaded views current."""

@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from uuid import uuid4
 
@@ -29,14 +30,15 @@ from script.ingestion_prod.corpus import (
     target_folder,
 )
 from script.ingestion_prod.ledger import (
+    ANALYZED,
     DROPPED,
     FAILED,
     IMPORT_FAILED,
     IMPORTED,
     NOT_SELECTED,
     PLANNED,
-    PROCESSED,
     QUEUED,
+    Assessment,
     Ledger,
     LedgerError,
     Outcome,
@@ -353,7 +355,7 @@ def test_outcomes_resume_and_settle_each_document_of_a_cohort(tmp_path: Path) ->
     # Still running: only finished tasks settle; a restarted script reads the same.
     ledger.record_outcomes("run-1", {"i-a": Outcome("succeeded"), "i-b": Outcome("running")}, run_status="running", finished=False)
     reopened = Ledger.open(tmp_path / "state.sqlite", workspace="w")
-    assert {d.sha256: d.state for d in reopened.documents()} == {"a": PROCESSED, "b": QUEUED, "c": QUEUED, "d": QUEUED, "e": QUEUED}
+    assert {d.sha256: d.state for d in reopened.documents()} == {"a": ANALYZED, "b": QUEUED, "c": QUEUED, "d": QUEUED, "e": QUEUED}
     assert reopened.open_runs() == ["run-1"]
 
     # The run ends: a failure keeps its class, a cancelled or never-started task is taken again,
@@ -370,7 +372,7 @@ def test_outcomes_resume_and_settle_each_document_of_a_cohort(tmp_path: Path) ->
     )
     states = {d.sha256: (d.state, d.error_class, d.run_id) for d in reopened.documents()}
     assert states == {
-        "a": (PROCESSED, None, "run-1"),
+        "a": (ANALYZED, None, "run-1"),
         "b": (FAILED, "timeout", "run-1"),
         "c": (IMPORTED, None, None),
         "d": (IMPORTED, None, None),
@@ -461,6 +463,96 @@ def test_publication_is_marked_once_per_document(tmp_path: Path) -> None:
     stamp = ledger.documents()[0].published_at
     ledger.mark_published("i-a")
     assert [doc.published_at for doc in ledger.documents()] == [stamp, None]
+    # Releasing a held document keeps the first publication time and records the note.
+    ledger.mark_published("i-a", note="đã kiểm tra")
+    assert [(doc.published_at, doc.acknowledged_note) for doc in ledger.documents()] == [
+        (stamp, "đã kiểm tra"),
+        (None, None),
+    ]
+
+
+def test_a_schema_2_ledger_is_upgraded_in_place(tmp_path: Path) -> None:
+    path = tmp_path / "state.sqlite"
+    ledger = Ledger.open(path, workspace="w")
+    ledger.apply_plan([planned("a.md", "a")])
+    ledger.mark_imported("a", "i-a")
+    for column in ("verdict", "assessment_value", "flags", "reasons", "duplicates", "assessed_at", "acknowledged_note"):
+        ledger.query(f"ALTER TABLE documents DROP COLUMN {column}")
+    ledger.query("UPDATE documents SET state = 'processed'")
+    ledger.set_meta("schema_version", "2")
+    ledger.close()
+    upgraded = Ledger.open(path, workspace="w")
+    assert upgraded.meta("schema_version") == "3"
+    (doc,) = upgraded.documents()
+    assert (doc.state, doc.verdict, doc.flags) == (ANALYZED, None, ())
+    assert upgraded.unassessed() == ["i-a"]
+    upgraded.set_meta("schema_version", "1")
+    upgraded.close()
+    with pytest.raises(LedgerError):
+        Ledger.open(path, workspace="w")
+
+
+def test_analyzed_documents_carry_their_assessment_until_analyzed_again(tmp_path: Path) -> None:
+    ledger = Ledger.open(tmp_path / "state.sqlite", workspace="w")
+    ledger.apply_plan([planned("a.md", "a"), planned("b.md", "b", position=1)])
+    ledger.mark_imported("a", "i-a")
+    ledger.mark_imported("b", "i-b")
+    ledger.record_run("run-1", ["i-a", "i-b"])
+    assert ledger.unassessed() == []  # queued documents have nothing to copy yet
+    ledger.record_outcomes(
+        "run-1", {"i-a": Outcome("succeeded"), "i-b": Outcome("succeeded")}, run_status="succeeded", finished=True
+    )
+    assert ledger.unassessed() == ["i-a", "i-b"]
+    flagged = Assessment("review", "low", ("personal_data", "duplicate"), ("Danh sách điểm sinh viên",), ("i-x",))
+    ledger.record_assessments({"i-a": flagged, "i-b": None})
+    assert ledger.unassessed() == []
+    docs = {doc.item_id: doc for doc in ledger.documents()}
+    assert (docs["i-a"].verdict, docs["i-a"].assessment_value, docs["i-a"].flags) == (
+        "review",
+        "low",
+        ("personal_data", "duplicate"),
+    )
+    assert (docs["i-a"].reasons, docs["i-a"].duplicates) == (("Danh sách điểm sinh viên",), ("i-x",))
+    assert (docs["i-b"].verdict, docs["i-b"].flags) == (None, ())
+    assert ledger.group_counts("verdict", where="state = 'analyzed'") == [(None, 1), ("review", 1)]
+    # Retried in a new cohort: its assessment is copied again once the run settles it.
+    ledger.record_run("run-2", ["i-a"])
+    ledger.record_outcomes("run-2", {"i-a": Outcome("succeeded")}, run_status="succeeded", finished=True)
+    assert ledger.unassessed() == ["i-a"]
+
+
+def test_index_outcomes_of_published_documents_feed_retry(tmp_path: Path) -> None:
+    """An index run's failed task makes the document ``failed`` (retry + process index it
+    again); an interrupted one stays ``analyzed`` (the next publish runs it again), as do
+    successes and documents the script did not publish."""
+    ledger = Ledger.open(tmp_path / "state.sqlite", workspace="w")
+    ledger.apply_plan([planned(f"{n}.md", n, position=i) for i, n in enumerate("abcd")])
+    for sha in "abcd":
+        ledger.mark_imported(sha, f"i-{sha}")
+    ledger.record_run("run-1", ["i-a", "i-b", "i-c", "i-d"])
+    ledger.record_outcomes(
+        "run-1", {f"i-{sha}": Outcome("succeeded") for sha in "abcd"}, run_status="succeeded", finished=True
+    )
+    for sha in "abc":
+        ledger.mark_published(f"i-{sha}")
+    failed = ledger.record_index_outcomes(
+        {
+            "i-a": Outcome("succeeded"),
+            "i-b": Outcome("failed", "provider_unavailable", "503"),
+            "i-c": Outcome("failed", "interrupted", "worker stopped"),
+            "i-d": Outcome("failed", "timeout", "not published by the script"),
+            "i-member": Outcome("failed", "parse_error"),
+        }
+    )
+    assert failed == 1
+    states = {doc.item_id: (doc.state, doc.error_class) for doc in ledger.documents()}
+    assert states == {
+        "i-a": (ANALYZED, None),
+        "i-b": (FAILED, "provider_unavailable"),
+        "i-c": (ANALYZED, None),
+        "i-d": (ANALYZED, None),
+    }
+    assert ledger.requeue(["provider_unavailable"]) == 1 and ledger.count(IMPORTED) == 1
 
 
 @pytest.mark.asyncio
@@ -496,6 +588,131 @@ async def test_a_stale_qdrant_threshold_is_restored_only_while_the_bulk_lane_is_
     free[0] = True
     assert await qdrant.restore_stale_threshold(object(), ledger) == 20000
     assert applied == [20000] and ledger.meta(qdrant.RESTORE_KEY) is None
+
+
+# --------------------------------------------------------------------------- review and publish options
+
+
+def review_row(title: str, verdict: str | None, *, flags: tuple[str, ...] = (), **facts: object) -> object:
+    from script.ingestion_prod.review import ReviewRow
+
+    values: dict[str, object] = {
+        "item_id": uuid4(),
+        "record_id": f"web:{title}",
+        "title": title,
+        "folder": "Khoa CNTT",
+        "published": False,
+        "index_status": "analyzed",
+        "assessment": Assessment(verdict, flags=flags) if verdict else None,
+        "acknowledged": False,
+        "flagged": verdict in ("review", "reject"),
+    }
+    values.update(facts)
+    return ReviewRow(**values)  # type: ignore[arg-type]
+
+
+def test_the_review_counts_verdicts_flags_reasons_and_index_states() -> None:
+    from script.ingestion_prod.review import render_review, summarize
+
+    rows = [
+        review_row("a", "ok"),
+        review_row("b", "review", flags=("personal_data",)),
+        review_row("c", "reject", flags=("junk", "test_content")),
+        review_row("d", None, index_status="pending"),
+        review_row("e", "review", flags=("personal_data",), published=True, index_status="held"),
+        review_row("f", "review", flags=("duplicate",), published=True, index_status="ready", acknowledged=True, flagged=False),
+    ]
+    rows[1] = replace(rows[1], assessment=Assessment("review", flags=("personal_data",), reasons=("Danh sách điểm",)))  # type: ignore[type-var]
+    summary = summarize(rows)  # type: ignore[arg-type]
+    assert summary.verdicts == {"ok": 1, "review": 3, "reject": 1, "not assessed": 1}
+    assert summary.flags == {"personal_data": 2, "junk": 1, "test_content": 1, "duplicate": 1}
+    assert summary.reasons == {"Danh sách điểm": 1}
+    assert summary.index == {"analyzed": 3, "pending": 1, "held": 1, "ready": 1}
+    assert (summary.flagged_unpublished, summary.held, summary.acknowledged) == (2, 1, 1)
+    text = "\n".join(render_review(summary, markdown=False))
+    assert "personal_data  2" in text and "Danh sách điểm (1)" in text
+    assert "flagged, unpublished (publish skips them without --include-flagged): 2" in text
+    assert "| verdict | documents |" in render_review(summary, markdown=True)
+
+
+def test_the_review_sheet_lists_every_document_with_its_link(tmp_path: Path) -> None:
+    import csv
+    from datetime import datetime
+
+    from script.ingestion_prod.review import CSV_COLUMNS, item_link, write_review_csv
+
+    original = review_row("Bảng điểm K22", "ok")
+    duplicate = review_row(
+        "Bảng điểm K22 (bản sao)",
+        "review",
+        flags=("duplicate", "personal_data"),
+        folder="",
+    )
+    duplicate = replace(  # type: ignore[type-var]
+        duplicate,
+        assessment=Assessment(
+            "review",
+            flags=("duplicate", "personal_data"),
+            reasons=("Trùng nội dung", "Có số CCCD"),
+            duplicates=(str(original.item_id), "00000000-0000-0000-0000-000000000001"),  # type: ignore[attr-defined]
+        ),
+    )
+    target = profile(corpus={"root": str(tmp_path)})
+    path = write_review_csv(
+        target,  # type: ignore[arg-type]
+        [duplicate, original],  # type: ignore[list-item]
+        origin="https://bomesh.example",
+        created=datetime(2026, 11, 30, 9, 5, 7),
+    )
+    assert path.parent == tmp_path / "reports"
+    assert path.name == "review-20261130-090507.csv"
+    with path.open(encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.reader(handle))
+    assert tuple(rows[0]) == CSV_COLUMNS
+    assert rows[1] == [
+        "web:Bảng điểm K22 (bản sao)",
+        "Bảng điểm K22 (bản sao)",
+        "(collection root)",
+        "review",
+        "duplicate personal_data",
+        "Trùng nội dung; Có số CCCD",
+        (
+            f"Bảng điểm K22 https://bomesh.example/doc/{original.item_id}; "  # type: ignore[attr-defined]
+            "https://bomesh.example/doc/00000000-0000-0000-0000-000000000001"
+        ),
+        item_link("https://bomesh.example", duplicate.item_id),  # type: ignore[attr-defined]
+    ]
+    assert rows[2][3:6] == ["ok", "", ""]
+
+
+@pytest.mark.parametrize(
+    ("options", "problem"),
+    [
+        ([], None),
+        (["--include-flagged", "--note", "Đã rà soát, không có dữ liệu cá nhân"], None),
+        (["--include-flagged"], "--include-flagged needs --note"),
+        (["--include-flagged", "--note", "   "], "--include-flagged needs --note"),
+        (["--note", "ok"], "--note acknowledges flagged documents"),
+        (["--include-flagged", "--note", "x" * 501], "--note is 501 characters; at most 500"),
+    ],
+)
+def test_flagged_documents_are_published_only_with_an_acknowledgement_note(
+    options: list[str], problem: str | None
+) -> None:
+    from script.ingestion_prod.__main__ import parser, publish_problem
+
+    args = parser().parse_args(["utex", "publish", "--all-processed", *options])
+    found = publish_problem(args)
+    assert (found is None) if problem is None else (found is not None and found.startswith(problem))
+
+
+def test_process_no_longer_takes_the_qdrant_threshold_publish_does() -> None:
+    from script.ingestion_prod.__main__ import parser
+
+    with pytest.raises(SystemExit):
+        parser().parse_args(["utex", "process", "--qdrant-bulk"])
+    args = parser().parse_args(["utex", "publish", "--folder", "Khoa CNTT", "--no-index", "--qdrant-bulk"])
+    assert (args.folder, args.no_index, args.qdrant_bulk, args.include_flagged) == ("Khoa CNTT", True, True, False)
 
 
 # --------------------------------------------------------------------------- model profile

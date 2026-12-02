@@ -42,6 +42,7 @@ import { serverText } from "@/lib/i18n";
 import { CurationDrawer } from "./CurationDrawer";
 import { ActionsMenu } from "./shared";
 import { OP_META, useDocOps } from "./useDocOps";
+import { AssessmentBody } from "./Assessment";
 
 const EVENTS: Readonly<Record<string, [LucideIcon, string, Tone | undefined]>> = {
   SUBMITTED: [Upload, "Đã gửi", undefined],
@@ -207,6 +208,8 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
   const PROCESSED: Readonly<Record<DocRow["processing"], Omit<Step, "label">>> = {
     pending: { state: "todo", text: candidate ? "Chưa xử lý: hãy xử lý để trợ lý phân loại trước khi duyệt" : "Chưa xử lý: tìm kiếm và trợ lý chưa dùng được", action: procBtn },
     processing: { state: "current", busy: true, text: live?.state === "QUEUED" ? "Đang chờ bộ xử lý có chỗ trống" : at ? `Bước ${at.n}/${PROC_STEPS.length}` : "Đang đọc, phân loại và cho phép tra cứu…", action: taskSteps },
+    analyzed: { state: "done", text: `${candidate ? "Đã phân loại để duyệt" : "Đã phân tích — chưa index"} · ${chosen.length ? `${kind} · ${chosen.map((n) => conceptLabel(taxonomy, n)).join(", ")}` : "không tìm thấy khái niệm"}` },
+    held: { state: "issue", text: "Có cảnh báo: chưa được index cho đến khi bạn xác nhận", action: resource?.editable ? opButton("confirm") : undefined },
     ready: { state: "done", text: what },
     failed: {
       state: "issue",
@@ -240,7 +243,14 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
         ? { state: "done", text: `Câu trả lời dùng v${indexed} cho đến khi xử lý lại` }
         : {
             state: "todo",
-            text: row.publication === "published" ? "Khi tài liệu được xử lý" : row.publication === "unpublished" && row.processing === "ready" ? "Khi tài liệu được công bố" : "Khi tài liệu được công bố và xử lý",
+            text:
+              row.processing === "held"
+                ? "Khi bạn xác nhận"
+                : row.publication === "published"
+                  ? "Khi tài liệu được xử lý"
+                  : row.publication === "unpublished" && (row.processing === "ready" || row.processing === "analyzed")
+                    ? "Khi tài liệu được công bố"
+                    : "Khi tài liệu được công bố và xử lý",
           }),
   };
   const steps = [received, processedStep, reviewed, publishedStep, searchable];
@@ -290,6 +300,12 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
           })}
         </ol>
       </div>
+      {row.item?.document?.assessment ? (
+        <div className="drawer__section">
+          <h3 className="drawer__section-title">Đánh giá giá trị</h3>
+          <AssessmentBody assessment={row.item.document.assessment} />
+        </div>
+      ) : null}
       <div className="drawer__section">
         <Disclosure title="Lịch sử" icon={History} summary={events.length ? plural(events.length, "event") : undefined}>
           <ol className="cur-tl">

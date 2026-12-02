@@ -42,6 +42,10 @@ featured and concept labels *reference* it and never grant access; review is sep
    `deleted`, so a restore cannot know the prior state.
 4. **Approval implied ingestion** in the draft, against the inventory/processing split
    (`database_architecture.md`, "Knowledge inventory vs ingestion execution").
+   Since 2026-11 the split is by phase instead: analysis is always an explicit
+   run (before review), and publishing — approval included — starts only the
+   indexing of an analyzed document (4.7, `document_contract.md` "Analysis and
+   indexing").
 5. **Collection delete did not cascade**: live
    descendants of a deleted collection stayed reachable to tenant-wide roles,
    and their chunks stayed in Qdrant. *Fixed (§8 step 3).*
@@ -101,7 +105,17 @@ Document state is four independent fields, never collapsed:
 | `state` | `ACTIVE`, `DELETED` | `items.deleted_at` | Delete / Undelete |
 | `document.contentState` | `PENDING`, `AVAILABLE`, `FAILED` | derived: `items.current_revision_id` set → `AVAILABLE`, else `item_uploads.status = failed` → `FAILED`, else `PENDING` | upload completion |
 | `document.publicationState` | `PUBLISHED`, `UNPUBLISHED` | `items.is_published` | Publish / Unpublish, contribution approval, source policy |
-| `document.indexingState` | `PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `OUTDATED`, `UNSUPPORTED` | `item_index_states.index_status` + `processed_version` | ingestion runs only |
+| `document.indexingState` | `PENDING`, `RUNNING`, `ANALYZED`, `HELD`, `SUCCEEDED`, `FAILED`, `OUTDATED`, `UNSUPPORTED` | `item_index_states.index_status` + `processed_version` | ingestion runs only; publishing enqueues the document into a `PUBLISH` run |
+
+Analysis (parse, chunk, metadata, classification, value assessment) is always
+an explicit ingestion run, whatever the publication state. Indexing
+(contextualization, embedding, index points) happens only for published
+documents and is started by publishing (PublishItem, ApproveContribution, the
+bulk script's `publish`) or by an explicit run over published documents: an
+unpublished document is never embedded. Publishing a document whose value
+assessment is not `OK` needs an explicit, audited acknowledgement for its
+current revision (`document.assessment`, `document_contract.md` "Value
+assessment").
 
 Review state lives on the Contribution, not the Item.
 
@@ -173,22 +187,31 @@ surface can tell the private scope from shared knowledge even for callers
 who read both (tenant admins, §9.2). Browse, the workspace's public knowledge,
 lists only `STANDARD`, `PUBLISHED` documents whose processing finished
 (`indexingState` `SUCCEEDED` or `OUTDATED`): an upload stays in My files; a
-contribution appears once it is approved (moved and published) and processed.
+contribution appears once it is approved (moved and published) and indexed.
 
-**4.7 Contributions are a separate resource; processing comes before review.**
-A reviewer first processes a NEW_DOCUMENT candidate with an explicit Ingestion
+**4.7 Contributions are a separate resource; analysis comes before review,
+indexing after approval.**
+A reviewer first analyzes a NEW_DOCUMENT candidate with an explicit Ingestion
 Run (Documents → Processing; `contributions.review` on the deciding collection
-is enough to name it in `items[]`). Its CLASSIFYING step matches rules against
+is enough to name it in `items[]`). The candidate is unpublished, so the run
+analyzes only — parse, classification, value assessment, no embedding — and
+leaves it `ANALYZED`. Its CLASSIFYING step matches rules against
 the target collection, not the contributor's PERSONAL one, and replaces the
-contribution's suggested concepts, summary and title: the assistant classifies, the
-reviewer decides. Approval requires that processing (`CANDIDATE_NOT_PROCESSED`
-otherwise; unsupported formats pass) and still never ingests: it moves the
-candidate into the target collection and publishes it, or publishes a source
-candidate in place — the index stays current, only the payload follows — or
-appends a revision to the replaced document (NEW_REVISION), which is processed
-by a run after approval. Rejected: processing on approval (the reviewer would
-decide without the classification); an automatic run on submit (cost for
-every declined file, and the reviewer chooses what to process).
+contribution's suggested concepts, summary and title, and its assessment
+drives the contribution `flags` (`PERSONAL_DATA`, `DUPLICATE`, `JUNK`,
+`LOW_VALUE`): the assistant classifies and assesses, the reviewer decides.
+Approval requires that analysis (`indexingState` `ANALYZED`, `SUCCEEDED`,
+`OUTDATED` or `UNSUPPORTED`, else `CANDIDATE_NOT_PROCESSED`) and, for a
+flagged candidate, `acknowledgeAssessment` with a note
+(`ASSESSMENT_REVIEW_REQUIRED` otherwise). It moves the candidate into the
+target collection and publishes it, or publishes a source candidate in place,
+or appends a revision to the replaced document (NEW_REVISION) — and, being a
+publication, enqueues the published document into a `PUBLISH` run that reuses
+the analysis and indexes it. Rejected: processing everything on approval (the
+reviewer would decide without the classification and assessment); an
+automatic run on submit (cost for every declined file, and the reviewer
+chooses what to analyze); embedding before review (vectors of documents that
+may never be published, personal data included).
 
 **4.8 One revision store for every Document.** `artifact_revisions` →
 `item_revisions` (rename; same columns plus `contribution_id`,
@@ -239,7 +262,11 @@ Move, publish, unpublish, delete and undelete set `item_index_states.payload_dir
 their transaction; the payload update runs after commit and a scheduled job
 retries dirty rows, so the index converges durably without an outbox table.
 Undelete un-tombstones the cohort's points (or sets `index_status pending`
-if they were purged).
+if they were purged). Only documents indexed while published have points:
+an unpublished (`analyzed`) or `held` document has none, so search and the
+assistant never reach it, and editors find it through PostgreSQL listings and
+filters only; the `published` payload flag hides the points of a document
+unpublished after indexing.
 
 **4.11 Kind and type are two axes.** `items.item_kind` (API `itemKind`:
 `COLLECTION` | `DOCUMENT`) is the structural kind: it decides containment,
@@ -450,6 +477,9 @@ closure (facets over thousands of hits).
 | 50 | `document_profiles.document_number_key` (new) + btree index; `unresolved_supersedes` holds keys, GIN index | a supersession reference matched numbers through `lower(regexp_replace(document_number))` (no index: two statements and a profile scan per reference), and resolving a new number locked every profile still waiting for any number tenant-wide until the indexing transaction committed — the contention point of a large ingest | an expression index on the SQL normalization (Python and PostgreSQL `lower()` differ on Vietnamese capitals under a C collation, so writer and reader keys could disagree); a child table of pending references (a table without its own lifecycle); keeping printed numbers in `unresolved_supersedes` (no index can normalize array elements) | one column written with `document_number` (CHECK both or neither); pending references keep their key, not their printing | none |
 | 51 | `ingestion_runs.trigger_type` `bulk` | the bulk ingestion script's runs must be processed by its own in-process worker (its model profile), never by the deployment's workers, and nothing told them apart | a separate queue table (a second run lifecycle); a `configuration` JSON flag (not indexable for the claim scan, invisible in `trigger`) | extended value list; workers filter claims by lane | `IngestionRun.trigger` BULK (output only) |
 | 52 | `document_profiles.source_metadata` (new, jsonb, CHECK object or NULL); `field_sources` value `source`; `concept_proposals.origin` `source` | a batch import of catalogue sources (curricula, theses, journal articles, library MARC records) had nowhere to keep the record a Document came from: its raw fields were lost after the upload, CLASSIFYING could not read the catalogue's title, abstract, keywords and subject categories, profile fields the catalogue states were overwritten by extraction, and unmatched source subjects could not be proposed to curators | `external_resources.provider_data` (needs an ingestion source and connection — batch-imported files are uploads, not synced objects); typed columns per catalogue field (every source has another shape, and no query filters on them: the filterable facts go into the typed profile columns); a new table (no identity or lifecycle of its own, 1:1 with the profile) | nullable, NULL for uploads and synced Documents; extended value lists | none for the column (not exposed); `ConceptProposal.origin` SOURCE |
+| 53 | `item_index_states.index_status` values `analyzed`, `held`; `processed_version` holds `analysis_version()` while `analyzed`/`held` | embedding only published documents splits processing into analysis and indexing, and nothing told "analysis done, not indexed because unpublished" or "published but waiting for an assessment acknowledgement" apart from `pending`/`ready` | derive from `processed_version` alone (cannot tell analyzed from indexed with one version string); a second status column per phase (two states to keep consistent for one document); reading `ingestion_run_items` (per-row latest-task lookup in every filter) | extended value list; existing rows keep their values | `document.indexingState` `ANALYZED`, `HELD` |
+| 54 | `document_profiles` value assessment: `assessment_verdict` (`ok`/`review`/`reject`), `assessment_value` (`high`/`medium`/`low`/`none`, NULL without a model answer), `assessment_flags text[]`, `assessment jsonb` (`reasons`, `evidence`, `duplicates`, `model`, `prompt_version`), `assessment_revision`, `content_simhash bigint`, acknowledgement `assessment_acknowledged_revision`, `assessment_acknowledged_by_user_id`, `assessment_acknowledged_at`, `assessment_note varchar(500)`; indexes `(assessment_verdict, item_id)` and GIN `assessment_flags` (none on `content_simhash`: a Hamming test needs a scan of the tenant's assessed profiles) | personal-data lists, junk, test files and copies were published and embedded like knowledge; nothing stored a value judgement a publish could be gated on, filtered or acknowledged | a separate `document_assessments` table (1:1 with the profile, written by the same CLASSIFYING step: one more join on every filter); `item_classifications` rows (per scheme, not per document); `qualityIssues` only (no verdict, no acknowledgement); everything in one JSON column (the verdict and flags are filtered and faceted) | nullable columns, `assessment_flags` default `{}`; existing documents get an assessment at their next analysis | `document.assessment`, filters `document.assessment.*`, facet `document.assessment.flags`, PublishItem/ApproveContribution `acknowledgeAssessment`, `assessmentNote`, reason `ASSESSMENT_REVIEW_REQUIRED` |
+| 55 | `ingestion_runs.trigger_type` `publish` | publishing must start indexing without a person creating a run, and many single publications must not create many runs | index in the publish request (a long model and embedding call inside an API transaction); a run per publication (thousands of one-document runs); a separate queue table (a second run lifecycle) | extended value list; a publication appends to the tenant's queued `publish` run (≤ 1000 items) | `IngestionRun.trigger` PUBLISH (output only) |
 
 No item column is a JSON document: every attribute is a typed column, the
 provider facts of a synced Document live in `external_resources.provider_data`
@@ -507,6 +537,13 @@ resource persistence".
 11. A NEW_REVISION contribution targets the governing collection of the
     replaced document (server-set), so only that collection's reviewers can
     change its content.
+12. Visitor preview (`auth_contract.md`): a non-member of an ACTIVE PUBLIC
+    workspace holds only that workspace's `all_members` grants, and only for
+    ListItems and SearchItems without `query`/`relatedItem` in the Browse
+    scope (STANDARD collections, PUBLISHED processed documents; rule 3
+    applies). Nothing else of an Item — content, preview, revisions,
+    snippets, references, Get — reaches a visitor. Implementation status:
+    not implemented; the backend denies every visitor request.
 
 ## 7. Workflows
 
@@ -555,30 +592,44 @@ their document children → audit event.
 `CreateContribution {item, targetCollection?, note}` (candidate ACTIVE and
 AVAILABLE; `ANALYZING`, rule suggestions and flags) → `IN_REVIEW`; while
 open the candidate cannot move, be deleted or change content → reviewer
-processes it: `CreateIngestionRun {items: [candidate]}` (CLASSIFYING rules
-against the target collection; on a current index the suggested concepts,
-summary and title replace the contribution's suggestions) → reviewer
+analyzes it: `CreateIngestionRun {items: [candidate]}` (ANALYZE only, the
+candidate is unpublished; CLASSIFYING rules against the target collection; on
+a current analysis the suggested concepts, summary and title replace the
+contribution's suggestions and the assessment sets its flags) → reviewer
 (`contributions.review` + `items.publish` on target; NEW_DOCUMENT candidate
-processed, else `CANDIDATE_NOT_PROCESSED`) `:approve {etag,
-targetCollection, concepts, summary, title}` → in one transaction the
+analyzed, else `CANDIDATE_NOT_PROCESSED`; flagged and unacknowledged →
+`ASSESSMENT_REVIEW_REQUIRED` unless `acknowledgeAssessment` + `assessmentNote`)
+`:approve {etag, targetCollection, concepts, summary, title,
+acknowledgeAssessment, assessmentNote}` → in one transaction the
 candidate moves through the Move routine and becomes `PUBLISHED` (or a
-revision is appended) → contribution `APPROVED` → no run starts: a moved
-candidate keeps its current index (payload re-synced); an appended revision is
-processed by a later `CreateIngestionRun`. `:requestChanges`,
+revision is appended), the acknowledgement is stored and audited, and the
+published document is appended to the workspace's queued `PUBLISH` run →
+contribution `APPROVED` → the run indexes it from the stored analysis (an
+appended revision is analyzed first). `:requestChanges`,
 `:reject`, `:withdraw`, `:resubmit` change only the contribution.
 
-**Publish / unpublish.** `:publish` / `:unpublish` flip
-`is_published` and set `payload_dirty_at`; the payload `published` flag
+**Publish / unpublish.** `:publish` checks the value gate (current-revision
+assessment `review`/`reject` not acknowledged → `ASSESSMENT_REVIEW_REQUIRED`
+unless acknowledged in the call), flips `is_published`, sets
+`payload_dirty_at` and appends the document to the workspace's queued
+`PUBLISH` run (≤ 1000 documents, else a new run) unless its index is current
+or it is unsupported; `:publish` with `acknowledgeAssessment` on a `held`
+document records the acknowledgement and enqueues it. `:unpublish` flips
+`is_published` and sets `payload_dirty_at`; the payload `published` flag
 follows; index content is kept.
 
 **Ingest.** `CreateIngestionRun {selector {items[], filter},
 classification}` → invariant 10 → one `INSERT … SELECT` snapshot into
 `ingestion_run_items` (the filter is the ListItems filter compiled once) →
 an ingestion worker claims the QUEUED run (advisory lock; recovered and resumed
-by another worker if it dies) and processes it; each task records the revision it started from; on
-finish `item_index_states` (`index_status`, `processed_version`, `indexed_revision_number`) and the
-CLASSIFYING step's machine `item_concepts` rows (`document_contract.md`
-"Processing") are written only if the item's current revision and governing
+by another worker if it dies) and processes it; each task records the revision it started from,
+analyzes the document and, when it is published and its assessment is `ok` or
+acknowledged, indexes it (`analyzed` when unpublished, `held` when published
+but flagged and unacknowledged; `document_contract.md` "Analysis and
+indexing"); on finish `item_index_states` (`index_status`, `processed_version`,
+`indexed_revision_number`), the CLASSIFYING step's machine `item_concepts` rows
+and the `document_profiles` assessment (`document_contract.md` "Processing",
+"Value assessment") are written only if the item's current revision and governing
 collection are unchanged (else `pending` + dirty payload); retries are new runs
 over failed and cancelled tasks with the same classification. Runs never change
 `is_published` and never write the `items` row.

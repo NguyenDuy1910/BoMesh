@@ -43,7 +43,7 @@ function chip(label, o = {}) {
 }
 /* Status vocabulary — one place, plain language. Healthy steady states are quiet (tertiary). */
 const STATUS = {
-  doc: { ready: ['success', 'Processed', 'tertiary'], processing: ['accent', 'Processing', 'soft', 1], pending: ['default', 'Not processed'], failed: ['danger', 'Processing failed'], outdated: ['warning', 'Outdated'], unsupported: ['default', 'Not supported'] },
+  doc: { ready: ['success', 'Processed', 'tertiary'], processing: ['accent', 'Processing', 'soft', 1], pending: ['default', 'Not processed'], analyzed: ['default', 'Analyzed, not indexed'], held: ['warning', 'Awaiting confirmation'], failed: ['danger', 'Processing failed'], outdated: ['warning', 'Outdated'], unsupported: ['default', 'Not supported'] },
   source: { healthy: ['success', 'Up to date', 'tertiary'], syncing: ['accent', 'Syncing', 'soft', 1], failed: ['danger', 'Sync failed'], reconnect: ['danger', 'Reconnect needed'], paused: ['default', 'Paused'] },
   account: { connected: ['success', 'Connected', 'tertiary'], expired: ['danger', 'Reconnect needed'], error: ['warning', 'Can’t reach'], disabled: ['default', 'Disabled'] },
   run: { queued: ['accent', 'Queued', 'soft', 1], running: ['accent', 'In progress', 'soft', 1], completed: ['success', 'Completed', 'tertiary'], partial: ['warning', 'Completed with issues'], failed: ['danger', 'Failed'], cancelled: ['default', 'Cancelled'] },

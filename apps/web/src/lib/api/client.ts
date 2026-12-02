@@ -179,6 +179,8 @@ export function apiUrl(path: string): string {
 export function errorMessage(error: unknown): string {
   // A stale `etag` (api_design.md errors: ABORTED / ETAG_MISMATCH): someone else changed it first.
   if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") return "Nội dung này đã thay đổi kể từ khi bạn mở. Hãy tải lại trang rồi thử lại.";
+  // The value gate (api_design.md: PublishItem / ApproveContribution): a flagged document needs an acknowledgement.
+  if (error instanceof ApiError && error.reason === "ASSESSMENT_REVIEW_REQUIRED") return "Tài liệu có cảnh báo: hãy xác nhận kèm ghi chú trước khi công bố.";
   // The server writes its messages in English: shown in Vietnamese when the dictionary knows them.
   if (error instanceof ApiError || error instanceof ApiUnreachableError) return serverText(error.message);
   if (error instanceof Error && error.message) return serverText(error.message);

@@ -10,13 +10,15 @@ import re
 import time
 import unicodedata
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from typing import Any
 
 from bomesh import ModelResponseClient, model_json_object, render_prompt
 from bomesh.connector.protocol import Chunk
 from bomesh.document_index import (
+    ASSESSMENT_MODEL_FLAGS,
+    ASSESSMENT_VALUES,
     ClassificationCache,
     ClassificationRequest,
     DocumentClassification,
@@ -32,8 +34,11 @@ from bomesh.provider_gate import MODEL_GATE, ProviderUnavailableError, provider_
 log = logging.getLogger(__name__)
 
 _DISALLOWED_PREFIXES = ("document:", "section:", "context:", "description:")
-#: Bumped when reading a stored classification answer changes meaning.
-CLASSIFICATION_REUSE_VERSION = 2
+#: Bumped when reading a stored classification answer changes meaning (3: the
+#: answer carries the value assessment).
+CLASSIFICATION_REUSE_VERSION = 3
+#: The ``document_profile`` prompt's version, stored with each value assessment.
+CLASSIFICATION_PROMPT_VERSION = "document-profile-3"
 #: A prompt prefix is treated as cached this long after a call used it. The
 #: provider's implicit cache outlives its last read by about two minutes
 #: (ingest bench 2026-11-29: the classification prefix was read 69 s after its
@@ -135,7 +140,7 @@ class SemanticContextualizer:
             reused = await _stored_answer(cache, key, prompt, request)
             if reused is not None:
                 log.info("document classification: reused stored answer %s", key)
-                return reused
+                return replace(reused, model=self.model_name)
         asked = sum(1 for task in request.tasks if task.ask)
 
         async def answer(attempt: int) -> tuple[DocumentClassification, str | None]:
@@ -158,7 +163,7 @@ class SemanticContextualizer:
             classified, text = await answer(2)
         if cache is not None and text:
             await _store_answer(cache, key, text)
-        return classified
+        return replace(classified, model=self.model_name)
 
     def _classification_key(self, fingerprint: str, prefix: str, document: str) -> str:
         """Names everything an answer depends on: model and its parameters, the
@@ -391,6 +396,9 @@ _EVIDENCE_MAX_CHARACTERS = 300
 _METADATA_MAX_CHARACTERS = 500
 #: How much of a label the model named outside its allowed set is kept for logs.
 _DROPPED_MAX_CHARACTERS = 40
+#: Reasons the answer's assessment keeps, and how long each may be.
+_REASONS_MAX = 3
+_REASON_MAX_CHARACTERS = 160
 
 
 @dataclass(frozen=True, slots=True)
@@ -534,6 +542,7 @@ class ClassificationPrompt:
         sections = self._read_sections(request, profile.get("sections"), dropped)
         if dropped:
             log.info("document classification dropped %d label(s) not allowed", len(dropped))
+        value, flags, reasons = _read_assessment(profile)
         return DocumentClassification(
             schemes=schemes,
             sections=sections,
@@ -541,6 +550,9 @@ class ClassificationPrompt:
             summary=summary.strip() if summary and summary.strip() else None,
             title=_title(profile.get("title")),
             dropped=tuple(dropped),
+            value=value,
+            flags=flags,
+            reasons=reasons,
         )
 
     def _entry(self, code: str, keys: Mapping[str, object]) -> Mapping[str, Any] | None:
@@ -649,6 +661,30 @@ def _allowed_labels(
         elif label not in labels:
             labels.append(label)
     return tuple(labels[:limit] if limit is not None else labels)
+
+
+def _read_assessment(profile: Mapping[str, Any]) -> tuple[str | None, tuple[str, ...], tuple[str, ...]]:
+    """The answer's value assessment: ``value`` among :data:`ASSESSMENT_VALUES` (else
+    ``None``), known ``flags`` once each, and at most three short ``reasons``. A missing
+    or malformed assessment is not an unreadable answer: the labels still count."""
+
+    raw_value = profile.get("value")
+    value = raw_value.strip().lower() if isinstance(raw_value, str) else None
+    raw_flags = profile.get("flags")
+    flags = tuple(
+        dict.fromkeys(
+            flag.strip().lower()
+            for flag in (raw_flags if isinstance(raw_flags, list) else ())
+            if isinstance(flag, str) and flag.strip().lower() in ASSESSMENT_MODEL_FLAGS
+        )
+    )
+    raw_reasons = profile.get("reasons")
+    reasons = tuple(
+        reason[:_REASON_MAX_CHARACTERS]
+        for reason in (_flat(entry) for entry in (raw_reasons if isinstance(raw_reasons, list) else ()))
+        if reason
+    )[:_REASONS_MAX]
+    return (value if value in ASSESSMENT_VALUES else None), flags, reasons
 
 
 def _read_metadata(request: ClassificationRequest, raw: object) -> dict[str, str]:
@@ -800,6 +836,7 @@ async def _store_answer(cache: ClassificationCache, key: str, answer: str) -> No
 
 
 __all__ = [
+    "CLASSIFICATION_PROMPT_VERSION",
     "CLASSIFICATION_REUSE_VERSION",
     "ClassificationAnswerError",
     "ClassificationPrompt",

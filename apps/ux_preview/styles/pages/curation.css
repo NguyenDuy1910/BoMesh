@@ -121,6 +121,28 @@
 .cur-risk__switch { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--separator); }
 .cur-risk__switch .switch-row { padding: 0; }
 
+/* Value assessment: a row's quiet tag before where it lives, and the full block (drawer, inspector, confirm dialog). */
+.cur-sub-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cur-sub-row .cell-sub { min-width: 0; }
+.cur-dec-doc + .cur-assess { margin: 12px 0 16px; }
+.cur-held-note { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 8px 12px; border-radius: var(--radius-xl); background: color-mix(in oklab, var(--warning) 9%, var(--surface)); font-size: 13px; }
+.cur-held-note > .i { flex: none; color: var(--warning-soft-foreground); }
+.cur-assess-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.cur-assess-tags .chip { height: 20px; padding: 0 6px; font-size: 11px; }
+.cur-assess-tag { display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: var(--text-xs); color: var(--muted); }
+.cur-assess { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cur-assess__head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cur-assess__value { font-size: 13px; color: var(--muted); }
+.cur-assess__flags { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.cur-assess__flag { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 19px; }
+.cur-assess__flag > .i { flex: none; margin-top: 3px; color: var(--muted); }
+.cur-assess__flag--warning > .i { color: var(--warning-soft-foreground); }
+.cur-assess__flag--danger > .i { color: var(--danger-soft-foreground); }
+.cur-assess__reasons { margin: 0; padding-left: 18px; font-size: 13px; line-height: 19px; color: var(--muted); }
+.cur-assess__dups { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13px; }
+.cur-assess__ack { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: var(--radius-xl); background: var(--default-soft); }
+.cur-assess__ack > .i { flex: none; margin-top: 2px; color: var(--success-soft-foreground, var(--success)); }
+
 /* The form: one field pattern — label row (label, one status tag), control, helper or error — 20px apart, no dividers. */
 .cur-sugs { gap: 16px; }
 .cur-form { display: flex; flex-direction: column; gap: 20px; }

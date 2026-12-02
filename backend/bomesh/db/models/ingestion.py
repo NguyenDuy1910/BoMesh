@@ -43,7 +43,7 @@ CREDENTIAL_TYPES = ("oauth_grant", "api_token")
 PUBLISHING_POLICIES = ("auto_publish", "review_first")
 SYNC_TRIGGERS = ("manual", "scheduled", "creation")
 SYNC_STATUSES = ("running", "succeeded", "failed")
-RUN_TRIGGERS = ("manual", "api", "schedule", "platform_retry", "taxonomy", "bulk")
+RUN_TRIGGERS = ("manual", "api", "schedule", "platform_retry", "taxonomy", "bulk", "publish")
 RUN_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
 RUN_ITEM_STATUSES = ("queued", "running", "succeeded", "failed", "cancelled")
 
@@ -282,8 +282,10 @@ class ExternalResource(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 class IngestionRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """One explicit processing execution over a snapshot of Documents.
 
-    The only way a Document is parsed, embedded and indexed. Its Documents are
-    fixed at creation (``ingestion_run_items``); later uploads never join it.
+    The only way a Document is parsed, analyzed, embedded and indexed. Its
+    Documents are fixed at creation (``ingestion_run_items``); later uploads never
+    join it — except a ``publish`` run (and a bulk run publishing created), which
+    takes each Document published while it is still queued.
     """
 
     __tablename__ = "ingestion_runs"

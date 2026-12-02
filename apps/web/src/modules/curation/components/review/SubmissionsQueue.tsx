@@ -18,6 +18,8 @@ import { useMemberNames, useTaxonomy } from "@/modules/knowledge/queries";
 import { docAssignments, isClassification, schemeByName, schemeOfConcept } from "@/modules/knowledge/taxonomy";
 
 import { approveContribution, listContributionsPage, rejectContribution, requestContributionChanges } from "../../api";
+import { needsAcknowledgement } from "../../assessment";
+import { openAcknowledge } from "../Assessment";
 import { useCollectionLabels } from "../../collectionLabels";
 import { flushDecisions, holdDecision, useHeldDecisions, type SendInit } from "../../decisions";
 import { contributionsOf, REVIEW_READY, reviewFilter } from "../../docFilter";
@@ -341,7 +343,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
     return t && t !== v.displayName ? t : undefined;
   };
 
-  const approveOne = async (v: SubView, d: Draft, init: SendInit) => {
+  const approveOne = async (v: SubView, d: Draft, init: SendInit, assessmentNote?: string) => {
     const c = v.sub.contribution;
     // Concepts go along only when the reviewer changed them; unchanged, the candidate's are published as they are
     // (suggested ones stay suggestions). A changed classification is learned from on the server.
@@ -355,29 +357,39 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
         ...(changed ? { concepts: d.concepts } : {}),
         summary: d.summary.trim() || undefined,
         title: titleOf(v, d),
+        ...(assessmentNote ? { acknowledgeAssessment: true, assessmentNote } : {}),
       },
       init,
     );
   };
 
-  /** Approval publishes only: a processed new document is searchable at once; a new version waits in Processing. */
+  /**
+   * Approval publishes, and publishing indexes the analyzed new document; a new version waits in Processing. A
+   * candidate its value assessment flagged needs the reviewer's acknowledgement and note first (the dialog).
+   */
   const approve = (v: SubView) => {
     const d = draftOf(v);
     if (!d || (v.sub.contribution.kind === "NEW_DOCUMENT" && !cleanName(d.title))) return;
     const msg =
       v.sub.contribution.kind === "NEW_REVISION"
         ? `Đã công bố “${v.title}” thành phiên bản mới. Hãy xử lý ở mục “Đang xử lý” để tìm kiếm dùng phiên bản mới.`
-        : `Đã công bố “${titleOf(v, d) ?? v.title}” vào ${baseNames.get(d.kb) || "kho tài liệu chứa tài liệu"}`;
+        : `Đã công bố “${titleOf(v, d) ?? v.title}” vào ${baseNames.get(d.kb) || "kho tài liệu chứa tài liệu"}. Tài liệu đang được index.`;
+    const item = v.sub.item;
+    if (item && needsAcknowledgement(item)) {
+      openAcknowledge({ mode: "approve", item, audience: baseNames.get(d.kb) ? `Người đọc của ${baseNames.get(d.kb)}` : undefined, onConfirm: (note) => run([v], (x, init) => approveOne(x, d, init, note), msg) });
+      return;
+    }
     run([v], (x, init) => approveOne(x, d, init), msg);
   };
 
   const bulkApprove = () => {
     const subs = views.filter((v) => picked.includes(v.name));
-    const personal = subs.filter((v) => !v.analyzing && hasFlag(v.sub.contribution, "personal"));
+    // Flagged: the value assessment needs an acknowledgement each (or, for a new version not analyzed yet, personal data).
+    const flagged = subs.filter((v) => !v.analyzing && (needsAcknowledgement(v.sub.item) || (!v.sub.item?.document?.assessment && hasFlag(v.sub.contribution, "personal"))));
     const busy = subs.filter((v) => v.analyzing);
-    const noBase = subs.filter((v) => !busy.includes(v) && !personal.includes(v) && !draftOf(v)?.kb && v.sub.contribution.kind !== "NEW_REVISION");
-    const ok = subs.filter((v) => !personal.includes(v) && !busy.includes(v) && !noBase.includes(v));
-    const skipped = [personal.length && `${personal.length} có dữ liệu cá nhân`, busy.length && `${busy.length} vẫn đang được phân tích`, noBase.length && `${noBase.length} chưa có kho tài liệu`]
+    const noBase = subs.filter((v) => !busy.includes(v) && !flagged.includes(v) && !draftOf(v)?.kb && v.sub.contribution.kind !== "NEW_REVISION");
+    const ok = subs.filter((v) => !flagged.includes(v) && !busy.includes(v) && !noBase.includes(v));
+    const skipped = [flagged.length && `${flagged.length} có cảnh báo`, busy.length && `${busy.length} vẫn đang được phân tích`, noBase.length && `${noBase.length} chưa có kho tài liệu`]
       .filter(Boolean)
       .join(" và ");
     if (!ok.length) {
@@ -389,7 +401,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
     const after = versions ? ` · ${versions} phiên bản mới cần xử lý ở mục Đang xử lý` : "";
     run(ok, (x, init) => approveOne(x, decisions.get(x.name)!, init), `Đã công bố ${plural(ok.length, "document")}${after}${skipped ? ` · đã bỏ qua ${skipped}` : ""}`);
     // Keep the skipped ones selected so they're easy to find.
-    setSelected(new Set([...personal, ...busy, ...noBase].map((v) => v.name)));
+    setSelected(new Set([...flagged, ...busy, ...noBase].map((v) => v.name)));
   };
 
   const openDecide = (mode: "changes" | "decline", subs: SubView[]) => {

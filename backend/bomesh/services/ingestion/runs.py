@@ -84,7 +84,8 @@ MAX_CLASSIFICATION_CONCEPTS = 50
 MAX_CLASSIFICATION_NOTE = 1000
 PAUSED_MESSAGE = "Ingestion is paused for this workspace."
 #: Triggers a caller may ask for; ``SCHEDULE`` is set only by a Source's schedule,
-#: ``TAXONOMY`` only by the system (reclassification after a taxonomy publish) and
+#: ``TAXONOMY`` only by the system (reclassification after a taxonomy publish),
+#: ``PUBLISH`` only by publishing (:meth:`IngestionRunService.enqueue_publication`) and
 #: ``BULK`` only by the bulk ingestion script (:meth:`IngestionRuns.create_bulk`).
 _REQUESTED_TRIGGERS = {"MANUAL": "manual", "API": "api", "PLATFORM_RETRY": "platform_retry"}
 #: Window of the throughput, failure rate and error classes without a ``createTime`` bound.
@@ -114,7 +115,8 @@ class IngestionRunRecord:
     run_id: UUID
     #: ``ingestion_runs.status`` (queued, running, succeeded, failed, cancelled).
     state: str
-    #: ``ingestion_runs.trigger_type`` (manual, api, schedule, platform_retry, taxonomy, bulk).
+    #: ``ingestion_runs.trigger_type`` (manual, api, schedule, platform_retry, taxonomy,
+    #: bulk, publish).
     trigger: str
     counts: RunCounts
     selector: RunSelection | None
@@ -751,6 +753,10 @@ def _requested_trigger(trigger: str, *, platform: bool) -> str:
     if trigger == "BULK":
         raise InvalidArgument.for_field(
             "trigger", "BULK is set only by the bulk ingestion script."
+        )
+    if trigger == "PUBLISH":
+        raise InvalidArgument.for_field(
+            "trigger", "PUBLISH is set only by the system when a document is published."
         )
     if trigger not in _REQUESTED_TRIGGERS:
         raise InvalidArgument.for_field(
