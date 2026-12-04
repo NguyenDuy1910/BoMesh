@@ -54,7 +54,7 @@ Defined in `JOURNEYS` in `scripts/core/proto.js`. By persona:
 - **Finx engineer, lead, analyst** — start from Knowledge; ask in New chat, then file a request; read with AI beside the document; draft from earlier decisions; keep chats in a project; review contributions and manage collection access; compare options; find metric definitions.
 - **Finx admin** — follow documents from upload to searchable; choose which uploads to process; fix failed processing; teach classification from reviewers’ corrections; confirm concepts the classifier suggested; work the review queue; configure the workspace.
 - **UTE** — first week as a new student; find a form on the knowledge map; student: search “khóa luận” and pick what you meant; look after a department's materials; organise faculties, offices and forms; admin: make UTE public, choose which digitised records to process, publish a change to the classification schemes, confirm what the classifier left for review; applicant: browse UTE signed out and sign in to open a document, ask the assistant as a visitor, join while signed in and ask about admissions.
-- **Community (Spaces)** — every community's home is the path the assistant built from its documents: UTE student follows a study path (*Ôn thi Toán rời rạc*), learns one stage and reviews it, opens a research group's reading path; community lifecycle 1–2 (the assistant builds the path from the admin's documents → today, with members' documents and discussions); read a study guide members made; ask the group; share an answer from a private chat; UTE new student: look into an open community and join; UTE lecturer: create one with a name, a purpose and documents; Finx engineer: the guild's onboarding path and its incidents stage ([docs/COMMUNITY.md](docs/COMMUNITY.md)).
+- **Learning community (Spaces)** — every community uses the Learning template: the assistant organizes units from the admin's documents; members learn (Understand → Practice → Review), ask the assistant inside a unit and share what helps. Journeys *Learning A–F* and *Learning state 1–5*: UTE lecturer creates one (template → documents → who can join → setup), sees it empty, set up with an unreadable scan, ready, and with too little to organize; new student looks around and joins; student continues where she left off, reads a unit and asks about it, practises and reviews, shares an explanation or a chat answer; UTE admin adds five documents and decides what changes; Finx engineer switches to the AWS study group (same template) and practises; Finx lead updates the AWS group ([docs/COMMUNITY.md](docs/COMMUNITY.md)). Community content is illustrative (the prototype bar says so).
 - **Operator** — create a workspace; investigate degraded processing; check indexing health.
 
 ## Product map
@@ -77,7 +77,7 @@ An area's sections are sidebar sub-rows, never page tabs. The full route list is
 - [docs/PAGE_AUDIT.md](docs/PAGE_AUDIT.md) — per-screen purpose, main action, content and next step.
 - [docs/NEW_CHAT.md](docs/NEW_CHAT.md) — New chat: asking, Getting started, the product tour, and what a visitor can do there.
 - [docs/KNOWLEDGE_HUB.md](docs/KNOWLEDGE_HUB.md) — finding, reading and using knowledge.
-- [docs/COMMUNITY.md](docs/COMMUNITY.md) — Community: documents in, a path out — the page, a stage and its review, lifecycle, three communities compared, integration.
+- [docs/COMMUNITY.md](docs/COMMUNITY.md) — Community: the Learning template — research, the admin's part, AI setup and knowledge updates, Learning · Documents · Discussion, a unit (Understand → Practice → Review), the assistant, contributions, lifecycle, two subjects compared, decisions, production integration.
 - [docs/KNOWLEDGE_MAP.md](docs/KNOWLEDGE_MAP.md) — the Knowledge Atlas (`/knowledge/map`).
 - [docs/KNOWLEDGE_STUDIO.md](docs/KNOWLEDGE_STUDIO.md) — Manage › Knowledge Studio: intake, explicit processing, review, classification, sources.
 - [docs/DOCUMENT_LIFECYCLE.md](docs/DOCUMENT_LIFECYCLE.md) — contribute → process → review → publish.
@@ -96,7 +96,8 @@ scripts/core/       util, icons, store (state + per-workspace persistence), them
                     overlays (modal, drawer, popover, menu, toast, palette), shell (sidebar,
                     header), app (render + events), proto (prototype bar, journeys)
 scripts/data/       mock.js (Northwind + platform), finx.js, campus.js, knowledge.js,
-                    contributions.js, communities.js (the three example spaces)
+                    contributions.js, communities.js (learning communities: UTE study group and research
+                    group, Finx guild and AWS study group; setup and update samples)
 scripts/i18n/       vi.js (Vietnamese interface strings)
 scripts/features/   one IIFE per product area, e.g. home, chat + conversations, knowledge,
                     reader, preview, library, contribute, curation (Knowledge Studio),

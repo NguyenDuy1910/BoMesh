@@ -8,7 +8,7 @@
 /* ═══════════════════════════ Data scopes ═══════════════════════════ */
 const WS_DATA_KEYS = new Set(['roles', 'groups', 'members', 'knownAccounts', 'kbs', 'folders', 'docs', 'accounts', 'sources', 'runs', 'requests', 'audit', 'signins', 'usage', 'convs', 'assistant', 'gaps', 'artifacts',
   'spaces', 'events', 'works', 'requestTypes', 'svcRequests', 'schemes', 'concepts', 'conceptGroups', 'conceptRules', 'conceptProposals', 'assignmentBatches', 'reviewCorrections', 'masterImports', 'reviewBatches', 'views', 'saved', 'recent', 'dupDismissed', 'projects', 'resourceShares',
-  'gettingStarted']);
+  'gettingStarted', 'learningSamples']);
 const DB = { global: {}, ws: {} };
 let DATA_SEEDING = null;            // workspace being seeded by a data file
 const activeWsId = () => DATA_SEEDING || (typeof S !== 'undefined' && S.ws) || 'ws-northwind';

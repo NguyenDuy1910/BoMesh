@@ -1,27 +1,20 @@
 /* Space knowledge (docs/COMMUNITY.md): the space's documents — Documents (?tab=documents), the document panel (DR['sk-doc'])
    and capabilities (M['sk-cap']: what can be made from chosen documents, answered by the space's assistant). The home page
-   is the path the assistant built from these documents (features/space-path.js).
+   is the learning content the assistant organized from these documents (features/space-learning.js).
    - Documents are references (materials): the published documents of the space's collections plus single documents linked to
      it, only those the caller can open. Joining never grants access (backend item_model.md §6).
-   - The preview can show a space as on its first day (S.ui.spAsOf[space], Prototype bar → Journeys → Community lifecycle):
-     member contributions and discussions after that moment are left out; anything made in this session still shows.
-   Exports: X.spaceDocs(sp), X.spaceShown(sp, ts), X.spaceTopics(docs), X.spaceCapabilities(sp, docs), X.spaceDocuments(sp, ctx),
-   X.spaceAsOf(id, firstDay). Prefix: sk-. */
+   Exports: X.spaceDocs(sp), X.spaceTopics(docs), X.spaceCapabilities(sp, docs), X.spaceDocuments(sp, ctx). Prefix: sk-. */
 (() => {
   'use strict';
   const H = () => X.sp;
 
   /* ═══════════════ Model ═══════════════ */
-  /** The moment the preview shows a space as of (0 = now). Items made in this session (after the seed's NOW) always show. */
-  const asOf = sp => S.ui.spAsOf?.[sp?.id] || 0;
-  const shown = (sp, ts) => { const t = asOf(sp); return !t || !ts || ts <= t || ts > NOW; };
-  X.spaceShown = shown;
   /** Every document the caller can open in the space: its collections' published, readable documents, then linked ones. */
   function spaceDocs(sp) {
     if (!sp) return [];
     const own = H().readableKbs(sp).flatMap(k => docsIn(k.id)).filter(d => canOpenRes(d) && isReaderVisible(d));
     const seen = new Set(own.map(d => d.id));
-    return [...own, ...H().linkedDocs(sp).filter(d => !seen.has(d.id))].filter(d => shown(sp, d.contributed?.at));
+    return [...own, ...H().linkedDocs(sp).filter(d => !seen.has(d.id))];
   }
   X.spaceDocs = spaceDocs;
   /** Linked collections the caller can see but not read: shown locked, never opened. */
@@ -188,13 +181,5 @@
     const ids = selIds(uiKey(sp)), docs = spaceDocs(sp).filter(d => ids.includes(d.id));
     const caps = capabilities(sp, docs).filter(c => docs.length >= c.min);
     return caps.length ? [{ section: 'Make from these documents' }, ...caps.map(c => ({ label: c.label, icon: c.icon, run: () => A['sk-cap']({ dataset: { space: sp.id, cap: c.id, docs: (c.signal ? c.fit : docs).slice(0, 10).map(d => d.id).join(',') } }) }))] : [{ section: 'Nothing fits these documents yet' }];
-  };
-
-  /* ═══════════════ Lifecycle (preview only) ═══════════════ */
-  /** Show a space as on its first day (the admin's seed only), or as it is today. Prototype tooling, not a product control. */
-  X.spaceAsOf = (id, firstDay) => {
-    const sp = spaceById(id); if (!sp) return;
-    S.ui.spAsOf = { ...(S.ui.spAsOf || {}), [id]: firstDay ? (sp.created || NOW) + 2 * HOUR : 0 };
-    refresh();
   };
 })();

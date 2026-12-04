@@ -41,8 +41,10 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'engineer', title: 'Draft ADR-042 from earlier decisions', run: () => go('/work/w-draft-adr042') },
   { ws: 'ws-finx', who: 'engineer', title: 'Pick up what you just read', run: () => go('/chat') },
   { ws: 'ws-finx', who: 'engineer', title: 'Keep related chats in a project', run: () => go('/projects') },
-  { ws: 'ws-finx', who: 'engineer', title: 'Community: the guild’s onboarding path', run: () => go('/space/sp-fx-guild') },
-  { ws: 'ws-finx', who: 'engineer', title: 'Community: what the guild learned from incidents', run: () => go('/space/sp-fx-guild?stage=g3') },
+  { ws: 'ws-finx', who: 'engineer', title: 'Learning F · Switch to the AWS study group: same template, another subject', run: () => go('/space/sp-fx-aws') },
+  { ws: 'ws-finx', who: 'engineer', title: 'Learning · AWS: practise a scenario question', run: () => goLearn('sp-fx-aws', 1, { step: 'practice' }) },
+  { ws: 'ws-finx', who: 'engineer', title: 'Learning · The guild’s onboarding, organized from its documents', run: () => go('/space/sp-fx-guild') },
+  { ws: 'ws-finx', who: 'lead', title: 'Learning E · AWS: add new documents, see what changes', run: () => goThen('/space/sp-fx-aws', () => A['ln-add']?.({ dataset: { space: 'sp-fx-aws' } })) },
   { ws: 'ws-finx', who: 'lead', title: 'Review contributions to Payments Platform', run: () => go(docsHref('review')) },
   { ws: 'ws-finx', who: 'lead', title: 'Compare event streaming platforms', run: () => go('/work/w-review-stream') },
   { ws: 'ws-finx', who: 'lead', title: 'Manage who can see Payments Platform', run: () => go('/studio/collections/kb-fx-pay') },
@@ -72,20 +74,48 @@ const JOURNEYS = [
   { ws: 'ws-campus', who: 'applicant', title: 'Browse UTE signed out, sign in to open a document', run: () => { visitUte(); go('/knowledge'); } },
   { ws: 'ws-campus', who: 'applicant', title: 'Ask the assistant as a visitor', run: () => { visitUte(); go('/chat'); } },
   { ws: 'ws-campus', who: 'applicant', title: 'Join UTE while signed in, then ask about admissions', run: () => { utePublic(true); leaveWorkspace('ws-campus'); go('/chat'); } },
-  { ws: 'ws-campus', who: 'student', title: 'Community: a study path built from the course documents', run: () => { X.spaceAsOf?.('sp-ute-trr', false); go('/space/sp-ute-trr'); } },
-  { ws: 'ws-campus', who: 'student', title: 'Community: learn one stage, then review it', run: () => { X.spaceAsOf?.('sp-ute-trr', false); go('/space/sp-ute-trr?stage=s4&view=review'); } },
-  { ws: 'ws-campus', who: 'student', title: 'Community: a reading path for a research group', run: () => go('/space/sp-ute-nckh') },
-  { ws: 'ws-campus', who: 'student', title: 'Community lifecycle 1: the assistant builds the path from the admin’s documents', run: () => { X.spaceAsOf?.('sp-ute-trr', true); goThen('/space/sp-ute-trr', () => X.spacePathBuild?.('sp-ute-trr')); } },
-  { ws: 'ws-campus', who: 'student', title: 'Community lifecycle 2: today, with members’ documents and discussions', run: () => { X.spaceAsOf?.('sp-ute-trr', false); go('/space/sp-ute-trr'); } },
-  { ws: 'ws-campus', who: 'student', title: 'Community: read a study guide members made', run: () => go('/space/sp-ute-trr?tab=discussions&post=po-trr-sg') },
-  { ws: 'ws-campus', who: 'student', title: 'Community: stuck on a question, ask the group', run: () => go('/space/sp-ute-trr?tab=discussions&post=po-trr-4') },
-  { ws: 'ws-campus', who: 'student', title: 'Community: share a useful answer from a private chat', run: () => goThen('/chat/ute-c6', () => { const c = convById('ute-c6'); X.spaceShareAnswer?.(c, c?.messages.find(m => m.role === 'assistant')); }) },
-  { ws: 'ws-campus', who: 'newstudent', title: 'Community: look into an open study group and join', run: () => go('/space/sp-ute-trr') },
-  { ws: 'ws-campus', who: 'lecturer', title: 'Community: create one with a name, a purpose and documents', run: () => goThen('/spaces', () => A['sp-create']?.({ dataset: {} })) },
+  { ws: 'ws-campus', who: 'lecturer', title: 'Learning A · Create a learning community: template, documents, AI setup', run: () => goThen('/spaces', () => A['sp-create']?.({ dataset: {} })) },
+  { ws: 'ws-campus', who: 'lecturer', title: 'Learning state 1 · New community, no documents yet', run: () => demoLearning({ name: 'Ôn thi Xác suất thống kê', purpose: 'Ôn thi cuối kỳ Xác suất thống kê từ bài giảng và đề các năm.' }) },
+  { ws: 'ws-campus', who: 'lecturer', title: 'Learning state 2 · Documents added, AI setup in progress (one scan unreadable)', run: () => demoLearning({ name: 'Toán rời rạc – Lớp 23CLC', purpose: 'Hiểu chắc sáu chương và luyện dạng bài của đề cuối kỳ.', docs: TRR_SEED, uploads: ['ute-up-scan', 'ute-up-notes'] }) },
+  { ws: 'ws-campus', who: 'lecturer', title: 'Learning state 3 · Ready, before anyone has learned or shared', run: () => demoLearning({ name: 'Toán rời rạc – Lớp 24CLC', purpose: 'Hiểu chắc sáu chương và luyện dạng bài của đề cuối kỳ.', docs: TRR_SEED, instant: true }) },
+  { ws: 'ws-campus', who: 'lecturer', title: 'Learning · Setup when the documents aren’t enough', run: () => demoLearning({ name: 'Nhóm học Toán rời rạc – K25', purpose: 'Học nhóm hằng tuần.', uploads: ['ute-up-lich'] }) },
+  { ws: 'ws-campus', who: 'student', title: 'Learning state 4 · An active community: continue where you left off', run: () => go('/space/sp-ute-trr') },
+  { ws: 'ws-campus', who: 'newstudent', title: 'Learning B · New member: look around, join, start the first unit', run: () => go('/space/sp-ute-trr') },
+  { ws: 'ws-campus', who: 'student', title: 'Learning B · Read a unit and ask a question about it', run: () => goThen('/space/sp-ute-trr?unit=s3', () => A['sa-open']?.({ dataset: { space: 'sp-ute-trr', unit: 's3' } })) },
+  { ws: 'ws-campus', who: 'student', title: 'Learning C · Practise: attempt, hint, check, review', run: () => go('/space/sp-ute-trr?unit=s3&step=practice') },
+  { ws: 'ws-campus', who: 'student', title: 'Learning C · Review what didn’t go well', run: () => go('/space/sp-ute-trr?unit=s1&step=review') },
+  { ws: 'ws-campus', who: 'student', title: 'Learning D · Share a useful explanation with the community', run: () => goThen('/space/sp-ute-trr?unit=s4', () => A['sa-open']?.({ dataset: { space: 'sp-ute-trr', unit: 's4', mode: 'explain', q: inLang('Explain the key ideas simply', 'Giải thích các ý chính cho dễ hiểu') } })) },
+  { ws: 'ws-campus', who: 'student', title: 'Learning D · Share a chat answer with the community', run: () => goThen('/chat/ute-c6', () => { const c = convById('ute-c6'); X.spaceShareAnswer?.(c, c?.messages.find(m => m.role === 'assistant')); }) },
+  { ws: 'ws-campus', who: 'campusadmin', title: 'Learning E · State 5: add new documents, decide what changes', run: () => goThen('/space/sp-ute-trr', () => A['ln-add']?.({ dataset: { space: 'sp-ute-trr' } })) },
+  { ws: 'ws-campus', who: 'campusadmin', title: 'Learning · Adjust the AI-organized units (optional)', run: () => goThen('/space/sp-ute-trr', () => A['ln-adjust']?.({ dataset: { space: 'sp-ute-trr' } })) },
+  { ws: 'ws-campus', who: 'student', title: 'Learning · A research group organized without a syllabus', run: () => go('/space/sp-ute-nckh') },
   { ws: 'ws-northwind', who: 'operator', title: 'Create a workspace for a customer', run: () => goThen('/p/workspaces', () => A['pws-create']?.()) },
   { ws: 'ws-northwind', who: 'operator', title: 'Investigate degraded processing', run: () => go('/p/health') },
   { ws: 'ws-northwind', who: 'operator', title: 'Check indexing health without seeing content', run: () => go('/p/indexing') },
 ];
+/* ── Learning community journeys (prototype tooling, not product controls) ── */
+/** The documents the study group's organiser added on day one (data/communities.js). */
+const TRR_SEED = ['ute-trr-syl', 'ute-trr-c1', 'ute-trr-c2', 'ute-trr-c3', 'ute-trr-c4', 'ute-trr-c5', 'ute-trr-c6', 'ute-trr-bt', 'ute-trr-de-2023', 'ute-trr-de-2024', 'ute-trr-de-2025', 'ute-trr-gk-2025'];
+/** A new learning community created as the current persona, from Knowledge documents and sample uploads; setup runs (or,
+    instant, is already done) exactly as after Create. */
+function demoLearning({ name, purpose, docs = [], uploads = [], instant = false }) {
+  const type = spaceTypeIds().find(t => !['office', 'course'].includes(t)) || 'study';
+  const sp = { id: uid('sp'), template: 'learning', type, name, code: '', term: '', desc: purpose, purpose, color: '#2F6FB5', schedule: '', memberCount: 1, visibility: 'discoverable', join: 'open', kbs: [], members: [{ user: me().id, role: spaceType(type).roles[0][0] }], announcements: [], joinRequests: [], posts: [], pinned: [], created: Date.now() };
+  D.spaces.push(sp);
+  S.ui.protoLn = { uploads, picked: docs };
+  const { docs: added, failed } = X.lnAddDocs('protoLn', sp);
+  persist();
+  if (added.length || failed.length) {
+    X.lnSetup(sp.id, { failed: failed.map(d => d.id), instant });
+    if (instant) sp.learning.setup.seen = true;
+  }
+  go('/space/' + sp.id);
+}
+/** Open the n-th unit (0-based) of a community's learning content. */
+function goLearn(id, n, q = {}) {
+  const u = X.learnView?.(spaceById(id))?.units[n];
+  go(`/space/${id}${u ? '?' + new URLSearchParams({ unit: u.id, ...q }) : ''}`);
+}
 /** The demo's starting point for UTE: private (only invited people join) or public. People who already joined stay members. */
 function utePublic(on) {
   D.workspaces.find(w => w.id === 'ws-campus').visibility = on ? 'public' : 'private';
@@ -117,6 +147,7 @@ function renderProto() {
     ${pb('', 'proto-device', { value: 'phone', icon: 'smartphone', pressed: S.device === 'phone', tip: 'Phone (390 px)' })}
     <span class="proto__sep"></span>
     ${pb('Journeys', '', { menu: 'journeys', icon: 'route' })}
+    ${(() => { const sp = S.cur?.r?.page === 'space' && spaceById(S.cur.params?.id); return sp?.illustrative ? `<span class="proto__label" data-tip="${esc('Course, exam and certification content in this community is invented for the prototype, not taken from real sources.')}">${ic('info', 'i-sm')}Illustrative content</span>` : ''; })()}
     ${pb('', 'proto-design', { icon: 'palette', tip: 'Design system' })}
     ${pb('', 'proto-reset', { icon: 'retry', tip: 'Reset demo data' })}
     ${pb('', 'proto-min', { icon: 'chevron-down', tip: 'Hide prototype controls' })}
