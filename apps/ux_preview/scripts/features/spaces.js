@@ -1,10 +1,11 @@
-/* Spaces (Cộng đồng): the list (/spaces) and one space (/space/:id?tab=overview|documents|content|discussions|work|queue|people|
-   settings). Admin seeds the knowledge; AI and members grow the community (docs/COMMUNITY.md): Create asks only for a name,
-   a description, a purpose, the documents to start from and who can join. Every space then gets the same place: its own
-   sidebar (S.room: the space's menu, the way back to Spaces, the same sections for every community) and its assistant as a
-   pane beside the page (features/space-assistant.js), so nothing in a space sends the member back to New chat. The community
-   page and Documents are features/space-knowledge.js; Content and Discussions, features/space-discussions.js. Managers
-   rename a space by clicking its name in Settings (applies at once, Undo).
+/* Spaces (Cộng đồng): the list (/spaces) and one space (/space/:id?tab=overview|documents|discussions|work|queue|people|
+   settings). Communities are built on a template (COMMUNITY_TEMPLATES; Learning for now, docs/COMMUNITY.md): Create asks
+   only for the template, a name and purpose, the documents to learn from and who can join; the assistant organizes the rest
+   (features/space-learning-setup.js). Every space then gets the same place: its own sidebar (S.room: the space's menu, the
+   way back to Spaces, Learning · Documents · Discussion) and its assistant as a pane beside the page
+   (features/space-assistant.js), so nothing in a space sends the member back to New chat. Learning is
+   features/space-learning.js; Documents, features/space-knowledge.js; Discussion, features/space-discussions.js. Members and
+   settings open from the space's menu. Managers rename a space by clicking its name in Settings (applies at once, Undo).
    Shared: X.sp (helpers for those files), X.spaceMark(sp, size), X.spaceLinkedDocs(sp), A['space-ask']({dataset:{space, q?}}),
    X.upNext({space?, limit?, queue?}) and X.upNextList(items, {empty?, space?}) — what's coming up in the caller's spaces
    (a space's Up next, AI Chat's "what's due"). Prefix: sp-. */
@@ -241,61 +242,65 @@
     return `<div class="page page--wide">${head}${useTabs ? contextBar(tabs(tabList, tab, '/spaces')) : ''}${['empty', 'error'].includes(S.pageState) ? '' : toolbar}${body}</div>`;
   };
 
-  /* ── Create: the admin gives only what a community can't work out by itself — name, description, purpose, the documents
-     it starts from and who can join. No layout, modules or learning flows: the page template is fixed and the rest grows
-     from the documents, the assistant and the members (docs/COMMUNITY.md). ── */
-  /** The space type a new community gets: the one asked for, else the workspace's first general-purpose type (labels and role
-      names only; the page is the same for every type). */
+  /* ── Create: the admin gives only what a community can't work out by itself — the template, a name and its purpose, the
+     documents to learn from and who can join. No chapters, objectives, paths, exercises or layouts: the assistant organizes
+     the learning content from the documents (features/space-learning-setup.js), members do the rest (docs/COMMUNITY.md). ── */
+  /** The space type a new community gets: the one asked for, else the workspace's first general-purpose type (role labels
+      only; the page is the template's, the same for every type). */
   const createType = want => { const ids = spaceTypeIds(); return ids.includes(want) ? want : ids.find(t => !['office', 'course'].includes(t)) || ids[0]; };
   A['sp-create'] = el => {
-    S.ui.spCreate = { type: createType(el?.dataset?.type), name: '', desc: '', purpose: '', access: 'open', kbs: {}, newKb: true, touched: false, busy: false };
+    S.ui.spCreate = { step: 0, template: 'learning', type: createType(el?.dataset?.type), name: '', purpose: '', access: 'open', uploads: [], picked: [], q: '', kb: '', touched: false, busy: false };
     openModal('sp-create', {});
   };
   /** Code suggestion from the name: initials of up to four words (“Field robotics” → FR). */
   const suggestCode = name => name.trim().split(/\s+/).filter(w => /\w/.test(w)).slice(0, 4).map(w => w[0]).join('').toUpperCase();
-  /* Knowledge linking (the space's collection materials): in Create, a Switch to start a new collection with the space and a
-     Switch per collection to link; Settings keeps the per-collection Switches. A collection never names its space. */
-  const newKbRow = (on, act, o = {}) => switchRow({ id: o.id, title: 'Start a new collection for this space', desc: o.desc || 'Named after the space, owned by you. Members contribute to it.', on, act, disabled: o.disabled });
+  /* Knowledge linking in Settings: a Switch per collection. A collection never names its space. */
   const kbRow = (k, on, act, o = {}) => switchRow({ title: k.name, desc: canReadKb(k) ? plural(docsIn(k.id).length, 'document') : 'You can’t read this one', on, act, data: { kb: k.id }, disabled: o.disabled });
   const ACCESS = [['open', 'Open', `Anyone in the workspace can find it and join`, 'users'], ['request', 'Approval', 'Anyone can find it; you approve who joins', 'user-plus'], ['invite', 'Invite only', 'Hidden; only people you add', 'lock']];
+  const CREATE_STEPS = ['About', 'Documents', 'Who can join'];
   M['sp-create'] = () => {
-    const f = ui('spCreate'), err = f.touched ? nameError(f.name) : '';
-    const dis = f.busy ? 'disabled' : '', t = spaceType(f.type);
-    const kbs = visibleKbs().filter(k => !k.personal && canEditKb(k));
-    const linked = kbs.filter(k => f.kbs[k.id]);
-    const lead = (t.roles.find(r => r[0] === leadRole(f.type)) || [, 'lead'])[1];
+    const f = ui('spCreate'), err = f.touched ? nameError(f.name) : '', dis = f.busy ? 'disabled' : '';
+    const tpl = COMMUNITY_TEMPLATES[f.template], t = spaceType(f.type), lead = (t.roles.find(r => r[0] === leadRole(f.type)) || [, 'lead'])[1];
+    const nDocs = (f.uploads || []).length + (f.picked || []).length;
+    const steps = `<ol class="sp-wiz" aria-label="${esc('Steps')}">${CREATE_STEPS.map((s, i) => `<li class="${cx(i < f.step && 'is-done', i === f.step && 'is-now')}" ${i === f.step ? 'aria-current="step"' : ''}><span class="sp-wiz__n num">${i < f.step ? ic('check', 'i-xs') : i + 1}</span>${esc(s)}</li>`).join('')}</ol>`;
+    const about = `<div class="field"><span class="label">${esc('Template')}</span>
+        <div class="sp-tpl is-on">${ic(tpl.icon, 'sp-tpl__icon')}<div class="grow"><p class="sp-tpl__title">${esc(tpl.label)}</p><p class="sp-tpl__desc">${esc(tpl.desc)}</p></div>${ic('check-circle', 'sp-tpl__check')}</div>
+        <div class="description">${esc('More templates will come later. This one is set up for learning from shared documents.')}</div></div>
+      ${field({ id: 'spc-name', label: 'Name', required: true, error: err, control: input({ id: 'spc-name', bind: 'spCreate.name', value: f.name, placeholder: 'e.g. Discrete mathematics exam prep', autofocus: true, onEnter: 'sp-create-next', invalid: !!err, attrs: `maxlength="${MAX_NAME}" data-live ${dis}` }) })}
+      ${field({ id: 'spc-purpose', label: 'Purpose', optional: true, desc: 'What members come here to learn, in a sentence. The assistant keeps to it.', control: input({ id: 'spc-purpose', bind: 'spCreate.purpose', value: f.purpose, placeholder: 'e.g. Understand every chapter and practise the kinds of questions past exams asked', onEnter: 'sp-create-next', attrs: `maxlength="160" ${dis}` }) })}`;
+    const docs = `${X.lnDocsBody('spCreate')}<p class="description mt-8">${esc('You can also add documents later. The community stays empty until there is something to learn from.')}</p>`;
+    const access = `<div class="field sp-types"><span class="label">${esc('Who can join')}</span>${choiceGroup({ name: 'spc-access', value: f.access, act: 'sp-create-access', options: ACCESS.map(([v, l, d, i]) => [v, l, esc(d), i]), cols: 3 })}<div class="description">${esc('Joining never opens a document someone can’t already read.')}</div></div>
+      <div class="sp-wiz__sum"><p class="ln-label">${esc('What happens next')}</p><p>${esc(nDocs ? inLang(`BoMesh reads the ${plural(nDocs, 'document')} and organizes learning units with their sources and practice. You can adjust them afterwards; you don’t have to.`, `BoMesh đọc ${nDocs} tài liệu và sắp xếp thành các phần học kèm nguồn và câu luyện tập. Bạn có thể điều chỉnh sau, không bắt buộc.`) : 'The community opens empty, with a place to add documents. Learning content appears once there is something to learn from.')}</p></div>`;
+    const last = f.step === CREATE_STEPS.length - 1;
     return {
       title: 'Create a community', size: 'lg', icon: 'layers',
-      desc: 'Give it a name, a purpose and the documents it starts from. Its page, its assistant and what members make there come from those documents.',
-      body: `${field({ id: 'spc-name', label: 'Name', required: true, error: err, control: input({ id: 'spc-name', bind: 'spCreate.name', value: f.name, placeholder: 'e.g. Probability exam prep', autofocus: true, onEnter: 'sp-create-go', invalid: !!err, attrs: `maxlength="${MAX_NAME}" data-live ${dis}` }) })}
-        ${field({ id: 'spc-desc', label: 'Description', optional: true, desc: 'What the community is, in one line.', control: input({ id: 'spc-desc', bind: 'spCreate.desc', value: f.desc, placeholder: 'e.g. Students preparing for the final exam together', onEnter: 'sp-create-go', attrs: `maxlength="140" ${dis}` }) })}
-        ${field({ id: 'spc-purpose', label: 'Purpose', optional: true, desc: 'What members come here to do. The assistant keeps to it.', control: input({ id: 'spc-purpose', bind: 'spCreate.purpose', value: f.purpose, placeholder: 'e.g. Understand every chapter and the kinds of questions past papers ask', onEnter: 'sp-create-go', attrs: `maxlength="160" ${dis}` }) })}
-        <div class="field"><span class="label">Documents</span>
-          <div class="stack gap-8 mt-8">${newKbRow(f.newKb, 'sp-create-newkb', { id: 'spc-newkb', disabled: f.busy, desc: 'You upload the first documents next. Members contribute to it, you review.' })}
-          ${kbs.length ? disclosure({ path: 'spCreate.showKbs', icon: 'link', title: 'Link existing collections', summary: linked.length ? esc(linked.length === 1 ? linked[0].name : plural(linked.length, 'collection')) : 'None yet', body: `<div class="stack gap-4">${kbs.map(k => kbRow(k, !!f.kbs[k.id], 'sp-create-kb', { disabled: f.busy })).join('')}</div>` }) : ''}</div></div>
-        <div class="field sp-types"><span class="label">Who can join</span>${choiceGroup({ name: 'spc-access', value: f.access, act: 'sp-create-access', options: ACCESS.map(([v, l, d, i]) => [v, l, esc(d), i]), cols: 3 })}<div class="description">${esc('Joining never opens a document someone can’t already read.')}</div></div>`,
-      footStart: `You’ll be its ${esc(lead.toLowerCase())}.`,
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: f.busy }) + btn('Create', { v: 'primary', icon: 'plus', act: 'sp-create-go', loading: f.busy }),
+      desc: steps,
+      body: [about, docs, access][f.step],
+      footStart: last ? `You’ll be its ${esc(lead.toLowerCase())}.` : f.step === 1 && nDocs ? esc(inLang(`${plural(nDocs, 'document')} selected`, `Đã chọn ${nDocs} tài liệu`)) : f.step === 1 ? esc('Prototype: “Browse files” adds sample files.') : '',
+      foot: (f.step ? btn('Back', { v: 'ghost', act: 'sp-create-back', disabled: f.busy }) : btn('Cancel', { v: 'ghost', act: 'close-modal' }))
+        + (last ? btn('Create', { v: 'primary', icon: 'plus', act: 'sp-create-go', loading: f.busy }) : btn(f.step === 1 && !nDocs ? 'Skip for now' : 'Next', { v: f.step === 1 && !nDocs ? 'secondary' : 'primary', iconRight: 'arrow-right', act: 'sp-create-next' })),
     };
   };
   A['sp-create-access'] = el => { ui('spCreate').access = el.dataset.value; refreshLayer(); };
-  A['sp-create-newkb'] = () => { const f = ui('spCreate'); f.newKb = !f.newKb; refreshLayer(); };
-  A['sp-create-kb'] = el => { const f = ui('spCreate'), id = el.dataset.kb; f.kbs[id] = !f.kbs[id]; refreshLayer(); };
+  A['sp-create-back'] = () => { const f = ui('spCreate'); f.step = Math.max(0, f.step - 1); refreshLayer(); };
+  A['sp-create-next'] = () => {
+    const f = ui('spCreate');
+    if (f.step === 0) { f.touched = true; if (nameError(f.name)) { refreshLayer(); $('#spc-name')?.focus(); return; } }
+    f.step = Math.min(CREATE_STEPS.length - 1, f.step + 1); refreshLayer();
+  };
   A['sp-create-go'] = async () => {
     const f = ui('spCreate'); if (f.busy) return;
-    f.touched = true;
-    if (nameError(f.name)) { refreshLayer(); $('#spc-name')?.focus(); return; }
     f.busy = true; S.modal.props.guard = true; refreshLayer();
     await sleep(600);
-    const name = f.name.trim(), code = suggestCode(name), id = uid('sp');
+    const name = f.name.trim(), code = suggestCode(name), id = uid('sp'), purpose = f.purpose.trim();
     const color = COLORS[spaces().length % COLORS.length];
-    const sp = { id, type: f.type, name, code, term: '', desc: f.desc.trim(), purpose: f.purpose.trim(), color, schedule: '', memberCount: 1, visibility: f.access === 'invite' ? 'members' : 'discoverable', join: f.access === 'open' ? 'open' : 'request', kbs: Object.keys(f.kbs).filter(k => f.kbs[k]), members: [{ user: me().id, role: leadRole(f.type) }], announcements: [], joinRequests: [], posts: [], pinned: [], created: Date.now() };
-    if (f.newKb) sp.kbs.unshift(makeSpaceKb(sp).id);
+    const sp = { id, template: f.template, type: f.type, name, code, term: '', desc: purpose, purpose, color, schedule: '', memberCount: 1, visibility: f.access === 'invite' ? 'members' : 'discoverable', join: f.access === 'open' ? 'open' : 'request', kbs: [], members: [{ user: me().id, role: leadRole(f.type) }], announcements: [], joinRequests: [], posts: [], pinned: [], created: Date.now() };
     spaces().push(sp);
+    const { docs, failed } = X.lnAddDocs('spCreate', sp);
     audit('Created space', name);
-    closeModal(); go('/space/' + id); toast(`Created “${name}”`);
-    // With documents, the assistant builds the space's path from them first (features/space-path.js).
-    if (X.spaceDocs?.(spaceById(id)).length) X.spacePathBuild?.(id);
+    persist(); closeModal(); go('/space/' + id); toast(`Created “${name}”`);
+    // With documents, the assistant prepares the learning content right away (features/space-learning-setup.js).
+    if (docs.length || failed.length) X.lnSetup(id, { failed: failed.map(d => d.id) });
   };
 
   /* ── Ask to join ── */
@@ -377,19 +382,18 @@
   MENUS['sp-new'] = el => { const sp = spaceById(el.dataset.id); return sp && hasModule('work') ? workflowsFor(sp).map(w => ({ label: w.label, icon: w.icon, run: () => startWork(w.id, sp.id) })) : []; };
   /** Offices whose staff work a request queue: the queue is their space's main view. */
   const isDesk = (sp, staff) => staff && sp.type === 'office' && requestTypesOf(sp).length > 0;
-  /** The room's sections — the same for every community: the path (its home, features/space-path.js) · Documents ·
-      Discussions · Members. Office staff also get their request queue (first, when the office runs on it). Someone looking
-      into an open space sees what is readable: the path and the documents. Settings sit in the space's menu. */
+  /** The room's sections — the same for every community: Learning (its home, features/space-learning.js) · Documents ·
+      Discussion. Office staff also get their request queue (first, when the office runs on it). Someone looking into an open
+      space sees what is readable: Learning and Documents. Members and settings sit in the space's menu. */
   function tabsFor(sp, { staff, visitor }) {
     const desk = isDesk(sp, staff), t = [];
     const queue = () => { const n = X.requestQueueCount ? X.requestQueueCount(sp.id) : 0; t.push({ id: 'queue', label: queueLabel(sp), icon: 'inbox', count: n }); };
     if (desk) queue();
-    t.push({ id: 'overview', label: X.pathNavLabel?.(sp) || 'Overview', icon: 'route' }, { id: 'documents', label: 'Documents', icon: 'files' });
+    t.push({ id: 'overview', label: 'Learning', icon: 'graduation' }, { id: 'documents', label: 'Documents', icon: 'files' });
     if (visitor) return t;
-    t.push({ id: 'discussions', label: 'Discussions', icon: 'message' });
+    t.push({ id: 'discussions', label: 'Discussion', icon: 'message' });
     if (hasModule('work')) t.push({ id: 'work', label: 'Work', icon: 'layers' });
     if (staff && !desk && requestTypesOf(sp).length) queue();
-    t.push({ id: 'people', label: 'Members', icon: 'users' });
     return t;
   }
   /** Enter the room: the space's sidebar (S.room) replaces the workspace's while you're in it. */
@@ -398,19 +402,23 @@
     S.room = {
       label: sp.name, active, back: { label: 'All spaces', to: '/spaces' },
       items: list.map(t => ({ id: t.id, label: t.label, icon: t.icon, to: to(t), count: () => t.count || 0, tone: 'danger' })),
-      ident: rail => `<button type="button" class="ws-switch sp-ident" data-menu="sp-room" data-id="${esc(sp.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(sp.name)}" ${rail ? `data-tip="${esc(sp.name)}" data-tip-side="right"` : ''}>${spaceMark(sp, 24)}<span class="grow ws-switch__text"><span class="ws-switch__name truncate" translate="no">${esc(sp.name)}</span><span class="sp-ident__meta">${esc(plural(S.ui.spAsOf?.[sp.id] ? staffCount(sp) : memberTotal(sp), 'member'))}</span></span>${ic('chevrons', 'i-sm')}</button>`,
+      ident: rail => `<button type="button" class="ws-switch sp-ident" data-menu="sp-room" data-id="${esc(sp.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(sp.name)}" ${rail ? `data-tip="${esc(sp.name)}" data-tip-side="right"` : ''}>${spaceMark(sp, 24)}<span class="grow ws-switch__text"><span class="ws-switch__name truncate" translate="no">${esc(sp.name)}</span><span class="sp-ident__meta">${esc(plural(memberTotal(sp), 'member'))}</span></span>${ic('chevrons', 'i-sm')}</button>`,
     };
   }
-  /** The space's own menu (its name in the sidebar): invite someone; for its admins, add documents and settings; leave. */
+  /** The space's own menu (its name in the sidebar): members and inviting; for its admins, adding documents and settings;
+      the caller's other communities; leave. */
   MENUS['sp-room'] = el => {
     const sp = spaceById(el.dataset.id); if (!sp) return [];
     const role = spaceRole(sp), manage = canManageSpace(sp);
+    const others = mySpaces().filter(s => s.id !== sp.id).slice(0, 5);
     return [
+      { label: 'Members', icon: 'users', run: () => go(`/space/${sp.id}?tab=people`) },
       { label: 'Copy invite link', icon: 'link', run: () => A['sh-copy']?.({ dataset: { type: 'space', id: sp.id } }) },
       manage && { sep: true },
-      manage && { label: 'Upload documents', icon: 'upload', run: () => { const kb = contributeTarget(sp) || linkedKbs(sp).find(canEditKb); if (kb) A['sp-upload']({ dataset: { kb: kb.id } }); } },
-      manage && { label: 'Link documents', icon: 'link-2', run: () => A['sp-link-res']({ dataset: { id: sp.id } }) },
+      manage && { label: 'Add documents', icon: 'upload', run: () => A['ln-add']({ dataset: { space: sp.id } }) },
       manage && { label: 'Space settings', icon: 'settings', run: () => go(`/space/${sp.id}?tab=settings`) },
+      others.length && { section: 'Your communities' },
+      ...others.map(s => ({ html: `${spaceMark(s, 18)}<span class="grow truncate" translate="no">${esc(s.name)}</span>`, run: () => go('/space/' + s.id) })),
       role && { sep: true },
       role && { label: 'Leave space', icon: 'x-circle', danger: true, run: () => leaveSpace(sp) },
     ].filter(Boolean);
@@ -433,6 +441,12 @@
       toast(`You joined ${sp.name}`, { action: { label: 'Undo', run: () => { sp.members = sp.members.filter(x => x !== m); sp.memberCount = Math.max(sp.members.length, sp.memberCount - 1); persist(); refresh(); } } });
     });
   };
+  /** A space's sections, units and steps share one route path: moving between them starts at the top, as a new page does. */
+  AFTER.space = ({ params, query, changed }) => {
+    const key = [params.id, query.tab, query.unit, query.step, query.post].join('|');
+    if (!changed && S.ui.spView !== key) { const sc = $('#scroll'); if (sc) sc.scrollTop = 0; }
+    S.ui.spView = key;
+  };
   P.space = ({ params, query }) => {
     const sp = spaceById(params.id);
     if (!sp || sp.archived || (!spaceRole(sp) && sp.visibility === 'private' && !isAdmin())) return unavailable();
@@ -443,24 +457,26 @@
     const ctx = { role, staff, manage, visitor, query };
     ctx.newInHeader = (staff || (manage && !role)) && !isDesk(sp, staff) && hasModule('work') && workflowsFor(sp).length > 0;
     const list = tabsFor(sp, ctx);
-    const settings = query.tab === 'settings' && manage;
-    const cur = list.find(t => t.id === query.tab) || list[0], tab = ctx.tab = settings ? 'settings' : cur.id;
-    enterRoom(sp, list, settings ? '' : tab);
+    // Settings and Members (from the space's menu, and the member count) are pages of the room outside its sections.
+    const aside = (query.tab === 'settings' && manage) ? 'settings' : query.tab === 'people' && !visitor ? 'people' : '';
+    const cur = list.find(t => t.id === query.tab) || list[0], tab = ctx.tab = aside || cur.id;
+    enterRoom(sp, list, aside ? '' : tab);
     S.aside = X.spaceAssistant?.(sp) || '';
-    // Settings (from the space's menu): the space's identity (its click-to-edit name) above the form.
-    if (settings) {
+    // Settings: the space's identity (its click-to-edit name) above the form.
+    if (aside === 'settings') {
       crumbs([{ label: sp.name, to: '/space/' + sp.id }, { label: 'Settings' }]);
       return `<div class="page">${pageHeader({ title: sp.name, lead: spaceMark(sp, 40), heading: spaceTitle(sp, true), desc: 'Space settings' })}${settingsTab(sp)}</div>`;
     }
-    // The home page: the space and the path built from its documents; a stage is a page of its own (features/space-path.js).
+    // Learning, the home page: the community and its learning content; a unit is a page of its own (features/space-learning.js).
     if (tab === 'overview') {
-      if (query.stage) return X.spaceStage(sp, ctx);
+      if (query.unit) return X.learnUnit(sp, ctx);
       crumbs([{ label: sp.name }]);
       pageHeader({ title: sp.name, inPage: true, actions: X.spaceAssistButton?.(sp) || '' });
-      return `<div class="page page--wide pa-page">${X.spaceOverview(sp, ctx)}</div>`;
+      return `<div class="page page--wide ln-home-page">${X.learnHome(sp, ctx)}</div>`;
     }
-    crumbs([{ label: sp.name, to: '/space/' + sp.id }, { label: cur.label }]);
-    const head = pageHeader({ title: cur.label, actions: headerActions(sp, ctx) });
+    const label = aside === 'people' ? 'Members' : cur.label;
+    crumbs([{ label: sp.name, to: '/space/' + sp.id }, { label }]);
+    const head = pageHeader({ title: label, actions: headerActions(sp, ctx) });
     const body = { documents: X.spaceDocuments, discussions: X.spaceDiscussions, work: workTab, queue: queueTab, people: peopleTab }[tab](sp, ctx);
     return `<div class="page page--wide">${head}${body}</div>`;
   };
@@ -541,52 +557,20 @@
     return D.docs.filter(d => (d.contexts || []).includes(sp.id) && !own.has(d.kb) && canOpenRes(d) && isReaderVisible(d)).sort((a, b) => b.updated - a.updated);
   }
   X.spaceLinkedDocs = linkedDocs;
-  /** The one way documents get in. Members: Contribute (reviewed before members see it). Managers: Add documents ▾ —
-      contribute, link single documents, link a collection. */
+  /** The one way documents get in. Members: Contribute (reviewed before members see it). Managers: Add documents — upload or
+      choose from Knowledge, then the learning content is updated from them (features/space-learning-setup.js). */
   function addMaterials(sp, v = 'tertiary') {
     if (!canManageSpace(sp)) { const kb = contributeTarget(sp); return kb ? btn('Contribute', { v, icon: 'upload', act: 'sp-upload', data: { kb: kb.id } }) : ''; }
-    return btn('Add documents', { v, icon: 'plus', iconRight: 'chevron-down', menu: 'sp-add-mat', data: { id: sp.id } });
+    return btn('Add documents', { v, icon: 'plus', act: 'ln-add', data: { space: sp.id } });
   }
-  MENUS['sp-add-mat'] = el => {
-    const sp = spaceById(el.dataset.id); if (!sp) return [];
-    const targets = linkedKbs(sp).filter(k => canEditKb(k) || contributionTargets().includes(k));
-    return [
-      ...targets.map(kb => ({ label: targets.length === 1 ? 'Upload documents' : `Upload to ${kb.name}`, icon: 'upload', run: () => A['sp-upload']({ dataset: { kb: kb.id } }) })),
-      { label: 'Link documents', icon: 'link-2', run: () => A['sp-link-res']({ dataset: { id: sp.id } }) },
-      { label: 'Link a collection', icon: 'library', run: () => go(`/space/${sp.id}?tab=settings`) },
-    ];
-  };
   /* Dialog pickers: a search field over an option list of rich checkbox rows (lead, title, one meta line). */
   const dlgSearch = (id, bind, value, placeholder) => searchField({ id, bind, value, placeholder, size: 'md', full: true, live: true, autofocus: true, label: placeholder });
   const pickRow = ({ id, lead, title, meta, checked, act, data }) => checkbox({ id, checked, act, data, label: `<span class="sp-opt">${lead}<span class="sp-opt__text"><span class="sp-opt__title truncate">${title}</span><span class="sp-opt__meta truncate">${meta}</span></span></span>` });
   const pickError = err => (err ? `<div class="field-error mt-8" role="alert">${ic('alert-circle')}<span>${esc(err)}</span></div>` : '');
   /** Helpers the knowledge and discussion tabs share with the shell. */
-  X.sp = { linkedKbs, readableKbs, linkedDocs, addMaterials, contributeTarget, catalogOf, personName, roleLabel, isStaffRole, audit, dlgSearch, pickRow, pickError, joinMode };
+  X.sp = { linkedKbs, readableKbs, linkedDocs, addMaterials, contributeTarget, catalogOf, personName, roleLabel, isStaffRole, audit, dlgSearch, pickRow, pickError, joinMode, makeSpaceKb };
 
-  /* Link documents from other collections (space staff). Access doesn't change: readers still need access to the base. */
-  A['sp-link-res'] = el => { const sp = spaceById(el.dataset.id); if (!sp || !canManageSpace(sp)) return; S.ui.spLinkRes = { id: sp.id, q: '', picked: [], err: '' }; openModal('sp-link-res', {}); };
-  M['sp-link-res'] = () => {
-    const f = ui('spLinkRes'), sp = spaceById(f.id), own = new Set(linkedKbs(sp).map(k => k.id)), n = f.picked.length;
-    const found = catalogSearch(parseCatalogQuery({ q: f.q })).rows.map(x => x.doc).filter(d => isReaderVisible(d) && !own.has(d.kb) && !(d.contexts || []).includes(sp.id)).slice(0, 25);
-    const rows = found.map(d => pickRow({ id: 'splr-' + d.id, lead: fileIcon(d.type, 'sm'), title: esc(d.name), meta: esc(res(d).kb?.name || ''), checked: f.picked.includes(d.id), act: 'sp-link-res-pick', data: { id: d.id } })).join('');
-    return {
-      size: 'lg', title: 'Link documents', icon: 'link-2',
-      desc: 'Show documents from other collections in Materials and use them in workflows. Who can open them doesn’t change.',
-      body: `${dlgSearch('splr-q', 'spLinkRes.q', f.q, 'Search by title or subject')}
-        ${rows ? `<div class="option-list sp-options mt-12" id="splr-list" data-keep-scroll role="group" aria-label="Documents">${rows}</div>` : `<p class="t-sm muted sp-options__empty">${f.q ? 'No documents match. Try another word.' : 'Every document you can read is already here.'}</p>`}${pickError(f.err)}`,
-      footStart: n ? `${plural(n, 'document')} selected` : 'They stay in their collection.',
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(n ? `Link ${plural(n, 'document')}` : 'Link documents', { v: 'primary', icon: 'link-2', act: 'sp-link-res-go' }),
-    };
-  };
-  A['sp-link-res-pick'] = el => { const f = ui('spLinkRes'), id = el.dataset.id; f.picked = f.picked.includes(id) ? f.picked.filter(x => x !== id) : [...f.picked, id]; f.err = ''; refreshLayer(); };
-  A['sp-link-res-go'] = () => {
-    const f = ui('spLinkRes'), sp = spaceById(f.id); if (!sp || !canManageSpace(sp)) return;
-    if (!f.picked.length) { f.err = 'Select at least one document.'; refreshLayer(); return; }
-    const docs = f.picked.map(docById).filter(Boolean);
-    docs.forEach(d => { d.contexts = [...new Set([...(d.contexts || []), sp.id])]; });
-    audit('Linked documents to a space', `${sp.name}: ${docs.map(d => d.name).join(', ')}`); persist(); closeModal(); refresh();
-    toast(`Linked ${plural(docs.length, 'document')} to ${sp.code || sp.name}`, { action: { label: 'Undo', run: () => { docs.forEach(d => { d.contexts = (d.contexts || []).filter(x => x !== sp.id); }); persist(); refresh(); } } });
-  };
+  /* Unlink a document linked from another collection (space staff). Access doesn't change. */
   A['sp-unlink-res'] = el => {
     const sp = spaceById(el.dataset.id), d = docById(el.dataset.doc); if (!sp || !d || !canManageSpace(sp)) return;
     const prev = [...(d.contexts || [])];

@@ -35,7 +35,7 @@ Object.assign(PERSONAS, {
 (() => {
   const finx = {
     id: 'ws-finx', name: 'Finx Workspace', code: 'finx', color: '#0B6E4F', members: 1840, docs: 9420, status: 'active', created: ago(220 * DAY), owner: 'Võ Thị Lan', questions30: 31840,
-    template: 'enterprise', modules: { spaces: true, work: true, requests: true }, spaceTypes: ['team', 'project', 'practice', 'office'], workflows: ['review', 'draft'],
+    template: 'enterprise', modules: { spaces: true, work: true, requests: true }, spaceTypes: ['team', 'project', 'practice', 'office', 'study'], workflows: ['review', 'draft'],
     demo: 'Fictional records made for this prototype. Finx people, documents and policies are not real.',
   };
   D.workspaces.push(finx);

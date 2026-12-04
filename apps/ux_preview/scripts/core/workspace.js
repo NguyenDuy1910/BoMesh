@@ -16,6 +16,11 @@ const SPACE_TYPES = {
   study: { label: 'Study group', plural: 'Study groups', icon: 'book', roles: [['organiser', 'Organiser'], ['member', 'Member']], staff: ['organiser'], join: 'open', desc: 'People preparing together for one goal: practice, questions and the materials members share.' },
   practice: { label: 'Community of practice', plural: 'Communities of practice', icon: 'lightbulb', roles: [['steward', 'Steward'], ['member', 'Member']], staff: ['steward'], join: 'request', desc: 'People who share a craft across teams: decisions, lessons and how-tos.' },
 };
+/** Community templates: the experience a community is built on (docs/COMMUNITY.md). A template fixes the page, its sections
+    and the interaction model; the content comes from the community's documents. Only Learning exists for now. */
+const COMMUNITY_TEMPLATES = {
+  learning: { label: 'Learning community', icon: 'graduation', desc: 'Members learn from shared documents. AI organizes them into learning units with sources and practice; members ask, practise and share what helps.' },
+};
 
 /** AI workflows: outcome-focused tasks that produce a saved piece of Work. Implemented by features/work*.js. */
 const WORKFLOWS = {
