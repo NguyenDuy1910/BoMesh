@@ -432,6 +432,9 @@ a.wk-chip:hover { background: var(--default); }
 .chat-scope-pop__kbs .checkbox__label { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
 /* Model answers use more Markdown than the preview's subset: numbered lists, quotes, code, math. */
 .chat-answer ol, .chat-answer blockquote, .chat-answer pre, .chat-answer .katex-display { margin: 0 0 12px; }
+/* A formula KaTeX cannot read stays its TeX, quietly (never KaTeX's red error). */
+.chat-answer :not(pre) > code.math-error { padding: 0; font-family: var(--font-mono); font-size: 0.9em; color: var(--muted); background: none; white-space: pre-wrap; }
+.chat-answer :not(pre) > code.math-error--display { display: block; margin: 0 0 12px; }
 .chat-answer ol { padding-left: 22px; list-style: decimal; }
 .chat-answer ul { list-style: disc; }
 .chat-answer li > ul, .chat-answer li > ol { margin: 4px 0 0; }
