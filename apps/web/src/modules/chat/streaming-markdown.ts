@@ -7,69 +7,110 @@
  * ({@link segmentMarkdown}). Both decisions live here as pure code.
  */
 
-/** Never slower than this, so a slow model never crawls (characters per ms). */
-const MIN_SPEED = 0.03;
-/** Once the stream ended, the rest arrives at least this fast. */
-const DONE_MIN_SPEED = 0.2;
-/** How far the screen may trail the received text while streaming (ms of backlog). */
-const TARGET_LAG_MS = 250;
-/** After the stream ended, the backlog drains within roughly this. */
-const DONE_DRAIN_MS = 200;
-/** Weight of the newest arrival in the arrival-rate average. */
-const RATE_SMOOTHING = 0.25;
-/** A token longer than this shows as it types rather than stall the reveal. */
+/** One paint at 60 Hz (ms). */
+const FRAME_MS = 1000 / 60;
+/** How far the screen trails the received text while streaming (ms of backlog): the time constant of the reveal. */
+const TARGET_LAG_MS = 220;
+/** Once the stream ended, what is left shows within this. */
+const DONE_DRAIN_MS = 300;
+/** Never fewer characters than this per frame while text waits. */
+const MIN_STEP = 1;
+/** A token longer than this shows grapheme by grapheme rather than stall the reveal. */
 const MAX_WORD = 24;
+/** A link or a `[n]` marker shorter than this appears whole; a longer link text may show as it is written. */
+const MAX_BRACKET = 120;
 
 /**
- * Paces the reveal to the arrival rate: network chunks come in bursts, the
- * screen moves at the model's average speed with a short lag. A backlog larger
- * than the lag speeds the reveal up, so it never falls behind; after the stream
- * ends the rest drains quickly. The client paces paints, it never holds text.
+ * Paces the reveal to the backlog: each frame shows `max(MIN_STEP, ceil(backlog / (TARGET_LAG_MS / FRAME_MS)))`
+ * characters, so the screen trails the received text by about `TARGET_LAG_MS` whatever the bursts of the network,
+ * and catches up faster the further behind it is. Once the stream ended, the rest drains at a steady pace that ends
+ * within `DONE_DRAIN_MS`. The client paces paints, it never holds text.
  */
 export class RevealPacer {
   private position: number;
-  private received: number;
-  private lastArrival = 0;
-  /** Arrival rate, characters per ms. */
-  private rate = MIN_SPEED;
+  /** Characters per frame once the stream ended (fixed when the drain starts, so it ends on time). */
+  private drain = 0;
 
   constructor(start = 0) {
     this.position = start;
-    this.received = start;
   }
 
-  /** The received text grew to ``length`` at ``now`` (ms). */
-  arrive(length: number, now: number): void {
-    if (length <= this.received) return;
-    if (this.lastArrival) {
-      const observed = (length - this.received) / Math.max(16, now - this.lastArrival);
-      this.rate += (observed - this.rate) * RATE_SMOOTHING;
+  /** Where the reveal of `received` characters stands after `elapsed` ms; `done` once no more text is coming. */
+  advance(received: number, elapsed: number, done: boolean): number {
+    const backlog = received - this.position;
+    if (backlog <= 0) {
+      this.drain = 0;
+      return (this.position = received);
     }
-    this.received = length;
-    this.lastArrival = now;
-  }
-
-  /** Where the reveal stands after ``elapsed`` ms; ``done`` once no more text is coming. */
-  advance(length: number, elapsed: number, done: boolean): number {
-    const backlog = length - this.position;
-    if (backlog <= 0) return (this.position = length);
-    const speed = done
-      ? Math.max(DONE_MIN_SPEED, backlog / DONE_DRAIN_MS)
-      : Math.max(MIN_SPEED, this.rate, backlog / TARGET_LAG_MS);
-    this.position = Math.min(length, this.position + speed * elapsed);
+    let step: number;
+    if (done) {
+      this.drain ||= Math.max(MIN_STEP, Math.ceil(backlog / (DONE_DRAIN_MS / FRAME_MS)));
+      step = this.drain;
+    } else {
+      this.drain = 0;
+      step = Math.max(MIN_STEP, Math.ceil(backlog / (TARGET_LAG_MS / FRAME_MS)));
+    }
+    this.position = Math.min(received, this.position + step * (elapsed / FRAME_MS));
     return this.position;
   }
 }
 
+const words = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("vi", { granularity: "word" }) : null;
+const graphemes = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("vi", { granularity: "grapheme" }) : null;
+
+/** The last boundary of `segmenter` at or before `position`, looking back no further than `from`. The text is
+ *  segmented a little past `position`, so a grapheme cluster (an emoji sequence, a letter and its marks) that
+ *  `position` falls inside is seen whole. */
+function lastBoundary(segmenter: Intl.Segmenter, text: string, from: number, position: number): number {
+  let boundary = from;
+  for (const { index } of segmenter.segment(text.slice(from, Math.min(text.length, position + 2 * MAX_WORD)))) {
+    if (from + index > position) break;
+    boundary = from + index;
+  }
+  return boundary;
+}
+
+/** Markdown punctuation that only means something in runs (`**`, `__`, `~~`, backticks). */
+const RUN = "*_~`";
+
 /**
- * How much of ``text`` to show for a reveal at ``position``: whole words only,
- * unless one token is longer than ``MAX_WORD`` and snapping back would stall.
+ * How much of `text` to show for a reveal at `position`, never less than `shown`: whole words (Intl.Segmenter, so a
+ * Vietnamese letter written as several code points or an emoji sequence never shows in part), grapheme by grapheme
+ * only inside a token longer than `MAX_WORD`; never inside a run of markdown punctuation, and never inside a short link
+ * or `[n]` citation marker, which appears whole.
  */
-export function revealLength(text: string, position: number, shown: number): number {
+export function snapToBoundary(text: string, position: number, shown: number): number {
   const at = Math.min(text.length, Math.floor(position));
   if (at >= text.length) return text.length;
-  const boundary = wordBoundaryAtOrBefore(text, at);
-  return boundary > shown || at - shown <= MAX_WORD ? Math.max(boundary, shown) : at;
+  if (at <= shown) return shown;
+  const from = Math.max(shown, at - 4 * MAX_WORD);
+  let cut: number;
+  if (words && graphemes) {
+    cut = lastBoundary(words, text, from, at);
+    if (cut <= shown && at - shown > MAX_WORD) cut = lastBoundary(graphemes, text, from, at);
+  } else {
+    cut = at;
+    while (cut > from && !/\s/.test(text[cut - 1]!)) cut -= 1;
+    if (cut <= shown && at - shown > MAX_WORD) cut = at;
+  }
+  // Not inside a run of markdown punctuation (`**`, `~~`, backticks), and not right after one that opens (nothing
+  // written after it yet): before the whole run.
+  while (cut > shown && RUN.includes(text[cut - 1]!) && text[cut] === text[cut - 1]) cut -= 1;
+  let run = cut;
+  while (run > shown && RUN.includes(text[run - 1]!)) run -= 1;
+  if (run < cut && (run === 0 || /\s/.test(text[run - 1]!))) cut = run;
+  // Not inside a bracket that is not closed yet, nor inside a link's `](url)`: before its `[`.
+  const line = text.lastIndexOf("\n", cut - 1) + 1;
+  const open = text.lastIndexOf("[", cut - 1);
+  if (open >= line && open > text.lastIndexOf("]", cut - 1) && cut - open <= MAX_BRACKET) cut = open;
+  else {
+    const target = text.lastIndexOf("](", cut - 1);
+    if (target >= line && target > text.lastIndexOf(")", cut - 1)) {
+      const label = text.lastIndexOf("[", target);
+      if (label >= line) cut = label;
+    }
+  }
+  return Math.max(cut, shown);
 }
 
 /** Hast as the caret plugin sees it. */
@@ -440,12 +481,4 @@ export function openMathAsCode(source: string): string {
   const open = singles.at(-1)!;
   if (!/\S/.test(tail[open + 1] ?? "")) return source;
   return `${source.slice(0, paragraph + open)}\`${tail.slice(open).replaceAll("`", "")}\``;
-}
-
-function wordBoundaryAtOrBefore(text: string, position: number): number {
-  for (let index = position; index > 0; index -= 1) {
-    const character = text[index - 1];
-    if (character === " " || character === "\n" || character === "\t") return index;
-  }
-  return 0;
 }

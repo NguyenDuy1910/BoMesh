@@ -7,7 +7,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { sourceLookup } from "../citations";
 import { cancelFrame, onNextFrame } from "../frame";
 import { CitationContext, MarkdownBlock, Segments } from "../markdown-blocks";
-import { RevealPacer, revealLength, segmentMarkdown } from "../streaming-markdown";
+import { RevealPacer, segmentMarkdown, snapToBoundary } from "../streaming-markdown";
 import type { AnswerSource } from "../turn";
 
 /**
@@ -70,8 +70,9 @@ interface Reveal {
   paint: (now: number) => void;
 }
 
-/** The part of `text` on screen: paced to the arrival rate, whole words at a time, one state update per new word. Its
- *  paints run in the chat's one frame loop (`frame.ts`), with the live turn's own update. */
+/** The part of `text` on screen: paced to the backlog (`RevealPacer`), cut only at a whole word (`snapToBoundary`),
+ *  one state update per new word. Its paints run in the chat's one frame loop (`frame.ts`), with the live turn's own
+ *  update. A hidden tab paints nothing, so everything received shows at once there. */
 function useRevealedText(text: string, streaming: boolean): string {
   const [initial] = useState(() => (streaming ? 0 : text.length));
   const [shown, setShown] = useState(initial);
@@ -91,7 +92,9 @@ function useRevealedText(text: string, streaming: boolean): string {
           created.scheduled = false;
           const elapsed = created.last ? Math.min(now - created.last, 100) : 16;
           created.last = now;
-          const next = revealLength(created.text, created.pacer.advance(created.text.length, elapsed, !created.streaming), created.shown);
+          const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+          const next = hidden ? created.text.length : snapToBoundary(created.text, created.pacer.advance(created.text.length, elapsed, !created.streaming), created.shown);
+          if (hidden) created.pacer = new RevealPacer(next);
           if (next !== created.shown) {
             created.shown = next;
             setShown(next);
@@ -110,8 +113,6 @@ function useRevealedText(text: string, streaming: boolean): string {
       r.pacer = new RevealPacer(text.length);
       r.shown = text.length;
       setShown(text.length);
-    } else {
-      r.pacer.arrive(text.length, performance.now());
     }
     r.text = text;
     r.streaming = streaming;
