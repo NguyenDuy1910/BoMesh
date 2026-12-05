@@ -226,6 +226,26 @@ async def test_attachments_must_be_readable_documents(chat: Chat) -> None:
     assert links == [(chat.policy.id, "attachment")]
 
 
+async def test_a_reference_the_caller_can_no_longer_read_leaves_the_next_turn(chat: Chat) -> None:
+    finance = await chat.world.make_collection(
+        chat.workspace, item_name="Finance", grants={chat.member: "roles/collectionViewer"}
+    )
+    budget = await chat.world.make_document(finance, item_name="Budget")
+    transport = script_model(chat.runtime, chat.fakes, answer("Noted."), answer("Noted again."), answer("Once more."))
+    code = _code(await chat.conversation())
+
+    await _converse(chat, code, message="Read these", attachments=[item_name(chat.policy), item_name(budget)])
+    # A stored reference reaches the model again only when the question names it.
+    await _converse(chat, code, message="Compare the leave policy with the budget")
+    await chat.world.revoke(chat.member, on=finance)
+    await _converse(chat, code, message="Compare the leave policy with the budget again")
+
+    # Both references are offered to the second turn; after the revocation only the readable one remains.
+    second, third = (str(transport.requests[i]["input"]) for i in (1, 2))
+    assert "Leave policy" in second and "Budget" in second
+    assert "Leave policy" in third and "Budget" not in third
+
+
 async def test_edit_artifact_names_a_file_of_this_conversation_for_the_turn_to_change(chat: Chat) -> None:
     transport = script_model(chat.runtime, chat.fakes, answer("Added the column."))
     code = _code(await chat.conversation())

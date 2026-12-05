@@ -148,7 +148,8 @@ focused queries; the backend answers them together:
 
 ```text
 queries (1–3, normalized, deduplicated)
-    ↓ each query read against the published taxonomy (interpretation)
+    ↓ each query read against the published taxonomy (interpretation);
+      the documents every reading's concepts match in one PostgreSQL query
     ↓ embed each query concurrently (query-embedding LRU cache first)
 Qdrant: one query_points request
     dense + BM25 prefetch per query, all fused by native RRF,
@@ -169,6 +170,13 @@ surrounding chunks of each selected chunk (one index read)
     ↓ same document version, same heading; on a sheet, the rest of the row
 Evidence passages → bounded context → one citable reference per chunk
 ```
+
+The taxonomy ranking's PostgreSQL work (interpretation and recall lists, then
+signals and boosts) has its own deadline, `BOMESH_RANKING_DEADLINE_SECONDS`
+(default 3 s): past it the search answers from the plain fused pass alone,
+logged as a warning, instead of spending the tool's budget on it. The
+resources a turn reopens (`referenced_resources`, attachments) are
+authorized in one batched visibility check, not one per item.
 
 - **Published knowledge only.** The assistant retrieves only published,
   indexed documents (`document_contract.md` "Analysis and indexing"):

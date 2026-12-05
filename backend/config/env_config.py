@@ -504,6 +504,9 @@ class RetrievalConfig:
     #: One deadline for a text search's query embedding and vector query
     #: (SearchItems answers UNAVAILABLE past it; agent retrieval reports it).
     search_deadline_seconds: float = 8.0
+    #: Deadline for the taxonomy ranking's PostgreSQL work (query plan, concept recall,
+    #: signals); past it the search goes on with the plain fused order.
+    ranking_deadline_seconds: float = 3.0
 
     def __post_init__(self) -> None:
         if (
@@ -523,6 +526,8 @@ class RetrievalConfig:
             raise ValueError("retrieval context chunks must not be negative")
         if self.search_deadline_seconds <= 0:
             raise ValueError("search deadline must be greater than zero")
+        if self.ranking_deadline_seconds <= 0:
+            raise ValueError("ranking deadline must be greater than zero")
 
     @classmethod
     def from_environment(cls) -> RetrievalConfig:
@@ -545,6 +550,7 @@ class RetrievalConfig:
                 "BOMESH_QUERY_EMBEDDING_CACHE_SIZE", default=512
             ),
             search_deadline_seconds=number("BOMESH_SEARCH_DEADLINE_SECONDS", default=8.0),
+            ranking_deadline_seconds=number("BOMESH_RANKING_DEADLINE_SECONDS", default=3.0),
         )
 
 

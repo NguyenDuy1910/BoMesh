@@ -32,7 +32,7 @@ from bomesh.services.taxonomy.ranking import (
     QueryPlan,
     Reading,
     concept_refs,
-    facet_items,
+    facet_items_many,
     item_signals,
     plan_concepts,
     plan_queries,
@@ -67,20 +67,21 @@ class TaxonomySearchRanking:
                 (index for index, plan in enumerate(plans) if plan.interpretation.options()),
                 None,
             )
-            recalls: list[Recall] = []
+            # Every reading's recall in one round trip, in query order (grouped readings after their query).
+            readings: dict[str, tuple[str, Reading]] = {}
             for index, (query, plan) in enumerate(zip(queries, plans, strict=True)):
-                readings = [(str(index), plan.reading())]
+                readings[str(index)] = (query, plan.reading())
                 if index == grouped:
-                    readings += [
-                        (f"{index}:{position}", reading)
-                        for position, reading in enumerate(plan.readings())
-                    ]
-                for key, reading in readings:
-                    ids = await facet_items(session, reading, admitted)
-                    if ids:
-                        recalls.append(
-                            Recall(key=key, query=query, item_ids=tuple(str(value) for value in ids))
-                        )
+                    for position, reading in enumerate(plan.readings()):
+                        readings[f"{index}:{position}"] = (query, reading)
+            found = await facet_items_many(
+                session, {key: reading for key, (_, reading) in readings.items()}, admitted
+            )
+            recalls = [
+                Recall(key=key, query=query, item_ids=tuple(str(value) for value in found[key]))
+                for key, (query, _) in readings.items()
+                if found[key]
+            ]
             names = await concept_refs(
                 session, {cid for plan in plans for cid in plan_concepts(plan)}
             )
