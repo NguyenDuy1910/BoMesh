@@ -22,7 +22,7 @@ import { conversationTime } from "@/modules/projects/conversations";
 import type { ConversationScope } from "../api";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
-import { useDraft } from "./Composer";
+import { setDraft } from "./Composer";
 import { focusComposer, NewChatBox, setNewChatStart } from "./NewChatBox";
 
 /**
@@ -45,7 +45,6 @@ export function ChatHome() {
   const router = useRouter();
   const params = useSearchParams();
   const files = useComposerFiles("new");
-  const [, setDraft] = useDraft("new");
   const { start } = useStartConversation();
 
   /* URL entry: consume once, then clear the address. */
@@ -58,7 +57,7 @@ export function ChatHome() {
     const q = (params.get("q") ?? "").trim();
     if (visitor) {
       router.replace("/chat");
-      if (q) setDraft(q);
+      if (q) setDraft("new", q);
       focusComposer();
       return;
     }
@@ -87,11 +86,11 @@ export function ChatHome() {
         return;
       }
       setNewChatStart({ scope, project });
-      if (q) setDraft(q);
+      if (q) setDraft("new", q);
       if (items.length) files.addRefs(items.map((i) => i!));
       focusComposer();
     })();
-  }, [params, router, ws, hasModule, start, setDraft, files, visitor]);
+  }, [params, router, ws, hasModule, start, files, visitor]);
 
   const name = session?.user.displayName || member?.displayName || session?.user.email || "";
   const loading = visitor ? assistant.isPending : onboarding.home.isPending || assistant.isPending;

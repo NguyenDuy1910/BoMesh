@@ -47,7 +47,7 @@
 .chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
 .chat-composer:hover { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent); }
 .chat-composer:focus-within { box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo); }
-.chat-composer__input { width: 100%; min-height: 24px; max-height: 220px; padding: 4px 2px; border: 0; background: transparent; resize: none; font-size: 15px; line-height: 22px; color: var(--field-foreground); overflow-y: auto; }
+.chat-composer__input { width: 100%; min-height: 24px; max-height: 220px; padding: 4px 2px; border: 0; background: transparent; resize: none; field-sizing: content; font-size: 15px; line-height: 22px; color: var(--field-foreground); overflow-y: auto; }
 .chat-composer__input::placeholder { color: var(--field-placeholder); }
 .chat-composer__input:focus, .chat-composer__input:focus-visible { outline: none; border-radius: 0; }
 .chat-composer--lg { padding: 14px 12px 10px 18px; }
@@ -82,8 +82,15 @@
 .chat-top-actions { display: inline-flex; align-items: center; gap: 4px; }
 .chat-split { flex: 1 1 auto; height: auto; min-height: 0; position: relative; }
 .chat-main { position: relative; }
-.chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.chat-thread { max-width: var(--layout-conversation); margin: 0 auto; padding: 32px 24px 24px; display: flex; flex-direction: column; gap: 32px; }
+/* The scroller is a size container: a pinned turn sizes its room from it (`cqh`), so nothing is measured per frame. */
+.chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; container-type: size; }
+.chat-thread { --turn-gap: 32px; --thread-pb: 24px; --pin-gap: 16px; max-width: var(--layout-conversation); margin: 0 auto; padding: 32px 24px var(--thread-pb); display: flex; flex-direction: column; gap: var(--turn-gap); }
+/* One question and its answer. The last turn sent in this view keeps room to sit at the top of the scroller (preview
+   `fitTail`); earlier turns skip layout and paint while off screen (their padding keeps focus rings and the
+   steps toggle's bleed inside the paint containment). */
+.chat-turn { display: flex; flex-direction: column; gap: var(--turn-gap); min-width: 0; }
+.chat-turn.is-pinned { min-height: calc(100cqh - var(--pin-gap) - var(--thread-pb)); }
+.chat-turn:not(:last-child) { content-visibility: auto; contain-intrinsic-size: auto 480px; padding: 4px 8px; margin: -4px -8px; }
 .chat-dock { flex: none; padding: 0 24px 16px; }
 .chat-dock__inner { max-width: var(--layout-conversation); margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
 
@@ -387,7 +394,7 @@ a.wk-chip:hover { background: var(--default); }
 @container app (max-width: 679px) {
   .chat-canvas { padding: var(--space-8) var(--space-4) var(--space-14); }
   .chat-canvas__title { font-size: var(--text-xl); line-height: var(--leading-xl); }
-  .chat-thread { padding: 20px 16px 16px; gap: 24px; }
+  .chat-thread { --turn-gap: 24px; --thread-pb: 16px; padding: 20px 16px var(--thread-pb); }
   .chat-dock { padding: 0 12px 12px; }
   .chat-user { max-width: 88%; }
   .chat-scope { max-width: 170px; }

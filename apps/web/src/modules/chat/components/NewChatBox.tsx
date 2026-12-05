@@ -16,7 +16,7 @@ import type { ConversationScope } from "../api";
 import { useAssistant } from "../queries";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
-import { Composer, useDraft } from "./Composer";
+import { Composer, setDraft } from "./Composer";
 import { useScope } from "./ScopePicker";
 
 /* The new-chat composer's scope and project survive navigation like its draft (preview `composer('new')`). */
@@ -60,17 +60,15 @@ export function focusComposer() {
 export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
   const files = useComposerFiles("new");
   const drop = useFileDrop(files);
-  const [draft, setDraft] = useDraft("new");
   const { scope, project } = useNewChatStart();
   const { start, pending } = useStartConversation();
   const requireMember = useRequireMember();
 
-  const send = async () => {
-    const question = draft.trim();
+  const send = async (question: string) => {
     if (!question || !files.ready || pending) return;
     const ok = await start({ question, scope, attachments: files.attachments, files: sentFiles(files.files), project });
     if (!ok) return;
-    setDraft("");
+    setDraft("new", "");
     files.clear();
     setNewChatStart({ scope: {}, project: null });
   };
@@ -80,18 +78,17 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
       {drop.overlay}
       <Composer
         lg
-        draft={draft}
-        onDraftChange={setDraft}
+        draftKey="new"
         attachments={files}
         scope={scope}
         onScopeChange={(next) => setNewChatStart({ scope: next })}
         autoFocus={autoFocus}
-        onSend={() => requireMember("ask", () => void send())}
+        onSend={(question) => requireMember("ask", () => void send(question))}
       />
       <Suggestions
         scope={scope}
         onPrompt={(prompt) => {
-          setDraft(prompt);
+          setDraft("new", prompt);
           focusComposer();
         }}
       />

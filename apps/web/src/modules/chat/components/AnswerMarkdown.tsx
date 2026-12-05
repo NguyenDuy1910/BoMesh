@@ -14,6 +14,7 @@ import { locationLabel } from "@/modules/knowledge/content/reference";
 
 import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "../citation-markers";
 import { sourceLookup } from "../citations";
+import { cancelFrame, onNextFrame } from "../frame";
 import { RevealPacer, rehypeCaret, revealLength, splitStreamingMarkdown } from "../streaming-markdown";
 import type { AnswerSource } from "../turn";
 import { CitationMarker } from "./CitationMarker";
@@ -115,18 +116,46 @@ interface Reveal {
   text: string;
   streaming: boolean;
   shown: number;
-  frame: number;
+  /** Its paint waits for the next frame. */
+  scheduled: boolean;
   last: number;
+  paint: (now: number) => void;
 }
 
-/** The part of `text` on screen: paced to the arrival rate, whole words at a time, one state update per new word. */
+/** The part of `text` on screen: paced to the arrival rate, whole words at a time, one state update per new word. Its
+ *  paints run in the chat's one frame loop (`frame.ts`), with the live turn's own update. */
 function useRevealedText(text: string, streaming: boolean): string {
   const [initial] = useState(() => (streaming ? 0 : text.length));
   const [shown, setShown] = useState(initial);
   const reveal = useRef<Reveal | null>(null);
 
   useEffect(() => {
-    const r = (reveal.current ??= { pacer: new RevealPacer(initial), text, streaming, shown: initial, frame: 0, last: 0 });
+    let r = reveal.current;
+    if (!r) {
+      const created: Reveal = {
+        pacer: new RevealPacer(initial),
+        text,
+        streaming,
+        shown: initial,
+        scheduled: false,
+        last: 0,
+        paint: (now) => {
+          created.scheduled = false;
+          const elapsed = created.last ? Math.min(now - created.last, 100) : 16;
+          created.last = now;
+          const next = revealLength(created.text, created.pacer.advance(created.text.length, elapsed, !created.streaming), created.shown);
+          if (next !== created.shown) {
+            created.shown = next;
+            setShown(next);
+          }
+          if (created.shown < created.text.length) {
+            created.scheduled = true;
+            onNextFrame(created.paint);
+          } else created.last = 0;
+        },
+      };
+      r = reveal.current = created;
+    }
     const head = Math.min(64, r.shown);
     if (text.length < r.shown || text.slice(0, head) !== r.text.slice(0, head)) {
       // A regenerated answer replaces the text instead of extending it.
@@ -138,27 +167,16 @@ function useRevealedText(text: string, streaming: boolean): string {
     }
     r.text = text;
     r.streaming = streaming;
-    if (r.frame || r.shown >= text.length) return;
-    const paint = (now: number) => {
-      r.frame = 0;
-      const elapsed = r.last ? Math.min(now - r.last, 100) : 16;
-      r.last = now;
-      const next = revealLength(r.text, r.pacer.advance(r.text.length, elapsed, !r.streaming), r.shown);
-      if (next !== r.shown) {
-        r.shown = next;
-        setShown(next);
-      }
-      if (r.shown < r.text.length) r.frame = requestAnimationFrame(paint);
-      else r.last = 0;
-    };
-    r.frame = requestAnimationFrame(paint);
+    if (r.scheduled || r.shown >= text.length) return;
+    r.scheduled = true;
+    onNextFrame(r.paint);
   }, [text, streaming, initial]);
 
   useEffect(
     () => () => {
       const r = reveal.current;
-      if (r?.frame) cancelAnimationFrame(r.frame);
-      if (r) r.frame = 0;
+      if (r?.scheduled) cancelFrame(r.paint);
+      if (r) r.scheduled = false;
     },
     [],
   );

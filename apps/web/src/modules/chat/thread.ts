@@ -6,7 +6,7 @@
 
 import type { Message } from "./api";
 import { sourcesFromCitations } from "./citations";
-import { attemptsBefore, filesOfAnswer, workOfAnswer, type AnswerAttempt, type LiveTurn, type SentFile } from "./runtime";
+import { attemptsBefore, filesOfAnswer, workOfAnswer, type AnswerAttempt, type LiveShape, type LiveTurn, type SentFile } from "./runtime";
 import type { AnswerSource, WorkStep } from "./turn";
 
 export type AnswerState = "streaming" | "COMPLETED" | "INTERRUPTED" | "FAILED";
@@ -41,8 +41,17 @@ export interface AnswerView {
 export type ThreadRow =
   | { kind: "user"; key: string; message?: string; text: string; files: SentFile[] }
   | { kind: "answer"; answer: AnswerView }
+  /** The answer being written: its row reads the live turn itself, so the thread around it never re-renders per frame.
+   *  `question` is the stored question a retry or edit replaces. */
+  | { kind: "live"; key: string; question?: Message }
   /** A stored question with no answer (stopped before the reply began, or the tab closed). */
   | { kind: "unanswered"; key: string; question: string; text: string };
+
+/** One question and what answers it: the unit the thread pins and lays out. */
+export interface ThreadTurn {
+  key: string;
+  rows: ThreadRow[];
+}
 
 const idOf = (name?: string) => name?.slice(name.lastIndexOf("/") + 1) ?? "";
 const NO_FILES: SentFile[] = [];
@@ -115,32 +124,42 @@ export function liveAnswer(live: LiveTurn, question: Message | undefined): Answe
   };
 }
 
-export function buildThread(messages: readonly Message[], live: LiveTurn | undefined): ThreadRow[] {
+export function buildThread(messages: readonly Message[], live: LiveShape | undefined): ThreadTurn[] {
   let stored = [...messages];
   if (live?.replaceFrom) {
     const cut = stored.findIndex((m) => m.name === live.replaceFrom);
     if (cut >= 0) stored = stored.slice(0, cut);
   } else if (live) {
     // The server stores the turn as it starts; a refetch mid-stream must not show it twice.
-    if (live.turn.message && stored.at(-1)?.name === live.turn.message) stored = stored.slice(0, -1);
+    if (live.message && stored.at(-1)?.name === live.message) stored = stored.slice(0, -1);
     const last = stored.at(-1);
     if (last?.role === "USER" && (last.text ?? "") === live.question) stored = stored.slice(0, -1);
   }
-  const rows: ThreadRow[] = [];
+  const turns: ThreadTurn[] = [];
+  // A turn is a question and what follows it; its key is its answer's (the answer row never re-mounts), else the question's.
+  const add = (row: ThreadRow) => {
+    const key = row.kind === "answer" ? row.answer.key : row.key;
+    const open = turns.at(-1);
+    if (row.kind === "user" || !open) turns.push({ key, rows: [row] });
+    else {
+      open.rows.push(row);
+      if (row.kind === "answer" || row.kind === "live") open.key = key;
+    }
+  };
   stored.forEach((m, i) => {
     if (m.role === "USER") {
       const next = stored[i + 1];
       const answered = next?.role === "ASSISTANT";
-      rows.push({ kind: "user", key: idOf(m.name), message: m.name, text: questionOf(m.text ?? ""), files: answered ? filesOfAnswer(next!.name) : NO_FILES });
-      if (!answered && !(live && i === stored.length - 1)) rows.push({ kind: "unanswered", key: `${idOf(m.name)}-open`, question: m.name ?? "", text: m.text ?? "" });
+      add({ kind: "user", key: idOf(m.name), message: m.name, text: questionOf(m.text ?? ""), files: answered ? filesOfAnswer(next!.name) : NO_FILES });
+      if (!answered && !(live && i === stored.length - 1)) add({ kind: "unanswered", key: `${idOf(m.name)}-open`, question: m.name ?? "", text: m.text ?? "" });
     } else {
       const prev = stored[i - 1];
-      rows.push({ kind: "answer", answer: storedAnswer(m, prev?.role === "USER" ? prev : undefined) });
+      add({ kind: "answer", answer: storedAnswer(m, prev?.role === "USER" ? prev : undefined) });
     }
   });
   if (live) {
-    rows.push({ kind: "user", key: "live-q", message: live.replaceFrom, text: questionOf(live.question), files: live.files });
-    rows.push({ kind: "answer", answer: liveAnswer(live, live.replaceFrom ? messages.find((m) => m.name === live.replaceFrom) : undefined) });
+    add({ kind: "user", key: "live-q", message: live.replaceFrom, text: questionOf(live.question), files: live.files });
+    add({ kind: "live", key: live.message ? idOf(live.message) : "live", question: live.replaceFrom ? messages.find((m) => m.name === live.replaceFrom) : undefined });
   }
-  return rows;
+  return turns;
 }
