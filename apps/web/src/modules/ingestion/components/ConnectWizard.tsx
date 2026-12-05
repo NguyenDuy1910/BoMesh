@@ -10,7 +10,6 @@ import clsx from "clsx";
 import { AppIcon, Callout, ChoiceGroup, Disclosure, EmptyState, ErrorState, LinkButton, SearchInput, SkeletonRows, Tip, toast } from "@/components/ui";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { plural } from "@/lib/format";
-import { serverText } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createBase, getItemIamPolicy, setItemIamPolicy } from "@/modules/knowledge/bases/api";
 import { accessInfo, withGeneralAccess } from "@/modules/knowledge/bases/model";
@@ -899,7 +898,7 @@ function ContentStep({
   // The provider's own reason ("The site could not list its resources.") beats the generic copy, even on 503.
   if (loadError?.node === ROOT)
     content = (
-      <ErrorState error={loadError.error} description={loadError.error instanceof ApiError ? serverText(loadError.error.message) : undefined} onRetry={() => onRetry(ROOT)} boxed={false} />
+      <ErrorState error={loadError.error} onRetry={() => onRetry(ROOT)} boxed={false} />
     );
   else if (!tree.children[ROOT]) content = <SkeletonRows rows={4} />;
   else {
