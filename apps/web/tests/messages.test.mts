@@ -55,11 +55,16 @@ const RETIRED = [
 /** Whole labels retired as names: the old Activity, Manage and connector names. */
 const RETIRED_LABELS = ["Hoạt động", "Quản lý", "Nguồn"];
 
+/** The one sanctioned use of a retired term (product language §2.7): the processing state ANALYZED. */
+const EXCEPTIONS: Readonly<Record<string, string>> = { "state.processing.analyzed.label": "đã phân tích" };
+
 const vi = messages;
 const fold = (s: string) => s.normalize("NFC").toLocaleLowerCase("vi");
 
 test("the Vietnamese catalog uses no retired term (product language §2.7)", () => {
-  const found = strings(vi).flatMap(([path, text]) => RETIRED.filter((term) => fold(text).includes(fold(term))).map((term) => `${path}: “${term}” in “${text}”`));
+  const found = strings(vi).flatMap(([path, text]) =>
+    RETIRED.filter((term) => EXCEPTIONS[path] !== term && fold(text).includes(fold(term))).map((term) => `${path}: “${term}” in “${text}”`),
+  );
   assert.deepEqual(found, []);
   const labels = strings(vi).filter(([, text]) => RETIRED_LABELS.includes(text.trim()));
   assert.deepEqual(labels, []);
@@ -85,6 +90,8 @@ test("the glossary's new terms are the catalog's (product language §2.1, §2.4)
   assert.equal(vi.state.publication.published.label, "Đã công bố");
   assert.equal(vi.state.processing.failed.label, "Không xử lý được");
   assert.equal(vi.state.processing.outdated.label, "Nguồn đã thay đổi");
+  assert.equal(vi.state.processing.analyzed.label, "Đã phân tích — chưa index");
+  assert.equal(vi.state.processing.held.label, "Chờ xác nhận");
   assert.equal(vi.state.verification.review.label, "Cần xác minh lại");
   assert.equal(vi.state.lifecycle.stored.label, "Đã tải lên, chưa tra cứu được");
   assert.equal(vi.knowledge.browse.facets.trust, "Xác minh");

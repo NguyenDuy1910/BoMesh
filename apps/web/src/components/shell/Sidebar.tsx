@@ -1,8 +1,8 @@
 "use client";
 
-import { Dropdown, Header, Label, Separator } from "@heroui/react";
+import { Avatar, Dropdown, Header, Label, Separator } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowLeft, ChevronDown, PanelLeft, RefreshCw, Search, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, RefreshCw, Search, User, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
@@ -19,6 +19,7 @@ import {
   isNavItemActive,
   librarySections,
   isComingSoon,
+  LANDING_PATH,
   manageNav,
   memberNav,
   PLATFORM_NAV,
@@ -36,7 +37,8 @@ import {
   type ShellMode,
 } from "@/lib/navigation";
 import { isPlatformOperator, useSession } from "@/lib/session";
-import { useWorkspace } from "@/lib/workspace";
+import { useOptionalWorkspace, useWorkspace } from "@/lib/workspace";
+import { useOpenSignIn } from "@/modules/auth/gate";
 import { usePlatformNavBadges } from "@/modules/platform/queries";
 import { ConversationMenu, conversationTitle, projectsAvailable, useRecentConversations, type Conversation } from "@/modules/projects";
 
@@ -93,10 +95,11 @@ interface NavRowProps {
 }
 
 /**
- * Rows whose page Next prefetches while the sidebar is on screen: the main journeys (Home, New chat). Every other row,
- * sub-row and Recent conversation loads on click, so rendering the sidebar doesn't fetch a dozen pages nobody opens.
+ * Rows whose page Next prefetches while the sidebar is on screen: the main journeys (Knowledge, the landing, and New chat).
+ * Every other row, sub-row and Recent conversation loads on click, so rendering the sidebar doesn't fetch a dozen pages
+ * nobody opens.
  */
-const PREFETCHED: Readonly<Record<string, true>> = { home: true, chat: true };
+const PREFETCHED: Readonly<Record<string, true>> = { knowledge: true, chat: true };
 
 /**
  * One sidebar row (preview `navItem`). While you're in its area and the sidebar is expanded, its sections show as
@@ -301,7 +304,67 @@ function RecentGroup({ groups, onToggle }: { groups: Record<string, boolean>; on
   );
 }
 
+/**
+ * A visitor's navigation (preview `sidebar()` for a visitor): the groups a new member gets — Knowledge (Saved · My files),
+ * New chat, Work, Requests, Projects, My contributions — without Manage, Recent, counts or any query of their own.
+ */
+function VisitorNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
+  const access = useWorkspace();
+  const m = useMessages();
+  const pathname = usePathname();
+  const tab = useSearchParams().get("tab");
+  const [groups, toggle] = useNavGroups();
+  const subs = (item: NavItem): SubRow[] => (item.sections === "library" ? markSections(librarySections, pathname, tab, "saved") : []);
+  const none = () => undefined;
+  return (
+    <>
+      <NavGroup label={m.nav.group.workspace} items={memberNav(access)} route={route} rail={rail} counts={none} subs={subs} />
+      <NavGroup
+        groupKey="work"
+        label={m.nav.group.yourWork}
+        items={yourWorkNav(access, true, projectsAvailable)}
+        route={route}
+        rail={rail}
+        counts={none}
+        subs={subs}
+        groups={groups}
+        onToggle={toggle}
+      />
+    </>
+  );
+}
+
+/** A signed-out visitor's footer (preview `sidebar()`): a Sign in row shaped like the account button; the plain dialog. */
+function SignInRow({ rail }: { rail: boolean }) {
+  const m = useMessages();
+  const openSignIn = useOpenSignIn();
+  return (
+    <button
+      type="button"
+      className="user-button sidebar__signin"
+      aria-label={m.nav.sidebar.signIn}
+      data-tip={rail ? m.nav.sidebar.signIn : undefined}
+      onClick={openSignIn}
+    >
+      <Avatar variant="soft" className="user-avatar sidebar__signin-mark" aria-hidden>
+        <Avatar.Fallback>
+          <User className="i i-sm" />
+        </Avatar.Fallback>
+      </Avatar>
+      <span className="grow stack user-button__text">
+        <span className="user-button__name truncate">{m.nav.sidebar.signIn}</span>
+        <span className="user-button__meta truncate">{m.nav.sidebar.signInHint}</span>
+      </span>
+      <ArrowRight className="i i-sm sidebar__signin-go" aria-hidden />
+    </button>
+  );
+}
+
 function WorkspaceNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
+  return useWorkspace().visitor ? <VisitorNav route={route} rail={rail} /> : <MemberNav route={route} rail={rail} />;
+}
+
+function MemberNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
   const access = useWorkspace();
   const m = useMessages();
   const pathname = usePathname();
@@ -310,7 +373,7 @@ function WorkspaceNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
   const badges = useNavBadges();
   const studio = useStudioSections();
   const [groups, toggle] = useNavGroups();
-  const library = librarySections.filter((s) => s.id !== "files" || Boolean(access.member.personalCollection));
+  const library = librarySections.filter((s) => s.id !== "files" || Boolean(access.member?.personalCollection));
   const counts = (item: NavItem) => (item.badge ? badges.rows[item.badge] : undefined);
 
   const subs = (item: NavItem): SubRow[] => {
@@ -393,7 +456,7 @@ function PlatformNav({ route, rail, badges = {} }: { route: RouteInfo; rail: boo
         }))
       : [];
   const back: NavItem | null = current
-    ? { id: "back", label: (mm) => mm.nav.backTo({ name: current.displayName }), icon: ArrowLeft, href: "/home" }
+    ? { id: "back", label: (mm) => mm.nav.backTo({ name: current.displayName }), icon: ArrowLeft, href: LANDING_PATH }
     : null;
   return (
     <>
@@ -443,7 +506,9 @@ export interface SidebarProps {
 
 /** Permission-aware sidebar (preview `sidebar()`): one shell for every persona and workspace template. */
 export function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: SidebarProps) {
-  const operator = isPlatformOperator(useSession());
+  const session = useSession();
+  const operator = isPlatformOperator(session);
+  const visitor = useOptionalWorkspace()?.visitor ?? false;
   const tip = useSidebarTip(rail);
   const m = useMessages();
   const toggleLabel = narrow ? m.nav.sidebar.close : rail ? m.nav.sidebar.expand : m.nav.sidebar.collapse;
@@ -492,7 +557,7 @@ export function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: Sidebar
         )}
       </nav>
       <div className="sidebar__footer">
-        <AccountMenu mode={mode} />
+        {mode === "workspace" && visitor && !session ? <SignInRow rail={rail} /> : <AccountMenu mode={mode} />}
       </div>
       {tip.node}
     </aside>

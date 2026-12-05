@@ -2,7 +2,7 @@
 
 Each turns a file into its bounded representation, or raises
 ``ConversionFailed`` for a file that cannot be shown. Fixtures are made in
-memory (openpyxl, zipfile, Pillow, the email package).
+memory (openpyxl, zipfile, ``archive_fixtures``, Pillow, the email package).
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from typing import Any
 
 import openpyxl
 import pytest
+from archive_fixtures import rar4, seven_zip
 from PIL import Image
 
 from bomesh.services.previews import archives, tables
@@ -118,7 +119,7 @@ def _table(path: Path, extension: str, name: str = "data") -> tuple[Any, dict[st
     assert output.mime_type == TABLE_CONTENT_TYPE
     assert (output.extension, output.content_encoding) == ("table.json", "gzip")
     payload = _json(output.data)
-    assert payload["schema"] == 1
+    assert payload["schema"] == 2
     return output, payload
 
 
@@ -195,7 +196,7 @@ def test_xlsx_cells_are_displayed_strings(tmp_path: Path) -> None:
     assert budget["name"] == "Budget"
     assert budget["rows"] == [
         ["item", "amount", "due", "paid", "at"],
-        ["rent", "1200", "2026-01-31", "TRUE", "2026-01-02T09:30:00"],
+        ["rent", "1200", "2026-01-31", "TRUE", "2026-01-02 09:30"],
         ["fee", "12.5", "", "FALSE"],
         [],
         ["total", "1212.5"],
@@ -203,6 +204,45 @@ def test_xlsx_cells_are_displayed_strings(tmp_path: Path) -> None:
     assert (budget["totalRows"], budget["totalColumns"], budget["truncated"]) == (5, 5, False)
     assert notes["rows"] == [["only one cell"]]
     assert output.truncated is False
+
+
+def test_sheet_rows_count_from_a1_and_show_the_sheets_formats(tmp_path: Path) -> None:
+    # A citation's cell range indexes the grid: a table that starts at C3 keeps its place.
+    workbook = openpyxl.Workbook()
+    sheet = workbook.active
+    sheet.title = "Rates"
+    sheet["C3"] = "Faculty"
+    sheet["D3"] = "Rate"
+    sheet["C4"] = "Civil"
+    sheet["D4"] = 0.5985
+    sheet["D4"].number_format = "0.00%"
+    sheet["C5"] = "Mechanical"
+    sheet["D5"] = 1234567.891
+    sheet["D5"].number_format = "#,##0.00"
+    source = tmp_path / "rates.xlsx"
+    workbook.save(source)
+
+    _, payload = _table(source, "xlsx")
+
+    (rates,) = payload["sheets"]
+    assert rates["rows"] == [
+        [],
+        [],
+        ["", "", "Faculty", "Rate"],
+        ["", "", "Civil", "59.85%"],
+        ["", "", "Mechanical", "1,234,567.89"],
+    ]
+
+
+def test_an_xls_workbook_is_a_table_like_processing_reads_it() -> None:
+    source = Path(__file__).parents[3] / "bomesh/connector/fixtures/warning_list.xls"
+
+    _, payload = _table(source, "xls")
+
+    (sheet,) = payload["sheets"]
+    assert sheet["name"] == "Danh sách"
+    assert sheet["rows"][3][:4] == ["STT", "MSSV", "Họ", "Tên"]
+    assert sheet["rows"][4][:4] == ["1", "21104021", "Lê Quang", "Minh"]
 
 
 def test_xlsx_bounds_rows_columns_cells_and_sheets(
@@ -297,6 +337,33 @@ def test_archive_entries_are_bounded(tmp_path: Path, monkeypatch: pytest.MonkeyP
 def test_a_file_that_is_no_zip_is_unreadable(tmp_path: Path) -> None:
     source = tmp_path / "source.zip"
     source.write_bytes(b"not an archive at all")
+    with pytest.raises(ConversionFailed) as failed:
+        produce_archive(source)
+    assert failed.value.reason == UNREADABLE
+
+
+def test_a_rar_and_a_7z_list_their_headers(tmp_path: Path) -> None:
+    rar = tmp_path / "source.rar"
+    rar.write_bytes(
+        rar4([("docs", b"", "directory"), ("docs/report.pdf", b"%PDF" * 100, "file")])
+    )
+    seven = seven_zip(tmp_path / "source.7z", {"docs/report.pdf": b"%PDF" * 100, "notes.md": b"# N"})
+
+    assert _json(produce_archive(rar).data)["entries"] == [
+        {"path": "docs", "sizeBytes": 0, "directory": True},
+        {"path": "docs/report.pdf", "sizeBytes": 400, "directory": False},
+    ]
+    payload = _json(produce_archive(seven).data)
+    assert payload["entries"] == [
+        {"path": "docs/report.pdf", "sizeBytes": 400, "directory": False},
+        {"path": "notes.md", "sizeBytes": 3, "directory": False},
+    ]
+    assert (payload["totalEntries"], payload["truncated"]) == (2, False)
+
+
+def test_a_damaged_rar_is_unreadable(tmp_path: Path) -> None:
+    source = tmp_path / "source.rar"
+    source.write_bytes(b"Rar!\x1a\x07\x00" + b"\xff" * 64)
     with pytest.raises(ConversionFailed) as failed:
         produce_archive(source)
     assert failed.value.reason == UNREADABLE

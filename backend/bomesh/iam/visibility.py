@@ -25,7 +25,7 @@ from sqlalchemy import ColumnElement, and_, any_, exists, false, literal, or_, s
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bomesh.db.models import Contribution, Item
+from bomesh.db.models import Contribution, Item, ItemIndexState
 from bomesh.db.models.knowledge import OPEN_CONTRIBUTION_STATES
 from bomesh.iam.authorizer import (
     Authorizer,
@@ -48,6 +48,9 @@ class ItemVisibility:
     ``readable``/``editable`` hold live, live-rooted collections where the
     caller has ``items.get``/``items.update``. ``restorable``/``restorable_editable``
     are filled only for ``showDeleted`` and resolve through deleted cohorts.
+    ``visitor`` is the visitor preview (``item_model.md`` §6 rule 12): ``readable``
+    holds the STANDARD collections the ``all_members`` grants reach, nothing is
+    editable, and a document must also be processed (indexed: the Browse scope).
     """
 
     workspace_id: UUID
@@ -55,6 +58,7 @@ class ItemVisibility:
     editable: frozenset[UUID]
     restorable: frozenset[UUID] = frozenset()
     restorable_editable: frozenset[UUID] = frozenset()
+    visitor: bool = False
 
     def clause(self, item: Any = Item) -> ColumnElement[bool]:
         """Predicate over ``item`` (the ``Item`` entity or an alias) selecting visible items.
@@ -98,13 +102,7 @@ class ItemVisibility:
                 or_(item.is_published, node.c.id == any_(editable_ids)),
             )
 
-        return [
-            and_(
-                item.tenant_id == self.workspace_id,
-                item.item_kind == "collection",
-                item.id == any_(readable_ids),
-                state,
-            ),
+        documents = [
             and_(
                 item.tenant_id == self.workspace_id,
                 item.item_kind == "document",
@@ -121,6 +119,20 @@ class ItemVisibility:
                 ),
             ),
         ]
+        if self.visitor:
+            processed = item.id.in_(
+                select(ItemIndexState.item_id).where(ItemIndexState.index_status == "ready")
+            )
+            documents = [and_(document, processed) for document in documents]
+        return [
+            and_(
+                item.tenant_id == self.workspace_id,
+                item.item_kind == "collection",
+                item.id == any_(readable_ids),
+                state,
+            ),
+            *documents,
+        ]
 
 
 async def item_visibility(
@@ -129,8 +141,20 @@ async def item_visibility(
     workspace_id: UUID,
     *,
     show_deleted: bool = False,
+    visitor: bool = False,
 ) -> ItemVisibility:
-    """Compute the caller's :class:`ItemVisibility` for ``workspace_id``."""
+    """Compute the caller's :class:`ItemVisibility` for ``workspace_id``.
+
+    ``visitor`` (the caller passed :meth:`Authorizer.is_visitor`): only the
+    ``all_members`` grants count, in the Browse scope; ``show_deleted`` is ignored.
+    """
+    if visitor:
+        return ItemVisibility(
+            workspace_id,
+            await authorizer.visitor_collections(workspace_id, READ),
+            frozenset(),
+            visitor=True,
+        )
     readable = await authorizer.allowed_collections(principal, workspace_id, READ)
     editable = await authorizer.allowed_collections(principal, workspace_id, EDIT)
     if not show_deleted:

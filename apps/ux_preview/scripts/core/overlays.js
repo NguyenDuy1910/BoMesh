@@ -51,15 +51,26 @@ function snapshotFocus(scope) {
   const inside = a && root?.contains(a);
   const s = { id: inside ? a.id : null, scroll: {} };
   // Controls without an id (checkbox rows in option lists, chips…) are found again by their action + data key.
-  if (inside && !a.id && a.dataset?.act) s.key = ['act', 'id', 'value'].filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('');
+  if (inside && !a.id && a.dataset?.act) s.key = ['act', 'id', 'value', 'v'].filter(k => a.dataset[k] != null).map(k => `[data-${k}="${CSS.escape(a.dataset[k])}"]`).join('');
   try { if (s.id && a.selectionStart != null) { s.s = a.selectionStart; s.e = a.selectionEnd; } } catch (_) { }
   $$('[data-keep-scroll]', root || document).forEach(el => { if (el.id) s.scroll[el.id] = el.scrollTop; });
   s.lists = $$('.option-list', root || document).map(el => el.scrollTop);
+  // Sideways strips (tabs) keep their scroll, so a tab chosen near the end stays under the finger; a different current tab (Back to
+  // another concept) is brought into view.
+  const CUR = '[aria-current="page"],[aria-selected="true"],[aria-pressed="true"]';
+  s.strips = $$('[data-overflow]', root || document).map(el => ({ left: el.scrollLeft, on: el.querySelector(CUR)?.dataset.v ?? el.querySelector(CUR)?.textContent ?? '' }));
   return s;
 }
 function restoreFocus(s, scope) {
   for (const [id, top] of Object.entries(s.scroll || {})) { const el = document.getElementById(id); if (el) el.scrollTop = top; }
   $$(`${scope} .option-list`).forEach((el, i) => { if (s.lists?.[i]) el.scrollTop = s.lists[i]; });
+  const strips = $$(`${scope} [data-overflow]`), CUR = '[aria-current="page"],[aria-selected="true"],[aria-pressed="true"]';
+  if (strips.length === s.strips?.length) strips.forEach((el, i) => {
+    const was = s.strips[i], cur = el.querySelector(CUR), on = cur?.dataset.v ?? cur?.textContent ?? '';
+    el.scrollLeft = was.left;
+    const out = cur && (cur.offsetLeft < el.scrollLeft || cur.offsetLeft + cur.offsetWidth > el.scrollLeft + el.clientWidth);
+    if (on !== was.on && out) el.scrollLeft = Math.max(0, cur.offsetLeft - el.clientWidth / 2 + cur.offsetWidth / 2);
+  });
   if (s.id) {
     const el = document.getElementById(s.id);
     // A click-to-edit title swaps its button (`id-btn`) for an input (`id`) and back: focus follows the swap.
@@ -212,7 +223,7 @@ MENUS.filter = el => {
 };
 
 /* ── Command palette: one search for everything the caller may open ──
-   Same vocabulary and Enter default as Home's box: an exact page or action match ranks first; then "Search documents" leads,
+   Same vocabulary and Enter default as the search fields: an exact page or action match ranks first; then "Search documents" leads,
    unless the text reads like a question (isQuestion), when "Ask AI" does. Empty: pages that aren't in the sidebar first. */
 function paletteResults(raw) {
   const q = raw.trim(), fq = fold(q), out = [];
@@ -226,13 +237,14 @@ function paletteResults(raw) {
     add('Go to', PLATFORM_NAV.filter(n => m(n.label)).map(n => ({ label: n.label, icon: n.icon, run: () => go(n.to) })));
     return out;
   }
-  const unread = X.inboxUnread?.() || 0;
+  // A visitor gets pages and actions; typed words offer Search documents / Ask AI, which ask them to sign in (no results of their own).
+  const visitor = isVisitor(), unread = visitor ? 0 : X.inboxUnread?.() || 0;
   // Inbox (the bell's popover) leads, then the sidebar's own pages in its order: Workspace, Your work, Manage. Typing also finds a
   // row's sections (Saved, Review, Sources…), named with their parent. New chat is that page row (with its shortcut), not a
   // second action row.
   const inbox = { label: 'Inbox', icon: 'inbox', meta: unread ? `${unread} unread` : '', run: () => A['inbox-show']?.() };
   const withKids = n => [n.id === 'chat' ? { ...n, meta: '⌘⇧O', run: () => A['chat-new']?.() } : n, ...(q ? navKids(n).map(k => ({ label: k.label, icon: n.icon, meta: n.label, to: k.to })) : [])];
-  const pages = [inbox, ...[...memberNav(), ...yourWorkNav(), ...manageNav()].flatMap(withKids), ...(isOperator() ? [{ label: 'Platform console', to: '/p/workspaces', icon: 'layers' }] : [])];
+  const pages = [...(visitor ? [] : [inbox]), ...[...memberNav(), ...yourWorkNav(), ...manageNav()].flatMap(withKids), ...(isOperator() ? [{ label: 'Platform console', to: '/p/workspaces', icon: 'layers' }] : [])];
   const goTo = pages.filter(p => m(p.label) || m(tr(p.label) || '')).sort((a, b) => strong(b.label) - strong(a.label)).slice(0, q ? 6 : 4).map(p => ({ label: p.label, icon: p.icon, meta: p.meta, run: p.run || (() => go(p.to)), hit: strong(p.label) }));
   const actions = [
     canContribute() && { label: 'Contribute a document', icon: 'upload', run: () => A['contribute']?.() },
@@ -254,6 +266,7 @@ function paletteResults(raw) {
   const search = { label: `Search documents for “${q}”`, icon: 'search', meta: 'Knowledge', run: () => go(catalogHref({ q })) };
   const ask = { label: `Ask AI “${q}”`, icon: 'sparkles', meta: 'Answer with sources', run: () => A['chat-ask']?.({ dataset: { q } }) };
   add('Search or ask', question ? [ask, search] : [search, ask]);
+  if (visitor) { add('Go to', goTo.filter(x => !hits.includes(x))); add('Actions', actions.filter(x => !hits.includes(x))); return out; }
   add('Documents', catalogSearch(parseCatalogQuery({ q })).rows.slice(0, 5).map(({ doc: d }) => ({ label: bareName(d.name), icon: typeMeta(d).icon, meta: kbById(d.kb)?.name || '', run: () => go('/doc/' + d.id + '?q=' + encodeURIComponent(q)) })));
   add('Conversations', myConvs().filter(c => m(c.title)).slice(0, 4).map(c => ({ label: c.title, icon: 'message', meta: rel(c.at), run: () => go('/chat/' + c.id) })));
   // A base opens its documents in Knowledge; a locked one asks for access.
@@ -277,6 +290,7 @@ function paletteHtml() {
   const ph = S.cur.r.mode === 'platform' ? 'Search workspaces, users, pages…' : 'Search, ask or go to…';
   return `<div class="backdrop" data-act="palette-close" data-anim="palette-bd"></div><div class="${cx('palette', touch && 'palette--touch')}" role="dialog" aria-modal="true" aria-label="Search" data-anim="palette"><div class="palette__input">${ic('search', 'i-lg')}<input id="palette-q" type="search" placeholder="${ph}" value="${esc(p.q)}" autocomplete="off" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant="pi-${p.sel}">${touch ? btn('Cancel', { v: 'ghost', size: 'sm', act: 'palette-close' }) : kbd('Esc')}</div><div class="palette__list" id="palette-list" role="listbox" aria-label="Results">${flat.length ? listHtml : emptyState({ icon: 'search', title: 'No matches', desc: 'Try a different word.', compact: true })}</div><div class="palette__foot"><span>${kbd('↑')} ${kbd('↓')} to move</span><span>${kbd('↵')} to open</span><span>${kbd('Esc')} to close</span></div></div>`;
 }
+/** ⌘K. Opens for everyone; for a visitor, searching or asking from it asks them to sign in first. */
 function openPalette(q = '') { S.menu = null; _returnFocus = document.activeElement; S.palette = { q, sel: 0 }; renderLayer(); requestAnimationFrame(() => $('#palette-q')?.focus()); }
 function closePalette() { S.palette = null; renderLayer(); returnFocus(); }
 A.palette = () => openPalette();

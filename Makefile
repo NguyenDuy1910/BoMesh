@@ -14,13 +14,12 @@ LOCAL_QDRANT_URL ?= http://127.0.0.1:6333
 LOCAL_GOTENBERG_URL ?= http://127.0.0.1:3010
 LOCAL_S3_ENDPOINT ?= http://127.0.0.1:9000
 LOCAL_S3_BUCKET ?= bomesh
-# [temporal-disabled] LOCAL_TEMPORAL_TARGET ?= 127.0.0.1:7233
-# [temporal-disabled] LOCAL_TEMPORAL_UI ?= http://127.0.0.1:8080
 QDRANT_COLLECTION ?= bomesh
 QDRANT_VECTOR_SIZE ?= 1536
+# KB of unindexed vectors per segment before HNSW is built; 0 = none (bulk load).
+QDRANT_INDEXING_THRESHOLD ?= 20000
 
-# [temporal-disabled] _temporal-reset was listed here.
-.PHONY: help init reset-all config services volumes-reset db-init db-reset seed qdrant-init status web-dev web-build web-prod
+.PHONY: help init reset-all config services worker worker-stop volumes-reset db-init db-reset seed qdrant-init qdrant-indexing status web-dev web-build web-prod
 
 help: ## Show available local-development commands.
 	@echo "BoMesh local development"
@@ -35,14 +34,12 @@ init: reset-all ## Initialize the complete local BoMesh environment.
 	@echo "  RustFS:    $(LOCAL_S3_ENDPOINT) (console: RUSTFS_CONSOLE_ENABLE=true in .env, then http://127.0.0.1:9001/rustfs/console/)"
 	@echo
 	@echo "Start the API and ingestion worker with: cd backend && uv run python main.py"
+	@echo "  or the worker as a container (make worker), then the API alone: cd backend && uv run python main.py --api-only"
 	@echo "Start the WebUI with: bun run web"
 
-# [temporal-disabled] reset-all also depended on _temporal-reset.
 reset-all: volumes-reset db-init qdrant-init seed status ## Wipe PostgreSQL, Qdrant and local object storage, apply the current design, and seed the workspaces.
 	@echo "Full reset is complete."
 
-# [temporal-disabled] config also wrote BOMESH_TEMPORAL_TARGET=$(LOCAL_TEMPORAL_TARGET),
-# BOMESH_TEMPORAL_NAMESPACE=default and BOMESH_TEMPORAL_TLS=false into .env.
 config: ## Create the root .env from backend/.env.example, default it to the local services (keeping any other endpoints already set), and generate missing local secrets.
 	@set -euo pipefail
 	@if [[ ! -f .env ]]; then cp backend/.env.example .env; fi
@@ -81,8 +78,6 @@ config: ## Create the root .env from backend/.env.example, default it to the loc
 	fi
 	@echo "Configured the root environment file."
 
-# [temporal-disabled] services also started temporal temporal-admin-tools temporal-ui
-# and ran temporal-init.
 services: config ## Start PostgreSQL, Qdrant, Gotenberg, and local RustFS unless BOMESH_S3_ENDPOINT_URL names a remote store.
 	@set -euo pipefail
 	@s3_endpoint="$(call ROOT_ENV,BOMESH_S3_ENDPOINT_URL)"; \
@@ -113,14 +108,28 @@ services: config ## Start PostgreSQL, Qdrant, Gotenberg, and local RustFS unless
 	if [[ "$$s3_endpoint" == "$(LOCAL_S3_ENDPOINT)" ]]; then $(COMPOSE) run --rm rustfs-init >/dev/null; fi
 	@echo "PostgreSQL, Qdrant, Gotenberg, and object storage are accepting connections."
 
-# [temporal-disabled] Temporal persistence reset (Temporal is not used in this phase).
-# _temporal-reset: services
-# 	@set -euo pipefail
-# 	@$(COMPOSE) stop temporal-ui temporal-admin-tools temporal >/dev/null
-# 	@$(COMPOSE) exec -T postgres sh -c 'for database in temporal temporal_visibility; do psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d postgres -c "DROP DATABASE IF EXISTS \"$$database\" WITH (FORCE);"; done' >/dev/null
-# 	@$(COMPOSE) up -d temporal temporal-admin-tools temporal-ui >/dev/null
-# 	@$(COMPOSE) run --rm temporal-init >/dev/null
-# 	@echo "Temporal persistence is reset."
+worker: services ## Start (or restart on changed code) the ingestion worker container; then run the API alone: cd backend && uv run python main.py --api-only
+	@set -euo pipefail
+	@in_network() { \
+		printf '%s' "$$1" | sed -E \
+			-e 's#(127\.0\.0\.1|localhost):5432#postgres:5432#' \
+			-e 's#(127\.0\.0\.1|localhost):6333#qdrant:6333#' \
+			-e 's#(127\.0\.0\.1|localhost):3010#gotenberg:3000#' \
+			-e 's#(127\.0\.0\.1|localhost):9000#rustfs:9000#' \
+			-e 's#//(127\.0\.0\.1|localhost)([:/]|$$)#//host.docker.internal\2#'; \
+	}; \
+	export WORKER_DATABASE_URL="$$(in_network "$(call ROOT_ENV,DATABASE_URL)")"; \
+	export WORKER_LOCK_DATABASE_URL="$$(in_network "$(call ROOT_ENV,BOMESH_INGESTION_LOCK_DATABASE_URL)")"; \
+	export WORKER_QDRANT_URL="$$(in_network "$(call ROOT_ENV,QDRANT_URL)")"; \
+	export WORKER_S3_ENDPOINT_URL="$$(in_network "$(call ROOT_ENV,BOMESH_S3_ENDPOINT_URL)")"; \
+	export WORKER_GOTENBERG_URL="$$(in_network "$(call ROOT_ENV,BOMESH_GOTENBERG_URL)")"; \
+	export WORKER_HTTPS_PROXY="$$(in_network "$(call ROOT_ENV,HTTPS_PROXY)")"; \
+	export WORKER_HTTP_PROXY="$$(in_network "$(call ROOT_ENV,HTTP_PROXY)")"; \
+	$(COMPOSE) --profile worker up -d --build --force-recreate --wait ingestion-worker
+	@echo "Ingestion worker is running (logs: docker logs -f bomesh-ingestion-worker-1). Run the API with: cd backend && uv run python main.py --api-only"
+
+worker-stop: ## Stop the ingestion worker container (it gives back what it runs).
+	@$(COMPOSE) --profile worker stop ingestion-worker
 
 volumes-reset: config ## Delete the local PostgreSQL, Qdrant and RustFS volumes (all data), then start the services again.
 	@set -euo pipefail
@@ -131,7 +140,7 @@ volumes-reset: config ## Delete the local PostgreSQL, Qdrant and RustFS volumes 
 	if [[ -n "$(call ROOT_ENV,RUSTFS_DATA_DIR)" ]]; then \
 		echo "Refusing: RUSTFS_DATA_DIR is a host directory; empty it by hand, then unset it or rerun." >&2; exit 1; \
 	fi
-	@$(COMPOSE) down --volumes --remove-orphans
+	@$(COMPOSE) --profile worker down --volumes --remove-orphans
 	@$(MAKE) --no-print-directory services
 	@echo "PostgreSQL, Qdrant and RustFS volumes were recreated empty."
 
@@ -144,10 +153,13 @@ db-init: services ## Apply the current database design and the IAM catalog (perm
 db-reset: db-init seed ## Rebuild PostgreSQL from the current ORM and reseed the workspaces (Qdrant and storage untouched).
 	@echo "PostgreSQL reset is complete."
 
-seed: services ## Seed both workspaces, the role-matrix accounts (password 19102003) and HCM-UTE's topics and folders.
+seed: services ## Seed both workspaces, the role-matrix accounts (password 19102003), the university taxonomy and HCM-UTE's folders.
 	@set -euo pipefail
 	@cd backend && DATABASE_URL="$(LOCAL_DATABASE_URL)" uv run python script/seed.py
 
+# Sized for millions of points (database_architecture.md "Vector index"): original
+# vectors, payloads and the BM25 index on disk (mmap); int8-quantized vectors and the
+# HNSW graph in RAM, searches re-score with the originals.
 qdrant-init: services ## Rebuild the derived contextual-hybrid Qdrant collection and its payload indexes.
 	@set -euo pipefail
 	@status_code="$$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 5 "$(LOCAL_QDRANT_URL)/collections/$(QDRANT_COLLECTION)")"; \
@@ -161,12 +173,13 @@ qdrant-init: services ## Rebuild the derived contextual-hybrid Qdrant collection
 	curl --fail --silent --show-error --max-time 10 \
 		-X PUT "$(LOCAL_QDRANT_URL)/collections/$(QDRANT_COLLECTION)" \
 		-H 'Content-Type: application/json' \
-		-d '{"vectors":{"content":{"size":$(QDRANT_VECTOR_SIZE),"distance":"Cosine"}},"sparse_vectors":{"content_bm25":{"modifier":"idf"}}}' >/dev/null; \
+		-d '{"vectors":{"content":{"size":$(QDRANT_VECTOR_SIZE),"distance":"Cosine","on_disk":true}},"sparse_vectors":{"content_bm25":{"modifier":"idf","index":{"on_disk":true}}},"on_disk_payload":true,"hnsw_config":{"m":16,"ef_construct":128,"on_disk":false},"quantization_config":{"scalar":{"type":"int8","quantile":0.99,"always_ram":true}},"optimizers_config":{"indexing_threshold":$(QDRANT_INDEXING_THRESHOLD)}}' >/dev/null; \
 	for index in \
 		'{"field_name":"tenant_id","field_schema":{"type":"keyword","is_tenant":true}}' \
 		'{"field_name":"collection_item_id","field_schema":"keyword"}' \
 		'{"field_name":"item_id","field_schema":"keyword"}' \
-		'{"field_name":"chunk_id","field_schema":"keyword"}' \
+		'{"field_name":"chunk_id","field_schema":{"type":"keyword","on_disk":true}}' \
+		'{"field_name":"chunk_index","field_schema":{"type":"integer","lookup":true,"range":false}}' \
 		'{"field_name":"published","field_schema":"bool"}' \
 		'{"field_name":"is_deleted","field_schema":"bool"}' \
 		'{"field_name":"schema_version","field_schema":"integer"}'; do \
@@ -174,7 +187,14 @@ qdrant-init: services ## Rebuild the derived contextual-hybrid Qdrant collection
 			-X PUT "$(LOCAL_QDRANT_URL)/collections/$(QDRANT_COLLECTION)/index?wait=true" \
 			-H 'Content-Type: application/json' -d "$$index" >/dev/null; \
 	done; \
-	echo "Rebuilt Qdrant collection $(QDRANT_COLLECTION): content + content_bm25, payload indexes on every filtered field."
+	echo "Rebuilt Qdrant collection $(QDRANT_COLLECTION): content (on disk, int8 in RAM) + content_bm25, payload indexes on every filtered field."
+
+qdrant-indexing: services ## Set when Qdrant builds HNSW: QDRANT_INDEXING_THRESHOLD=0 before a bulk ingest, then again without it (20000 KB) once it finishes.
+	@curl --fail --silent --show-error --max-time 10 \
+		-X PATCH "$(LOCAL_QDRANT_URL)/collections/$(QDRANT_COLLECTION)" \
+		-H 'Content-Type: application/json' \
+		-d '{"optimizers_config":{"indexing_threshold":$(QDRANT_INDEXING_THRESHOLD)}}' >/dev/null
+	@echo "Qdrant collection $(QDRANT_COLLECTION): indexing_threshold=$(QDRANT_INDEXING_THRESHOLD) KB."
 
 status: ## Show the current local dependency and application health.
 	@$(COMPOSE) ps

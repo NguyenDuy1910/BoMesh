@@ -34,7 +34,7 @@ from bomesh.db.models import (
 )
 from bomesh.db.models.knowledge import OPEN_CONTRIBUTION_STATES
 from bomesh.errors import InvalidArgument
-from bomesh.services import CONNECTION_NEEDS_AUTHORIZATION
+from bomesh.services import CONNECTION_NEEDS_AUTHORIZATION, analysis_version
 from bomesh.services.ingestion.connection_store import connector_is_active
 
 SOURCE_ACTIVE = "active"
@@ -214,6 +214,10 @@ async def pending_document_counts(
         and_(
             status == "ready",
             ItemIndexState.processed_version.is_distinct_from(processing_version),
+        ),
+        and_(
+            status == "analyzed",
+            ItemIndexState.processed_version.is_distinct_from(analysis_version()),
         ),
     )
     rows = await session.execute(

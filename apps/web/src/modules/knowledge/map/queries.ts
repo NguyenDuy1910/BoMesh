@@ -5,7 +5,7 @@ import { createContext, useContext, useMemo } from "react";
 
 import { resourceId } from "@/lib/api/client";
 import { useWorkspace } from "@/lib/workspace";
-import { useMemberHome } from "@/modules/home/queries";
+import { useMemberHome } from "@/modules/member-home/queries";
 
 import { listAllItems, listItems, quote, searchItems, type Item } from "../api";
 import { baseColor, isLocked, isPersonal } from "../bases/model";
@@ -47,10 +47,11 @@ export function useFreshCount({ enabled = true }: { enabled?: boolean } = {}) {
 
 /** Every shared collection the caller can see (locked roots included; personal ones are never drawn), as roots with their nested collections. */
 export function useAtlasTree() {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const query = useQuery({
-    queryKey: atlasKeys.collections(id),
-    queryFn: () => listAllItems(id, { filter: "itemKind = COLLECTION AND itemType = STANDARD", showLocked: true, view: "BASIC" }, 5000),
+    queryKey: visitor ? [...atlasKeys.collections(id), "visitor"] : atlasKeys.collections(id),
+    // A visitor reads what all members read: no LOCKED collections (auth_contract.md "Visitor preview").
+    queryFn: () => listAllItems(id, { filter: "itemKind = COLLECTION AND itemType = STANDARD", showLocked: !visitor, view: "BASIC" }, 5000),
     staleTime: 60_000,
   });
   const tree = useMemo(() => {
@@ -97,7 +98,7 @@ export interface AtlasDocsModel {
 }
 export const AtlasDocsContext = createContext<AtlasDocsModel | null>(null);
 
-/** Bare item ID → popularity rank (0 = most read), from the member's Home read model (`featured`), shared with Home. */
+/** Bare item ID → popularity rank (0 = most read), from the member's read model (`featured`, `GetMemberHome`). */
 function usePopularRanks(): ReadonlyMap<string, number> {
   const home = useMemberHome();
   return useMemo(

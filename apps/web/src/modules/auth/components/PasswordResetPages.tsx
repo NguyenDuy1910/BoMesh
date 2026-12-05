@@ -9,7 +9,8 @@ import { LinkButton, toast } from "@/components/ui";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { serverText } from "@/lib/i18n";
 import { resetPassword, sendPasswordReset } from "@/modules/auth/api";
-import { AuthLayout, AuthLink, AuthMark, PasswordInput, PasswordStrength } from "@/modules/auth/components/AuthLayout";
+import { AuthLayout, AuthMark, PasswordInput, PasswordStrength } from "@/modules/auth/components/AuthLayout";
+import { gateState, returnToSignIn } from "@/modules/auth/gate";
 import { EMAIL_RE, passwordAcceptable } from "@/modules/auth/validation";
 
 function FormAlert({ children }: { children: string }) {
@@ -23,11 +24,16 @@ function FormAlert({ children }: { children: string }) {
   );
 }
 
-/** `/password-reset`: SendPasswordReset; the same confirmation whether or not the account exists. */
+/**
+ * `/password-reset`: SendPasswordReset; the same confirmation whether or not the account exists. Back to sign in returns
+ * where it started (`?next=`: the sign-in dialog over that address; the Sign in page when begun there).
+ */
 export function PasswordResetRequestPage() {
   const router = useRouter();
-  const initialEmail = useSearchParams().get("email") ?? "";
-  const [email, setEmail] = useState(initialEmail);
+  const params = useSearchParams();
+  const next = params.get("next");
+  const [email, setEmail] = useState(params.get("email") ?? "");
+  const back = () => returnToSignIn(router, EMAIL_RE.test(email.trim()) ? { id: email.trim() } : {}, next);
   const [error, setError] = useState<string>();
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -59,7 +65,7 @@ export function PasswordResetRequestPage() {
         <p className="muted au-sub">{`Nếu có tài khoản dùng ${sentTo}, chúng tôi đã gửi tới đó một liên kết để chọn mật khẩu mới. Liên kết chỉ dùng được một lần, trong 30 phút.`}</p>
         <div className="flex flex-col gap-16">
           {formError ? <FormAlert>{formError}</FormAlert> : null}
-          <Button variant="primary" size="lg" fullWidth onPress={() => router.push("/signin")}>
+          <Button variant="primary" size="lg" fullWidth onPress={back}>
             Quay lại đăng nhập
           </Button>
         </div>
@@ -97,13 +103,17 @@ export function PasswordResetRequestPage() {
         </Button>
       </Form>
       <p className="au-foot">
-        <AuthLink href="/signin">Quay lại đăng nhập</AuthLink>
+        <LinkButton onPress={back}>Quay lại đăng nhập</LinkButton>
       </p>
     </AuthLayout>
   );
 }
 
-/** `/password-reset/[token]`: ResetPassword; every session of the account ends. */
+/**
+ * `/password-reset/[token]`: ResetPassword; every session of the account ends. Then back to signing in: the dialog it was
+ * begun from, reopened with "Password changed" (the Sign in page when begun there; with no origin, the plain dialog where
+ * BoMesh opens).
+ */
 export function PasswordResetCompletePage({ token }: { token: string }) {
   const router = useRouter();
   const [pw, setPw] = useState("");
@@ -121,8 +131,8 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
     setBusy(true);
     try {
       await resetPassword(token, pw);
-      toast("Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.", { tone: "success" });
-      router.replace("/signin");
+      if (gateState().fromSignInPage) toast("Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.", { tone: "success" });
+      returnToSignIn(router, { notice: "reset" });
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError && e.reason === "RESET_TOKEN_INVALID") setInvalidToken(true);
@@ -141,7 +151,7 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
           Gửi liên kết mới
         </Button>
         <p className="au-foot">
-          <AuthLink href="/signin">Quay lại đăng nhập</AuthLink>
+          <LinkButton onPress={() => returnToSignIn(router)}>Quay lại đăng nhập</LinkButton>
         </p>
       </AuthLayout>
     );
@@ -173,7 +183,7 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
         </Button>
       </Form>
       <p className="au-foot">
-        <AuthLink href="/signin">Quay lại đăng nhập</AuthLink>
+        <LinkButton onPress={() => returnToSignIn(router)}>Quay lại đăng nhập</LinkButton>
       </p>
     </AuthLayout>
   );

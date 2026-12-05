@@ -29,7 +29,7 @@ test("share landings and join links count as links someone was sent for sign-in'
   assert.equal(joinCode("/w/ute/x"), null);
   assert.equal(isLinkNext("/s/tok?x=1"), true);
   assert.equal(isLinkNext("/w/ute"), true);
-  assert.equal(isLinkNext("/home"), false);
+  assert.equal(isLinkNext("/knowledge"), false);
   assert.equal(isLinkNext(null), false);
 });
 

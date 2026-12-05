@@ -22,6 +22,7 @@ import { createContext, memo, useContext, useEffect, useRef, useState, type CSSP
 
 import { FileIcon, WorkspaceMark } from "@/components/ui";
 import { fmtNum, plural, rel } from "@/lib/format";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import type { Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
@@ -93,16 +94,16 @@ export function DocMarks({ r }: { r: Resource }) {
   );
 }
 
-/** Opens the shared document preview; the root collection lets a locked document offer Request access. */
-export const openDoc = (r: Resource, root?: string) =>
-  openDocumentPreview({
-    item: r.item.name ?? r.id,
-    from: "map",
-    collection: root,
-  });
+/** Opens the shared document preview; the root collection lets a locked document offer Request access. Opening a document
+ *  is a member's step: a visitor signs in first, then it opens. */
+function useOpenDoc() {
+  const requireMember = useRequireMember();
+  return (r: Resource, root?: string) => requireMember({ doc: r.id, title: r.title }, () => openDocumentPreview({ item: r.item.name ?? r.id, from: "map", collection: root }));
+}
 
 /** A document row inside a cluster or the inspector. */
 export function DocRow({ r, words = [], root }: { r: Resource; words?: readonly string[]; root?: string }) {
+  const openDoc = useOpenDoc();
   return (
     <button type="button" className="an-row" onClick={() => openDoc(r, root)}>
       <FileIcon size="sm" name={r.fileName} mime={r.mime} />
@@ -223,6 +224,7 @@ export interface DocGroupProps {
 export const DocGroup = memo(function DocGroup({ nodes, container, root, tone, dim, onMore }: DocGroupProps) {
   const [ref, near] = useNearView<HTMLDivElement>();
   const { docs, isError } = useContainerDocs(container, near);
+  const openDoc = useOpenDoc();
   const cluster = nodes[0]?.kind === "cluster" ? nodes[0] : null;
   if (cluster) {
     const rows = cluster.all ? docs : docs.slice(0, CLUSTER_SHOW);
@@ -305,6 +307,7 @@ export const SearchDoc = memo(function SearchDoc({
   root: string;
   dim: boolean;
 }) {
+  const openDoc = useOpenDoc();
   return (
     <button
       type="button"

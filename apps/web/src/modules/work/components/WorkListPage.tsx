@@ -22,13 +22,14 @@ import { WorkItemRow } from "./WorkItemRow";
 /** List tools (search, filters) appear from this many items, or while one is in use (preview `needsTools`). */
 const TOOLS_MIN = 7;
 
-/** `/work` — my AI-made work (preview `P.work`): Mine · Shared with me are views of one list. */
+/** `/work` — my AI-made work (preview `P.work`): Mine · Shared with me are views of one list. A visitor has none (nothing is
+ *  read): the first run, each workflow asking them to sign in first. */
 export function WorkListPage() {
   const m = useMessages();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const { settings, hasModule } = useWorkspace();
+  const { settings, hasModule, visitor } = useWorkspace();
   const spacesQuery = useSpaces();
   const spaces = useMemo(() => spacesQuery.data ?? [], [spacesQuery.data]);
   const flows = workflowsFor(settings, null, { mySpaces: spaces.filter((s) => s.callerRole), spacesOn: hasModule("spaces") });
@@ -86,7 +87,8 @@ export function WorkListPage() {
   ) : null;
 
   let body: React.ReactNode;
-  if (list.isPending || (tab === "mine" ? mineCount : sharedCount).isPending || (!tabCount && !flowsReady)) body = <SkeletonRows rows={5} />;
+  if (visitor) body = <FirstRun flows={flows} />;
+  else if (list.isPending || (tab === "mine" ? mineCount : sharedCount).isPending || (!tabCount && !flowsReady)) body = <SkeletonRows rows={5} />;
   else if (list.isError) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   else if (!tabCount && !rows.length)
     body =

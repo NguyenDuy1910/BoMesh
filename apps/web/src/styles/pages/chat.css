@@ -9,7 +9,7 @@
 .chat-canvas { position: relative; flex: 1 1 auto; min-width: 0; min-height: 0; overflow-y: auto; display: flex; justify-content: center; padding: clamp(32px, 12vh, 120px) var(--space-6) var(--space-14); }
 .chat-canvas__inner { display: flex; flex-direction: column; gap: 16px; width: 100%; max-width: var(--layout-conversation); }
 .chat-canvas__title { margin: 0 0 8px; text-align: center; font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); letter-spacing: -0.015em; text-wrap: balance; }
-/* The new-chat box (Home and New chat): composer, then its suggestions; the whole box takes dropped files. */
+/* The new-chat box (#chat-ask, the product tour's first target): composer, then its suggestions; the whole box takes dropped files. */
 .chat-start { position: relative; display: flex; flex-direction: column; gap: 16px; }
 .chat-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
 .chat-context__label { flex-basis: 100%; text-align: center; font-size: 12px; color: var(--muted); }
@@ -236,7 +236,7 @@
 .chat-share__opt .grow { display: flex; flex-direction: column; min-width: 0; }
 .chat-share__name { font-size: 14px; line-height: 20px; font-weight: 500; }
 
-/* Product tour (Home): the page hidden behind a dark scrim with a spotlight hole on the step's target (its clip path, set
+/* Product tour (New chat): the page hidden behind a dark scrim with a spotlight hole on the step's target (its clip path, set
    per paint); the scrim takes every pointer, wheel and touch, so nothing on the page moves or scrolls. No backdrop blur:
    Chrome blurs and dims the clipped hole with it. Web: fixed to the viewport (the preview positions them in its frame). */
 .tour-scrim { position: fixed; inset: 0; z-index: var(--z-popover); background: color-mix(in oklab, var(--eclipse) 80%, transparent); overscroll-behavior: contain; touch-action: none; animation: fade var(--dur) var(--ease-out); }
@@ -319,10 +319,6 @@ a.wk-chip:hover { background: var(--default); }
 .wk-legend .medium { color: var(--foreground); }
 
 /* Spreadsheet */
-.wk-sheet-tabs { display: flex; gap: 4px; margin-bottom: 12px; overflow-x: auto; }
-.wk-sheet-tabs button { height: 28px; padding: 0 12px; border-radius: var(--radius-full); font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
-.wk-sheet-tabs button:hover { color: var(--foreground); background: var(--default-soft); }
-.wk-sheet-tabs button[aria-selected="true"] { background: var(--default); color: var(--foreground); }
 .wk-fbar { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 4px 4px 12px; margin-bottom: 12px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-size: 13px; }
 .wk-fbar__ref { min-width: 28px; color: var(--muted); font-weight: 600; }
 .wk-fbar__val { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; }

@@ -34,11 +34,12 @@ import { needsTools } from "./parts";
 
 /**
  * My contributions (`/contributions`, preview `P.contributions`): what the member shared, where it stands and
- * what to do next, one server page of a group at a time (search matches the document name). `?open=<id>` (Home,
- * the bell, the Reader, the submit toast) opens that contribution once.
+ * what to do next, one server page of a group at a time (search matches the document name). `?open=<id>` (
+ * the bell, the Reader, the submit toast) opens that contribution once. A visitor has none (nothing is read): the empty
+ * state, Contribute asking them to sign in first.
  */
 export function ContributionsPage() {
-  const { can } = useWorkspace();
+  const { can, visitor } = useWorkspace();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -52,16 +53,16 @@ export function ContributionsPage() {
   const [open, setOpen] = useState<{ id: string; revise?: boolean } | null>(null);
   const canContribute = can("contributions.create");
 
-  // ?open=<id> opens that contribution once, then leaves the address clean.
+  // ?open=<id> opens that contribution once, then leaves the address clean (a visitor's waits until they've signed in).
   const requested = params.get("open");
   useEffect(() => {
-    if (!requested) return;
+    if (!requested || visitor) return;
     setOpen({ id: requested });
     const next = new URLSearchParams(params.toString());
     next.delete("open");
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-  }, [requested, params, pathname, router]);
+  }, [requested, visitor, params, pathname, router]);
 
   const list = useMemo(() => (query.data?.contributions ?? []).filter((c) => !removing.has(c.name ?? "")), [query.data, removing]);
   const views = useContributionViews(list);
@@ -71,9 +72,9 @@ export function ContributionsPage() {
   const drawer = open ? <ContributionDrawer key={open.id} id={open.id} focusRevise={open.revise} onClose={() => setOpen(null)} /> : null;
 
   let body;
-  if (query.isError && !query.data) body = <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
-  else if (query.isPending || (views.isPending && list.length && !rows.some((v) => v.candidate || v.revised))) body = <SkeletonRows rows={4} />;
-  else if (!everything && seg === "all" && !term) {
+  if (!visitor && query.isError && !query.data) body = <ErrorState error={query.error} onRetry={() => void query.refetch()} />;
+  else if (!visitor && (query.isPending || (views.isPending && list.length && !rows.some((v) => v.candidate || v.revised)))) body = <SkeletonRows rows={4} />;
+  else if (visitor || (!everything && seg === "all" && !term)) {
     body = (
       <EmptyState
         icon={Upload}

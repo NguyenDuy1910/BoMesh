@@ -37,12 +37,12 @@ export function invalidateConversations(qc: QueryClient, ws: string) {
 
 /** Conversations filed in projects, by name (one ListConversations `name` batch read per 35 names). */
 function useFiledConversations(names: readonly string[], enabled: boolean) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const sorted = [...new Set(names)].sort();
   return useQuery({
     queryKey: [...conversationKeys.list(id), sorted],
     queryFn: () => batchGetConversations(id, sorted),
-    enabled: enabled && sorted.length > 0,
+    enabled: enabled && sorted.length > 0 && !visitor,
     staleTime: 30_000,
     // Filing or moving a conversation changes the name set: keep showing the previous set while it reloads.
     placeholderData: keepPreviousData,
@@ -52,28 +52,28 @@ function useFiledConversations(names: readonly string[], enabled: boolean) {
 /** How many conversations the sidebar's Recent group lists (newest first). */
 export const RECENT_CONVERSATIONS = 20;
 
-/** The caller's most recently active conversations: one page, for the sidebar and Home. */
+/** The caller's most recently active conversations: one page, for the sidebar and New chat. A visitor has none (no call). */
 export function useRecentConversations(enabled = true) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   return useQuery({
     queryKey: conversationKeys.recent(id),
     queryFn: () => listRecentConversations(id, RECENT_CONVERSATIONS),
-    enabled,
+    enabled: enabled && !visitor,
     staleTime: 30_000,
   });
 }
 
-/** The caller's projects (empty when projects are unavailable); refreshes on every adapter change. */
+/** The caller's projects (empty when projects are unavailable); refreshes on every adapter change. A visitor has none (no call). */
 export function useProjects() {
   const scope = useProjectScope();
+  const { visitor } = useWorkspace();
   const qc = useQueryClient();
   const key = projectKeys.list(scope.workspace, scope.user);
   useEffect(() => projectsAdapter.subscribe(() => void qc.invalidateQueries({ queryKey: projectKeys.all(scope.workspace) })), [qc, scope.workspace]);
   return useQuery({
     queryKey: key,
     queryFn: () => projectsAdapter.list(scope),
-    enabled: !!scope.user,
-    staleTime: Infinity,
+    enabled: !!scope.user && !visitor,
   });
 }
 

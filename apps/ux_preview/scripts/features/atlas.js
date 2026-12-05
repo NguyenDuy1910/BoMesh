@@ -568,7 +568,7 @@
   const BG_DEFAULT = 25;
   const strengthOf = v => (Number.isFinite(+v) ? Math.min(100, Math.max(0, Math.round(+v))) : BG_DEFAULT);
   const BG_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/svg+xml'], BG_MAX = 10 * 1024 * 1024, BG_W = 1920, BG_SMALL = 1200;
-  /** The image under its wash: Home's canvas, the dialog's preview and the Settings thumbnail. --s (0–1) drives the wash, blur
+  /** The image under its wash: the map's canvas, the dialog's preview and the Settings thumbnail. --s (0–1) drives the wash, blur
       and saturation in CSS, so a slider can change it without a re-render. */
   const backdrop = (bg, strength = BG_DEFAULT, cls = '') => `<div class="${cx('atlas__backdrop', cls)}" style="background-image:url(&quot;${esc(bg.src)}&quot;);--s:${strengthOf(strength) / 100}" aria-hidden="true"></div>`;
   const bgForm = () => S.ui.mapBg;

@@ -19,12 +19,13 @@ import type { ConversationScope } from "../api";
  */
 export function useScope(scope: ConversationScope) {
   const { workspace, hasModule, settings, member } = useWorkspace();
+  const personal = member?.personalCollection;
   const bases = useKnowledgeBases();
   const spaces = useMySpaces();
-  // Readable bases; personal ones only when they're mine (admins can read others' "My files").
+  // Readable bases; personal ones only when they're mine (admins can read others' "My files"). A visitor has none.
   const readable = useMemo(
-    () => (bases.data ?? []).filter((b) => b.access !== "LOCKED" && (b.itemType !== "PERSONAL" || b.name === member.personalCollection)),
-    [bases.data, member.personalCollection],
+    () => (bases.data ?? []).filter((b) => b.access !== "LOCKED" && (b.itemType !== "PERSONAL" || (!!personal && b.name === personal))),
+    [bases.data, personal],
   );
   const readableNames = useMemo(() => new Set(readable.map((b) => b.name ?? "")), [readable]);
   // Spaces offered as a scope: mine, with knowledge I can read.
@@ -34,7 +35,7 @@ export function useScope(scope: ConversationScope) {
   );
   const spaceName = scope.spaces?.[0];
   const space = spaceName && hasModule("spaces") ? ((spaces.data ?? []).find((s) => s.name === spaceName) ?? null) : null;
-  const nameOf = (b: (typeof readable)[number]) => (b.name === member.personalCollection ? "Tệp của tôi" : (b.displayName ?? ""));
+  const nameOf = (b: (typeof readable)[number]) => (personal && b.name === personal ? "Tệp của tôi" : (b.displayName ?? ""));
   const chosen = (scope.collections ?? []).map((c) => readable.find((b) => b.name === c)).filter((b) => !!b);
   const names = chosen.map(nameOf);
   const wsName = workspace.displayName ?? "không gian làm việc của bạn";
@@ -62,6 +63,7 @@ export function useScope(scope: ConversationScope) {
  */
 export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onChange: (scope: ConversationScope) => void }) {
   const { settings, member } = useWorkspace();
+  const mine = member?.personalCollection;
   const s = useScope(scope);
   // "Specific collections" chosen before any collection is ticked.
   const [pickKbs, setPickKbs] = useState(false);
@@ -126,8 +128,8 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
         </div>
         {mode === "kbs" ? (
           <div className="chat-scope-pop__kbs" role="group" aria-label="Kho tài liệu">
-            {[...s.readable].sort((a, b) => Number(b.name === member.personalCollection) - Number(a.name === member.personalCollection)).map((b) => {
-              const personal = b.name === member.personalCollection;
+            {[...s.readable].sort((a, b) => Number(!!mine && b.name === mine) - Number(!!mine && a.name === mine)).map((b) => {
+              const personal = !!mine && b.name === mine;
               const KbIcon = personal ? User : BookOpen;
               return (
                 <Checkbox key={b.name} isSelected={(scope.collections ?? []).includes(b.name ?? "")} onChange={() => toggleKb(b.name ?? "")}>

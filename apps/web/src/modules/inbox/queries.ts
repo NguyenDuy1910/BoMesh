@@ -34,10 +34,17 @@ export const inboxKeys = {
   contributions: (ws: string, ids: readonly string[]) => [ws, "contributions", "inbox", ids] as const,
 };
 
-/** The bell's unread count: one `pageSize=1` read, refreshed every minute while the tab is visible (never in the background). */
+/** The bell's unread count: one `pageSize=1` read, refreshed every minute while the tab is visible (never in the background).
+ *  The Inbox is a member's: none for a visitor. */
 export function useUnreadNotificationCount() {
-  const { id, memberId } = useWorkspace();
-  return useQuery({ queryKey: inboxKeys.unread(id), queryFn: () => countUnreadNotifications(id, memberId), staleTime: 30_000, refetchInterval: 60_000 });
+  const { id, memberId, visitor } = useWorkspace();
+  return useQuery({
+    queryKey: inboxKeys.unread(id),
+    queryFn: () => countUnreadNotifications(id, memberId ?? "me"),
+    enabled: !visitor,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
 }
 
 /** The inbox list, newest first, a page at a time; mounted only while the inbox is open. */
@@ -45,7 +52,7 @@ export function useNotificationList() {
   const { id, memberId } = useWorkspace();
   const query = useInfiniteQuery({
     queryKey: inboxKeys.list(id),
-    queryFn: ({ pageParam }) => listNotificationPage(id, memberId, pageParam),
+    queryFn: ({ pageParam }) => listNotificationPage(id, memberId ?? "me", pageParam),
     initialPageParam: "",
     getNextPageParam: (last) => last.nextPageToken || undefined,
     staleTime: 30_000,
@@ -114,7 +121,8 @@ type ListData = InfiniteData<NotificationPage, string>;
  * are read again so the count stays the server's.
  */
 export function useInboxMutations() {
-  const { id, memberId } = useWorkspace();
+  const { id, memberId: me } = useWorkspace();
+  const memberId = me ?? "me";
   const qc = useQueryClient();
   const patchRows = (fn: (rows: Notification[]) => Notification[]) =>
     qc.setQueryData<ListData>(inboxKeys.list(id), (data) => data && { ...data, pages: data.pages.map((p) => ({ ...p, notifications: fn(p.notifications) })) });

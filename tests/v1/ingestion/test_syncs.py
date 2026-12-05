@@ -117,29 +117,6 @@ async def test_create_sync_request_id_replays_and_authorization(
     assert (missing.status_code, status(missing)) == (404, "NOT_FOUND")
 
 
-@pytest.mark.skip(reason="Temporal disabled")
-async def test_a_sync_that_cannot_start_ends_failed(
-    scene: Scene, sessions: Sessions, fakes: Fakes, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    source = await _idle_source(scene, sessions, "unreachable")
-
-    async def unavailable(*_: object, **__: object) -> bool:
-        raise ConnectionError("Temporal is down")
-
-    monkeypatch.setattr(type(fakes.workflows), "start_source_sync", unavailable)
-    response = await scene.as_admin.post(syncs_url(scene.workspace, "unreachable"), json={})
-
-    assert response.status_code == 200
-    assert response.json()["state"] == "FAILED"
-    assert response.json()["error"] == {
-        "code": 14,
-        "message": "The sync could not be started. Try again later.",
-    }
-    got = await scene.as_admin.get(source_url(scene.workspace, "unreachable"))
-    assert got.json()["state"] == "FAILED"
-    assert len(await syncs_of(sessions, source.id)) == 2  # type: ignore[attr-defined]
-
-
 async def test_get_sync(scene: Scene, sessions: Sessions, fakes: Fakes) -> None:
     created = await create_source(scene.as_admin, scene, "read")
     name = created["lastSync"]["sync"]

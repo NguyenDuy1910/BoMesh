@@ -1,21 +1,25 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 import sys
+from pathlib import Path
 
 import httpx
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
-from openai import AsyncOpenAI, RateLimitError
+from openai import AsyncOpenAI
 
 from bomesh.agent.transports.openai import OpenAITransport
+from bomesh.agent.transports.opencode import OpenCodeTransport
 from bomesh.agent.transports.openrouter import OpenRouterTransport
 from bomesh.document_index import EmbeddingRejectedError, EmbeddingService
-from bomesh.services.knowledge_items.indexing import failure_message
+from bomesh.provider_gate import ProviderUnavailableError, RetryPolicy
 from config.env_config import ModelConfig
+
+#: Retries without real waits (Retry-After absent in these responses).
+_FAST = RetryPolicy(attempts=3, base_delay=0.001, max_delay=0.002)
 
 
 @pytest.mark.asyncio
@@ -129,41 +133,73 @@ async def test_openrouter_query_embedding_validates_input_and_vector() -> None:
     await client.aclose()
 
 
-def _status_transport(status: int, body: dict[str, object]) -> tuple[OpenRouterTransport, httpx.AsyncClient]:
+def _status_transport(
+    *responses: tuple[int, dict[str, object]],
+) -> tuple[OpenRouterTransport, httpx.AsyncClient, list[httpx.Request]]:
+    """A transport answering ``responses`` in turn (the last one repeats)."""
+
+    sent: list[httpx.Request] = []
+
     async def handler(request: httpx.Request) -> httpx.Response:
+        sent.append(request)
+        status, body = responses[min(len(sent), len(responses)) - 1]
         return httpx.Response(status, json=body, request=request)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
     return (
-        OpenRouterTransport(api_key="test-key", embedding_model="test-model", client=client),
+        OpenRouterTransport(
+            api_key="test-key", embedding_model="test-model", client=client, retry_policy=_FAST
+        ),
         client,
+        sent,
     )
 
 
 @pytest.mark.asyncio
-async def test_a_refused_key_is_a_rejection_people_can_act_on() -> None:
-    transport, client = _status_transport(
-        403,
-        {"error": {"message": "Key limit exceeded (total limit). Manage it using https://openrouter.ai/keys/secret-hash", "code": 403}},
+async def test_a_spent_key_is_an_unavailable_provider_not_retried() -> None:
+    transport, client, sent = _status_transport(
+        (
+            403,
+            {"error": {"message": "Key limit exceeded (total limit). Manage it using https://openrouter.ai/keys/secret-hash", "code": 403}},
+        ),
     )
 
-    with pytest.raises(EmbeddingRejectedError) as rejected:
+    with pytest.raises(ProviderUnavailableError) as unavailable:
         await transport.embed_documents(["policy"])
 
-    assert rejected.value.status_code == 403
-    assert "Key limit exceeded" in str(rejected.value)
-    shown = failure_message(rejected.value)
-    assert "HTTP 403" in shown and "administrator" in shown
-    assert "secret-hash" not in shown
+    assert (unavailable.value.reason, unavailable.value.status_code) == ("quota", 403)
+    # One request: a spent key is the same for every retry and every document.
+    assert len(sent) == 1
+    shown = str(unavailable.value)
+    assert "administrator" in shown and "secret-hash" not in shown
     await client.aclose()
 
 
 @pytest.mark.asyncio
-async def test_rate_limiting_stays_a_transient_failure() -> None:
-    transport, client = _status_transport(429, {"error": {"message": "slow down"}})
+async def test_a_bad_embedding_request_stays_a_rejection() -> None:
+    transport, client, sent = _status_transport((400, {"error": {"message": "input too long"}}))
 
-    with pytest.raises(httpx.HTTPStatusError):
+    with pytest.raises(EmbeddingRejectedError) as rejected:
         await transport.embed_documents(["policy"])
+
+    assert rejected.value.status_code == 400 and "input too long" in str(rejected.value)
+    assert len(sent) == 1
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_rate_limiting_is_retried_then_an_outage() -> None:
+    vector = {"data": [{"embedding": [0.5, 0.25]}]}
+    transport, client, sent = _status_transport((429, {"error": {"message": "slow down"}}), (200, vector))
+    assert await transport.embed_documents(["policy"]) == [[0.5, 0.25]]
+    assert len(sent) == 2
+    await client.aclose()
+
+    transport, client, sent = _status_transport((503, {"error": {"message": "upstream down"}}))
+    with pytest.raises(ProviderUnavailableError) as unavailable:
+        await transport.embed_documents(["policy"])
+    assert unavailable.value.reason == "outage"
+    assert len(sent) == _FAST.attempts
     await client.aclose()
 
 
@@ -177,7 +213,7 @@ def _openai_transport(
         http_client=http_client,
         max_retries=0,
     )
-    return OpenAITransport(embedding_model=embedding_model, client=client), http_client
+    return OpenAITransport(embedding_model=embedding_model, client=client, retry_policy=_FAST), http_client
 
 
 @pytest.mark.asyncio
@@ -214,21 +250,30 @@ async def test_openai_serves_the_openrouter_named_model_under_the_same_identity(
 
 @pytest.mark.asyncio
 async def test_openai_embedding_refusals_and_rate_limits_keep_their_meaning() -> None:
-    status = 401
+    status, sent = 401, 0
 
     async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        sent += 1
         return httpx.Response(
             status, json={"error": {"message": "Incorrect API key provided"}}, request=request
         )
 
     transport, client = _openai_transport(handler)
-    with pytest.raises(EmbeddingRejectedError) as rejected:
+    with pytest.raises(ProviderUnavailableError) as unavailable:
         await transport.embed_query("policy")
-    assert rejected.value.status_code == 401
+    assert (unavailable.value.reason, sent) == ("auth", 1)
 
-    status = 429
-    with pytest.raises(RateLimitError):
+    status, sent = 429, 0
+    with pytest.raises(ProviderUnavailableError) as unavailable:
         await transport.embed_query("policy")
+    # Retried by the transport alone (the SDK's own retries are off), then an outage.
+    assert (unavailable.value.reason, sent) == ("outage", _FAST.attempts)
+
+    status, sent = 400, 0
+    with pytest.raises(EmbeddingRejectedError):
+        await transport.embed_query("policy")
+    assert sent == 1
     await client.aclose()
 
 
@@ -259,3 +304,106 @@ def test_embedding_provider_defaults_to_openrouter_and_rejects_unknown_values(
     monkeypatch.setenv("BOMESH_EMBEDDING_PROVIDER", "azure")
     with pytest.raises(RuntimeError, match="BOMESH_EMBEDDING_PROVIDER"):
         ModelConfig.from_environment()
+
+
+def _opencode_transport(handler, **kwargs) -> tuple[OpenCodeTransport, httpx.AsyncClient]:
+    http_client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = AsyncOpenAI(
+        api_key="test-key",
+        base_url=OpenCodeTransport.DEFAULT_BASE_URL,
+        http_client=http_client,
+        max_retries=0,
+    )
+    return OpenCodeTransport(client=client, retry_policy=_FAST, **kwargs), http_client
+
+
+@pytest.mark.asyncio
+async def test_opencode_serves_vendor_named_models_under_their_bare_id() -> None:
+    """OpenCode names models bare; the configured ``vendor/model`` stays the identity."""
+
+    seen: list[tuple[str, dict[str, object]]] = []
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        seen.append((request.url.path, {"model": body["model"], "input": body["input"]}))
+        if request.url.path.endswith("/embeddings"):
+            return httpx.Response(
+                200,
+                json={
+                    "object": "list",
+                    "model": body["model"],
+                    "data": [
+                        {"object": "embedding", "index": 1, "embedding": [3, 4.5]},
+                        {"object": "embedding", "index": 0, "embedding": [1.0, 2]},
+                    ],
+                    "usage": {"prompt_tokens": 2, "total_tokens": 2},
+                },
+                request=request,
+            )
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_1",
+                "object": "response",
+                "created_at": 0,
+                "model": body["model"],
+                "status": "completed",
+                "output": [],
+                "parallel_tool_calls": True,
+                "tool_choice": "auto",
+                "tools": [],
+            },
+            request=request,
+        )
+
+    transport, client = _opencode_transport(
+        handler,
+        model="openai/gpt-5.6-luna",
+        embedding_model="openai/text-embedding-3-small",
+    )
+
+    assert isinstance(transport, EmbeddingService)
+    assert transport.embedding_model == "openai/text-embedding-3-small"
+    assert await transport.embed_documents([" first ", "second"]) == [[1.0, 2.0], [3.0, 4.5]]
+    await transport.responses(input="hi")
+    assert seen == [
+        (
+            "/inference/openai/v1/embeddings",
+            {"model": "text-embedding-3-small", "input": ["first", "second"]},
+        ),
+        ("/inference/openai/v1/responses", {"model": "gpt-5.6-luna", "input": "hi"}),
+    ]
+    await client.aclose()
+
+
+@pytest.mark.asyncio
+async def test_opencode_embedding_refusals_are_not_retried() -> None:
+    sent = 0
+
+    async def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal sent
+        sent += 1
+        return httpx.Response(
+            401, json={"type": "error", "error": {"message": "Missing API key."}}, request=request
+        )
+
+    transport, client = _opencode_transport(handler, embedding_model="qwen/qwen3-embedding-8b")
+    with pytest.raises(ProviderUnavailableError) as unavailable:
+        await transport.embed_query("policy")
+    assert (unavailable.value.reason, sent) == ("auth", 1)
+    await client.aclose()
+
+
+def test_opencode_provider_serves_the_agent_from_opencode_model(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BOMESH_AGENT_MODEL_PROVIDER", "opencode")
+    monkeypatch.setenv("OPENROUTER_MODEL", "openai/gpt-5.6-luna")
+    monkeypatch.setenv("OPENCODE_MODEL", "openai/gpt-6.1-sol")
+    monkeypatch.setenv("BOMESH_EMBEDDING_PROVIDER", "opencode")
+    monkeypatch.setenv("EMBEDDING_MODEL", "qwen/qwen3-embedding-8b")
+
+    config = ModelConfig.from_environment()
+
+    assert (config.agent_provider, config.chat_model) == ("opencode", "openai/gpt-6.1-sol")
+    assert config.embedding_provider == "opencode"

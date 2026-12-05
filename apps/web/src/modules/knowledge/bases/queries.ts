@@ -118,7 +118,7 @@ const REQUESTS_PAGE = 50;
 /** Pending requests other people sent for this base (its owners decide them): one page, and their count. */
 export function usePendingRequestsFor(base: Item | null | undefined) {
   const { id, member, hasModule } = useWorkspace();
-  const filter = pendingFor(base?.name ?? "", { not: member.name ?? "" });
+  const filter = pendingFor(base?.name ?? "", { not: member?.name ?? "" });
   const query = useQuery({
     queryKey: [...basesKeys.requests(id), filter],
     queryFn: () => listAccessRequests(id, filter, REQUESTS_PAGE),
@@ -135,7 +135,7 @@ export function usePendingRequestCounts(collections: readonly Item[]): ReadonlyM
   const owned = hasModule("requests") ? collections.filter((c) => isOwner(c) && c.name) : [];
   return useQueries({
     queries: owned.map((c) => {
-      const filter = pendingFor(c.name ?? "", { not: member.name ?? "" });
+      const filter = pendingFor(c.name ?? "", { not: member?.name ?? "" });
       return { queryKey: [...basesKeys.requests(id), "count", filter], queryFn: async () => (await listAccessRequests(id, filter, 1)).totalSize ?? 0, staleTime: 30_000 };
     }),
     combine: (results) => new Map(results.flatMap((r, i) => (r.data === undefined ? [] : [[owned[i]?.name ?? "", r.data] as const]))),
@@ -145,11 +145,11 @@ export function usePendingRequestCounts(collections: readonly Item[]): ReadonlyM
 /** The caller's pending request for a base (`null` when none): one read of at most one request. */
 export function useMyAccessRequest(baseName: string | null | undefined) {
   const { id, member, hasModule } = useWorkspace();
-  const filter = pendingFor(baseName ?? "", { is: member.name ?? "" });
+  const filter = pendingFor(baseName ?? "", { is: member?.name ?? "" });
   const query = useQuery({
     queryKey: [...basesKeys.requests(id), filter],
     queryFn: () => listAccessRequests(id, filter, 1),
-    enabled: !!baseName && hasModule("requests"),
+    enabled: !!baseName && !!member && hasModule("requests"),
     staleTime: 30_000,
   });
   const data: AccessRequest | null = query.data?.requests?.[0] ?? null;

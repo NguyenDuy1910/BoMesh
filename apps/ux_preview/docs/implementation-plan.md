@@ -288,7 +288,7 @@ Acceptance: missing-string reporter shows zero unmatched strings on the core flo
 
 ### 6.2 Core flows (run in EN and VI)
 
-Sign in → choose workspace → Home → Browse/search → open a document → Save → Ask AI → answer with citations → Update answer → New chat → Contribute a document → Studio: process (with and without *Read text in images*) → review: Approve & publish / Request changes / Decline → Undo → Collections: archive → Undo → People: add people, remove a member → Settings: change and save → Inbox → sign out.
+Open BoMesh signed out → Browse as a visitor (no sign-in asked) → open a document → *Sign in to continue* → the document opens → Save → Ask AI → answer with citations → Update answer → New chat → Contribute a document → Studio: process (with and without *Read text in images*) → review: Approve & publish / Request changes / Decline → Undo → Collections: archive → Undo → People: add people, remove a member → Settings: change and save → Inbox → sign out. Admins: `/signin` → their workspace.
 
 ### 6.3 Checklist
 
@@ -303,7 +303,7 @@ Sign in → choose workspace → Home → Browse/search → open a document → 
 **Localization**
 - [ ] In Vietnamese, the core flows show no English except product names, file types and content.
 - [ ] No sentence mixes Vietnamese and English (check processing failures, inbox, toasts with names).
-- [ ] Names inside sentences ("You joined {space}") are never translated, including names equal to UI words ("Home", "Topics").
+- [ ] Names inside sentences ("You joined {space}") are never translated, including names equal to UI words ("Home", "Classification").
 - [ ] Numbers, sizes, dates and relative times follow the locale (1.234 · 1,5 MB · 22 thg 11, 2026 · 5 phút trước).
 - [ ] Short controls fit Vietnamese at 390 px without clipping; diacritics aren't cut.
 - [ ] Switching language keeps unsaved form input and updates `<html lang>`.

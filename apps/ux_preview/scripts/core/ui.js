@@ -43,7 +43,7 @@ function chip(label, o = {}) {
 }
 /* Status vocabulary — one place, plain language. Healthy steady states are quiet (tertiary). */
 const STATUS = {
-  doc: { ready: ['success', 'Processed', 'tertiary'], processing: ['accent', 'Processing', 'soft', 1], pending: ['default', 'Not processed'], failed: ['danger', 'Processing failed'], outdated: ['warning', 'Outdated'], unsupported: ['default', 'Not supported'] },
+  doc: { ready: ['success', 'Processed', 'tertiary'], processing: ['accent', 'Processing', 'soft', 1], pending: ['default', 'Not processed'], analyzed: ['default', 'Analyzed, not indexed'], held: ['warning', 'Awaiting confirmation'], failed: ['danger', 'Processing failed'], outdated: ['warning', 'Outdated'], unsupported: ['default', 'Not supported'] },
   source: { healthy: ['success', 'Up to date', 'tertiary'], syncing: ['accent', 'Syncing', 'soft', 1], failed: ['danger', 'Sync failed'], reconnect: ['danger', 'Reconnect needed'], paused: ['default', 'Paused'] },
   account: { connected: ['success', 'Connected', 'tertiary'], expired: ['danger', 'Reconnect needed'], error: ['warning', 'Can’t reach'], disabled: ['default', 'Disabled'] },
   run: { queued: ['accent', 'Queued', 'soft', 1], running: ['accent', 'In progress', 'soft', 1], completed: ['success', 'Completed', 'tertiary'], partial: ['warning', 'Completed with issues'], failed: ['danger', 'Failed'], cancelled: ['default', 'Cancelled'] },
@@ -90,10 +90,10 @@ const kbd = k => `<kbd class="kbd">${esc(k)}</kbd>`;
 /** Category tones (tokens.css `--tone-*`): identity colors for kinds (permission groups, roles), never for status. */
 const CATEGORY_TONES = ['blue', 'violet', 'teal', 'amber', 'pink', 'green'];
 const categoryTone = key => CATEGORY_TONES[hashOf(String(key)) % CATEGORY_TONES.length];
-/** A stable color for one of many kinds (topic domains): a hue hashed from `key`, skipping the red band status owns, at the
+/** A stable color for one of many kinds (top concepts): a hue hashed from `key`, skipping the red band status owns, at the
     lightness and chroma of the category tones. Six tones are too few for dozens of domains; this keeps neighbours apart. */
 const categoryColor = key => `oklch(63% 0.15 ${45 + (hashOf(String(key)) % 300)})`;
-/** The colors people give topic domains (Topic.color, lowercase #rrggbb): twelve hues apart, mid-tone so their soft tiles and
+/** The colors people give top concepts (concept.color, lowercase #rrggbb): twelve hues apart, mid-tone so their soft tiles and
     tags read in light and dark, no status red. The web's `DOMAIN_COLORS` (src/lib/tones.ts) is the same list. */
 const DOMAIN_COLORS = [['#2f6fb5', 'Blue'], ['#0e7c66', 'Emerald'], ['#c2620f', 'Orange'], ['#6b4fbf', 'Violet'], ['#b4467a', 'Pink'], ['#1f7a8c', 'Cyan'],
   ['#4e6b2e', 'Olive'], ['#a8790e', 'Amber'], ['#4c51bf', 'Indigo'], ['#9c3fa8', 'Plum'], ['#8a5a3c', 'Brown'], ['#4f5865', 'Slate']];
@@ -118,10 +118,11 @@ const tick = (on, { yes = 'Allowed', no = 'Not allowed' } = {}) =>
       `desc` as its meta lines); the top row keeps the parent trail and the actions, and shows the title once the block
     scrolls away. `heading` replaces the hero's plain H1 when the title is interactive (e.g. rename). `inPage: true` is for
     surfaces that draw their own identity block with the H1 (the reader): the top row treats it as a hero but nothing is
-    rendered. Returns the HTML to place first in the page ('' for index pages). */
-function pageHeader({ title, desc = '', meta = '', actions = '', extra = '', lead = '', heading = '', inPage = false }) {
+    rendered. `center` (index pages): tools centred in the top row over the page (Browse's search and Ask AI). Returns the HTML to
+    place first in the page ('' for index pages). */
+function pageHeader({ title, desc = '', meta = '', actions = '', extra = '', lead = '', heading = '', inPage = false, center = '' }) {
   // Index pages: `heading` (e.g. editableTitle({ tag: 'h1', cls: 'topbar__title' })) replaces the top row's plain H1.
-  S.head = { title, extra, actions, meta: lead || inPage ? '' : meta || desc, hero: !!lead || inPage, heading: lead || inPage ? '' : heading };
+  S.head = { title, extra, actions, center, meta: lead || inPage ? '' : meta || desc, hero: !!lead || inPage, heading: lead || inPage ? '' : heading };
   if (!lead) return '';
   return `<header class="page-hero" id="page-hero"><div class="page-hero__lead">${lead}</div><div class="page-hero__body"><div class="page-hero__title-row">${heading || `<h1 class="page-hero__title">${esc(title)}</h1>`}${extra}</div>${desc ? `<div class="page-hero__meta">${desc}</div>` : ''}</div></header>`;
 }
@@ -301,11 +302,12 @@ function tabs(items, active, base, { variant = 'secondary', act, label = 'Sectio
     - bind:  dotted S.ui path (dialogs/pickers); `live` re-renders on each keystroke;
     - act:   A[act](el, e) runs on each keystroke (with or without bind).
     Always has a clear (×) button while non-empty (CSS-driven, so it appears without a re-render); Escape clears too.
-    size: sm (toolbars, default) | md (dialogs/pickers) | lg (page-level search). full: no max width. enter: A[enter] on ↵. */
-function searchField({ uiKey, bind, act, value, placeholder = 'Search', id, size = 'sm', autofocus, label, full, live, enter, cls = '' }) {
+    size: sm (toolbars, default) | md (dialogs/pickers) | lg (page-level search). full: no max width. enter: A[enter] on ↵.
+    blur: A[blur] when the person leaves the field; esc: A[esc] on Escape once the field is empty (a non-empty one clears first). */
+function searchField({ uiKey, bind, act, value, placeholder = 'Search', id, size = 'sm', autofocus, label, full, live, enter, blur, esc: onEsc, cls = '' }) {
   const v = value ?? (uiKey ? ui(uiKey).q : bind ? getPath(bind) : '') ?? '';
   id = id || (uiKey ? uiKey + '-q' : bind ? 'sf-' + bind.replace(/\W/g, '-') : 'sf-' + (act || 'q'));
-  const attrs = [uiKey ? `data-input="ui-q" data-ui="${uiKey}"` : act ? `data-input="${act}"` : '', bind && `data-bind="${bind}"`, live && 'data-live', enter && `data-enter="${enter}"`, autofocus && 'data-autofocus'].filter(Boolean).join(' ');
+  const attrs = [uiKey ? `data-input="ui-q" data-ui="${uiKey}"` : act ? `data-input="${act}"` : '', bind && `data-bind="${bind}"`, live && 'data-live', enter && `data-enter="${enter}"`, blur && `data-blur="${blur}"`, onEsc && `data-esc="${onEsc}"`, autofocus && 'data-autofocus'].filter(Boolean).join(' ');
   return `<div class="${cx('search-field', 'search-field--' + size, (full || size === 'lg') && 'search-field--full', cls)}">${ic('search', size === 'lg' ? 'i-lg' : '')}<input class="${cx('input', size !== 'md' && 'input--' + size)}" id="${id}" type="search" placeholder="${esc(placeholder || ' ')}" value="${esc(v)}" ${attrs} aria-label="${esc(label || placeholder)}" autocomplete="off" enterkeyhint="search"><span class="search-field__clear">${iconBtn('x', 'Clear search', { size: 'sm', act: 'search-clear' })}</span></div>`;
 }
 /** Single-select filter (dropdown). options: [[value,label],…]; '' = any. */

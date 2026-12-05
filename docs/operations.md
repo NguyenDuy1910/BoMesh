@@ -9,7 +9,7 @@ boundaries that must be configured explicitly in deployment. Start with
 | File | Purpose |
 | --- | --- |
 | `backend/.env.example` | Complete configuration template; `make config` copies it to the ignored root `.env`. The WebUI reads its `NEXT_PUBLIC_*` variables from the same root `.env`. |
-| `deployment/compose.yml` | Local PostgreSQL, Qdrant, Gotenberg, and RustFS topology (the Temporal services are commented out while Temporal is disabled). Optional Compose overrides go in ignored `deployment/.env`; `make` targets pass the RustFS keys from the root `.env`. |
+| `deployment/compose.yml` | Local PostgreSQL, Qdrant, Gotenberg, and RustFS topology, plus the `worker`-profile ingestion worker (`make worker`). Optional Compose overrides go in ignored `deployment/.env`; `make` targets pass the RustFS keys from the root `.env`. |
 
 Do not commit credentials, encryption keys, signed object URLs, or deployment
 environment files.
@@ -64,6 +64,15 @@ BOMESH_CONTEXTUALIZATION_MODEL=
 # empty = omit). A reasoning model otherwise spends their small output budget.
 BOMESH_CONTEXTUALIZATION_REASONING_EFFORT=none
 BOMESH_HYBRID_CANDIDATE_LIMIT=20
+# Distinct texts per embedding request.
+BOMESH_DOCUMENT_EMBEDDING_BATCH_SIZE=96
+# Model calls in flight per process, whatever the number of documents at once:
+# chat (classification + contextualization), vision (scanned pages, pictures),
+# ingestion embeddings. Transient failures are retried with backoff; a spent or
+# rejected key pauses the work instead of failing documents.
+BOMESH_MODEL_CONCURRENCY=16
+BOMESH_VISION_CONCURRENCY=4
+BOMESH_EMBEDDING_CONCURRENCY=4
 ```
 
 The local Qdrant collection has one dense vector named `content` and one sparse
@@ -82,17 +91,84 @@ stops it gracefully: it gives back the documents in flight for another
 replica.
 
 ```dotenv
-BOMESH_INGESTION_MAX_CONCURRENT_RUNS=2        # runs (and syncs) per worker
-BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS=4   # documents processed at once per worker
+BOMESH_INGESTION_MAX_CONCURRENT_RUNS=2        # runs per worker
+BOMESH_INGESTION_MAX_CONCURRENT_SYNCS=2       # source syncs per worker
+BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS=8   # documents processed at once per worker
+BOMESH_PREVIEW_CONVERSIONS=2                  # preview conversions at once (own limit)
 BOMESH_INGESTION_POLL_SECONDS=2
 BOMESH_INGESTION_GRACEFUL_SHUTDOWN_SECONDS=30
+# Per-document deadline (errorClass `timeout`); originals of at least
+# LARGE_DOCUMENT_BYTES (scanned PDFs, large workbooks) get the larger one.
+BOMESH_INGESTION_DOCUMENT_TIMEOUT_SECONDS=900
+BOMESH_INGESTION_LARGE_DOCUMENT_TIMEOUT_SECONDS=3600
+BOMESH_INGESTION_LARGE_DOCUMENT_BYTES=8388608
+# Killable parsing children (0: parse in a worker thread), files each parses
+# before it is replaced, and the resident memory that stops one (errorClass
+# `resource_limit`).
+BOMESH_INGESTION_PARSE_PROCESSES=4
+BOMESH_INGESTION_PARSE_TASKS_PER_PROCESS=25
+BOMESH_INGESTION_PARSE_MEMORY_BYTES=1610612736
 # Direct PostgreSQL connection holding the worker's advisory locks; required
 # when DATABASE_URL goes through a transaction-pooling pgbouncer.
 BOMESH_INGESTION_LOCK_DATABASE_URL=
+# Runs this worker claims: default (every run except trigger BULK) or bulk.
+BOMESH_INGESTION_RUN_LANE=default
 ```
 
 Batching per run stays `BOMESH_INGESTION_BATCH_MAX_ITEMS`,
 `BOMESH_INGESTION_BATCH_MAX_BYTES` and `BOMESH_INGESTION_RUN_PARALLELISM`.
+The model calls those documents make are bounded separately, per process, by
+`BOMESH_MODEL_CONCURRENCY`, `BOMESH_VISION_CONCURRENCY` and
+`BOMESH_EMBEDDING_CONCURRENCY` ("Document index configuration"), so raising
+the documents at once never multiplies what a provider sees. A spent or
+rejected model key pauses the run (still `RUNNING`, its tasks `QUEUED`) and
+it resumes by itself once the provider answers again
+([States](../backend/docs_design/document_contract.md#states)).
+
+The `make worker` container is capped at `WORKER_MEMORY_LIMIT` (default
+`8g`): the worker itself, the parsing forkserver's shared imports and the
+parsing children, each of which is stopped at its own limit first. Lower
+`BOMESH_INGESTION_MAX_CONCURRENT_DOCUMENTS` or
+`BOMESH_INGESTION_PARSE_PROCESSES` before lowering the cap.
+
+### Run lanes
+
+Every worker belongs to one lane. Deployed workers, `main.py`'s worker and
+`make worker` are `default`: they claim every run except trigger `BULK` and
+alone run source syncs, schedules, index upkeep and previews. The `bulk` lane
+is the bulk ingestion script's in-process worker
+(`bomesh.services.ingestion.worker.run_lane`, [Bulk
+ingestion](../backend/docs_design/document_contract.md#bulk-ingestion)): it
+claims only the script's `BULK` runs, with the script's model profile, and
+nothing else. A `BULK` run therefore never moves while no script runs — the
+default workers leave it queued, and the next script start resumes it — and
+the script never takes the web flow's runs. Covers and previews of the
+documents the script imports are still produced by a `default` worker.
+
+### Bulk load
+
+A whole corpus (thousands of files) is loaded by the bulk ingestion script,
+in its own process on the machine that holds the corpus
+(`backend/script/ingestion_prod/`; the full operator procedure is its
+[README](../backend/script/ingestion_prod/README.md)):
+
+1. `make db-reset` and `make qdrant-init` — a current schema (with the
+   reseeded workspaces and folders) and the derived collection with its
+   millions-of-points configuration (`database_architecture.md` "Vector
+   index"); `make worker` rebuilds the default lane on the current code.
+2. `cd backend && uv run python -m script.ingestion_prod <profile> preflight`
+   — go/no-go for the environment, schema, stores, models, disk and lane.
+3. `… <profile> plan --apply`, then `… <profile> run --qdrant-bulk` — import
+   and process, pipelined. `--qdrant-bulk` keeps Qdrant's indexing threshold
+   at 0 while points arrive and restores it at the end (also on Ctrl-C);
+   Qdrant then builds the HNSW graph in the background — searches stay
+   correct meanwhile, only slower. (`make qdrant-indexing` sets the
+   threshold by hand.)
+4. Review in Knowledge Studio, then `… <profile> publish --folder <path>`.
+
+The script's worker capacity comes from its profile's `[environment]`
+(the settings above) and its model calls from the git-ignored
+`backend/script/ingestion_prod/.env.ingestion`.
 
 ## Object storage
 
@@ -106,25 +182,26 @@ business flow, object key, or database row.
 
 PostgreSQL stores no object key, bucket or provider path: every key is derived
 from row identities by `bomesh/storage/keys.py` (see
-[Object storage](../backend/docs_design/database_architecture.md#object-storage)). The first segment is the lifecycle class, the second
-the owning tenant UUID (`platform` for platform-level objects):
+[Object storage](../backend/docs_design/database_architecture.md#object-storage)). A key reads as a path:
+whose object it is (`workspaces/{code}`, the workspace's immutable web address,
+or `platform`), which part of the product (`files`, `branding`, `exports`),
+then an immutable identity:
 
 | Prefix | Holds |
 | --- | --- |
-| `content/{tenant}/{content_id}` | bytes of a revision (uploads, attachments, source originals, archive members, artifacts) |
-| `derived/{tenant}/{content_id}/{product}-v{n}[/{part}]` | representations, covers, artifact previews (rebuildable) |
-| `assets/{tenant}/{map-background,logo}/{image_id}` | workspace assets |
-| `exports/{tenant or platform}/{operation_id}` | export Operation results (CSV) |
+| `workspaces/{code}/files/{content_id}/original` | a file's bytes (uploads, chat attachments, source originals, archive members, artifacts) |
+| `workspaces/{code}/files/{content_id}/{product}-v{n}[/{part}]` | what is built from it: `preview-v1`, `thumbnail-v2`, `structure-v1/…`, `images-v1/…`, `ocr-v1/…`, `classification-v1/…` (rebuildable) |
+| `workspaces/{code}/branding/{logo,map-background}/{image_id}` | workspace logo and Home map image |
+| `workspaces/{code}/exports/{operation_id}.csv`, `platform/exports/{operation_id}.csv` | export Operation results |
 
 Keys never contain file names; the name is sent per download as
 `Content-Disposition` on the signed URL. A workspace's objects are one prefix
-per class (`{class}/{tenant}/`).
+(`workspaces/{code}/`), and a file's objects one folder.
 
-**Optional exports lifecycle rule.** Export CSVs stop being downloadable at the
-Operation's `result_expires_at` (7 days). To reclaim their space, add a bucket
-lifecycle rule expiring objects under `exports/` after 7 days, for example
-`mc ilm rule add --prefix exports/ --expire-days 7 rustfs/bomesh` (or the S3/R2
-console equivalent). No other class may get an expiry rule.
+**Exports.** Export CSVs stop being downloadable at the Operation's
+`result_expires_at` (7 days); the ingestion worker's hourly `export-purge`
+pass then deletes them (and any CSV whose operation is gone). No bucket
+lifecycle rule is needed, and no object may get one.
 
 ### RustFS (default for local and single-server deployment)
 
@@ -303,7 +380,7 @@ Knowledge documents are shown through the preview engine
 (`backend/bomesh/services/previews/`, `document_viewer.md`): the ingestion
 worker turns each revision's original into one representation (PDF, IMAGE,
 TABLE, TEXT, MEDIA or ARCHIVE) when its content arrives, stored once and
-immutable under its content's `derived/{tenant}/{content_id}/representation-v1`
+immutable under its file's `workspaces/{code}/files/{content_id}/preview-v1`
 key; requests never convert.
 Office, OpenDocument, RTF, HTML and e-mail files become PDF through Gotenberg,
 which `make services` starts (`deployment/compose.yml`, image
@@ -323,14 +400,8 @@ conversion stops after 120 s. Representation URLs are signed at the start of
 a `BOMESH_PREVIEW_URL_SECONDS` window (default 300), so a reopened document is
 served from the browser cache.
 
-Conversation artifacts may also write versioned WebP page images and a
-document rendition under their content's `derived/{tenant}/{content_id}/preview-v{n}/`
-prefix. Bound rendering
-with `BOMESH_PREVIEW_MAX_SOURCE_BYTES`, `BOMESH_PREVIEW_MAX_PAGES`,
-`BOMESH_PREVIEW_MAX_DIMENSION`, and `BOMESH_PREVIEW_WEBP_QUALITY`.
-
 The ingestion worker also writes one immutable cover WebP per document
-content (`derived/{tenant}/{content_id}/cover-v2`, at most 480 px wide) after its representation:
+content (`workspaces/{code}/files/{content_id}/thumbnail-v2`, at most 480 px wide) after its representation:
 page one of a PDF representation, so office documents get their real first
 page; sources over 50 MB get none. Cover URLs are signed with a timestamp
 aligned to a `BOMESH_PREVIEW_COVER_URL_SECONDS` window (default 3600), so a

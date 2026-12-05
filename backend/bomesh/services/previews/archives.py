@@ -1,13 +1,15 @@
-"""ARCHIVE: a ZIP file's entry list, read from its central directory only.
+"""ARCHIVE: an archive's entry list, read from its headers only.
 
 ``application/vnd.bomesh.archive+json``::
 
     {"schema": 1, "entries": [{"path", "sizeBytes", "directory"}, ...],
      "totalEntries", "truncated"}
 
-Nothing is extracted or decompressed: the end-of-central-directory record
-(ZIP64 included) gives the directory's place and entry count, and at most
-:data:`MAX_ENTRIES` entries are read from it.
+Nothing is extracted. A ZIP's end-of-central-directory record (ZIP64
+included) gives the directory's place and entry count, and at most
+:data:`MAX_ENTRIES` entries are read from it. A RAR or 7z is read through
+libarchive (:func:`bomesh.connector.file.archive.archive_entries`), header by
+header, the data of each entry skipped.
 """
 
 from __future__ import annotations
@@ -16,6 +18,7 @@ import struct
 from pathlib import Path
 from typing import BinaryIO
 
+from bomesh.connector.file.archive import ArchiveError, archive_entries
 from bomesh.services.previews.results import UNREADABLE, ConversionFailed, Output
 from bomesh.services.previews.tables import gzip_json
 
@@ -35,12 +38,17 @@ _CENTRAL_SIGNATURE = b"PK\x01\x02"
 _TAIL_BYTES = _EOCD.size + 0xFFFF
 _UTF8_FLAG = 0x800
 _ZIP64_EXTRA = 0x0001
+#: The leading bytes of a RAR (4 and 5) and of a 7z file.
+_LIBARCHIVE_SIGNATURES = (b"Rar!\x1a\x07", b"7z\xbc\xaf\x27\x1c")
 
 
 def produce_archive(source: Path) -> Output:
-    """The ARCHIVE representation of the ZIP file ``source``."""
+    """The ARCHIVE representation of the ZIP, RAR or 7z file ``source``."""
     with source.open("rb") as stream:
-        total, entries = _central_directory(stream, source.stat().st_size)
+        if stream.read(6).startswith(_LIBARCHIVE_SIGNATURES):
+            total, entries = _headers(source)
+        else:
+            total, entries = _central_directory(stream, source.stat().st_size)
     payload = {
         "schema": ARCHIVE_SCHEMA,
         "entries": entries,
@@ -54,6 +62,25 @@ def produce_archive(source: Path) -> Output:
         content_encoding="gzip",
         truncated=total > len(entries),
     )
+
+
+def _headers(source: Path) -> tuple[int, list[dict[str, object]]]:
+    entries: list[dict[str, object]] = []
+    total = 0
+    try:
+        for entry in archive_entries(source):
+            total += 1
+            if len(entries) < MAX_ENTRIES:
+                entries.append(
+                    {
+                        "path": entry.name,
+                        "sizeBytes": 0 if entry.directory else entry.size,
+                        "directory": entry.directory,
+                    }
+                )
+    except ArchiveError as exc:
+        raise ConversionFailed(UNREADABLE, str(exc)) from exc
+    return total, entries
 
 
 def _central_directory(stream: BinaryIO, size: int) -> tuple[int, list[dict[str, object]]]:

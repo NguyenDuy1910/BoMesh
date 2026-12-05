@@ -1,5 +1,6 @@
 "use client";
 
+import clsx from "clsx";
 import { ArrowLeft, ChevronRight, Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
@@ -7,6 +8,7 @@ import { Fragment } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { useMessages } from "@/lib/i18n";
 import type { RouteInfo, ShellMode } from "@/lib/navigation";
+import { useOptionalWorkspace } from "@/lib/workspace";
 import { InboxBell } from "@/modules/inbox";
 
 import { openCommandPalette } from "./overlays";
@@ -25,11 +27,14 @@ export interface CompactHeaderProps {
  * Left: the menu button (off-canvas only), then the page's context — Back on phones for sub-pages, its parents as a
  * quiet trail, its title (the page's H1 for index pages; entity and reading pages carry their own H1, so the title
  * peeks in once that header scrolls away: `is-past-hero` on `#main`), its chips and a short status line.
- * Right: the page's actions (compact; icon-only on phones), then search (only while the sidebar is off-canvas) and Inbox.
+ * Centre (optional, `PageChrome` `center`, index pages only): the page's own tools, centred over the page.
+ * Right: the page's actions (compact; icon-only on phones), then search (only while the sidebar is off-canvas) and Inbox
+ * (personal: not for a visitor).
  */
 export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHeaderProps) {
   const chrome = usePageChrome();
   const m = useMessages();
+  const visitor = useOptionalWorkspace()?.visitor ?? false;
   const list = chrome.crumbs ?? [];
   // The last crumb without a link is the current page; the rest are parents.
   const parents = list.length && !list[list.length - 1].href ? list.slice(0, -1) : list;
@@ -39,7 +44,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
 
   return (
     <header className="topbar">
-      <div className="topbar__inner">
+      <div className={clsx("topbar__inner", own && chrome.center && "has-center")}>
         <IconButton
           icon={Menu}
           tip={m.nav.topbar.openSidebar}
@@ -85,6 +90,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
           {own && chrome.extra ? <span className="topbar__extra">{chrome.extra}</span> : null}
           {own && chrome.meta ? <span className="topbar__meta truncate">{chrome.meta}</span> : null}
         </div>
+        {own && chrome.center ? <div className="topbar__center">{chrome.center}</div> : null}
         <div className="topbar__end" id="topbar-end">
           {chrome.actions ? <div className="topbar__actions">{chrome.actions}</div> : null}
           <div className="topbar__global">
@@ -97,7 +103,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
               ariaKeyShortcuts="Meta+K"
               onPress={() => openCommandPalette()}
             />
-            {mode === "workspace" ? <InboxBell /> : null}
+            {mode === "workspace" && !visitor ? <InboxBell /> : null}
           </div>
         </div>
       </div>

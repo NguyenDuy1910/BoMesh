@@ -89,7 +89,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
   const requesters = (people.data ?? []).map((m) => `requester = ${literal(m.name ?? "")}`);
   const byId = UUID.test(needle) ? [`name = ${literal(`workspaces/${ws}/requests/${needle.toLowerCase()}`)}`] : [];
   const search = needle ? `(${[`title = ${literal(`*${needle}*`)}`, `question = ${literal(`*${needle}*`)}`, ...byId, ...requesters].join(" OR ")})` : "";
-  const base = [`requester != ${literal(member.name ?? "")}`, scope && `space = ${literal(scope)}`, view === "closed" ? CLOSED_FILTER : OPEN_FILTER].filter(Boolean).join(" AND ");
+  const base = [`requester != ${literal(member?.name ?? "")}`, scope && `space = ${literal(scope)}`, view === "closed" ? CLOSED_FILTER : OPEN_FILTER].filter(Boolean).join(" AND ");
   const filter = [
     base,
     space && `space = ${literal(space)}`,
@@ -169,7 +169,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
           <span className="row gap-6">
             <UserAvatar name={personName(r.assignee)} size="xs" />
             <span className="truncate" translate="no">
-              {r.assignee === member.name ? "Bạn" : personName(r.assignee)}
+              {r.assignee && r.assignee === member?.name ? "Bạn" : personName(r.assignee)}
             </span>
           </span>
         ) : (
@@ -179,7 +179,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
   ];
 
   const assignToMe = (ids: string[], done: () => void) => {
-    const targets = rows.filter((r) => ids.includes(r.name ?? "") && isOpen(r) && r.assignee !== member.name);
+    const targets = rows.filter((r) => ids.includes(r.name ?? "") && isOpen(r) && r.assignee !== member?.name);
     done();
     if (!targets.length) {
       toast("Các mục này đã thuộc về bạn", { tone: "accent" });
@@ -187,7 +187,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
     }
     const before = targets.map((r) => ({ request: resourceId(r.name), assignee: r.assignee ?? null }));
     bulk.mutate(
-      targets.map((r) => ({ request: resourceId(r.name), assignee: member.name ?? "" })),
+      targets.map((r) => ({ request: resourceId(r.name), assignee: member?.name ?? "" })),
       {
         onSuccess: () => toast(`${plural(targets.length, "request")} đã được giao cho bạn`, { undo: () => bulk.mutate(before) }),
         onError: (e) => toast(errorMessage(e), { tone: "danger" }),

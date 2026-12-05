@@ -61,7 +61,7 @@
     });
     return `<div class="page page--wide lib">${head}${body}</div>`;
   };
-  /** ?open=<id> (Home, Inbox, the Reader's Track, the submit toast) opens that contribution once, then leaves the address clean. */
+  /** ?open=<id> (Inbox, the Reader's Track, the submit toast) opens that contribution once, then leaves the address clean. */
   AFTER.contributions = ({ query }) => {
     if (!query.open) return;
     const id = query.open, q = { ...query }; delete q.open;

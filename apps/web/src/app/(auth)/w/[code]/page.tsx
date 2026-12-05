@@ -1,7 +1,7 @@
-import { JoinWorkspacePage } from "@/modules/auth/components/JoinWorkspacePage";
+import { WorkspaceAddressPage } from "@/modules/auth/components/WorkspaceAddressPage";
 
-/** `/w/{code}`: a public workspace's join link; works signed out (Sign in or Create account, then back here). */
+/** `/w/{code}`: a workspace's own address; never asks anyone to sign in (a member goes in, anyone else previews it). */
 export default async function Page({ params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
-  return <JoinWorkspacePage code={decodeURIComponent(code)} />;
+  return <WorkspaceAddressPage code={decodeURIComponent(code)} />;
 }

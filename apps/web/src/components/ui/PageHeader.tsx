@@ -17,6 +17,8 @@ export interface PageHeaderProps {
   meta?: ReactNode;
   /** The page's one primary action (plus at most a quiet secondary), rendered compact in the top row. */
   actions?: ReactNode;
+  /** Index pages: the page's own tools centred in the top row (Browse's search and Ask AI). */
+  center?: ReactNode;
   /** Parents for the top-row trail. */
   crumbs?: Crumb[];
   /**
@@ -33,11 +35,11 @@ export interface PageHeaderProps {
  * trail to the shell's single top row. Index pages render nothing in the page; entity pages (`lead`) render a
  * compact hero. An area's sections are never tabs here: they are sidebar sub-rows (`navigation.ts` sections).
  */
-export function PageHeader({ title, heading, chips, meta, actions, crumbs, lead, children }: PageHeaderProps) {
+export function PageHeader({ title, heading, chips, meta, actions, center, crumbs, lead, children }: PageHeaderProps) {
   if (!lead) {
     return (
       <>
-        <PageChrome title={title} extra={chips} meta={meta} actions={actions} crumbs={crumbs} />
+        <PageChrome title={title} extra={chips} meta={meta} actions={actions} center={center} crumbs={crumbs} />
         {children ? <ContextBar>{children}</ContextBar> : null}
       </>
     );

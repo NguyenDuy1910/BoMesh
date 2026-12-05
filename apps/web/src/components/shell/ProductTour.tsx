@@ -10,7 +10,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { closeInbox } from "@/modules/inbox";
 
 import { endTour } from "./overlays";
-import { homeReady, markWelcomeSeen, shownTourSteps, TOUR, TOUR_PATH, tourTarget } from "./tour";
+import { canvasReady, markWelcomeSeen, shownTourSteps, TOUR, TOUR_PATH, tourTarget } from "./tour";
 import { placeCard, resolveStep, revealBy, spotlightPath, stepAfter } from "./tourLayout";
 
 /** Below this width the card is a bottom sheet. */
@@ -26,9 +26,10 @@ const SHORTCUTS: Readonly<Record<string, true>> = { k: true, o: true, "\\": true
 const SCROLL_KEYS: Readonly<Record<string, true>> = { PageUp: true, PageDown: true, Home: true, End: true, ArrowUp: true, ArrowDown: true };
 
 /**
- * Product tour on Home (preview `features/chat.js` tour): a short, modal walk through the page. It starts from Home's
- * welcome card (a new member's first visit), Getting started's "Take the tour" and Help › Product tour, once Home has
- * finished loading. The page is hidden behind a dark scrim with a spotlight hole on the step's target and inert while the
+ * Product tour on New chat (preview `features/chat.js` tour): a short, modal walk through New chat and the sidebar. It
+ * starts from the welcome card (a new member's first visit to the landing), Getting started's "Take the tour" and Help ›
+ * Product tour; it opens New chat and waits until it has finished loading. The page is hidden behind a dark scrim with a
+ * spotlight hole on the step's target and inert while the
  * tour runs: no clicks, no scrolling (wheel, touch or keys; only the tour scrolls a target into view), no shortcuts, no
  * menus. Skip tour and Escape end it. Steps are resolved every time the card is painted, so one whose target isn't on
  * screen is skipped, and the ring, hole and card follow the target when the page resizes or changes.
@@ -74,7 +75,7 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
     [user, workspaceId],
   );
 
-  // Start on Home (closing the off-canvas sidebar and the Inbox) once it has finished loading; leaving Home ends the tour.
+  // Start on New chat (closing the off-canvas sidebar and the Inbox) once it has finished loading; leaving it ends the tour.
   useEffect(() => {
     if (step) {
       if (pathname !== TOUR_PATH) end(false);
@@ -89,7 +90,7 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
     let tries = 0;
     let timer = 0;
     const wait = () => {
-      if (homeReady()) {
+      if (canvasReady()) {
         const first = shownTourSteps()[0];
         if (first) setStep(first);
         else endTour();

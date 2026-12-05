@@ -32,7 +32,9 @@ const nextConfig: NextConfig = {
       permanent: true,
     });
     return [
-      { source: "/inbox", destination: "/home", permanent: true },
+      // Home was retired: its old address, like the Inbox page's, opens the landing (Knowledge, `LANDING_PATH`).
+      { source: "/home", destination: "/knowledge", permanent: true },
+      { source: "/inbox", destination: "/knowledge", permanent: true },
       // All conversations and the Recent page became the sidebar's Recent list.
       { source: "/chats", destination: "/chat", permanent: true },
       { source: "/recent", destination: "/chat", permanent: true },

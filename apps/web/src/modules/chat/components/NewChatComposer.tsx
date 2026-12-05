@@ -27,7 +27,8 @@ export interface NewChatComposerProps {
  */
 export function NewChatComposer({ placeholder, project, lg }: NewChatComposerProps) {
   const { member } = useWorkspace();
-  const key = project ? `proj:${project}` : "home";
+  const personal = member?.personalCollection;
+  const key = project ? `proj:${project}` : "new";
   const files = useComposerFiles(key);
   const [draft, setDraft] = useDraft(key);
   const [scope, setScope] = useState<ConversationScope>({});
@@ -48,7 +49,7 @@ export function NewChatComposer({ placeholder, project, lg }: NewChatComposerPro
       question,
       scope,
       attachments: [...attached.map((i) => i.name!), ...files.attachments],
-      files: [...attached.map((i) => chipFileFromItem(i, member.personalCollection)), ...sentFiles(files.files)],
+      files: [...attached.map((i) => chipFileFromItem(i, personal)), ...sentFiles(files.files)],
       project,
     });
     if (!ok) return;
@@ -58,7 +59,7 @@ export function NewChatComposer({ placeholder, project, lg }: NewChatComposerPro
   };
 
   const chips = attached.length
-    ? attached.map((item) => <AttachmentChip key={item.name} file={chipFileFromItem(item, member.personalCollection)} onRemove={() => setOff([...off, item.name!])} />)
+    ? attached.map((item) => <AttachmentChip key={item.name} file={chipFileFromItem(item, personal)} onRemove={() => setOff([...off, item.name!])} />)
     : null;
 
   return (

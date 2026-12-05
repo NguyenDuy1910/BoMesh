@@ -1,18 +1,18 @@
 "use client";
 
 import { Alert, Button, Checkbox, Description, FieldError, Form, Input, Label, TextField } from "@heroui/react";
-import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
-import { toast } from "@/components/ui";
+import { LinkButton, toast } from "@/components/ui";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { serverText } from "@/lib/i18n";
-import { createAccount, emailInUse, routeAfterSignIn, signInWithGoogle } from "@/modules/auth/api";
-import { AuthLayout, AuthLink, PasswordInput, PasswordStrength } from "@/modules/auth/components/AuthLayout";
+import { serverText, useMessages } from "@/lib/i18n";
+import { createAccount, emailInUse, signInWithGoogle } from "@/modules/auth/api";
+import { AuthLayout, PasswordInput, PasswordStrength } from "@/modules/auth/components/AuthLayout";
 import { GoogleSignInButton } from "@/modules/auth/components/GoogleSignInButton";
-import { isLinkNext, safeNext } from "@/modules/auth/next";
+import { returnToSignIn, useGateState } from "@/modules/auth/gate";
+import { isLinkNext } from "@/modules/auth/next";
 import { EMAIL_RE, passwordAcceptable } from "@/modules/auth/validation";
 
 interface Errors {
@@ -24,22 +24,36 @@ interface Errors {
   form?: string;
 }
 
+/**
+ * `/signup` (preview `P.signup`): from the sign-in dialog (`?next=` the address it was opened over, `?email=` what was
+ * typed) or the Sign in page. The new account — and Sign in — go back where it started: the dialog reopened over that
+ * address with its pending action (preview `created`, `returnToSignin`).
+ */
 export function SignUpPage() {
   const router = useRouter();
-  // A link someone was sent (`/s/…`, `/w/…`): the new account goes straight back to it (an invite then offers Accept, a join link Join).
-  const next = safeNext(useSearchParams().get("next"));
-  const shareNext = isLinkNext(next) ? next : null;
+  const m = useMessages();
+  const params = useSearchParams();
+  const next = params.get("next");
+  const pending = useGateState().pending;
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(params.get("email") ?? "");
   const [pw, setPw] = useState("");
   const [terms, setTerms] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState<"" | "form" | "google">("");
-  const queryClient = useQueryClient();
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID?.trim() ?? "";
   const form = useRef<HTMLFormElement>(null);
 
   const focus = (field: string) => form.current?.querySelector<HTMLElement>(`[name="${field}"]`)?.focus();
+  /** Why they're here (preview `signupLead`): finishing a visitor's action, opening a link, or a plain account. */
+  const lead =
+    pending?.mode === "join" && pending.workspace
+      ? m.auth.signUpLead.join({ workspace: pending.workspace.displayName })
+      : pending?.mode === "link" || (!pending && isLinkNext(next))
+        ? m.auth.signUpLead.link
+        : m.auth.signUpLead.plain;
+  /** Back to signing in, with the email carried when one was typed. */
+  const signIn = () => returnToSignIn(router, EMAIL_RE.test(email.trim()) ? { id: email.trim() } : {}, next);
 
   /** On leaving the email field: tell early when the address already has an account. */
   async function checkEmail() {
@@ -49,13 +63,13 @@ export function SignUpPage() {
   }
 
   /** Google creates the account on first sign-in (auth_contract.md › Session creation), so sign-up offers it too; an email
-      that already has an account just signs in. Either way the person goes on as after Sign in. */
+      that already has an account just signs in. Either way the person goes back where they started, signed in. */
   async function google(idToken: string) {
     setBusy("google");
     setErrors({});
     try {
       await signInWithGoogle(idToken);
-      router.replace(await routeAfterSignIn(queryClient, shareNext));
+      returnToSignIn(router, {}, next);
     } catch (error) {
       setBusy("");
       setErrors({ form: errorMessage(error) });
@@ -77,7 +91,7 @@ export function SignUpPage() {
     setBusy("form");
     try {
       await createAccount({ displayName: name, email, password: pw });
-      router.replace(shareNext ?? "/workspaces");
+      returnToSignIn(router, {}, next);
       toast("Đã tạo tài khoản", { tone: "success" });
     } catch (error) {
       setBusy("");
@@ -99,7 +113,7 @@ export function SignUpPage() {
   return (
     <AuthLayout art>
       <h1 className="t-title au-title">Tạo tài khoản</h1>
-      <p className="muted au-sub">{shareNext ? "Tạo tài khoản để mở liên kết bạn được gửi." : "Được quản trị viên mời? Hãy dùng email đã nhận lời mời."}</p>
+      <p className="muted au-sub">{lead}</p>
       <Form ref={form} onSubmit={submit} method="post" validationBehavior="aria" className="au-form">
         <TextField
           className="field"
@@ -134,9 +148,7 @@ export function SignUpPage() {
           <Input placeholder="name@company.com" />
           <FieldError>
             {errors.email}{" "}
-            {errors.dup ? (
-              <AuthLink href={`/signin?email=${encodeURIComponent(email.trim())}`}>Đăng nhập</AuthLink>
-            ) : null}
+            {errors.dup ? <LinkButton onPress={signIn}>Đăng nhập</LinkButton> : null}
           </FieldError>
         </TextField>
         <TextField
@@ -206,7 +218,7 @@ export function SignUpPage() {
         </>
       ) : null}
       <p className="au-foot">
-        Đã có tài khoản? <AuthLink href={shareNext ? `/signin?next=${encodeURIComponent(shareNext)}` : "/signin"}>Đăng nhập</AuthLink>
+        Đã có tài khoản? <LinkButton onPress={signIn}>Đăng nhập</LinkButton>
       </p>
     </AuthLayout>
   );

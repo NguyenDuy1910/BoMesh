@@ -1,4 +1,4 @@
-"""Expand an uploaded ZIP archive into ordinary Documents of its Collection.
+"""Expand an uploaded ZIP, RAR or 7z archive into ordinary Documents of its Collection.
 
 An archive is not knowledge by itself; the files inside it are. Each accepted
 member becomes an upload in the archive's own Collection — the same Item,
@@ -29,7 +29,8 @@ import hashlib
 import logging
 import mimetypes
 import tempfile
-from collections.abc import Mapping
+from collections.abc import AsyncIterator, Mapping
+from contextlib import aclosing
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -40,13 +41,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import joinedload
 
-from bomesh.connector.file import FinxFileExtensions
 from bomesh.connector.file.archive import (
     ArchiveError,
     ArchiveLimits,
     ArchiveListing,
     ArchiveMember,
-    extract_member,
+    extract_members,
     list_archive,
 )
 from bomesh.db.engine import transaction_scope
@@ -134,26 +134,33 @@ class ArchiveExpansionService:
         try:
             with tempfile.TemporaryDirectory(prefix="bomesh-archive-") as directory:
                 workdir = Path(directory)
-                archive_path = workdir / "archive.zip"
+                # The bytes say which format it is (``list_archive``), not the name.
+                archive_path = workdir / "archive"
                 if progress is not None:
                     progress("downloading", 0, 0)
                 await self._download(archive, archive_path)
                 listing = await asyncio.to_thread(list_archive, archive_path, self._limits)
-                children: list[Item] = []
+                children: dict[UUID, Item] = {}
+                targets: list[tuple[ArchiveMember, Path]] = []
                 for member in listing.members:
-                    if progress is not None:
-                        progress("expanding", len(children), len(listing.members))
-                    children.append(
-                        await self._store_child(
-                            archive,
-                            member,
-                            archive_path=archive_path,
-                            workdir=workdir,
-                            owner_user_id=owner_user_id,
-                        )
-                    )
+                    child = await self._register_child(archive, member, owner_user_id=owner_user_id)
+                    children[child.id] = child
+                    if child.current_revision_id is None:
+                        # The destination name is ours, never the member's: an
+                        # entry name cannot choose where its bytes land.
+                        targets.append((member, workdir / f"member-{child.id}"))
+                stored = len(children) - len(targets)
                 if progress is not None:
-                    progress("expanding", len(children), len(listing.members))
+                    progress("expanding", stored, len(children))
+                async with aclosing(self._extracted(archive_path, targets)) as extracted:
+                    async for member, destination in extracted:
+                        child_id = _child_id(archive.id, member.path)
+                        children[child_id] = await self._store_child(
+                            archive, children[child_id], member, destination
+                        )
+                        stored += 1
+                        if progress is not None:
+                            progress("expanding", stored, len(children))
         except ArchiveError as exc:
             # The bytes are what they are; retrying cannot make them readable.
             await self._record(archive.id, status="failed", error=str(exc))
@@ -162,7 +169,7 @@ class ArchiveExpansionService:
             archive.id,
             status="ready",
             listing=listing,
-            children=children,
+            children=list(children.values()),
             processed_version=processed_version,
         )
         log.info(
@@ -175,7 +182,7 @@ class ArchiveExpansionService:
             archive_id=archive.id,
             document_ids=tuple(
                 child.id
-                for child in children
+                for child in children.values()
                 if child.index_status not in {"ready", "unsupported"}
             ),
             skipped=len(listing.skipped),
@@ -239,26 +246,25 @@ class ArchiveExpansionService:
             max_bytes=max(archive.size_bytes or 0, 1),
         )
 
-    async def _store_child(
-        self,
-        archive: Item,
-        member: ArchiveMember,
-        *,
-        archive_path: Path,
-        workdir: Path,
-        owner_user_id: UUID,
+    async def _register_child(
+        self, archive: Item, member: ArchiveMember, *, owner_user_id: UUID
     ) -> Item:
+        """The member's Document, registered ``pending`` (or as a retry left it).
+
+        It is published exactly when the archive is: an archive uploaded
+        UNPUBLISHED (a bulk import, a source sync) expands into unpublished documents.
+        """
+
         assert archive.parent_item_id is not None and archive.content_id is not None
-        content_type = _content_type(member.name)
         async with transaction_scope(self._session_factory) as session:
             collection = await session.get(Item, archive.parent_item_id)
             assert collection is not None
-            child = await ItemService(session).create_document(
+            return await ItemService(session).create_document(
                 workspace_id=archive.tenant_id,
                 parent=collection,
                 item_id=_child_id(archive.id, member.path),
                 item_name=member.name,
-                mime_type=content_type,
+                mime_type=_content_type(member.name),
                 size_bytes=member.size_bytes,
                 file_name=member.name,
                 purpose=PURPOSE_KNOWLEDGE,
@@ -267,27 +273,47 @@ class ArchiveExpansionService:
                 content_id=archive_member_content_id(archive.content_id, member.path),
                 archive_item_id=archive.id,
                 archive_path=member.path,
+                published=bool(archive.is_published),
             )
-        if child.current_revision_id is not None:
-            return child
-        assert child.content_id is not None
-        key = content_key(child.tenant_id, child.content_id)
-        # The destination name is ours, never the member's: an entry name
-        # cannot choose where its bytes land.
-        destination = workdir / f"member-{child.id}"
+
+    async def _extracted(
+        self, archive_path: Path, targets: list[tuple[ArchiveMember, Path]]
+    ) -> AsyncIterator[tuple[ArchiveMember, Path]]:
+        """Each member as soon as its bytes are on disk: one pass over the archive.
+
+        A solid RAR or 7z decompresses every member before the one asked for,
+        so the members are read in archive order, never one by one.
+        """
+
+        if not targets:
+            return
+        destinations = {member.entry_index: destination for member, destination in targets}
+        members = extract_members(archive_path, targets, self._limits)
         try:
-            await asyncio.to_thread(
-                extract_member, archive_path, member, destination, self._limits
-            )
-            stored = await asyncio.to_thread(
-                self._object_storage.put_path,
-                destination,
-                key,
-                content_type=content_type,
-                cache_control=IMMUTABLE_CACHE_CONTROL,
-            )
+            while (extracted := await asyncio.to_thread(next, members, None)) is not None:
+                member, _ = extracted
+                destination = destinations[member.entry_index]
+                try:
+                    yield member, destination
+                finally:
+                    destination.unlink(missing_ok=True)
         finally:
-            destination.unlink(missing_ok=True)
+            await asyncio.to_thread(members.close)
+
+    async def _store_child(
+        self, archive: Item, child: Item, member: ArchiveMember, destination: Path
+    ) -> Item:
+        """Store the member's extracted bytes as the child's original and make it available."""
+
+        assert child.content_id is not None
+        content_type = _content_type(member.name)
+        stored = await asyncio.to_thread(
+            self._object_storage.put_path,
+            destination,
+            content_key(archive.workspace_code, child.content_id),
+            content_type=content_type,
+            cache_control=IMMUTABLE_CACHE_CONTROL,
+        )
         if stored.size_bytes != member.size_bytes:
             # A storage fault, not a property of the archive: retryable.
             raise ObjectStorageError(
@@ -296,10 +322,10 @@ class ArchiveExpansionService:
         async with transaction_scope(self._session_factory) as session:
             locked = await session.get(Item, child.id, with_for_update=True)
             assert locked is not None
+            # Listing admits only the formats knowledge ingests, so every
+            # member is processed, as a direct upload of it would be.
             return await ItemService(session).mark_upload_available(
-                locked,
-                size_bytes=stored.size_bytes,
-                processable=_is_processable(member.name),
+                locked, size_bytes=stored.size_bytes, processable=True
             )
 
     async def _record(
@@ -347,12 +373,6 @@ def _content_type(file_name: str) -> str:
     if file_name.casefold().endswith((".md", ".markdown")):
         return "text/markdown"
     return (guessed or "application/octet-stream").casefold()
-
-
-def _is_processable(file_name: str) -> bool:
-    """Every member but an image is processed, as for a direct upload."""
-
-    return Path(file_name).suffix.casefold() not in FinxFileExtensions.IMAGE_EXTENSIONS
 
 
 __all__ = ["ArchiveExpansionResult", "ArchiveExpansionService"]

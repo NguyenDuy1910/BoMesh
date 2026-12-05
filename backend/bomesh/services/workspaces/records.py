@@ -51,6 +51,8 @@ class WorkspaceRecord:
     member_count: int
     #: Signed download URI of ``WorkspaceSettings.branding.logo`` (``Workspace.logoUri``).
     logo_uri: str | None = None
+    #: Read by a visitor (``auth_contract.md`` "Visitor preview"): identity fields only.
+    visitor: bool = False
 
     @property
     def name(self) -> str:
@@ -122,6 +124,8 @@ class WorkspaceSettings:
     """
 
     workspace_id: UUID
+    #: The workspace's immutable ``code``, the scope of its asset object keys.
+    workspace_code: str
     modules: dict[str, bool]
     accent_color: str | None
     space_types: tuple[SpaceType, ...]
@@ -131,6 +135,9 @@ class WorkspaceSettings:
     etag: str
     map_background: MapBackground | None = None
     logo: WorkspaceLogo | None = None
+    #: Read by a visitor (``auth_contract.md`` "Visitor preview"): ``modules`` and
+    #: ``branding`` only.
+    visitor: bool = False
 
     @property
     def name(self) -> str:
@@ -162,6 +169,8 @@ class AssistantSettings:
     welcome_message: str
     starter_prompts: tuple[StarterPrompt, ...]
     etag: str
+    #: Read by a visitor: ``welcomeMessage`` and the every-role starters only.
+    visitor: bool = False
 
     @property
     def name(self) -> str:
@@ -169,8 +178,23 @@ class AssistantSettings:
 
 
 @dataclass(frozen=True, slots=True)
+class Affiliation:
+    """``Member.affiliation``: personal data, read only by the member and holders of
+    ``members.update``. ``units``/``programs`` are concept names; ``source`` is
+    ``directory`` or ``admin`` (None without rows)."""
+
+    units: tuple[str, ...] = ()
+    programs: tuple[str, ...] = ()
+    cohort: int | None = None
+    source: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class MemberRecord:
-    """A workspace member as every slice shows people (``Member``)."""
+    """A workspace member as every slice shows people (``Member``).
+
+    ``affiliation`` is None when the caller may not read it.
+    """
 
     workspace_id: UUID
     user_id: UUID
@@ -182,6 +206,7 @@ class MemberRecord:
     roles: tuple[str, ...] = ()
     groups: tuple[str, ...] = ()
     personal_collection: str | None = None
+    affiliation: Affiliation | None = None
 
     @property
     def name(self) -> str:

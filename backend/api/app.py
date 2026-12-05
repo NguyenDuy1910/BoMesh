@@ -24,6 +24,8 @@ from api.v1 import (
     knowledge_items,
     library,
     operations,
+    taxonomy,
+    taxonomy_assignments,
     workspaces,
 )
 from bomesh.health import HealthRecorder
@@ -40,6 +42,8 @@ ROUTERS: tuple[APIRouter, ...] = (
     library.router,
     knowledge_items.router,
     knowledge_curation.router,
+    taxonomy.router,
+    taxonomy_assignments.router,
     ingestion.router,
     conversations.router,
     artifacts.router,
@@ -102,7 +106,6 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     runtime: AppRuntime = app.state.runtime
     started = datetime.now(UTC)
-    # [temporal-disabled] reconciling = asyncio.create_task(_reconcile_ingestion(runtime))
     # Single replica: every operation unfinished from before this process lost its worker.
     abandoning = asyncio.create_task(_reconcile_operations(runtime, started))
     # The sandbox never delays startup: until Docker answers, chat runs without it.
@@ -115,21 +118,11 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
-        # [temporal-disabled] for task in (reconciling, abandoning, sandbox, recording):
         for task in (abandoning, sandbox, recording, warming):
             task.cancel()
             with suppress(asyncio.CancelledError):
                 await task
         await runtime.aclose()
-
-
-# [temporal-disabled] Startup reconciliation of runs/syncs Temporal lost; the ingestion
-# worker recovers runs it claims and releases orphaned Documents at its own startup.
-# async def _reconcile_ingestion(runtime: AppRuntime) -> None:
-#     try:
-#         await runtime.ingestion_run_service().reconcile()
-#     except Exception:  # noqa: BLE001 - best effort; a run's next read repairs it too
-#         log.warning("ingestion runs could not be reconciled", exc_info=True)
 
 
 async def _reconcile_operations(runtime: AppRuntime, started: datetime) -> None:

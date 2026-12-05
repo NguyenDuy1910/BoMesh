@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, Check, CircleX, Download, Eye, EyeOff, FileText, Folder, Pencil, Play, Plug, RefreshCw, RotateCcw, Upload, type LucideIcon } from "lucide-react";
+import { Archive, Check, CircleX, Download, Eye, EyeOff, FileText, Folder, Pencil, Play, Plug, RefreshCw, RotateCcw, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
@@ -14,7 +14,9 @@ import { openEditDetails, openMoveItems } from "@/modules/knowledge/components/d
 import { useDocumentOperations } from "@/modules/knowledge/operations";
 
 import { createIngestionRun } from "../api";
+import { isAssessmentRequired, needsAcknowledgement, splitFlagged } from "../assessment";
 import { canArchiveRow, canPublishRow, canUnpublishRow, docsHref, isRowFix, opsFor, studioHref, type DocOp, type DocRow } from "../model";
+import { openAcknowledge } from "./Assessment";
 import { useInvalidateCuration } from "../queries";
 
 export const OP_META: Readonly<Record<DocOp, { label: string; icon: LucideIcon; danger?: boolean }>> = {
@@ -25,6 +27,7 @@ export const OP_META: Readonly<Record<DocOp, { label: string; icon: LucideIcon; 
   update: { label: "Xử lý bản cập nhật", icon: RefreshCw },
   source: { label: "Mở bản gốc", icon: Plug },
   republish: { label: "Công bố", icon: Eye },
+  confirm: { label: "Xác nhận…", icon: ShieldCheck },
   unpublish: { label: "Ngừng công bố", icon: EyeOff },
   edit: { label: "Sửa chi tiết…", icon: Pencil },
   move: { label: "Chuyển đến…", icon: Folder },
@@ -39,8 +42,9 @@ export const OP_META: Readonly<Record<DocOp, { label: string; icon: LucideIcon; 
 export type DecideOp = (mode: "changes" | "decline", row: DocRow) => void;
 
 export interface DocOps {
-  /** Publish unpublished rows (readers see them at once; what isn't processed stays out of search until it is). */
-  bulkPublish: (rows: DocRow[], done?: () => void) => Promise<void>;
+  /** Publish unpublished rows (readers see them at once and indexing starts). `done(keep)` keeps the flagged rows it
+   *  skipped selected, so they're easy to find and publish one by one. */
+  bulkPublish: (rows: DocRow[], done?: (keep?: readonly DocRow[]) => void) => Promise<void>;
   /** Unpublishing is reversible: it happens at once, with Undo (no confirmation). */
   unpublish: (rows: DocRow[], done?: () => void) => Promise<void>;
   archive: (rows: DocRow[], done?: () => void) => Promise<void>;
@@ -68,26 +72,61 @@ export function useDocOps(decide?: DecideOp): DocOps {
     const names = (rows: DocRow[]) => rows.flatMap((r) => (r.item?.name ? [r.item.name] : []));
     const ref = (r: DocRow) => ({ name: r.item?.name ?? "", title: r.title, fileName: r.fileName, etag: r.item?.etag });
 
-    /** Publish: readers see them at once (with Undo); what isn't processed yet stays out of search until it is. */
-    async function publish(rows: DocRow[], done?: () => void) {
-      const list = rows.filter(canPublishRow);
-      if (!list.length) {
+    /** One flagged document: the acknowledgement dialog, then PublishItem with the note (`release` frees a HELD one). */
+    function acknowledge(r: DocRow, mode: "publish" | "release", after?: () => void) {
+      if (!r.item?.name) return;
+      after?.();
+      openAcknowledge({
+        mode,
+        item: r.item,
+        onConfirm: async (note) => {
+          try {
+            await publishItem(ws, r.item!.name!, undefined, note);
+            invalidate();
+            toast(mode === "release" ? `Đã xác nhận “${r.title}”. Tài liệu đang được index.` : `Đã công bố “${r.title}”. Tài liệu đang được index.`);
+          } catch (error) {
+            fail(error);
+          }
+        },
+      });
+    }
+
+    /**
+     * Publish: readers see them at once (with Undo) and indexing starts. A document the value assessment flagged needs
+     * an acknowledgement each: one opens the dialog, several are skipped (and kept selected by the caller) with a summary.
+     */
+    async function publish(rows: DocRow[], done?: (keep?: readonly DocRow[]) => void) {
+      const candidates = rows.filter(canPublishRow);
+      if (!candidates.length) {
         toast("Không tài liệu nào đang ngừng công bố", { tone: "danger" });
         return;
       }
-      try {
-        await Promise.all(list.map((r) => publishItem(ws, r.item!.name!)));
-        done?.();
-        invalidate();
-        const raw = list.filter((r) => r.processing !== "ready").length;
-        const one = list.length === 1;
-        const msg = one
-          ? `Đã công bố “${list[0].title}”${raw ? " · chưa xử lý nên tìm kiếm chưa thấy tài liệu này" : ""}`
-          : `Đã công bố ${plural(list.length, "document")}${raw ? ` · ${raw} tài liệu chưa xử lý nên tìm kiếm chưa thấy` : ""}`;
-        toast(msg, { undo: () => void Promise.all(list.map((r) => unpublishItem(ws, r.item!.name!))).then(invalidate, fail) });
-      } catch (error) {
-        fail(error);
+      const { ok, flagged } = splitFlagged(candidates);
+      if (candidates.length === 1 && flagged.length === 1) return acknowledge(flagged[0], "publish");
+      if (!ok.length) {
+        toast(`Chưa công bố gì: cả ${plural(flagged.length, "document")} đều có cảnh báo. Hãy công bố từng tài liệu kèm ghi chú.`, { tone: "danger" });
+        return;
       }
+      const results = await Promise.allSettled(ok.map((r) => publishItem(ws, r.item!.name!)));
+      // The server's gate catches what the list didn't know was flagged (an assessment written meanwhile).
+      const gated = ok.filter((_, i) => results[i].status === "rejected" && isAssessmentRequired((results[i] as PromiseRejectedResult).reason));
+      const failed = results.find((x) => x.status === "rejected" && !isAssessmentRequired(x.reason)) as PromiseRejectedResult | undefined;
+      const list = ok.filter((_, i) => results[i].status === "fulfilled");
+      const skipped = flagged.length + gated.length;
+      if (failed) fail(failed.reason);
+      if (!list.length) {
+        if (candidates.length === 1 && gated.length === 1) acknowledge(gated[0], "publish");
+        else if (!failed) toast(`Chưa công bố gì: ${plural(skipped, "document")} có cảnh báo. Hãy công bố từng tài liệu kèm ghi chú.`, { tone: "danger" });
+        invalidate();
+        return;
+      }
+      done?.([...flagged, ...gated]);
+      invalidate();
+      const one = list.length === 1 && !skipped;
+      const msg = one
+        ? `Đã công bố “${list[0].title}”. Tài liệu đang được index.`
+        : `Đã công bố ${plural(list.length, "document")} · đang index${skipped ? ` · bỏ qua ${skipped} tài liệu có cảnh báo (vẫn đang chọn)` : ""}`;
+      toast(msg, { undo: () => void Promise.all(list.map((r) => unpublishItem(ws, r.item!.name!))).then(invalidate, fail) });
     }
 
     /** Process: one ingestion run over the rows. It never publishes. */
@@ -161,7 +200,11 @@ export function useDocOps(decide?: DecideOp): DocOps {
           openContribute({ item: r.item?.name });
           return;
         case "republish":
-          void publish([r]);
+          if (needsAcknowledgement(r.item)) acknowledge(r, "publish", after);
+          else void publish([r]);
+          return;
+        case "confirm":
+          acknowledge(r, "release", after);
           return;
         case "unpublish":
           void unpublish([r]);

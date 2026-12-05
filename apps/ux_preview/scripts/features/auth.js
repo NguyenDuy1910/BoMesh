@@ -1,5 +1,6 @@
-/* Auth: sign in (/signin), create account (/signup), password reset (/password-reset, /password-reset/:token),
-   workspace chooser (/workspaces) with the public workspaces you can join, and a public workspace's own address (/w/:code).
+/* Auth: the sign-in dialog (M.signinGate) — how people sign in, only when they act or choose Sign in —, the administrators' Sign in
+   page (/signin, reached by typing its address), create account (/signup), password reset (/password-reset, /password-reset/:token),
+   the workspace chooser (/workspaces) with the public workspaces you can join, and a workspace's own address (/w/:code).
    Mock rules: any persona email (or its local part as username) + password "demo" (or the password last set by a reset). */
 (() => {
   'use strict';
@@ -11,7 +12,7 @@
   const GOOGLE = '<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.2-2.1 3.5-5.1 3.5-8.8z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.7-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8l4-3z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1c1-2.8 3.6-4.9 6.7-4.9z"/></svg>';
   const brand = () => `<div class="au-brand"><div class="brand"><span class="brand__mark">${ic('layers', 'i-sm')}</span>BoMesh</div></div>`;
   /** The brand panel's illustration: layered documents (a page with a marked passage under a focus ring, a page behind it,
-      a small chart in front) joined to a network of topic nodes. Decorative; colours and motion live in auth.css. */
+      a small chart in front) joined to a network of concept nodes. Decorative; colours and motion live in auth.css. */
   const ART = `<svg class="au-art" viewBox="0 0 520 420" preserveAspectRatio="xMidYMid meet" aria-hidden="true" focusable="false">
     <defs>
       <pattern id="au-art-dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle class="au-art__dot" cx="2" cy="2" r="1.1"/></pattern>
@@ -112,19 +113,14 @@
     return `<div class="au-demo">${disclosure({ path: 'auSignin.demo', icon: 'users', title: 'Try a demo account', summary: 'Password <span class="mono">demo</span>', body: grid })}</div>`;
   }
 
-  /** A link someone was sent (/s/…) or a public workspace's address (/w/…): signing in or creating an account returns there. */
-  const linkNext = q => (/^\/[sw]\/[^/?#]+$/.test(q?.next || '') ? q.next : '');
-  const withNext = (path, q) => (linkNext(q) ? `${path}?next=${encodeURIComponent(linkNext(q))}` : path);
-
-  P.signin = ({ query }) => {
+  /* The Sign in page (/signin) is the administrators' entry: workspace and platform admins type its address (the platform console
+     sends a signed-out visit here too). Nothing in the product links to it; everyone else signs in through the dialog over the page
+     they're on (M.signinGate). It takes any account: who is an admin isn't known before the credentials. */
+  P.signin = () => {
     const s = signinUi(), e = s.err, busy = !!s.busy;
     const pw = field({ id: 'au-pw', label: 'Password', error: e.pw, control: passwordInput({ id: 'au-pw', bind: 'auSignin.pw', value: s.pw, show: s.show, act: 'au-signin-show', onEnter: 'au-signin', autocomplete: 'current-password', invalid: !!e.pw, autofocus: !!(s.notice && s.id) }) + linkBtn('Forgot password?', { act: 'au-forgot', cls: 'au-forgot' }) }).replace('<div class="field">', '<div class="field au-pwfield">');
     return shell(`<h1 class="t-title au-title">Sign in</h1>
-        ${query.reason === 'expired'
-          ? `<div class="au-notice">${alertBox('accent', 'Your session expired', 'Sign in again to go back to where you were.', '', { icon: 'clock' })}</div>`
-          : s.notice === 'reset' ? `<div class="au-notice">${alertBox('success', 'Password changed', 'You’re signed out on every device. Sign in with your new password.', '', { icon: 'check-circle' })}</div>`
-            : linkNext(query) ? `<p class="muted au-sub">${linkNext(query).startsWith('/w/') ? 'Sign in to join the workspace.' : 'Sign in to open the link you were sent.'}</p>`
-              : '<p class="muted au-sub">Welcome back. Sign in to continue to your workspace.</p>'}
+        ${s.notice === 'reset' ? `<div class="au-notice">${resetNotice()}</div>` : '<p class="muted au-sub">Welcome back. Sign in to continue to your workspace.</p>'}
         <div class="au-form">
           ${field({ id: 'au-id', label: 'Email or username', error: e.id, control: input({ id: 'au-id', bind: 'auSignin.id', value: s.id, placeholder: 'name@company.com', onEnter: 'au-signin', autocomplete: 'username', invalid: !!e.id, autofocus: !(s.notice && s.id) }) })}
           ${pw}
@@ -133,9 +129,10 @@
         </div>
         <div class="au-or" role="separator"><span>or</span></div>
         ${btn('Continue with Google', { v: 'outline', size: 'lg', full: true, act: 'au-google', loading: s.busy === 'google', disabled: busy, cls: 'au-google' }).replace('<span>', GOOGLE + '<span>')}
-        <p class="au-foot">New to BoMesh? ${linkBtn('Create account', { href: withNext('/signup', query) })}</p>
+        <p class="au-foot">New to BoMesh? ${linkBtn('Create account', { act: 'au-page-signup' })}</p>
         ${demoAccounts()}`, { art: true });
   };
+  const resetNotice = () => alertBox('success', 'Password changed', 'You’re signed out on every device. Sign in with your new password.', '', { icon: 'check-circle' });
 
   function validateSignin(s) {
     const e = {}, id = s.id.trim();
@@ -145,19 +142,19 @@
     if (!s.pw) e.pw = 'Enter your password.';
     return e;
   }
-  /** Signed in as persona `pid`: back to `?next=` when it's a link someone was sent (/s/…), or when the same person signs in
-      again after their session expired; otherwise straight in when they belong to one workspace, else choose. */
+  /** Signed in as persona `pid`: back to what a visitor was doing when they left the sign-in dialog for another page (Forgot
+      password, Create account); otherwise straight in when they belong to one workspace, the first public workspace when they
+      belong to none, else choose. */
   function enterAs(pid) {
     const s = signinUi(); s.busy = ''; s.pw = ''; s.err = {}; s.show = false; s.notice = '';
-    const next = S.cur.query.next, link = linkNext(S.cur.query);
-    const back = link || (S.cur.query.reason === 'expired' && pid === S.persona && /^\/(?![/\\])/.test(next || '') ? next : '');
-    S.persona = pid; S.ui.prefs = null; S.signedIn = true;
+    S.persona = pid; S.ui.prefs = null; S.signedIn = true; S.expired = false;
     Object.assign(wsUi(), { fresh: false, checks: 0 });
-    if (back) { persist(); go(back); return; }
+    if (pending?.away && !pending.page) { finishGate(); return; }
+    pending = null;
     const mine = workspacesForMe();
     if (mine.length === 1) { enterWorkspace(mine[0].id, { quiet: true }); return; }
     persist();
-    go('/workspaces');
+    go(mine.length ? '/workspaces' : landing());
   }
   A['au-signin'] = async () => {
     const s = signinUi(); if (s.busy) return;
@@ -176,12 +173,15 @@
     enterAs(S.persona);
   };
   A['au-signin-show'] = () => { const s = signinUi(); s.show = !s.show; refresh(); $('#au-pw')?.focus(); };
-  /** Forgot password: the reset page, with the email carried over when that's what was typed (a username isn't sent anywhere). */
-  A['au-forgot'] = () => {
-    const s = signinUi(), id = s.id.trim(); s.notice = '';
+  /** Forgot password: the reset page, with the email carried over when that's what was typed (a username isn't sent anywhere).
+      From the Sign in page, its Back to sign in returns to that page. */
+  function toReset(id) {
     Object.assign(resetUi(), { email: EMAIL_RE.test(id) ? id : '', err: '', sent: false, busy: false });
     go('/password-reset');
-  };
+  }
+  A['au-forgot'] = () => { const s = signinUi(); s.notice = ''; pending = { page: true, away: true }; toReset(s.id.trim()); };
+  /** Create account from the Sign in page: its Sign in link returns to that page. */
+  A['au-page-signup'] = () => { pending = { page: true, away: true }; go('/signup'); };
   /** Fill the form with a demo account and hand focus to Sign in, so Enter (or one click) finishes. */
   A['au-demo'] = el => { const s = signinUi(), p = PERSONAS[el?.dataset?.p] || PERSONAS.member; s.id = p.email; s.pw = 'demo'; s.err = {}; refresh(); $('#au-submit')?.focus(); };
 
@@ -204,7 +204,7 @@
   /** A link landing or status page: one centred column. Reset pages are part of signing in, so they keep the brand panel. */
   const authPage = inner => shell(inner, { cls: 'au-narrow' });
   const resetPage = inner => shell(inner, { art: true });
-  const backToSignin = () => `<p class="au-foot">${linkBtn('Back to sign in', { href: '/signin' })}</p>`;
+  const backToSignin = () => `<p class="au-foot">${linkBtn('Back to sign in', { act: 'au-back-signin' })}</p>`;
   /** A sentence with marked-up parts: localized as a whole (word order differs by language), then filled. */
   const sentence = (tpl, ...parts) => (tr(tpl) ?? tpl).replace(/\{(\d)\}/g, (_, n) => parts[n]);
   X.authPage = authPage; X.sentence = sentence;
@@ -219,7 +219,7 @@
       return resetPage(`<span class="au-mark">${ic('mail')}</span>
         <h1 class="t-title au-title">Check your email</h1>
         <p class="muted au-sub">${sentence('If an account uses {0}, we sent it a link to choose a new password. The link works once, for 30 minutes.', who(f.email))}</p>
-        ${btn('Back to sign in', { v: 'primary', size: 'lg', full: true, href: '/signin' })}
+        ${btn('Back to sign in', { v: 'primary', size: 'lg', full: true, act: 'au-back-signin' })}
         <p class="au-foot">${sentence('No email? Check spam, or {0}.', linkBtn('send it again', { act: 'au-reset-again', loading: f.busy }))}</p>
         ${proto}`);
     }
@@ -296,14 +296,15 @@
     if (r.pid) { D.pwChanged[r.pid] = f.pw; if (r.pid === S.persona) S.signedIn = false; }
     persist();
     S.ui.auNewPw = null;
-    Object.assign(signinUi(), { id: r.email, pw: '', err: {}, busy: '', show: false, notice: 'reset' });
-    go('/signin');
+    returnToSignin({ id: r.email, notice: 'reset' });
   };
+  A['au-back-signin'] = () => returnToSignin({ id: resetUi().email });
 
   /* ── Session expired: sign in again in place ──
-     The page underneath stays exactly as it was (no reload, nothing re-requested until the person is back). The same person
-     signing in closes the dialog and the page refreshes its data; another account starts clean on Home; the full page is a
-     fallback that returns here afterwards. Not dismissable: every way out is an explicit choice. */
+     The page underneath stays exactly as it was (no reload, nothing re-requested until the person is back); opening BoMesh
+     while the session is expired shows the same dialog over the page (S.expired, kept across reloads). The same person
+     signing in closes the dialog and the page refreshes its data; another account starts clean. Not dismissable: every way
+     out is an explicit choice (sign in, or sign out). */
   const expiredUi = () => ui('auExpired', { id: '', pw: '', show: false, err: {}, busy: '' });
   M.sessionExpired = () => {
     const s = expiredUi(), e = s.err, busy = !!s.busy;
@@ -317,17 +318,21 @@
         ${field({ id: 'ax-pw', label: 'Password', error: e.pw, control: passwordInput({ id: 'ax-pw', bind: 'auExpired.pw', value: s.pw, show: s.show, act: 'au-reauth-show', onEnter: 'au-reauth', autocomplete: 'current-password', invalid: !!e.pw, autofocus: !!s.id }) })}
         ${e.form ? `<div class="au-form-error">${alertBox('danger', e.form)}</div>` : ''}
         ${btn('Sign in', { v: 'primary', size: 'lg', full: true, act: 'au-reauth', loading: s.busy === 'pw', disabled: busy, id: 'ax-submit' })}
-        <p class="au-foot">${linkBtn('Use the full sign-in page', { act: 'au-reauth-page' })} · ${linkBtn('Sign out', { act: 'au-reauth-signout' })}</p>
+        <p class="au-foot">${linkBtn('Sign out', { act: 'au-reauth-signout' })}</p>
       </div>`,
     };
   };
-  /** Prototype trigger: the session ends while you work (the dialog opens over the current page). */
-  X.expireSession = () => { Object.assign(expiredUi(), { id: me().email, pw: '', show: false, err: {}, busy: '' }); openModal('sessionExpired'); };
+  /** The session ended while you work (prototype trigger), or BoMesh opened with an expired one: the dialog over the page. */
+  X.expireSession = () => {
+    S.expired = true; persist();
+    if (!expiredUi().id) expiredUi().id = me().email;
+    if (S.modal?.name !== 'sessionExpired') openModal('sessionExpired');
+  };
   /** Signed in again from the dialog as persona `pid`. */
   function resumeAs(pid) {
     Object.assign(expiredUi(), { pw: '', show: false, err: {}, busy: '' });
-    if (pid === S.persona) { closeModal(); return; }   // same person: the page stays, its data reloads
-    S.modal = null; S.ui = {}; enterAs(pid);         // another account: nothing of the previous one stays; Home
+    if (pid === S.persona) { S.expired = false; persist(); closeModal(); return; }   // same person: the page stays, its data reloads
+    S.modal = null; S.ui = {}; enterAs(pid);                                          // another account: nothing of the previous one stays
   }
   A['au-reauth'] = async () => {
     const s = expiredUi(); if (s.busy) return;
@@ -346,14 +351,129 @@
     resumeAs(S.persona);
   };
   A['au-reauth-show'] = () => { const s = expiredUi(); s.show = !s.show; refreshLayer(); $('#ax-pw')?.focus(); };
-  /** Fallback: the full sign-in page explains why, then returns to this address. */
-  A['au-reauth-page'] = () => {
-    const back = S.cur.full;
-    Object.assign(signinUi(), { id: expiredUi().id, pw: '', err: {}, busy: '' });
-    S.modal = null; S.signedIn = false; persist();
-    go(`/signin?next=${encodeURIComponent(back)}&reason=expired`);
+  A['au-reauth-signout'] = () => signOut();
+
+  /* ── The sign-in dialog: how everyone but admins signs in (the Sign in page is for admins who type its address) ──
+     It opens only when the person acts — never by itself when a page or a link opens. The page underneath stays as it was.
+     Signed out: Continue with Google (one click), or email/username and password; Forgot password and Create account go to their
+     pages and come back here, the dialog reopened with the same pending action.
+     Modes:
+     - join (core/workspace.js requireMember, a visitor's action): names the action and the workspace they'll join; signed in
+       without membership it is Join and continue. Then the person joins quietly, the dialog closes and the action runs as asked
+       (the document opens, the question is sent, the search runs), with a toast for the join.
+     - plain (the sidebar's Sign in, or Sign in on the workspace chooser): just Sign in. Never joins: a member of the previewed
+       workspace stays there, someone with workspaces opens their last one, anyone else keeps previewing, signed in. A visitor
+       who opened an address they couldn't (core/workspace.js visitorAddress) goes on to it.
+     - link (Sign in on a /s/… link page, or Use another account on /s/… and /w/…): Sign in to open this link; the link resolves
+       again for the account (never joins a public workspace by itself).
+     Closing it (×, Escape, outside) keeps browsing. The pending action lives in memory only: a reload forgets it. */
+  let pending = null;   // { mode, ws, path, action, resume, away: left the dialog for Forgot password / Create account } | { page: true, away: true } from the Sign in page
+  const GATE_UI = { id: '', pw: '', show: false, err: {}, busy: '', notice: '' };
+  const gateUi = () => ui('auGate', GATE_UI);
+  function openGate(p, prefill = {}) {
+    pending = p;
+    S.ui.auGate = { ...clone(GATE_UI), ...prefill };
+    openModal('signinGate');
+  }
+  X.signinGate = (action, resume, { mode = 'join' } = {}) => openGate({ mode, ws: S.ws, path: S.cur.full, action, resume, away: false });
+  A['au-signin-open'] = () => X.signinGate(null, null, { mode: 'plain' });
+  /** Back to signing in from Create account or password reset: the dialog, reopened over the address it came from with the same
+      pending action; the Sign in page when that's where it started; with no origin, the plain dialog where BoMesh opens. */
+  function returnToSignin(prefill = {}) {
+    const p = pending;
+    if (p?.page) { pending = null; Object.assign(signinUi(), { pw: '', err: {}, busy: '', show: false, notice: '', ...prefill }); go('/signin'); return; }
+    if (p) { p.away = false; goThen(p.path, () => openGate(p, prefill)); return; }
+    const to = landing();
+    goThen(to, () => openGate({ mode: 'plain', ws: S.ws, path: to, action: null, resume: null, away: false }, prefill));
+  }
+  /** The one sentence naming the action. A document or a space is named only when the visitor can see it. */
+  const GATE_SENTENCES = { ask: 'Sign in to ask the assistant.', contribute: 'Sign in to submit a document.', project: 'Sign in to start a project.', request: 'Sign in to make a request.' };
+  function gateSentence(action, ws) {
+    const d = action?.doc && docById(action.doc);
+    if (d && canOpenRes(d)) return `Sign in to open “${docTitle(d)}”.`;
+    const sp = action?.space && visibleSpaces().find(s => s.id === action.space);
+    if (sp) return action.verb === 'join' ? `Sign in to join ${sp.name}.` : `Sign in to open ${sp.name}.`;
+    return action === 'search' ? `Sign in to search ${ws.name}.` : GATE_SENTENCES[action] || 'Sign in to continue.';
+  }
+  M.signinGate = () => {
+    const ws = curWs(), s = gateUi(), e = s.err, busy = !!s.busy, mode = pending?.mode || 'plain';
+    if (S.signedIn && mode === 'join') return {
+      size: 'sm', icon: 'user-plus', title: `Join ${ws.name} to continue`,
+      desc: esc('It’s a public workspace: you become a member and can leave any time.'),
+      foot: btn('Join and continue', { v: 'primary', act: 'au-gate-join', loading: s.busy === 'join', disabled: busy }),
+    };
+    const pw = field({ id: 'ag-pw', label: 'Password', error: e.pw, control: passwordInput({ id: 'ag-pw', bind: 'auGate.pw', value: s.pw, show: s.show, act: 'au-gate-show', onEnter: 'au-gate-signin', autocomplete: 'current-password', invalid: !!e.pw, autofocus: !!(s.notice && s.id) }) + linkBtn('Forgot password?', { act: 'au-gate-forgot', cls: 'au-forgot' }) }).replace('<div class="field">', '<div class="field au-pwfield">');
+    const desc = mode === 'join' ? `<span>${esc(gateSentence(pending?.action, ws))}</span> <span>${esc(`You’ll join ${ws.name}.`)}</span>`
+      : mode === 'link' ? esc('Sign in to open this link.') : '';
+    return {
+      size: 'sm', icon: 'log-in', title: mode === 'plain' ? 'Sign in' : 'Sign in to continue', desc,
+      body: `<div class="au-reauth au-gate">
+        ${s.notice === 'reset' ? `<div class="au-gate__notice">${resetNotice()}</div>` : ''}
+        ${btn('Continue with Google', { v: 'primary', size: 'lg', full: true, act: 'au-gate-google', loading: s.busy === 'google', disabled: busy, cls: 'au-google' }).replace('<span>', GOOGLE + '<span>')}
+        <div class="au-or" role="separator"><span>or</span></div>
+        ${field({ id: 'ag-id', label: 'Email or username', error: e.id, control: input({ id: 'ag-id', bind: 'auGate.id', value: s.id, placeholder: 'name@company.com', onEnter: 'au-gate-signin', autocomplete: 'username', invalid: !!e.id }) })}
+        ${pw}
+        ${e.form ? `<div class="au-form-error">${alertBox('danger', e.form)}</div>` : ''}
+        ${btn('Sign in', { v: 'secondary', size: 'lg', full: true, act: 'au-gate-signin', loading: s.busy === 'pw', disabled: busy, id: 'ag-submit' })}
+        <p class="au-foot">New to BoMesh? ${linkBtn('Create account', { act: 'au-gate-signup' })}</p>
+      </div>`,
+    };
   };
-  A['au-reauth-signout'] = () => { S.modal = null; S.signedIn = false; persist(); go('/signin'); toast('Signed out', { tone: 'accent' }); };
+  /** Signed in (or joining): what the mode says, on the address the dialog was opened from (when the person left it). */
+  function finishGate() {
+    const p = pending; pending = null;
+    S.ui.auGate = null; S.modal = null; S.expired = false;
+    const back = p && S.cur.full !== p.path, here = () => (back ? go(p.path) : refresh());
+    if (!p || p.mode === 'link') { persist(); p ? here() : refresh(); return; }
+    S.ws = p.ws; persist(); applyTheme();
+    if (p.mode === 'plain') {
+      const mine = workspacesForMe().sort((a, b) => ((D.wsOpened || {})[b.id] || 0) - ((D.wsOpened || {})[a.id] || 0));
+      // Over the workspace chooser (no workspace is public): one workspace → straight in; several → choose; none → its no-workspace state.
+      if (S.cur.r.page === 'workspaces') { if (mine.length === 1) enterWorkspace(mine[0].id, { quiet: true }); else refresh(); return; }
+      // A member here stays; otherwise their last workspace; with none, they keep previewing, signed in. An address a visitor
+      // was sent away from opens once they may.
+      const to = takeVisitorReturn(p.path);
+      if (isVisitor() && mine.length) { enterWorkspace(mine[0].id, { quiet: true, to }); return; }
+      if (to && !isVisitor()) { go(to); return; }
+      here(); return;
+    }
+    const ws = curWs(), joined = isVisitor() && joinWorkspace(p.ws);
+    (D.wsOpened ??= {})[p.ws] = Date.now(); persist();
+    const run = () => { p.resume(); if (joined) toast(`You joined ${ws.name}`); };
+    if (back) { goThen(p.path, run); return; }
+    refresh(); run();
+  }
+  function gateSignedIn(pid) { S.persona = pid; S.ui.prefs = null; S.signedIn = true; finishGate(); }
+  A['au-gate-google'] = async () => {
+    const s = gateUi(); if (s.busy) return;
+    s.err = {}; s.busy = 'google'; refreshLayer();
+    await sleep(900);
+    gateSignedIn(S.persona);
+  };
+  A['au-gate-signin'] = async () => {
+    const s = gateUi(); if (s.busy) return;
+    s.err = validateSignin(s);
+    if (s.err.id || s.err.pw) { refreshLayer(); $(s.err.id ? '#ag-id' : '#ag-pw')?.focus(); return; }
+    s.busy = 'pw'; refreshLayer();
+    await sleep(700);
+    const pid = personaFor(s.id);
+    if (!pid || (s.pw !== 'demo' && s.pw !== D.pwChanged[pid])) { s.busy = ''; s.pw = ''; s.err = { form: 'Email or password is incorrect' }; refreshLayer(); $('#ag-pw')?.focus(); return; }
+    gateSignedIn(pid);
+  };
+  A['au-gate-show'] = () => { const s = gateUi(); s.show = !s.show; refreshLayer(); $('#ag-pw')?.focus(); };
+  A['au-gate-join'] = async () => {
+    const s = gateUi(); if (s.busy) return;
+    s.busy = 'join'; refreshLayer();
+    await sleep(600);
+    finishGate();
+  };
+  /** Forgot password / Create account: their pages, carrying what was typed; their way back reopens this dialog. */
+  A['au-gate-forgot'] = () => { if (pending) pending.away = true; toReset(gateUi().id.trim()); };
+  A['au-gate-signup'] = () => {
+    if (pending) pending.away = true;
+    const id = gateUi().id.trim(); if (EMAIL_RE.test(id)) signupUi().email = id;
+    go('/signup');
+  };
 
   /* ── Create account ── */
   const PW_RULES = [
@@ -367,7 +487,7 @@
     return [['danger', 'Weak'], ['danger', 'Weak'], ['warning', 'Fair'], ['success', 'Good'], ['success', 'Strong']][score].concat(score * 25);
   }
 
-  P.signup = ({ query }) => {
+  P.signup = () => {
     const f = signupUi(), e = f.err, st = strength(f.pw);
     /* The checklist appears once there's a password to check; before that one line says what's needed. */
     const meter = f.pw ? `<div class="au-strength" aria-live="polite">
@@ -375,7 +495,7 @@
       <ul class="au-rules">${PW_RULES.map(([t, label]) => { const ok = t(f.pw); return `<li class="${ok ? 'is-ok' : ''}">${ic(ok ? 'check-circle' : 'circle-dashed', 'i-sm')}${esc(label)}</li>`; }).join('')}</ul>
     </div>` : '';
     return shell(`<h1 class="t-title au-title">Create your account</h1>
-        <p class="muted au-sub">${linkNext(query).startsWith('/w/') ? 'Create an account with any email to join the workspace.' : linkNext(query) ? 'Create an account to open the link you were sent.' : 'Invited by a workspace admin? Use the email the invite went to.'}</p>
+        <p class="muted au-sub">${signupLead()}</p>
         <div class="au-form">
           ${field({ id: 'su-name', label: 'Full name', error: e.name, control: input({ id: 'su-name', bind: 'auSignup.name', value: f.name, placeholder: 'Kevin Ng', autocomplete: 'name', autofocus: true, invalid: !!e.name, onEnter: 'au-signup' }) })}
           ${fieldWithError({ id: 'su-email', label: 'Email', control: input({ id: 'su-email', bind: 'auSignup.email', value: f.email, type: 'email', placeholder: 'name@company.com', autocomplete: 'email', invalid: !!e.email, onEnter: 'au-signup' }) }, e.email, e.dup ? linkBtn('Sign in instead', { act: 'au-signin-instead' }) : '')}
@@ -387,10 +507,19 @@
         <div class="au-or" role="separator"><span>or</span></div>
         ${btn('Continue with Google', { v: 'outline', size: 'lg', full: true, act: 'au-signup-google', loading: f.busy === 'google', disabled: !!f.busy, cls: 'au-google' }).replace('<span>', GOOGLE + '<span>')}
         <p class="t-xs muted au-google-terms">By continuing with Google, you agree to the terms of service and privacy policy.</p>
-        <p class="au-foot">Already have an account? ${linkBtn('Sign in', { href: withNext('/signin', query) })}</p>`, { art: true });
+        <p class="au-foot">Already have an account? ${linkBtn('Sign in', { act: 'au-signup-signin' })}</p>`, { art: true });
   };
+  /** Why they're here: finishing a visitor's action (and the workspace they'll join), opening a link, or a plain account. */
+  function signupLead() {
+    const p = pending?.away && !pending.page ? pending : null;
+    if (p?.mode === 'join') return `<span>Create an account to continue.</span> <span>${esc(`You’ll join ${D.workspaces.find(w => w.id === p.ws)?.name}.`)}</span>`;
+    if (p?.mode === 'link') return 'Create an account to open the link you were sent.';
+    return 'Invited by a workspace admin? Use the email the invite went to.';
+  }
   A['au-signup-show'] = () => { const f = signupUi(); f.show = !f.show; refresh(); $('#su-pw')?.focus(); };
-  A['au-signin-instead'] = () => { const s = signinUi(); s.id = signupUi().email.trim(); s.pw = ''; s.err = {}; go('/signin'); };
+  /** Already have an account: back to the sign-in dialog over the address it came from (Sign in page when it started there). */
+  A['au-signup-signin'] = () => returnToSignin({ id: EMAIL_RE.test(signupUi().email.trim()) ? signupUi().email.trim() : '' });
+  A['au-signin-instead'] = () => returnToSignin({ id: signupUi().email.trim() });
   A['au-signup'] = async () => {
     const f = signupUi(); if (f.busy) return;
     const e = {}, email = f.email.trim();
@@ -417,11 +546,13 @@
     if (pid) { f.busy = false; enterAs(pid); return; }
     created(f.name.trim() || email.split('@')[0], email);
   };
-  /** A new account: back to the link it was opened from (an invite then offers Accept), else choose a workspace to join. */
+  /** A new account: back to what it was opened for from the sign-in dialog (a visitor's action — they join the workspace —, a link
+      — an invite then offers Accept —, or just signing in), else choose a workspace to join. */
   function created(name, email) {
-    const f = signupUi(), link = linkNext(S.cur.query);
+    const f = signupUi();
     Object.assign(f, { name: '', email: '', pw: '', show: false, terms: false, err: {}, busy: false });
-    if (link) { X.shares.newAccount({ name, email }); go(link); toast('Account created'); return; }
+    if (pending?.away && !pending.page) { X.shares.newAccount({ name, email }); toast('Account created'); finishGate(); return; }
+    pending = null;
     Object.assign(wsUi(), { fresh: true, email: email.toLowerCase(), name, checks: 0, busy: false });
     S.signedIn = false; persist();
     go('/workspaces');
@@ -452,7 +583,14 @@
   }
   P.workspaces = () => {
     const w = wsUi();
-    if (!w.fresh && !S.signedIn) { setTimeout(() => { history.replaceState(null, '', '#/signin'); render(); }); return ''; }
+    // Signed out: where BoMesh opens when no workspace is public — one action, Sign in (the dialog, plain). With a public one,
+    // BoMesh opens there instead.
+    if (!w.fresh && !S.signedIn) {
+      if (publicWorkspaces().length) { setTimeout(() => { history.replaceState(null, '', '#' + landing()); render(); }); return ''; }
+      return authPage(`<span class="au-mark">${ic('layers')}</span><h1 class="t-title au-title">Welcome to BoMesh</h1>
+        <p class="muted au-sub">Sign in to open your workspace.</p>
+        <div class="sh-actions">${btn('Sign in', { v: 'primary', size: 'lg', full: true, act: 'au-signin-open' })}</div>`);
+    }
     const email = w.fresh ? w.email : me().email;
     const all = w.fresh ? [] : workspacesForMe().sort((a, b) => opened(b) - opened(a));
     const console_ = !w.fresh && isOperator() ? `<div class="au-group"><div class="t-label au-group__label">Administration</div>${list([item({ lead: `<span class="ws-mark au-console-mark" style="width:36px;height:36px">${ic('layers', 'i-sm')}</span>`, title: 'Platform console', desc: 'Workspaces, users, connectors and system health', trail: ic('chevron-right', 'au-chev'), act: 'au-console' })])}</div>` : '';
@@ -479,47 +617,37 @@
     if (w.fresh) { X.shares.newAccount({ name: w.name || w.email.split('@')[0], email: w.email }); Object.assign(w, { fresh: false, checks: 0 }); }
     joinAndEnter(id);
   };
-  /** Joined: straight in. Home's welcome card greets a new member when it's due; otherwise a toast confirms the join. */
+  /** Joined: straight in, with a toast confirming it. */
   function joinAndEnter(id) {
     const ws = D.workspaces.find(x => x.id === id);
     if (!joinWorkspace(id)) { refresh(); return; }
     S.signedIn = true;
     enterWorkspace(id, { quiet: true });
-    if (!X.home.welcomes()) toast(`You joined ${ws.name}`);
+    toast(`You joined ${ws.name}`);
   }
 
-  /* ── A public workspace's own address: /w/:code ──
-     Signed out: sign in or create an account (any email), then back here. Signed in: the workspace (name, description, what a
-     member can do) with Join as the one action; already in: straight in. Private or unknown: the same "doesn't work" answer. */
-  P.joinWorkspace = ({ params }) => {
-    const code = params.code, next = encodeURIComponent('/w/' + code), w = wsUi();
-    if (!S.signedIn) {
-      return authPage(`<span class="au-mark">${ic('globe')}</span><h1 class="t-title au-title">Sign in to join</h1>
-        <p class="muted au-sub">Public workspaces are open to anyone with a BoMesh account. Sign in, or create an account with any email, then join.</p>
-        <div class="sh-actions">${btn('Sign in', { v: 'primary', size: 'lg', full: true, href: `/signin?next=${next}` })}${btn('Create account', { v: 'secondary', size: 'lg', full: true, href: `/signup?next=${next}` })}</div>`);
+  /* ── A workspace's own address: /w/:code ──
+     A member goes straight in; anyone else sees an active public workspace as a visitor (signed out or not). Private, archived
+     or unknown: the same "doesn't work" answer. */
+  P.wsLink = ({ params }) => {
+    const code = params.code, ws = D.workspaces.find(x => x.code === code && x.status !== 'archived');
+    const mine = !!ws && !!me().workspaces?.includes(ws.id);
+    if (mine || isPreviewable(ws)) {
+      setTimeout(() => {
+        history.replaceState(null, '', '#' + landingRoute());
+        if (mine) enterWorkspace(ws.id, { quiet: true }); else { previewWorkspace(ws.id); render(); }
+      });
+      return '';
     }
-    const ws = D.workspaces.find(x => x.code === code && x.status !== 'archived');
-    if (ws && me().workspaces?.includes(ws.id)) { setTimeout(() => { toast(`You’re already in ${ws.name}`, { tone: 'accent' }); enterWorkspace(ws.id, { quiet: true }); }); return ''; }
-    const foot = `<p class="au-foot">${sentence('Signed in as {0} · {1}', `<span class="medium" translate="no">${esc(me().email)}</span>`, linkBtn('Use another account', { act: 'au-join-switch', data: { code } }))}</p>`;
-    if (!ws || !isPublicWs(ws)) {
-      return authPage(`<span class="au-mark au-mark--warn">${ic('clock')}</span><h1 class="t-title au-title">This link doesn’t work</h1>
-        <p class="muted au-sub">Check that you copied all of it, or ask whoever sent it for a new one.</p>
-        <div class="sh-actions">${btn('Go to BoMesh', { v: 'secondary', size: 'lg', full: true, act: 'sh-home' })}</div>${foot}`);
-    }
-    const can_ = [['book', 'Read the knowledge open to all members'], ['sparkles', 'Ask the assistant, with sources you can check'], ['upload', 'Contribute documents for review'], ['x-circle', 'Leave any time from your account menu']];
-    return authPage(`<div class="au-join">
-        <div class="au-join__head">${wsMark(ws, 48)}<div class="au-join__id"><h1 class="t-title au-join__name" translate="no">${esc(ws.name)}</h1>${chip('Public workspace', { size: 'sm', icon: 'globe' })}</div></div>
-        ${ws.description ? `<p class="au-join__desc" translate="no">${esc(ws.description)}</p>` : ''}
-        <div class="au-join__can"><div class="t-label">As a member you can</div><ul class="au-join__list">${can_.map(([icon, t]) => `<li>${ic(icon, 'i-sm')}<span>${esc(t)}</span></li>`).join('')}</ul></div>
-        ${btn(`Join ${ws.name}`, { v: 'primary', size: 'lg', full: true, icon: 'user-plus', act: 'au-join', data: { id: ws.id }, loading: w.joining === ws.id, disabled: !!w.joining })}
-      </div>${foot}`);
+    const foot = S.signedIn ? `<p class="au-foot">${sentence('Signed in as {0} · {1}', `<span class="medium" translate="no">${esc(me().email)}</span>`, linkBtn('Use another account', { act: 'au-link-switch' }))}</p>` : '';
+    return authPage(`<span class="au-mark au-mark--warn">${ic('clock')}</span><h1 class="t-title au-title">This link doesn’t work</h1>
+      <p class="muted au-sub">Check that you copied all of it, or ask whoever sent it for a new one.</p>
+      <div class="sh-actions">${btn('Go to BoMesh', { v: 'secondary', size: 'lg', full: true, act: 'sh-home' })}</div>${foot}`);
   };
-  A['au-join'] = async el => {
-    const w = wsUi(), id = el.dataset.id; if (w.joining) return;
-    w.joining = id; refresh(); await sleep(600); w.joining = '';
-    joinAndEnter(id);
-  };
-  A['au-join-switch'] = el => { S.signedIn = false; persist(); go(`/signin?next=${encodeURIComponent('/w/' + el.dataset.code)}`); };
+  /** Use another account on a link page (/w/…, /s/…): signed out, the link's sign-in dialog opens over it; the link then
+      resolves again for that account. */
+  X.switchAccount = () => { S.signedIn = false; persist(); refresh(); X.signinGate(null, null, { mode: 'link' }); };
+  A['au-link-switch'] = () => X.switchAccount();
   A['au-console'] = () => { S.signedIn = true; persist(); go('/p/workspaces'); };
   A['au-ws-check'] = async () => {
     const w = wsUi(); if (w.busy) return;
@@ -533,9 +661,5 @@
     } else toast('Not yet. No workspace has added or invited you.', { tone: 'accent' });
     refresh();
   };
-  A['au-signout'] = () => {
-    Object.assign(wsUi(), { fresh: false, checks: 0, busy: false });
-    S.signedIn = false; persist(); go('/signin');
-    toast('Signed out', { tone: 'accent' });
-  };
+  A['au-signout'] = () => { Object.assign(wsUi(), { fresh: false, checks: 0, busy: false }); signOut(); };
 })();

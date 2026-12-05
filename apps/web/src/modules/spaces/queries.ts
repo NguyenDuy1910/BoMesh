@@ -148,11 +148,12 @@ export function useRequestTypes(spaceId: string, enabled = true) {
 /** Requests in the space's queue that wait on its staff (open or approved), filed by others: one count. */
 export function useSpaceQueueWaiting(spaceId: string, enabled = true) {
   const { id, member, hasModule } = useWorkspace();
-  const filter = spaceQueueFilter(id, spaceId, `(state = OPEN OR state = APPROVED) AND requester != "${member.name ?? ""}"`);
+  const me = member?.name ?? "";
+  const filter = spaceQueueFilter(id, spaceId, `(state = OPEN OR state = APPROVED) AND requester != "${me}"`);
   return useQuery({
     queryKey: [...spacesKeys.queue(id, spaceId), "waiting"],
     queryFn: async () => (await listRequestPage(id, { filter, pageSize: 1 })).totalSize ?? 0,
-    enabled: enabled && hasModule("requests") && !!member.name,
+    enabled: enabled && hasModule("requests") && !!me,
   });
 }
 
@@ -168,7 +169,7 @@ export function useMyJoinRequests() {
   const { id, memberId, hasModule } = useWorkspace();
   return useQuery({
     queryKey: spacesKeys.myJoinRequests(id),
-    queryFn: async () => new Map((await listMyJoinRequests(id, memberId)).map((r) => [resourceId(r.space), r] as const)),
+    queryFn: async () => new Map((await listMyJoinRequests(id, memberId ?? "me")).map((r) => [resourceId(r.space), r] as const)),
     enabled: hasModule("spaces"),
   });
 }
@@ -256,7 +257,7 @@ export function useUpNext({ space, limit = 6, queue = true }: { space?: string; 
         }),
       );
       if (hasModule("requests")) {
-        const replies = await listMyRepliesNeeded(id, memberId, limit, scope || undefined).catch(() => []);
+        const replies = await listMyRepliesNeeded(id, memberId ?? "me", limit, scope || undefined).catch(() => []);
         for (const r of replies) {
           const sid = resourceId(r.space);
           out.push({

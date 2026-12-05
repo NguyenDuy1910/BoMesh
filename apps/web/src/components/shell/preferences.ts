@@ -23,9 +23,9 @@ import { preferencesQuery, preferencesQueryKey } from "@/lib/workspace";
 export type UserPreferences = Schema<"UserPreferences">;
 
 /** Shares its cache entry with workspace resolution (`lib/workspace`), so the shell reads it once. */
-export function useMyPreferences() {
+export function useMyPreferences(enabled = true) {
   const session = useSession();
-  return useQuery({ ...preferencesQuery(session?.user.name), enabled: Boolean(session) });
+  return useQuery({ ...preferencesQuery(session?.user.name), enabled: enabled && Boolean(session) });
 }
 
 /** Whether answers show their work steps (Preferences → "Show how answers were found"). Defaults to on. */
@@ -50,26 +50,25 @@ let appearanceTimer: number | undefined;
 
 /**
  * Keeps device and account in step: a device without its own appearance adopts the account's; changes the person
- * makes are saved back (debounced, since the hue slider and theme cards change it often).
+ * makes are saved back (debounced, since the hue slider and theme cards change it often). Off for a visitor.
  */
-export function usePreferencesSync(): void {
+export function usePreferencesSync(enabled: boolean): void {
   const queryClient = useQueryClient();
-  const { data } = useMyPreferences();
+  const { data } = useMyPreferences(enabled);
 
   useEffect(() => {
-    if (!data || hasStoredAppearance()) return;
+    if (!enabled || !data || hasStoredAppearance()) return;
     const remote = fromRemoteAppearance(data.appearance);
     if (remote) setAppearance(remote, "sync");
-  }, [data]);
+  }, [enabled, data]);
 
-  useEffect(
-    () =>
-      onAppearanceChange((next: AppearanceState) => {
-        window.clearTimeout(appearanceTimer);
-        appearanceTimer = window.setTimeout(() => {
-          void updateMyPreferences(queryClient, { appearance: toRemoteAppearance(next) }, "appearance").catch(() => undefined);
-        }, 800);
-      }),
-    [queryClient],
-  );
+  useEffect(() => {
+    if (!enabled) return;
+    return onAppearanceChange((next: AppearanceState) => {
+      window.clearTimeout(appearanceTimer);
+      appearanceTimer = window.setTimeout(() => {
+        void updateMyPreferences(queryClient, { appearance: toRemoteAppearance(next) }, "appearance").catch(() => undefined);
+      }, 800);
+    });
+  }, [enabled, queryClient]);
 }
