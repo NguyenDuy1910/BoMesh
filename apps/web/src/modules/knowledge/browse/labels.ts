@@ -35,8 +35,8 @@ export function useFacetLabel({ ownerNames, sources = [] }: { ownerNames?: Reado
   const bases = useKnowledgeBases({ showLocked: true });
   const spaces = useSpaces();
   const sourceResults = useQueries({
-    // Sources are read by members only: a visitor sees the facet's own names.
-    queries: sources.map((sid) => ({ queryKey: knowledgeKeys.source(ws, sid), queryFn: () => getSource(ws, sid), staleTime: 10 * 60_000, retry: false, enabled: !visitor })),
+    // Sources are read by members only: a visitor sees the facet's own names. One query per source, however often named.
+    queries: [...new Set(sources)].map((sid) => ({ queryKey: knowledgeKeys.source(ws, sid), queryFn: () => getSource(ws, sid), staleTime: 10 * 60_000, retry: false, enabled: !visitor })),
   });
   const sourceKey = sourceResults.map((s) => s.data?.displayName ?? "").join("|");
 

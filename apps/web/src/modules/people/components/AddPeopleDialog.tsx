@@ -74,7 +74,9 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
   const none = tried && !emails.length && !draftEmail;
   const roleDef = dir.roleByName.get(role);
 
-  const commit = (text: string) => setEmails((cur) => [...cur, ...splitEmails(text).filter((e) => !cur.includes(e))]);
+  // One chip (and one lookup) per address, however often it is pasted.
+  const withEmails = (cur: readonly string[], text: string) => [...new Set([...cur, ...splitEmails(text)])];
+  const commit = (text: string) => setEmails((cur) => withEmails(cur, text));
   const onInput = (value: string) => {
     if (!/[,;\s]/.test(value)) {
       setDraft(value);
@@ -102,7 +104,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
   async function submit() {
     if (busy) return;
     setTried(true);
-    const all = draft.trim() ? [...emails, ...splitEmails(draft).filter((e) => !emails.includes(e))] : emails;
+    const all = draft.trim() ? withEmails(emails, draft) : emails;
     if (draft.trim()) {
       setEmails(all);
       setDraft("");
