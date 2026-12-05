@@ -382,7 +382,11 @@ function md(text, ctx) {
     if (!l.trim()) { i++; continue; }
     if (isBul(l)) { let li = ''; while (i < L.length && isBul(L[i])) li += `<li>${inline(L[i++].replace(/^\s*[-*] /, ''), ctx)}</li>`; h += `<ul>${li}</ul>`; continue; }
     if (isTbl(l)) {
-      const rows = []; while (i < L.length && isTbl(L[i])) { const r = L[i++]; if (!/^\s*\|[\s|:\-\u2063]+\|?\s*$/.test(r)) rows.push(r.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim())); }
+      // A table shows from its delimiter row on: while the header is still alone at the end of the text being
+      // written, nothing shows (never raw `|` text).
+      const first = i, rows = []; let delimited = false;
+      while (i < L.length && isTbl(L[i])) { const r = L[i++]; if (/^\s*\|[\s|:\-\u2063]+\|?\s*$/.test(r) && /-/.test(r)) delimited = true; else rows.push(r.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim())); }
+      if (!delimited && i >= L.length && text.includes('\u2063')) { h += L.slice(first).join('').includes('\u2063') ? '\u2063' : ''; continue; }
       h += `<div class="chat-table"><table>${rows.map((r, ri) => `<tr>${r.map(c => ri ? `<td>${inline(c, ctx)}</td>` : `<th>${inline(c, ctx)}</th>`).join('')}</tr>`).join('')}</table></div>`; continue;
     }
     if (/^#{1,4} /.test(l)) { h += `<h4>${inline(l.replace(/^#+ /, ''), ctx)}</h4>`; i++; continue; }
