@@ -33,13 +33,14 @@ import { ArtifactCards, AttachmentChip } from "@/modules/artifacts";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 import { useItem } from "@/modules/knowledge/queries";
 
+import type { Message } from "../api";
 import { answerFreshness, type Freshness } from "../citations";
 import { copyRich, copyText, downloadPdf, downloadWord } from "../download";
-import type { SentFile } from "../runtime";
-import type { AnswerView } from "../thread";
+import { useLiveTurn, type SentFile } from "../runtime";
+import { liveAnswer, type AnswerView } from "../thread";
 import type { AnswerSource, FoundSource } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
-import { WorkSteps } from "./WorkSteps";
+import { AnswerFlow } from "./AnswerFlow";
 
 /* ═══════════════ Question ═══════════════ */
 
@@ -200,15 +201,17 @@ export const Answer = memo(function Answer(props: AnswerProps) {
     );
   }
 
-  const fileWork = answer.steps.some((s) => s.bad);
+  const fileWork = answer.flow.some((e) => e.kind === "step" && e.step.bad);
   const settled = shown.state === "COMPLETED";
   const cite = (n: number) => onCite(n, { ...answer, sources: shown.sources });
+  /** The answer as rendered (not the notes before it). */
+  const answerNode = () => [...(answerRef.current?.querySelectorAll<HTMLElement>(".chat-answer:not(.chat-answer--note)") ?? [])].at(-1) ?? null;
 
   /** One Copy: the answer as formatted text with Markdown as its plain flavour; markers of sources you can't open are dropped. */
   const copy = () => {
     const open = new Set(visible.flatMap((s) => [s.n, ...(s.aliases ?? [])]));
     const markdown = shown.text.replace(/\s?\[(\d+)\]/g, (m, n: string) => (open.has(Number(n)) ? m : ""));
-    void copyRich(markdown, answerRef.current?.querySelector(".chat-answer")?.innerHTML ?? null);
+    void copyRich(markdown, answerNode()?.innerHTML ?? null);
   };
 
   const message = shown.message;
@@ -261,7 +264,7 @@ export const Answer = memo(function Answer(props: AnswerProps) {
           disabledKeys={busy ? ["detail", "shorter", "all"] : []}
           onAction={(key: Key) => {
             if (key === "detail" || key === "shorter" || key === "all") onRetry(answer, key);
-            if (key === "word") downloadWord(title, answerRef.current?.querySelector(".chat-answer") ?? null, shown.text, shown.sources);
+            if (key === "word") downloadWord(title, answerNode(), shown.text, shown.sources);
             if (key === "pdf") downloadPdf(title, shown.text, shown.sources);
           }}
         >
@@ -303,11 +306,12 @@ export const Answer = memo(function Answer(props: AnswerProps) {
 
   return (
     <div className="chat-msg chat-msg--ai" id={`msg-${answer.key}`} ref={answerRef}>
-      {index === attempts.length - 1 ? (
-        <WorkSteps steps={answer.steps} streaming={streaming} working={streaming && !shown.text} answered={shown.state === "COMPLETED"} show={showSteps} files={shown.artifacts.length > 0} cited={cited} onOpenSource={onOpenSource} />
-      ) : null}
       <FreshnessNotice freshness={freshness} busy={busy} onUpdate={() => onRetry(answer, "again")} onLatest={() => setIndex(attempts.length - 1)} onPrevious={() => setIndex(attempts.length - 2)} />
-      {shown.text || streaming ? <AnswerMarkdown text={shown.text} sources={shown.sources} streaming={streaming && !!shown.text} activeN={activeCite} onCite={cite} /> : null}
+      {index === attempts.length - 1 ? (
+        <AnswerFlow flow={answer.flow} text={shown.text} sources={shown.sources} state={shown.state} show={showSteps} files={shown.artifacts.length > 0} cited={cited} activeCite={activeCite} onCite={cite} onOpenSource={onOpenSource} />
+      ) : shown.text ? (
+        <AnswerMarkdown text={shown.text} sources={shown.sources} activeN={activeCite} onCite={cite} />
+      ) : null}
       {shown.state === "INTERRUPTED" ? (
         <div className="chat-stopped">
           <Square className="i i-xs" aria-hidden />
@@ -373,6 +377,23 @@ export const Answer = memo(function Answer(props: AnswerProps) {
       ) : null}
     </div>
   );
+});
+
+export interface ThreadAnswerProps extends Omit<AnswerProps, "answer"> {
+  /** The stored answer; unset while the row shows the live turn of `conversation`. */
+  answer?: AnswerView;
+  conversation?: string;
+  /** The stored question a retry or edit replaces (live turn only). */
+  question?: Message;
+}
+
+/** One answer row of the thread, live or stored. The answer being written is the one row that reads the live turn, so
+ *  only it re-renders as the answer arrives; when it is stored the same row (same component, same key) shows the
+ *  stored copy, so nothing on screen is re-mounted. */
+export const ThreadAnswer = memo(function ThreadAnswer({ answer, conversation, question, ...props }: ThreadAnswerProps) {
+  const live = useLiveTurn(answer ? undefined : conversation);
+  const view = useMemo(() => answer ?? (live ? liveAnswer(live, question) : undefined), [answer, live, question]);
+  return view ? <Answer answer={view} {...props} /> : null;
 });
 
 /** Above an answer (preview `freshnessHtml`): which source changed and Update answer; on an earlier attempt, the way back to the

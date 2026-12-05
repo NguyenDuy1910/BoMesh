@@ -26,7 +26,7 @@ from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, func, select, true
+from sqlalchemy import ColumnElement, and_, func, literal, select, true, union_all
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -303,6 +303,33 @@ async def facet_items(
             .limit(RECALL_LIMIT)
         )
     )
+
+
+async def facet_items_many(
+    session: AsyncSession, readings: Mapping[str, Reading], admitted: ColumnElement[bool]
+) -> dict[str, list[UUID]]:
+    """:func:`facet_items` of every reading, keyed as given, in one round trip (a
+    ``UNION ALL`` of each reading's own limited, ordered query)."""
+    parts = [
+        select(literal(key).label("key"), Item.id.label("item_id"), Item.updated_at.label("updated_at"))
+        .where(Item.item_kind == "document", admitted, facet_condition(reading.facets))
+        .order_by(Item.updated_at.desc(), Item.id)
+        .limit(RECALL_LIMIT)
+        for key, reading in readings.items()
+        if reading.facets
+    ]
+    result: dict[str, list[UUID]] = {key: [] for key in readings}
+    if not parts:
+        return result
+    combined = union_all(*parts).subquery()
+    rows = await session.execute(
+        select(combined.c.key, combined.c.item_id).order_by(
+            combined.c.key, combined.c.updated_at.desc(), combined.c.item_id
+        )
+    )
+    for key, item_id in rows:
+        result[key].append(item_id)
+    return result
 
 
 # -- Signals ------------------------------------------------------------------------------
@@ -623,6 +650,7 @@ __all__ = [
     "concept_refs",
     "facet_condition",
     "facet_items",
+    "facet_items_many",
     "factor",
     "fuse",
     "item_signals",

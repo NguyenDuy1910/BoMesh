@@ -90,7 +90,7 @@ from bomesh.services.taxonomy.ranking import (
     QueryPlan,
     carries,
     concept_refs,
-    facet_items,
+    facet_items_many,
     item_signals,
     plan_concepts,
     plan_query,
@@ -326,7 +326,10 @@ class ItemSearchService:
         readings = [plan.reading(), *plan.readings()]
         async with transaction_scope(self._deps.sessions) as session:
             admitted = visibility.clause()
-            recall_ids = [await facet_items(session, reading, admitted) for reading in readings]
+            found_ids = await facet_items_many(
+                session, {str(index): reading for index, reading in enumerate(readings)}, admitted
+            )
+            recall_ids = [found_ids[str(index)] for index in range(len(readings))]
             names = await concept_refs(session, plan_concepts(plan))
         recalled = await asyncio.gather(
             *(

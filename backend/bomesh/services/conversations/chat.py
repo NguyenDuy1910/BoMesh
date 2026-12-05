@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
@@ -42,7 +42,6 @@ from bomesh.agent.protocol import (
     DOCUMENT_CITATION_TYPE,
     ErrorEvent,
     IncompleteDetails,
-    Item,
     Response,
     ResponseCompletedEvent,
     ResponseCreatedEvent,
@@ -50,7 +49,6 @@ from bomesh.agent.protocol import (
     ResponseFailedEvent,
     ResponseIncompleteEvent,
     ResponseInProgressEvent,
-    ResponseOutputItemDoneEvent,
     ResponseOutputTextDeltaEvent,
     ResponseQueuedEvent,
     ResponseStatus,
@@ -93,11 +91,14 @@ class TurnRequest:
     ``collection_ids`` are the collection subtrees and ``document_ids`` the single
     documents retrieval may search (the conversation scope, or every readable
     collection when it has none).
-    ``message_id`` is the assistant message the turn will store; ``metadata``
-    is reported on the response (conversation and message names).
+    ``question_id`` is the user message the turn stores (the client's
+    ``clientMessageId`` when it sent one) and ``message_id`` the assistant
+    message; ``metadata`` is reported on the response (conversation, question
+    and message names).
     """
 
     conversation_id: UUID
+    question_id: UUID
     message_id: UUID
     text: str
     attachment_ids: tuple[UUID, ...]
@@ -137,12 +138,8 @@ class ChatService:
         self._sandbox_runtime = sandbox_runtime
 
     async def stream_turn(
-        self,
-        access: WorkspaceAccess,
-        turn: TurnRequest,
-        *,
-        is_disconnected: Callable[[], Awaitable[bool]],
-    ) -> AsyncIterator[AgentStreamEvent]:
+        self, access: WorkspaceAccess, turn: TurnRequest
+    ) -> AsyncGenerator[AgentStreamEvent, None]:
         """Store the user message, then return the turn's event stream.
 
         The server owns history: earlier answered turns come from storage.
@@ -183,6 +180,7 @@ class ChatService:
         question = await self._conversations.start_turn(
             turn.conversation_id,
             access=access,
+            message_id=turn.question_id,
             content=turn.text,
             attachment_ids=turn.attachment_ids,
             replace_from=turn.replace_from,
@@ -207,7 +205,6 @@ class ChatService:
             events,
             _Turn(access=access, request=turn, question_id=question.id),
             sandbox=sandbox,
-            is_disconnected=is_disconnected,
         )
 
     async def _fold(
@@ -216,14 +213,13 @@ class ChatService:
         turn: _Turn,
         *,
         sandbox: SandboxRuntime | None,
-        is_disconnected: Callable[[], Awaitable[bool]],
-    ) -> AsyncIterator[AgentStreamEvent]:
+    ) -> AsyncGenerator[AgentStreamEvent, None]:
+        """The turn's stream. A client that goes away closes it (``aclose``, which the API
+        does as soon as the response ends): the partial answer is then stored as interrupted."""
         reply = _Reply(turn.request)
         yield reply.created()
         try:
             async for event in events:
-                if await is_disconnected():
-                    break
                 forwarded = reply.accept(event)
                 if forwarded is not None:
                     yield forwarded
@@ -283,7 +279,6 @@ class _Reply:
         self._sequence = 0
         self._offset = 0
         self._step_items = 0
-        self._output: list[Item] = []
         self._partial: list[str] = []
         self._answer = ""
         self._annotations: tuple[Any, ...] = ()
@@ -352,9 +347,7 @@ class _Reply:
         output_index = getattr(event, "output_index", None)
         if isinstance(output_index, int):
             self._step_items = max(self._step_items, output_index + 1)
-            event = event.model_copy(update={"output_index": self._offset + output_index})
-            if isinstance(event, ResponseOutputItemDoneEvent):
-                self._output.append(event.item)
+            return self._stamp(event, output_index=self._offset + output_index)
         return self._stamp(event)
 
     def fail(self, error: ServiceError) -> None:
@@ -394,18 +387,20 @@ class _Reply:
         error: ResponseError | None = None,
         incomplete_details: IncompleteDetails | None = None,
     ) -> Response:
+        # The output items were streamed as they settled (``response.output_item.done``); the terminal event
+        # carries the status, error and metadata only, so a long turn never ends with every item sent again.
         return Response(
             id=self._response_id,
             status=status,
-            output=tuple(self._output),
             error=error,
             incomplete_details=incomplete_details,
             metadata=self._metadata,
         )
 
-    def _stamp(self, event: AgentStreamEvent) -> AgentStreamEvent:
+    def _stamp(self, event: AgentStreamEvent, **update: Any) -> AgentStreamEvent:
+        # One copy per forwarded event: the sequence number and any re-based output index together.
         self._sequence += 1
-        return event.model_copy(update={"sequence_number": self._sequence})
+        return event.model_copy(update={**update, "sequence_number": self._sequence})
 
 
 def _failure(error: ResponseError | None) -> ServiceError:

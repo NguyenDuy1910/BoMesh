@@ -2,6 +2,7 @@
 
 import { Button, Skeleton, Tooltip } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
 import { MessageSquare, RotateCcw, Share, Users, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -27,12 +28,12 @@ import { useMySpaces } from "@/modules/spaces";
 import { chatKeys, submitFeedback, updateConversation, type ConversationScope, type Message } from "../api";
 import { useConversation, useMessages, useShareSummary } from "../queries";
 import { openAnswerCitation, openFoundSource } from "../open";
-import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveTurn, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
-import { buildThread, RETRY_MODIFIER, type AnswerView } from "../thread";
+import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
+import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { FoundSource, Turn } from "../turn";
-import { Composer, useDraft } from "./Composer";
+import { Composer, setDraft } from "./Composer";
 import { SharedThread } from "./SharedThread";
-import { Answer, UserMessage, type RetryMode } from "./ThreadMessages";
+import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
 
 /* The file panel and dialogs load on first open; the thread's first paint needs none of them. */
 const FilePanel = dynamic(() => import("@/modules/artifacts/components/FilePanel").then((m) => m.FilePanel), { ssr: false });
@@ -51,8 +52,9 @@ const QUICK_SHEET = ["Sắp xếp theo số tiền lớn nhất", "Thêm hàng t
 const QUICK_DOC = ["Rút gọn", "Giọng trang trọng hơn", "Thêm bảng tóm tắt nhanh"];
 
 const RETRY_SUFFIX: Record<RetryMode, string> = { again: "", all: "", ...RETRY_MODIFIER };
-/** Space above a question brought to the top of the thread. */
+/** Space above a question brought to the top of the thread (`--pin-gap` in chat.css). */
 const PIN_GAP = 16;
+const NO_SCOPE: ConversationScope = {};
 
 function ThreadSkeleton() {
   return (
@@ -85,14 +87,13 @@ export function ChatThread({ id }: { id: string }) {
   const queryClient = useQueryClient();
   const conversation = useConversation(id);
   const messages = useMessages(id);
-  const live = useLiveTurn(id);
+  const live = useLiveShape(id);
   const streamingIn = useStreamingConversation();
   const showSteps = useShowWorkSteps();
   const project = useConversationProject(conversation.data?.name);
   const spaces = useMySpaces();
   const files = useComposerFiles(id);
   const drop = useFileDrop(files);
-  const [draft, setDraft] = useDraft(id);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
@@ -100,12 +101,13 @@ export function ChatThread({ id }: { id: string }) {
   const sharingOpened = useOpened(sharing);
   const feedbackOpened = useOpened(commentFor != null);
   const scroller = useRef<HTMLDivElement>(null);
-  const tail = useRef<HTMLDivElement>(null);
   /* Scrolling (preview `fitTail`/`pinQuestion`): opening a conversation shows its latest turn; sending, retrying or
      editing brings the question to the top and the answer grows below it — the thread never scrolls by itself while
-     the assistant works. `turn`: a turn was sent in this view, so its question stays reachable at the top (room under
-     it, `tail`); `pin`: bring it there on the next layout; `shown`: the conversation this view has scrolled into. */
-  const scrolling = useRef({ shown: "", turn: false, pin: false });
+     the assistant works. `pinned`: a turn was sent in this view, so the last turn keeps room to sit at the top (pure
+     CSS, `.chat-turn.is-pinned`: nothing is measured while it streams); `pin`: bring its question there once laid out;
+     `shown`: the conversation this view has scrolled into. */
+  const [pinned, setPinned] = useState(false);
+  const scrolling = useRef({ shown: "", pin: false });
 
   useEffect(() => {
     setPanel(null);
@@ -114,9 +116,11 @@ export function ChatThread({ id }: { id: string }) {
 
   const conv = conversation.data;
   const title = conv?.displayName || "Trò chuyện mới";
-  const scope: ConversationScope = conv?.scope ?? {};
+  const scope = conv?.scope ?? NO_SCOPE;
   const scoped = !!(scope.collections?.length || scope.spaces?.length);
-  const rows = useMemo(() => buildThread(messages.data ?? [], live), [messages.data, live, live?.turn]);
+  const turns = useMemo(() => buildThread(messages.data ?? [], live), [messages.data, live]);
+  const rows = useMemo(() => turns.flatMap((t) => t.rows), [turns]);
+  const storedByName = useMemo(() => new Map((messages.data ?? []).map((m) => [m.name ?? "", m])), [messages.data]);
   const streamingHere = streamingIn === id;
   const busy = !!streamingIn;
   const error = conversation.error ?? messages.error;
@@ -149,25 +153,28 @@ export function ChatThread({ id }: { id: string }) {
     return sent;
   };
 
+  /* Opened: the latest turn; opened on a turn just sent (from New chat's composer): its question at the top. */
   useLayoutEffect(() => {
     const el = scroller.current;
-    const room = tail.current;
-    if (!el || !room || loading || error) return;
     const s = scrolling.current;
-    if (s.shown !== id) {
-      // Opened on a turn just sent (from New chat's composer): its question at the top; otherwise the latest turn.
-      s.shown = id;
-      s.turn = s.pin = streamingHere;
-      if (!s.turn) el.scrollTop = el.scrollHeight;
-    }
-    const question = s.turn ? [...el.querySelectorAll<HTMLElement>(".chat-msg--user")].at(-1) : undefined;
-    room.style.height = `${question ? Math.max(0, el.clientHeight - (room.getBoundingClientRect().top - question.getBoundingClientRect().top) - PIN_GAP) : 0}px`;
-    if (s.pin && question) {
-      s.pin = false;
-      const top = el.scrollTop + question.getBoundingClientRect().top - el.getBoundingClientRect().top - PIN_GAP;
-      el.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    }
-  });
+    if (!el || loading || error || s.shown === id) return;
+    s.shown = id;
+    s.pin = streamingHere;
+    setPinned(streamingHere);
+    if (!streamingHere) el.scrollTop = el.scrollHeight;
+  }, [id, loading, error, streamingHere]);
+
+  /* A turn sent here: its question goes to the top once, as soon as it is laid out with its room. */
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    const s = scrolling.current;
+    if (!el || !pinned || !s.pin) return;
+    const question = [...el.querySelectorAll<HTMLElement>(".chat-msg--user")].at(-1);
+    if (!question) return;
+    s.pin = false;
+    const top = el.scrollTop + question.getBoundingClientRect().top - el.getBoundingClientRect().top - PIN_GAP;
+    el.scrollTo({ top, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [pinned, turns]);
 
   /* ─── Sending ─── */
   const send = useCallback(
@@ -177,18 +184,18 @@ export function ChatThread({ id }: { id: string }) {
         return false;
       }
       dismissTurn(id);
-      scrolling.current.turn = scrolling.current.pin = true;
+      scrolling.current.pin = true;
+      setPinned(true);
       return sendTurn(queryClient, { workspace: ws, conversation: id, ...input });
     },
     [streamingIn, id, queryClient, ws],
   );
 
-  const onSend = () => {
-    const message = draft.trim();
+  const sendDraft = (message: string) => {
     if (!message || !files.ready) return;
     const sent = target ? askChanges(message, target) : send({ message, attachments: files.attachments, files: sentFiles(files.files) });
     if (sent) {
-      setDraft("");
+      setDraft(id, "");
       if (!target) files.clear();
     }
   };
@@ -282,11 +289,11 @@ export function ChatThread({ id }: { id: string }) {
       ? [{ label: msg.nav.projects, href: "/projects" }, { label: project.displayName, href: `/project/${project.id}` }]
       : [];
 
-  /* Row handlers keep one identity for the page's life, so memoized rows skip the live answer's per-frame renders;
-     each call reaches the latest render's state through `latest`. */
-  const latest = useRef<{ rows: typeof rows; stored: Message[] | undefined; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave } | null>(null);
+  /* Row and composer handlers keep one identity for the page's life, so memoized rows and the composer skip this
+     page's renders; each call reaches the latest render's state through `latest`. */
+  const latest = useRef<{ rows: ThreadRow[]; stored: ReadonlyMap<string, Message>; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave; sendDraft: typeof sendDraft; onScopeChange: typeof onScopeChange } | null>(null);
   useLayoutEffect(() => {
-    latest.current = { rows, stored: messages.data, openFile, onRetry, onFeedback, onEditSave };
+    latest.current = { rows, stored: storedByName, openFile, onRetry, onFeedback, onEditSave, sendDraft, onScopeChange };
   });
   const rowHandlers = useMemo(
     () => ({
@@ -302,10 +309,37 @@ export function ChatThread({ id }: { id: string }) {
         const index = now ? now.rows.findIndex((r) => r.kind === "user" && r.key === key) : -1;
         const row = now?.rows[index];
         if (!now || row?.kind !== "user") return;
-        void now.onEditSave(now.stored?.find((m) => m.name === row.message), text, index, row.files);
+        void now.onEditSave(row.message ? now.stored.get(row.message) : undefined, text, index, row.files);
       },
+      send: (message: string) => latest.current?.sendDraft(message),
+      scope: (next: ConversationScope) => void latest.current?.onScopeChange(next),
+      stop: () => stopTurn(id),
     }),
     [id],
+  );
+
+  /* Editing a file: an "Editing …" chip (removable) in the composer and quick changes above it (preview `ctxChip`, `quickAsks`). */
+  const targetName = target ? fileNameOf(target) : "";
+  const editingChip = useMemo(
+    () =>
+      target ? (
+        <Tip content="Tin nhắn của bạn yêu cầu chỉnh sửa tệp này">
+          <span className="wk-chip wk-chip--ctx">
+            <FileIcon size="sm" mime={target.mimeType} name={targetName} />
+            <span className="wk-chip__meta">Đang chỉnh sửa</span>
+            <span className="wk-chip__name truncate" translate="no">
+              {targetName}
+            </span>
+            <Tooltip>
+              <button type="button" className="wk-chip__x" aria-label={`Ngừng chỉnh sửa ${targetName}`} onClick={() => setPanel((p) => (p ? { ...p, ctxOff: true } : p))}>
+                <X className="i i-xs" aria-hidden />
+              </button>
+              <Tooltip.Content>Hỏi về nội dung khác</Tooltip.Content>
+            </Tooltip>
+          </span>
+        </Tip>
+      ) : null,
+    [target, targetName],
   );
 
   const unavailable = conversation.error instanceof ApiError && conversation.error.isNotFound;
@@ -346,26 +380,54 @@ export function ChatThread({ id }: { id: string }) {
     </Button>
   );
 
-  /* Editing a file: an "Editing …" chip (removable) in the composer and quick changes above it (preview `ctxChip`, `quickAsks`). */
-  const targetName = target ? fileNameOf(target) : "";
-  const editingChip = target ? (
-    <Tip content="Tin nhắn của bạn yêu cầu chỉnh sửa tệp này">
-      <span className="wk-chip wk-chip--ctx">
-        <FileIcon size="sm" mime={target.mimeType} name={targetName} />
-        <span className="wk-chip__meta">Đang chỉnh sửa</span>
-        <span className="wk-chip__name truncate" translate="no">
-          {targetName}
-        </span>
-        <Tooltip>
-          <button type="button" className="wk-chip__x" aria-label={`Ngừng chỉnh sửa ${targetName}`} onClick={() => setPanel((p) => (p ? { ...p, ctxOff: true } : p))}>
-            <X className="i i-xs" aria-hidden />
-          </button>
-          <Tooltip.Content>Hỏi về nội dung khác</Tooltip.Content>
-        </Tooltip>
-      </span>
-    </Tip>
-  ) : null;
   const quick = target && !streamingHere ? (isSheetView(fileViewOf(target.mimeType)) ? QUICK_SHEET : QUICK_DOC) : [];
+  const activeArtifact = panel?.kind === "file" ? panel.artifact : null;
+
+  const renderRow = (row: ThreadRow) => {
+    if (row.kind === "user") {
+      const stored = row.message ? storedByName.get(row.message) : undefined;
+      return (
+        <UserMessage
+          key={row.key}
+          id={row.key}
+          text={row.text}
+          files={row.files}
+          canEdit={!!stored && !busy}
+          editing={editing === row.key}
+          onEdit={setEditing}
+          onCancel={rowHandlers.cancelEdit}
+          onSave={rowHandlers.saveEdit}
+        />
+      );
+    }
+    if (row.kind === "unanswered") {
+      return (
+        <div key={row.key} className="chat-stopped">
+          <span>Câu hỏi này chưa được trả lời.</span>
+          <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => send({ message: row.text, replaceFromMessage: row.question })}>
+            <RotateCcw className="i" aria-hidden />
+            Trả lời ngay
+          </Button>
+        </div>
+      );
+    }
+    const shared = {
+      title,
+      showSteps,
+      busy,
+      scoped,
+      activeCite: null,
+      activeArtifact,
+      onCite: rowHandlers.cite,
+      onOpenArtifact: rowHandlers.openFile,
+      onRetry: rowHandlers.retry,
+      onFeedback: rowHandlers.feedback,
+      onFeedbackComment: setCommentFor,
+      onOpenSource: rowHandlers.openSource,
+    };
+    if (row.kind === "live") return <ThreadAnswer key={row.key} conversation={id} question={row.question} {...shared} />;
+    return <ThreadAnswer key={row.answer.key} answer={row.answer} {...shared} />;
+  };
 
   return (
     <div className="split chat-split">
@@ -398,59 +460,13 @@ export function ChatThread({ id }: { id: string }) {
               <ErrorState error={error} onRetry={() => void Promise.all([conversation.refetch(), messages.refetch()])} />
             </div>
           ) : (
-            <>
-              <div className="chat-thread">
-                {rows.map((row, i) => {
-                  if (row.kind === "user") {
-                    const stored = row.key !== "live-q" ? messages.data?.find((m) => m.name === row.message) : undefined;
-                    return (
-                      <UserMessage
-                        key={row.key}
-                        id={row.key}
-                        text={row.text}
-                        files={row.files}
-                        canEdit={!!stored && !busy}
-                        editing={editing === row.key}
-                        onEdit={setEditing}
-                        onCancel={rowHandlers.cancelEdit}
-                        onSave={rowHandlers.saveEdit}
-                      />
-                    );
-                  }
-                  if (row.kind === "unanswered") {
-                    return (
-                      <div key={row.key} className="chat-stopped">
-                        <span>Câu hỏi này chưa được trả lời.</span>
-                        <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => send({ message: row.text, replaceFromMessage: row.question })}>
-                          <RotateCcw className="i" aria-hidden />
-                          Trả lời ngay
-                        </Button>
-                      </div>
-                    );
-                  }
-                  const a = row.answer;
-                  return (
-                    <Answer
-                      key={a.key}
-                      answer={a}
-                      title={title}
-                      showSteps={showSteps}
-                      busy={busy}
-                      scoped={scoped}
-                      activeCite={null}
-                      activeArtifact={panel?.kind === "file" ? panel.artifact : null}
-                      onCite={rowHandlers.cite}
-                      onOpenArtifact={rowHandlers.openFile}
-                      onRetry={rowHandlers.retry}
-                      onFeedback={rowHandlers.feedback}
-                      onFeedbackComment={setCommentFor}
-                      onOpenSource={rowHandlers.openSource}
-                    />
-                  );
-                })}
-              </div>
-              <div className="chat-tail" ref={tail} aria-hidden />
-            </>
+            <div className="chat-thread">
+              {turns.map((turn, i) => (
+                <div key={turn.key} className={clsx("chat-turn", pinned && i === turns.length - 1 && "is-pinned")}>
+                  {turn.rows.map(renderRow)}
+                </div>
+              ))}
+            </div>
           )}
         </div>
         <div className="chat-dock">
@@ -465,15 +481,14 @@ export function ChatThread({ id }: { id: string }) {
               </div>
             ) : null}
             <Composer
-              draft={draft}
-              onDraftChange={setDraft}
+              draftKey={id}
               attachments={files}
               scope={scope}
-              onScopeChange={(next) => void onScopeChange(next)}
+              onScopeChange={rowHandlers.scope}
               placeholder={target ? `Yêu cầu chỉnh sửa ${targetName}` : "Hỏi tiếp"}
-              onSend={onSend}
+              onSend={rowHandlers.send}
               streaming={streamingHere}
-              onStop={() => stopTurn(id)}
+              onStop={rowHandlers.stop}
               chips={editingChip}
               hideScope={!!target}
             />
@@ -495,7 +510,7 @@ export function ChatThread({ id }: { id: string }) {
       {feedbackOpened ? (
         <FeedbackDialog
           isOpen={!!commentFor}
-          question={rows.flatMap((r) => (r.kind === "answer" && r.answer.message === commentFor ? [r.answer.questionText] : []))[0]}
+          question={rows.flatMap((r) => (r.kind === "answer" && r.answer.message === commentFor ? [r.answer.questionText] : []))[0] ?? (live?.message === commentFor ? live?.question : undefined)}
           onClose={() => setCommentFor(null)}
           onSubmit={(comment) => (commentFor ? onFeedback(commentFor, "UNHELPFUL", undefined, comment) : Promise.resolve())}
         />

@@ -2,14 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 from typing import Any
 from unittest.mock import ANY
-from uuid import UUID
+from uuid import UUID, uuid4
 
+import anyio
 import pytest
+from fastapi import FastAPI
+from native_responses import completed, created, function_call, message
 from sqlalchemy import select
 
 from bomesh.services.conversations.conversations import ConversationResourceService
+from bomesh.services.conversations.turn_store import ConversationService
 from bomesh.services.kernel.context import RequestContext
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Message, MessageItem, SpaceMaterial
@@ -90,6 +96,7 @@ async def test_stream_is_one_openresponses_reply_with_block_citations(chat: Chat
     assert not {"passage", "excerpt", "source", "page_start"} & set(citation)
     completed = events[-1][1]["response"]
     assert completed["status"] == "completed" and completed["metadata"]["message"] == message_name
+    assert completed["output"] == [], "items were streamed as they settled; the terminal event repeats none"
 
     stored = await _messages(chat, code)
     assert [(m["role"], m["state"]) for m in stored] == [("USER", "COMPLETED"), ("ASSISTANT", "COMPLETED")]
@@ -220,6 +227,47 @@ async def test_attachments_must_be_readable_documents(chat: Chat) -> None:
     assert links == [(chat.policy.id, "attachment")]
 
 
+async def test_a_reference_the_caller_can_no_longer_read_leaves_the_next_turn(chat: Chat) -> None:
+    finance = await chat.world.make_collection(
+        chat.workspace, item_name="Finance", grants={chat.member: "roles/collectionViewer"}
+    )
+    budget = await chat.world.make_document(finance, item_name="Budget")
+    transport = script_model(chat.runtime, chat.fakes, answer("Noted."), answer("Noted again."), answer("Once more."))
+    code = _code(await chat.conversation())
+
+    await _converse(chat, code, message="Read these", attachments=[item_name(chat.policy), item_name(budget)])
+    # A stored reference reaches the model again only when the question names it.
+    await _converse(chat, code, message="Compare the leave policy with the budget")
+    await chat.world.revoke(chat.member, on=finance)
+    await _converse(chat, code, message="Compare the leave policy with the budget again")
+
+    # Both references are offered to the second turn; after the revocation only the readable one remains.
+    second, third = (str(transport.requests[i]["input"]) for i in (1, 2))
+    assert "Leave policy" in second and "Budget" in second
+    assert "Leave policy" in third and "Budget" not in third
+
+
+async def test_a_burst_of_turns_larger_than_the_connection_pool_all_complete(chat: Chat) -> None:
+    # A turn's transactions make permission lookups while they are open; were every connection taken by such a
+    # transaction, each would wait for a lookup connection that never frees until the pool timeout.
+    pool = chat.sessions.kw["bind"].sync_engine.pool
+    turns = 10 * (pool.size() + pool._max_overflow)
+    script_model(chat.runtime, chat.fakes, *(answer("Done.") for _ in range(turns)))
+    codes = [_code(await chat.conversation()) for _ in range(turns)]
+    clients = [await chat.api() for _ in range(turns)]
+
+    with anyio.fail_after(30):
+        replies = await asyncio.gather(
+            *(
+                api.post(conversation_url(chat.workspace, code, ":converse"), json={"message": "Hi"})
+                for api, code in zip(clients, codes, strict=True)
+            )
+        )
+
+    assert [reply.status_code for reply in replies] == [200] * turns
+    assert {sse_events(reply.text)[-1][0] for reply in replies} == {"response.completed"}
+
+
 async def test_edit_artifact_names_a_file_of_this_conversation_for_the_turn_to_change(chat: Chat) -> None:
     transport = script_model(chat.runtime, chat.fakes, answer("Added the column."))
     code = _code(await chat.conversation())
@@ -272,32 +320,117 @@ async def test_model_failure_is_streamed_and_stored_failed(chat: Chat) -> None:
     ]
 
 
-async def test_client_disconnect_stores_the_partial_answer_interrupted(chat: Chat) -> None:
+async def test_closing_the_stream_stores_the_partial_answer_interrupted(chat: Chat) -> None:
     script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never finished"))
     code = _code(await chat.conversation())
     service = ConversationResourceService.from_runtime(chat.runtime)
     ctx = RequestContext(Principal(chat.member.id), Authorizer(chat.sessions))
     seen: list[str] = []
 
-    async def is_disconnected() -> bool:
-        return seen.count("response.output_text.delta") >= 2
-
     events = await service.converse(
-        ctx,
-        chat.workspace.id,
-        code,
-        message="Tell me",
-        attachments=[],
-        replace_from_message=None,
-        is_disconnected=is_disconnected,
+        ctx, chat.workspace.id, code, message="Tell me", attachments=[], replace_from_message=None
     )
     async for event in events:
         seen.append(event.type)
+        if seen.count("response.output_text.delta") >= 2:
+            break
+    await events.aclose()
 
-    assert seen[-1] == "response.incomplete"
     stored = await _messages(chat, code)
     assert stored[1]["state"] == "INTERRUPTED"
     assert stored[1]["text"] == "Partial answer"
+
+
+async def test_a_disconnect_stores_the_partial_answer_before_the_response_ends(
+    chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stored_states: list[str] = []
+    finish_turn = ConversationService.finish_turn
+
+    async def recording_finish_turn(self: ConversationService, *args: Any, **kwargs: Any) -> Any:
+        message = await finish_turn(self, *args, **kwargs)
+        stored_states.append(kwargs["state"])
+        return message
+
+    monkeypatch.setattr(ConversationService, "finish_turn", recording_finish_turn)
+    transport = script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never ", "finished"))
+    replay = transport.stream_response
+
+    async def still_writing(**kwargs: Any) -> Any:
+        events = await replay(**kwargs)
+
+        async def iterator() -> Any:
+            async for event in events:
+                yield event
+                if event.type == "response.output_text.delta":
+                    await anyio.sleep_forever()  # the model is still writing when the client goes away
+
+        return iterator()
+
+    monkeypatch.setattr(transport, "stream_response", still_writing)
+    code = _code(await chat.conversation())
+    api = await chat.api()
+    path = conversation_url(chat.workspace, code, ":converse")
+    body = json.dumps({"message": "Tell me"}).encode()
+    gone = anyio.Event()
+    requested = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal requested
+        if not requested:
+            requested = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        # The client stops reading at the first answer delta, then goes away.
+        if message["type"] == "http.response.body" and b"output_text.delta" in message.get("body", b""):
+            gone.set()
+            await anyio.sleep_forever()
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"test"),
+            (b"content-type", b"application/json"),
+            (b"authorization", f"Bearer {api.token}".encode()),
+        ],
+        "client": ("127.0.0.1", 1),
+        "server": ("test", 80),
+    }
+    await app(scope, receive, send)
+
+    # Stored by the time the response ended, not whenever the abandoned stream is collected.
+    assert stored_states == ["interrupted"]
+    stored = await _messages(chat, code)
+    assert [(m["role"], m["state"]) for m in stored] == [("USER", "COMPLETED"), ("ASSISTANT", "INTERRUPTED")]
+    assert stored[1]["text"] == "Partial"
+
+
+async def test_client_message_id_names_the_question_and_starts_one_turn(chat: Chat) -> None:
+    script_model(chat.runtime, chat.fakes, answer("First."), answer("Second."))
+    code = _code(await chat.conversation())
+    question = uuid4()
+    question_name = f"workspaces/{chat.workspace.id}/conversations/{code}/messages/{question}"
+
+    first = await _converse(chat, code, message="Hello", clientMessageId=str(question))
+    again = await _converse(chat, code, message="Hello", clientMessageId=str(question))
+
+    assert sse_events(first.text)[0][1]["response"]["metadata"]["question"] == question_name
+    assert again.status_code == 409, again.text
+    assert again.json()["error"]["status"] == "ALREADY_EXISTS"
+    stored = await _messages(chat, code)
+    assert [(m["name"], m["role"]) for m in stored][:1] == [(question_name, "USER")]
+    assert [m["role"] for m in stored] == ["USER", "ASSISTANT"]
 
 
 async def test_deleted_or_foreign_conversations_cannot_converse(chat: Chat) -> None:
@@ -370,3 +503,53 @@ async def test_scope_spaces_search_the_space_materials(chat: Chat) -> None:
     assert "cache weekly" in observations
     assert "printer daily" not in observations
     assert "need approval" not in observations
+
+
+async def test_a_phase_the_provider_sends_reaches_the_client(chat: Chat) -> None:
+    await chat.index(chat.policy, "Up to five days of annual leave carry over.")
+    commentary = [
+        *created("resp_note"),
+        *message(item_id="msg_note", output_index=0, deltas=["Let me check the policy."], phase="commentary"),
+        *function_call(
+            item_id="fc_search",
+            output_index=1,
+            call_id="call_search",
+            name="knowledge_search",
+            argument_deltas=[json.dumps({"queries": ["annual leave"]})],
+        ),
+        *completed("resp_note"),
+    ]
+    script_model(chat.runtime, chat.fakes, commentary, answer("Five days [[cite:ref_1]]."))
+    code = _code(await chat.conversation())
+
+    response = await _converse(chat, code, message="How much leave carries over?")
+
+    phases = {
+        data["output_index"]: data["item"].get("phase")
+        for name, data in sse_events(response.text)
+        if name == "response.output_item.done" and data["item"]["type"] == "message"
+    }
+    # The note keeps its phase; the answer, after the search's call and output, is the final one.
+    assert phases == {0: "commentary", 3: "final_answer"}
+
+
+async def test_a_silent_turn_sends_heartbeats_with_event_ids(chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    import api.v1.conversations as conversations_api
+
+    monkeypatch.setattr(conversations_api, "HEARTBEAT_SECONDS", 0.05)
+    slow = script_model(chat.runtime, chat.fakes, answer("Done."))
+    stream = slow.stream_response
+
+    async def slow_stream_response(**params: Any) -> Any:
+        await anyio.sleep(0.2)
+        return await stream(**params)
+
+    slow.stream_response = slow_stream_response  # type: ignore[method-assign]
+    code = _code(await chat.conversation())
+
+    response = await _converse(chat, code, message="Take your time")
+
+    frames = [f for f in response.text.split("\n\n") if f.strip()]
+    assert frames.count(": ping") >= 2, frames[:4]
+    assert all(f.startswith("id: ") for f in frames if not f.startswith(":"))
+    assert sse_events(response.text)[-1][0] == "response.completed"

@@ -21,9 +21,9 @@ from bomesh.agent.models import ConversationMessage
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Item, Message, MessageCitation, MessageItem
 from bomesh.document_structure import CitationTarget
-from bomesh.errors import FailedPrecondition, InvalidArgument
+from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument
 from bomesh.iam import ItemRef, WorkspaceAccess
-from bomesh.iam.visibility import is_visible
+from bomesh.iam.visibility import visible_items
 from bomesh.services.knowledge_items.item_store import ItemService
 
 GenerationState = Literal["completed", "interrupted", "failed"]
@@ -42,20 +42,25 @@ class ConversationService:
         conversation_id: UUID,
         *,
         access: WorkspaceAccess,
+        message_id: UUID,
         content: str,
         attachment_ids: Sequence[UUID],
         replace_from: UUID | None = None,
     ) -> Message:
-        """Store the user's message, replacing an earlier turn when asked.
+        """Store the user's message ``message_id``, replacing an earlier turn when asked.
 
         ``replace_from`` names an active user message of the conversation:
         under the conversation row lock it and every later message are
         superseded (kept, never deleted) before the new message is stored.
+        ``message_id`` already taken is ``ALREADY_EXISTS``: checked under the
+        same lock, so two sends of one client turn store it once.
         """
 
         text = content.strip()
         async with transaction_scope(self._session_factory) as session:
             conversation = await _locked_conversation(session, conversation_id, access)
+            if await session.get(Message, message_id) is not None:
+                raise AlreadyExists(f"Message {message_id} already exists.")
             now = datetime.now(UTC)
             if replace_from is not None:
                 start = await _replaceable_sequence(session, conversation.id, replace_from)
@@ -69,6 +74,7 @@ class ConversationService:
                     .values(superseded_at=now)
                 )
             message = Message(
+                id=message_id,
                 conversation_id=conversation.id,
                 role="user",
                 content=text,
@@ -167,16 +173,18 @@ class ConversationService:
         *,
         access: WorkspaceAccess,
     ) -> tuple[ResourceRef, ...]:
-        """Stable references for this turn's attachments (already authorized documents)."""
+        """Stable references for this turn's attachments (already authorized documents:
+        ``require_attachments``), in the order given, loaded in one query."""
 
+        ids = list(dict.fromkeys(resource_ids))
+        if not ids:
+            return ()
         async with transaction_scope(self._session_factory) as session:
-            items = ItemService(session)
-            return tuple(
-                [
-                    _resource_ref(await items.get_item(resource_id, access=access))
-                    for resource_id in dict.fromkeys(resource_ids)
-                ]
+            rows = await session.scalars(
+                select(Item).where(Item.id.in_(ids), Item.tenant_id == access.workspace_id)
             )
+            by_id = {item.id: item for item in rows}
+        return tuple(_resource_ref(by_id[item_id]) for item_id in ids if item_id in by_id)
 
     async def artifact_resource(self, artifact_id: UUID | None) -> ResourceRef | None:
         """The stable reference of an artifact a turn edits (already authorized: ``require_edit_artifact``)."""
@@ -256,17 +264,15 @@ class ConversationService:
                 .limit(limit)
             )
             candidates = list(rows.scalars())
-        # Access is re-checked now: a permission revoked after the turn that
-        # referenced a document removes it from context.
-        return tuple(
-            [
-                _resource_ref(item)
-                for item in candidates
-                if await is_visible(
-                    access.authorizer, access.principal, ItemRef(access.workspace_id, item.id)
-                )
-            ]
+        # Access is re-checked now, for every candidate at once: a permission revoked after
+        # the turn that referenced a document removes it from context.
+        by_id = {item.id: item for item in candidates}
+        visible = await visible_items(
+            access.authorizer,
+            access.principal,
+            (ItemRef(access.workspace_id, item.id) for item in candidates),
         )
+        return tuple(_resource_ref(by_id[ref.item_id]) for ref in visible)
 
 
 async def _locked_conversation(

@@ -1,17 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createElement } from "react";
+import "./support/register-aliases.mjs";
+
+import { createElement, Fragment } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import {
-  RevealPacer,
-  rehypeCaret,
-  revealLength,
-  splitStreamingMarkdown,
-} from "../src/modules/chat/streaming-markdown.ts";
+const { RevealPacer, openMathAsCode, rehypeCaret, segmentMarkdown, snapToBoundary } = await import("../src/modules/chat/streaming-markdown.ts");
+const { MarkdownBlock, Segments } = await import("../src/modules/chat/markdown-blocks.ts");
+type Segment = import("../src/modules/chat/streaming-markdown.ts").Segment;
 
 /** The answer's Markdown with the writing caret, as the chat renders it while streaming. */
 const withCaret = (markdown: string) => renderToStaticMarkup(createElement(Markdown, { remarkPlugins: [remarkGfm], rehypePlugins: [rehypeCaret] }, markdown));
@@ -31,7 +30,7 @@ test("the caret never goes inside a void element and sits at the very end of the
   assert.ok(withCaret("```\ncode\n```").endsWith(`</pre>${CARET}`));
 });
 
-const FRAME = 16;
+const FRAME = 1000 / 60;
 
 /** Paint frames until ``until`` ms; ``arrivals`` add text at their time. Returns each frame's shown length. */
 function simulate(text: string, arrivals: Array<[at: number, length: number]>, until: number, doneAt = Infinity) {
@@ -40,88 +39,94 @@ function simulate(text: string, arrivals: Array<[at: number, length: number]>, u
   let received = 0;
   let shown = 0;
   for (let now = 0; now <= until; now += FRAME) {
-    for (const [at, length] of arrivals) {
-      if (at <= now && length > received) {
-        received = length;
-        pacer.arrive(received, at);
-      }
-    }
+    for (const [at, length] of arrivals) if (at <= now && length > received) received = length;
     const position = pacer.advance(received, FRAME, now >= doneAt);
-    shown = revealLength(text.slice(0, received), position, shown);
+    shown = snapToBoundary(text.slice(0, received), position, shown);
     frames.push({ now, received, position, shown });
   }
   return frames;
 }
 
+/* ── Pieces ── */
+
+/** Rendered HTML; the whitespace between tags is not content. */
+const html = (element: ReturnType<typeof createElement>) => renderToStaticMarkup(element).replace(/>\s+</g, "><");
+/** The text parsed as one document: how a stored answer renders. */
+const whole = (markdown: string) => html(createElement(MarkdownBlock, { content: markdown }));
+/** The text rendered from its pieces: how a streamed answer renders. */
+const pieces = (markdown: string, open = false) => html(createElement(Fragment, null, createElement(Segments, { segments: segmentMarkdown(markdown, open), open })));
+
+const LIST = Array.from({ length: 12 }, (_, i) => `${i + 1}. **Mục ${i}**: nội dung giải thích về chính sách ${i} theo tài liệu nội bộ [${(i % 5) + 1}].\n\n   Chi tiết bổ sung cho mục ${i}, gồm điều kiện áp dụng.\n`).join("\n");
+const TABLE = ["| Chỉ tiêu | Q1 | Q2 | Q3 | Ghi chú |", "|---|---:|:-:|---|---|"].concat(Array.from({ length: 40 }, (_, i) => `| Doanh thu mảng ${i} | ${i * 10} | ${i * 11} | ${i * 12} | tăng trưởng ổn định [${(i % 5) + 1}] |`)).join("\n");
+
+const SAMPLES: Record<string, string> = {
+  "paragraphs and headings": "# Tổng quan\n\nĐoạn một với **đậm** và *nghiêng* [1].\n\n## Chi tiết\n\nĐoạn hai\nnối dòng.",
+  "loose numbered list": `Các bước:\n\n${LIST}`,
+  "tight bullets after a paragraph": "Gồm:\n- một\n- hai [2]\n- ba",
+  "list numbered from 3": "3. ba\n4. bốn\n5. năm",
+  "nested list": "- cha\n  - con một\n  - con hai\n- cha hai\n\n  đoạn thêm",
+  "list item with code": "1. Chạy:\n\n   ```bash\n   make init\n\n   make seed\n   ```\n2. Xong",
+  "a new bullet starts a new list": "- a\n- b\n* c\n* d",
+  "list then heading": "- a\n- b\n# Tiêu đề\n\nVăn bản",
+  "task list": "- [ ] việc một\n- [x] việc hai",
+  table: `Bảng:\n\n${TABLE}\n\nKết luận.`,
+  "table after a paragraph, a lazy row": "Số liệu\n| a | b |\n|---|---|\n| 1 | 2 |\ndòng lười",
+  "math and code": "Công thức $a^2 + b^2$ và\n\n$$\n\\frac{a}{b}\n$$\n\n```ts\nconst a = 1;\n\nconst b = 2;\n```\n\n> Trích dẫn\n\n---\n\nHết.",
+  "reference definitions": "Xem [chính sách][p].\n\n[p]: https://example.com/p\n",
+};
+
+test("an answer rendered from its pieces is the DOM of the same answer parsed whole", () => {
+  for (const [name, markdown] of Object.entries(SAMPLES)) assert.equal(pieces(markdown), whole(markdown), name);
+});
+
+test("a streamed answer ends as the DOM of the answer parsed whole, whatever prefix it was cut at", () => {
+  for (const [name, markdown] of Object.entries(SAMPLES)) {
+    for (let at = 1; at < markdown.length; at += 37) pieces(markdown.slice(0, at), true);
+    assert.equal(pieces(markdown, false), whole(markdown), name);
+  }
+});
+
+/** The piece re-parsed at each step: the last segment, or of a list or table its last item or row. */
+function writing(segments: readonly Segment[]): string {
+  const last = segments.at(-1);
+  if (!last) return "";
+  if (last.kind === "list") return last.items.at(-1) ?? "";
+  if (last.kind === "table") return last.rows.at(-1) ?? last.header;
+  return last.source;
+}
+
+test("while a list or a table is written only its last item or row is re-parsed", () => {
+  const items = LIST.split(/\n(?=\d+\. )/);
+  const longestItem = Math.max(...items.map((i) => i.length + 1));
+  for (let at = 10; at <= LIST.length; at += 3) assert.ok(writing(segmentMarkdown(LIST.slice(0, at), true)).length <= longestItem, `list cut at ${at}`);
+  const rows = TABLE.split("\n");
+  const longestRow = Math.max(...rows.map((r) => r.length));
+  for (let at = rows[0]!.length + rows[1]!.length + 2; at <= TABLE.length; at += 3) {
+    assert.ok(writing(segmentMarkdown(TABLE.slice(0, at), true)).length <= longestRow, `table cut at ${at}`);
+  }
+});
+
+test("a table shows nothing until its delimiter row is complete, then its header", () => {
+  for (const text of ["Số liệu\n| Chỉ tiêu | Q1 |", "Số liệu\n| Chỉ tiêu | Q1 |\n|---|-"]) {
+    const out = pieces(text, true);
+    assert.ok(!out.includes("|"), out);
+    assert.ok(out.includes("Số liệu"));
+  }
+  assert.match(pieces("| Chỉ tiêu | Q1 |\n|---|---|", true), /<thead><tr><th>Chỉ tiêu<\/th><th>Q1<\/th><\/tr><\/thead>/);
+  // A line that only looked like a header is text once the stream ends.
+  assert.equal(pieces("Số liệu\n| Chỉ tiêu | Q1 |"), whole("Số liệu\n| Chỉ tiêu | Q1 |"));
+});
+
 test("keeps a fenced code block whole even when it contains a blank line", () => {
-  const text = "Here is the fix:\n\n```python\na = 1\n\nb = 2\n```\nDone.";
-  const { stable, tail } = splitStreamingMarkdown(text);
-
-  assert.equal(stable, "Here is the fix:\n\n");
-  assert.equal(tail, "```python\na = 1\n\nb = 2\n```\nDone.");
+  const segments = segmentMarkdown("Here is the fix:\n\n```python\na = 1\n\nb = 2\n```\nDone.", true);
+  assert.deepEqual(segments.map((s) => s.kind === "md" && s.source), ["Here is the fix:\n\n", "```python\na = 1\n\nb = 2\n```\nDone."]);
 });
 
-test("keeps an unterminated fence in the tail", () => {
-  const { stable, tail } = splitStreamingMarkdown("Intro.\n\n```ts\nconst a = 1;\n");
-
-  assert.equal(stable, "Intro.\n\n");
-  assert.equal(tail, "```ts\nconst a = 1;\n");
-});
-
-test("keeps a loose list in one piece so it renders as one list", () => {
-  const { stable, tail } = splitStreamingMarkdown("Steps:\n\n- First\n\n- Second\n\n- Third\n");
-
-  assert.equal(stable, "Steps:\n\n");
-  assert.equal(tail, "- First\n\n- Second\n\n- Third\n");
-});
-
-test("keeps a numbered list in one piece so numbering never restarts", () => {
-  const { stable, tail } = splitStreamingMarkdown("Order:\n\n1. One\n\n2. Two\n\n3. Th");
-
-  assert.equal(stable, "Order:\n\n");
-  assert.equal(tail, "1. One\n\n2. Two\n\n3. Th");
-});
-
-test("keeps an indented list continuation with its item", () => {
-  const text = "Checklist:\n\n- Parent\n\n    Detail for the parent.\n\n- Next\n";
-
-  const { stable, tail } = splitStreamingMarkdown(text);
-
-  assert.equal(stable, "Checklist:\n\n");
-  assert.equal(tail, "- Parent\n\n    Detail for the parent.\n\n- Next\n");
-});
-
-test("releases a completed list once the next top-level block starts", () => {
-  const { stable, tail } = splitStreamingMarkdown("Steps:\n\n- First\n\n- Second\n\nThen deploy");
-
-  assert.equal(stable, "Steps:\n\n- First\n\n- Second\n\n");
-  assert.equal(tail, "Then deploy");
-});
-
-test("keeps a display math block whole", () => {
-  const text = "The rate is:\n\n$$\nr = \\frac{a}{b}\n\nc = 1\n$$\n\nDone";
-  const { stable, tail } = splitStreamingMarkdown(text);
-
-  assert.equal(stable, "The rate is:\n\n$$\nr = \\frac{a}{b}\n\nc = 1\n$$\n\n");
-  assert.equal(tail, "Done");
-});
-
-test("parses text that uses reference definitions as a single document", () => {
-  const text = "See the [policy][p] for detail.\n\n[p]: https://example.com/policy\n";
-
-  assert.deepEqual(splitStreamingMarkdown(text), { stable: "", tail: text });
-});
-
-test("advances the boundary to the last finished block", () => {
-  const text = "# Title\n\nFirst paragraph.\n\n## Section\n\nSecond para";
-  const { stable, tail } = splitStreamingMarkdown(text);
-
-  assert.equal(stable, "# Title\n\nFirst paragraph.\n\n## Section\n\n");
-  assert.equal(tail, "Second para");
-});
-
-test("holds the first block until a later one starts", () => {
-  assert.deepEqual(splitStreamingMarkdown("A partial para"), { stable: "", tail: "A partial para" });
+test("math still being written shows as its TeX, never as a broken formula", () => {
+  assert.equal(openMathAsCode("Ta có\n$$\n\\frac{a"), "Ta có\n\n```tex\n\\frac{a\n```");
+  assert.equal(openMathAsCode("Ta có $\\frac{a"), "Ta có `$\\frac{a`");
+  assert.equal(openMathAsCode("Ta có $a$ và $b$"), "Ta có $a$ và $b$");
+  assert.equal(openMathAsCode("Giá $ 5"), "Giá $ 5");
 });
 
 test("reveals whole words and never overshoots the received text", () => {
@@ -135,7 +140,7 @@ test("reveals whole words and never overshoots the received text", () => {
   for (const f of frames) assert.ok(f.shown <= f.received);
 });
 
-test("moves steadily between network bursts instead of jumping with them", () => {
+test("trails the received text by a steady lag through network bursts, never stalling while text waits", () => {
   // 30 characters every 300ms (100 characters/s), the way a model streams over a proxy.
   const text = "lorem ipsum dolor sit amet ".repeat(40);
   const arrivals: Array<[number, number]> = [];
@@ -144,22 +149,72 @@ test("moves steadily between network bursts instead of jumping with them", () =>
 
   for (let i = 1; i < frames.length; i += 1) {
     const step = frames[i]!.position - frames[i - 1]!.position;
-    assert.ok(step <= 4, `jumped ${step.toFixed(1)} characters in one frame at ${frames[i]!.now}ms`);
-    if (frames[i - 1]!.position < frames[i - 1]!.received) assert.ok(step > 0, `stalled at ${frames[i]!.now}ms with text waiting`);
+    // A burst is spread over the lag: max(1, ceil(backlog / (220ms / one frame))) characters a frame.
+    assert.ok(step <= 3, `jumped ${step.toFixed(1)} characters in one frame at ${frames[i]!.now.toFixed(0)}ms`);
+    if (frames[i - 1]!.position < frames[i - 1]!.received) assert.ok(step > 0, `stalled at ${frames[i]!.now.toFixed(0)}ms with text waiting`);
   }
-  // It keeps up: never more than ~one burst behind.
-  for (const f of frames) assert.ok(f.received - f.position <= 60, `fell ${f.received - f.position} characters behind`);
+  // It keeps up: never more than one burst (and a frame's worth) behind.
+  for (const f of frames) assert.ok(f.received - f.position <= 33, `fell ${f.received - f.position} characters behind`);
 });
 
-test("drains a large backlog quickly once the stream ends", () => {
+test("drains what is left within about 300ms once the stream ends", () => {
   const text = "word ".repeat(2000); // 10k characters arriving at once, then the stream ends
   const frames = simulate(text, [[0, text.length]], 3000, 0);
   const finished = frames.find((f) => f.shown === text.length);
-  assert.ok(finished && finished.now <= 1500, `finished at ${finished?.now}ms`);
+  assert.ok(finished && finished.now <= 320, `finished at ${finished?.now.toFixed(0)}ms`);
 });
 
 test("shows a short reply at once without waiting for more text", () => {
   const frames = simulate("Hi", [[0, 2]], 200);
   assert.ok(frames.find((f) => f.shown === 2)!.now <= 100);
-  assert.equal(revealLength("Hi there", 8, 2), 8);
+  assert.equal(snapToBoundary("Hi there", 8, 2), 8);
+});
+
+/** Every length `snapToBoundary` reveals while `text` is revealed one character at a time. */
+function cuts(text: string): string[] {
+  const out = new Set<string>();
+  let shown = 0;
+  for (let at = 1; at < text.length; at += 1) {
+    shown = snapToBoundary(text, at, shown);
+    out.add(text.slice(0, shown));
+  }
+  return [...out];
+}
+
+test("never shows part of a word or of a Vietnamese letter, written composed (NFC) or decomposed (NFD)", () => {
+  for (const form of ["NFC", "NFD"] as const) {
+    const text = "Nghỉ phép năm được chuyển sang năm sau tối đa năm ngày".normalize(form);
+    for (const cut of cuts(text)) {
+      const rest = text.slice(cut.length);
+      // Whole words: the cut is at a space on one side or the other.
+      assert.ok(/(^|\s)$/u.test(cut) || /^\s/u.test(rest), `${form}: "${cut}"`);
+      assert.ok(!/^\p{M}/u.test(rest), `${form}: "${cut}" leaves a combining mark behind`);
+    }
+  }
+  // A token longer than a word reveals grapheme by grapheme, never splitting a decomposed letter from its marks.
+  const long = "Đường_dẫn_rất_dài_không_có_dấu_cách_nào_ở_đây_cả_đúng_không".normalize("NFD");
+  const parts = cuts(long);
+  assert.ok(parts.length > 3, "a long token is revealed as it is written");
+  for (const cut of parts) assert.ok(!/^\p{M}/u.test(long.slice(cut.length)), `"${cut}" leaves a combining mark behind`);
+});
+
+test("never shows part of an emoji sequence", () => {
+  const family = "👨‍👩‍👧‍👦";
+  const text = `Nhóm ${family.repeat(8)} hoàn thành 👍🏽 rồi`;
+  for (const cut of cuts(text)) {
+    const rest = text.slice(cut.length);
+    assert.ok(!/^[\u200d\u{1F3FB}-\u{1F3FF}\uFE0F]/u.test(rest), `cut before "${rest.slice(0, 4)}"`);
+    assert.ok(!/\u200d$/u.test(cut), `cut "${cut}" ends with a joiner`);
+  }
+});
+
+test("never shows a markdown run in part, an opening run alone, or a link or citation being written", () => {
+  const text = "Mức **20 tuần** có lương [1] theo [chính sách nghỉ](https://example.com/policy/leave) mới.";
+  for (const cut of cuts(text)) {
+    assert.ok(!/(^|\s)\*{1,2}$/.test(cut), `"${cut}" ends with an opening run`);
+    assert.ok(!/\*$/.test(cut) || /\*\*$/.test(cut), `"${cut}" splits **`);
+    const open = cut.lastIndexOf("[");
+    assert.ok(open < cut.lastIndexOf("]") || open === -1, `"${cut}" shows an unclosed [`);
+    assert.ok(!/\]\([^)]*$/.test(cut), `"${cut}" shows a link target being written`);
+  }
 });

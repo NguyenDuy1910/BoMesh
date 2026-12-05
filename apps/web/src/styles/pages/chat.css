@@ -47,7 +47,7 @@
 .chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
 .chat-composer:hover { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent); }
 .chat-composer:focus-within { box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo); }
-.chat-composer__input { width: 100%; min-height: 24px; max-height: 220px; padding: 4px 2px; border: 0; background: transparent; resize: none; font-size: 15px; line-height: 22px; color: var(--field-foreground); overflow-y: auto; }
+.chat-composer__input { width: 100%; min-height: 24px; max-height: 220px; padding: 4px 2px; border: 0; background: transparent; resize: none; field-sizing: content; font-size: 15px; line-height: 22px; color: var(--field-foreground); overflow-y: auto; }
 .chat-composer__input::placeholder { color: var(--field-placeholder); }
 .chat-composer__input:focus, .chat-composer__input:focus-visible { outline: none; border-radius: 0; }
 .chat-composer--lg { padding: 14px 12px 10px 18px; }
@@ -82,8 +82,15 @@
 .chat-top-actions { display: inline-flex; align-items: center; gap: 4px; }
 .chat-split { flex: 1 1 auto; height: auto; min-height: 0; position: relative; }
 .chat-main { position: relative; }
-.chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-.chat-thread { max-width: var(--layout-conversation); margin: 0 auto; padding: 32px 24px 24px; display: flex; flex-direction: column; gap: 32px; }
+/* The scroller is a size container: a pinned turn sizes its room from it (`cqh`), so nothing is measured per frame. */
+.chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; container-type: size; }
+.chat-thread { --turn-gap: 32px; --thread-pb: 24px; --pin-gap: 16px; max-width: var(--layout-conversation); margin: 0 auto; padding: 32px 24px var(--thread-pb); display: flex; flex-direction: column; gap: var(--turn-gap); }
+/* One question and its answer. The last turn sent in this view keeps room to sit at the top of the scroller (preview
+   `fitTail`); earlier turns skip layout and paint while off screen (their padding keeps focus rings and the
+   steps toggle's bleed inside the paint containment). */
+.chat-turn { display: flex; flex-direction: column; gap: var(--turn-gap); min-width: 0; }
+.chat-turn.is-pinned { min-height: calc(100cqh - var(--pin-gap) - var(--thread-pb)); }
+.chat-turn:not(:last-child) { content-visibility: auto; contain-intrinsic-size: auto 480px; padding: 4px 8px; margin: -4px -8px; }
 .chat-dock { flex: none; padding: 0 24px 16px; }
 .chat-dock__inner { max-width: var(--layout-conversation); margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
 
@@ -114,7 +121,7 @@
 @keyframes chat-blink { to { visibility: hidden; } }
 
 /* Work steps */
-.chat-steps { margin-bottom: 14px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }
 .chat-steps__toggle, .chat-steps__live { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 4px 8px 4px 4px; margin-left: -4px; border-radius: var(--radius-lg); color: var(--muted); }
 /* The live line (and the live row of the timeline): two orbiting dots and a gradient label that sweeps (no spinner).
    The pair follows the theme: the accent and a cooler, lighter partner of it. Reduced motion: still dots, a solid
@@ -139,15 +146,28 @@
   .chat-steps__label { animation: none; background: none; color: var(--accent); }
 }
 .chat-steps__toggle:hover { background: var(--default-soft); color: var(--foreground); }
-/* The flow: notes (what the assistant says it does) and actions (what it did), in order, on one rail. */
-.chat-steps__list { list-style: none; margin: 6px 0 4px 7px; padding: 2px 0 2px 16px; border-left: 1px solid var(--separator); display: flex; flex-direction: column; gap: 12px; }
+/* The turn as it happens, in order on one column: text written in place in answer type; actions on a rail below what
+   announced them. Text that an action follows settles into a note on the rail: a change of style that never moves it
+   (spacing is each item's own padding, the same for text and work, so the rails of neighbouring work items join and
+   no item's top depends on what it is; only colours ease). When the answer is complete everything before it folds,
+   once, under the summary line. */
+.chat-flow { display: flex; flex-direction: column; margin: -6px 0 6px; }
+.chat-flow:last-child { margin-bottom: -6px; }
+.chat-flow__item { min-width: 0; padding: 6px 0; border-left: 1px solid transparent; transition: color .24s, border-color .24s, opacity .2s, display .2s allow-discrete; }
+.chat-flow__item.is-work { margin-left: 7px; padding-left: 16px; border-left-color: var(--separator); font-size: 13px; line-height: 18px; color: var(--muted); }
+.chat-flow__item.is-folded { display: none; opacity: 0; }
+.chat-flow__item.is-fresh { animation: chat-fade .32s ease-out both; }
+@keyframes chat-fade { from { opacity: 0; } }
+.chat-flow__text .chat-answer { transition: color .24s; }
+.chat-answer.chat-answer--note { font-size: 14px; line-height: 22px; color: color-mix(in oklab, var(--foreground) 72%, var(--muted)); }
+.chat-answer--note p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .chat-flow__item, .chat-flow__text .chat-answer { transition: none; } .chat-flow__item.is-fresh { animation: none; } }
 .chat-step { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .chat-step > .i { margin-top: 2px; }
 .chat-step > .chat-think { --d: 8px; margin: 5px 1px 0 1px; }
 .chat-step.is-bad { color: var(--danger-soft-foreground); }
 .chat-step.is-live { flex-wrap: wrap; column-gap: 8px; }
 .chat-steps__q { min-width: 0; max-width: 100%; color: var(--muted); }
-.chat-step--note p { margin: 0; font-size: 14px; line-height: 22px; color: color-mix(in oklab, var(--foreground) 72%, var(--muted)); }
 /* What a search found: one slim row per document in a quiet list — type, title, where it lives and how fresh on one
    line (its source numbers at the end once the answer cites it), the matching passage on the next. */
 .chat-docs { display: flex; flex-direction: column; max-width: 640px; margin-top: 8px; overflow: hidden; border: 1px solid var(--separator); border-radius: var(--radius-lg); background: var(--surface); }
@@ -387,7 +407,7 @@ a.wk-chip:hover { background: var(--default); }
 @container app (max-width: 679px) {
   .chat-canvas { padding: var(--space-8) var(--space-4) var(--space-14); }
   .chat-canvas__title { font-size: var(--text-xl); line-height: var(--leading-xl); }
-  .chat-thread { padding: 20px 16px 16px; gap: 24px; }
+  .chat-thread { --turn-gap: 24px; --thread-pb: 16px; padding: 20px 16px var(--thread-pb); }
   .chat-dock { padding: 0 12px 12px; }
   .chat-user { max-width: 88%; }
   .chat-scope { max-width: 170px; }

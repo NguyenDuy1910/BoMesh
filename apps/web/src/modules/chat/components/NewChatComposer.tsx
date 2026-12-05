@@ -9,7 +9,7 @@ import { useProjectReferences } from "@/modules/projects";
 import type { ConversationScope } from "../api";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
-import { Composer, useDraft } from "./Composer";
+import { Composer, setDraft } from "./Composer";
 
 /** Project documents taken off the next chat, per project (preview composer `off`); cleared once it is sent. */
 const removed = new Map<string, readonly string[]>();
@@ -30,7 +30,6 @@ export function NewChatComposer({ placeholder, project, lg }: NewChatComposerPro
   const personal = member?.personalCollection;
   const key = project ? `proj:${project}` : "new";
   const files = useComposerFiles(key);
-  const [draft, setDraft] = useDraft(key);
   const [scope, setScope] = useState<ConversationScope>({});
   const [off, setOffState] = useState<readonly string[]>(() => removed.get(key) ?? []);
   const setOff = (next: readonly string[]) => {
@@ -42,8 +41,7 @@ export function NewChatComposer({ placeholder, project, lg }: NewChatComposerPro
   const attached = refs.items.filter((i) => i.name && !own.has(i.name) && !off.includes(i.name));
   const { start, pending } = useStartConversation();
 
-  const send = async () => {
-    const question = draft.trim();
+  const send = async (question: string) => {
     if (!question || !files.ready || pending) return;
     const ok = await start({
       question,
@@ -53,7 +51,7 @@ export function NewChatComposer({ placeholder, project, lg }: NewChatComposerPro
       project,
     });
     if (!ok) return;
-    setDraft("");
+    setDraft(key, "");
     setOff([]);
     files.clear();
   };
@@ -65,13 +63,12 @@ export function NewChatComposer({ placeholder, project, lg }: NewChatComposerPro
   return (
     <Composer
       lg={lg}
-      draft={draft}
-      onDraftChange={setDraft}
+      draftKey={key}
       attachments={files}
       scope={scope}
       onScopeChange={setScope}
       placeholder={placeholder}
-      onSend={() => void send()}
+      onSend={(question) => void send(question)}
       autoFocus={false}
       chips={chips}
     />

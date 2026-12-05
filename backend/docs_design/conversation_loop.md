@@ -35,7 +35,8 @@ The server owns conversation history. A Conversation
 `CreateConversation` (the client may choose the ID with `conversationId`) and
 carries `scope {collections[], spaces[]}`; collections are searched as whole
 subtrees. Each turn is `ConverseConversation` with `{message, attachments[],
-replaceFromMessage}` (`api_design.md` §7); there is no history field.
+replaceFromMessage, clientMessageId}` (`api_design.md` §7); there is no
+history field.
 `attachments[]` are names of readable DOCUMENT items; uploads are first
 `CreateItem` with `purpose: CONVERSATION_ATTACHMENT` in the caller's PERSONAL
 collection. An attachment or scope entry the caller cannot read is
@@ -52,13 +53,32 @@ attachments and its history, stores the user message
 
 - **One reply, one response.** The agent samples once per step (a tool round
   is a step), but the SSE stream is one OpenResponses response: a single
-  `response.created` whose `metadata.message` names the assistant message,
-  the steps' items, deltas, annotations and tool activity with
+  `response.created` whose `metadata.message` names the assistant message
+  and `metadata.question` the stored user message, the steps' items, deltas,
+  annotations and tool activity with
   `output_index` continuing across steps, and one terminal event sent after
   the message is stored — `response.completed` (state `COMPLETED`),
   `response.incomplete` (the model stopped early; `INTERRUPTED`) or
-  `response.failed` (`FAILED`, `error` is a `google.rpc.Status`). A client
-  that disconnects leaves the partial answer stored as `INTERRUPTED`.
+  `response.failed` (`FAILED`, `error` is a `google.rpc.Status`). The
+  terminal event's `response.output` is empty: every item was already sent
+  as it settled (`response.output_item.done`), so a long turn never ends by
+  repeating itself. Every SSE frame carries `id:` = the event's
+  `sequence_number`; after 15 s without an event a comment frame (`: ping`)
+  keeps the connection open through proxies, so a client that receives no
+  byte for 45 s treats the connection as lost. The turn never waits on its
+  reader: events queue while the client reads, and every frame already
+  queued goes out in one write. A client that disconnects while the answer
+  is being written leaves the partial answer stored as `INTERRUPTED` (an
+  answer finished before it left is stored as it ended); the response
+  finishes only once that answer is stored (the API closes the turn's
+  stream before the request ends), so storing never waits on garbage
+  collection of the abandoned stream.
+- **The client names its question.** `clientMessageId` (a client-generated
+  UUID) becomes the stored user message's ID, so the client keys the turn by
+  the same identity before and after it is stored. It is also the turn's
+  idempotency key: an ID already used is `ALREADY_EXISTS` (409) before
+  anything streams, so a resent request never starts a second turn. Without
+  it the server picks the ID.
 - **History is answered, active turns.** `ConversationService.history` reads
   active messages in sequence order, pairs each completed answer with its
   question and skips questions that never got one (stopped, failed, still
@@ -132,7 +152,8 @@ focused queries; the backend answers them together:
 
 ```text
 queries (1–3, normalized, deduplicated)
-    ↓ each query read against the published taxonomy (interpretation)
+    ↓ each query read against the published taxonomy (interpretation);
+      the documents every reading's concepts match in one PostgreSQL query
     ↓ embed each query concurrently (query-embedding LRU cache first)
 Qdrant: one query_points request
     dense + BM25 prefetch per query, all fused by native RRF,
@@ -153,6 +174,13 @@ surrounding chunks of each selected chunk (one index read)
     ↓ same document version, same heading; on a sheet, the rest of the row
 Evidence passages → bounded context → one citable reference per chunk
 ```
+
+The taxonomy ranking's PostgreSQL work (interpretation and recall lists, then
+signals and boosts) has its own deadline, `BOMESH_RANKING_DEADLINE_SECONDS`
+(default 3 s): past it the search answers from the plain fused pass alone,
+logged as a warning, instead of spending the tool's budget on it. The
+resources a turn reopens (`referenced_resources`, attachments) are
+authorized in one batched visibility check, not one per item.
 
 - **Published knowledge only.** The assistant retrieves only published,
   indexed documents (`document_contract.md` "Analysis and indexing"):
@@ -358,18 +386,23 @@ the same with every model provider; no provider container or file API is used.
   argument) and its `function_call_output` (the JSON above) are the one
   canonical shell record for the model and the web client; no
   container id or host path ever appears in them. While a turn works, the web
-  chat shows one flow above the answer, in output order — say, do, say,
-  answer: the model's short commentary (assistant text written before a tool
-  call, or `phase: commentary`) as notes; each finished action, a search with
-  its query and the documents it found as cards (`tool_completed.sources`,
-  opening the Original at the found passage, its `highlights` marked) as soon as it ends; a live row
-  naming the action that runs, or "Thinking" when none does. A later search
-  adds its own note, action and cards. Cited documents' cards carry the
-  answer's source numbers. As the answer starts to appear the flow folds into
-  one line — "Searched your knowledge · Ran code · Created a file" — that
-  opens it again (an answer that stops short opens it); once the answer is
-  complete a search lists only the documents it cites, the others it found
-  behind one link, since retrieval returns near matches, not sources;
+  chat shows one flow in output order — say, do, say, answer — and nothing on
+  screen moves: new output only appends. Assistant text is written where it
+  arrives; it reads like the answer until an action follows it, or it carries
+  `phase: commentary`, and then the same text settles into a note (a change
+  of style, never of place; a `phase` the provider sends on an item reaches
+  the client unchanged). Each action is a row below its note: while it runs it
+  names what it does (a search with its query as the arguments stream), and
+  when it ends the same row says what it did, a search's documents as cards
+  under it (`tool_completed.sources`, opening the Original at the found
+  passage, its `highlights` marked). The last row says "Thinking" when
+  nothing is being written or run. A later search adds its own note, action
+  and cards. Cited documents' cards carry the answer's source numbers. Once
+  the answer is complete everything before it folds, once, into one line —
+  "Searched your knowledge · Ran code · Created a file" — that opens it again
+  (an answer that stops short keeps it open); a search then lists only the
+  documents the answer cites, the others it found behind one link, since
+  retrieval returns near matches, not sources;
   each command shows its code on request, its output, and a failing command's
   last error line. An output that is not that JSON (a tool error) reads as one
   failed run with its message. No counts or timings are shown or sent
@@ -408,6 +441,21 @@ history.
   client chat runtime, not to the page, so moving between chats or to the chat
   list does not stop it. A turn left streaming (the tab closed) is restored as
   interrupted.
+- **One identity from send to stored.** The client generates the question's
+  `clientMessageId` and keys the turn by it, so the question and the answer
+  being written are the same rows (no re-mount) before and after the server
+  stores them. A new chat chooses its `conversationId` the same way: the
+  thread opens at once while CreateConversation (and filing it in a project)
+  runs before the turn is sent.
+- **The stream is the stored turn.** When the reply ends the client writes the
+  question and the answer (text, citations, artifacts, state) into its copy
+  of ListMessages from the stream itself; the live copy is released only once
+  that copy holds the answer. ListMessages is read again only after
+  `replaceFromMessage`, whose superseded messages the stream does not name,
+  and after a turn that did not complete (stopped, failed, or the connection
+  lost): the client keeps its partial copy and reads ListMessages again (with
+  retries) until the server's copy holds it. A read that returns after a
+  newer turn of the conversation started is dropped, never written over it.
 - **Work line.** Built only from the turn's items and runtime facts: function
   calls the runtime started (a `run_shell` call with its output is a shell
   run), and the turn's start/finish time. On save the live runtime activity is

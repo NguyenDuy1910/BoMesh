@@ -78,6 +78,7 @@ class ConverseRequest(ProtoMessage):
     attachments: list[str] | None = None
     replace_from_message: str | None = None
     edit_artifact: str | None = None
+    client_message_id: UUID | None = None
 
 
 def conversation_message(record: ConversationRecord) -> ConversationMessage:
@@ -275,5 +276,5 @@ MESSAGE_ORDER = OrderSchema(
 
 
 def sse_frame(event: AgentStreamEvent) -> str:
-    """One Server-Sent Event: the OpenResponses event type and its JSON payload."""
-    return f"event: {event.type}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
+    """One Server-Sent Event: its sequence number as ``id``, the OpenResponses event type and its JSON payload."""
+    return f"id: {event.sequence_number}\nevent: {event.type}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
