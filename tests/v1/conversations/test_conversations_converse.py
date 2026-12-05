@@ -10,6 +10,7 @@ from uuid import UUID, uuid4
 import anyio
 import pytest
 from fastapi import FastAPI
+from native_responses import completed, created, function_call, message
 from sqlalchemy import select
 
 from bomesh.services.conversations.conversations import ConversationResourceService
@@ -452,3 +453,31 @@ async def test_scope_spaces_search_the_space_materials(chat: Chat) -> None:
     assert "cache weekly" in observations
     assert "printer daily" not in observations
     assert "need approval" not in observations
+
+
+async def test_a_phase_the_provider_sends_reaches_the_client(chat: Chat) -> None:
+    await chat.index(chat.policy, "Up to five days of annual leave carry over.")
+    commentary = [
+        *created("resp_note"),
+        *message(item_id="msg_note", output_index=0, deltas=["Let me check the policy."], phase="commentary"),
+        *function_call(
+            item_id="fc_search",
+            output_index=1,
+            call_id="call_search",
+            name="knowledge_search",
+            argument_deltas=[json.dumps({"queries": ["annual leave"]})],
+        ),
+        *completed("resp_note"),
+    ]
+    script_model(chat.runtime, chat.fakes, commentary, answer("Five days [[cite:ref_1]]."))
+    code = _code(await chat.conversation())
+
+    response = await _converse(chat, code, message="How much leave carries over?")
+
+    phases = {
+        data["output_index"]: data["item"].get("phase")
+        for name, data in sse_events(response.text)
+        if name == "response.output_item.done" and data["item"]["type"] == "message"
+    }
+    # The note keeps its phase; the answer, after the search's call and output, is the final one.
+    assert phases == {0: "commentary", 3: "final_answer"}

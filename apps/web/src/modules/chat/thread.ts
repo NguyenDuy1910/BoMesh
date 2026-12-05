@@ -7,7 +7,7 @@
 import type { Message } from "./api";
 import { sourcesFromCitations } from "./citations";
 import { attemptsBefore, filesOfAnswer, workOfAnswer, type AnswerAttempt, type LiveShape, type LiveTurn, type SentFile } from "./runtime";
-import type { AnswerSource, WorkStep } from "./turn";
+import type { AnswerSource, FlowEntry } from "./turn";
 
 export type AnswerState = "streaming" | "COMPLETED" | "INTERRUPTED" | "FAILED";
 
@@ -23,7 +23,8 @@ export interface AnswerView {
   text: string;
   sources: AnswerSource[];
   artifacts: string[];
-  steps: WorkStep[];
+  /** What the turn wrote and ran, in order (its last text entry is the answer); empty for a turn not streamed here. */
+  flow: FlowEntry[];
   state: AnswerState;
   error?: string;
   /** The request was refused before a turn was stored. */
@@ -57,6 +58,7 @@ const idOf = (name?: string) => name?.slice(name.lastIndexOf("/") + 1) ?? "";
 /** An answer row's key: its question's ID (an answer without a stored question keeps its own). */
 const answerKey = (questionId: string) => `a-${questionId}`;
 const NO_FILES: SentFile[] = [];
+const NO_FLOW: FlowEntry[] = [];
 
 /** What Retry → More detail / Shorter adds to the question it resends (preview `m.mod`). */
 export const RETRY_MODIFIER = { detail: "\n\nMore detail, please.", shorter: "\n\nShorter, please." } as const;
@@ -94,7 +96,7 @@ function storedView(m: Message, question: Message | undefined): AnswerView {
     text,
     sources: sourcesFromCitations(text, m.citations ?? []),
     artifacts: m.artifacts ?? [],
-    steps: work?.steps ?? [],
+    flow: work?.flow ?? NO_FLOW,
     state: m.state ?? "COMPLETED",
     rating: m.feedback?.rating,
     reason: m.feedback?.reason || m.feedback?.comment,
@@ -115,7 +117,7 @@ export function liveAnswer(live: LiveTurn, question: Message | undefined): Answe
     text: t.text,
     sources: t.sources,
     artifacts: t.artifacts,
-    steps: t.steps,
+    flow: t.flow,
     state: t.status === "streaming" ? "streaming" : t.status === "completed" ? "COMPLETED" : t.status === "interrupted" ? "INTERRUPTED" : "FAILED",
     error: t.error,
     refused: live.refused,

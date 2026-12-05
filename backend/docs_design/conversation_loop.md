@@ -368,18 +368,23 @@ the same with every model provider; no provider container or file API is used.
   argument) and its `function_call_output` (the JSON above) are the one
   canonical shell record for the model and the web client; no
   container id or host path ever appears in them. While a turn works, the web
-  chat shows one flow above the answer, in output order — say, do, say,
-  answer: the model's short commentary (assistant text written before a tool
-  call, or `phase: commentary`) as notes; each finished action, a search with
-  its query and the documents it found as cards (`tool_completed.sources`,
-  opening the Original at the found passage, its `highlights` marked) as soon as it ends; a live row
-  naming the action that runs, or "Thinking" when none does. A later search
-  adds its own note, action and cards. Cited documents' cards carry the
-  answer's source numbers. As the answer starts to appear the flow folds into
-  one line — "Searched your knowledge · Ran code · Created a file" — that
-  opens it again (an answer that stops short opens it); once the answer is
-  complete a search lists only the documents it cites, the others it found
-  behind one link, since retrieval returns near matches, not sources;
+  chat shows one flow in output order — say, do, say, answer — and nothing on
+  screen moves: new output only appends. Assistant text is written where it
+  arrives; it reads like the answer until an action follows it, or it carries
+  `phase: commentary`, and then the same text settles into a note (a change
+  of style, never of place; a `phase` the provider sends on an item reaches
+  the client unchanged). Each action is a row below its note: while it runs it
+  names what it does (a search with its query as the arguments stream), and
+  when it ends the same row says what it did, a search's documents as cards
+  under it (`tool_completed.sources`, opening the Original at the found
+  passage, its `highlights` marked). The last row says "Thinking" when
+  nothing is being written or run. A later search adds its own note, action
+  and cards. Cited documents' cards carry the answer's source numbers. Once
+  the answer is complete everything before it folds, once, into one line —
+  "Searched your knowledge · Ran code · Created a file" — that opens it again
+  (an answer that stops short keeps it open); a search then lists only the
+  documents the answer cites, the others it found behind one link, since
+  retrieval returns near matches, not sources;
   each command shows its code on request, its output, and a failing command's
   last error line. An output that is not that JSON (a tool error) reads as one
   failed run with its message. No counts or timings are shown or sent

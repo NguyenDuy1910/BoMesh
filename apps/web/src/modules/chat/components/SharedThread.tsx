@@ -52,7 +52,7 @@ export function SharedThread({ conversation, messages, title, loading, error }: 
             text,
             sources: sourcesFromCitations(text, m.citations ?? []),
             artifacts: [],
-            steps: [],
+            flow: [],
             state: "COMPLETED",
             earlier: [],
             files: [],

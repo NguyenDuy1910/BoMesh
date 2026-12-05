@@ -24,7 +24,7 @@ import type { ComposerFile } from "@/modules/artifacts";
 import { chatKeys, converse, invalidateConversationLists, listMessages, type ConverseRequest, type Message } from "./api";
 import { onNextFrame } from "./frame.ts";
 import { settledMessages, withSettled } from "./settle.ts";
-import { emptyTurn, endTurn, type AnswerSource, type Turn, type WorkStep } from "./turn.ts";
+import { emptyTurn, endTurn, type AnswerSource, type FlowEntry, type Turn } from "./turn.ts";
 
 /** What a composer attached, for the optimistic question bubble (a ChatFiles `ChipFile`). */
 export interface SentFile {
@@ -157,9 +157,9 @@ export function filesOfAnswer(answer: string | undefined): SentFile[] {
   return (answer && answerFiles.get(answer)) || NONE;
 }
 
-/** How an answer was found (`Message` carries no steps either): known for turns streamed in this session. */
+/** How an answer was found (`Message` carries no flow either): known for turns streamed in this session. */
 export interface AnswerWork {
-  steps: WorkStep[];
+  flow: FlowEntry[];
   startedAt: number;
   finishedAt?: number;
 }
@@ -248,7 +248,7 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
       const turn = (final = entry.turn);
       if (turn.message && earlier.length) variants.set(turn.message, earlier);
       if (turn.message && files.length) answerFiles.set(turn.message, files);
-      if (turn.message && turn.steps.length) answerWork.set(turn.message, { steps: turn.steps, startedAt: turn.startedAt, finishedAt: turn.finishedAt });
+      if (turn.message && turn.flow.some((e) => e.kind === "step" || e.note)) answerWork.set(turn.message, { flow: turn.flow, startedAt: turn.startedAt, finishedAt: turn.finishedAt });
       // The stream is the stored turn: write it where the thread reads stored messages, then let the live copy go.
       const settled = settledMessages({ questionName, question: request.message, turn });
       queryClient.setQueryData<Message[]>(messagesKey, (stored) => withSettled(stored ?? [], settled, request.replaceFromMessage));
