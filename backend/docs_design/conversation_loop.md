@@ -80,10 +80,14 @@ attachments and its history, stores the user message
   anything streams, so a resent request never starts a second turn. Without
   it the server picks the ID.
 - **History is answered, active turns.** `ConversationService.history` reads
-  active messages in sequence order, pairs each completed answer with its
-  question and skips questions that never got one (stopped, failed, still
-  streaming). It is bounded by `BOMESH_MAX_HISTORY_MESSAGES` and reaches the
-  agent as `AgentContext.history`. A conversation owned by someone else is
+  active messages in sequence order and pairs each answer with its question:
+  a completed answer as written, a stopped one (`INTERRUPTED` with text)
+  followed by a note that the user stopped it before it was finished, so a
+  follow-up ("continue", or any question about it) reads what was already
+  written. Questions that never got an answer (failed, still streaming, or
+  stopped before any text) are skipped. It is bounded by
+  `BOMESH_MAX_HISTORY_MESSAGES` and reaches the agent as
+  `AgentContext.history`. A conversation owned by someone else is
   `PERMISSION_DENIED`.
 - **`replaceFromMessage` replaces, never deletes.** It names an active user
   message of the conversation. History and referenced resources are read up
@@ -468,6 +472,13 @@ history.
   attempt. Earlier attempts stay on the message as variants (‹ 1/2 ›);
   feedback is per attempt. Continuing after selecting an older variant still
   continues from the latest attempt on the server.
+- **Stopping and continuing.** A stopped answer keeps its text and shows a
+  quiet "Stopped" with one action. On the latest answer, when it has text,
+  that action is Continue: a new turn whose message is "continue" — the
+  stopped answer stays in history (above), so the assistant picks up from it
+  and cites what it relies on, searching again when it needs to. Retry sits
+  beside it as an icon and writes the answer again from the start. An older
+  stopped answer offers Retry alone.
 - **Editing a question** replaces its answer and drops every later message,
   after a confirmation when later messages exist; it and "Answer it now" (an
   unanswered question) send `replaceFromMessage` the same way.

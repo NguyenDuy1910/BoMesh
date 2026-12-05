@@ -52,6 +52,8 @@ const QUICK_SHEET = ["Sắp xếp theo số tiền lớn nhất", "Thêm hàng t
 const QUICK_DOC = ["Rút gọn", "Giọng trang trọng hơn", "Thêm bảng tóm tắt nhanh"];
 
 const RETRY_SUFFIX: Record<RetryMode, string> = { again: "", all: "", ...RETRY_MODIFIER };
+/** What Continue sends after a stopped answer (preview `chat-continue`). */
+const CONTINUE_MESSAGE = "Tiếp tục";
 /** Space above a question brought to the top of the thread (`--pin-gap` in chat.css). */
 const PIN_GAP = 16;
 const NO_SCOPE: ConversationScope = {};
@@ -291,9 +293,9 @@ export function ChatThread({ id }: { id: string }) {
 
   /* Row and composer handlers keep one identity for the page's life, so memoized rows and the composer skip this
      page's renders; each call reaches the latest render's state through `latest`. */
-  const latest = useRef<{ rows: ThreadRow[]; stored: ReadonlyMap<string, Message>; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave; sendDraft: typeof sendDraft; onScopeChange: typeof onScopeChange } | null>(null);
+  const latest = useRef<{ rows: ThreadRow[]; stored: ReadonlyMap<string, Message>; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave; sendDraft: typeof sendDraft; send: typeof send; onScopeChange: typeof onScopeChange } | null>(null);
   useLayoutEffect(() => {
-    latest.current = { rows, stored: storedByName, openFile, onRetry, onFeedback, onEditSave, sendDraft, onScopeChange };
+    latest.current = { rows, stored: storedByName, openFile, onRetry, onFeedback, onEditSave, sendDraft, send, onScopeChange };
   });
   const rowHandlers = useMemo(
     () => ({
@@ -312,6 +314,8 @@ export function ChatThread({ id }: { id: string }) {
         void now.onEditSave(row.message ? now.stored.get(row.message) : undefined, text, index, row.files);
       },
       send: (message: string) => latest.current?.sendDraft(message),
+      /* A stopped answer goes on in a new turn; the assistant reads what was written (conversation_loop.md "Stopping"). */
+      continueAnswer: () => void latest.current?.send({ message: CONTINUE_MESSAGE }),
       scope: (next: ConversationScope) => void latest.current?.onScopeChange(next),
       stop: () => stopTurn(id),
     }),
@@ -411,6 +415,7 @@ export function ChatThread({ id }: { id: string }) {
         </div>
       );
     }
+    const last = rows[rows.length - 1];
     const shared = {
       title,
       showSteps,
@@ -421,6 +426,8 @@ export function ChatThread({ id }: { id: string }) {
       onCite: rowHandlers.cite,
       onOpenArtifact: rowHandlers.openFile,
       onRetry: rowHandlers.retry,
+      // Only the latest answer offers Continue.
+      onContinue: row === last ? rowHandlers.continueAnswer : undefined,
       onFeedback: rowHandlers.feedback,
       onFeedbackComment: setCommentFor,
       onOpenSource: rowHandlers.openSource,

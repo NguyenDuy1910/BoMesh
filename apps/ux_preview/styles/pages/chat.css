@@ -175,7 +175,8 @@
 
 /* Hints, stopped, sources, next steps, actions */
 .chat-hint { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--muted); }
-.chat-stopped { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.chat-stopped { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.chat-stopped > span { margin-right: 4px; }
 /* Sources are documents: quiet, borderless chips. */
 .chat-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .chat-source { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; height: 28px; padding: 0 10px 0 4px; border-radius: var(--radius-full); font-size: 12px; font-weight: 500; color: var(--foreground); background: var(--surface-secondary); transition: background-color var(--dur-fast); }

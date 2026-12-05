@@ -112,6 +112,8 @@ While an answer is on its way, it reads as one consistent flow — *say, do, say
 
 A greeting or a question about the assistant needs no knowledge: a brief *Thinking*, then the answer, with no search claimed. Nothing found reads as a note ("Nothing in … covers this, so I won’t guess."). While the assistant works nothing on screen moves: new output only appends below what is there. Once the answer is complete, everything before it folds, once, into one summary line ("Searched your knowledge · Read Hybrid Work Policy"); the line opens the flow again, and stored answers show it folded. An answer that stops short (stopped or failed) keeps the flow open with every document found. With *Show how answers were found* off, the notes and the live line show while the assistant works and fold away with nothing to open.
 
+A stopped answer keeps what was written, then a quiet *Stopped* with one action: **Continue** (the latest answer only, when it has text) sends "Continue" as the next question; the assistant reads the stopped answer, which stays in the conversation's history marked as cut short, and picks up from it in a new answer, citing what it relies on. **Retry** (an icon beside it) writes the answer again from the start as a new attempt (‹ 1/2 ›). Any other question asked after a stop also reads what was written.
+
 The flow names what was done and found; it never shows counts or timings (documents, chunks, collections searched, seconds). Names and the matching quote tell the reader more, and nothing has to be counted or aggregated to draw it.
 
 ### 1b. Organise AI work in projects

@@ -654,7 +654,13 @@ function aiInner(conv, m) {
   }
   const ctx = { cite: n => { if (!visN.has(n)) return ''; const c = vis.find(x => x.n === n); return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}" aria-label="${esc(citeLabel(c))}">${n}</button>`; } };
   let h = ((m.state || 'done') === 'done' ? freshnessHtml(conv, m) : '') + flowHtml(m, ctx);
-  if (m.state === 'stopped') h += `<div class="chat-stopped">${ic('stop', 'i-xs')}<span>Stopped</span>${btn('Retry', { v: 'ghost', size: 'sm', icon: 'retry', act: 'chat-retry', data: { msg: m.id } })}</div>`;
+  if (m.state === 'stopped') {
+    // Quiet status, then one action: Continue picks up from what was written (the assistant reads it); Retry, secondary,
+    // writes the answer again from the start. Continue is offered on the latest answer only, when it has text.
+    const latest = conv.messages[conv.messages.length - 1] === m && !run;
+    const go = latest && m.text ? btn('Continue', { v: 'secondary', size: 'sm', icon: 'play', act: 'chat-continue', data: { msg: m.id } }) : '';
+    h += `<div class="chat-stopped"><span>Stopped</span>${go}${go ? iconBtn('retry', 'Retry', { size: 'sm', act: 'chat-retry', data: { msg: m.id } }) : btn('Retry', { v: 'ghost', size: 'sm', icon: 'retry', act: 'chat-retry', data: { msg: m.id } })}</div>`;
+  }
   if (m.state === 'error') {
     const fileWork = (m.work || []).some(s => s.bad);
     h += `<div class="mt-12">${alertBox('danger', fileWork ? 'The file work stopped before it finished' : 'The answer stopped before it finished', fileWork ? 'Nothing was saved. Retry to run it again.' : 'Retry to get the full answer.', btn('Retry', { size: 'sm', icon: 'retry', act: 'chat-retry', data: { msg: m.id } }))}</div>`;
@@ -928,6 +934,8 @@ function retry(msgId, mod) {
   m.mod = mod; turn = pin = true; stream(conv, m, S.pageState === 'error');
 }
 A['chat-retry'] = el => retry(el.dataset.msg, null);
+/** Continue a stopped answer: a new turn "Continue"; the assistant reads what was written (it stays in the history). */
+A['chat-continue'] = el => { const { conv, m } = findMsg(el.dataset.msg); if (conv && m && !run) ask(conv, 'Continue'); };
 A['chat-unscope'] = el => { const { conv } = findMsg(el.dataset.msg); if (!conv || run) return; conv.scope = []; conv.space = null; retry(el.dataset.msg, null); };
 
 /* ═══════════════ Living answers ═══════════════

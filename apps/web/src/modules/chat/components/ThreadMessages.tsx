@@ -14,9 +14,9 @@ import {
   History,
   MoreHorizontal,
   Pencil,
+  Play,
   RotateCcw,
   SlidersHorizontal,
-  Square,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -149,6 +149,8 @@ export interface AnswerProps {
   onCite: (n: number, answer: AnswerView) => void;
   onOpenArtifact: (artifact: string) => void;
   onRetry: (answer: AnswerView, mode: RetryMode) => void;
+  /** Set on the latest answer only: a stopped answer goes on in a new turn that reads what was written. */
+  onContinue?: () => void;
   onFeedback: (message: string, rating: "HELPFUL" | "UNHELPFUL" | null, reason?: string) => void;
   onFeedbackComment: (message: string) => void;
   /** A document a step found (opens the preview at its best match). */
@@ -168,7 +170,7 @@ interface Shown {
 /** One answer (preview `aiInner`): steps, text with markers, states, files, sources, actions. Memoized: settled answers
  *  skip the per-frame renders of the one that streams. */
 export const Answer = memo(function Answer(props: AnswerProps) {
-  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onFeedback, onFeedbackComment, onOpenSource } = props;
+  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource } = props;
   const { workspace } = useWorkspace();
   const attempts: Shown[] = [...answer.earlier, answer];
   const [index, setIndex] = useState(attempts.length - 1);
@@ -313,13 +315,24 @@ export const Answer = memo(function Answer(props: AnswerProps) {
         <AnswerMarkdown text={shown.text} sources={shown.sources} activeN={activeCite} onCite={cite} />
       ) : null}
       {shown.state === "INTERRUPTED" ? (
+        // Quiet status and one action (preview `chat-stopped`): Continue when this is the latest answer and has text,
+        // Retry (write it again from the start) beside it as an icon; otherwise Retry alone.
         <div className="chat-stopped">
-          <Square className="i i-xs" aria-hidden />
           <span>Đã dừng</span>
-          <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
-            <RotateCcw className="i" aria-hidden />
-            Thử lại
-          </Button>
+          {onContinue && shown.text && index === attempts.length - 1 ? (
+            <>
+              <Button variant="secondary" size="sm" isDisabled={busy} onPress={onContinue}>
+                <Play className="i" aria-hidden />
+                Tiếp tục
+              </Button>
+              <IconButton icon={RotateCcw} tip="Thử lại" size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
+            </>
+          ) : (
+            <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
+              <RotateCcw className="i" aria-hidden />
+              Thử lại
+            </Button>
+          )}
         </div>
       ) : null}
       {shown.state === "FAILED" ? (

@@ -204,11 +204,13 @@ class ConversationService:
     ) -> tuple[ConversationMessage, ...]:
         """Answered turns the agent may read, oldest first.
 
-        Only active messages count, so superseded attempts never return. A
-        question without an answer (stopped, failed, or still streaming) is
-        skipped, and the result always starts with a question.
-        ``before_message`` stops at the message a retry or edit is about to
-        replace.
+        Only active messages count, so superseded attempts never return. An
+        answer the user stopped stays, marked as cut short, so a follow-up
+        ("continue", or any question about it) reads what was already written.
+        A question without an answer (failed, still streaming, or stopped
+        before any text) is skipped, and the result always starts with a
+        question. ``before_message`` stops at the message a retry or edit is
+        about to replace.
         """
 
         if limit_messages < 1:
@@ -342,10 +344,14 @@ async def _next_sequence(session: AsyncSession, conversation_id: UUID) -> int:
     return int(current or 0) + 1
 
 
+#: Follows a stopped answer in the model's history: what it says was cut short, not finished.
+_STOPPED_NOTE = "[The user stopped this answer here, before it was finished.]"
+
+
 def _answered_turns(
     messages: Iterable[tuple[str, str, str]], limit: int
 ) -> tuple[ConversationMessage, ...]:
-    """Pair each completed answer with its question; drop questions left unanswered."""
+    """Pair each answer (completed, or stopped with text) with its question; drop questions left unanswered."""
 
     turns: list[ConversationMessage] = []
     question: str | None = None
@@ -353,9 +359,10 @@ def _answered_turns(
         if role == "user":
             # A later question replaces one that never got an answer.
             question = content
-        elif question is not None and state == "completed" and content:
+        elif question is not None and content and state in ("completed", "interrupted"):
+            answer = content if state == "completed" else f"{content.rstrip()}\n\n{_STOPPED_NOTE}"
             turns.append(ConversationMessage(role="user", content=question))
-            turns.append(ConversationMessage(role="assistant", content=content))
+            turns.append(ConversationMessage(role="assistant", content=answer))
             question = None
         else:
             question = None
