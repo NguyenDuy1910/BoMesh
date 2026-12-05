@@ -33,7 +33,7 @@ from uuid import UUID
 from sqlalchemy import ColumnElement, Row, and_, literal, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bomesh.db.engine import SessionFactory, transaction_scope
+from bomesh.db.engine import SessionFactory, release_before_waiting
 from bomesh.db.models import (
     Group,
     GroupMembership,
@@ -159,10 +159,10 @@ class Authorizer:
 
     Every lookup is a read of its own, outside the caller's transactions: it
     sees what was committed before it ran and never the caller's uncommitted
-    writes, so an Authorizer can be used before, between and after the
+    writes, so an Authorizer can be used before, between, inside and after the
     caller's write transactions. Inside :meth:`keep_connection` (the API holds
     it for the endpoint) the lookups share one pooled connection; elsewhere
-    each runs in its own short read transaction.
+    each takes an autocommit connection for its one statement.
     """
 
     def __init__(self, sessions: SessionFactory) -> None:
@@ -194,9 +194,13 @@ class Authorizer:
         The first uncached lookup opens it; leaving the block returns it to
         the pool, after which lookups open their own again. It runs in
         autocommit: each lookup is one statement with its own snapshot, and
-        no transaction, snapshot or lock is held between lookups.
+        no transaction, snapshot or lock is held between lookups. A
+        ``transaction_scope`` of the request that has to wait for the pool
+        returns it first (:func:`~bomesh.db.engine.release_before_waiting`): a
+        request never holds it while it waits for another connection.
         """
         self._keep = True
+        release_before_waiting(self._yield_connection)
         try:
             yield
         finally:
@@ -204,15 +208,22 @@ class Authorizer:
             async with self._kept_lock:
                 await self._release()
 
+    async def _yield_connection(self) -> None:
+        async with self._kept_lock:
+            await self._release()
+
     @asynccontextmanager
     async def _reading(self) -> AsyncIterator[AsyncSession]:
         """The session one lookup reads with (see :meth:`keep_connection`).
 
         The kept session serves one lookup at a time; a lookup nested in
-        another of the same task reuses it.
+        another of the same task reuses it. Outside the block a lookup takes
+        its own autocommit connection, never a ``transaction_scope``: a lookup
+        made inside a transaction must not wait for a transaction slot.
         """
         if not self._keep:
-            async with transaction_scope(self._sessions) as session:
+            async with self._sessions() as session:
+                await session.connection(execution_options={"isolation_level": "AUTOCOMMIT"})
                 yield session
             return
         task = asyncio.current_task()
@@ -693,28 +704,32 @@ class Authorizer:
             and path[0].tenant_id == ref.workspace_id
             and all(node.deleted_at is None for node in path)
         }
-        async with self._reading() as session:
-            space_workspaces: dict[UUID, UUID] = {}
-            if spaces:
+        space_workspaces: dict[UUID, UUID] = {}
+        if spaces:
+            async with self._reading() as session:
                 rows = await session.execute(
                     select(Space.id, Space.tenant_id).where(
                         Space.id.in_({ref.space_id for ref in spaces})
                     )
                 )
                 space_workspaces = dict(rows.tuples().all())
-            spaces = [ref for ref in spaces if space_workspaces.get(ref.space_id) == ref.workspace_id]
+        spaces = [ref for ref in spaces if space_workspaces.get(ref.space_id) == ref.workspace_id]
+        # Looked up before the read below opens its connection: a lookup never waits for a connection while holding one.
+        active = {
+            workspace_id: await self.active_members(users, workspace_id)
+            for workspace_id in {
+                *(r.workspace_id for r in wanted if isinstance(r, WorkspaceRef)),
+                *(ref.workspace_id for ref in chains),
+                *(ref.workspace_id for ref in spaces),
+            }
+        }
+        async with self._reading() as session:
             platform: dict[UUID, frozenset[str]] = {}
             if any(isinstance(resource, PlatformRef | WorkspaceRef) for resource in wanted):
                 platform = await _platform_holders(session, users)
             audiences = {
-                workspace_id: await _audience(
-                    session, workspace_id, await self.active_members(users, workspace_id)
-                )
-                for workspace_id in {
-                    *(r.workspace_id for r in wanted if isinstance(r, WorkspaceRef)),
-                    *(ref.workspace_id for ref in chains),
-                    *(ref.workspace_id for ref in spaces),
-                }
+                workspace_id: await _audience(session, workspace_id, members)
+                for workspace_id, members in active.items()
             }
             members = frozenset().union(*(a.members for a in audiences.values()))
             groups = frozenset().union(*(g for a in audiences.values() for g in a.groups.values()))

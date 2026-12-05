@@ -191,14 +191,17 @@ function wait(ms: number): Promise<void> {
 /**
  * Read ListMessages again until it holds `expect` (the server stores a stopped turn as the request closes; this
  * covers the read that races it). A read that never shows it is not taken unless `acceptServer`: the copy written
- * from the stream stays.
+ * from the stream stays. Nothing is written once `current()` is false: a newer turn of the conversation owns its
+ * messages then, and an older read must not replace what that turn wrote.
  */
-async function reconcile(queryClient: QueryClient, workspace: string, conversation: string, expect: string, acceptServer: boolean) {
+async function reconcile(queryClient: QueryClient, workspace: string, conversation: string, expect: string, acceptServer: boolean, current: () => boolean) {
   const key = chatKeys.messages(workspace, conversation);
   let last: Message[] | undefined;
   for (const delay of RECONCILE_DELAYS) {
     if (delay) await wait(delay);
+    if (!current()) return;
     const fresh = await listMessages(workspace, conversation).catch(() => undefined);
+    if (!current()) return;
     if (fresh?.some((m) => m.name === expect)) {
       queryClient.setQueryData(key, fresh);
       return;
@@ -217,6 +220,8 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
   const { workspace, conversation, files = [], earlier = [], before, onSettled, ...request } = input;
   const controller = new AbortController();
   controllers.set(conversation, controller);
+  /** No newer turn of this conversation has started since. */
+  const newest = () => controllers.get(conversation) === controller;
   const id = crypto.randomUUID();
   const questionName = `workspaces/${workspace}/conversations/${conversation}/messages/${id}`;
   const messagesKey = chatKeys.messages(workspace, conversation);
@@ -255,8 +260,9 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
       release(conversation, id);
       emit();
       void invalidateConversationLists(queryClient, workspace);
-      // A retry or edit superseded messages the stream never names; a stop may still be being stored.
-      if (request.replaceFromMessage || turn.status === "interrupted") await reconcile(queryClient, workspace, conversation, turn.message ?? questionName, !turn.message);
+      // A retry or edit superseded messages the stream never names; a turn cut short (stopped, or the connection
+      // lost) is stored by the server as the request closes, so its copy decides.
+      if (request.replaceFromMessage || turn.status !== "completed") await reconcile(queryClient, workspace, conversation, turn.message ?? questionName, !turn.message, newest);
     })
     .catch(async (error: unknown) => {
       const entry = current();
@@ -265,7 +271,7 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
         // Stopped before the reply began: whatever the server stored is the truth. It may store
         // the question a moment after the abort, so it stays until it shows up.
         final = entry.turn;
-        await reconcile(queryClient, workspace, conversation, questionName, true);
+        await reconcile(queryClient, workspace, conversation, questionName, true, newest);
         release(conversation, id);
         return;
       }

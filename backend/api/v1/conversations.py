@@ -149,46 +149,70 @@ class _TurnStream(StreamingResponse):
     nothing happens for ``HEARTBEAT_SECONDS``, a comment frame (``: ping``)
     goes out so proxies and the browser keep the connection open.
 
-    When the client goes away Starlette cancels the streaming task and leaves
-    the event stream suspended. Closing it here, shielded, runs the turn's own
-    cleanup now (the partial answer is stored INTERRUPTED) instead of whenever
-    the abandoned generator is collected.
+    The turn runs in a task of its own and queues its events; the response
+    writes every frame already queued in one write. Deltas arrive in bursts
+    (several per network read of the model's stream), so a busy process makes
+    one write per burst instead of one per token, and no task is created per
+    event. Nothing waits to batch: a frame goes out as soon as it is queued.
+
+    When the client goes away Starlette cancels the streaming task. The turn's
+    task is then cancelled through its own cancel scope (so the turn's shielded
+    store still runs to the end) and awaited, and the event stream closed: the
+    partial answer is stored INTERRUPTED before the request ends instead of
+    whenever the abandoned stream is collected.
     """
 
     def __init__(self, events: AsyncGenerator[AgentStreamEvent, None]) -> None:
         self._events = events
+        self._turn: asyncio.Task[None] | None = None
+        # An anyio scope, not ``Task.cancel``: a native cancel would break into the turn's shielded store.
+        self._cancel = anyio.CancelScope()
         super().__init__(
             self._frames(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    async def _run(self, queue: asyncio.Queue[AgentStreamEvent | None]) -> None:
+        # Unbounded: a turn's events are bounded by the turn itself, and the end marker must always fit.
+        try:
+            with self._cancel:
+                async for event in self._events:
+                    queue.put_nowait(event)
+        finally:
+            queue.put_nowait(None)
+
     async def _frames(self) -> AsyncGenerator[str, None]:
-        # The next event is awaited as a task so a heartbeat can go out while it takes its time.
-        self._pending = asyncio.ensure_future(anext(self._events, None))
+        queue: asyncio.Queue[AgentStreamEvent | None] = asyncio.Queue()
+        self._turn = asyncio.create_task(self._run(queue))
         while True:
-            done, _ = await asyncio.wait({self._pending}, timeout=HEARTBEAT_SECONDS)
-            if not done:
+            try:
+                async with asyncio.timeout(HEARTBEAT_SECONDS):
+                    event = await queue.get()
+            except TimeoutError:
                 yield ": ping\n\n"
                 continue
-            event = self._pending.result()
+            frames: list[str] = []
+            while event is not None:
+                frames.append(sse_frame(event))
+                if queue.empty():
+                    break
+                event = queue.get_nowait()
+            if frames:
+                yield "".join(frames)
             if event is None:
+                await self._turn  # a turn that broke fails the response, as it always did
                 return
-            yield sse_frame(event)
-            self._pending = asyncio.ensure_future(anext(self._events, None))
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        self._pending: asyncio.Future[AgentStreamEvent | None] | None = None
         try:
             await super().__call__(scope, receive, send)
         finally:
-            # Shielded: this runs when the client has gone and the request is being cancelled. The read in
-            # flight is cancelled and awaited (the turn stores its partial answer in its own cleanup), then the
-            # stream is closed, so the response never ends with the turn still open.
+            # Shielded: this runs when the client has gone and the request is being cancelled.
             with anyio.CancelScope(shield=True):
-                if self._pending is not None and not self._pending.done():
-                    self._pending.cancel()
-                    await asyncio.gather(self._pending, return_exceptions=True)
+                self._cancel.cancel()
+                if self._turn is not None:
+                    await asyncio.gather(self._turn, return_exceptions=True)
                 await self._events.aclose()
 
 
