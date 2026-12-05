@@ -33,10 +33,11 @@ import { ArtifactCards, AttachmentChip } from "@/modules/artifacts";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 import { useItem } from "@/modules/knowledge/queries";
 
+import type { Message } from "../api";
 import { answerFreshness, type Freshness } from "../citations";
 import { copyRich, copyText, downloadPdf, downloadWord } from "../download";
-import type { SentFile } from "../runtime";
-import type { AnswerView } from "../thread";
+import { useLiveTurn, type SentFile } from "../runtime";
+import { liveAnswer, type AnswerView } from "../thread";
 import type { AnswerSource, FoundSource } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { WorkSteps } from "./WorkSteps";
@@ -373,6 +374,20 @@ export const Answer = memo(function Answer(props: AnswerProps) {
       ) : null}
     </div>
   );
+});
+
+export interface LiveAnswerProps extends Omit<AnswerProps, "answer"> {
+  conversation: string;
+  /** The stored question a retry or edit replaces. */
+  question?: Message;
+}
+
+/** The answer being written (a thread `live` row): the one row that reads the live turn, so only it re-renders as the
+ *  answer arrives; the thread, the questions and the settled answers around it don't. */
+export const LiveAnswer = memo(function LiveAnswer({ conversation, question, ...props }: LiveAnswerProps) {
+  const live = useLiveTurn(conversation);
+  const answer = useMemo(() => (live ? liveAnswer(live, question) : undefined), [live, question]);
+  return answer ? <Answer answer={answer} {...props} /> : null;
 });
 
 /** Above an answer (preview `freshnessHtml`): which source changed and Update answer; on an earlier attempt, the way back to the

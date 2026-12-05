@@ -3,38 +3,48 @@
 import { Button, TextArea, Tooltip } from "@heroui/react";
 import clsx from "clsx";
 import { ArrowUp, Square } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { memo, useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 
 import { AttachMenu, AttachmentChip, type ComposerAttachments } from "@/modules/artifacts";
 
 import type { ConversationScope } from "../api";
 import { ScopePicker, useScope } from "./ScopePicker";
 
-/** Drafts per place ("new" for New chat, "proj:<id>", a conversation id): they never leak between threads and survive navigation. */
+/** Drafts per place ("new" for New chat, "proj:<id>", a conversation id): they never leak between threads and survive
+ *  navigation. Only the composer showing a draft reads it, so typing re-renders that composer and nothing else. */
 const drafts = new Map<string, string>();
+const draftListeners = new Set<() => void>();
 
-export function useDraft(key: string): [string, (value: string) => void] {
-  const [draft, setDraftState] = useState(() => drafts.get(key) ?? "");
-  useEffect(() => setDraftState(drafts.get(key) ?? ""), [key]);
-  const setDraft = useCallback(
-    (value: string) => {
-      drafts.set(key, value);
-      setDraftState(value);
-    },
-    [key],
-  );
-  return [draft, setDraft];
+function subscribeDrafts(listener: () => void) {
+  draftListeners.add(listener);
+  return () => void draftListeners.delete(listener);
+}
+
+export function getDraft(key: string): string {
+  return drafts.get(key) ?? "";
+}
+
+/** Set a place's draft from anywhere (URL entry, a suggestion, clearing after send). */
+export function setDraft(key: string, value: string) {
+  if (getDraft(key) === value) return;
+  drafts.set(key, value);
+  for (const l of draftListeners) l();
+}
+
+function useDraft(key: string): string {
+  return useSyncExternalStore(subscribeDrafts, () => getDraft(key), () => "");
 }
 
 export interface ComposerProps {
-  draft: string;
-  onDraftChange: (value: string) => void;
+  /** Whose draft this composer edits (see {@link setDraft}). */
+  draftKey: string;
   attachments: ComposerAttachments;
   scope: ConversationScope;
   onScopeChange: (scope: ConversationScope) => void;
   /** Defaults to where the question goes (the scope's placeholder). */
   placeholder?: string;
-  onSend: () => void;
+  /** The trimmed question; the caller clears the draft once it is sent. */
+  onSend: (message: string) => void;
   /** An answer is streaming in this place: the send button becomes Stop. */
   streaming?: boolean;
   onStop?: () => void;
@@ -47,24 +57,29 @@ export interface ComposerProps {
   hideScope?: boolean;
 }
 
+/** Browsers that size a textarea to its text themselves (`field-sizing: content` in chat.css) need no measuring. */
+const SIZES_ITSELF = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
+
 /**
  * The message composer (preview `composerHtml`): chips row, the question,
  * then Attach · Search in · count · Send/Stop. Enter sends, Shift+Enter
  * breaks the line; it grows up to 220 px. The placeholder follows the scope.
+ * Memoized and owning its draft: a page re-rendering, or an answer streaming above, never re-renders it, and typing
+ * re-renders only it.
  */
-export function Composer({ draft, onDraftChange, attachments, scope, onScopeChange, placeholder, onSend, streaming, onStop, lg, autoFocus = true, chips, hideScope }: ComposerProps) {
+export const Composer = memo(function Composer({ draftKey, attachments, scope, onScopeChange, placeholder, onSend, streaming, onStop, lg, autoFocus = true, chips, hideScope }: ComposerProps) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const draft = useDraft(draftKey);
   const canSend = !!draft.trim() && attachments.ready;
   const where = useScope(scope);
   const hint = placeholder ?? where.placeholder;
 
-  const grow = () => {
+  useEffect(() => {
     const el = input.current;
-    if (!el) return;
+    if (!el || SIZES_ITSELF) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  };
-  useEffect(grow, [draft]);
+  }, [draft]);
   useEffect(() => {
     if (!autoFocus) return;
     const el = input.current;
@@ -73,10 +88,13 @@ export function Composer({ draft, onDraftChange, attachments, scope, onScopeChan
     el.setSelectionRange(el.value.length, el.value.length);
   }, [autoFocus]);
 
+  const send = () => {
+    if (canSend && !streaming) onSend(draft.trim());
+  };
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
     e.preventDefault();
-    if (canSend && !streaming) onSend();
+    send();
   };
 
   return (
@@ -95,7 +113,7 @@ export function Composer({ draft, onDraftChange, attachments, scope, onScopeChan
         placeholder={hint}
         aria-label={hint}
         value={draft}
-        onChange={(e) => onDraftChange(e.target.value)}
+        onChange={(e) => setDraft(draftKey, e.target.value)}
         onKeyDown={onKeyDown}
       />
       <div className="chat-composer__bar">
@@ -112,7 +130,7 @@ export function Composer({ draft, onDraftChange, attachments, scope, onScopeChan
           </Tooltip>
         ) : (
           <Tooltip>
-            <Button isIconOnly variant="primary" aria-label="Gửi" id="chat-send" className="chat-composer__send" isDisabled={!canSend} onPress={onSend}>
+            <Button isIconOnly variant="primary" aria-label="Gửi" id="chat-send" className="chat-composer__send" isDisabled={!canSend} onPress={send}>
               <ArrowUp className="i" aria-hidden />
             </Button>
             <Tooltip.Content>Gửi</Tooltip.Content>
@@ -121,4 +139,4 @@ export function Composer({ draft, onDraftChange, attachments, scope, onScopeChan
       </div>
     </div>
   );
-}
+});

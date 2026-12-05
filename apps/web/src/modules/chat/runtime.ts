@@ -18,6 +18,7 @@ import { errorMessage } from "@/lib/api/client";
 import type { ComposerFile } from "@/modules/artifacts";
 
 import { chatKeys, converse, type ConverseRequest, type Message } from "./api";
+import { onNextFrame } from "./frame.ts";
 import { emptyTurn, endTurn, type AnswerSource, type Turn, type WorkStep } from "./turn.ts";
 
 /** What a composer attached, for the optimistic question bubble (a ChatFiles `ChipFile`). */
@@ -35,6 +36,8 @@ export function sentFiles(files: readonly ComposerFile[]): SentFile[] {
 }
 
 export interface LiveTurn {
+  /** This send's identity: late updates of an earlier send never touch a newer one. */
+  run: number;
   workspace: string;
   conversation: string;
   question: string;
@@ -48,6 +51,20 @@ export interface LiveTurn {
   refused?: boolean;
 }
 
+/** The live turn as the thread lays out its rows: everything but what is being written, so it changes a few times per
+ *  turn (started, named, settled), never per frame. */
+export interface LiveShape {
+  run: number;
+  conversation: string;
+  question: string;
+  files: SentFile[];
+  replaceFrom?: string;
+  /** Assistant message name, once the server named it. */
+  message?: string;
+  status: Turn["status"];
+  refused?: boolean;
+}
+
 /** One attempt at an answer, kept for the variant pager. */
 export interface AnswerAttempt {
   message?: string;
@@ -58,26 +75,36 @@ export interface AnswerAttempt {
   rating?: "HELPFUL" | "UNHELPFUL";
 }
 
+/** Entries are replaced, never changed in place: a subscriber's snapshot is the entry it reads. */
 const live = new Map<string, LiveTurn>();
+const shapes = new Map<string, LiveShape>();
 const controllers = new Map<string, AbortController>();
 /** Earlier attempts by the name of the answer that replaced them. */
 const variants = new Map<string, AnswerAttempt[]>();
 const listeners = new Set<() => void>();
-let version = 0;
-let frame: number | null = null;
+let runs = 0;
+
+function put(entry: LiveTurn) {
+  live.set(entry.conversation, entry);
+  const before = shapes.get(entry.conversation);
+  const { run, conversation, question, files, replaceFrom, refused, turn } = entry;
+  if (before?.run === run && before.message === turn.message && before.status === turn.status && before.refused === refused) return;
+  shapes.set(conversation, { run, conversation, question, files, replaceFrom, message: turn.message, status: turn.status, refused });
+}
+
+function release(conversation: string, run: number) {
+  if (live.get(conversation)?.run !== run) return;
+  live.delete(conversation);
+  shapes.delete(conversation);
+}
 
 function emit() {
-  version += 1;
   for (const l of listeners) l();
 }
 
-/** Coalesce stream updates to one render per frame. */
+/** Stream updates paint on the next frame, with everything else that paints then. */
 function emitSoon() {
-  if (frame !== null) return;
-  frame = requestAnimationFrame(() => {
-    frame = null;
-    emit();
-  });
+  onNextFrame(emit);
 }
 
 function subscribe(listener: () => void) {
@@ -85,19 +112,23 @@ function subscribe(listener: () => void) {
   return () => void listeners.delete(listener);
 }
 
+/** The live turn of `conversation`, re-rendering on every painted update: only the row that shows it reads this. */
 export function useLiveTurn(conversation: string | undefined): LiveTurn | undefined {
-  useSyncExternalStore(subscribe, () => version, () => 0);
-  return conversation ? live.get(conversation) : undefined;
+  return useSyncExternalStore(subscribe, () => (conversation ? live.get(conversation) : undefined), () => undefined);
 }
 
-/** The conversation whose answer is streaming right now, if any. */
+/** The live turn's shape (see {@link LiveShape}): what the thread itself reads. */
+export function useLiveShape(conversation: string | undefined): LiveShape | undefined {
+  return useSyncExternalStore(subscribe, () => (conversation ? shapes.get(conversation) : undefined), () => undefined);
+}
+
+/** The conversation whose answer is streaming right now, if any; re-renders only when that changes. */
 export function useStreamingConversation(): string | null {
-  useSyncExternalStore(subscribe, () => version, () => 0);
-  return streamingConversation();
+  return useSyncExternalStore(subscribe, streamingConversation, () => null);
 }
 
 export function streamingConversation(): string | null {
-  for (const [id, entry] of live) if (entry.turn.status === "streaming") return id;
+  for (const [id, shape] of shapes) if (shape.status === "streaming") return id;
   return null;
 }
 
@@ -150,16 +181,21 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
   const { workspace, conversation, files = [], earlier = [], onSettled, ...request } = input;
   const controller = new AbortController();
   controllers.set(conversation, controller);
-  const entry: LiveTurn = { workspace, conversation, question: request.message, files, replaceFrom: request.replaceFromMessage, earlier, turn: emptyTurn() };
+  const run = ++runs;
   const lastBefore = queryClient.getQueryData<Message[]>(chatKeys.messages(workspace, conversation))?.at(-1)?.name;
-  live.set(conversation, entry);
+  put({ run, workspace, conversation, question: request.message, files, replaceFrom: request.replaceFromMessage, earlier, turn: emptyTurn() });
   emit();
+  const current = () => {
+    const entry = live.get(conversation);
+    return entry?.run === run ? entry : undefined;
+  };
 
   const update = (turn: Turn) => {
-    if (live.get(conversation) !== entry) return;
+    const entry = current();
+    if (!entry) return;
     // After Stop, late frames must not reopen the turn.
     if (entry.turn.status !== "streaming" && turn.status === "streaming") return;
-    entry.turn = entry.turn.status === "interrupted" && turn.status !== "completed" ? { ...turn, status: "interrupted", error: undefined } : turn;
+    put({ ...entry, turn: entry.turn.status === "interrupted" && turn.status !== "completed" ? { ...turn, status: "interrupted", error: undefined } : turn });
     emitSoon();
   };
 
@@ -172,7 +208,7 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
       // The turn is stored (whatever its state): show the server's copy.
       await queryClient.invalidateQueries({ queryKey: chatKeys.messages(workspace, conversation) });
       void queryClient.invalidateQueries({ queryKey: chatKeys.conversations(workspace), refetchType: "active" });
-      if (live.get(conversation) === entry) live.delete(conversation);
+      release(conversation, run);
     })
     .catch(async (error: unknown) => {
       if (controller.signal.aborted) {
@@ -184,17 +220,18 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
           const last = queryClient.getQueryData<Message[]>(chatKeys.messages(workspace, conversation))?.at(-1);
           if (last?.role === "ASSISTANT" && last.name !== lastBefore) break;
         }
-        if (live.get(conversation) === entry) live.delete(conversation);
+        release(conversation, run);
         return;
       }
       // Refused before streaming: nothing was stored; keep the question with the error.
-      entry.refused = true;
-      entry.turn = endTurn(entry.turn, "failed", errorMessage(error));
+      const entry = current();
+      if (entry) put({ ...entry, refused: true, turn: endTurn(entry.turn, "failed", errorMessage(error)) });
     })
     .finally(() => {
       if (controllers.get(conversation) === controller) controllers.delete(conversation);
       emit();
-      onSettled?.(entry.turn);
+      const settled = current()?.turn;
+      if (settled) onSettled?.(settled);
     });
   return true;
 }
@@ -202,7 +239,7 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
 /** Stop the streaming answer; the server keeps it as INTERRUPTED. Settles at once, so another turn may start. */
 export function stopTurn(conversation: string) {
   const entry = live.get(conversation);
-  if (entry) entry.turn = endTurn(entry.turn, "interrupted");
+  if (entry) put({ ...entry, turn: endTurn(entry.turn, "interrupted") });
   controllers.get(conversation)?.abort();
   emit();
 }
@@ -211,7 +248,7 @@ export function stopTurn(conversation: string) {
 export function dismissTurn(conversation: string) {
   const entry = live.get(conversation);
   if (entry && entry.turn.status !== "streaming") {
-    live.delete(conversation);
+    release(conversation, entry.run);
     emit();
   }
 }
