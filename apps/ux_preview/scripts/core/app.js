@@ -10,17 +10,19 @@ function render() {
     S.lastPath = cur.path; S.pageState = 'live'; S.menu = null; S.navOpen = false; S.palette = null; S.drawer = null; S.modal = null; S.popover = null;
     if (cur.r.simLoad && !S.visited.has(cur.path)) { S.navLoading = true; setTimeout(() => { S.navLoading = false; render(); }, 380); }
     S.visited.add(cur.path);
+    if (visitorReturn && cur.full !== visitorReturn.at) visitorReturn = null;   // they went elsewhere: the address they asked for is forgotten
   }
+  // The platform console is for administrators: signed out, its address opens their Sign in page.
   if (!S.signedIn && cur.r.mode === 'platform') { history.replaceState(null, '', '#/signin'); return render(); }
   if (cur.r.mode === 'workspace' && isVisitor()) {
     // Not a member here: an active public workspace opens as a visitor (signed out, or in no workspace, the first public one);
-    // otherwise Sign in, or the workspace chooser for someone signed in.
+    // otherwise the workspace chooser (signed out, it offers Sign in).
     const pub = isPreviewable(curWs()) ? curWs() : !workspacesForMe().length ? publicWorkspaces()[0] : null;
-    if (!pub) { history.replaceState(null, '', S.signedIn ? '#/workspaces' : '#/signin'); return render(); }
+    if (!pub) { history.replaceState(null, '', '#/workspaces'); return render(); }
     previewWorkspace(pub.id);
-    // A visitor opens the member sidebar's pages; any other address shows its parent page (or Browse) with the sign-in dialog,
-    // which then goes there.
-    if (!visitorMay(cur)) { history.replaceState(null, '', '#' + routeBase(cur)); render(); return requireMember(routeAction(cur), () => go(cur.full)); }
+    // A visitor opens the member sidebar's pages and documents; any other address shows the nearest page they may open, with
+    // nothing asked until they act (core/workspace.js visitorAddress).
+    if (!visitorMay(cur)) { history.replaceState(null, '', '#' + visitorAddress(cur)); return render(); }
   }
   // An expired session keeps its dialog over every app page, reloads included, until the person signs in again or signs out.
   if (S.expired && S.signedIn && (cur.r.mode === 'workspace' || cur.r.mode === 'platform') && S.modal?.name !== 'sessionExpired') setTimeout(() => X.expireSession?.());

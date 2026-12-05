@@ -152,15 +152,16 @@ const PERSONA_MAP = {
   'ws-northwind': { engineer: 'member', lead: 'member', analyst: 'member', wsadmin: 'admin', student: 'member', newstudent: 'member', lecturer: 'member', campusadmin: 'admin' },
   'ws-campus': { member: 'student', admin: 'campusadmin', engineer: 'student', lead: 'lecturer', analyst: 'lecturer', wsadmin: 'campusadmin' },
 };
-/** Open a workspace. In the prototype, switching to a workspace the persona isn't in swaps to the matching persona there. */
-function enterWorkspace(id, { quiet } = {}) {
+/** Open a workspace (at `to`, else its landing). In the prototype, switching to a workspace the persona isn't in swaps to the
+    matching persona there. */
+function enterWorkspace(id, { quiet, to } = {}) {
   const w = D.workspaces.find(x => x.id === id); if (!w) return;
   if (!PERSONAS[S.persona].workspaces?.includes(id)) S.persona = (PERSONA_MAP[id] || PERSONA_MAP['ws-northwind'])[S.persona] || personasForWs(id)[0];
   const changed = S.ws !== id; S.ws = id; S.ui = {}; S.signedIn = true; S.modal = null; S.drawer = null; S.menu = null;
   (D.wsOpened ??= {})[id] = Date.now();
   persist(); applyTheme();
   if (changed && !quiet) toast(`Switched to ${w.name}`, { tone: 'accent' });
-  go(landingRoute());
+  go(to || landingRoute());
 }
 
 /* ── Public workspaces ──
@@ -174,24 +175,24 @@ function enterWorkspace(id, { quiet } = {}) {
 const isPublicWs = (ws = curWs()) => ws?.visibility === 'public';
 /** Open to visitors: public and active. */
 const isPreviewable = ws => !!ws && isPublicWs(ws) && ws.status === 'active';
-/** The directory order of public workspaces: directoryRank ascending (unset last), then most members, then name. Platform admins
-    set the rank (Platform console › Workspaces); the first one is where people land signed out. */
-const byDirectory = (a, b) => (a.directoryRank ?? Infinity) - (b.directoryRank ?? Infinity) || (b.members || 0) - (a.members || 0) || a.name.localeCompare(b.name);
-/** Active public workspaces in directory order (ListWorkspaces, visibility = PUBLIC). */
-const publicWorkspaces = () => D.workspaces.filter(isPreviewable).sort(byDirectory);
-/** Public workspaces an account isn't in (all of them for an account with no persona yet), in directory order. */
+/** The directory order of public workspaces: most members, then name; the first one is where people land signed out. */
+const byMembers = (a, b) => (b.members || 0) - (a.members || 0) || a.name.localeCompare(b.name);
+/** Active public workspaces, most members first (ListWorkspaces, visibility = PUBLIC). */
+const publicWorkspaces = () => D.workspaces.filter(isPreviewable).sort(byMembers);
+/** Public workspaces an account isn't in (all of them for an account with no persona yet), most members first. */
 const publicWorkspacesToJoin = (p = me()) => publicWorkspaces().filter(w => !p?.workspaces?.includes(w.id));
 /** Where the app opens without an address: a member's workspace (the last one); otherwise — signed out, or in no workspace — the
-    first public workspace as a visitor; with none, Sign in (signed out) or the workspace chooser. */
+    first public workspace as a visitor; with none, the workspace chooser (signed out it offers Sign in). People never land on a
+    sign-in page: /signin is the administrators' entry, reached only by typing its address. */
 function landing() {
   const mine = workspacesForMe();
   if (mine.length) { if (!mine.some(w => w.id === S.ws)) S.ws = mine[0].id; return landingRoute(); }
   const pub = publicWorkspaces()[0];
   if (pub) { previewWorkspace(pub.id); return landingRoute(); }
-  return S.signedIn ? '/workspaces' : '/signin';
+  return '/workspaces';
 }
 /** Sign out (account menu, workspace chooser, session-expired dialog): back to where BoMesh opens — the first public workspace
-    as a visitor, or Sign in when none is public. */
+    as a visitor, or the workspace chooser when none is public. */
 function signOut() {
   S.signedIn = false; S.expired = false; S.modal = null; S.drawer = null; S.menu = null;
   persist(); go(landing());
@@ -202,22 +203,26 @@ function previewWorkspace(id) {
   if (S.ws === id) return;
   S.ws = id; S.ui = {}; applyTheme(); persist();
 }
-/** The pages a visitor opens without a dialog: the member sidebar's own pages (Browse without searched words, Saved · My files,
-    the knowledge map, New chat, Work, Requests and its catalog of request types, Projects, Spaces, My contributions) and Not found. */
-const VISITOR_PAGES = new Set(['catalog', 'library', 'atlas', 'chats', 'work', 'requests', 'requestNew', 'projects', 'spaces', 'contributions', 'notFound']);
+/** The pages a visitor opens as they are: the member sidebar's own pages (Browse without searched words, Saved · My files, the
+    knowledge map, New chat, Work, Requests and its catalog of request types, Projects, Spaces, My contributions), a document
+    (features/reader.js: its title and summary with Sign in) and Not found. */
+const VISITOR_PAGES = new Set(['catalog', 'library', 'atlas', 'chats', 'work', 'requests', 'requestNew', 'projects', 'spaces', 'contributions', 'docViewer', 'notFound']);
 const visitorMay = cur => VISITOR_PAGES.has(cur.r.page) && !(cur.r.page === 'catalog' && cur.query.q) && !(cur.r.page === 'requestNew' && cur.query.type);
-/** Any other address a visitor opens shows its parent page under the sign-in dialog (a space over Spaces, a request form over the
-    request types…), else Browse. */
+/** Any other address a visitor opens shows the nearest page they may open — nothing asks them to sign in until they act: searched
+    words wait in Browse's search field (Enter asks), a request form shows the request types, a space Spaces, a project Projects…,
+    anything else Browse. Signing in from that page with the sidebar's Sign in then goes on to the address (visitorReturn). */
 const VISITOR_BASE = { space: '/spaces', project: '/projects', requestNew: '/requests/new', requestItem: '/requests', workItem: '/work', workNew: '/work' };
-const routeBase = cur => VISITOR_BASE[cur.r.page] || landingRoute();
-/** What the sign-in dialog says for an address a visitor opened. */
-function routeAction(cur) {
-  const page = cur.r.page;
-  if (page === 'docViewer') return { doc: cur.params.id };
-  if (page === 'space') return { space: cur.params.id, verb: 'open' };
-  if (page === 'requestNew') return 'request';
-  return page === 'search' || cur.query.q ? 'search' : null;
+let visitorReturn = null;   // { path: the address asked for, at: the page shown instead } — memory only
+function visitorAddress(cur) {
+  const q = ['catalog', 'search'].includes(cur.r.page) ? (cur.query.q || '').trim() : '';
+  let at = VISITOR_BASE[cur.r.page] || landingRoute();
+  if (cur.r.page === 'catalog') { const rest = new URLSearchParams(Object.entries(cur.query).filter(([k, v]) => k !== 'q' && v)).toString(); if (rest) at += '?' + rest; }
+  if (q) X.visitorWords?.(q);
+  visitorReturn = q ? null : { path: cur.full, at };
+  return at;
 }
+/** The address a visitor was sent away from, once they've signed in from the page shown instead (and nowhere else). */
+function takeVisitorReturn(at) { const r = visitorReturn; visitorReturn = null; return r && r.at === at ? r.path : null; }
 /** The one gate on a visitor's actions: a member goes ahead at once; a visitor is asked to sign in (or, signed in, to join) and
     the action then runs as asked. action — what the dialog's sentence names: { doc: id } | { space: id, verb: 'join' | 'open' }
     | 'ask' | 'search' | 'contribute' | 'project' | 'request' | null (any other step). */

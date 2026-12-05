@@ -88,6 +88,21 @@ async def authorize(
     raise permission_denied(permission, TEMPLATES)
 
 
+async def authorize_read(ctx: RequestContext, tenant_id: UUID | None, permission: str) -> bool:
+    """:func:`authorize` for a catalog read a visitor may make (ListConceptSchemes,
+    GetConceptScheme, ListConcepts, GetConcept of a workspace): ``True`` when the
+    caller reads as a visitor (``auth_contract.md`` "Visitor preview"), who sees
+    published schemes and published concepts only, with their catalog fields."""
+    if (
+        tenant_id is not None
+        and permission not in await ctx.authorizer.workspace_permissions(ctx.principal, tenant_id)
+        and await ctx.authorizer.is_visitor(ctx.principal, tenant_id)
+    ):
+        return True
+    await authorize(ctx, tenant_id, permission, write=False)
+    return False
+
+
 async def now(session: AsyncSession) -> datetime:
     return await session.scalar(select(func.now()))
 

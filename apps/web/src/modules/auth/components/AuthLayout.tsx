@@ -2,7 +2,6 @@
 
 import { Button, InputGroup } from "@heroui/react";
 import { CheckCircle, CircleDashed, Eye, EyeOff, Layers, type LucideIcon } from "lucide-react";
-import NextLink from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -48,15 +47,6 @@ export function AuthMark({ icon: Icon, warn }: { icon: LucideIcon; warn?: boolea
     <span className={warn ? "au-mark au-mark--warn" : "au-mark"}>
       <Icon className="i" aria-hidden />
     </span>
-  );
-}
-
-/** In-app link styled as HeroUI's link (preview link button). */
-export function AuthLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <NextLink href={href} className="link link-button">
-      {children}
-    </NextLink>
   );
 }
 

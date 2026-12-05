@@ -9,7 +9,7 @@ import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/components/ui/Toast";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { api, ApiError, call, errorMessage, resourceId } from "@/lib/api/client";
-import type { ShellMode } from "@/lib/navigation";
+import { LANDING_PATH, type ShellMode } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
 import { MODE_LABEL, themeLabel } from "@/lib/theme";
 import { leaveWorkspace, useOptionalWorkspace, type WorkspaceContextValue } from "@/lib/workspace";
@@ -19,13 +19,13 @@ import { canLeaveWorkspace } from "@/modules/workspace-settings/model";
 import { openAppearance, openPreferences, openShortcuts, startTour } from "./overlays";
 import { useAppearance } from "./useAppearance";
 
-/** The signed-in person's role line: workspace role, or platform role in the console. */
+/** The signed-in person's role line: workspace role, or platform role in the console; a visitor has none (their email). */
 export function useRoleLine(mode: ShellMode): string {
   const session = useSession();
   const ctx = useOptionalWorkspace();
-  const role = useRoleDisplayName(ctx?.id, ctx?.member.roles);
+  const role = useRoleDisplayName(ctx?.id, ctx?.member?.roles);
   if (mode === "platform" || !ctx) return session?.user.platformRole === "ADMIN" ? "Quản trị viên nền tảng" : "Người vận hành nền tảng";
-  return role;
+  return ctx.visitor ? (session?.user.email ?? "") : role;
 }
 
 /**
@@ -33,7 +33,7 @@ export function useRoleLine(mode: ShellMode): string {
  * admin needs more: a two-row page of the active admins tells whether another one exists. Null while unknown.
  */
 function useCanLeave(ctx: WorkspaceContextValue | null): boolean | null {
-  const roles = ctx?.member.roles;
+  const roles = ctx?.member?.roles;
   const admin = Boolean(roles?.includes("roles/workspaceAdmin"));
   const admins = useQuery({
     queryKey: [ctx?.id, "members", "active-admins"],
@@ -78,8 +78,9 @@ function useLeave(ctx: WorkspaceContextValue | null) {
     const next = ctx.workspaces.find((w) => w.name !== ctx.name && w.state !== "ARCHIVED");
     if (next) ctx.switchTo(resourceId(next.name));
     else {
+      // In no workspace now: where BoMesh opens (the first public workspace, as a visitor).
       queryClient.clear();
-      router.replace("/workspaces");
+      router.replace(LANDING_PATH);
     }
     toast(`Bạn đã rời ${name}`, { tone: "accent" });
   };
@@ -94,12 +95,14 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
   const name = session?.user.displayName || session?.user.email || "";
   const platform = mode === "platform";
   const ctx = useOptionalWorkspace();
-  const leaveable = useCanLeave(platform ? null : ctx);
+  // A visitor isn't a member: nothing to leave.
+  const leaveable = useCanLeave(platform || ctx?.visitor ? null : ctx);
   const leave = useLeave(ctx);
 
+  // Back to where BoMesh opens, signed out (never the Sign in page).
   const onSignOut = () => {
     void signOut().then(() => {
-      router.replace("/signin");
+      router.replace("/");
       toast("Đã đăng xuất", { tone: "accent" });
     });
   };

@@ -5,17 +5,21 @@ import { BookOpen, Paperclip, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { resourceId } from "@/lib/api/client";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import { MAX_ATTACHMENTS, type ComposerAttachments } from "../attachments";
 import { KnowledgePicker } from "./KnowledgePicker";
 
-/** Paperclip menu of the composer (preview `wk-attach`): upload from computer, or add from knowledge. */
+/** Paperclip menu of the composer (preview `wk-attach`): upload from computer, or add from knowledge. A visitor signs in
+ *  first, then the menu opens (preview `chat-attach`). */
 export function AttachMenu({ composer }: { composer: ComposerAttachments }) {
   const input = useRef<HTMLInputElement>(null);
   const [picking, setPicking] = useState(false);
+  const [open, setOpen] = useState(false);
+  const requireMember = useRequireMember();
   return (
     <>
-      <Dropdown>
+      <Dropdown isOpen={open} onOpenChange={(next) => (next ? requireMember(null, () => setOpen(true)) : setOpen(false))}>
         <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label="Đính kèm tệp">
           <Paperclip aria-hidden />
         </Button>
@@ -71,13 +75,17 @@ export function AttachMenu({ composer }: { composer: ComposerAttachments }) {
 
 /**
  * Drag and drop files onto the chat (preview `.chat-drop` + `.wk-drop`):
- * spread `dropProps` on the drop zone and render `overlay` inside it.
+ * spread `dropProps` on the drop zone and render `overlay` inside it. A visitor signs in first, then the files attach.
  */
 export function useFileDrop(composer: ComposerAttachments): {
   dropProps: { onDragOver: (e: DragEvent) => void; onDragLeave: (e: DragEvent) => void; onDrop: (e: DragEvent) => void };
   overlay: ReactNode;
 } {
   const [over, setOver] = useState(false);
+  const requireMember = useRequireMember();
+  // Signing in re-renders the composer with the member's "My files": the files go to the composer as it is then.
+  const latest = useRef(composer);
+  latest.current = composer;
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
   return {
     dropProps: {
@@ -94,7 +102,7 @@ export function useFileDrop(composer: ComposerAttachments): {
         if (!hasFiles(e)) return;
         e.preventDefault();
         const files = Array.from(e.dataTransfer.files);
-        if (files.length) composer.addFiles(files);
+        if (files.length) requireMember(null, () => latest.current.addFiles(files));
       },
     },
     overlay: over ? (

@@ -1,24 +1,27 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Clock } from "lucide-react";
+import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
-import { Callout } from "@/components/ui/Callout";
 import { getSession, sessionTransition, useSession, useSessionExpired, type StoredSession } from "@/lib/session";
 import { routeAfterSignIn } from "@/modules/auth/api";
-import { isLinkNext, safeNext } from "@/modules/auth/next";
-import { AuthLayout, AuthLink } from "@/modules/auth/components/AuthLayout";
+import { AuthLayout } from "@/modules/auth/components/AuthLayout";
 import { SignInForm } from "@/modules/auth/components/SignInForm";
+import { leaveSignInPage } from "@/modules/auth/gate";
 
+/**
+ * `/signin` (preview `P.signin`): the administrators' entry, reached only by typing its address or by a signed-out visit
+ * to the Platform console (`?next=/p/…`). Nothing in the product links to it; everyone else signs in through the sign-in
+ * dialog over the page they're on. Any account; never joins anything; lands on the account's last workspace (the chooser
+ * when there are several and none is remembered). Its own Forgot password and Create account come back here.
+ */
 export function SignInPage() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const params = useSearchParams();
   const next = params.get("next");
-  // A link someone was sent (`/s/…`, `/w/…`): say so, and keep it when they choose Create account instead.
-  const shareNext = isLinkNext(safeNext(next)) ? safeNext(next) : null;
   const session = useSession();
   const expired = useSessionExpired();
   // The person whose session expired; kept after their sign-in replaces it.
@@ -40,22 +43,22 @@ export function SignInPage() {
   return (
     <AuthLayout art>
       <h1 className="t-title au-title">Đăng nhập</h1>
-      {params.get("reason") === "expired" ? (
-        <div className="au-notice">
-          <Callout tone="accent" icon={Clock} title="Phiên đăng nhập đã hết hạn" description="Đăng nhập lại để quay về trang bạn đang xem." />
-        </div>
-      ) : (
-        <p className="muted au-sub">{shareNext ? "Đăng nhập để mở liên kết bạn được gửi." : "Chào mừng trở lại. Đăng nhập để tiếp tục vào không gian làm việc của bạn."}</p>
-      )}
+      <p className="muted au-sub">Chào mừng trở lại. Đăng nhập để tiếp tục vào không gian làm việc của bạn.</p>
       <SignInForm
         key={previous?.name}
         initialId={previous ? previous.user.email || previous.user.username : (params.get("email") ?? undefined)}
-        showForgot
+        forgot={{
+          href: (email) => (email ? `/password-reset?${new URLSearchParams({ email })}` : "/password-reset"),
+          onLeave: leaveSignInPage,
+        }}
         googleLast
         onSignedIn={signedIn}
       />
       <p className="au-foot">
-        Mới dùng BoMesh? <AuthLink href={shareNext ? `/signup?next=${encodeURIComponent(shareNext)}` : "/signup"}>Tạo tài khoản</AuthLink>
+        Mới dùng BoMesh?{" "}
+        <NextLink href="/signup" onClick={leaveSignInPage} className="link link-button">
+          Tạo tài khoản
+        </NextLink>
       </p>
     </AuthLayout>
   );

@@ -96,7 +96,7 @@ function usePossibleDuplicate(fileName: string) {
   });
   const best = (query.data?.results ?? [])
     .map((r) => r.item)
-    .filter((i): i is Item => !!i && i.state !== "DELETED" && i.parentItem !== member.personalCollection)
+    .filter((i): i is Item => !!i && i.state !== "DELETED" && i.parentItem !== member?.personalCollection)
     .map((item) => ({ item, sim: titleSimilarity(fileName, item.displayName ?? "") }))
     .sort((a, b) => b.sim - a.sim)[0];
   return best && best.sim >= 0.55 ? best : null;
@@ -255,7 +255,7 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
   const targets = useContributionTargets();
   const base = useItem(item);
   const baseDoc: Item | undefined = item ? base.data : undefined;
-  const personal = member.personalCollection;
+  const personal = member?.personalCollection;
   const canShare = can("contributions.create") && (targets.data.length > 0 || !!item);
   const presetPrivate = mode === "private" || (!!collection && !!personal && resourceId(collection) === resourceId(personal));
   const [dest, setDest] = useState<"share" | "private">(item ? "share" : canShare && !presetPrivate ? "share" : "private");

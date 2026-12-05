@@ -5,7 +5,7 @@
    offices, events, work (quiz, study guide, notice draft) and requests.
    Knowledge follows the university's own levels: Khoa › Bộ môn › Nhóm ngành ›
    Chuyên ngành, offices (Phòng ban) with plain folders, and Biểu mẫu folders.
-   UTE is PUBLIC (visibility public, directory rank 1): visitors browse it signed out, and applicants who sign in to act join as
+   UTE is PUBLIC (visibility public; the only public workspace, so where BoMesh opens signed out): visitors browse it, and applicants who sign in to act join as
    ordinary members (an Applicant persona and five more). Content is
    Vietnamese. Loaded after
    data/contributions.js. All UTE records are fictional demo data (see ws.demo). */
@@ -49,9 +49,9 @@ PERSONAS.operator.workspaces.push('ws-campus');
 (() => {
   const campus = {
     id: 'ws-campus', name: 'Trường Đại học UTE', code: 'ute', color: '#1F5FAD', members: 14260, docs: 7180, status: 'active', created: ago(150 * DAY), owner: 'Trần Thị Mai Phương', questions30: 48210,
-    // Public: anyone can browse what all members read; anyone with a BoMesh account can join and becomes a member. Directory rank 1
-    // (set by platform admins): the public workspace people land in when they open BoMesh signed out.
-    visibility: 'public', directoryRank: 1,
+    // Public: anyone can browse what all members read; anyone with a BoMesh account can join and becomes a member. The public
+    // workspace with the most members (then by name) is where people land when they open BoMesh signed out.
+    visibility: 'public',
     description: 'Thông tin tuyển sinh, quy chế đào tạo, học phí, học bổng và giới thiệu ngành của Trường Đại học UTE.',
     template: 'campus',
     // Campus levels plus 'Folder' for the plain sub-folders of offices (Quy chế, Lịch học, Học bổng…).

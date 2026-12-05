@@ -89,12 +89,14 @@ from bomesh.services.knowledge_items.support import (
     KnowledgeDeps,
     Projector,
     boundary_of,
+    catalog_record,
     check_etag,
     governing_collection,
     is_hidden_item,
     load_content_source,
     load_item,
     load_referenced,
+    require_catalog_items,
     require_document,
     require_no_open_contribution,
 )
@@ -554,20 +556,32 @@ class KnowledgeItemService:
         show_locked: bool = False,
         referenced: frozenset[UUID] = frozenset(),
     ) -> ItemPage:
-        """ListItems: visible items (DELETED ones for restorers), LOCKED roots last."""
-        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "items.list", write=False)
+        """ListItems: visible items (DELETED ones for restorers), LOCKED roots last.
+
+        A visitor (``item_model.md`` §6 rule 12) lists the catalog of the Browse
+        scope (:func:`catalog_visibility` ``visitor``), never DELETED or LOCKED
+        items, and gets catalog records (``ItemRecord.catalog``).
+        """
+        _, visitor = await self._deps.workspaces.preview(ctx, workspace_id, "items.list")
+        if visitor:
+            query = replace(query, show_deleted=False)
+            show_locked = False
         async with transaction_scope(self._deps.sessions) as session:
-            for referenced_id in referenced:
-                await load_referenced(
-                    session, ctx, workspace_id, referenced_id, permission="items.get"
-                )
             visibility = await catalog_visibility(
                 session,
                 ctx.authorizer,
                 ctx.principal,
                 workspace_id,
                 show_deleted=query.show_deleted,
+                visitor=visitor,
             )
+            if visitor:
+                await require_catalog_items(session, visibility, workspace_id, referenced)
+            else:
+                for referenced_id in referenced:
+                    await load_referenced(
+                        session, ctx, workspace_id, referenced_id, permission="items.get"
+                    )
             records = await self._page(
                 session, ctx, workspace_id, query, visibility, full=full, show_locked=show_locked
             )
@@ -575,6 +589,8 @@ class KnowledgeItemService:
             total = await session.scalar(
                 select(func.count()).select_from(select(Item.id).where(scope).subquery())
             )
+        if visitor:
+            records = [catalog_record(record) for record in records]
         return ItemPage(items=records, total_size=int(total or 0))
 
     async def page(

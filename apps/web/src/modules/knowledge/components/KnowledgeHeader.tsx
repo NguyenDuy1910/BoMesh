@@ -9,35 +9,38 @@ import { StatusChip } from "@/components/ui/StatusChip";
 import { useMessages } from "@/lib/i18n";
 import { librarySections, sectionTitle } from "@/lib/navigation";
 import { useWorkspace } from "@/lib/workspace";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import { openContribute } from "./contribute-store";
 
 /** A Knowledge personal section id (Foundation's `librarySections`): saved · files. */
 export type LibrarySection = "saved" | "files";
 
-/** The personal sections this member has: My files only with a personal collection. */
+/** The personal sections this member has: My files only with a personal collection. A visitor sees what a new member gets
+ *  (every member has My files), each empty. */
 export function useLibrarySections() {
-  const { member } = useWorkspace();
-  return librarySections.filter((s) => s.id !== "files" || !!member.personalCollection);
+  const { member, visitor } = useWorkspace();
+  return librarySections.filter((s) => s.id !== "files" || visitor || !!member?.personalCollection);
 }
 
 /**
  * Knowledge entry point (preview `X.res.uploadBtn`): Contribute (review before publishing) for
- * contributors; otherwise Upload to My files; nothing when neither is possible.
+ * contributors; otherwise Upload to My files; nothing when neither is possible. A visitor signs in first.
  */
 export function ContributeButton({ variant = "secondary" }: { variant?: "primary" | "secondary" | "tertiary" }) {
-  const { can, member } = useWorkspace();
+  const { can, member, visitor } = useWorkspace();
+  const requireMember = useRequireMember();
   if (can("contributions.create")) {
     return (
-      <Button variant={variant} onPress={() => openContribute()}>
+      <Button variant={variant} onPress={() => requireMember("contribute", () => openContribute())}>
         <Upload className="i" aria-hidden />
         Gửi tài liệu
       </Button>
     );
   }
-  if (!member.personalCollection) return null;
+  if (!visitor && !member?.personalCollection) return null;
   return (
-    <Button variant={variant} onPress={() => openContribute({ mode: "private" })}>
+    <Button variant={variant} onPress={() => requireMember(null, () => openContribute({ mode: "private" }))}>
       <Upload className="i" aria-hidden />
       Tải lên
     </Button>

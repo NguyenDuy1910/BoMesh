@@ -38,15 +38,16 @@ const count = (n: number | undefined, tone: Count["tone"] = "accent"): Count | u
 /**
  * What decides Knowledge Studio's sections: workspace permissions plus collection ownership. Owning or editing one
  * shared collection is a per-collection grant, not a workspace permission, so without `items.create` the root
- * collections list decides (personal collections don't count).
+ * collections list decides (personal collections don't count). A visitor manages nothing (and lists nothing for it).
  */
 export function useStudioAccess(): StudioAccess & { pending: boolean } {
-  const { can } = useWorkspace();
+  const { can, visitor } = useWorkspace();
   const creator = can("items.create");
-  const bases = useKnowledgeBases({ enabled: !creator });
+  const decides = !creator && !visitor;
+  const bases = useKnowledgeBases({ enabled: decides });
   const managesCollections =
     creator || (bases.data ?? []).some((b) => b.itemType !== "PERSONAL" && (b.access === "OWNER" || b.access === "EDITOR"));
-  return { can, managesCollections, pending: !creator && bases.isPending };
+  return { can, managesCollections, pending: decides && bases.isPending };
 }
 
 /** Knowledge Studio's sections for the caller (`studioSections` with collection ownership resolved). */
@@ -90,7 +91,7 @@ function stored(storageKey: string): { n: number; at: number } | undefined {
 export function useNavBadges(): NavCounts {
   const { id, can, hasModule, member } = useWorkspace();
   const path = { workspace: id };
-  const me = member.name ?? "";
+  const me = member?.name ?? "";
   const admin = can("members.create");
   const sections = useStudioSections();
   const has = (s: string) => sections.some((x) => x.id === s);

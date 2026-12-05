@@ -17,7 +17,7 @@ from bomesh import etag
 from bomesh.db.engine import SessionFactory, transaction_scope
 from bomesh.db.models import Operation, Tenant, TenantMembership, User
 from bomesh.db.models.workspaces import TENANT_TEMPLATES, TENANT_VISIBILITIES
-from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument
+from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument, Unauthenticated
 from bomesh.iam.authorizer import PlatformRef, WorkspaceRef, not_found
 from bomesh.iam.policy import WORKSPACE_ADMIN, PolicyStore
 from bomesh.services.identity.identity_store import IdentityStoreService
@@ -147,7 +147,14 @@ class WorkspaceService:
     # -- Read -----------------------------------------------------------------
 
     async def get(self, ctx: RequestContext, workspace_id: UUID) -> WorkspaceRecord:
-        await ctx.authorizer.require(ctx.principal, "workspaces.get", WorkspaceRef(workspace_id))
+        """GetWorkspace: members and ``workspaces.get`` holders read it whole; a visitor
+        (``auth_contract.md`` "Visitor preview") reads its identity fields."""
+        ref = WorkspaceRef(workspace_id)
+        if "workspaces.get" not in await ctx.authorizer.permissions(
+            ctx.principal, ref
+        ) and await ctx.authorizer.is_visitor(ctx.principal, workspace_id):
+            return replace(await self.load(workspace_id), visitor=True)
+        await ctx.authorizer.require(ctx.principal, "workspaces.get", ref)
         return await self.load(workspace_id)
 
     async def load(self, workspace_id: UUID) -> WorkspaceRecord:
@@ -163,12 +170,16 @@ class WorkspaceService:
     ) -> list[WorkspaceRecord]:
         """Every workspace for ``workspaces.list`` holders, else the caller's active ones.
 
-        ``public``: the filter requires ``visibility = PUBLIC`` (ListWorkspaces
-        public listing), so every ACTIVE public workspace is listed too, to any
-        signed-in user.
+        ``public``: the filter requires ``visibility = PUBLIC`` (the public
+        directory), so every ACTIVE public workspace is listed too, to anyone,
+        signed in or not; the caller reads those it is not a member of as a
+        visitor (identity fields). Without a token only the directory is served.
         """
+        if ctx.principal.anonymous and not public:
+            raise Unauthenticated("A bearer access token is required.")
         statement = _records()
-        if "workspaces.list" not in await ctx.authorizer.platform_permissions(ctx.principal):
+        platform = "workspaces.list" in await ctx.authorizer.platform_permissions(ctx.principal)
+        if not platform:
             scope = Tenant.id.in_(
                 select(TenantMembership.tenant_id).where(
                     TenantMembership.user_id == ctx.user_id,
@@ -183,7 +194,14 @@ class WorkspaceService:
             statement = statement.where(scope)
         async with transaction_scope(self._sessions) as session:
             rows = (await session.execute(query.apply(statement))).all()
-        return [self._signed(WorkspaceRecord(workspace, count)) for workspace, count in rows]
+        members = frozenset() if platform else await ctx.authorizer.member_workspaces(ctx.principal)
+        return [
+            replace(
+                self._signed(WorkspaceRecord(workspace, count)),
+                visitor=not platform and workspace.id not in members,
+            )
+            for workspace, count in rows
+        ]
 
     # -- Update ---------------------------------------------------------------
 
@@ -196,8 +214,8 @@ class WorkspaceService:
         expected_etag: str | None,
     ) -> WorkspaceRecord:
         """``changes`` keyed by mask path: ``displayName`` and/or ``visibility``
-        (``private`` stops new joins and keeps every member). ``code`` never
-        changes: it scopes the workspace's object keys."""
+        (``private`` stops new joins and the visitor preview and keeps every
+        member). ``code`` never changes: it scopes the workspace's object keys."""
         await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "workspaces.update", write=True
         )

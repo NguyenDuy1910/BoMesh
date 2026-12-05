@@ -62,7 +62,7 @@ export function FilePanel({ artifact: artifactRef, onClose }: FilePanelProps) {
       </aside>
     );
   }
-  return <LoadedPanel key={artifact.name} ws={ws} artifact={artifact} isOwner={!artifact.owner || artifact.owner === member.name} onClose={onClose} />;
+  return <LoadedPanel key={artifact.name} ws={ws} artifact={artifact} isOwner={!artifact.owner || artifact.owner === member?.name} onClose={onClose} />;
 }
 
 function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact: Artifact; isOwner: boolean; onClose: () => void }) {

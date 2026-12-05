@@ -441,7 +441,10 @@ paths:
       operationId: ListPermissions
       summary: List permissions.
       description: The permission catalog.
-      x-authorization: Granted to every authenticated user.
+      x-authorization: Granted to everyone, without a token too (a static catalog with no workspace data, auth_contract.md "Visitor preview").
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/PageToken'
@@ -467,7 +470,10 @@ paths:
       operationId: GetPermission
       summary: Get a permission.
       description: Get a permission.
-      x-authorization: Granted to every authenticated user.
+      x-authorization: Granted to everyone, without a token too (a static catalog with no workspace data, auth_contract.md "Visitor preview").
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/PathPermission'
       responses:
@@ -491,7 +497,10 @@ paths:
       operationId: ListPredefinedRoles
       summary: List predefined roles.
       description: 'Platform-defined roles: `roles/workspaceAdmin`, `roles/workspaceMember`, `roles/collectionOwner`, `roles/collectionEditor`, `roles/collectionViewer` (granted on COLLECTION items), `roles/spaceLead`, `roles/spaceStaff`, `roles/spaceMember`, `roles/platformAdmin`, `roles/platformOperator`. Item permissions: collectionViewer holds `items.get`, `items.list`, `items.search`, `items.testIamPermissions`, `itemShortcuts.get`, `itemShortcuts.list`; collectionEditor adds `items.create`, `items.update`, `items.move`, `items.publish`, `items.verify`, `itemShortcuts.create`, `itemShortcuts.delete`; collectionOwner adds `items.delete`, `items.undelete`, `items.getIamPolicy`, `items.setIamPolicy`, `contributions.review`. `roles/workspaceAdmin` holds every `items.*` and `itemShortcuts.*` permission tenant-wide. `items.list`, `items.search` and `items.testIamPermissions` are also held by every workspace member; `items.create` on the workspace (root collections) is held by `roles/workspaceAdmin`.'
-      x-authorization: Granted to every authenticated user.
+      x-authorization: Granted to everyone, without a token too (a static catalog with no workspace data, auth_contract.md "Visitor preview").
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/PageSize'
         - $ref: '#/components/parameters/PageToken'
@@ -578,7 +587,7 @@ paths:
         - Workspaces
       operationId: ListWorkspaces
       summary: List workspaces.
-      description: "Lists workspaces the caller is a member of; callers with `workspaces.list` (platform) see all. Filter on `state`, `template`, `code`, `displayName` (`displayName = \"*term*\"` matches a substring, case-insensitive), `visibility`; `orderBy` on `directoryRank`, `memberCount`, `displayName`. `filter=visibility = PUBLIC` is the public directory: active public workspaces, to anyone, member or not, signed in or not (combine with `code = \"…\"` to resolve a join link `/w/{code}`), ordered by `directoryRank` ascending (unset last), then `memberCount` descending, then `displayName` unless `orderBy` is given; its first entry is the default workspace a client without membership opens. Without a bearer token any other filter → 401 UNAUTHENTICATED."
+      description: "Lists workspaces the caller is a member of; callers with `workspaces.list` (platform) see all. Filter on `state`, `template`, `code`, `displayName` (`displayName = \"*term*\"` matches a substring, case-insensitive), `visibility`; `orderBy` on `memberCount`, `displayName`. `filter=visibility = PUBLIC` is the public directory: active public workspaces, to anyone, member or not, signed in or not (combine with `code = \"…\"` to resolve a join link `/w/{code}`), ordered by `memberCount` descending, then `displayName` unless `orderBy` is given; its first entry is the default workspace a client without membership opens. Without a bearer token any other filter → 401 UNAUTHENTICATED."
       x-authorization: Members see their own workspaces without the permission; anyone, without a token too, sees the directory of active PUBLIC workspaces with `visibility = PUBLIC` (auth_contract.md "Visitor preview"); platform callers with workspaces.list see all.
       security:
         - {}
@@ -608,7 +617,7 @@ paths:
         - Workspaces
       operationId: GetWorkspace
       summary: Get a workspace.
-      description: Members and platform (`workspaces.get`) may read. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads its identity fields (`name`, `displayName`, `code`, `logoUri`, `visibility`, `memberCount`, `directoryRank`).
+      description: Members and platform (`workspaces.get`) may read. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads its identity fields (`name`, `uid`, `displayName`, `code`, `logoUri`, `visibility`, `memberCount`).
       x-authorization: Granted to every member (roles/workspaceMember) and platform roles; visitors of an ACTIVE PUBLIC workspace, without a token too (auth_contract.md "Visitor preview"). Any other workspace without membership answers like an absent one.
       security:
         - {}
@@ -634,7 +643,7 @@ paths:
         - Workspaces
       operationId: UpdateWorkspace
       summary: Update a workspace.
-      description: 'Updatable: `displayName`, `visibility`, `directoryRank`. `code` is immutable (set on create; it names the workspace''s object-storage prefix): `code` in `updateMask` → INVALID_ARGUMENT. `directoryRank` in `updateMask` needs `workspaces.update` held on the platform (platformAdmin), else PERMISSION_DENIED. Making a workspace PRIVATE stops new joins and its visitor preview and keeps every member. Stale `etag` → ABORTED (409).'
+      description: 'Updatable: `displayName`, `visibility`. `code` is immutable (set on create; it names the workspace''s object-storage prefix): `code` in `updateMask` → INVALID_ARGUMENT. Making a workspace PRIVATE stops new joins and its visitor preview and keeps every member. Stale `etag` → ABORTED (409).'
       x-permission: workspaces.update
       parameters:
         - $ref: '#/components/parameters/Workspace'
@@ -4175,7 +4184,11 @@ paths:
       operationId: ListConceptSchemes
       summary: List concept schemes.
       description: 'Ordered by `position` by default. Filter: `purpose`, `displayName`. orderBy: `position`, `displayName`. Platform templates are listed on `conceptSchemes`. Workspace taxonomy is workspace content: a platform grant does not reach it (platform callers read the templates `conceptSchemes/…` instead).'
+      x-authorization: Visitors of an ACTIVE PUBLIC workspace (no membership; no token needed) list its published schemes with `name`, `displayName`, `description`, `purpose`, `position`, `publishedVersion` only (auth_contract.md "Visitor preview").
       x-permission: conceptSchemes.list
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PageSize'
@@ -4204,7 +4217,11 @@ paths:
       operationId: GetConceptScheme
       summary: Get a concept scheme.
       description: '`unpublishedChanges` counts the changes the next publish would record. Workspace taxonomy is workspace content: a platform grant does not reach it (platform callers read the templates `conceptSchemes/…` instead).'
+      x-authorization: Visitors of an ACTIVE PUBLIC workspace (no membership; no token needed) read a published scheme with `name`, `displayName`, `description`, `purpose`, `position`, `publishedVersion` only; an unpublished one answers NOT_FOUND (auth_contract.md "Visitor preview").
       x-permission: conceptSchemes.get
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConceptScheme'
@@ -4368,7 +4385,11 @@ paths:
       operationId: ListConcepts
       summary: List concepts.
       description: 'The working copy: DRAFT, PUBLISHED and DEPRECATED concepts (deleted drafts with `showDeleted`). Filter: `state`, `broader` (`broader:"…/concepts/x"`: direct narrower concepts; `NOT broader:*`: top concepts), `notation`. orderBy: `notation` (default), `documentCount`. `documentCount` and `inReviewCount` count readable documents only (visibility rule). Workspace taxonomy is workspace content: a platform grant does not reach it (platform callers read the templates `conceptSchemes/…` instead).'
+      x-authorization: Visitors of an ACTIVE PUBLIC workspace (no membership; no token needed) list the PUBLISHED concepts of a published scheme with `name`, `displayName`, `prefLabels`, `altLabels`, `definition`, `broader`, `related`, `groups`, `color`, `icon`, `state` and `documentCount` (counted over the visitor's catalog) only; an unpublished scheme answers NOT_FOUND (auth_contract.md "Visitor preview").
       x-permission: concepts.list
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConceptScheme'
@@ -4399,7 +4420,11 @@ paths:
       operationId: GetConcept
       summary: Get a concept.
       description: 'Deleted drafts are still returned. Workspace taxonomy is workspace content: a platform grant does not reach it (platform callers read the templates `conceptSchemes/…` instead).'
+      x-authorization: Visitors of an ACTIVE PUBLIC workspace (no membership; no token needed) read a PUBLISHED concept of a published scheme with the ListConcepts visitor fields; any other concept answers NOT_FOUND (auth_contract.md "Visitor preview").
       x-permission: concepts.get
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConceptScheme'
@@ -10985,11 +11010,6 @@ components:
           format: int32
           readOnly: true
           description: Active members.
-        directoryRank:
-          type: integer
-          format: int32
-          minimum: 1
-          description: Place in the public directory (ListWorkspaces `visibility = PUBLIC`), ascending; unset sorts after every ranked workspace. Rank 1 is the default workspace a client without membership opens. Set only by platform admins (UpdateWorkspace); meaningful only while PUBLIC.
         logoUri:
           type: string
           description: Signed, short-lived download URI of the workspace logo (`WorkspaceSettings.branding.logo`); absent without one. On the Workspace so the directory, the switcher and visitors can show it without reading the settings.

@@ -21,11 +21,9 @@ export function safeNext(next?: string | null): string | null {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
-/** Sign in, then back to `next`; `reason: "expired"` makes the page explain why. */
-export function signInHref(next: string, reason?: "expired"): string {
-  const params = new URLSearchParams({ next });
-  if (reason) params.set("reason", reason);
-  return `/signin?${params}`;
+/** The administrators' Sign in page, then back to `next`: only a signed-out visit to the Platform console goes there. */
+export function signInHref(next: string): string {
+  return `/signin?${new URLSearchParams({ next })}`;
 }
 
 /** The code of a join link `/w/{code}` (the last segment), or null. */

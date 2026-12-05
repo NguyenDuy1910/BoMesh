@@ -11,6 +11,7 @@ machines only when the scheme is published (they are part of the version).
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -37,6 +38,7 @@ from bomesh.errors import (
     FailedPrecondition,
     FieldViolation,
     InvalidArgument,
+    NotFound,
 )
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
@@ -54,6 +56,7 @@ from bomesh.services.taxonomy.support import (
     TaxonomyDeps,
     audit,
     authorize,
+    authorize_read,
     find_scheme,
     load_scheme,
     scheme_etag,
@@ -477,17 +480,25 @@ class SchemeService:
             return await scheme_record(session, scheme)
 
     async def get(self, ctx: RequestContext, tenant_id: UUID | None, code: str) -> SchemeRecord:
-        await authorize(ctx, tenant_id, "conceptSchemes.get", write=False)
+        """GetConceptScheme; a visitor reads a published scheme's catalog fields
+        (an unpublished one answers like an absent one)."""
+        visitor = await authorize_read(ctx, tenant_id, "conceptSchemes.get")
         async with transaction_scope(self._deps.sessions) as session:
-            return await scheme_record(session, await load_scheme(session, tenant_id, code))
+            scheme = await load_scheme(session, tenant_id, code)
+            if visitor and scheme.published_version is None:
+                raise NotFound(f"Concept scheme '{scheme_name(tenant_id, code)}' does not exist.")
+            return replace(await scheme_record(session, scheme), catalog=visitor)
 
     async def list(
         self, ctx: RequestContext, tenant_id: UUID | None, query: ListQuery
     ) -> tuple[list[SchemeRecord], int]:
-        await authorize(ctx, tenant_id, "conceptSchemes.list", write=False)
+        """ListConceptSchemes; a visitor lists the published schemes' catalog fields."""
+        visitor = await authorize_read(ctx, tenant_id, "conceptSchemes.list")
         statement = select(ConceptScheme).where(
             ConceptScheme.tenant_id.is_not_distinct_from(tenant_id), ConceptScheme.deleted_at.is_(None)
         )
+        if visitor:
+            statement = statement.where(ConceptScheme.published_version.is_not(None))
         template = aliased(ConceptScheme, name="template")
         page = query.apply(
             statement.add_columns(template.code).outerjoin(template, template.id == ConceptScheme.template_scheme_id)
@@ -496,7 +507,8 @@ class SchemeService:
             total = int(await session.scalar(query.count(statement)) or 0)
             rows = (await session.execute(page)).tuples().all()
             codes = {scheme.template_scheme_id: code for scheme, code in rows if code is not None}
-            return await scheme_records(session, [scheme for scheme, _ in rows], codes), total
+            records = await scheme_records(session, [scheme for scheme, _ in rows], codes)
+        return [replace(record, catalog=visitor) for record in records], total
 
     async def update(
         self,

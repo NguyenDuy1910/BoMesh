@@ -46,20 +46,20 @@ export type DeciderPermission = (typeof DECIDER_PERMISSIONS)[number];
 
 /** One page of the SERVICE/QUESTION requests the caller filed or may decide that match `filter`. */
 export function useRequestPages(filter: string, orderBy: string, pageSize: number, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id, hasModule } = useWorkspace();
+  const { id, hasModule, visitor } = useWorkspace();
   return useTokenPages([...requestsKeys.list(id), filter, orderBy, pageSize], (pageToken) => listRequestPage(id, { filter, orderBy, pageSize, pageToken }), {
-    enabled: enabled && hasModule("requests"),
+    enabled: enabled && hasModule("requests") && !visitor,
     staleTime: 30_000,
   });
 }
 
 /** How many SERVICE/QUESTION requests match `filter` (`pageSize=1`, `totalSize`). */
 export function useRequestCount(filter: string, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id, hasModule } = useWorkspace();
+  const { id, hasModule, visitor } = useWorkspace();
   return useQuery({
     queryKey: [...requestsKeys.list(id), "count", filter],
     queryFn: () => countRequests(id, `(kind = "SERVICE" OR kind = "QUESTION") AND (${filter})`),
-    enabled: enabled && hasModule("requests"),
+    enabled: enabled && hasModule("requests") && !visitor,
     staleTime: 30_000,
   });
 }
@@ -205,7 +205,7 @@ export function useCatalog() {
  */
 export function useRequestsBadge(): number | undefined {
   const { id, member, hasModule } = useWorkspace();
-  const me = member.name ?? "";
+  const me = member?.name ?? "";
   const filter =
     `(kind = "SERVICE" OR kind = "QUESTION") AND ((requester = "${me}" AND state = "NEEDS_INFO")` +
     ` OR (requester != "${me}" AND (state = "OPEN" OR state = "APPROVED")))`;

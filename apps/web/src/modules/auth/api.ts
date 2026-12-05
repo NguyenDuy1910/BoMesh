@@ -138,13 +138,17 @@ export async function openWorkspace(workspaceId: string, next?: string | null): 
   return safeNext(next) ?? LANDING_PATH;
 }
 
-/** After sign-in: a link someone was sent (`/s/…`, `/w/…`) first — it picks its own workspace — else the resolved workspace opens directly, otherwise the chooser. */
+/**
+ * After sign-in: a link someone was sent (`/s/…`, `/w/…`) first — it picks its own workspace — else the resolved workspace
+ * opens directly; in no workspace, the landing (the first public workspace, as a visitor); otherwise the chooser.
+ */
 export async function routeAfterSignIn(queryClient: QueryClient, next?: string | null): Promise<string> {
   const target = safeNext(next);
   if (isLinkNext(target)) return target;
   const workspaces = await listMyWorkspaces();
   const chosen = await resolveWorkspace(workspaces, queryClient);
   if (chosen) return openWorkspace(chosen, next);
+  if (!workspaces.length) return LANDING_PATH;
   return target ? `/workspaces?next=${encodeURIComponent(target)}` : "/workspaces";
 }
 

@@ -109,7 +109,7 @@ export function WorkItemPage({ id }: { id: string }) {
 function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: Space | null; crumbs: { label: string; href: string }[] }) {
   const { member } = useWorkspace();
   const actions = useWorkActions(a);
-  const isOwner = !!a.owner && a.owner === member.name;
+  const isOwner = !!a.owner && a.owner === member?.name;
   const meta = kindMeta(a.kind);
   const flush = useRef<() => Promise<void>>(async () => undefined);
   const [sourcesOpen, setSourcesOpen] = useState(false);

@@ -57,7 +57,7 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
   const bases = useKnowledgeBases();
   // Other people's "My files" (readable by admins) aren't offered, like the scope picker; My files first, like the preview's collection order.
   const roots = (bases.data ?? [])
-    .filter((b) => b.state !== "DELETED" && (b.itemType !== "PERSONAL" || (!sharedOnly && b.name === member.personalCollection)))
+    .filter((b) => b.state !== "DELETED" && (b.itemType !== "PERSONAL" || (!sharedOnly && !!member?.personalCollection && b.name === member.personalCollection)))
     .sort((a, b) => Number(b.itemType === "PERSONAL") - Number(a.itemType === "PERSONAL"))
     .map((b) => ({ root: b, filter: [PICKABLE, `ancestors:${quote(b.name ?? "")}`, search].filter(Boolean).join(" AND ") }));
   const firstPages = useQueries({

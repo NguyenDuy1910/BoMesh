@@ -178,13 +178,15 @@ async def catalog_visibility(
     workspace_id: UUID,
     *,
     show_deleted: bool = False,
+    visitor: bool = False,
 ) -> ItemVisibility:
     """The visibility rule without the hidden system collections (``item_model.md`` §4.5).
 
-    Lists, search, counts, shortcuts and retrieval all use this one predicate.
+    Lists, search, counts, shortcuts and retrieval all use this one predicate;
+    ``visitor`` is the visitor preview (:func:`item_visibility`).
     """
     visibility = await item_visibility(
-        authorizer, principal, workspace_id, show_deleted=show_deleted
+        authorizer, principal, workspace_id, show_deleted=show_deleted, visitor=visitor
     )
     hidden = frozenset(await session.scalars(hidden_collections(workspace_id)))
     if not hidden:

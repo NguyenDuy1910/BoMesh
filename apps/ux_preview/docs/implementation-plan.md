@@ -288,7 +288,7 @@ Acceptance: missing-string reporter shows zero unmatched strings on the core flo
 
 ### 6.2 Core flows (run in EN and VI)
 
-Sign in → choose workspace → Home → Browse/search → open a document → Save → Ask AI → answer with citations → Update answer → New chat → Contribute a document → Studio: process (with and without *Read text in images*) → review: Approve & publish / Request changes / Decline → Undo → Collections: archive → Undo → People: add people, remove a member → Settings: change and save → Inbox → sign out.
+Open BoMesh signed out → Browse as a visitor (no sign-in asked) → open a document → *Sign in to continue* → the document opens → Save → Ask AI → answer with citations → Update answer → New chat → Contribute a document → Studio: process (with and without *Read text in images*) → review: Approve & publish / Request changes / Decline → Undo → Collections: archive → Undo → People: add people, remove a member → Settings: change and save → Inbox → sign out. Admins: `/signin` → their workspace.
 
 ### 6.3 Checklist
 

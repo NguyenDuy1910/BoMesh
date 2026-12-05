@@ -73,7 +73,7 @@ from api.dto.taxonomy import (
     template_diff_message,
     version_message,
 )
-from api.v1.deps import Context, service
+from api.v1.deps import Context, OptionalContext, service
 from api.v1.listing import ListParams, list_query
 from bomesh.errors import InvalidArgument
 from bomesh.services.ingestion.names import parse_source
@@ -122,9 +122,20 @@ def _parent(tenant: UUID | None) -> str:
     return f"workspaces/{tenant}" if tenant is not None else ""
 
 
-def _register(prefix: str, tenant_of: Callable[..., Awaitable[UUID | None]], kind: str) -> None:
-    """The scheme, concept, group, version and publish routes under ``prefix``."""
+def _register(
+    prefix: str,
+    tenant_of: Callable[..., Awaitable[UUID | None]],
+    kind: str,
+    read_context: Any,
+) -> None:
+    """The scheme, concept, group, version and publish routes under ``prefix``.
+
+    ``read_context`` is the context of the catalog reads (List/Get of schemes and
+    concepts): ``OptionalContext`` for a workspace (a visitor reads its published
+    catalog, ``auth_contract.md`` "Visitor preview"), ``Context`` for the templates.
+    """
     Tenant = Annotated[UUID | None, Depends(tenant_of)]
+    ReadContext = read_context
     schemes = f"{prefix}/conceptSchemes"
     scheme = f"{schemes}/{{conceptScheme:id}}"
     concepts = f"{scheme}/concepts"
@@ -162,7 +173,7 @@ def _register(prefix: str, tenant_of: Callable[..., Awaitable[UUID | None]], kin
 
     @router.get(schemes, name=f"List{kind}ConceptSchemes")
     async def list_schemes(
-        tenant: Tenant, ctx: Context, service_: Schemes, params: Paging
+        tenant: Tenant, ctx: ReadContext, service_: Schemes, params: Paging
     ) -> ListConceptSchemesResponse:
         query, paging = list_query(params, parent=_parent(tenant), filters=SCHEME_FILTERS, order=SCHEME_ORDER)
         rows, total = await service_.list(ctx, tenant, query)
@@ -175,7 +186,7 @@ def _register(prefix: str, tenant_of: Callable[..., Awaitable[UUID | None]], kin
 
     @router.get(scheme, name=f"Get{kind}ConceptScheme")
     async def get_scheme(
-        tenant: Tenant, conceptScheme: str, ctx: Context, service_: Schemes
+        tenant: Tenant, conceptScheme: str, ctx: ReadContext, service_: Schemes
     ) -> ConceptSchemeMessage:
         return scheme_message(await service_.get(ctx, tenant, conceptScheme))
 
@@ -240,7 +251,7 @@ def _register(prefix: str, tenant_of: Callable[..., Awaitable[UUID | None]], kin
 
     @router.get(concepts, name=f"List{kind}Concepts")
     async def list_concepts(
-        tenant: Tenant, conceptScheme: str, ctx: Context, service_: Concepts, params: Paging
+        tenant: Tenant, conceptScheme: str, ctx: ReadContext, service_: Concepts, params: Paging
     ) -> ListConceptsResponse:
         query, paging = list_query(
             params,
@@ -258,7 +269,7 @@ def _register(prefix: str, tenant_of: Callable[..., Awaitable[UUID | None]], kin
 
     @router.get(concept, name=f"Get{kind}Concept")
     async def get_concept(
-        tenant: Tenant, conceptScheme: str, concept: str, ctx: Context, service_: Concepts
+        tenant: Tenant, conceptScheme: str, concept: str, ctx: ReadContext, service_: Concepts
     ) -> ConceptMessage:
         return concept_message(await service_.get(ctx, tenant, conceptScheme, concept))
 
@@ -416,8 +427,8 @@ async def _template_tenant() -> UUID | None:
     return None
 
 
-_register("/workspaces/{workspace:id}", _workspace_tenant, "")
-_register("", _template_tenant, "Template")
+_register("/workspaces/{workspace:id}", _workspace_tenant, "", OptionalContext)
+_register("", _template_tenant, "Template", Context)
 
 _WS = "/workspaces/{workspace:id}"
 _SCHEME = f"{_WS}/conceptSchemes/{{conceptScheme:id}}"

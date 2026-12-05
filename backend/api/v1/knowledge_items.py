@@ -61,7 +61,7 @@ from api.dto.knowledge_items import (
     search_response,
     without_field,
 )
-from api.v1.deps import Context, Runtime, service
+from api.v1.deps import Context, OptionalContext, Runtime, service
 from api.v1.listing import ListParams, list_query
 from bomesh.errors import InvalidArgument
 from bomesh.services.kernel.workspaces import workspace_name
@@ -153,7 +153,7 @@ async def create_item_media(
 async def list_items(
     workspace: UUID,
     params: Annotated[ListParams, Depends()],
-    ctx: Context,
+    ctx: OptionalContext,
     items: Items,
     runtime: Runtime,
     view: Annotated[View, Query()] = "BASIC",
@@ -486,7 +486,11 @@ async def delete_item_shortcut(
 
 @router.post("/workspaces/{workspace:id}/items:search", name="SearchItems")
 async def search_items(
-    workspace: UUID, body: SearchItemsRequest, ctx: Context, searches: Searches, runtime: Runtime
+    workspace: UUID,
+    body: SearchItemsRequest,
+    ctx: OptionalContext,
+    searches: Searches,
+    runtime: Runtime,
 ) -> SearchItemsResponse:
     filters = item_filters(
         workspace,

@@ -26,6 +26,7 @@ const {
   studioSections,
   indexingSections,
   yourWorkNav,
+  visitorAddress,
 } = await import("../apps/web/src/lib/navigation.ts");
 const { messages: vi } = await import("../apps/web/src/i18n/messages/index.ts");
 
@@ -105,7 +106,7 @@ test("a section comes from ?tab= and falls back; its title may differ from its l
 });
 
 test("routes carry the preview's titles, modes and nav items", () => {
-  assert.deepEqual(route("/knowledge"), { title: "Tài liệu", mode: "workspace", nav: "knowledge" });
+  assert.deepEqual(route("/knowledge"), { title: "Tài liệu", mode: "workspace", nav: "knowledge", visitor: true });
   assert.equal(route("/knowledge/library").nav, "knowledge");
   assert.equal(route("/knowledge/lists/abc").title, "Không tìm thấy");
   assert.equal(route("/studio/collections/abc").nav, "studio");
@@ -151,7 +152,7 @@ test("sidebar rows and sections are named from the catalog (product language §2
 });
 
 test("unknown addresses are Not found, in the console for /p/…", () => {
-  assert.deepEqual(route("/nope"), { title: "Không tìm thấy", mode: "workspace" });
+  assert.deepEqual(route("/nope"), { title: "Không tìm thấy", mode: "workspace", visitor: true });
   assert.equal(route("/p/nope").mode, "platform");
   assert.equal(route("/knowledge/a/b/c").title, "Không tìm thấy");
 });
@@ -187,6 +188,33 @@ test("permission is checked before the module, and gated routes render a state i
   assert.equal(routeGate(matchRoute("/spaces"), member), "module");
   assert.equal(routeGate(matchRoute("/space/s1"), admin), null);
   assert.equal(routeGate(matchRoute(LANDING_PATH), member), null);
+});
+
+test("a visitor opens the member sidebar's pages and documents as they are; any other workspace page is gated", () => {
+  const visitor: NavAccess = { ...access([], ["requests"]), visitor: true };
+  for (const path of ["/knowledge", "/knowledge/library", "/knowledge/map", "/chat", "/requests", "/projects", "/contributions", "/doc/d1", "/nope"])
+    assert.equal(routeGate(matchRoute(path), visitor), null, path);
+  for (const path of ["/chat/c1", "/search", "/project/p1", "/requests/new", "/requests/r1", "/work/w1", "/spaces", "/space/s1", "/studio", "/people", "/settings"])
+    assert.equal(routeGate(matchRoute(path), visitor), "visitor", path);
+  // A member is never gated as a visitor.
+  assert.equal(routeGate(matchRoute("/chat/c1"), member), null);
+});
+
+test("a visitor outside the preview lands on the nearest page they may open, with search words kept for Browse", () => {
+  const away = (href: string) => {
+    const url = new URL(href, "https://bomesh.test");
+    return visitorAddress(url.pathname, url.searchParams);
+  };
+  for (const href of ["/knowledge", "/knowledge?kb=k1", "/knowledge?q=%20", "/knowledge/map", "/chat", "/doc/d1", "/projects", "/nope"]) assert.equal(away(href), null, href);
+  assert.deepEqual(away("/knowledge?q=travel%20policy&kb=k1"), { to: "/knowledge?kb=k1", words: "travel policy" });
+  assert.deepEqual(away("/search?q=leave"), { to: "/knowledge", words: "leave" });
+  assert.deepEqual(away("/search"), { to: "/knowledge", words: null });
+  assert.deepEqual(away("/requests/new?type=t1"), { to: "/requests", words: null });
+  assert.deepEqual(away("/requests/r1"), { to: "/requests", words: null });
+  assert.deepEqual(away("/project/p1"), { to: "/projects", words: null });
+  assert.deepEqual(away("/work/new"), { to: "/work", words: null });
+  assert.deepEqual(away("/work/w1"), { to: "/work", words: null });
+  for (const href of ["/spaces", "/space/s1", "/chat/c1", "/studio?tab=sources", "/settings"]) assert.deepEqual(away(href), { to: LANDING_PATH, words: null }, href);
 });
 
 test("every sidebar destination has a route with the same gate", () => {

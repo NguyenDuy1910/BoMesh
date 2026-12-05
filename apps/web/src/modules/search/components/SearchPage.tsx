@@ -157,9 +157,10 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
   const canPeople = ws.can("members.create");
   const toks = useMemo(() => tokens(q), [q]);
 
-  /* Documents: the catalog search (same ranking and access as Browse); the full set is Browse. */
+  /* Documents: the catalog search (same ranking and access as Browse); the full set is Browse. Words need membership: a
+     visitor is sent to Browse by the shell, and nothing is searched for them here. */
   const request = useMemo(() => catalogSearchRequest(parseCatalogQuery({ q }), ws.id, { facets: false, pageSize: PER_GROUP }), [q, ws.id]);
-  const docs = useSearchItems(request);
+  const docs = useSearchItems(request, { enabled: !ws.visitor });
   /** Search results as Browse's rows; a hit inside a passage opens there, else the document's preview. */
   const docRows = (results: readonly SearchItemsResult[] | undefined) =>
     (results ?? []).flatMap((r) => {

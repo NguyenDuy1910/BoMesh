@@ -5,10 +5,11 @@ client. Method catalogue: `api_design.md` §3; schemas:
 `openapi.yaml`.
 
 Implementation status: sign-in throttling (`429`) is not implemented, and no
-mail transport is configured, so password-reset emails are not sent. The
-visitor preview (below) is not implemented: the backend answers visitor
-requests `401`/`403`, has no `directoryRank`, and the web client still opens
-on Sign in; visitor throttling (`429`) is target only.
+mail transport is configured, so password-reset emails are not sent. Of the
+visitor preview (below), visitor throttling (`429`) is not implemented, and
+ListSpaces and ListRequestTypes are deliberately not served to visitors yet
+(Community is unfinished; visitors do not see Spaces): they answer visitors as
+any non-member (`401` without a token, `403` with one).
 
 ## Multi-tenant access
 
@@ -23,10 +24,9 @@ themselves.
 
 A workspace is `PRIVATE` (members are added or invited by admins) or `PUBLIC`.
 Public workspaces form a directory (`ListWorkspaces`
-`filter=visibility = PUBLIC`) ordered by `directoryRank` (set by platform
-admins; ascending, unset last), then `memberCount` descending, then
-`displayName`; its first entry is the default workspace of a client with no
-membership to open. Any signed-in User may join a public workspace (`:join`),
+`filter=visibility = PUBLIC`) ordered by `memberCount` descending, then
+`displayName`; its first entry is the default workspace a client without
+membership opens. Any signed-in User may join a public workspace (`:join`),
 which makes them an ACTIVE Member holding `roles/workspaceMember`, exactly as
 if an admin had added them. Any Member may `:leave`, except the last workspace
 admin.
@@ -39,15 +39,19 @@ of it. A visitor may call only:
 
 - ListWorkspaces with `filter=visibility = PUBLIC` (optionally `AND code =
   "…"`) and GetWorkspace of that workspace (identity fields only: `name`,
-  `displayName`, `code`, `logoUri`, `visibility`, `memberCount`,
-  `directoryRank`);
+  `uid`, `displayName`, `code`, `logoUri`, `visibility`, `memberCount`);
 - ListItems and SearchItems **without `query`** (filter, facets, `orderBy`),
   evaluated with only the workspace's `all_members` grants (collection
   "general access", `item_model.md` §6) and limited to the Browse scope:
-  `STANDARD` collections and their `PUBLISHED`, processed documents. Items
-  carry their catalog fields only (`displayName`, type, collection,
-  `document.summary`, concepts, times, the cover thumbnail); no snippets,
-  content `references`, `showLocked` or `relatedItem`;
+  `STANDARD` collections and their `PUBLISHED`, processed (indexed) documents.
+  Items carry their catalog fields only (`displayName`, type, collection,
+  `document.summary`, accepted concepts, times, the cover thumbnail); no
+  snippets, content `references`, `showLocked`, `showDeleted` or
+  `relatedItem`; facets on people, review data and spaces (`document.owner`,
+  `document.suggestedConcepts`, `document.uncertainSchemes`,
+  `document.assessment.flags`, `spaces`) count nothing; a filter may name
+  (`parentItem`, `ancestors`) only items of that catalog, and `name = "…"`
+  finds a document only inside it;
 - GetWorkspaceAssistant, reduced to `welcomeMessage` and the every-role
   starter prompts (so New chat greets the visitor; sending a question needs
   membership);
@@ -57,9 +61,14 @@ of it. A visitor may call only:
   directory fields only (`displayName`, `spaceType`, `description`,
   `joinPolicy`, `memberCount`), and ListRequestTypes of those spaces
   (`displayName`, `description`, `slaDuration`; never `fields` or `rules`);
-- GetPredefinedRole (`roles/workspaceMember`: the client shows a visitor the
-  pages and buttons a new member gets; it is a static catalog, no workspace
-  data).
+- ListConceptSchemes, GetConceptScheme, ListConcepts and GetConcept: the
+  published schemes and their PUBLISHED concepts (no drafts), catalog fields
+  only (`name`, `displayName`, labels, `definition`, `broader`, `related`,
+  groups, `color`, `icon`, order, and `documentCount` over the visitor's
+  catalog), so Browse and the map show concept facets and "Explore by";
+- GetPredefinedRole, ListPredefinedRoles and the permission catalog
+  (`roles/workspaceMember`: the client shows a visitor the pages and buttons
+  a new member gets; a static catalog, no workspace data).
 
 So a visitor sees the member's navigation and every page a new member sees —
 personal pages (saved, My files, projects, contributions, own requests,
@@ -123,9 +132,10 @@ invalid input `400 INVALID_ARGUMENT`; throttling `429` (target; not implemented 
 An account belongs to no workspace until a membership is created for it:
 CreateMember by an administrator, or an accepted INVITE share
 (`api_design.md` §4 "Share"). The invite URL `/s/{token}` is opened by the web
-client; a signed-out visitor signs in or signs up in the "Sign in to
-continue" dialog over that page (never by being sent to the Sign in page) and
-stays at the same URL, which calls ResolveShare and,
+client; signed out, the link page shows only **Sign in** (nothing about the
+target, and no dialog by itself); the visitor signs in or signs up in the
+"Sign in to continue" dialog that button opens (never by being sent to the
+Sign in page) and stays at the same URL, which calls ResolveShare and,
 on the visitor's confirmation, AcceptShare. Accepting a workspace invite
 creates the membership (with the member's PERSONAL collection) and grants the
 invite's role; the client then enters that workspace. The token is a bearer
@@ -240,28 +250,34 @@ workspace discards open resource routes and workspace-scoped caches; pending
 work for the previous workspace keeps addressing that workspace by name and is
 authorized on its own. Conversation and other local caches are separated by
 account and workspace. An unauthenticated client never creates a session
-automatically: opened without an address it shows the default public
-workspace (first in the directory) as a visitor, or the Sign in page when
-there is none. A signed-in User without any membership also lands on that
-default public workspace.
+automatically, and opening an address or a link never asks anyone to sign in:
+opened without an address it shows the default public workspace (first in the
+directory) as a visitor, or, when there is none, a page whose one action is
+**Sign in** (the dialog below; no API call). A signed-in User without any
+membership also lands on that default public workspace. A visitor who opens
+an address outside the visitor preview sees the nearest page the preview
+covers, without a dialog; a document's address shows that document's catalog
+fields (ListItems `filter=name = "…"`, visitor rules above; absent → not
+available) with **Sign in**.
 
 Users sign in in place, through one "Sign in to continue" dialog (Google,
-password, Forgot password, Create account), never by being sent to a page.
-An action that needs membership (opening a document, sending a question,
-searching, saving, contributing) opens it with that action; a signed-in
-non-member gets "Join {workspace} to continue". On success the client calls
-`:join` when the caller is not yet a member and resumes that action at the
-same address, with no workspace chooser or welcome step in between. The
-visitor's own **Sign in** button opens the same dialog without an action:
-it never joins; a member of the previewed workspace stays there, anyone else
-goes to their last workspace, or keeps previewing without one. Sign-up and
-password reset return to the address they started from and reopen the
-dialog with its pending action.
+password, Forgot password, Create account), never by being sent to a page, and
+only when they act. An action that needs membership (opening a document,
+sending a question, searching, saving, contributing) opens it with that
+action; a signed-in non-member gets "Join {workspace} to continue". On success
+the client calls `:join` when the caller is not yet a member and resumes that
+action at the same address, with no workspace chooser or welcome step in
+between. The visitor's own **Sign in** button opens the same dialog without
+an action: it never joins; a member of the previewed workspace stays there,
+anyone else goes to their last workspace (or to the address they had opened
+outside the preview), or keeps previewing without one. Sign-up and password
+reset return to the address they started from and reopen the dialog with its
+pending action.
 
-The Sign in page (`/signin`) is the administrators' entry. It is reached by
-its address, by a signed-out visit to a Platform console address (`/p/…`),
-and as the fallback above when no public workspace exists; forgot password
-and sign-up started from it return to it. No user flow links or redirects to
+The Sign in page (`/signin`) is the administrators' entry. It is reached only
+by its address and by a signed-out visit to a Platform console address
+(`/p/…`); forgot password and sign-up started from it return to it. Users have
+no sign-in page: no user flow links or redirects to
 it. It accepts any account, since the role is unknown before sign-in, never
 joins anything, and lands on the account's last workspace (the chooser when
 there are several and none is remembered). Sign-out calls DeleteSession, clears local credentials even

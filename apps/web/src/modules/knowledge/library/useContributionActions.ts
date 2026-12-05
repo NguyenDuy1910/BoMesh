@@ -106,7 +106,7 @@ export function useContributionActions() {
         try {
           let item: string | undefined;
           if (file) {
-            if (!member.personalCollection) throw new Error("Bạn chưa có thư mục Tệp của tôi để tải tệp mới lên.");
+            if (!member?.personalCollection) throw new Error("Bạn chưa có thư mục Tệp của tôi để tải tệp mới lên.");
             item = (await uploadDocument(ws, { parentItem: member.personalCollection, file })).name;
           }
           await resubmitContribution(ws, v.contribution.name ?? "", { item, changeSummary, etag: v.contribution.etag });
@@ -120,5 +120,5 @@ export function useContributionActions() {
         }
       },
     };
-  }, [qc, ws, member.personalCollection]);
+  }, [qc, ws, member?.personalCollection]);
 }

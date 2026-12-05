@@ -86,6 +86,24 @@ class WorkspaceResolver:
         require_usable(workspace, write=write)
         return workspace
 
+    async def preview(
+        self, ctx: RequestContext, workspace_id: UUID, permission: str
+    ) -> tuple[Tenant, bool]:
+        """Gate a read a visitor may make (``auth_contract.md`` "Visitor preview").
+
+        A caller holding ``permission`` on the workspace passes as with
+        :meth:`open` (``False``); a visitor (:meth:`Authorizer.is_visitor`: no
+        ACTIVE membership of an ACTIVE PUBLIC workspace) passes with ``True`` and
+        the method then serves the visitor's reduced read. Anyone else is
+        refused exactly as :meth:`open` refuses.
+        """
+        ref = WorkspaceRef(workspace_id)
+        if permission not in await ctx.authorizer.permissions(
+            ctx.principal, ref
+        ) and await ctx.authorizer.is_visitor(ctx.principal, workspace_id):
+            return await self.get(ctx, workspace_id), True
+        return await self.open(ctx, ref, permission, write=False), False
+
 
 async def workspace_code(session: AsyncSession, workspace_id: UUID) -> str:
     """The workspace's immutable ``code``: the scope of its object keys (``bomesh.storage.keys``).

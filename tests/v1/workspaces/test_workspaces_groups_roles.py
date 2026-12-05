@@ -272,7 +272,9 @@ async def test_predefined_roles_and_permissions(client: ApiClient, world: World)
         "/api/v1/permissions", params={"filter": "customRolesSupported = false", "pageSize": 1000}
     )
     assert all(not p["customRolesSupported"] for p in unsupported.json()["permissions"])
-    assert (await client.get("/api/v1/permissions")).status_code == 401
+    # A static catalog without workspace data: no token needed (visitor preview).
+    assert (await client.get("/api/v1/permissions")).status_code == 200
+    assert (await client.with_token("garbage").get("/api/v1/permissions")).status_code == 200
 
 
 # -- requestId replays ------------------------------------------------------------

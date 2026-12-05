@@ -320,7 +320,7 @@ export interface paths {
         };
         /**
          * List workspaces.
-         * @description Lists workspaces the caller is a member of; callers with `workspaces.list` (platform) see all. Filter on `state`, `template`, `code`, `displayName` (`displayName = "*term*"` matches a substring, case-insensitive), `visibility`. `filter=visibility = PUBLIC` lists active public workspaces to any signed-in user, member or not (combine with `code = "…"` to resolve a join link `/w/{code}`).
+         * @description Lists workspaces the caller is a member of; callers with `workspaces.list` (platform) see all. Filter on `state`, `template`, `code`, `displayName` (`displayName = "*term*"` matches a substring, case-insensitive), `visibility`; `orderBy` on `memberCount`, `displayName`. `filter=visibility = PUBLIC` is the public directory: active public workspaces, to anyone, member or not, signed in or not (combine with `code = "…"` to resolve a join link `/w/{code}`), ordered by `memberCount` descending, then `displayName` unless `orderBy` is given; its first entry is the default workspace a client without membership opens. Without a bearer token any other filter → 401 UNAUTHENTICATED.
          */
         get: operations["ListWorkspaces"];
         put?: never;
@@ -344,7 +344,7 @@ export interface paths {
         };
         /**
          * Get a workspace.
-         * @description Members and platform (`workspaces.get`) may read.
+         * @description Members and platform (`workspaces.get`) may read. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads its identity fields (`name`, `uid`, `displayName`, `code`, `logoUri`, `visibility`, `memberCount`).
          */
         get: operations["GetWorkspace"];
         put?: never;
@@ -354,7 +354,7 @@ export interface paths {
         head?: never;
         /**
          * Update a workspace.
-         * @description Updatable: `displayName`, `visibility`. `code` is immutable (set on create; it names the workspace's object-storage prefix): `code` in `updateMask` → INVALID_ARGUMENT. Making a workspace PRIVATE stops new joins and keeps every member. Stale `etag` → ABORTED (409).
+         * @description Updatable: `displayName`, `visibility`. `code` is immutable (set on create; it names the workspace's object-storage prefix): `code` in `updateMask` → INVALID_ARGUMENT. Making a workspace PRIVATE stops new joins and its visitor preview and keeps every member. Stale `etag` → ABORTED (409).
          */
         patch: operations["UpdateWorkspace"];
         trace?: never;
@@ -368,7 +368,7 @@ export interface paths {
         };
         /**
          * Get the assistant configuration.
-         * @description Readable by every member.
+         * @description Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `welcomeMessage` and the starter prompts for every role (`roles` empty), so New chat can greet them before they sign in.
          */
         get: operations["GetWorkspaceAssistant"];
         put?: never;
@@ -944,7 +944,7 @@ export interface paths {
         };
         /**
          * Get workspace settings.
-         * @description Readable by every member.
+         * @description Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `modules` and `branding`.
          */
         get: operations["GetWorkspaceSettings"];
         put?: never;
@@ -5117,7 +5117,7 @@ export interface components {
             /** @description Whether this is a demo workspace; set on create. */
             demo?: boolean;
             /**
-             * @description Who can join. PRIVATE: admins add or invite members. PUBLIC: listed to every signed-in user (ListWorkspaces `visibility = PUBLIC`), who can join as a member (`:join`). A new workspace is always PRIVATE (ignored on create); change it with UpdateWorkspace.
+             * @description Who can join. PRIVATE: admins add or invite members. PUBLIC: in the public directory (ListWorkspaces `visibility = PUBLIC`, to anyone), previewable by visitors (its catalog as the all_members principal reads it; auth_contract.md "Visitor preview"), and any signed-in user can join as a member (`:join`). A new workspace is always PRIVATE (ignored on create); change it with UpdateWorkspace.
              * @enum {string}
              */
             visibility?: "PRIVATE" | "PUBLIC";
@@ -5136,7 +5136,7 @@ export interface components {
              * @description Active members.
              */
             readonly memberCount?: number;
-            /** @description Signed, short-lived download URI of the workspace logo (`WorkspaceSettings.branding.logo`); absent without one. On the Workspace so the chooser and join page can show it to callers who cannot read the settings. */
+            /** @description Signed, short-lived download URI of the workspace logo (`WorkspaceSettings.branding.logo`); absent without one. On the Workspace so the directory, the switcher and visitors can show it without reading the settings. */
             readonly logoUri?: string;
             /** @description Concurrency token (AIP-154). */
             etag?: string;
@@ -5312,7 +5312,7 @@ export interface components {
              */
             file: string;
         };
-        /** @description The workspace's square mark, shown instead of its initial wherever the workspace is shown (sidebar switcher, workspace chooser, join page); the same for every member (stored in `tenants.settings.branding.logo`; the image is an object in document storage). Set with UploadWorkspaceLogo; `updateMask=branding.logo` with no value removes it and deletes the image. Also exposed as `Workspace.logoUri`. */
+        /** @description The workspace's square mark, shown instead of its initial wherever the workspace is shown (sidebar switcher, workspace chooser, visitor preview); the same for every member (stored in `tenants.settings.branding.logo`; the image is an object in document storage). Set with UploadWorkspaceLogo; `updateMask=branding.logo` with no value removes it and deletes the image. Also exposed as `Workspace.logoUri`. */
         WorkspaceLogo: {
             /** @description Signed, short-lived download URI of the stored image. */
             readonly uri?: string;

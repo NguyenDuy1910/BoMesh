@@ -1,11 +1,13 @@
 "use client";
 
+import { Button } from "@heroui/react";
 import { ClipboardList, Plus } from "lucide-react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { EmptyState, ErrorState, List, Page, PageHeader, Pager, Section, SectionTabs, SkeletonRows } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { useRequireMember } from "@/modules/auth/gate";
 import { literal } from "@/modules/people/model";
 
 import { ACTIONABLE_FILTER, CLOSED_FILTER, OPEN_FILTER } from "../model";
@@ -16,23 +18,42 @@ import { RequestRow } from "./RequestRow";
 
 const PAGE = 20;
 
-/** /requests — My requests and, for staff, the Queue (preview `P.requests`). */
+/** New request: a link for a member; a visitor signs in first, then the form opens. */
+function NewRequestButton() {
+  const { visitor } = useWorkspace();
+  const router = useRouter();
+  const requireMember = useRequireMember();
+  if (!visitor)
+    return (
+      <ButtonLink href="/requests/new" variant="primary" icon={Plus}>
+        Tạo yêu cầu
+      </ButtonLink>
+    );
+  return (
+    <Button variant="primary" onPress={() => requireMember("request", () => router.push("/requests/new"))}>
+      <Plus className="i" aria-hidden />
+      Tạo yêu cầu
+    </Button>
+  );
+}
+
+/** /requests — My requests and, for staff, the Queue (preview `P.requests`). A visitor has none (nothing is read). */
 export function RequestsPage() {
   const m = useMessages();
-  const { member } = useWorkspace();
+  const { member, visitor } = useWorkspace();
   const params = useSearchParams();
   const catalog = useCatalog();
-  const me = literal(member.name ?? "");
+  const me = literal(member?.name ?? "");
   const mine = useRequestCount(`requester = ${me}`);
   const mineOpen = useRequestCount(`requester = ${me} AND ${OPEN_FILTER}`);
   const queue = useRequestCount(`requester != ${me}`);
   const waiting = useRequestCount(`requester != ${me} AND ${ACTIONABLE_FILTER}`);
   const overdue = useRequestCount(`requester != ${me} AND ${ACTIONABLE_FILTER} AND overdue = true`);
-  const hasQueue = (queue.data ?? 0) > 0 || catalog.staffSpaces.length > 0;
+  const hasQueue = !visitor && ((queue.data ?? 0) > 0 || catalog.staffSpaces.length > 0);
   const asked = params.get("tab");
   const tab = hasQueue ? (asked === "mine" || asked === "queue" ? asked : mine.data || mine.isPending ? "mine" : "queue") : "mine";
   // No requests yet: the empty state's New request is the page's one primary action (no second copy in the header).
-  const firstRequest = tab === "mine" && mine.isSuccess && !mine.data;
+  const firstRequest = visitor || (tab === "mine" && mine.isSuccess && !mine.data);
   // The queue's filters: the spaces whose requests the caller decides and their request types.
   const staffSpaces = new Set(catalog.staffSpaces.map((s) => s.name));
   const spaceOptions = catalog.staffSpaces.map((s) => ({ value: s.name ?? "", label: s.displayName }));
@@ -44,16 +65,7 @@ export function RequestsPage() {
   return (
     // The staff queue is a table and takes the full width; your own requests are a short list in the centred column.
     <Page width={tab === "queue" ? "wide" : "centered"} className="rq-page">
-      <PageHeader
-        title={m.nav.requests}
-        actions={
-          firstRequest ? null : (
-            <ButtonLink href="/requests/new" variant="primary" icon={Plus}>
-              Tạo yêu cầu
-            </ButtonLink>
-          )
-        }
-      >
+      <PageHeader title={m.nav.requests} actions={firstRequest ? null : <NewRequestButton />}>
         {hasQueue ? (
           <SectionTabs
             base="/requests"
@@ -65,7 +77,9 @@ export function RequestsPage() {
           />
         ) : null}
       </PageHeader>
-      {mine.isError && mine.data === undefined ? (
+      {visitor ? (
+        <MineView me={me} empty />
+      ) : mine.isError && mine.data === undefined ? (
         <ErrorState error={mine.error} onRetry={() => void mine.refetch()} />
       ) : mine.isPending ? (
         <SkeletonRows rows={4} />
@@ -86,11 +100,7 @@ function MineView({ me, empty }: { me: string; empty: boolean }) {
         boxed
         title="Chưa có yêu cầu"
         description="Gửi yêu cầu đến nhóm hoặc văn phòng phụ trách. Trợ lý sẽ kiểm tra quy định trước khi bạn gửi."
-        actions={
-          <ButtonLink href="/requests/new" variant="primary" icon={Plus}>
-            Tạo yêu cầu
-          </ButtonLink>
-        }
+        actions={<NewRequestButton />}
       />
     );
   return (

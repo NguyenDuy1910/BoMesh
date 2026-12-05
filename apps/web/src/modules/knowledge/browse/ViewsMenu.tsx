@@ -7,6 +7,7 @@ import { useState } from "react";
 
 import { toast } from "@/components/ui/Toast";
 import { errorMessage } from "@/lib/api/client";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import type { SavedSearch } from "../api";
 import { useSavedSearchMutations } from "../queries";
@@ -28,6 +29,7 @@ export interface ViewsMenuProps {
  */
 export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuProps) {
   const { create, remove } = useSavedSearchMutations();
+  const requireMember = useRequireMember();
   const [dialog, setDialog] = useState<"save" | "rename" | null>(null);
   const key = setKey(p);
   const on = views.find((v) => setKey(savedSearchParams(v)) === key);
@@ -46,7 +48,8 @@ export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuP
     }
   };
   const run = (k: string) => {
-    if (k === "save") return setDialog("save");
+    // A visitor signs in first, then names the view.
+    if (k === "save") return requireMember("save", () => setDialog("save"));
     if (k === "rename") return setDialog("rename");
     if (k === "delete") return on && void del(on);
     const v = views.find((x) => x.name === k);

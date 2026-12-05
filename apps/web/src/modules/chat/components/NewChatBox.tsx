@@ -7,11 +7,13 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { Tip } from "@/components/ui/Tip";
 import { useWorkspace } from "@/lib/workspace";
 import { useComposerFiles, useFileDrop } from "@/modules/artifacts";
+import { useRequireMember } from "@/modules/auth/gate";
 import { useMemberHome } from "@/modules/member-home/queries";
 import { useMySpaces } from "@/modules/spaces";
 import { newWorkHref, workflowsFor } from "@/modules/work/kinds";
 
 import type { ConversationScope } from "../api";
+import { useAssistant } from "../queries";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
 import { Composer, useDraft } from "./Composer";
@@ -53,6 +55,7 @@ export function focusComposer() {
 /**
  * Starts a conversation (New chat, `#chat-ask`: the product tour's first target): the large composer with its scope and
  * attachments, a drop zone for files, then one row of suggestions. Sending creates the conversation and opens its thread.
+ * A visitor writes freely; sending asks them to sign in first, then the question is sent as written.
  */
 export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
   const files = useComposerFiles("new");
@@ -60,6 +63,7 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
   const [draft, setDraft] = useDraft("new");
   const { scope, project } = useNewChatStart();
   const { start, pending } = useStartConversation();
+  const requireMember = useRequireMember();
 
   const send = async () => {
     const question = draft.trim();
@@ -82,7 +86,7 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
         scope={scope}
         onScopeChange={(next) => setNewChatStart({ scope: next })}
         autoFocus={autoFocus}
-        onSend={() => void send()}
+        onSend={() => requireMember("ask", () => void send())}
       />
       <Suggestions
         scope={scope}
@@ -97,14 +101,16 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
 
 /**
  * One suggestion area under the composer, as short labels (preview `suggestions`): a chosen space (or one collection that a
- * space of yours has among its materials) with AI workflows shows its workflows; otherwise the starter prompts for your role.
+ * space of yours has among its materials) with AI workflows shows its workflows; otherwise the starter prompts for your role
+ * (a visitor: the assistant's every-role starters).
  * A starter fills the box without sending; its full prompt shows on hover.
  */
 function Suggestions({ scope, onPrompt }: { scope: ConversationScope; onPrompt: (prompt: string) => void }) {
-  const { settings, hasModule } = useWorkspace();
+  const { settings, hasModule, visitor } = useWorkspace();
   const where = useScope(scope);
   const spaces = useMySpaces();
   const home = useMemberHome();
+  const assistant = useAssistant();
   const router = useRouter();
 
   const one = where.chosen.length === 1 ? where.chosen[0]?.name : undefined;
@@ -123,7 +129,8 @@ function Suggestions({ scope, onPrompt }: { scope: ConversationScope; onPrompt: 
       </div>
     );
 
-  const starters = (home.data?.starterPrompts ?? []).filter((s) => s.prompt?.trim()).slice(0, 4);
+  const prompts: readonly { title?: string; prompt?: string }[] = (visitor ? assistant.data?.starterPrompts : home.data?.starterPrompts) ?? [];
+  const starters = prompts.filter((s) => s.prompt?.trim()).slice(0, 4);
   if (!starters.length) return null;
   return (
     <div className="chat-starters" id="chat-starters" role="group" aria-label="Câu hỏi gợi ý">

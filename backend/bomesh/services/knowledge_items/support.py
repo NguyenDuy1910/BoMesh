@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -53,6 +53,7 @@ from bomesh.services.knowledge_items.item_store import (
     has_open_contribution,
     is_personal,
     purpose,
+    visible_item_ids,
 )
 from bomesh.services.knowledge_items.names import item_name
 from bomesh.services.knowledge_items.records import (
@@ -210,6 +211,26 @@ async def load_referenced(
         )
     except NotFound:
         raise permission_denied(permission, ItemRef(workspace_id, item_id)) from None
+
+
+async def require_catalog_items(
+    session: AsyncSession,
+    visibility: ItemVisibility,
+    workspace_id: UUID,
+    item_ids: Iterable[UUID],
+) -> None:
+    """A visitor's request may name (``parentItem``, ``ancestors``) only items of its
+    catalog (``visibility``); any other is PERMISSION_DENIED, absent or not."""
+    wanted = list(dict.fromkeys(item_ids))
+    shown = await visible_item_ids(session, visibility, wanted)
+    for item_id in wanted:
+        if item_id not in shown:
+            raise permission_denied(READ, ItemRef(workspace_id, item_id))
+
+
+def catalog_record(record: ItemRecord) -> ItemRecord:
+    """``record`` as a visitor reads it: its catalog fields only (``ItemRecord.catalog``)."""
+    return replace(record, catalog=True)
 
 
 async def is_hidden_item(ctx: RequestContext, item_id: UUID) -> bool:
@@ -415,11 +436,16 @@ class Projector:
         held: Mapping[tuple[UUID, bool], frozenset[str]],
     ) -> dict[UUID, tuple[Ancestor, ...]]:
         """Root-first collections the caller can read, plus discoverable roots."""
+        known = self._known_visibility
+        # A visitor holds no grant of its own: its catalog's collections are what it reads.
+        catalog = known.readable if known is not None and known.visitor else frozenset()
         shown = {
             item.id: [
                 node.item_id
                 for node in _ancestor_collections(paths[item.id])
-                if READ in held[(node.item_id, True)] or node.parent_item_id is None
+                if READ in held[(node.item_id, True)]
+                or node.item_id in catalog
+                or node.parent_item_id is None
             ]
             for item in items
         }
@@ -844,6 +870,7 @@ __all__ = [
     "Projector",
     "absent",
     "boundary_of",
+    "catalog_record",
     "check_etag",
     "governing_collection",
     "indexing_state",
@@ -852,6 +879,7 @@ __all__ = [
     "load_content_source",
     "load_item",
     "load_referenced",
+    "require_catalog_items",
     "require_document",
     "require_no_open_contribution",
     "verification",

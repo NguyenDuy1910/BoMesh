@@ -72,6 +72,7 @@ const JOURNEYS = [
   { ws: 'ws-campus', who: 'student', title: 'Search “khóa luận” and pick what you meant', run: () => go('/knowledge?q=kh%C3%B3a%20lu%E1%BA%ADn') },
   { ws: 'ws-campus', who: 'campusadmin', title: 'Make UTE public so applicants can join', run: () => { utePublic(false); go('/settings'); } },
   { ws: 'ws-campus', who: 'applicant', title: 'Browse UTE signed out, sign in to open a document', run: () => { visitUte(); go('/knowledge'); } },
+  { ws: 'ws-campus', who: 'applicant', title: 'Open a document link signed out, sign in to read it', run: () => { visitUte(); go('/doc/' + (sharedPool()[0]?.id || '')); } },
   { ws: 'ws-campus', who: 'applicant', title: 'Ask the assistant as a visitor', run: () => { visitUte(); go('/chat'); } },
   { ws: 'ws-campus', who: 'applicant', title: 'Join UTE while signed in, then ask about admissions', run: () => { utePublic(true); leaveWorkspace('ws-campus'); go('/chat'); } },
   { ws: 'ws-campus', who: 'lecturer', title: 'Learning A · Create a learning community: template, documents, AI setup', run: () => goThen('/spaces', () => A['sp-create']?.({ dataset: {} })) },

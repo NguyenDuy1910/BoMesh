@@ -542,8 +542,8 @@ resource persistence".
     ListItems and SearchItems without `query`/`relatedItem` in the Browse
     scope (STANDARD collections, PUBLISHED processed documents; rule 3
     applies). Nothing else of an Item — content, preview, revisions,
-    snippets, references, Get — reaches a visitor. Implementation status:
-    not implemented; the backend denies every visitor request.
+    snippets, references, Get — reaches a visitor; a filter naming an item
+    outside that catalog is PERMISSION_DENIED.
 
 ## 7. Workflows
 
