@@ -296,21 +296,30 @@ export const countKey = (ws: string, read: NonNullable<CountRead>) => [ws, read.
 const countData = (results: readonly { data?: number; isPending: boolean }[]) => ({ data: results.map((r) => r.data), pending: results.map((r) => r.isPending) });
 
 /**
- * Server counts (`pageSize=1` → `totalSize`), each under its own key, in parallel. A changed filter keeps the count
- * last shown at that position until the new one arrives (so a search never blanks the view), and `isPending` is true
- * only while some count has never been known. A null read counts 0, an undefined one stays pending.
+ * Server counts (`pageSize=1` → `totalSize`), each under its own key, in parallel. Reads asking for the same count
+ * (a page with no filter counts what the "all" total counts) share one query. A changed filter keeps the count last
+ * shown at that position until the new one arrives (so a search never blanks the view), and `isPending` is true only
+ * while some count has never been known. A null read counts 0, an undefined one stays pending.
  */
 export function useCounts(reads: readonly (CountRead | undefined)[], { enabled = true }: { enabled?: boolean } = {}): { data: (number | undefined)[]; isPending: boolean } {
   const { id } = useWorkspace();
+  const distinct: NonNullable<CountRead>[] = [];
+  const slots = new Map<string, number>();
+  const slot = reads.map((r) => {
+    if (!r) return -1;
+    const key = `${r.of}\u0000${r.filter}`;
+    let at = slots.get(key);
+    if (at === undefined) slots.set(key, (at = distinct.push(r) - 1));
+    return at;
+  });
   const result = useQueries({
-    queries: reads.flatMap((r) => (r ? [{ queryKey: countKey(id, r), queryFn: () => (r.of === "items" ? countItems(id, r.filter) : countContributions(id, r.filter)), enabled }] : [])),
+    queries: distinct.map((r) => ({ queryKey: countKey(id, r), queryFn: () => (r.of === "items" ? countItems(id, r.filter) : countContributions(id, r.filter)), enabled })),
     combine: countData,
   });
   const shown = useRef<readonly (number | undefined)[]>([]);
-  let i = 0;
   let waiting = false;
   const data = reads.map((r, k) => {
-    const read = r ? i++ : -1;
+    const read = slot[k]!;
     const v = (read >= 0 ? result.data[read] : r === null && enabled ? 0 : undefined) ?? shown.current[k];
     // Unknown and still loading (or not readable yet): a failed count shows as missing instead of loading forever.
     if (v === undefined && (r === undefined || (read >= 0 && result.pending[read]))) waiting = true;
