@@ -2,8 +2,9 @@
  * Streaming markdown geometry: where accumulated assistant text may be cut, and
  * how fast to put it on screen.
  *
- * The renderer parses the finished prefix once per completed block and re-parses
- * only the arriving tail, so both decisions live here as pure code.
+ * The renderer parses every finished piece once and re-parses only the piece
+ * being written: a block, one item of a list, or one row of a table
+ * ({@link segmentMarkdown}). Both decisions live here as pure code.
  */
 
 /** Never slower than this, so a slow model never crawls (characters per ms). */
@@ -112,39 +113,51 @@ function lastContent(node: CaretNode): CaretNode | undefined {
 }
 
 const FENCE_OPEN = /^ {0,3}(`{3,}|~{3,})/;
+/** A list item's first line: indent, marker (bullet, or number and delimiter), then the space before its content. */
+const LIST_ITEM = /^( {0,3})(?:([-*+])|(\d{1,9})([.)]))([ \t]+|$)/;
 const LIST_MARKER = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+const TASK_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\](?:[ \t]|$)/;
+const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
+/** Starts a block that ends a paragraph, a list or a table it follows without a blank line. */
+const BLOCK_START = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|\$\$)/;
+const TABLE_LINE = /^ {0,3}\|/;
+const TABLE_DELIMITER = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
 // A reference definition resolves links and footnotes anywhere in the same
 // document, so text that uses them is only correct parsed as a single piece.
 const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]*\]:/m;
 
-export interface StreamingMarkdownSplit {
-  /** Blocks that are finished: parse once, then leave alone. */
-  stable: string;
-  /** The block still being written, plus anything that cannot be cut off yet. */
-  tail: string;
-}
+/**
+ * One top-level piece of an answer, parsed on its own: a block of Markdown, or a list or a table whose items and rows
+ * are parsed one by one inside the one list or table they belong to.
+ */
+export type Segment =
+  | { kind: "md"; source: string }
+  /** `items`: each item's own source, from its marker. `loose`: its items' text is paragraphs. */
+  | { kind: "list"; ordered: boolean; start: number; loose: boolean; task: boolean; items: string[] }
+  /** `delimiter` empty: the header is written but not yet known to be a table (it shows nothing yet). */
+  | { kind: "table"; header: string; delimiter: string; rows: string[] };
 
 /**
- * Split accumulated markdown into a finished prefix and the arriving tail.
+ * Split accumulated markdown into the pieces it is rendered from. Joined back, the pieces' rendered blocks are what
+ * the whole text renders to, so each may be parsed once it is finished; only the last (and in a list or table only
+ * its last item or row) is still being written.
  *
- * The two halves are parsed by separate markdown roots, so the cut may only
- * fall where a markdown block actually ends. Cutting inside a block changes
- * what the text means: a fenced code block loses its terminator and swallows
- * the following prose, a loose list becomes several lists, and an indented list
- * continuation becomes a code block. Only a blank line followed by a new
- * top-level block is safe, and everything after the last one stays in the tail.
+ * A cut may only fall where a markdown block actually ends: cutting inside a block changes what the text means — a
+ * fenced code block loses its terminator and swallows the following prose, an indented list continuation becomes a
+ * code block. So blocks are cut at a blank line followed by a new top-level block, or where a list or a table starts
+ * right after a paragraph or a heading (both interrupt a paragraph), and lists and tables are cut between items and
+ * rows. Text that uses reference definitions stays one piece.
  */
-export function splitStreamingMarkdown(content: string): StreamingMarkdownSplit {
-  const boundary = content ? stableMarkdownBoundary(content) : 0;
-  return boundary > 0
-    ? { stable: content.slice(0, boundary), tail: content.slice(boundary) }
-    : { stable: "", tail: content };
+export function segmentMarkdown(content: string, open = false): Segment[] {
+  if (!content) return [];
+  if (REFERENCE_DEFINITION.test(content)) return [{ kind: "md", source: content }];
+  const blocks = blocksOf(content);
+  return blocks.flatMap((block, i) => segmentsOf(block, open && i === blocks.length - 1));
 }
 
-function stableMarkdownBoundary(content: string): number {
-  if (REFERENCE_DEFINITION.test(content)) return 0;
-
-  let boundary = 0;
+/** Top-level blocks: cut at a blank line followed by a new top-level block, never inside a fence, math or a list. */
+function blocksOf(content: string): string[] {
+  const cuts = [0];
   let offset = 0;
   let openFence: string | null = null;
   let openMath = false;
@@ -166,7 +179,7 @@ function stableMarkdownBoundary(content: string): number {
       // would render one list as several.
       && !(isListItem && openList)
     ) {
-      boundary = offset;
+      cuts.push(offset);
     }
 
     if (openFence) {
@@ -185,8 +198,195 @@ function stableMarkdownBoundary(content: string): number {
     previousLineIsBlank = isBlank && !openFence && !openMath;
     offset += line.length + 1;
   }
+  return cuts.map((at, i) => content.slice(at, cuts[i + 1] ?? content.length));
+}
 
-  return boundary;
+type Piece = { kind: "md" | "list" | "table"; lines: string[] };
+
+const HEADING = /^ {0,3}#{1,6}(?:[ \t]|$)/;
+
+/** A line a list or a table may follow without a blank line: paragraph text, or a heading (it ends at its line). */
+function leadsIn(line: string, interruptible: boolean, first: boolean): boolean {
+  if (!line.trim()) return false;
+  if (HEADING.test(line)) return true;
+  return (first || interruptible) && !BLOCK_START.test(line) && !THEMATIC_BREAK.test(line);
+}
+
+/** One block's segments: where a list or a table starts after a paragraph or a heading, or a block starts after a
+ *  list or a table, the block is several; a list is cut between its items, a table between its rows. In the block
+ *  being written (`open`), a header line whose delimiter row has not arrived yet is held as a table that shows
+ *  nothing. */
+function segmentsOf(block: string, open: boolean): Segment[] {
+  const lines = block.split("\n");
+  const pieces: Piece[] = [];
+  let piece: Piece | null = null;
+  // The md piece so far is paragraph text or a heading: what a list or a table may interrupt.
+  let interruptible = false;
+  let openFence: string | null = null;
+  let listIndent = 0;
+  // The content column of the list item being written: after a blank line, text left of it is not the item's.
+  let contentColumn = 0;
+  let afterBlank = false;
+
+  const start = (kind: Piece["kind"], line: string, item?: RegExpExecArray | null) => {
+    piece = { kind, lines: [line] };
+    pieces.push(piece);
+    if (kind === "list") {
+      listIndent = item![1]!.length;
+      contentColumn = columnOf(item!);
+    }
+    if (kind === "md") {
+      interruptible = leadsIn(line, false, true);
+      const fence = FENCE_OPEN.exec(line);
+      if (fence) openFence = fence[1]!;
+    }
+  };
+  lines.forEach((line, i) => {
+    const current = piece as Piece | null;
+    if (openFence) {
+      current!.lines.push(line);
+      if (closesFence(line.trimStart(), openFence)) openFence = null;
+      return;
+    }
+    const blank = !line.trim();
+    const wasBlank = afterBlank;
+    afterBlank = blank;
+    const item = LIST_ITEM.exec(line);
+    const isItem = !!item && !THEMATIC_BREAK.test(line);
+    const next = lines[i + 1];
+    // The text ends at this line (or at the start of the next one, not written yet).
+    const atEnd = i + 1 === lines.length || (i + 2 === lines.length && next === "");
+    const header = TABLE_LINE.test(line) && (next?.trim() ? isDelimiterOf(line, next) || (open && i + 2 === lines.length && isDelimiterPrefix(next)) : open && atEnd);
+    if (!current) {
+      start(isItem ? "list" : header ? "table" : "md", line, item);
+      return;
+    }
+    if (current.kind === "md") {
+      // After a blank line any list or table starts; without one, a bullet list with content, a list numbered from 1,
+      // or a table interrupts a paragraph or follows a heading.
+      const list = isItem && (wasBlank || (/\S/.test(line.slice(item![0].length)) && (!item![3] || item![3] === "1")));
+      if ((interruptible || wasBlank) && (list || header)) {
+        start(list ? "list" : "table", line, item);
+        return;
+      }
+      current.lines.push(line);
+      interruptible = leadsIn(line, interruptible, false);
+      const fence = FENCE_OPEN.exec(line);
+      if (fence) openFence = fence[1]!;
+      return;
+    }
+    if (current.kind === "list") {
+      const indent = line.length - line.trimStart().length;
+      if (isItem && indent < contentColumn) contentColumn = columnOf(item!);
+      // After a blank line, text left of the item's content column is not the item's; a block start at the list's
+      // own indent (a heading, a quote, a fence, a table, a rule) ends it even without one.
+      else if (!blank && ((wasBlank && indent < contentColumn) || (indent <= listIndent && (BLOCK_START.test(line) || TABLE_LINE.test(line) || THEMATIC_BREAK.test(line))))) {
+        start(header ? "table" : "md", line);
+        return;
+      }
+      current.lines.push(line);
+      const fence = FENCE_OPEN.exec(line.trimStart());
+      if (fence) openFence = fence[1]!;
+      return;
+    }
+    // A table runs to the next block start; a plain line after it is one more row.
+    if (!blank && (BLOCK_START.test(line) || isItem || THEMATIC_BREAK.test(line))) {
+      start(isItem ? "list" : "md", line, item);
+      return;
+    }
+    current.lines.push(line);
+  });
+  return (pieces as Piece[]).flatMap((p, i) => {
+    // Every piece but the block's last ends where the next begins: keep the line break between them with it.
+    const source = p.lines.join("\n") + (i < pieces.length - 1 ? "\n" : "");
+    if (p.kind === "list") return listSegments(source);
+    if (p.kind === "table") return [tableSegment(p.lines)];
+    return [{ kind: "md", source }];
+  });
+}
+
+/** Where a list item's content starts (CommonMark): after its marker and 1–4 spaces, else one column after it. */
+function columnOf(item: RegExpExecArray): number {
+  const spaces = item[5]!.length;
+  const marker = item[0].length - item[1]!.length - spaces;
+  return item[1]!.length + marker + (spaces >= 1 && spaces <= 4 ? spaces : 1);
+}
+
+/** A delimiter row with as many cells as the header: the two lines are a table. */
+function isDelimiterOf(header: string, line: string): boolean {
+  return TABLE_DELIMITER.test(line) && tableCells(line).length === tableCells(header).length;
+}
+
+/** The start of a delimiter row (`|---|:-` …): the header above it is held until it is complete. */
+function isDelimiterPrefix(line: string): boolean {
+  return /^ {0,3}\|?[ \t]*(?::?-*:?[ \t]*\|?[ \t]*)*$/.test(line) && /[-:|]/.test(line);
+}
+
+/**
+ * A table row's cells (GFM): split at every `|` not escaped with a backslash, the outer pipes optional. With `count`
+ * (the header's), missing cells are empty and extra ones dropped, as a table renders them.
+ */
+export function tableCells(row: string, count?: number): string[] {
+  let cells = row.trim();
+  if (cells.startsWith("|")) cells = cells.slice(1);
+  if (cells.endsWith("|") && !cells.endsWith("\\|")) cells = cells.slice(0, -1);
+  const split = cells.split(/(?<!\\)\|/);
+  return count === undefined ? split : Array.from({ length: count }, (_, i) => split[i] ?? "");
+}
+
+function tableSegment(lines: string[]): Segment {
+  const [header = "", delimiter = "", ...rows] = lines;
+  const complete = !!delimiter && isDelimiterOf(header, delimiter);
+  return { kind: "table", header, delimiter: complete ? delimiter : "", rows: complete ? rows.filter((r) => r.trim()) : [] };
+}
+
+/**
+ * A list's segments: one per run of items of one kind (a new bullet character or delimiter starts a new list), each
+ * cut into its items. An item is its marker line and everything up to the next sibling marker (a marker left of the
+ * item's content column). The list is loose when a blank line (outside code) separates two items or two blocks of
+ * one item; then every item's text is a paragraph.
+ */
+function listSegments(source: string): Segment[] {
+  type Item = { lines: string[]; blank: boolean; blankThenText: boolean };
+  const lists: Array<{ family: string; ordered: boolean; start: number; items: Item[] }> = [];
+  let contentColumn = 0;
+  let openFence: string | null = null;
+  let pendingBlank = false;
+  for (const line of source.split("\n")) {
+    const item = openFence ? null : LIST_ITEM.exec(line);
+    const list = lists.at(-1);
+    if (item && (!list || item[1]!.length < contentColumn)) {
+      const family = item[2] ?? item[4]!;
+      contentColumn = columnOf(item);
+      const fresh: Item = { lines: [line], blank: false, blankThenText: false };
+      if (list && list.family === family) list.items.push(fresh);
+      else lists.push({ family, ordered: !item[2], start: item[2] ? 1 : Number(item[3]), items: [fresh] });
+      pendingBlank = false;
+      continue;
+    }
+    const current = list!.items.at(-1)!;
+    current.lines.push(line);
+    if (openFence) {
+      if (closesFence(line.trimStart(), openFence)) openFence = null;
+      continue;
+    }
+    const fence = FENCE_OPEN.exec(line.trimStart());
+    if (fence) openFence = fence[1]!;
+    if (!line.trim()) {
+      current.blank = true;
+      pendingBlank = true;
+    } else if (pendingBlank) {
+      current.blankThenText = true;
+      pendingBlank = false;
+    }
+  }
+  return lists.map((list, l) => {
+    const last = list.items.length - 1;
+    const items = list.items.map((item, i) => item.lines.join("\n") + (i < last || l < lists.length - 1 ? "\n" : ""));
+    // A blank line ending an item separates it from the next one; inside an item, only text after it counts.
+    const loose = list.items.some((item, i) => (i < last ? item.blank : item.blankThenText));
+    return { kind: "list", ordered: list.ordered, start: list.start, loose, task: items.some((item) => TASK_ITEM.test(item)), items } satisfies Segment;
+  });
 }
 
 function closesFence(line: string, openFence: string): boolean {
@@ -200,6 +400,46 @@ function closesFence(line: string, openFence: string): boolean {
 
 function countDisplayMathMarkers(line: string): number {
   return line.split("$$").length - 1;
+}
+
+/**
+ * The piece being written, ready to parse: math that is not closed yet shows as its TeX in code type (never a
+ * half-rendered formula), then the rest of the unfinished syntax is closed by the caller (`remend`).
+ */
+export function openMathAsCode(source: string): string {
+  let inFence: string | null = null;
+  let offset = 0;
+  let displayOpen = -1;
+  for (const line of source.split("\n")) {
+    if (inFence) {
+      if (closesFence(line, inFence)) inFence = null;
+    } else {
+      const fence = FENCE_OPEN.exec(line);
+      if (fence) inFence = fence[1]!;
+      else {
+        let at = line.indexOf("$$");
+        while (at >= 0) {
+          displayOpen = displayOpen < 0 ? offset + at : -1;
+          at = line.indexOf("$$", at + 2);
+        }
+      }
+    }
+    offset += line.length + 1;
+  }
+  if (inFence) return source;
+  if (displayOpen >= 0) {
+    const tex = source.slice(displayOpen + 2).replace(/^\n/, "");
+    return `${source.slice(0, displayOpen)}\n\`\`\`tex\n${tex}\n\`\`\``;
+  }
+  // Inline math: a `$` that opens (a word follows it) with no `$` after it in its paragraph.
+  const paragraph = source.lastIndexOf("\n\n") + 1;
+  const tail = source.slice(paragraph);
+  const singles = [...tail.matchAll(/(?<![\\$])\$(?!\$)/g)].map((m) => m.index!);
+  const code = [...tail.matchAll(/`/g)].length % 2 === 1;
+  if (code || singles.length % 2 === 0) return source;
+  const open = singles.at(-1)!;
+  if (!/\S/.test(tail[open + 1] ?? "")) return source;
+  return `${source.slice(0, paragraph + open)}\`${tail.slice(open).replaceAll("`", "")}\``;
 }
 
 function wordBoundaryAtOrBefore(text: string, position: number): number {
