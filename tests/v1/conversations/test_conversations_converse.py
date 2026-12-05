@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 import anyio
 import pytest
 from fastapi import FastAPI
-from native_responses import completed, created, function_call, message
+from native_responses import completed, created, function_call, incomplete, message
 from sqlalchemy import select
 
 from bomesh.services.conversations.conversations import ConversationResourceService
@@ -339,6 +339,22 @@ async def test_closing_the_stream_stores_the_partial_answer_interrupted(chat: Ch
     stored = await _messages(chat, code)
     assert stored[1]["state"] == "INTERRUPTED"
     assert stored[1]["text"] == "Partial answer"
+
+
+async def test_a_stopped_answer_stays_in_history_marked_cut_short(chat: Chat) -> None:
+    # The model stops early (response.incomplete): the answer is stored INTERRUPTED with the text it had.
+    cut_short = [*created(), *message(item_id="msg_answer", output_index=0, deltas=("Step one, then",), phase="final_answer"), *incomplete("max_output_tokens")]
+    transport = script_model(chat.runtime, chat.fakes, cut_short, answer("step two."))
+    code = _code(await chat.conversation())
+
+    await _converse(chat, code, message="How do I apply?")
+    await _converse(chat, code, message="Continue")
+
+    assert [m["state"] for m in await _messages(chat, code)][:2] == ["COMPLETED", "INTERRUPTED"]
+    follow_up = str(transport.requests[1]["input"])
+    # The question and what was written reach the next turn, followed by the note that it was cut short.
+    assert "How do I apply?" in follow_up and "Step one, then" in follow_up
+    assert follow_up.index("Step one, then") < follow_up.index("stopped this answer") < follow_up.index("Continue")
 
 
 async def test_a_disconnect_stores_the_partial_answer_before_the_response_ends(
