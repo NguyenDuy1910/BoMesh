@@ -23,7 +23,7 @@ from bomesh.db.models import Conversation, Item, Message, MessageCitation, Messa
 from bomesh.document_structure import CitationTarget
 from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument
 from bomesh.iam import ItemRef, WorkspaceAccess
-from bomesh.iam.visibility import is_visible
+from bomesh.iam.visibility import visible_items
 from bomesh.services.knowledge_items.item_store import ItemService
 
 GenerationState = Literal["completed", "interrupted", "failed"]
@@ -173,16 +173,18 @@ class ConversationService:
         *,
         access: WorkspaceAccess,
     ) -> tuple[ResourceRef, ...]:
-        """Stable references for this turn's attachments (already authorized documents)."""
+        """Stable references for this turn's attachments (already authorized documents:
+        ``require_attachments``), in the order given, loaded in one query."""
 
+        ids = list(dict.fromkeys(resource_ids))
+        if not ids:
+            return ()
         async with transaction_scope(self._session_factory) as session:
-            items = ItemService(session)
-            return tuple(
-                [
-                    _resource_ref(await items.get_item(resource_id, access=access))
-                    for resource_id in dict.fromkeys(resource_ids)
-                ]
+            rows = await session.scalars(
+                select(Item).where(Item.id.in_(ids), Item.tenant_id == access.workspace_id)
             )
+            by_id = {item.id: item for item in rows}
+        return tuple(_resource_ref(by_id[item_id]) for item_id in ids if item_id in by_id)
 
     async def artifact_resource(self, artifact_id: UUID | None) -> ResourceRef | None:
         """The stable reference of an artifact a turn edits (already authorized: ``require_edit_artifact``)."""
@@ -262,17 +264,15 @@ class ConversationService:
                 .limit(limit)
             )
             candidates = list(rows.scalars())
-        # Access is re-checked now: a permission revoked after the turn that
-        # referenced a document removes it from context.
-        return tuple(
-            [
-                _resource_ref(item)
-                for item in candidates
-                if await is_visible(
-                    access.authorizer, access.principal, ItemRef(access.workspace_id, item.id)
-                )
-            ]
+        # Access is re-checked now, for every candidate at once: a permission revoked after
+        # the turn that referenced a document removes it from context.
+        by_id = {item.id: item for item in candidates}
+        visible = await visible_items(
+            access.authorizer,
+            access.principal,
+            (ItemRef(access.workspace_id, item.id) for item in candidates),
         )
+        return tuple(_resource_ref(by_id[ref.item_id]) for ref in visible)
 
 
 async def _locked_conversation(

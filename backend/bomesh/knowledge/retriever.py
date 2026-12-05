@@ -25,6 +25,7 @@ from bomesh.knowledge import (
     DocumentFacts,
     Evidence,
     RankedList,
+    RankingPlan,
     ReadAccess,
     ReadScope,
     Reranker,
@@ -49,11 +50,14 @@ class ItemKnowledgeRetriever:
         candidate_count: int = 20,
         reranking_enabled: bool = False,
         rerank_timeout_seconds: float = 8.0,
+        ranking_timeout_seconds: float = 3.0,
     ) -> None:
         if candidate_count < 1:
             raise ValueError("candidate_count must be at least one")
         if rerank_timeout_seconds <= 0:
             raise ValueError("rerank_timeout_seconds must be greater than zero")
+        if ranking_timeout_seconds <= 0:
+            raise ValueError("ranking_timeout_seconds must be greater than zero")
         self._index = index
         self._access = access
         self._reranker = reranker
@@ -63,6 +67,9 @@ class ItemKnowledgeRetriever:
         # Shorter than the tool budget, so a slow reranker falls back to the
         # fused order instead of timing out the whole search.
         self._rerank_timeout_seconds = rerank_timeout_seconds
+        # Likewise for the taxonomy ranking's PostgreSQL work: past it the search
+        # answers from the plain pass alone.
+        self._ranking_timeout_seconds = ranking_timeout_seconds
 
     async def search(
         self,
@@ -98,17 +105,12 @@ class ItemKnowledgeRetriever:
         scope = await self._access.scope(ctx)
         if not scope.readable and not scope.documents:
             return Retrieval(evidence=[])
-        plan = (
-            await self._ranking.plan(ctx, normalized_queries, scope)
-            if self._ranking is not None
-            else None
-        )
+        plan = await self._plan(ctx, normalized_queries, scope)
         interpretations = plan.interpretations if plan is not None else ()
         candidates_limit = max(limit, self._candidate_count)
         chunks = await self._candidates(normalized_queries, tenant_id, scope, candidates_limit)
-        if plan is None:
-            lists = [RankedList(chunks=chunks)] if chunks else []
-        else:
+        lists = [RankedList(chunks=chunks)] if chunks else []
+        if plan is not None:
             passes = await asyncio.gather(
                 *(
                     self._candidates(
@@ -117,10 +119,15 @@ class ItemKnowledgeRetriever:
                     for recall in plan.recalls
                 )
             )
-            lists = await plan.order(
-                chunks,
-                {recall.key: found for recall, found in zip(plan.recalls, passes, strict=True)},
-            )
+            try:
+                async with asyncio.timeout(self._ranking_timeout_seconds):
+                    lists = await plan.order(
+                        chunks,
+                        {recall.key: found for recall, found in zip(plan.recalls, passes, strict=True)},
+                    )
+            except TimeoutError:
+                log.warning("taxonomy ranking order timed out; answering from the fused order")
+                interpretations = ()
         candidates = [chunk for ranked in lists for chunk in ranked.chunks]
         if not candidates:
             return Retrieval(evidence=[], interpretations=interpretations)
@@ -135,6 +142,18 @@ class ItemKnowledgeRetriever:
                 ranked, evidence, facts, tenant_id=tenant_id, count=context_chunks
             )
         return Retrieval(evidence=evidence, interpretations=interpretations)
+
+    async def _plan(self, ctx: RetrievalContext, queries: Sequence[str], scope: ReadScope) -> RankingPlan | None:
+        """The taxonomy ranking's plan, or ``None`` (no ranking, nothing to interpret, or
+        its PostgreSQL work past its deadline: the search then answers from the plain pass)."""
+        if self._ranking is None:
+            return None
+        try:
+            async with asyncio.timeout(self._ranking_timeout_seconds):
+                return await self._ranking.plan(ctx, queries, scope)
+        except TimeoutError:
+            log.warning("taxonomy ranking plan timed out; searching without it")
+            return None
 
     async def _candidates(
         self,

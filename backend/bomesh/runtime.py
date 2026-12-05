@@ -502,6 +502,7 @@ class AppRuntime:
                 candidate_count=retrieval.hybrid_candidate_limit,
                 reranking_enabled=retrieval.reranking_enabled,
                 rerank_timeout_seconds=retrieval.rerank_timeout_seconds,
+                ranking_timeout_seconds=retrieval.ranking_deadline_seconds,
             )
         return self._retriever
 
