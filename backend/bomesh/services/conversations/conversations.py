@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import (
     AsyncGenerator,
-    Awaitable,
     Callable,
     Iterable,
     Mapping,
@@ -262,7 +261,6 @@ class ConversationResourceService:
         message: str,
         attachments: Sequence[str],
         replace_from_message: str | None,
-        is_disconnected: Callable[[], Awaitable[bool]],
         edit_artifact: str | None = None,
         client_message_id: UUID | None = None,
     ) -> AsyncGenerator[AgentStreamEvent, None]:
@@ -322,9 +320,7 @@ class ConversationResourceService:
                 "question": message_name(workspace_id, code, question_id),
             },
         )
-        return await self._chat().stream_turn(
-            ctx.in_workspace(workspace_id), turn, is_disconnected=is_disconnected
-        )
+        return await self._chat().stream_turn(ctx.in_workspace(workspace_id), turn)
 
 
 # -- Loading ---------------------------------------------------------------------

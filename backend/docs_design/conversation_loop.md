@@ -59,10 +59,16 @@ attachments and its history, stores the user message
   `output_index` continuing across steps, and one terminal event sent after
   the message is stored — `response.completed` (state `COMPLETED`),
   `response.incomplete` (the model stopped early; `INTERRUPTED`) or
-  `response.failed` (`FAILED`, `error` is a `google.rpc.Status`). A client
-  that disconnects leaves the partial answer stored as `INTERRUPTED`; the
-  response finishes only once that answer is stored, so storing never waits
-  on garbage collection of the abandoned stream.
+  `response.failed` (`FAILED`, `error` is a `google.rpc.Status`). The
+  terminal event's `response.output` is empty: every item was already sent
+  as it settled (`response.output_item.done`), so a long turn never ends by
+  repeating itself. Every SSE frame carries `id:` = the event's
+  `sequence_number`; after 15 s without an event a comment frame (`: ping`)
+  keeps the connection open through proxies. A client that disconnects
+  leaves the partial answer stored as `INTERRUPTED`; the response finishes
+  only once that answer is stored (the API closes the turn's stream before
+  the request ends), so storing never waits on garbage collection of the
+  abandoned stream.
 - **The client names its question.** `clientMessageId` (a client-generated
   UUID) becomes the stored user message's ID, so the client keys the turn by
   the same identity before and after it is stored. It is also the turn's

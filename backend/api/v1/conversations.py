@@ -5,12 +5,13 @@ Routes are mounted under ``/api/v1``; ``name`` is the contract ``operationId``.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import AsyncGenerator
 from typing import Annotated
 from uuid import UUID
 
 import anyio
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from starlette.types import Receive, Scope, Send
 
@@ -137,8 +138,16 @@ async def undelete_conversation(
     return conversation_message(await conversations.undelete(ctx, workspace, conversation))
 
 
+#: Seconds of silence (a model thinking, a tool running) before a comment frame keeps the connection alive.
+HEARTBEAT_SECONDS = 15.0
+
+
 class _TurnStream(StreamingResponse):
     """The SSE response of one turn; it ends only once the turn is closed.
+
+    Every event frame carries ``id:`` (its ``sequence_number``) and, while
+    nothing happens for ``HEARTBEAT_SECONDS``, a comment frame (``: ping``)
+    goes out so proxies and the browser keep the connection open.
 
     When the client goes away Starlette cancels the streaming task and leaves
     the event stream suspended. Closing it here, shielded, runs the turn's own
@@ -155,14 +164,31 @@ class _TurnStream(StreamingResponse):
         )
 
     async def _frames(self) -> AsyncGenerator[str, None]:
-        async for event in self._events:
+        # The next event is awaited as a task so a heartbeat can go out while it takes its time.
+        self._pending = asyncio.ensure_future(anext(self._events, None))
+        while True:
+            done, _ = await asyncio.wait({self._pending}, timeout=HEARTBEAT_SECONDS)
+            if not done:
+                yield ": ping\n\n"
+                continue
+            event = self._pending.result()
+            if event is None:
+                return
             yield sse_frame(event)
+            self._pending = asyncio.ensure_future(anext(self._events, None))
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        self._pending: asyncio.Future[AgentStreamEvent | None] | None = None
         try:
             await super().__call__(scope, receive, send)
         finally:
+            # Shielded: this runs when the client has gone and the request is being cancelled. The read in
+            # flight is cancelled and awaited (the turn stores its partial answer in its own cleanup), then the
+            # stream is closed, so the response never ends with the turn still open.
             with anyio.CancelScope(shield=True):
+                if self._pending is not None and not self._pending.done():
+                    self._pending.cancel()
+                    await asyncio.gather(self._pending, return_exceptions=True)
                 await self._events.aclose()
 
 
@@ -171,7 +197,6 @@ async def converse_conversation(
     workspace: UUID,
     conversation: str,
     body: ConverseRequest,
-    request: Request,
     ctx: Context,
     conversations: Conversations,
 ) -> StreamingResponse:
@@ -184,7 +209,6 @@ async def converse_conversation(
         replace_from_message=body.replace_from_message,
         edit_artifact=body.edit_artifact,
         client_message_id=body.client_message_id,
-        is_disconnected=request.is_disconnected,
     )
     return _TurnStream(events)
 

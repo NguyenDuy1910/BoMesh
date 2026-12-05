@@ -95,6 +95,7 @@ async def test_stream_is_one_openresponses_reply_with_block_citations(chat: Chat
     assert not {"passage", "excerpt", "source", "page_start"} & set(citation)
     completed = events[-1][1]["response"]
     assert completed["status"] == "completed" and completed["metadata"]["message"] == message_name
+    assert completed["output"] == [], "items were streamed as they settled; the terminal event repeats none"
 
     stored = await _messages(chat, code)
     assert [(m["role"], m["state"]) for m in stored] == [("USER", "COMPLETED"), ("ASSISTANT", "COMPLETED")]
@@ -277,29 +278,22 @@ async def test_model_failure_is_streamed_and_stored_failed(chat: Chat) -> None:
     ]
 
 
-async def test_client_disconnect_stores_the_partial_answer_interrupted(chat: Chat) -> None:
+async def test_closing_the_stream_stores_the_partial_answer_interrupted(chat: Chat) -> None:
     script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never finished"))
     code = _code(await chat.conversation())
     service = ConversationResourceService.from_runtime(chat.runtime)
     ctx = RequestContext(Principal(chat.member.id), Authorizer(chat.sessions))
     seen: list[str] = []
 
-    async def is_disconnected() -> bool:
-        return seen.count("response.output_text.delta") >= 2
-
     events = await service.converse(
-        ctx,
-        chat.workspace.id,
-        code,
-        message="Tell me",
-        attachments=[],
-        replace_from_message=None,
-        is_disconnected=is_disconnected,
+        ctx, chat.workspace.id, code, message="Tell me", attachments=[], replace_from_message=None
     )
     async for event in events:
         seen.append(event.type)
+        if seen.count("response.output_text.delta") >= 2:
+            break
+    await events.aclose()
 
-    assert seen[-1] == "response.incomplete"
     stored = await _messages(chat, code)
     assert stored[1]["state"] == "INTERRUPTED"
     assert stored[1]["text"] == "Partial answer"
@@ -481,3 +475,25 @@ async def test_a_phase_the_provider_sends_reaches_the_client(chat: Chat) -> None
     }
     # The note keeps its phase; the answer, after the search's call and output, is the final one.
     assert phases == {0: "commentary", 3: "final_answer"}
+
+
+async def test_a_silent_turn_sends_heartbeats_with_event_ids(chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch) -> None:
+    import api.v1.conversations as conversations_api
+
+    monkeypatch.setattr(conversations_api, "HEARTBEAT_SECONDS", 0.05)
+    slow = script_model(chat.runtime, chat.fakes, answer("Done."))
+    stream = slow.stream_response
+
+    async def slow_stream_response(**params: Any) -> Any:
+        await anyio.sleep(0.2)
+        return await stream(**params)
+
+    slow.stream_response = slow_stream_response  # type: ignore[method-assign]
+    code = _code(await chat.conversation())
+
+    response = await _converse(chat, code, message="Take your time")
+
+    frames = [f for f in response.text.split("\n\n") if f.strip()]
+    assert frames.count(": ping") >= 2, frames[:4]
+    assert all(f.startswith("id: ") for f in frames if not f.startswith(":"))
+    assert sse_events(response.text)[-1][0] == "response.completed"

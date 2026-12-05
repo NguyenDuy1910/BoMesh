@@ -42,7 +42,6 @@ from bomesh.agent.protocol import (
     DOCUMENT_CITATION_TYPE,
     ErrorEvent,
     IncompleteDetails,
-    Item,
     Response,
     ResponseCompletedEvent,
     ResponseCreatedEvent,
@@ -50,7 +49,6 @@ from bomesh.agent.protocol import (
     ResponseFailedEvent,
     ResponseIncompleteEvent,
     ResponseInProgressEvent,
-    ResponseOutputItemDoneEvent,
     ResponseOutputTextDeltaEvent,
     ResponseQueuedEvent,
     ResponseStatus,
@@ -140,11 +138,7 @@ class ChatService:
         self._sandbox_runtime = sandbox_runtime
 
     async def stream_turn(
-        self,
-        access: WorkspaceAccess,
-        turn: TurnRequest,
-        *,
-        is_disconnected: Callable[[], Awaitable[bool]],
+        self, access: WorkspaceAccess, turn: TurnRequest
     ) -> AsyncGenerator[AgentStreamEvent, None]:
         """Store the user message, then return the turn's event stream.
 
@@ -211,7 +205,6 @@ class ChatService:
             events,
             _Turn(access=access, request=turn, question_id=question.id),
             sandbox=sandbox,
-            is_disconnected=is_disconnected,
         )
 
     async def _fold(
@@ -220,14 +213,13 @@ class ChatService:
         turn: _Turn,
         *,
         sandbox: SandboxRuntime | None,
-        is_disconnected: Callable[[], Awaitable[bool]],
     ) -> AsyncGenerator[AgentStreamEvent, None]:
+        """The turn's stream. A client that goes away closes it (``aclose``, which the API
+        does as soon as the response ends): the partial answer is then stored as interrupted."""
         reply = _Reply(turn.request)
         yield reply.created()
         try:
             async for event in events:
-                if await is_disconnected():
-                    break
                 forwarded = reply.accept(event)
                 if forwarded is not None:
                     yield forwarded
@@ -287,7 +279,6 @@ class _Reply:
         self._sequence = 0
         self._offset = 0
         self._step_items = 0
-        self._output: list[Item] = []
         self._partial: list[str] = []
         self._answer = ""
         self._annotations: tuple[Any, ...] = ()
@@ -357,8 +348,6 @@ class _Reply:
         if isinstance(output_index, int):
             self._step_items = max(self._step_items, output_index + 1)
             event = event.model_copy(update={"output_index": self._offset + output_index})
-            if isinstance(event, ResponseOutputItemDoneEvent):
-                self._output.append(event.item)
         return self._stamp(event)
 
     def fail(self, error: ServiceError) -> None:
@@ -398,10 +387,11 @@ class _Reply:
         error: ResponseError | None = None,
         incomplete_details: IncompleteDetails | None = None,
     ) -> Response:
+        # The output items were streamed as they settled (``response.output_item.done``); the terminal event
+        # carries the status, error and metadata only, so a long turn never ends with every item sent again.
         return Response(
             id=self._response_id,
             status=status,
-            output=tuple(self._output),
             error=error,
             incomplete_details=incomplete_details,
             metadata=self._metadata,
