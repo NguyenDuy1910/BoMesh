@@ -552,8 +552,12 @@ function foundHtml(m, s, si) {
     : (all ? 'Hide the documents found' : 'Show the documents found');
   return list(all ? [...used, ...unused] : used) + toggle(label);
 }
-/** One action of the flow: icon, what it did, and what it found or ran. */
+/** One action of the flow, on the rail where it happened: while it runs, what it does now (and what it looks for); once
+    done, what it did, then what it found or ran below it. */
 function actionRow(m, s, si) {
+  if (s.live) {
+    return `<div class="chat-flow__item is-work chat-step is-live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(liveLabel(s)))}</span>${s.k === 'search' && s.q ? `<span class="chat-steps__q truncate" translate="no">“${esc(s.q)}”</span>` : ''}</div>`;
+  }
   const u = cui();
   const runs = (s.runs || []).map((r, ri) => {
     const key = `${m.id}:run:${si}:${ri}`, show = !!u.open[key];
@@ -565,41 +569,50 @@ function actionRow(m, s, si) {
     ? `Read <button type="button" class="chat-doc-link" data-act="doc-preview" data-id="${read.id}" translate="no">${esc(stemName(read.name))}</button>`
     : esc(clean(s.label));
   const detail = s.k === 'search' && s.q ? `“${esc(s.q)}”` : s.d ? esc(s.d) : '';
-  return `<li class="${cx('chat-step', s.bad && 'is-bad')}">${ic(STEP_IC[s.k] || 'check', 'i-sm')}<div class="grow"><span>${label}</span>${detail ? ` <span class="muted">· ${detail}</span>` : ''}${s.k === 'search' ? foundHtml(m, s, si) : ''}${runs}</div></li>`;
+  return `<div class="${cx('chat-flow__item is-work chat-step', s.bad && 'is-bad')}">${ic(STEP_IC[s.k] || 'check', 'i-sm')}<div class="grow"><span>${label}</span>${detail ? ` <span class="muted">· ${detail}</span>` : ''}${s.k === 'search' ? foundHtml(m, s, si) : ''}${runs}</div></div>`;
 }
-/** The flow in order — notes, finished actions with what they found — and, while working, the live row last. */
-function stepsList(m, live = null) {
-  const rows = (m.work || []).map((s, si) => {
-    if (s.k === 'note') {
-      const f = appear(s.at);
-      return `<li class="chat-step chat-step--note${f.cls}"${f.style}><p translate="no">${esc(s.text)}${s.live ? CARET : ''}</p></li>`;
-    }
-    return s.live ? '' : actionRow(m, s, si);
-  }).join('');
-  const liveRow = live ? `<li class="chat-step is-live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(live.label)}</span>${live.q ? `<span class="chat-steps__q truncate" translate="no">“${esc(live.q)}”</span>` : ''}</li>` : '';
-  return `<ol class="chat-steps__list" aria-label="How the answer is being found">${rows}${liveRow}</ol>`;
+/** Text the assistant writes, in place. While it is being written it reads like the answer (nothing tells yet whether
+    an action follows); once its action starts it settles into a quiet note on the rail — a change of style, never of
+    place. */
+function textItem(html, { note, folded = false }) {
+  return `<div class="${cx('chat-flow__item chat-flow__text', note && 'is-work is-note', folded && 'is-folded')}">${html}</div>`;
 }
 /**
- * How the answer is found, as one flow above it: the assistant says what it will do (a note), does it (a search shows
- * the documents it found as cards, a read names the document), says what it found and what comes next, and then
- * answers. The live row last names the action that runs right now or says "Thinking" (never a search that isn't
- * happening); a note being written needs none. The flow folds into one summary line as the answer starts to appear,
- * so the answer takes its place before anyone reads it (no jump when it finishes); opened again, a search shows only
- * the documents the answer cites. With "Show how answers were found" off, only the live line shows.
+ * The turn as it happens, in order on one column (conversation_loop.md "Clients see what ran"): what the assistant
+ * says (notes), what it does (actions on the rail, each found document under its search), then the answer, written
+ * below them. Nothing that is on screen moves while the turn works: new output only appends, and text that turns out
+ * to be a note only changes style. The row last names what runs now or says "Thinking" (never a search that isn't
+ * happening); text being written needs none. Once the answer is complete everything before it folds, once, into the
+ * summary line, which opens it again; a search then lists only the documents the answer cites. An answer that stops
+ * short keeps its flow open: what was found is all there is. With "Show how answers were found" off, the notes and the
+ * live line show while it works and fold away with nothing to open.
  */
-function stepsHtml(m) {
-  const work = m.work || [], streaming = m.state === 'streaming';
-  const cur = [...work].reverse().find(s => s.live);
-  const live = streaming && m.phase === 'work' && cur?.k !== 'note'
-    ? (cur ? { label: clean(liveLabel(cur)), q: cur.k === 'search' ? cur.q : '' } : { label: 'Thinking' })
-    : null;
-  const liveLine = live ? `<span class="chat-steps__live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(live.label)}</span></span>` : '';
-  const shown = work.some(s => !s.live || s.k === 'note');
-  if (!prefShowSteps() || (streaming && !shown)) return liveLine ? `<div class="chat-steps">${liveLine}</div>` : '';
-  if (streaming && !(m.phase === 'write' && m.text)) return `<div class="chat-steps">${stepsList(m, live)}</div>`;
-  if (!work.length) return '';
-  const open = !!cui().open[m.id];
-  return `<div class="chat-steps"><button type="button" class="chat-steps__toggle" data-act="chat-steps" data-msg="${m.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate">${esc(stepsSummary(m) || 'How this answer was found')}</span></button>${open ? stepsList(m) : ''}</div>`;
+function flowHtml(m, ctx) {
+  const work = m.work || [], streaming = m.state === 'streaming', show = prefShowSteps();
+  const done = (m.state || 'done') === 'done';
+  const folded = done && !cui().open[m.id];
+  const items = [];
+  if (done && work.length && show) {
+    const open = !!cui().open[m.id];
+    const f = appear(m.foldedAt);
+    items.push(`<div class="chat-flow__item chat-steps${f.cls}"${f.style}><button type="button" class="chat-steps__toggle" data-act="chat-steps" data-msg="${m.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate">${esc(stepsSummary(m) || 'How this answer was found')}</span></button></div>`);
+  }
+  work.forEach((s, si) => {
+    const hide = done && (folded || !show);
+    if (s.k === 'note') {
+      const writing = s.live && streaming;
+      items.push(textItem(`<div class="${cx('chat-answer', !writing && 'chat-answer--note')}"><p translate="no">${esc(s.text)}${writing ? CARET : ''}</p></div>`, { note: !writing, folded: hide }));
+    } else if (show && !hide) items.push(actionRow(m, s, si));
+    else if (!show && s.live && streaming) items.push(`<div class="chat-flow__item chat-steps__live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(liveLabel(s)))}</span></div>`);
+  });
+  const writing = streaming && m.phase === 'write';
+  const busy = work.some(s => s.live);
+  if (streaming && !writing && !busy) {
+    items.push(`<div class="${cx('chat-flow__item', show ? 'is-work chat-step is-live' : 'chat-steps__live')}" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">Thinking</span></div>`);
+  }
+  const txt = (m.text || '') + (writing ? '\u2063' : '');
+  if (txt) items.push(textItem(`<div class="chat-answer">${md(txt, ctx)}</div>`, { note: false }));
+  return items.length ? `<div class="chat-flow">${items.join('')}</div>` : '';
 }
 A['chat-docs-more'] = el => { const u = cui(); u.open[el.dataset.k] = !u.open[el.dataset.k]; const { m } = findMsg(el.dataset.msg); m ? paint(m) : refresh(); };
 /* Next steps an answer suggests: actions, not documents — their own labelled row of secondary buttons, apart from the quiet source chips. */
@@ -635,10 +648,8 @@ function aiInner(conv, m) {
     const kb = kbById(docById(all[0].item)?.kb); const locked = kbRole(kb) === 'none';
     return alertBox('default', 'This answer uses knowledge you can’t access', locked ? `It comes from ${esc(kb.name)}. Request access to see it.` : 'Ask a workspace admin if you need it, or ask again to search only what you can access.', locked ? btn('Request access', { v: 'secondary', size: 'sm', act: 'chat-request', data: { kb: kb.id } }) : btn('Ask again with what I can access', { v: 'secondary', size: 'sm', icon: 'retry', act: 'chat-unscope', data: { msg: m.id } }), { icon: 'lock' });
   }
-  let h = ((m.state || 'done') === 'done' ? freshnessHtml(conv, m) : '') + stepsHtml(m);
   const ctx = { cite: n => { if (!visN.has(n)) return ''; const c = vis.find(x => x.n === n); return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}" aria-label="${esc(citeLabel(c))}">${n}</button>`; } };
-  const txt = (m.text || '') + (m.state === 'streaming' && m.phase === 'write' ? '\u2063' : '');
-  if (txt) h += `<div class="chat-answer">${md(txt, ctx)}</div>`;
+  let h = ((m.state || 'done') === 'done' ? freshnessHtml(conv, m) : '') + flowHtml(m, ctx);
   if (m.state === 'stopped') h += `<div class="chat-stopped">${ic('stop', 'i-xs')}<span>Stopped</span>${btn('Retry', { v: 'ghost', size: 'sm', icon: 'retry', act: 'chat-retry', data: { msg: m.id } })}</div>`;
   if (m.state === 'error') {
     const fileWork = (m.work || []).some(s => s.bad);
@@ -806,7 +817,7 @@ async function stream(conv, am, fail) {
   const refreshed = am.refreshing || null; delete am.refreshing;
   delete am.activity; delete am.artifact;
   Object.assign(am, { text: '', citations: [], work: [], artifacts: [], noResults: null, partial: false, next: null, lowConf: false, feedback: null, reason: null, state: 'streaming', phase: 'work', refreshed });
-  // The flow shows open while the answer is found and folds as it starts to appear (an earlier opening is forgotten).
+  // The flow shows open while the turn works and folds once the answer is complete (an earlier opening is forgotten).
   delete cui().open[am.id];
   refresh();
   const alive = () => D.convs.includes(conv) && !r.stop;
@@ -859,8 +870,10 @@ async function stream(conv, am, fail) {
 }
 function end(r, am, st) {
   am.state = st; am.phase = null; (am.work || []).forEach(s => (s.live = false)); if (run === r) run = null;
-  // An answer that stopped short leaves its flow open: what was found is all there is to go on.
-  if (st !== 'done' && prefShowSteps()) cui().open[am.id] = true;
+  // A complete answer folds what came before it, once; one that stopped short leaves its flow open: what was found is
+  // all there is to go on.
+  if (st === 'done') am.foldedAt = Date.now();
+  else if (prefShowSteps()) cui().open[am.id] = true;
   refresh();
 }
 /** Add a user turn to a conversation and stream the answer. edit: the id of an open file the question asks to change. */
