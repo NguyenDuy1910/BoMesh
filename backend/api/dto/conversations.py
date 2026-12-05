@@ -78,6 +78,7 @@ class ConverseRequest(ProtoMessage):
     attachments: list[str] | None = None
     replace_from_message: str | None = None
     edit_artifact: str | None = None
+    client_message_id: UUID | None = None
 
 
 def conversation_message(record: ConversationRecord) -> ConversationMessage:

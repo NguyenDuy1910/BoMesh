@@ -12,8 +12,8 @@ import type { AnswerSource, WorkStep } from "./turn";
 export type AnswerState = "streaming" | "COMPLETED" | "INTERRUPTED" | "FAILED";
 
 export interface AnswerView {
-  /** Row key / DOM id suffix: the message ID (the live answer takes it as soon as the server names it, so the stored
-   *  copy replacing it is the same row and nothing re-mounts), else `live`. */
+  /** Row key / DOM id suffix: from the question's ID (the client's `clientMessageId`), which the live and the stored
+   *  copy share, so the stored answer replacing the live one is the same row and nothing re-mounts. */
   key: string;
   /** Assistant message name, once known. */
   message?: string;
@@ -54,6 +54,8 @@ export interface ThreadTurn {
 }
 
 const idOf = (name?: string) => name?.slice(name.lastIndexOf("/") + 1) ?? "";
+/** An answer row's key: its question's ID (an answer without a stored question keeps its own). */
+const answerKey = (questionId: string) => `a-${questionId}`;
 const NO_FILES: SentFile[] = [];
 
 /** What Retry → More detail / Shorter adds to the question it resends (preview `m.mod`). */
@@ -85,7 +87,7 @@ function storedView(m: Message, question: Message | undefined): AnswerView {
   const text = m.text ?? "";
   const work = workOfAnswer(m.name);
   return {
-    key: idOf(m.name),
+    key: answerKey(idOf(question?.name ?? m.name)),
     message: m.name,
     question: question?.name,
     questionText: questionOf(question?.text ?? ""),
@@ -106,7 +108,7 @@ function storedView(m: Message, question: Message | undefined): AnswerView {
 export function liveAnswer(live: LiveTurn, question: Message | undefined): AnswerView {
   const t = live.turn;
   return {
-    key: t.message ? idOf(t.message) : "live",
+    key: answerKey(live.id),
     message: t.message,
     question: question?.name,
     questionText: questionOf(live.question),
@@ -129,37 +131,30 @@ export function buildThread(messages: readonly Message[], live: LiveShape | unde
   if (live?.replaceFrom) {
     const cut = stored.findIndex((m) => m.name === live.replaceFrom);
     if (cut >= 0) stored = stored.slice(0, cut);
-  } else if (live) {
-    // The server stores the turn as it starts; a refetch mid-stream must not show it twice.
-    if (live.message && stored.at(-1)?.name === live.message) stored = stored.slice(0, -1);
-    const last = stored.at(-1);
-    if (last?.role === "USER" && (last.text ?? "") === live.question) stored = stored.slice(0, -1);
   }
+  // The live turn's own stored copy (a read while it streams, or the copy written as it settled) shows once.
+  if (live) stored = stored.filter((m) => m.name !== live.questionName && m.name !== live.message);
   const turns: ThreadTurn[] = [];
-  // A turn is a question and what follows it; its key is its answer's (the answer row never re-mounts), else the question's.
+  // A turn is a question and what follows it, keyed by the question's ID.
   const add = (row: ThreadRow) => {
-    const key = row.kind === "answer" ? row.answer.key : row.key;
     const open = turns.at(-1);
-    if (row.kind === "user" || !open) turns.push({ key, rows: [row] });
-    else {
-      open.rows.push(row);
-      if (row.kind === "answer" || row.kind === "live") open.key = key;
-    }
+    if (row.kind === "user" || !open) turns.push({ key: row.kind === "answer" ? row.answer.key : row.key, rows: [row] });
+    else open.rows.push(row);
   };
   stored.forEach((m, i) => {
     if (m.role === "USER") {
       const next = stored[i + 1];
       const answered = next?.role === "ASSISTANT";
       add({ kind: "user", key: idOf(m.name), message: m.name, text: questionOf(m.text ?? ""), files: answered ? filesOfAnswer(next!.name) : NO_FILES });
-      if (!answered && !(live && i === stored.length - 1)) add({ kind: "unanswered", key: `${idOf(m.name)}-open`, question: m.name ?? "", text: m.text ?? "" });
+      if (!answered) add({ kind: "unanswered", key: `${idOf(m.name)}-open`, question: m.name ?? "", text: m.text ?? "" });
     } else {
       const prev = stored[i - 1];
       add({ kind: "answer", answer: storedAnswer(m, prev?.role === "USER" ? prev : undefined) });
     }
   });
   if (live) {
-    add({ kind: "user", key: "live-q", message: live.replaceFrom, text: questionOf(live.question), files: live.files });
-    add({ kind: "live", key: live.message ? idOf(live.message) : "live", question: live.replaceFrom ? messages.find((m) => m.name === live.replaceFrom) : undefined });
+    add({ kind: "user", key: live.id, message: live.questionName, text: questionOf(live.question), files: live.files });
+    add({ kind: "live", key: answerKey(live.id), question: live.replaceFrom ? messages.find((m) => m.name === live.replaceFrom) : undefined });
   }
   return turns;
 }

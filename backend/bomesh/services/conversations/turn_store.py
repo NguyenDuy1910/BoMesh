@@ -21,7 +21,7 @@ from bomesh.agent.models import ConversationMessage
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Item, Message, MessageCitation, MessageItem
 from bomesh.document_structure import CitationTarget
-from bomesh.errors import FailedPrecondition, InvalidArgument
+from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument
 from bomesh.iam import ItemRef, WorkspaceAccess
 from bomesh.iam.visibility import is_visible
 from bomesh.services.knowledge_items.item_store import ItemService
@@ -42,20 +42,25 @@ class ConversationService:
         conversation_id: UUID,
         *,
         access: WorkspaceAccess,
+        message_id: UUID,
         content: str,
         attachment_ids: Sequence[UUID],
         replace_from: UUID | None = None,
     ) -> Message:
-        """Store the user's message, replacing an earlier turn when asked.
+        """Store the user's message ``message_id``, replacing an earlier turn when asked.
 
         ``replace_from`` names an active user message of the conversation:
         under the conversation row lock it and every later message are
         superseded (kept, never deleted) before the new message is stored.
+        ``message_id`` already taken is ``ALREADY_EXISTS``: checked under the
+        same lock, so two sends of one client turn store it once.
         """
 
         text = content.strip()
         async with transaction_scope(self._session_factory) as session:
             conversation = await _locked_conversation(session, conversation_id, access)
+            if await session.get(Message, message_id) is not None:
+                raise AlreadyExists(f"Message {message_id} already exists.")
             now = datetime.now(UTC)
             if replace_from is not None:
                 start = await _replaceable_sequence(session, conversation.id, replace_from)
@@ -69,6 +74,7 @@ class ConversationService:
                     .values(superseded_at=now)
                 )
             message = Message(
+                id=message_id,
                 conversation_id=conversation.id,
                 role="user",
                 content=text,

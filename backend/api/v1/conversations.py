@@ -5,11 +5,14 @@ Routes are mounted under ``/api/v1``; ``name`` is the contract ``operationId``.
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
 from typing import Annotated
 from uuid import UUID
 
+import anyio
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
+from starlette.types import Receive, Scope, Send
 
 from api.aip import fieldmask
 from api.dto.conversations import (
@@ -31,6 +34,7 @@ from api.dto.conversations import (
 )
 from api.v1.deps import Context, service
 from api.v1.listing import ListParams, list_query
+from bomesh.agent import AgentStreamEvent
 from bomesh.services.conversations.conversations import ConversationResourceService
 from bomesh.services.conversations.messages import MessageService
 from bomesh.services.conversations.records import conversation_name
@@ -133,6 +137,35 @@ async def undelete_conversation(
     return conversation_message(await conversations.undelete(ctx, workspace, conversation))
 
 
+class _TurnStream(StreamingResponse):
+    """The SSE response of one turn; it ends only once the turn is closed.
+
+    When the client goes away Starlette cancels the streaming task and leaves
+    the event stream suspended. Closing it here, shielded, runs the turn's own
+    cleanup now (the partial answer is stored INTERRUPTED) instead of whenever
+    the abandoned generator is collected.
+    """
+
+    def __init__(self, events: AsyncGenerator[AgentStreamEvent, None]) -> None:
+        self._events = events
+        super().__init__(
+            self._frames(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    async def _frames(self) -> AsyncGenerator[str, None]:
+        async for event in self._events:
+            yield sse_frame(event)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            with anyio.CancelScope(shield=True):
+                await self._events.aclose()
+
+
 @router.post(f"{_CONVERSATION}:converse", name="ConverseConversation")
 async def converse_conversation(
     workspace: UUID,
@@ -150,13 +183,10 @@ async def converse_conversation(
         attachments=body.attachments or [],
         replace_from_message=body.replace_from_message,
         edit_artifact=body.edit_artifact,
+        client_message_id=body.client_message_id,
         is_disconnected=request.is_disconnected,
     )
-    return StreamingResponse(
-        (sse_frame(event) async for event in events),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-    )
+    return _TurnStream(events)
 
 
 # -- Messages ---------------------------------------------------------------------

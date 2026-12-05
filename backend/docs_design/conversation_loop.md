@@ -35,7 +35,8 @@ The server owns conversation history. A Conversation
 `CreateConversation` (the client may choose the ID with `conversationId`) and
 carries `scope {collections[], spaces[]}`; collections are searched as whole
 subtrees. Each turn is `ConverseConversation` with `{message, attachments[],
-replaceFromMessage}` (`api_design.md` §7); there is no history field.
+replaceFromMessage, clientMessageId}` (`api_design.md` §7); there is no
+history field.
 `attachments[]` are names of readable DOCUMENT items; uploads are first
 `CreateItem` with `purpose: CONVERSATION_ATTACHMENT` in the caller's PERSONAL
 collection. An attachment or scope entry the caller cannot read is
@@ -52,13 +53,22 @@ attachments and its history, stores the user message
 
 - **One reply, one response.** The agent samples once per step (a tool round
   is a step), but the SSE stream is one OpenResponses response: a single
-  `response.created` whose `metadata.message` names the assistant message,
-  the steps' items, deltas, annotations and tool activity with
+  `response.created` whose `metadata.message` names the assistant message
+  and `metadata.question` the stored user message, the steps' items, deltas,
+  annotations and tool activity with
   `output_index` continuing across steps, and one terminal event sent after
   the message is stored — `response.completed` (state `COMPLETED`),
   `response.incomplete` (the model stopped early; `INTERRUPTED`) or
   `response.failed` (`FAILED`, `error` is a `google.rpc.Status`). A client
-  that disconnects leaves the partial answer stored as `INTERRUPTED`.
+  that disconnects leaves the partial answer stored as `INTERRUPTED`; the
+  response finishes only once that answer is stored, so storing never waits
+  on garbage collection of the abandoned stream.
+- **The client names its question.** `clientMessageId` (a client-generated
+  UUID) becomes the stored user message's ID, so the client keys the turn by
+  the same identity before and after it is stored. It is also the turn's
+  idempotency key: an ID already used is `ALREADY_EXISTS` (409) before
+  anything streams, so a resent request never starts a second turn. Without
+  it the server picks the ID.
 - **History is answered, active turns.** `ConversationService.history` reads
   active messages in sequence order, pairs each completed answer with its
   question and skips questions that never got one (stopped, failed, still
@@ -408,6 +418,19 @@ history.
   client chat runtime, not to the page, so moving between chats or to the chat
   list does not stop it. A turn left streaming (the tab closed) is restored as
   interrupted.
+- **One identity from send to stored.** The client generates the question's
+  `clientMessageId` and keys the turn by it, so the question and the answer
+  being written are the same rows (no re-mount) before and after the server
+  stores them. A new chat chooses its `conversationId` the same way: the
+  thread opens at once while CreateConversation (and filing it in a project)
+  runs before the turn is sent.
+- **The stream is the stored turn.** When the reply ends the client writes the
+  question and the answer (text, citations, artifacts, state) into its copy
+  of ListMessages from the stream itself; the live copy is released only once
+  that copy holds the answer. ListMessages is read again only after
+  `replaceFromMessage`, whose superseded messages the stream does not name.
+  Stopping keeps the partial answer as `INTERRUPTED` in that copy and reads
+  ListMessages again (with retries) until the server's copy holds it.
 - **Work line.** Built only from the turn's items and runtime facts: function
   calls the runtime started (a `run_shell` call with its output is a shell
   run), and the turn's start/finish time. On save the live runtime activity is

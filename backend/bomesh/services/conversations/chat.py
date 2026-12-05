@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
@@ -93,11 +93,14 @@ class TurnRequest:
     ``collection_ids`` are the collection subtrees and ``document_ids`` the single
     documents retrieval may search (the conversation scope, or every readable
     collection when it has none).
-    ``message_id`` is the assistant message the turn will store; ``metadata``
-    is reported on the response (conversation and message names).
+    ``question_id`` is the user message the turn stores (the client's
+    ``clientMessageId`` when it sent one) and ``message_id`` the assistant
+    message; ``metadata`` is reported on the response (conversation, question
+    and message names).
     """
 
     conversation_id: UUID
+    question_id: UUID
     message_id: UUID
     text: str
     attachment_ids: tuple[UUID, ...]
@@ -142,7 +145,7 @@ class ChatService:
         turn: TurnRequest,
         *,
         is_disconnected: Callable[[], Awaitable[bool]],
-    ) -> AsyncIterator[AgentStreamEvent]:
+    ) -> AsyncGenerator[AgentStreamEvent, None]:
         """Store the user message, then return the turn's event stream.
 
         The server owns history: earlier answered turns come from storage.
@@ -183,6 +186,7 @@ class ChatService:
         question = await self._conversations.start_turn(
             turn.conversation_id,
             access=access,
+            message_id=turn.question_id,
             content=turn.text,
             attachment_ids=turn.attachment_ids,
             replace_from=turn.replace_from,
@@ -217,7 +221,7 @@ class ChatService:
         *,
         sandbox: SandboxRuntime | None,
         is_disconnected: Callable[[], Awaitable[bool]],
-    ) -> AsyncIterator[AgentStreamEvent]:
+    ) -> AsyncGenerator[AgentStreamEvent, None]:
         reply = _Reply(turn.request)
         yield reply.created()
         try:
