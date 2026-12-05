@@ -41,13 +41,15 @@ export function Providers({ children }: { children: ReactNode }) {
 
   // Caches follow the session, synchronously before the shell re-renders (lib/session.ts `watchSession`): an expired
   // session keeps every result on screen and only stops in-flight requests; the same person signing in again refetches
-  // what is shown; another account or Sign out drops the previous user's data (the gate has left the page by then).
+  // what is shown; signing in over a visitor's page marks what was read as a visitor stale (the sign-in dialog refetches
+  // it once the workspace context is the member's); another account or Sign out drops the previous user's data.
   useEffect(
     () =>
       watchSession((prev, next) => {
         const change = sessionTransition(prev, next);
         if (change === "expired") void queryClient.cancelQueries();
         else if (change === "renewed") void queryClient.invalidateQueries();
+        else if (change === "signedIn") void queryClient.invalidateQueries({ refetchType: "none" });
         else if (change === "switched" || change === "ended") {
           void queryClient.cancelQueries();
           queryClient.clear();

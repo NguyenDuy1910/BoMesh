@@ -25,23 +25,33 @@ function signInError(error: unknown): string {
   return errorMessage(error);
 }
 
+/** Forgot password: where it goes (the email carries over when one was typed; a username isn't sent anywhere). */
+export interface ForgotLink {
+  href: (email: string | null) => string;
+  /** Runs as the person leaves (the dialog keeps its pending action for the way back). */
+  onLeave?: () => void;
+}
+
 /**
- * Password and Google sign-in (CreateSession), shared by the Sign in page and the
+ * Password and Google sign-in (CreateSession), shared by the Sign in page, the sign-in dialog and the
  * session-expired dialog. The session is stored before `onSignedIn` runs; a failure
  * in either is shown in the form.
  */
 export function SignInForm({
   initialId = "",
-  showForgot = false,
+  forgot,
   googleLast = false,
   onSignedIn,
+  onIdChange,
 }: {
   /** Prefilled email or username; the password field takes focus when given. */
   initialId?: string;
-  showForgot?: boolean;
+  forgot?: ForgotLink;
   /** Sign in page: the password form first, then "or" and Google (preview `P.signin`). The dialog leads with Google. */
   googleLast?: boolean;
   onSignedIn: (session: StoredSession) => Promise<void> | void;
+  /** What is typed as the email or username (the dialog carries an email on to Create account). */
+  onIdChange?: (id: string) => void;
 }) {
   const [id, setId] = useState(initialId);
   const [pw, setPw] = useState("");
@@ -76,7 +86,7 @@ export function SignInForm({
     void enter(() => signInWithPassword(id, pw), "pw");
   }
 
-  const forgotHref = id.includes("@") ? `/password-reset?email=${encodeURIComponent(id.trim())}` : "/password-reset";
+  const typedEmail = id.includes("@") ? id.trim() : null;
 
   const google = googleClientId ? (
     <GoogleSignInButton
@@ -107,6 +117,7 @@ export function SignInForm({
           value={id}
           onChange={(v) => {
             setId(v);
+            onIdChange?.(v);
             if (errors.id) setErrors((e) => ({ ...e, id: undefined }));
           }}
           isInvalid={!!errors.id}
@@ -120,7 +131,7 @@ export function SignInForm({
         </TextField>
         <TextField
           ref={pwRef}
-          className={showForgot ? "field au-pwfield" : "field"}
+          className={forgot ? "field au-pwfield" : "field"}
           value={pw}
           onChange={(v) => {
             setPw(v);
@@ -132,8 +143,8 @@ export function SignInForm({
           <Label>Mật khẩu</Label>
           <PasswordInput autoComplete="current-password" autoFocus={!!initialId} />
           {/* After the input, so Tab goes email → password; the grid shows it at the end of the label row. */}
-          {showForgot ? (
-            <NextLink href={forgotHref} className="link link-button au-forgot">
+          {forgot ? (
+            <NextLink href={forgot.href(typedEmail)} onClick={forgot.onLeave} className="link link-button au-forgot">
               Quên mật khẩu?
             </NextLink>
           ) : null}

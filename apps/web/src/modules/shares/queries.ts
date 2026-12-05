@@ -29,7 +29,7 @@ export function useCopyShareLink() {
   return useCallback(
     async (target: string) => {
       try {
-        const share = await workspaceShareOf(id, target, memberName(id, memberId));
+        const share = await workspaceShareOf(id, target, memberName(id, memberId ?? "me"));
         const url = shareUrl(window.location.origin, share.uri);
         if (!url) throw new Error("Liên kết chia sẻ không có địa chỉ.");
         await navigator.clipboard.writeText(url);

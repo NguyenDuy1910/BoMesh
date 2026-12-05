@@ -7,6 +7,7 @@ import type { Key } from "react";
 
 import { EmptyState, ItemIcon } from "@/components/ui";
 import { useWorkspace } from "@/lib/workspace";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import { newWorkHref, type Workflow, type WorkflowId } from "../kinds";
 
@@ -27,9 +28,10 @@ export function FlowCards({ flows, onPick }: { flows: readonly Workflow[]; onPic
   );
 }
 
-/** First run: what each workflow makes (preview `firstRun`). */
+/** First run: what each workflow makes (preview `firstRun`). Starting one is a member's step: a visitor signs in first. */
 export function FirstRun({ flows }: { flows: readonly Workflow[] }) {
   const router = useRouter();
+  const requireMember = useRequireMember();
   const { hasModule } = useWorkspace();
   if (!flows.length) {
     const spaces = hasModule("spaces");
@@ -55,15 +57,17 @@ export function FirstRun({ flows }: { flows: readonly Workflow[] }) {
         <div className="t-heading">Biến tài liệu thành sản phẩm hoàn chỉnh</div>
         <p className="t-sm muted mt-4">Chọn nội dung bạn cần và tài liệu sử dụng. Mỗi phần đều trích dẫn trang nguồn.</p>
       </div>
-      <FlowCards flows={flows} onPick={(workflow) => router.push(newWorkHref({ workflow }))} />
+      <FlowCards flows={flows} onPick={(workflow) => requireMember(null, () => router.push(newWorkHref({ workflow })))} />
     </>
   );
 }
 
-/** New: one workflow is a direct button; several open the "New ▾" workflow menu (preview `newButton`). */
+/** New: one workflow is a direct button; several open the "New ▾" workflow menu (preview `newButton`). A visitor signs in
+ *  first, then the new work opens. */
 export function NewWorkMenu({ flows, space }: { flows: readonly Workflow[]; space?: string }) {
   const router = useRouter();
-  const start = (workflow: WorkflowId) => router.push(newWorkHref({ workflow, space }));
+  const requireMember = useRequireMember();
+  const start = (workflow: WorkflowId) => requireMember(null, () => router.push(newWorkHref({ workflow, space })));
   const only = flows.length === 1 ? flows[0] : null;
   if (only)
     return (

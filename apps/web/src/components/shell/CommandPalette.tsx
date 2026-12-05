@@ -48,6 +48,7 @@ import { isPlatformOperator, useSession } from "@/lib/session";
 import { getAppearance, resolvedMode, setMode, themeLabel } from "@/lib/theme";
 import { useOptionalWorkspace, type WorkspaceContextValue } from "@/lib/workspace";
 import { roleLabel } from "@/modules/auth/api";
+import { useRequireMember } from "@/modules/auth/gate";
 import { openContribute } from "@/modules/knowledge/components/contribute-store";
 import { catalogHref } from "@/modules/knowledge/model";
 import { openInbox } from "@/modules/inbox";
@@ -215,7 +216,7 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
     const add = (group: string, items: PaletteItem[]) => items.length && out.push({ group, items });
     const enc = encodeURIComponent(query);
 
-    const library = librarySections.filter((x) => x.id !== "files" || Boolean(ws.member.personalCollection));
+    const library = librarySections.filter((x) => x.id !== "files" || Boolean(ws.member?.personalCollection));
     const sectionsOf = (n: NavItem): Section[] =>
       n.sections === "library"
         ? library
@@ -353,6 +354,74 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
     add("Thêm", [{ id: "search", label: `Xem tất cả kết quả cho “${query}”`, icon: List, run: () => go(`/search?q=${enc}`) }]);
     return out;
   }, [query, src, ws, session, router, msg, badges.hasContributions, studio, unread]);
+}
+
+/**
+ * A visitor's palette (preview `paletteResults` for a visitor): the sidebar's pages and the first actions, nothing of their
+ * own and no results; typed words offer Search documents and Ask AI, which ask them to sign in first (`useRequireMember`).
+ */
+function useVisitorGroups(ws: WorkspaceContextValue, q: string): PaletteGroup[] {
+  const router = useRouter();
+  const msg = useMessages();
+  const requireMember = useRequireMember();
+  const query = q.trim();
+
+  return useMemo(() => {
+    const fq = fold(query);
+    const mt = (x: PaletteItem) => !query || fold(x.label).includes(fq);
+    const strong = (x: PaletteItem) => Boolean(query) && ` ${fold(x.label)}`.includes(` ${fq}`);
+    const go = (href: string) => router.push(href);
+    const out: PaletteGroup[] = [];
+    const add = (group: string, items: PaletteItem[]) => items.length && out.push({ group, items });
+    const withKids = (n: NavItem): PageRow[] => [
+      n.id === "chat"
+        ? { id: `page:${n.id}`, label: n.label(msg), icon: n.icon, meta: "⌘⇧O", run: () => startNewChat(go) }
+        : { id: `page:${n.id}`, label: n.label(msg), icon: n.icon, meta: isComingSoon(n) ? "Sắp ra mắt" : undefined, run: () => go(n.href) },
+      ...(query && n.sections === "library"
+        ? librarySections.map((k) => ({ id: `page:${n.id}:${k.id}`, label: k.label(msg), icon: n.icon, meta: n.label(msg), run: () => go(k.href) }))
+        : []),
+    ];
+    const goTo = [...memberNav(ws), ...yourWorkNav(ws, true, projectsAvailable)]
+      .flatMap(withKids)
+      .filter(mt)
+      .sort((x, y) => Number(strong(y)) - Number(strong(x)))
+      .slice(0, query ? 6 : 4);
+    const dark = resolvedMode() === "dark";
+    const actions = (
+      [
+        ws.can("contributions.create") && { id: "contribute", label: "Gửi tài liệu", icon: Upload, run: () => requireMember("contribute", () => openContribute()) },
+        { id: "mode", label: dark ? "Chuyển sang chế độ sáng" : "Chuyển sang chế độ tối", icon: dark ? Sun : Moon, run: () => setMode(dark ? "light" : "dark") },
+        { id: "appearance", label: "Giao diện", icon: Palette, meta: themeLabel(getAppearance().look), run: openAppearance },
+      ] as (PaletteItem | false)[]
+    ).filter((a): a is PaletteItem => Boolean(a) && mt(a as PaletteItem));
+
+    if (!query) {
+      add("Đi đến", goTo);
+      add("Thao tác", actions);
+      return out;
+    }
+    const question = isQuestion(query);
+    const hits = question ? [] : [...goTo, ...actions].filter(strong).slice(0, 3);
+    add("Phù hợp nhất", hits);
+    const search: PaletteItem = {
+      id: "search-docs",
+      label: `Tìm tài liệu cho “${query}”`,
+      icon: Search,
+      meta: "Tài liệu",
+      run: () => requireMember("search", () => go(catalogHref({ q: query }))),
+    };
+    const ask: PaletteItem = {
+      id: "ask",
+      label: `Hỏi AI “${query}”`,
+      icon: Sparkles,
+      meta: "Trả lời kèm nguồn",
+      run: () => requireMember("ask", () => go(`/chat?q=${encodeURIComponent(query)}`)),
+    };
+    add("Tìm kiếm hoặc hỏi", question ? [ask, search] : [search, ask]);
+    add("Đi đến", goTo.filter((x) => !hits.includes(x)));
+    add("Thao tác", actions.filter((x) => !hits.includes(x)));
+    return out;
+  }, [query, ws, router, msg, requireMember]);
 }
 
 function usePlatformGroups(q: string, enabled: boolean): PaletteGroup[] {
@@ -510,6 +579,12 @@ function WorkspacePalette({ ws }: { ws: WorkspaceContextValue }) {
   return <PaletteDialog isOpen={isOpen} q={q} setQ={setQ} groups={groups} placeholder="Tìm, hỏi hoặc đi đến…" />;
 }
 
+function VisitorPalette({ ws }: { ws: WorkspaceContextValue }) {
+  const { isOpen, q, setQ } = usePaletteQuery();
+  const groups = useVisitorGroups(ws, q);
+  return <PaletteDialog isOpen={isOpen} q={q} setQ={setQ} groups={groups} placeholder="Tìm, hỏi hoặc đi đến…" />;
+}
+
 function PlatformPalette() {
   const { isOpen, q, setQ } = usePaletteQuery();
   const operator = isPlatformOperator(useSession());
@@ -520,5 +595,6 @@ function PlatformPalette() {
 /** ⌘K: one search for everything the caller may open (preview `paletteResults`). */
 export function CommandPalette({ mode }: { mode: Exclude<ShellMode, "auth"> }) {
   const ws = useOptionalWorkspace();
-  return mode === "workspace" && ws ? <WorkspacePalette ws={ws} /> : <PlatformPalette />;
+  if (mode !== "workspace" || !ws) return <PlatformPalette />;
+  return ws.visitor ? <VisitorPalette ws={ws} /> : <WorkspacePalette ws={ws} />;
 }

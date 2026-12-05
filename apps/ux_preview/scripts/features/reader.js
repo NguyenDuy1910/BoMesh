@@ -468,6 +468,20 @@
     crumbs([{ label: 'Knowledge', to: '/knowledge' }, { label: 'Not available' }]);
     return `<div class="rdr-msg">${emptyState({ icon: 'file', title: 'This document isn’t available', desc: 'It may have been archived or removed.', actions: btn('Go to Browse', { v: 'primary', href: '/knowledge' }), boxed: true })}</div>`;
   }
+  /** A document address a visitor opened (signed out, or not a member): what Browse shows of it — title, collection, when it
+      changed, its summary — and one action. Reading it is a member's step, so Sign in (or Join) asks first and the Reader then
+      opens here. Anything Browse wouldn't list for them answers like an absent document. */
+  function visitorView(doc, kb) {
+    if (!canOpenRes(doc) || !isSearchable(doc) || kb.personal) return notAvailable();
+    crumbs([{ label: 'Knowledge', to: '/knowledge' }, { label: kb.name, to: kbHref(kb) }, { label: docTitle(doc) }]);
+    const ws = curWs(), when = `Updated ${esc(rel(doc.updated).replace(/^(Just now|Yesterday)$/, s => s.toLowerCase()))}`;
+    const head = `<header class="rdr-head" id="rdr-head"><div class="rdr-head__row">${fileIcon(doc.type, 'lg')}<div class="rdr-head__main"><div class="rdr-head__title-row"><h1 class="rdr-head__title">${esc(docTitle(doc))}</h1></div><div class="rdr-head__meta"><span>${esc(kb.name)}</span>${dot}<span>${when}</span></div></div></div></header>`;
+    const action = S.signedIn
+      ? emptyState({ icon: 'user-plus', title: `Join ${ws.name} to read it`, desc: esc(doc.summary || ''), actions: btn('Join and read', { v: 'primary', act: 'rdr-visitor-open', data: { id: doc.id } }), boxed: true })
+      : emptyState({ icon: 'log-in', title: 'Sign in to read it', desc: esc(doc.summary || ''), actions: btn('Sign in', { v: 'primary', act: 'rdr-visitor-open', data: { id: doc.id } }), boxed: true });
+    return `<div class="rdr">${head}<div class="rdr-body"><div class="rdr-canvas" id="rdr-scroll" data-keep-scroll><div class="rdr-msg">${action}</div></div></div></div>`;
+  }
+  A['rdr-visitor-open'] = el => requireMember({ doc: el.dataset.id }, refresh);
 
   /* ═══════════════ Submissions: seen only by the contributor and the base's reviewers ═══════════════ */
   /** Not published (in review, changes requested, not approved, unpublished, published as a new version): a preview with its
@@ -547,6 +561,7 @@
     view = null;
     const doc = docById(params.id), kb = doc && kbById(doc.kb);
     if (!doc || doc.archived || !kb || kb.archived) return notAvailable();
+    if (isVisitor()) return visitorView(doc, kb);
     if (!canOpenRes(doc)) {
       if (canSeeDoc(doc)) return submissionView(doc, kb, query);
       // Submissions and unpublished documents don't exist for anyone else: no title, no base.

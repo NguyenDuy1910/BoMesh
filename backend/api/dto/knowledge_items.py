@@ -380,6 +380,8 @@ def item_message(record: ItemRecord) -> ItemMessage:
                 owner_summary=record.collection.owner_summary,
             ),
         )
+    if record.catalog:
+        return _catalog_message(name, record)
     return ItemMessage(
         name=name,
         item_kind=record.item_kind,  # type: ignore[arg-type]
@@ -404,6 +406,62 @@ def item_message(record: ItemRecord) -> ItemMessage:
         etag=etags.compute(name, record.update_time),
         collection=_collection(record) if record.collection is not None else None,
         document=_document(record) if record.document is not None else None,
+    )
+
+
+def _catalog_message(name: str, record: ItemRecord) -> ItemMessage:
+    """A visitor's item (``ItemRecord.catalog``, ``auth_contract.md`` "Visitor preview")."""
+    ws = record.workspace_id
+    collection, document = record.collection, record.document
+    return ItemMessage(
+        name=name,
+        item_kind=record.item_kind,  # type: ignore[arg-type]
+        item_type=record.item_type,  # type: ignore[arg-type]
+        display_name=record.display_name,
+        parent_item=item_name(ws, record.parent_id) if record.parent_id else "",
+        ancestors=(
+            [
+                ItemAncestor(name=item_name(ws, ancestor.item_id), display_name=ancestor.display_name)
+                for ancestor in record.ancestors
+            ]
+            if record.ancestors is not None
+            else None
+        ),
+        state=record.state,  # type: ignore[arg-type]
+        create_time=record.create_time,
+        update_time=record.update_time,
+        etag=etags.compute(name, record.update_time),
+        collection=(
+            CollectionFacet(
+                description=collection.description,
+                child_count=collection.child_count,
+                document_count=collection.document_count,
+            )
+            if collection is not None
+            else None
+        ),
+        document=(
+            DocumentFacet(
+                mime_type=document.mime_type,
+                concepts=[
+                    DocumentConcept(
+                        concept=concept_name(ws, label.scheme_code, label.notation),
+                        scheme=scheme_name(ws, label.scheme_code),
+                        primary=label.primary,
+                        state="ACCEPTED",
+                    )
+                    for label in document.concepts
+                    if label.state == "accepted" and label.section_ref is None
+                ],
+                summary=document.summary,
+                publication_state=document.publication_state,  # type: ignore[arg-type]
+                collection_kind=document.collection_kind,  # type: ignore[arg-type]
+                indexing_state=document.indexing_state,  # type: ignore[arg-type]
+                cover=cover_message(document.cover),
+            )
+            if document is not None
+            else None
+        ),
     )
 
 

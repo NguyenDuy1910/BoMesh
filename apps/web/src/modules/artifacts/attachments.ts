@@ -94,6 +94,7 @@ export interface ComposerAttachments {
  */
 export function useComposerFiles(key: string): ComposerAttachments {
   const { id: ws, member } = useWorkspace();
+  const personal = member?.personalCollection;
   const storeKey = `${ws}:${key}`;
   const files = useSyncExternalStore(subscribe, () => stores.get(storeKey) ?? EMPTY, () => EMPTY);
 
@@ -109,7 +110,7 @@ export function useComposerFiles(key: string): ComposerAttachments {
         const entry: ComposerFile = { key: `f${++seq}`, name: file.name, mime: mimeOf(file), kind: "upload", ready: false, progress: 0 };
         if (BLOCKED.test(file.name)) Object.assign(entry, { error: "Không thể đính kèm tệp video và ứng dụng", progress: null });
         else if (file.size > MAX_ATTACHMENT_BYTES) Object.assign(entry, { error: "Lớn hơn 100 MB", progress: null });
-        else if (!member.personalCollection) Object.assign(entry, { error: "Tệp của tôi chưa sẵn sàng", progress: null });
+        else if (!personal) Object.assign(entry, { error: "Tệp của tôi chưa sẵn sàng", progress: null });
         else fresh.push({ file, entry });
         current.push(entry);
       }
@@ -122,7 +123,7 @@ export function useComposerFiles(key: string): ComposerAttachments {
           try {
             const item = await uploadDocument(
               ws,
-              { parentItem: member.personalCollection!, file, displayName: file.name.replace(/\.[^.]+$/, ""), purpose: "CONVERSATION_ATTACHMENT" },
+              { parentItem: personal!, file, displayName: file.name.replace(/\.[^.]+$/, ""), purpose: "CONVERSATION_ATTACHMENT" },
               (fraction) => patch(storeKey, entry.key, { progress: Math.round(fraction * 100) }),
               controller.signal,
             );
@@ -140,7 +141,7 @@ export function useComposerFiles(key: string): ComposerAttachments {
         if (added.length) toast(added.length > 1 ? `Đã thêm ${added.length} tệp vào Tệp của tôi` : `Đã thêm ${added[0]!.file.name} vào Tệp của tôi`);
       });
     },
-    [member.personalCollection, storeKey, ws],
+    [personal, storeKey, ws],
   );
 
   const addRefs = useCallback(
@@ -148,11 +149,11 @@ export function useComposerFiles(key: string): ComposerAttachments {
       const current = [...(stores.get(storeKey) ?? [])];
       for (const item of items) {
         if (current.length >= MAX_ATTACHMENTS || current.some((f) => f.item === item.name)) continue;
-        current.push({ ...chipFileFromItem(item, member.personalCollection), key: `f${++seq}`, kind: "ref", ready: true });
+        current.push({ ...chipFileFromItem(item, personal), key: `f${++seq}`, kind: "ref", ready: true });
       }
       set(storeKey, current);
     },
-    [member.personalCollection, storeKey],
+    [personal, storeKey],
   );
 
   const remove = useCallback(

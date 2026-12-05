@@ -180,7 +180,7 @@
   }
 
   /* ── /s/:token ── */
-  const shUi = key => { const u = ui('sh', {}); if (u.key !== key) Object.assign(u, { key, busy: false, requested: false, asked: false }); return u; };
+  const shUi = key => { const u = ui('sh', {}); if (u.key !== key) Object.assign(u, { key, busy: false, requested: false }); return u; };
   const signedAs = key => `<p class="au-foot">${X.sentence('Signed in as {0} · {1}', `<span class="medium" translate="no">${esc(me().email)}</span>`, linkBtn('Use another account', { act: 'sh-switch', data: { key } }))}</p>`;
   const homeBtn = () => btn('Go to BoMesh', { v: 'secondary', size: 'lg', full: true, act: 'sh-home' });
   const mark = (icon, warn) => `<span class="${cx('au-mark', warn && 'au-mark--warn')}">${ic(icon)}</span>`;
@@ -199,9 +199,9 @@
   };
   P.share = ({ params }) => {
     const key = params.token, u = shUi(key);
-    // Signed out: the sign-in dialog opens over the page (once per link; Sign in brings it back); after it the link resolves.
+    // Signed out: nothing about the target, and nothing opens by itself — Sign in opens the sign-in dialog (link mode), after
+    // which the link resolves for that account.
     if (!S.signedIn) {
-      if (!u.asked) { u.asked = true; setTimeout(() => { if (!S.signedIn && !S.modal) X.signinGate(null, null, { mode: 'link' }); }); }
       return page('link', false, 'Sign in to open this link', 'Links open for people with a BoMesh account. If you were invited, create one with any email.',
         btn('Sign in', { v: 'primary', size: 'lg', full: true, act: 'sh-signin' }));
     }

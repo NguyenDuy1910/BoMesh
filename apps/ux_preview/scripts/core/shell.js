@@ -175,7 +175,7 @@ A['nav-group'] = el => {
   persist(); refresh(); $(`[data-act="nav-group"][data-group="${k}"]`)?.focus();
 };
 
-/** The switcher's workspaces: your own; a visitor also sees the public ones, in directory order (core/workspace.js byDirectory). */
+/** The switcher's workspaces: your own; a visitor also sees the public ones, most members first (core/workspace.js publicWorkspaces). */
 const switchable = () => [...workspacesForMe(), ...(S.cur?.r.mode === 'workspace' && isVisitor() ? publicWorkspacesToJoin() : [])];
 MENUS.ws = () => {
   const row = w => ({ html: `${wsMark(w, 22)}<span class="grow clamp-2">${esc(w.name)}</span>`, checked: S.cur.r.mode !== 'platform' && S.ws === w.id, run: () => switchWorkspace(w.id) });

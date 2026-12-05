@@ -52,9 +52,9 @@ function workFilter(ws: string, me: string, { tab, kind, space, q }: WorkListFil
 /** One page of Work artifacts the caller can read, newest first; re-read every 3 s while a row on it is being generated. */
 export function useWorkList(filter: WorkListFilter) {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, member.name ?? "", filter);
+  const f = workFilter(id, member?.name ?? "", filter);
   const pages = useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
-    enabled: !!member.name,
+    enabled: !!member?.name,
   });
   const generating = (pages.data?.artifacts ?? []).some((a) => a.state === "GENERATING");
   const { refetch } = pages;
@@ -69,11 +69,11 @@ export function useWorkList(filter: WorkListFilter) {
 /** How many Work artifacts match a tab (`pageSize=1` → `totalSize`). */
 export function useWorkCount(tab: WorkListFilter["tab"]) {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, member.name ?? "", { tab });
+  const f = workFilter(id, member?.name ?? "", { tab });
   return useQuery({
     queryKey: [...workKeys.list(id), "count", f],
     queryFn: async () => (await listArtifacts(id, { filter: f, pageSize: 1 })).totalSize ?? 0,
-    enabled: !!member.name,
+    enabled: !!member?.name,
     staleTime: 30_000,
   });
 }
@@ -203,7 +203,7 @@ export interface MaterialPage {
  */
 export function useMaterialDocs(space: Space | null, { mine = false, q = "", enabled = true }: { mine?: boolean; q?: string; enabled?: boolean } = {}) {
   const { id, member } = useWorkspace();
-  const personal = member.personalCollection;
+  const personal = member?.personalCollection;
   const scope = useQuery({
     queryKey: workKeys.docs(id, `scope|${space?.name ?? "-"}`),
     queryFn: () => spaceScope(id, space!),
@@ -261,7 +261,7 @@ export function useMaterialDocs(space: Space | null, { mine = false, q = "", ena
  */
 export function usePassedDocs(ids: readonly string[]) {
   const { id, member } = useWorkspace();
-  const personal = member.personalCollection;
+  const personal = member?.personalCollection;
   return useQuery({
     queryKey: workKeys.docs(id, `passed|${ids.join(",")}`),
     enabled: ids.length > 0,

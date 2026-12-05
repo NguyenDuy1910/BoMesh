@@ -98,6 +98,11 @@ body { --frame-h: 100dvh; container: app / inline-size; position: relative; heig
 /* HeroUI's dropdown trigger scales while pressed; the sidebar triggers do not move. */
 :is(.ws-switch, .user-button, .nav-item).dropdown__trigger { transform: none; }
 .ws-switch[aria-expanded="true"], .user-button[aria-expanded="true"] { background: var(--default-soft); }
+/* Visitor footer: the account button's shape with an accent-tinted mark; the arrow nudges on hover so it reads as "continue". */
+.sidebar__signin .sidebar__signin-mark .avatar__fallback { background: var(--accent-soft); color: var(--accent-soft-foreground); transition: background-color var(--dur-fast), color var(--dur-fast); }
+.sidebar__signin:hover .sidebar__signin-mark .avatar__fallback { background: var(--accent); color: var(--accent-foreground); }
+.sidebar__signin .sidebar__signin-go { transition: transform var(--dur-fast), color var(--dur-fast); }
+.sidebar__signin:hover .sidebar__signin-go { transform: translateX(2px); color: var(--foreground); }
 
 /* Icon rail (desktop, collapsed): the same sidebar at 56 px — workspace mark, expand, search, one icon per page (its name a
    tooltip and still the link's accessible name), groups split by hairlines, counts as small corner badges, the avatar. */

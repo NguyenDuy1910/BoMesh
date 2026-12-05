@@ -7,16 +7,20 @@ import { createContext, useCallback, useContext, useMemo, type ReactNode } from 
 import { api, call, listAll, resourceId, type Schema } from "@/lib/api/client";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
 import { LANDING_PATH } from "@/lib/navigation";
-import { getSession, useSession } from "@/lib/session";
+import { getSession, useSession, useSessionExpired } from "@/lib/session";
 
 /**
- * The active workspace (auth_contract.md "Workspace selection").
+ * The active workspace (auth_contract.md "Workspace selection", "Visitor preview").
  *
  * Sessions carry no workspace: the client picks one from ListWorkspaces
  * (last used on this device, else `users/me/preferences.lastWorkspace`, else
- * the only membership) and names it in every request. Navigation is
- * presentation over TestWorkspaceIamPermissions; the API still authorizes
- * every request.
+ * the only membership) and names it in every request. Signed out — or signed in
+ * without membership in the workspace on screen, or in no workspace at all — the
+ * caller is a *visitor* of an active public workspace (the one previewed on this
+ * device, else the first of the public directory): its identity, reduced settings
+ * and the predefined Member role's permissions, no membership. Navigation is
+ * presentation over TestWorkspaceIamPermissions (a visitor: the Member role); the
+ * API still authorizes every request.
  */
 
 /** Workspace permissions the shell and pages test once per workspace. */
@@ -67,15 +71,22 @@ export interface WorkspaceContextValue {
   id: string;
   /** Resource name `workspaces/{id}`. */
   name: string;
-  /** The caller's membership (`members/me`), with `personalCollection`. */
-  member: Schema<"Member">;
-  /** Bare member ID for `members/{member}` paths. */
-  memberId: string;
+  /** The caller's membership (`members/me`), with `personalCollection`; null for a visitor. */
+  member: Schema<"Member"> | null;
+  /** Bare member ID for `members/{member}` paths; null for a visitor. */
+  memberId: string | null;
   settings: Schema<"WorkspaceSettings"> | null;
+  /** The caller's own workspaces (none signed out). */
   workspaces: Schema<"Workspace">[];
+  /** A visitor's switcher: the public workspaces they aren't in, in directory order (empty for a member). */
+  publicWorkspaces: Schema<"Workspace">[];
+  /** Signed out, or signed in without membership, previewing an ACTIVE PUBLIC workspace. */
+  visitor: boolean;
+  /** A visitor holds the predefined Member role's permissions: pages and buttons show as for a new member (display only). */
   can: (permission: WorkspacePermission) => boolean;
+  /** A visitor never has Spaces. */
   hasModule: (module: WorkspaceModule) => boolean;
-  /** Opens another workspace: discards workspace-scoped routes and caches. */
+  /** Opens another workspace (a public one not yours: previews it): discards workspace-scoped routes and caches. */
   switchTo: (workspaceId: string) => void;
 }
 
@@ -101,7 +112,8 @@ function keepShellContext(user: string, loaded: Loaded | null) {
 }
 
 function keptShellContext(user: string | undefined): Loaded | undefined {
-  if (!user || typeof window === "undefined") return undefined;
+  // A previewed public workspace is on screen instead of the remembered one: nothing kept applies.
+  if (!user || typeof window === "undefined" || previewedWorkspace()) return undefined;
   try {
     const kept = JSON.parse(window.localStorage.getItem(contextKey(user)) ?? "null") as Loaded | null;
     const remembered = window.localStorage.getItem(activeKey(user));
@@ -111,9 +123,30 @@ function keptShellContext(user: string | undefined): Loaded | undefined {
   }
 }
 
-/** Drops every kept shell context (sign out, another account): nothing of a previous user is drawn on this device. */
+/** Drops every kept shell context and the previewed workspace (sign out, another account): nothing of a previous user is
+ *  drawn on this device, and BoMesh opens where it opens for anyone signed out. */
 export function forgetShellContexts() {
   for (const key of Object.keys(window.localStorage)) if (key.startsWith(CONTEXT_PREFIX)) window.localStorage.removeItem(key);
+  forgetPreview();
+}
+
+/**
+ * The public workspace this device previews without membership (preview `previewWorkspace`): chosen in the switcher or
+ * opened by its address `/w/{code}`. Device-wide, signed in or out; dropped once the caller opens one of their own.
+ */
+const PREVIEW_KEY = "bomesh.previewWorkspace";
+
+export function previewedWorkspace(): string | null {
+  return typeof window === "undefined" ? null : window.localStorage.getItem(PREVIEW_KEY);
+}
+
+/** Shows a public workspace to a visitor (nothing is joined) the next time the workspace context loads. */
+export function previewWorkspace(workspaceId: string): void {
+  window.localStorage.setItem(PREVIEW_KEY, workspaceId);
+}
+
+function forgetPreview() {
+  window.localStorage.removeItem(PREVIEW_KEY);
 }
 
 /** The workspace this device last opened for the signed-in user. */
@@ -122,8 +155,9 @@ export function rememberedWorkspace(): string | null {
   return session ? window.localStorage.getItem(activeKey(session.user.name)) : null;
 }
 
-/** Records the choice locally and in `users/me/preferences.lastWorkspace`. */
+/** Records the choice locally and in `users/me/preferences.lastWorkspace`; a previewed workspace gives way to it. */
 export async function rememberWorkspace(workspaceId: string): Promise<void> {
+  forgetPreview();
   const session = getSession();
   if (!session) return;
   window.localStorage.setItem(activeKey(session.user.name), workspaceId);
@@ -156,17 +190,18 @@ export async function listMyWorkspaces(): Promise<Schema<"Workspace">[]> {
   );
 }
 
-/** Public workspaces the chooser offers to join: one page, by name. */
+/** The public directory a switcher or chooser lists: one page. */
 const PUBLIC_WORKSPACES = 50;
 
 /**
- * ACTIVE public workspaces, readable by any signed-in user (ListWorkspaces `visibility = PUBLIC`): one page of
- * {@link PUBLIC_WORKSPACES} by name; with `code`, the one a join link `/w/{code}` names (none when it is private,
- * archived or unknown).
+ * ACTIVE public workspaces, readable by anyone, signed in or not (ListWorkspaces `visibility = PUBLIC`): one page of
+ * {@link PUBLIC_WORKSPACES} in the server's default order (most members, then name; the first is where BoMesh
+ * opens signed out); with `code`, the one a workspace address `/w/{code}` names (none when it is private, archived or
+ * unknown).
  */
 export async function listPublicWorkspaces(code?: string): Promise<Schema<"Workspace">[]> {
   const filter = code === undefined ? "visibility = PUBLIC" : `visibility = PUBLIC AND code = ${JSON.stringify(code)}`;
-  const page = await call(api.GET("/api/v1/workspaces", { params: { query: { filter, orderBy: "displayName", pageSize: code === undefined ? PUBLIC_WORKSPACES : 1 } } }));
+  const page = await call(api.GET("/api/v1/workspaces", { params: { query: { filter, pageSize: code === undefined ? PUBLIC_WORKSPACES : 1 } } }));
   return page.workspaces ?? [];
 }
 
@@ -196,10 +231,13 @@ export async function resolveWorkspace(workspaces: Schema<"Workspace">[], queryC
 
 interface Loaded {
   workspaces: Schema<"Workspace">[];
+  /** Public workspaces not the caller's (a visitor's switcher); absent in contexts kept before visitors existed. */
+  publicWorkspaces?: Schema<"Workspace">[];
   workspace: Schema<"Workspace">;
-  member: Schema<"Member">;
+  member: Schema<"Member"> | null;
   settings: Schema<"WorkspaceSettings"> | null;
   permissions: string[];
+  visitor?: boolean;
 }
 
 type Context = Pick<Loaded, "member" | "settings" | "permissions">;
@@ -220,29 +258,77 @@ async function loadContext(workspace: string): Promise<Context> {
   return { member, settings, permissions: permissions.permissions ?? [] };
 }
 
+/** The predefined role a visitor is shown as (auth_contract.md "Visitor preview": GetPredefinedRole). */
+const MEMBER_ROLE = "workspaceMember";
+
 /**
- * The workspace list and the chosen workspace's context. A workspace remembered on this
- * device is almost always still the choice, so its context loads alongside the list and is
- * used only once the list confirms the membership; otherwise (no longer a member, or none
- * remembered) the context of the resolved workspace loads after it. The API authorizes each call.
+ * A visitor's context (no members/me, no testIamPermissions): the public workspace `target` when it is still in the
+ * directory — else, with `fallback`, the directory's first — with its identity, its settings reduced to modules and
+ * branding, and the Member role's permissions. Null when there is nothing to preview.
+ */
+async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], fallback: boolean): Promise<Loaded | null> {
+  const directory = await listPublicWorkspaces();
+  const choice = directory.find((w) => resourceId(w.name) === target) ?? (fallback ? directory[0] : undefined);
+  if (!choice) return null;
+  const id = resourceId(choice.name);
+  const path = { workspace: id };
+  const [workspace, settings, role] = await Promise.all([
+    call(api.GET("/api/v1/workspaces/{workspace}", { params: { path } })),
+    call(api.GET("/api/v1/workspaces/{workspace}/settings", { params: { path } })).catch(() => null),
+    call(api.GET("/api/v1/roles/{role}", { params: { path: { role: MEMBER_ROLE } } })),
+  ]);
+  previewWorkspace(id);
+  const own = new Set(mine.map((w) => w.name));
+  return {
+    workspaces: mine,
+    publicWorkspaces: directory.filter((w) => !own.has(w.name)),
+    workspace,
+    member: null,
+    settings,
+    permissions: role.includedPermissions ?? [],
+    visitor: true,
+  };
+}
+
+/**
+ * The workspace list and the chosen workspace's context. Signed out: a visitor of the previewed public workspace, else
+ * the directory's first. Signed in: the previewed workspace — a member's own once they joined it, else as a visitor —;
+ * otherwise their remembered workspace. A workspace remembered on this device is almost always still the choice, so its
+ * context loads alongside the list and is used only once the list confirms the membership; otherwise (no longer a
+ * member, or none remembered) the context of the resolved workspace loads after it. In no workspace at all: the first
+ * public one, as a visitor. Null: choose (several memberships, none remembered; or nothing to preview). The API
+ * authorizes each call.
  */
 async function loadWorkspace(queryClient: QueryClient): Promise<Loaded | null> {
-  const user = getSession()!.user.name;
+  const session = getSession();
+  const preview = previewedWorkspace();
+  if (!session) return loadVisitor(preview, [], true);
+  const user = session.user.name;
   const remembered = rememberedWorkspace();
   const listing = listMyWorkspaces();
-  const early = remembered ? loadContext(remembered) : null;
+  const early = !preview && remembered ? loadContext(remembered) : null;
   early?.catch(() => undefined);
   if (!remembered) void queryClient.prefetchQuery(preferencesQuery(user));
   const workspaces = await listing;
-  const chosen = await resolveWorkspace(workspaces, queryClient);
+  let chosen: string | null = null;
+  if (preview && workspaces.some((w) => resourceId(w.name) === preview)) {
+    // The previewed workspace is theirs now (joined, here or elsewhere): it opens as their own.
+    chosen = preview;
+    void rememberWorkspace(preview);
+  } else if (preview) {
+    const visitor = await loadVisitor(preview, workspaces, false);
+    if (visitor) return visitor;
+    forgetPreview();
+  }
+  chosen ??= await resolveWorkspace(workspaces, queryClient);
   const workspace = workspaces.find((w) => resourceId(w.name) === chosen);
   if (!workspace || !chosen) {
     keepShellContext(user, null);
-    return null;
+    return workspaces.length ? null : loadVisitor(null, workspaces, true);
   }
   const context = early && chosen === remembered ? await early : await loadContext(chosen);
   window.localStorage.setItem(activeKey(user), chosen);
-  const loaded = { workspaces, workspace, ...context };
+  const loaded: Loaded = { workspaces, workspace, ...context };
   keepShellContext(user, loaded);
   return loaded;
 }
@@ -274,32 +360,38 @@ export function WorkspaceProvider({
 }: {
   children: ReactNode;
   loading: ReactNode;
-  /** Rendered when no workspace is chosen yet (several memberships, or none). */
+  /** Rendered when there is no workspace to open (several memberships and none chosen; or nothing to preview). */
   chooser: ReactNode;
   failed: (error: unknown, retry: () => void) => ReactNode;
 }) {
   const session = useSession();
+  const expired = useSessionExpired();
+  const user = session?.user.name;
   const router = useRouter();
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: [...workspaceQueryKey, session?.user.name],
+    queryKey: [...workspaceQueryKey, user ?? null],
     queryFn: () => loadWorkspace(queryClient),
-    enabled: Boolean(session),
+    enabled: !expired,
     // A reload draws the shell from this device's last context and revalidates it at once (dated 0: always stale).
-    initialData: () => keptShellContext(session?.user.name),
+    initialData: () => keptShellContext(user),
     initialDataUpdatedAt: 0,
+    // Signing in over a visitor's page keeps that page on screen while the signed-in context loads (not a workspace switch).
+    placeholderData: (previous, previousQuery) => (previous?.visitor && previousQuery?.queryKey[1] !== (user ?? null) ? previous : undefined),
     // Changes come through `patchWorkspaceContext` (settings, logo, workspace edits), so the context stays put meanwhile.
     staleTime: 10 * 60_000,
   });
+  const own = query.data?.workspaces;
 
   const switchTo = useCallback(
     (workspaceId: string) => {
-      void rememberWorkspace(workspaceId).then(() => {
+      const mine = own?.some((w) => resourceId(w.name) === workspaceId);
+      void (mine ? rememberWorkspace(workspaceId) : Promise.resolve(previewWorkspace(workspaceId))).then(() => {
         queryClient.clear();
         router.push(LANDING_PATH);
       });
     },
-    [queryClient, router],
+    [own, queryClient, router],
   );
 
   const value = useMemo<WorkspaceContextValue | null>(() => {
@@ -307,16 +399,19 @@ export function WorkspaceProvider({
     if (!data) return null;
     const granted = new Set(data.permissions);
     const modules = data.settings?.modules ?? {};
+    const visitor = Boolean(data.visitor);
     return {
       workspace: data.workspace,
       id: resourceId(data.workspace.name),
       name: data.workspace.name!,
       member: data.member,
-      memberId: resourceId(data.member.name) || "me",
+      memberId: data.member ? resourceId(data.member.name) || "me" : null,
       settings: data.settings,
       workspaces: data.workspaces,
+      publicWorkspaces: data.publicWorkspaces ?? [],
+      visitor,
       can: (permission) => granted.has(permission),
-      hasModule: (module) => !LATER_PHASE_MODULES[module] && Boolean(modules[module]),
+      hasModule: (module) => !(visitor && module === "spaces") && !LATER_PHASE_MODULES[module] && Boolean(modules[module]),
       switchTo,
     };
   }, [query.data, switchTo]);

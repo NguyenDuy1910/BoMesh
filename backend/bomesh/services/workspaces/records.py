@@ -51,6 +51,8 @@ class WorkspaceRecord:
     member_count: int
     #: Signed download URI of ``WorkspaceSettings.branding.logo`` (``Workspace.logoUri``).
     logo_uri: str | None = None
+    #: Read by a visitor (``auth_contract.md`` "Visitor preview"): identity fields only.
+    visitor: bool = False
 
     @property
     def name(self) -> str:
@@ -133,6 +135,9 @@ class WorkspaceSettings:
     etag: str
     map_background: MapBackground | None = None
     logo: WorkspaceLogo | None = None
+    #: Read by a visitor (``auth_contract.md`` "Visitor preview"): ``modules`` and
+    #: ``branding`` only.
+    visitor: bool = False
 
     @property
     def name(self) -> str:
@@ -164,6 +169,8 @@ class AssistantSettings:
     welcome_message: str
     starter_prompts: tuple[StarterPrompt, ...]
     etag: str
+    #: Read by a visitor: ``welcomeMessage`` and the every-role starters only.
+    visitor: bool = False
 
     @property
     def name(self) -> str:

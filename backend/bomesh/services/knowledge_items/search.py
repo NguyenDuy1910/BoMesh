@@ -22,7 +22,7 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 from uuid import UUID
 
@@ -47,7 +47,7 @@ from bomesh.db.models import (
 from bomesh.document_index import ContextualChunk
 from bomesh.document_structure import CitationTarget
 from bomesh.errors import Unavailable
-from bomesh.iam.authorizer import WorkspaceAccess, WorkspaceRef
+from bomesh.iam.authorizer import WorkspaceAccess, WorkspaceRef, permission_denied
 from bomesh.iam.visibility import ItemVisibility, governing_collection_id
 from bomesh.knowledge import Evidence, ItemKnowledgeRetriever
 from bomesh.request_timing import stage
@@ -80,7 +80,9 @@ from bomesh.services.knowledge_items.records import (
 from bomesh.services.knowledge_items.support import (
     KnowledgeDeps,
     Projector,
+    catalog_record,
     load_referenced,
+    require_catalog_items,
 )
 from bomesh.services.taxonomy.ranking import (
     GROUP_SIZE,
@@ -134,6 +136,17 @@ FACET_FIELDS = frozenset(
         "spaces",
     }
 )
+#: Facets a visitor gets without counts: people, review and assistant data, and spaces
+#: (not part of the visitor preview, ``auth_contract.md``).
+_MEMBER_FACETS = frozenset(
+    {
+        "document.owner",
+        "document.suggestedConcepts",
+        "document.uncertainSchemes",
+        ASSESSMENT_FLAGS_FACET,
+        "spaces",
+    }
+)
 
 
 @dataclass(slots=True)
@@ -165,13 +178,29 @@ class ItemSearchService:
     async def search(
         self, ctx: RequestContext, workspace_id: UUID, request: SearchRequest
     ) -> SearchPage:
-        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "items.search", write=False)
+        """SearchItems. A visitor (``item_model.md`` §6 rule 12) searches the
+        catalog of the Browse scope without ``query`` or ``relatedItem`` (else
+        PERMISSION_DENIED), gets no snippets or references, catalog records, and
+        no counts for member facets (:data:`_MEMBER_FACETS`)."""
+        _, visitor = await self._deps.workspaces.preview(ctx, workspace_id, "items.search")
+        if visitor:
+            if request.query.strip() or request.related_item_id is not None:
+                raise permission_denied("items.search", WorkspaceRef(workspace_id))
+            request = replace(request, snippets=False, references=0)
         with stage("visibility"):
             async with transaction_scope(self._deps.sessions) as session:
-                for referenced in request.referenced_items:
-                    await load_referenced(
-                        session, ctx, workspace_id, referenced, permission="items.get"
+                visibility = await catalog_visibility(
+                    session, ctx.authorizer, ctx.principal, workspace_id, visitor=visitor
+                )
+                if visitor:
+                    await require_catalog_items(
+                        session, visibility, workspace_id, request.referenced_items
                     )
+                else:
+                    for referenced in request.referenced_items:
+                        await load_referenced(
+                            session, ctx, workspace_id, referenced, permission="items.get"
+                        )
                 query = request.query.strip()
                 excluded: UUID | None = None
                 if request.related_item_id is not None:
@@ -184,9 +213,6 @@ class ItemSearchService:
                         if isinstance(part, str) and part
                     )
                     excluded = related.id
-                visibility = await catalog_visibility(
-                    session, ctx.authorizer, ctx.principal, workspace_id
-                )
                 # Only the searcher's own words are interpreted, never a related item's text.
                 plan = (
                     await plan_query(session, workspace_id, ctx.user_id, query)
@@ -223,6 +249,8 @@ class ItemSearchService:
                 for _, _, group_rows in groups:
                     shown.update((row.id, row) for row in group_rows)
                 records = await projector.project_many(list(shown.values()))
+                if visitor:
+                    records = [catalog_record(record) for record in records]
             by_id = {record.item_id: record for record in records}
             results = [self._result(by_id[row.id], hits, request) for row in rows if row.id in by_id]
             with stage("facets"):
@@ -443,7 +471,11 @@ class ItemSearchService:
         values: dict[int, tuple[FacetValue, ...]] = {}
         grouped: list[tuple[int, FacetRequest]] = []
         for position, facet in enumerate(request.facets):
-            if scope_empty or (matched_nothing and facet.matches_request):
+            if (
+                scope_empty
+                or (matched_nothing and facet.matches_request)
+                or (visibility.visitor and facet.field in _MEMBER_FACETS)
+            ):
                 values[position] = _empty_values(facet)
             elif facet.field in _SCALAR_FACETS or facet.field in _INTERVAL_FACETS:
                 grouped.append((position, facet))

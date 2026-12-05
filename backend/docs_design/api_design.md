@@ -107,7 +107,7 @@ also reaches every collection and space. Owner and self rules in
 | `spaceStaff` | space | member + post announcements, events, materials; decide and answer the space's requests |
 | `spaceLead` | space | staff + update/delete the space, its IAM policy, members and request types |
 | `platformOperator` | platform | Accounts and workspaces (read), usage, pause/resume ingestion, ingestion runs/tasks (metadata), retry runs, audit metadata, connectors and ingestion policy (read), taxonomy templates (read), components, incidents |
-| `platformAdmin` | platform | operator + account and workspace lifecycle (create, suspend, activate, archive), the public directory rank (`directoryRank`), connector and ingestion-policy changes, taxonomy templates (create, edit, publish), deciding `CONNECTOR` requests; never workspace content |
+| `platformAdmin` | platform | operator + account and workspace lifecycle (create, suspend, activate, archive), connector and ingestion-policy changes, taxonomy templates (create, edit, publish), deciding `CONNECTOR` requests; never workspace content |
 
 Custom roles live at `workspaces/{workspace}/roles/{role}`.
 
@@ -268,9 +268,7 @@ object-storage prefix — `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`),
 `template` (`ENTERPRISE`, `CAMPUS`), `demo`, `visibility` (`PRIVATE`,
 `PUBLIC`; default `PRIVATE`), `state` (`CREATING`, `ACTIVE`,
 `SUSPENDED`, `ARCHIVED`), `ingestionState` (`ACTIVE`, `PAUSED`),
-`memberCount`, `directoryRank` (optional positive integer, the workspace's
-place in the public directory; set only by platform admins), output-only
-`logoUri` (the signed logo URI from
+`memberCount`, output-only `logoUri` (the signed logo URI from
 `branding.logo`, so the directory and visitors see it without reading the settings), `etag`, times. State rules for every method inside a
 workspace: `CREATING` → `FAILED_PRECONDITION` reason `WORKSPACE_CREATING`;
 `SUSPENDED` → reason `WORKSPACE_SUSPENDED`; `ARCHIVED` is read-only (writes →
@@ -280,27 +278,29 @@ workspace itself are exempt.
 A `PUBLIC` workspace lets any signed-in user join by themselves: `:join`
 makes them an active Member with `roles/workspaceMember`, the same membership
 an admin creates (`auth_contract.md`). Public workspaces form a directory
-ordered by `directoryRank` ascending (unset last), then `memberCount`
-descending, then `displayName`; its first entry is the default workspace a
-client without membership opens. A non-member — signed out or signed in — is a
+ordered by `memberCount` descending, then `displayName`; its first entry is
+the default workspace a client without membership opens. A non-member — signed out or signed in — is a
 *visitor* of an active public workspace and sees what a new member sees, with
 personal pages empty: GetWorkspace, the directory,
 ListItems/SearchItems without `query` over what the `all_members` principal
 reads in the Browse scope, the assistant's welcome message and every-role
-starters, the settings' `modules` and `branding`, the spaces directory and
-its request types (catalog fields), and `roles/workspaceMember`; every action
-and every other method needs membership
-(`auth_contract.md` "Visitor preview"). Making a workspace private stops new
-joins and the visitor preview and keeps every existing member.
+starters, the settings' `modules` and `branding`, the published taxonomy
+(ListConceptSchemes, GetConceptScheme, ListConcepts, GetConcept: published
+schemes and concepts, catalog fields), the spaces directory and its request
+types (catalog fields), and `roles/workspaceMember`; every action and every
+other method needs membership (`auth_contract.md` "Visitor preview"). Making a
+workspace private stops new joins and the visitor preview and keeps every
+existing member.
 
-Implementation status: `directoryRank` and visitor access are not
-implemented; the backend requires membership for every workspace read.
+Implementation status: visitor throttling (`429`) is not implemented, and
+ListSpaces/ListRequestTypes are deliberately not served to visitors while
+Community is unfinished (visitors do not see Spaces).
 
 | Method | HTTP | Permission |
 | --- | --- | --- |
 | CreateWorkspace | `POST /workspaces` (body: the Workspace, with input-only `initialAdminEmail`; `requestId`) → Operation (`CREATING` → `ACTIVE`) | `workspaces.create` (platform) |
-| GetWorkspace / ListWorkspaces | `GET /workspaces/{workspace}` / `GET /workspaces` (filter `state`, `template`, `code`, `displayName`, `visibility`; `orderBy` `directoryRank`, `memberCount`, `displayName`; `filter=visibility = PUBLIC`: the directory of active public workspaces, to anyone, signed in or not, in directory order unless `orderBy` is given) | member, or a visitor of an active public workspace (no token needed); platform sees all (`workspaces.list`) |
-| UpdateWorkspace | `PATCH /workspaces/{workspace}` (`displayName`, `visibility`, `directoryRank`; `code` is immutable → `INVALID_ARGUMENT`) | `workspaces.update`; `directoryRank` needs it on the platform (`platformAdmin`) |
+| GetWorkspace / ListWorkspaces | `GET /workspaces/{workspace}` / `GET /workspaces` (filter `state`, `template`, `code`, `displayName`, `visibility`; `orderBy` `memberCount`, `displayName`; `filter=visibility = PUBLIC`: the directory of active public workspaces, to anyone, signed in or not, in directory order unless `orderBy` is given) | member, or a visitor of an active public workspace (no token needed); platform sees all (`workspaces.list`) |
+| UpdateWorkspace | `PATCH /workspaces/{workspace}` (`displayName`, `visibility`; `code` is immutable → `INVALID_ARGUMENT`) | `workspaces.update` |
 | JoinWorkspace | `POST …:join` → the caller's Member (`roles/workspaceMember`); not `PUBLIC` and `ACTIVE` → `NOT_FOUND`; already a member → `ALREADY_EXISTS`; suspended member → `FAILED_PRECONDITION` reason `MEMBER_SUSPENDED`; a member who left or was removed is reactivated | none (self) |
 | LeaveWorkspace | `POST …:leave` → ends the caller's membership like DeleteMember; last admin → `FAILED_PRECONDITION` reason `LAST_ADMIN` | none (self, active members) |
 | ArchiveWorkspace | `POST …:archive` `{confirmationCode}` (must equal `code`) | `workspaces.archive` |
@@ -1059,12 +1059,12 @@ FAILED, a revision returns it to ACTIVE). **Component** `components/{component}`
 
 | UX surface | Methods |
 | --- | --- |
-| Visitor landing (signed out, or signed in without membership) — the member's sidebar and pages, personal ones empty | ListWorkspaces (`filter=visibility = PUBLIC`, directory order: the first is opened, the rest fill the workspace switcher), GetWorkspace, GetWorkspaceSettings (`modules`, `branding`), GetPredefinedRole (`roles/workspaceMember`: which pages and buttons show), Browse and the knowledge map as a visitor: SearchItems without `query` (filter, facets) and ListItems, both evaluated as the `all_members` principal; New chat: GetWorkspaceAssistant (`welcomeMessage`, every-role starters); Spaces: ListSpaces (directory fields); new request: ListRequestTypes (catalog fields). Saved, My files, projects, contributions, own requests: empty, no call. Sending, searching, submitting, starting a project or request, joining or opening a space opens the sign-in dialog |
-| "Sign in to continue" dialog — the only sign-in for users (any action needing membership: open a document, ask, search, save, contribute; the visitor's Sign in button without an action; invite links) | CreateSession (or CreateUser, then CreateSession), JoinWorkspace only when an action needs membership and the caller is not yet a member, then the original action's methods; a signed-in non-member only JoinWorkspace |
-| Sign in page `/signin` (administrators' entry: reached by address only, or when no public workspace exists), sign up, forgot password, choose workspace | CreateSession, CreateUser, SendPasswordReset, ResetPassword, ListWorkspaces (the caller's, plus `filter=visibility = PUBLIC` for "Public workspaces" with Join), JoinWorkspace, UpdateUserPreferences (`lastWorkspace`) |
+| Visitor landing (signed out, or signed in without membership) — the member's sidebar and pages, personal ones empty | ListWorkspaces (`filter=visibility = PUBLIC`, directory order: the first is opened, the rest fill the workspace switcher), GetWorkspace, GetWorkspaceSettings (`modules`, `branding`), GetPredefinedRole (`roles/workspaceMember`: which pages and buttons show), Browse and the knowledge map as a visitor: SearchItems without `query` (filter, facets) and ListItems, both evaluated as the `all_members` principal, with ListConceptSchemes and ListConcepts (published schemes and concepts: concept facets and "Explore by"); a document's address: ListItems (`filter=name = "…"`, catalog fields; absent → not available) with Sign in; New chat: GetWorkspaceAssistant (`welcomeMessage`, every-role starters); Spaces: ListSpaces (directory fields; not served to visitors yet, the client hides Spaces from them); new request: ListRequestTypes (catalog fields; not served to visitors yet). Saved, My files, projects, contributions, own requests: empty, no call. Any other address shows the nearest of these pages, no dialog. Sending, searching, submitting, starting a project or request, joining or opening a space, reading a document opens the sign-in dialog |
+| "Sign in to continue" dialog — the only sign-in for users, opened only by an action, never by opening a page or a link (any action needing membership: open a document, ask, search, save, contribute; the visitor's Sign in button without an action; Sign in on a link page) | CreateSession (or CreateUser, then CreateSession), JoinWorkspace only when an action needs membership and the caller is not yet a member, then the original action's methods; a signed-in non-member only JoinWorkspace |
+| Sign in page `/signin` (administrators' entry: reached by address only, or by a signed-out console address), sign up, forgot password, choose workspace (signed out with no public workspace: one Sign in, no call) | CreateSession, CreateUser, SendPasswordReset, ResetPassword, ListWorkspaces (the caller's, plus `filter=visibility = PUBLIC` for "Public workspaces" with Join), JoinWorkspace, UpdateUserPreferences (`lastWorkspace`) |
 | Join link `/w/:code` (opens the workspace: a visitor previews it, a member goes straight in) | ListWorkspaces (`filter=visibility = PUBLIC AND code = "…"`; none → "This link doesn't work"), then the visitor landing or the member landing |
 | Account menu → Leave workspace | LeaveWorkspace (hidden for the last admin) |
-| Open a link `/s/:token` (signed out: the sign-in dialog over the link page, then on) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
+| Open a link `/s/:token` (signed out: the link page with Sign in — the dialog opens on it —, then on) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
 | Home | GetMemberHome (greeting; `starterPrompts`; Getting started from `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` — hiding it is a per-browser preference, not stored; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
 | Knowledge map `/knowledge/map` | ListItems (`itemKind = COLLECTION`, `showLocked`), SearchItems, WorkspaceSettings `branding.mapBackground` |
 | New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetMemberHome (`starterPrompts`), ListRecentItems (ask about what you just read) |
@@ -1083,7 +1083,7 @@ FAILED, a revision returns it to ACTIVE). **Component** `components/{component}`
 | People | Members, Groups/Memberships, Roles, Get/SetIamPolicy, AnalyzeWorkspaceIamPolicy, Requests, Shares (INVITE: role, expiry, max uses, copy, revoke, reset) |
 | Assistant, settings, overview, activity, gaps | Assistant, WorkspaceSettings, UpdateWorkspace (`visibility`: Settings → General "Who can join"), WorkspaceOverview, AuditEvents (+summarize, export), KnowledgeGaps, ArchiveWorkspace |
 | Spaces, Work, Requests | Spaces + children, Artifacts (Work kinds), RequestTypes, Requests (`validateOnly`) |
-| Platform console | Workspaces (create/suspend/activate/pauseIngestion/summarizeUsage/exportUsage, UpdateWorkspace `directoryRank`), Users, Connectors, `workspaces/-/ingestionRuns…`, IngestionPolicy, Components, Incidents, `workspaces/-/auditEvents`, `auditEvents` |
+| Platform console | Workspaces (create/suspend/activate/pauseIngestion/summarizeUsage/exportUsage), Users, Connectors, `workspaces/-/ingestionRuns…`, IngestionPolicy, Components, Incidents, `workspaces/-/auditEvents`, `auditEvents` |
 
 Implementation status — UX surfaces without contract support yet (open
 design decisions; the web client shows them as unavailable or leaves the

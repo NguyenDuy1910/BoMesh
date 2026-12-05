@@ -153,10 +153,11 @@ class SettingsService:
         )
 
     async def get_settings(self, ctx: RequestContext, workspace_id: UUID) -> WorkspaceSettings:
-        workspace = await self._resolver.open(
-            ctx, WorkspaceRef(workspace_id), "workspaces.getSettings", write=False
+        """GetWorkspaceSettings; a visitor reads ``modules`` and ``branding`` only."""
+        workspace, visitor = await self._resolver.preview(
+            ctx, workspace_id, "workspaces.getSettings"
         )
-        return self._signed(_settings(workspace))
+        return replace(self._signed(_settings(workspace)), visitor=visitor)
 
     async def update_settings(
         self,
@@ -345,12 +346,21 @@ class SettingsService:
             log.warning("could not delete %s object %s", kind, key, exc_info=True)
 
     async def get_assistant(self, ctx: RequestContext, workspace_id: UUID) -> AssistantSettings:
-        workspace = await self._resolver.open(
-            ctx, WorkspaceRef(workspace_id), "workspaces.getAssistant", write=False
+        """GetWorkspaceAssistant; a visitor reads the welcome message and the
+        every-role starter prompts only."""
+        workspace, visitor = await self._resolver.preview(
+            ctx, workspace_id, "workspaces.getAssistant"
         )
         async with transaction_scope(self._sessions) as session:
             row = await session.get(WorkspaceAssistantSettings, workspace_id)
-            return await _assistant(session, workspace, row)
+            assistant = await _assistant(session, workspace, row)
+        if not visitor:
+            return assistant
+        return replace(
+            assistant,
+            starter_prompts=tuple(p for p in assistant.starter_prompts if not p.roles),
+            visitor=True,
+        )
 
     async def update_assistant(
         self,

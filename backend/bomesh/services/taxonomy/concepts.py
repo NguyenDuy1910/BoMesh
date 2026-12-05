@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 from uuid import UUID
 
@@ -55,7 +55,13 @@ from bomesh.db.models.taxonomy import (
     ConceptScheme,
     MAPPING_MATCH_TYPES,
 )
-from bomesh.errors import AlreadyExists, FailedPrecondition, FieldViolation, InvalidArgument
+from bomesh.errors import (
+    AlreadyExists,
+    FailedPrecondition,
+    FieldViolation,
+    InvalidArgument,
+    NotFound,
+)
 from bomesh.iam.authorizer import Authorizer, Principal
 from bomesh.iam.visibility import item_visibility
 from bomesh.services.kernel.context import RequestContext
@@ -71,6 +77,7 @@ from bomesh.services.taxonomy.support import (
     api_state,
     audit,
     authorize,
+    authorize_read,
     concept_etag,
     concept_views,
     deprecation_pending,
@@ -559,9 +566,9 @@ def _assignment_counts(state: str, visible: ColumnElement[bool]) -> Select[Any]:
 
 
 async def visible_documents(
-    authorizer: Authorizer, principal: Principal, workspace_id: UUID
+    authorizer: Authorizer, principal: Principal, workspace_id: UUID, *, visitor: bool = False
 ) -> ColumnElement[bool]:
-    return (await item_visibility(authorizer, principal, workspace_id)).clause()
+    return (await item_visibility(authorizer, principal, workspace_id, visitor=visitor)).clause()
 
 
 def document_counts_subquery(visible: ColumnElement[bool]) -> Any:
@@ -754,24 +761,49 @@ class ConceptService:
     async def get(
         self, ctx: RequestContext, tenant_id: UUID | None, scheme_code: str, notation: str
     ) -> ConceptRecord:
-        await authorize(ctx, tenant_id, "concepts.get", write=False)
+        """GetConcept; a visitor reads a published concept of a published scheme
+        (catalog fields, counted over the visitor's catalog); anything else
+        answers like an absent concept."""
+        visitor = await authorize_read(ctx, tenant_id, "concepts.get")
         async with transaction_scope(self._deps.sessions) as session:
             scheme = await load_scheme(session, tenant_id, scheme_code)
             concept = await load_concept(session, scheme, notation)
-            return (await concept_records(session, ctx, scheme, [concept]))[0]
+            if not visitor:
+                return (await concept_records(session, ctx, scheme, [concept]))[0]
+            if scheme.published_version is None or api_state(concept) != "published":
+                raise NotFound(
+                    f"Concept '{concept_name(tenant_id, scheme_code, notation)}' does not exist."
+                )
+            assert tenant_id is not None
+            visible = await visible_documents(ctx.authorizer, ctx.principal, tenant_id, visitor=True)
+            counts = await _counts(session, "accepted", visible, [concept.id])
+            (record,) = await concept_records(session, None, scheme, [concept], document_counts=counts)
+            return replace(record, catalog=True)
 
     async def list(
         self, ctx: RequestContext, tenant_id: UUID | None, scheme_code: str, query: ListQuery
     ) -> tuple[list[ConceptRecord], int]:
-        await authorize(ctx, tenant_id, "concepts.list", write=False)
+        """ListConcepts: the working copy; a visitor lists the published concepts of a
+        published scheme (catalog fields, counted over the visitor's catalog)."""
+        visitor = await authorize_read(ctx, tenant_id, "concepts.list")
         async with transaction_scope(self._deps.sessions) as session:
             scheme = await load_scheme(session, tenant_id, scheme_code)
+            if visitor and scheme.published_version is None:
+                raise NotFound(
+                    f"Concept scheme '{scheme_name(tenant_id, scheme_code)}' does not exist."
+                )
             statement = select(Concept).where(Concept.scheme_id == scheme.id)
-            if not query.show_deleted:
+            if visitor:
+                statement = statement.where(
+                    Concept.state == "published", Concept.deleted_at.is_(None)
+                )
+            elif not query.show_deleted:
                 statement = statement.where(Concept.deleted_at.is_(None))
             counts: dict[UUID, int] | None = None
             if tenant_id is not None:
-                visible = await visible_documents(ctx.authorizer, ctx.principal, tenant_id)
+                visible = await visible_documents(
+                    ctx.authorizer, ctx.principal, tenant_id, visitor=visitor
+                )
                 tallied = document_counts_subquery(visible)
                 counted = statement.outerjoin(tallied, tallied.c.concept_id == Concept.id).add_columns(
                     func.coalesce(tallied.c.document_count, 0).label(DOCUMENT_COUNT.name)
@@ -783,9 +815,13 @@ class ConceptService:
             if tenant_id is not None:
                 counts = {concept.id: int(count) for concept, count in rows}
             records = await concept_records(
-                session, ctx, scheme, [concept for concept, _ in rows], document_counts=counts
+                session,
+                None if visitor else ctx,
+                scheme,
+                [concept for concept, _ in rows],
+                document_counts=counts,
             )
-            return records, total
+        return [replace(record, catalog=visitor) for record in records], total
 
     async def update(
         self,

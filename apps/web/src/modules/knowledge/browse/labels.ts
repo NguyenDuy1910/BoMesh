@@ -27,14 +27,16 @@ export type FacetLabel = ((facet: BrowseFacetId, value: string, fallback?: strin
  * (bare IDs) are resolved on demand.
  */
 export function useFacetLabel({ ownerNames, sources = [] }: { ownerNames?: ReadonlyMap<string, string>; sources?: readonly string[] } = {}): FacetLabel {
-  const { id: ws, member } = useWorkspace();
+  const { id: ws, member, visitor } = useWorkspace();
+  const personalCollection = member?.personalCollection;
   const m = useMessages();
   const facets = m.knowledge.browse.facets;
   const taxonomy = useTaxonomy().data;
   const bases = useKnowledgeBases({ showLocked: true });
   const spaces = useSpaces();
   const sourceResults = useQueries({
-    queries: sources.map((sid) => ({ queryKey: knowledgeKeys.source(ws, sid), queryFn: () => getSource(ws, sid), staleTime: 10 * 60_000, retry: false })),
+    // Sources are read by members only: a visitor sees the facet's own names.
+    queries: sources.map((sid) => ({ queryKey: knowledgeKeys.source(ws, sid), queryFn: () => getSource(ws, sid), staleTime: 10 * 60_000, retry: false, enabled: !visitor })),
   });
   const sourceKey = sourceResults.map((s) => s.data?.displayName ?? "").join("|");
 
@@ -51,7 +53,7 @@ export function useFacetLabel({ ownerNames, sources = [] }: { ownerNames?: Reado
         case "src":
           return v === "upload" ? ["Tệp đã tải lên", true] : named(sourceResults.find((s) => resourceId(s.data?.name) === v)?.data?.displayName || fallback, facets.src);
         case "kb":
-          return `workspaces/${ws}/items/${v}` === member.personalCollection ? ["Tệp của tôi", true] : named(bases.data?.find((b) => resourceId(b.name) === v)?.displayName || fallback, facets.kb);
+          return `workspaces/${ws}/items/${v}` === personalCollection ? ["Tệp của tôi", true] : named(bases.data?.find((b) => resourceId(b.name) === v)?.displayName || fallback, facets.kb);
         case "trust":
           return [m.state.verification[v as TrustState]?.label ?? v, true];
         case "upd":
@@ -67,7 +69,7 @@ export function useFacetLabel({ ownerNames, sources = [] }: { ownerNames?: Reado
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sourceKey` captures the resolved sources
-    [taxonomy, spaces.data, ownerNames, sourceKey, bases.data, member.personalCollection, ws, m],
+    [taxonomy, spaces.data, ownerNames, sourceKey, bases.data, personalCollection, ws, m],
   );
   return useMemo(() => Object.assign((f: BrowseFacetId, v: string, fb?: string) => resolve(f, v, fb)[0], { ui: (f: BrowseFacetId, v: string, fb?: string) => resolve(f, v, fb)[1] }), [resolve]);
 }

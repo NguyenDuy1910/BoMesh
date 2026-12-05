@@ -80,6 +80,15 @@ class ListConceptSchemesResponse(ProtoMessage):
 
 
 def scheme_message(record: SchemeRecord) -> ConceptSchemeMessage:
+    if record.catalog:
+        return ConceptSchemeMessage(
+            name=record.name,
+            display_name=record.display_name,
+            description=record.description,
+            purpose=record.purpose.upper(),  # type: ignore[arg-type]
+            position=record.position,
+            published_version=record.published_version,
+        )
     return ConceptSchemeMessage(
         name=record.name,
         display_name=record.display_name,
@@ -292,6 +301,21 @@ def _labels(values: tuple[tuple[str, str], ...]) -> list[ConceptLabelMessage]:
 
 
 def concept_message(record: ConceptRecord) -> ConceptMessage:
+    if record.catalog:
+        return ConceptMessage(
+            name=record.name,
+            display_name=record.display_name,
+            pref_labels=_labels(record.pref_labels),
+            alt_labels=_labels(record.alt_labels),
+            definition=record.definition,
+            broader=list(record.broader),
+            related=list(record.related),
+            color=record.color,
+            icon=record.icon,
+            state=record.state.upper(),  # type: ignore[arg-type]
+            groups=list(record.groups),
+            document_count=record.document_count,
+        )
     return ConceptMessage(
         name=record.name,
         display_name=record.display_name,

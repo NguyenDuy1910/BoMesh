@@ -20,6 +20,7 @@ import { resourceId } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { consumeVisitorWords, useRequireMember } from "@/modules/auth/gate";
 
 import type { Concept, SearchItemsResult } from "../api";
 import { CreateCollectionDialog } from "../bases/components/CreateCollectionDialog";
@@ -473,7 +474,7 @@ function LoadingBody() {
 function EmptyKnowledge() {
   const { can, member } = useWorkspace();
   const [creating, setCreating] = useState(false);
-  const canUpload = can("contributions.create") || !!member.personalCollection;
+  const canUpload = can("contributions.create") || !!member?.personalCollection;
   const canCreate = can("items.create");
   return (
     <>
@@ -507,8 +508,23 @@ function EmptyKnowledge() {
  * URL; the field shows the words as typed, spaces included. On phones Search is an icon that opens into a field taking the
  * whole top row: it stays open while it holds words and folds back when left empty or on Escape. Rendered by the shell's
  * top row, so it keeps its own text: typing never waits for the page to re-declare its header.
+ * A visitor types freely; Enter asks them to sign in, then the words run (`onSubmit`). Words a search address left for them
+ * (`consumeVisitorWords`) wait in the field.
  */
-function BrowseTools({ q, onSearch, onAsk, askTip }: { q: string; onSearch: (q: string) => void; onAsk: () => void; askTip: string }) {
+function BrowseTools({
+  q,
+  onSearch,
+  onSubmit,
+  onAsk,
+  askTip,
+}: {
+  q: string;
+  onSearch: (q: string) => void;
+  /** A visitor's search: typing never searches, Enter does (through the sign-in gate). */
+  onSubmit?: (q: string) => void;
+  onAsk: () => void;
+  askTip: string;
+}) {
   const [text, setText] = useState(q);
   const [searching, setSearching] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -521,7 +537,15 @@ function BrowseTools({ q, onSearch, onAsk, askTip }: { q: string; onSearch: (q: 
     }
   }, [q]);
   useEffect(() => {
-    if (text.trim() === q) return;
+    if (!onSubmit) return;
+    const words = consumeVisitorWords();
+    if (!words) return;
+    setText(words);
+    setSearching(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the visitor's words are read once, on mount
+  }, []);
+  useEffect(() => {
+    if (onSubmit || text.trim() === q) return;
     const t = setTimeout(() => {
       lastQ.current = text.trim();
       onSearch(text.trim());
@@ -550,8 +574,11 @@ function BrowseTools({ q, onSearch, onAsk, askTip }: { q: string; onSearch: (q: 
         onClear={() => {
           setSearching(true);
           lastQ.current = "";
-          onSearch("");
+          if (!onSubmit) onSearch("");
           inputRef.current?.focus();
+        }}
+        onSubmit={(value) => {
+          if (onSubmit && value.trim()) onSubmit(value.trim());
         }}
         onBlur={() => {
           if (!text.trim()) setSearching(false);
@@ -604,7 +631,8 @@ function BrowseTools({ q, onSearch, onAsk, askTip }: { q: string; onSearch: (q: 
 export function BrowsePage() {
   const router = useRouter();
   const search = useSearchParams();
-  const { hasModule } = useWorkspace();
+  const { hasModule, visitor } = useWorkspace();
+  const requireMember = useRequireMember();
   const { toResource, taxonomy } = useKnowledgeModel();
   const allFacets = useMemo(() => browseFacets(hasModule("spaces"), taxonomy), [hasModule, taxonomy]);
   const schemes = allFacets.filter((f) => f.scheme);
@@ -664,28 +692,31 @@ export function BrowsePage() {
 
   /** Ask AI: the query (or the filtered set) becomes a cited conversation grounded in these documents; with neither, a new
    *  conversation over everything the caller can read. */
-  const ask = () => {
-    if (!p.q && !n) {
-      startNewChat((href) => router.push(href));
-      return;
-    }
-    const docs = cat.rows.filter((r) => ["SUCCEEDED", "OUTDATED"].includes(r.item?.document?.indexingState ?? "")).slice(0, 8);
-    const scope = labels.length ? ` (${labels.join(", ")})` : "";
-    const q = p.q
-      ? (/\?\s*$/.test(p.q) ? p.q : `Các tài liệu này nói gì về “${p.q}”?`) + scope
-      : `Cho tôi tổng quan về các tài liệu này${scope}: các ý chính, điểm khác nhau và thông tin nào mới nhất.`;
-    const qs = new URLSearchParams({ q, send: "1" });
-    for (const d of docs) qs.append("doc", resourceId(d.item?.name));
-    router.push(`/chat?${qs}`);
-  };
+  const ask = () =>
+    requireMember("ask", () => {
+      if (!p.q && !n) {
+        startNewChat((href) => router.push(href));
+        return;
+      }
+      const docs = cat.rows.filter((r) => ["SUCCEEDED", "OUTDATED"].includes(r.item?.document?.indexingState ?? "")).slice(0, 8);
+      const scope = labels.length ? ` (${labels.join(", ")})` : "";
+      const q = p.q
+        ? (/\?\s*$/.test(p.q) ? p.q : `Các tài liệu này nói gì về “${p.q}”?`) + scope
+        : `Cho tôi tổng quan về các tài liệu này${scope}: các ý chính, điểm khác nhau và thông tin nào mới nhất.`;
+      const qs = new URLSearchParams({ q, send: "1" });
+      for (const d of docs) qs.append("doc", resourceId(d.item?.name));
+      router.push(`/chat?${qs}`);
+    });
   const askTip = p.q ? "Nhận câu trả lời có nguồn từ các tài liệu này" : n ? "Nhận tổng quan có nguồn từ các tài liệu này" : "Hỏi AI — trả lời có nguồn từ các tài liệu bạn được xem";
 
-  /** Click, Enter or Space: the shared document preview (a near-full-screen sheet on phones), at the matching blocks when the search returned a reference. */
-  const select = (r: Resource, result: SearchItemsResult) => {
-    const match = referenceOfResult(result);
-    if (match) openCitation({ ...match.reference, collection: r.base?.name });
-    else openDocumentPreview({ item: r.item?.name ?? r.id, listed: r.item, q: p.q });
-  };
+  /** Click, Enter or Space: the shared document preview (a near-full-screen sheet on phones), at the matching blocks when the
+   *  search returned a reference. Opening a document is a member's step: a visitor signs in first, then it opens. */
+  const select = (r: Resource, result: SearchItemsResult) =>
+    requireMember({ doc: r.id, title: r.title }, () => {
+      const match = referenceOfResult(result);
+      if (match) openCitation({ ...match.reference, collection: r.base?.name });
+      else openDocumentPreview({ item: r.item?.name ?? r.id, listed: r.item, q: p.q });
+    });
 
   const sort = (p.sort || defaultSort(p)) as CatalogSort;
   const def = defaultSort(p);
@@ -918,7 +949,15 @@ export function BrowsePage() {
   return (
     <Page width="wide" className="cat">
       <KnowledgeHeader
-        center={<BrowseTools q={p.q} onSearch={(q) => apply({ ...p, q })} onAsk={ask} askTip={askTip} />}
+        center={
+          <BrowseTools
+            q={p.q}
+            onSearch={(q) => apply({ ...p, q })}
+            onSubmit={visitor ? (q) => requireMember("search", () => apply({ ...p, q })) : undefined}
+            onAsk={ask}
+            askTip={askTip}
+          />
+        }
         actions={
           <>
             <IconButton icon={Network} tip="Bản đồ tài liệu" href="/knowledge/map" size="sm" className="cat-mapbtn" />

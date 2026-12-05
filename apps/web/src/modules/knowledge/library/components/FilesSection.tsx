@@ -15,6 +15,7 @@ import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { toast } from "@/components/ui/Toast";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { useWorkspace } from "@/lib/workspace";
+import { useRequireMember } from "@/modules/auth/gate";
 import { createIngestionRun } from "@/modules/curation/api";
 import { nameSearch } from "@/modules/curation/docFilter";
 
@@ -33,10 +34,12 @@ const PROCESSABLE: Readonly<Record<string, true>> = { PENDING: true, FAILED: tru
 
 /**
  * My files (the member's personal collection, preview `filesTab`): upload, process, share as knowledge, one server
- * page at a time (search matches the name). The section's one action, Upload, ends its toolbar.
+ * page at a time (search matches the name). The section's one action, Upload, ends its toolbar. A visitor has no files
+ * (nothing is read): the empty state, Upload asking them to sign in first.
  */
 export function FilesSection() {
-  const { id: ws, can } = useWorkspace();
+  const { id: ws, can, visitor } = useWorkspace();
+  const requireMember = useRequireMember();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
   const search = nameSearch(useDebounced(q, SEARCH_PAUSE_MS));
@@ -68,16 +71,17 @@ export function FilesSection() {
   }
 
   const upload = (size?: "sm") => (
-    <Button variant="primary" size={size} onPress={() => openContribute({ mode: "private" })}>
+    <Button variant="primary" size={size} onPress={() => requireMember(null, () => openContribute({ mode: "private" }))}>
       <Upload className="i" aria-hidden />
       Tải lên
     </Button>
   );
+  const empty = <EmptyState icon={Upload} title="Chưa có tệp" description="Tải lên ghi chú hoặc bản nháp để đặt câu hỏi. Chỉ bạn có thể xem." actions={upload()} boxed />;
 
+  if (visitor) return empty;
   if (files.data === undefined) return files.isError ? <ErrorState error={files.error} onRetry={() => void files.refetch()} /> : <SkeletonRows rows={4} />;
   const total = files.total ?? items.length;
-  if (!total && !search && files.page === 1)
-    return <EmptyState icon={Upload} title="Chưa có tệp" description="Tải lên ghi chú hoặc bản nháp để đặt câu hỏi. Chỉ bạn có thể xem." actions={upload()} boxed />;
+  if (!total && !search && files.page === 1) return empty;
   const rows = items.map((item) => toResource(item));
 
   return (

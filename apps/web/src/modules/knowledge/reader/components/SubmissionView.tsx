@@ -36,7 +36,7 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
   const { member, can } = useWorkspace();
   const m = useMessages();
   const ops = useDocumentOperations();
-  const me = member.name ?? "";
+  const me = member?.name ?? "";
   const contributor = c?.contributor || r.owner || "";
   const mine = !!contributor && contributor === me;
   const reviewer = can("contributions.review") && !r.isPersonal;

@@ -2,12 +2,13 @@
 
 import { Button, Input, TextField } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, ChevronUp, History, Info, Quote, RotateCcw, Search, Send, ShieldCheck, Sparkles, X } from "lucide-react";
+import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, Send, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout } from "@/components/ui/Callout";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
 import { StatusChip } from "@/components/ui/StatusChip";
@@ -15,14 +16,16 @@ import { Tip } from "@/components/ui/Tip";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { fmtDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
+import { useRequireMember } from "@/modules/auth/gate";
 import { converse, createConversation } from "@/modules/chat/api";
 import type { AnswerSource } from "@/modules/chat/turn";
 
 import { locationLabel, type Reference } from "../../content/reference";
 import { indexStatusOf, type Resource } from "../../model";
 import { useDocumentOperations } from "../../operations";
-import { useItemPermissions, useKnowledgeModel, useMember, useRecordRecent } from "../../queries";
+import { useItemPermissions, useKnowledgeModel, useListItems, useMember, useRecordRecent } from "../../queries";
 import { DemoChip } from "../../components/KnowledgeHeader";
 import { ResourceMenu, SaveButton, type MenuEntry } from "../../components/ResourceActions";
 import { TrustChip, useTrust } from "../../components/TrustChip";
@@ -44,8 +47,72 @@ import { useOriginCrumbs } from "./useOriginCrumbs";
  * revision with its Highlights drawn — boxes over the PDF pages, cell ranges in the grid — or its quote marked in
  * text, and the reading bar steps through them; `?q=` marks a search. The side panel (Ask · About · Related) opens
  * on demand. Deep links: `?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=&ask=1` (`../links`).
+ * A visitor sees what Browse shows of it and signs in to read it ({@link VisitorDocument}).
  */
 export function ReaderPage({ itemId }: { itemId: string }) {
+  const { visitor } = useWorkspace();
+  return visitor ? <VisitorDocument itemId={itemId} /> : <MemberReader itemId={itemId} />;
+}
+
+/**
+ * A document address a visitor opened (preview `visitorView`): what Browse shows of it — title, collection, when it
+ * changed, its summary — over one action. Reading it is a member's step: Sign in (signed in without membership, Join and
+ * read) asks first, and once they're a member this page is the Reader. Anything Browse wouldn't list for them (ListItems
+ * `name = …` finds nothing) answers like an absent document.
+ */
+function VisitorDocument({ itemId }: { itemId: string }) {
+  const { id: ws } = useWorkspace();
+  const { toResource } = useKnowledgeModel();
+  const list = useListItems({ filter: `name = ${JSON.stringify(`workspaces/${ws}/items/${itemId}`)}`, pageSize: 1 });
+  const found = list.data?.items?.[0];
+  const r = useMemo(() => (found ? toResource(found) : null), [found, toResource]);
+
+  if (list.isPending || list.isPlaceholderData) return <ReaderSkeleton />;
+  if (list.isError) {
+    return (
+      <div className="rdr-msg">
+        <ErrorState error={list.error} title="Không tải được tài liệu này" onRetry={() => void list.refetch()} />
+      </div>
+    );
+  }
+  if (!r || r.item.itemKind !== "DOCUMENT" || r.deleted || r.isPersonal) return <Unavailable />;
+  return <VisitorDocumentView resource={r} />;
+}
+
+function VisitorDocumentView({ resource: r }: { resource: Resource }) {
+  const { workspace } = useWorkspace();
+  const session = useSession();
+  const requireMember = useRequireMember();
+  const crumbs = useOriginCrumbs("", r);
+  // Once they've signed in (and joined), the workspace context makes this page the Reader: nothing more to run.
+  const read = () => requireMember({ doc: r.id, title: r.title }, () => undefined);
+  const signedIn = !!session;
+  return (
+    <div className="rdr">
+      <PageChrome crumbs={crumbs} />
+      <ReaderHead resource={r} chips={null} meta={[r.base?.displayName, <Updated key="u" at={r.updated} />]} />
+      <div className="rdr-body">
+        <div className="rdr-canvas" id="rdr-scroll">
+          <div className="rdr-msg">
+            <EmptyState
+              icon={signedIn ? UserPlus : LogIn}
+              title={signedIn ? `Tham gia ${workspace.displayName ?? ""} để đọc tài liệu này` : "Đăng nhập để đọc tài liệu này"}
+              description={r.summary}
+              actions={
+                <Button variant="primary" onPress={read}>
+                  {signedIn ? "Tham gia và đọc" : "Đăng nhập"}
+                </Button>
+              }
+              boxed
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MemberReader({ itemId }: { itemId: string }) {
   const item = useReaderItem(itemId);
   const { toResource } = useKnowledgeModel();
   const resource = useMemo(() => (item.data ? toResource(item.data) : null), [item.data, toResource]);

@@ -47,10 +47,11 @@ export function useFreshCount({ enabled = true }: { enabled?: boolean } = {}) {
 
 /** Every shared collection the caller can see (locked roots included; personal ones are never drawn), as roots with their nested collections. */
 export function useAtlasTree() {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const query = useQuery({
-    queryKey: atlasKeys.collections(id),
-    queryFn: () => listAllItems(id, { filter: "itemKind = COLLECTION AND itemType = STANDARD", showLocked: true, view: "BASIC" }, 5000),
+    queryKey: visitor ? [...atlasKeys.collections(id), "visitor"] : atlasKeys.collections(id),
+    // A visitor reads what all members read: no LOCKED collections (auth_contract.md "Visitor preview").
+    queryFn: () => listAllItems(id, { filter: "itemKind = COLLECTION AND itemType = STANDARD", showLocked: !visitor, view: "BASIC" }, 5000),
     staleTime: 60_000,
   });
   const tree = useMemo(() => {

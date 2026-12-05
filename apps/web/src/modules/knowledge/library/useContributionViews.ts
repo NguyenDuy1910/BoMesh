@@ -47,7 +47,7 @@ export function useContributionViews(contributions: readonly Contribution[]) {
   const names = useMemberNames(
     contributions.flatMap((c) => [c.contributor, c.decision?.reviewer, ...(c.events ?? []).map((e) => e.actor)]),
   );
-  const me = member.name ?? "";
+  const me = member?.name ?? "";
 
   const view = useCallback(
     (c: Contribution): ContributionView => {

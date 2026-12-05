@@ -84,36 +84,46 @@ function SwitchAccount() {
 }
 
 /**
- * Signed-out visitors go to Sign in, then come back here. A session that expires while
- * the page is open keeps the page (and its client state) behind `SessionExpiredDialog`;
- * one already expired when the page loads has nothing to keep, so Sign in explains instead.
+ * The session boundary. Signed out, workspace pages render for a visitor (`lib/workspace`): nothing asks anyone to sign in
+ * until they act; only the Platform console (`platform`) sends a signed-out visit to its administrators' Sign in page. A
+ * session that expires while the page is open keeps the page (and its client state) behind `SessionExpiredDialog`; one
+ * already expired when the page loads shows the same dialog over the loading shell (its data can't load without a session).
  */
-function RequireSession({ children }: { children: ReactNode }) {
+function SessionBoundary({ platform, children }: { platform?: boolean; children: ReactNode }) {
   const hydrated = useHydrated();
   const session = useSession();
   const expired = useSessionExpired();
   const href = useCurrentHref();
   const expiredOpened = useOpened(expired);
-  // The user this page is rendered for: whoever had a working session when it first rendered.
+  // The user this page is rendered for: whoever had a working session when it first rendered (or signed in over a
+  // visitor's page); none while signed out.
   const [owner, setOwner] = useState<string | null>(null);
   if (hydrated && session && !expired && owner === null) setOwner(session.user.name);
+  if (hydrated && !session && owner !== null) setOwner(null);
   if (!hydrated) return <ShellSkeleton />;
-  if (!session) return <Redirect to={signInHref(href)} />;
-  if (owner === null) return expired ? <Redirect to={signInHref(href, "expired")} /> : <ShellSkeleton />;
+  if (!session) return platform ? <Redirect to={signInHref(href)} /> : <>{children}</>;
+  const dialog = expiredOpened ? <SessionExpiredDialog session={expired ? session : null} /> : null;
+  if (owner === null)
+    return (
+      <>
+        <ShellSkeleton />
+        {dialog}
+      </>
+    );
   if (session.user.name !== owner) return <SwitchAccount />;
   return (
     <>
       {children}
-      {expiredOpened ? <SessionExpiredDialog session={expired ? session : null} href={href} /> : null}
+      {dialog}
     </>
   );
 }
 
-/** `(app)` layout body: session → active workspace → workspace shell. */
+/** `(app)` layout body: session (or a visitor) → active workspace → workspace shell. */
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const href = useCurrentHref();
   return (
-    <RequireSession>
+    <SessionBoundary>
       <WorkspaceProvider
         loading={<ShellSkeleton />}
         chooser={<Redirect to={`/workspaces?next=${encodeURIComponent(href)}`} />}
@@ -131,16 +141,16 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
       >
         <AppShell mode="workspace">{children}</AppShell>
       </WorkspaceProvider>
-    </RequireSession>
+    </SessionBoundary>
   );
 }
 
-/** `p/` layout body: session → platform role → platform console shell. */
+/** `p/` layout body: session → platform role → platform console shell; signed out, the Sign in page. */
 export function PlatformShell({ children }: { children: ReactNode }) {
   const session = useSession();
   return (
-    <RequireSession>
+    <SessionBoundary platform>
       <AppShell mode="platform">{isPlatformOperator(session) ? children : <NoAccess />}</AppShell>
-    </RequireSession>
+    </SessionBoundary>
   );
 }

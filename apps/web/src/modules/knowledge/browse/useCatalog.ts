@@ -127,7 +127,7 @@ export function useCatalog(p: BrowseParams, facets: readonly BrowseFacetDef[]): 
 
   // Cheap to derive; recomputed per render so paging callbacks never go stale.
   const roots = new Set((bases.data ?? []).map((b) => resourceId(b.name)));
-  if (member.personalCollection) roots.add(resourceId(member.personalCollection));
+  if (member?.personalCollection) roots.add(resourceId(member.personalCollection));
   const options = (f: BrowseFacetDef, counts: Map<string, { count: number | null; label?: string }>): BrowseOption[] => {
     for (const v of p.filters[f.id] ?? []) if (!counts.has(v)) counts.set(v, { count: 0 });
     let opts: BrowseOption[] = [...counts].map(([value, x]) => ({ value, label: label(f.id, value, x.label), ui: label.ui(f.id, value, x.label), count: x.count, on: !!p.filters[f.id]?.includes(value) }));

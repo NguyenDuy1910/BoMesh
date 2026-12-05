@@ -36,9 +36,7 @@
 .au-form-error { margin: 0; }
 .au-foot { margin-top: 24px; text-align: center; font-size: 13px; color: var(--muted); }
 .au-foot .link-button { font-size: 13px; }
-/* Why the person is on Sign in (?reason=expired); replaces the welcome line. */
-.au-notice { margin: -12px 0 28px; }
-/* Session expired: the sign-in form inside a small dialog over the page that stays open. */
+/* Session expired and the sign-in dialog: the sign-in form inside a small dialog over the page that stays open. */
 .au-reauth .au-or { margin: 16px 0; }
 .au-reauth > .au-form-error { margin: 16px 0 0; }
 .au-reauth > .button--primary { margin-top: 20px; }
@@ -46,6 +44,8 @@
 .au-reauth__icon { background: var(--accent-soft); color: var(--accent-soft-foreground); border-radius: var(--radius-xl); }
 .au-reauth__icon .i { width: 20px; height: 20px; }
 .au-reauth .au-foot { margin-top: 16px; }
+/* The sign-in dialog reopened after a password reset: "Password changed" above the form. */
+.au-gate__notice { margin-bottom: 16px; }
 
 /* Password strength */
 .au-strength { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
@@ -145,16 +145,8 @@
   .au-ws .item__meta { display: none; }   /* names first; “last opened” is a nice-to-have on phones */
 }
 
-/* Public workspaces (Choose a workspace) and the join landing /w/{code} (preview `P.joinWorkspace`) */
+/* Public workspaces (Choose a workspace) */
 .au-group__note { margin: 8px 4px 0; text-wrap: pretty; }
 /* In no workspace: Join leads the page, so its group sits right under the header; waiting for an admin is a quiet line. */
 .au-group--lead { margin-top: 0; }
 .au-wait { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; margin-top: 32px; padding-top: 20px; border-top: 1px solid var(--separator); font-size: 13px; color: var(--muted); text-align: center; }
-.au-join { display: flex; flex-direction: column; gap: 20px; }
-.au-join__head { display: flex; align-items: center; gap: 14px; }
-.au-join__id { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
-.au-join__name { margin: 0; overflow-wrap: anywhere; }
-.au-join__can { padding: 14px 16px; border-radius: var(--radius-xl); background: var(--surface-secondary); }
-.au-join__list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; font-size: var(--text-sm); }
-.au-join__list li { display: flex; align-items: flex-start; gap: 10px; }
-.au-join__list .i { flex: none; margin-top: 2px; color: var(--accent); }

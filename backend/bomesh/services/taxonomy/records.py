@@ -38,6 +38,9 @@ class SchemeRecord:
     create_time: datetime
     update_time: datetime
     etag: str
+    #: Read by a visitor (``auth_contract.md`` "Visitor preview"): name, display
+    #: name, description, purpose, position and published version only.
+    catalog: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +86,9 @@ class ConceptRecord:
     update_time: datetime
     delete_time: datetime | None
     etag: str
+    #: Read by a visitor: name, labels, definition, broader and related concepts,
+    #: groups, color, icon, state and the visitor's document count only.
+    catalog: bool = False
 
 
 @dataclass(frozen=True, slots=True)

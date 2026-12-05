@@ -77,7 +77,7 @@ export const vi = {
     resetPassword: "Đặt lại mật khẩu",
     chooseWorkspace: "Chọn không gian làm việc",
     sharedLink: "Liên kết chia sẻ",
-    joinWorkspace: "Tham gia không gian làm việc",
+    workspaceLink: "Liên kết không gian làm việc",
     notFound: "Không tìm thấy",
     platformConsole: "Bảng điều khiển nền tảng",
     workspaces: "Không gian làm việc",
@@ -116,6 +116,9 @@ export const vi = {
       sourceChanged: ({ name }: { name: string }) => `“${name}” đã thay đổi`,
       someSourceChanged: "Một nguồn đã thay đổi",
       sourcesChanged: ({ count }: { count: number }) => `${count} nguồn đã thay đổi`,
+      /** A visitor's footer row, where the account button sits (preview `sidebar()` signed out). */
+      signIn: "Đăng nhập",
+      signInHint: "Để hỏi AI và mở tài liệu",
     },
     topbar: {
       openSidebar: "Mở thanh bên",
@@ -227,5 +230,41 @@ export const vi = {
       published: PUBLISHED,
       rejected: DECLINED,
     },
+  },
+
+  /** Signing in: the sign-in dialog (preview `M.signinGate`) and where BoMesh opens with nothing to preview. */
+  auth: {
+    signIn: "Đăng nhập",
+    gate: {
+      title: "Đăng nhập để tiếp tục",
+      /** The one sentence naming what the visitor asked to do. */
+      doc: ({ title }: { title: string }) => `Đăng nhập để mở “${title}”.`,
+      ask: "Đăng nhập để hỏi trợ lý.",
+      search: ({ workspace }: { workspace: string }) => `Đăng nhập để tìm kiếm trong ${workspace}.`,
+      contribute: "Đăng nhập để gửi tài liệu.",
+      project: "Đăng nhập để tạo dự án.",
+      request: "Đăng nhập để gửi yêu cầu.",
+      other: "Đăng nhập để tiếp tục.",
+      link: "Đăng nhập để mở liên kết này.",
+      youWillJoin: ({ workspace }: { workspace: string }) => `Bạn sẽ tham gia ${workspace}.`,
+      joinTitle: ({ workspace }: { workspace: string }) => `Tham gia ${workspace} để tiếp tục`,
+      joinDescription: "Đây là không gian làm việc công khai: bạn trở thành thành viên và có thể rời đi bất cứ lúc nào.",
+      join: "Tham gia và tiếp tục",
+      joined: ({ workspace }: { workspace: string }) => `Bạn đã tham gia ${workspace}`,
+      newHere: "Mới dùng BoMesh?",
+      createAccount: "Tạo tài khoản",
+      passwordChanged: "Đã đổi mật khẩu",
+      passwordChangedDescription: "Bạn đã đăng xuất trên mọi thiết bị. Hãy đăng nhập bằng mật khẩu mới.",
+    },
+    signUpLead: {
+      join: ({ workspace }: { workspace: string }) => `Tạo tài khoản để tiếp tục. Bạn sẽ tham gia ${workspace}.`,
+      link: "Tạo tài khoản để mở liên kết bạn được gửi.",
+      plain: "Được quản trị viên mời? Hãy dùng email đã nhận lời mời.",
+    },
+    welcome: {
+      title: "Chào mừng bạn đến với BoMesh",
+      description: "Đăng nhập để mở không gian làm việc của bạn.",
+    },
+    signedOut: "Đã đăng xuất",
   },
 } as const;

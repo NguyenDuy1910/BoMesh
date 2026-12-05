@@ -163,7 +163,13 @@ class DocumentFacet:
 
 @dataclass(frozen=True, slots=True)
 class ItemRecord:
-    """One Item as the caller may see it; ``access`` LOCKED carries only the locked fields."""
+    """One Item as the caller may see it; ``access`` LOCKED carries only the locked fields.
+
+    ``catalog``: a visitor's read (``auth_contract.md`` "Visitor preview"), shown
+    with its catalog fields only (name, kind and type, display name, parent and
+    ancestors, times, the collection's description and counts, the document's
+    summary, accepted concepts and cover).
+    """
 
     workspace_id: UUID
     item_id: UUID
@@ -183,6 +189,7 @@ class ItemRecord:
     ancestors: tuple[Ancestor, ...] | None = None
     collection: CollectionFacet | None = None
     document: DocumentFacet | None = None
+    catalog: bool = False
 
 
 @dataclass(frozen=True, slots=True)

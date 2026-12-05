@@ -37,8 +37,9 @@ import type { WorkspaceModule, WorkspacePermission } from "@/lib/workspace";
 export type ShellMode = "auth" | "workspace" | "platform";
 
 /**
- * Where a signed-in person lands (preview `landingRoute()`): Knowledge › Browse, in every workspace — after sign-in, a
- * workspace switch, joining or accepting an invite, and Back to workspace. New chat is the sidebar row below it.
+ * Where people land (preview `landingRoute()`): Knowledge › Browse, in every workspace — where BoMesh opens (a visitor's
+ * preview too), after sign-in, a workspace switch, joining or accepting an invite, and Back to workspace. New chat is the
+ * sidebar row below it.
  */
 export const LANDING_PATH = "/knowledge";
 
@@ -228,6 +229,8 @@ export interface NavItem {
 export interface NavAccess {
   can: (permission: WorkspacePermission) => boolean;
   hasModule: (module: WorkspaceModule) => boolean;
+  /** Previewing a public workspace without membership: only the preview's pages open (`routeGate`). */
+  visitor?: boolean;
 }
 
 /**
@@ -315,6 +318,8 @@ export interface RouteInfo {
   module?: WorkspaceModule;
   /** The page manages its own scrolling (chat, reader, work item). */
   bare?: boolean;
+  /** A visitor (signed out, or not a member of the public workspace on screen) opens it as it is (preview `VISITOR_PAGES`). */
+  visitor?: true;
 }
 
 interface RouteDef extends RouteInfo {
@@ -329,26 +334,26 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/password-reset/:token", title: place("resetPassword"), mode: "auth" },
   { pattern: "/workspaces", title: place("chooseWorkspace"), mode: "auth" },
   { pattern: "/s/:token", title: place("sharedLink"), mode: "auth" },
-  { pattern: "/w/:code", title: place("joinWorkspace"), mode: "auth" },
-  { pattern: "/projects", title: place("projects"), mode: "workspace", nav: "projects" },
+  { pattern: "/w/:code", title: place("workspaceLink"), mode: "auth" },
+  { pattern: "/projects", title: place("projects"), mode: "workspace", nav: "projects", visitor: true },
   { pattern: "/project/:id", title: place("project"), mode: "workspace", nav: "projects" },
-  { pattern: "/contributions", title: place("myContributions"), mode: "workspace", nav: "contributions" },
+  { pattern: "/contributions", title: place("myContributions"), mode: "workspace", nav: "contributions", visitor: true },
   { pattern: "/spaces", title: place("spaces"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/space/:id", title: place("space"), mode: "workspace", nav: "spaces", module: "spaces" },
-  { pattern: "/work", title: place("work"), mode: "workspace", nav: "work", module: "work" },
+  { pattern: "/work", title: place("work"), mode: "workspace", nav: "work", module: "work", visitor: true },
   { pattern: "/work/new", title: place("newWork"), mode: "workspace", nav: "work", module: "work" },
   { pattern: "/work/:id", title: place("work"), mode: "workspace", nav: "work", module: "work", bare: true },
-  { pattern: "/requests", title: place("requests"), mode: "workspace", nav: "requests", module: "requests" },
+  { pattern: "/requests", title: place("requests"), mode: "workspace", nav: "requests", module: "requests", visitor: true },
   { pattern: "/requests/new", title: place("newRequest"), mode: "workspace", nav: "requests", module: "requests" },
   { pattern: "/requests/:id", title: place("request"), mode: "workspace", nav: "requests", module: "requests" },
   // New chat (/chat) starts a conversation; an open one (/chat/:id) is marked in the sidebar's Recent list, not on New chat.
-  { pattern: "/chat", title: place("newChat"), mode: "workspace", nav: "chat", bare: true },
+  { pattern: "/chat", title: place("newChat"), mode: "workspace", nav: "chat", bare: true, visitor: true },
   { pattern: "/chat/:id", title: place("conversation"), mode: "workspace", nav: "conversation", bare: true },
   { pattern: "/search", title: place("search"), mode: "workspace" },
-  { pattern: "/knowledge", title: place("knowledge"), mode: "workspace", nav: "knowledge" },
-  { pattern: "/knowledge/library", title: place("knowledge"), mode: "workspace", nav: "knowledge" },
-  { pattern: "/knowledge/map", title: place("knowledgeMap"), mode: "workspace", nav: "knowledge" },
-  { pattern: "/doc/:id", title: place("document"), mode: "workspace", nav: "knowledge", bare: true },
+  { pattern: "/knowledge", title: place("knowledge"), mode: "workspace", nav: "knowledge", visitor: true },
+  { pattern: "/knowledge/library", title: place("knowledge"), mode: "workspace", nav: "knowledge", visitor: true },
+  { pattern: "/knowledge/map", title: place("knowledgeMap"), mode: "workspace", nav: "knowledge", visitor: true },
+  { pattern: "/doc/:id", title: place("document"), mode: "workspace", nav: "knowledge", bare: true, visitor: true },
   { pattern: "/overview", title: place("overview"), mode: "workspace", nav: "overview", permission: "workspaces.getOverview" },
   { pattern: "/studio", title: place("studio"), mode: "workspace", nav: "studio" },
   { pattern: "/studio/collections/:id", title: place("collection"), mode: "workspace", nav: "studio" },
@@ -365,7 +370,7 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/p/health", title: place("systemHealth"), mode: "platform", nav: "p-health" },
 ];
 
-const NOT_FOUND: RouteInfo = { title: place("notFound"), mode: "workspace" };
+const NOT_FOUND: RouteInfo = { title: place("notFound"), mode: "workspace", visitor: true };
 
 function matches(pattern: string, pathname: string): boolean {
   const want = pattern.split("/");
@@ -388,9 +393,36 @@ export function isNavItemActive(item: NavItem, route: RouteInfo): boolean {
   return route.nav === item.id;
 }
 
-/** Why the shell would not render a screen for this caller, if it wouldn't. */
-export function routeGate(route: RouteInfo, access: NavAccess): "permission" | "module" | null {
+/** Why the shell would not render a screen for this caller, if it wouldn't: a visitor outside the preview's pages, a
+ *  missing permission (checked before the module), a module that is off. */
+export function routeGate(route: RouteInfo, access: NavAccess): "visitor" | "permission" | "module" | null {
+  if (access.visitor && !route.visitor) return "visitor";
   if (route.permission && !access.can(route.permission)) return "permission";
   if (route.module && !access.hasModule(route.module)) return "module";
   return null;
+}
+
+/** The nearest visitor page for addresses a visitor may not open (preview `VISITOR_BASE`); anything else → Browse. */
+const VISITOR_BASE: readonly [RegExp, string][] = [
+  [/^\/requests\//, "/requests"],
+  [/^\/project\//, "/projects"],
+  [/^\/work\//, "/work"],
+];
+
+/**
+ * Where a visitor goes instead of an address outside the preview (preview `visitorAddress`), or null when they may open it
+ * as it is. Search words (`/knowledge?q=`, `/search?q=`) are handed to Browse's search box (`words`, run once they act);
+ * Browse keeps its other filters. Nothing asks them to sign in: they land on the nearest page they may open.
+ */
+export function visitorAddress(pathname: string, query: URLSearchParams): { to: string; words: string | null } | null {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const route = matchRoute(path);
+  const words = path === "/knowledge" || path === "/search" ? (query.get("q") ?? "").trim() : "";
+  if (route.mode !== "workspace" || (route.visitor && !words)) return null;
+  let to = VISITOR_BASE.find(([re]) => re.test(path))?.[1] ?? LANDING_PATH;
+  if (path === "/knowledge") {
+    const rest = new URLSearchParams([...query].filter(([k, v]) => k !== "q" && v)).toString();
+    if (rest) to += `?${rest}`;
+  }
+  return { to, words: words || null };
 }

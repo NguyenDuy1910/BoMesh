@@ -103,7 +103,7 @@ function RequestView({ request: r }: { request: Request }) {
   const spaceStaff = useSpaceStaff(spaceId, !!spaceId);
   const named = useMemberNames([...(messages.data ?? []).map((m) => m.author), r.assignee]);
   const requester = useMember(r.requester).data;
-  const isReq = r.requester === member.name;
+  const isReq = !!member && r.requester === member.name;
   const staff = decider.can("requests.get");
   const action = useRequestAction(resourceId(r.name));
   const [asking, setAsking] = useState(false);
@@ -111,7 +111,7 @@ function RequestView({ request: r }: { request: Request }) {
   const people: People = new Map([...named].map(([name, displayName]) => [name, { name: displayName, roles: [] as string[] }]));
   for (const m of spaceStaff.data?.members ?? []) if (m.member) people.set(m.member, { name: m.displayName ?? "", roles: m.roles ?? [] });
   const requesterName = requester?.displayName || people.get(r.requester ?? "")?.name || "Ai đó";
-  const nameOf = (who: string | undefined) => (who === r.requester ? requesterName : (people.get(who ?? "")?.name ?? (who === member.name ? (member.displayName ?? "Bạn") : "Ai đó")));
+  const nameOf = (who: string | undefined) => (who === r.requester ? requesterName : (people.get(who ?? "")?.name ?? (member && who === member.name ? (member.displayName ?? "Bạn") : "Ai đó")));
   const title = requestTitle(r, type);
 
   const withdraw = async () => {
@@ -224,7 +224,7 @@ function Thread({
   people: People;
 }) {
   const { member } = useWorkspace();
-  const you = (who: string | undefined) => (who === member.name ? "Bạn" : nameOf(who));
+  const you = (who: string | undefined) => (who && who === member?.name ? "Bạn" : nameOf(who));
   const lastStaff = [...messages].reverse().find((m) => m.author !== r.requester);
   // What was asked sits right under "submitted": staff read it before they decide, requesters see what they sent.
   const answers = isQuestion(r) ? [] : (t?.fields ?? []).map((f) => [f.displayName || f.key, fieldText(f, (r.fields ?? {})[f.key])] as const);
@@ -425,9 +425,9 @@ function Composer({
   /** Staff who act on an unassigned request take it (preview `post`). */
   const run = async (a: RequestAction, success: (updated: Request | null) => void) => {
     try {
-      if (canAssign && a.type !== "message") await action.mutateAsync({ type: "assign", assignee: member.name ?? "" });
+      if (canAssign && a.type !== "message") await action.mutateAsync({ type: "assign", assignee: member?.name ?? "" });
       const updated = await action.mutateAsync(a);
-      if (canAssign && a.type === "message") await action.mutateAsync({ type: "assign", assignee: member.name ?? "" });
+      if (canAssign && a.type === "message") await action.mutateAsync({ type: "assign", assignee: member?.name ?? "" });
       setText("");
       setErr("");
       setAsk(false);
@@ -685,7 +685,7 @@ function SideCards({
   const action = useRequestAction(resourceId(r.name));
   const staffPeople = [...people.entries()]
     .filter(([, p]) => p.roles.some((x) => STAFF_ROLES.includes(x)))
-    .sort(([a], [b]) => Number(b === member.name) - Number(a === member.name));
+    .sort(([a], [b]) => Number(b === member?.name) - Number(a === member?.name));
 
   const assign = (assignee: string | null) => {
     if (assignee === (r.assignee ?? null)) return;
@@ -694,7 +694,7 @@ function SideCards({
       { type: "assign", assignee },
       {
         onSuccess: () =>
-          toast(assignee === member.name ? "Được giao cho bạn" : assignee ? `Đã giao cho ${nameOf(assignee)}` : "Đã bỏ giao", {
+          toast(assignee && assignee === member?.name ? "Được giao cho bạn" : assignee ? `Đã giao cho ${nameOf(assignee)}` : "Đã bỏ giao", {
             undo: () => action.mutate({ type: "assign", assignee: before }),
           }),
         onError: (e) => toast(errorMessage(e), { tone: "danger" }),
@@ -706,7 +706,7 @@ function SideCards({
     <span className="row gap-6" style={{ minWidth: 0 }}>
       <UserAvatar name={nameOf(r.assignee)} size="xs" />
       <span className="truncate" translate="no">
-        {r.assignee === member.name ? "Bạn" : nameOf(r.assignee)}
+        {r.assignee && r.assignee === member?.name ? "Bạn" : nameOf(r.assignee)}
       </span>
     </span>
   ) : (
@@ -715,8 +715,8 @@ function SideCards({
   const assignCtl =
     staff && canAssign && isOpen(r) ? (
       <span className="row gap-4 none">
-        {r.assignee !== member.name ? (
-          <Button variant="tertiary" size="sm" onPress={() => assign(member.name ?? "")} isDisabled={action.isPending}>
+        {r.assignee !== member?.name ? (
+          <Button variant="tertiary" size="sm" onPress={() => assign(member?.name ?? "")} isDisabled={action.isPending}>
             Giao cho tôi
           </Button>
         ) : null}
@@ -732,7 +732,7 @@ function SideCards({
                 </Dropdown.Item>
                 {staffPeople.map(([name, p]) => (
                   <Dropdown.Item key={name} id={name} textValue={p.name}>
-                    <Label translate="no">{p.name + (name === member.name ? " (bạn)" : "")}</Label>
+                    <Label translate="no">{p.name + (name === member?.name ? " (bạn)" : "")}</Label>
                     <Description>{roleLabel(p.roles)}</Description>
                     <Dropdown.ItemIndicator />
                   </Dropdown.Item>

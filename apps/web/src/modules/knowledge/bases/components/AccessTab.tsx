@@ -66,7 +66,7 @@ export function AccessTab({ base }: { base: Item }) {
   const [rowError, setRowError] = useState<{ principal: string; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const baseName = base.name ?? "";
-  const meP = `user:${resourceId(member.user)}`;
+  const meP = `user:${resourceId(member?.user)}`;
   /** Owners decide their collection's requests here; people who manage People decide every request there. */
   const decidesHere = !can("members.create");
 

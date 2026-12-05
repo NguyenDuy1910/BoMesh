@@ -374,6 +374,8 @@
   A['cat-q'] = el => { Object.assign(cui(), { page: 1, searching: true }); setQuery({ q: el.value, ignore: '', pick: '' }); };
   /** A visitor's search: Enter asks them to sign in, then the words they typed run. */
   A['cat-q-gate'] = el => { const q = el.value.trim(); if (q) requireMember('search', () => { Object.assign(cui(), { page: 1, searching: true }); setQuery({ q, ignore: '', pick: '' }); }); };
+  /** A search address a visitor opened (core/workspace.js visitorAddress): its words wait in the field, run on Enter. */
+  X.visitorWords = q => { ui('catVisitor', {}).q = q; cui().searching = true; };
   A['cat-q-clear'] = () => { Object.assign(cui(), { page: 1, searching: true }); setQuery({ q: '', ignore: '', pick: '' }); $('#cat-q')?.focus(); };
   A['cat-search-open'] = () => { cui().searching = true; refresh(); $('#cat-q')?.focus(); };
   A['cat-search-blur'] = el => { if (el.value.trim() || !cui().searching) return; cui().searching = false; refresh(); };

@@ -1,6 +1,6 @@
-/* Auth: sign in (/signin), create account (/signup), password reset (/password-reset, /password-reset/:token), the sign-in
-   dialog a visitor's action opens (M.signinGate), workspace chooser (/workspaces) with the public workspaces you can join, and a
-   workspace's own address (/w/:code).
+/* Auth: the sign-in dialog (M.signinGate) — how people sign in, only when they act or choose Sign in —, the administrators' Sign in
+   page (/signin, reached by typing its address), create account (/signup), password reset (/password-reset, /password-reset/:token),
+   the workspace chooser (/workspaces) with the public workspaces you can join, and a workspace's own address (/w/:code).
    Mock rules: any persona email (or its local part as username) + password "demo" (or the password last set by a reset). */
 (() => {
   'use strict';
@@ -113,9 +113,9 @@
     return `<div class="au-demo">${disclosure({ path: 'auSignin.demo', icon: 'users', title: 'Try a demo account', summary: 'Password <span class="mono">demo</span>', body: grid })}</div>`;
   }
 
-  /* The Sign in page (/signin) is for admins and operators who type its address, and where BoMesh opens when no workspace is
-     public. Everyone else signs in through the dialog over the page they're on (M.signinGate). It takes any account: who is an
-     admin isn't known before the credentials. */
+  /* The Sign in page (/signin) is the administrators' entry: workspace and platform admins type its address (the platform console
+     sends a signed-out visit here too). Nothing in the product links to it; everyone else signs in through the dialog over the page
+     they're on (M.signinGate). It takes any account: who is an admin isn't known before the credentials. */
   P.signin = () => {
     const s = signinUi(), e = s.err, busy = !!s.busy;
     const pw = field({ id: 'au-pw', label: 'Password', error: e.pw, control: passwordInput({ id: 'au-pw', bind: 'auSignin.pw', value: s.pw, show: s.show, act: 'au-signin-show', onEnter: 'au-signin', autocomplete: 'current-password', invalid: !!e.pw, autofocus: !!(s.notice && s.id) }) + linkBtn('Forgot password?', { act: 'au-forgot', cls: 'au-forgot' }) }).replace('<div class="field">', '<div class="field au-pwfield">');
@@ -354,16 +354,18 @@
   A['au-reauth-signout'] = () => signOut();
 
   /* ── The sign-in dialog: how everyone but admins signs in (the Sign in page is for admins who type its address) ──
-     The page underneath stays as it was. Signed out: Continue with Google (one click), or email/username and password; Forgot
-     password and Create account go to their pages and come back here, the dialog reopened with the same pending action.
+     It opens only when the person acts — never by itself when a page or a link opens. The page underneath stays as it was.
+     Signed out: Continue with Google (one click), or email/username and password; Forgot password and Create account go to their
+     pages and come back here, the dialog reopened with the same pending action.
      Modes:
      - join (core/workspace.js requireMember, a visitor's action): names the action and the workspace they'll join; signed in
        without membership it is Join and continue. Then the person joins quietly, the dialog closes and the action runs as asked
        (the document opens, the question is sent, the search runs), with a toast for the join.
-     - plain (the sidebar's Sign in): just Sign in. Never joins: a member of the previewed workspace stays there, someone with
-       workspaces opens their last one, anyone else keeps previewing, signed in.
-     - link (/s/… or /w/… opened signed out, or Use another account): Sign in to open this link; the link resolves again for
-       the account (never joins a public workspace by itself).
+     - plain (the sidebar's Sign in, or Sign in on the workspace chooser): just Sign in. Never joins: a member of the previewed
+       workspace stays there, someone with workspaces opens their last one, anyone else keeps previewing, signed in. A visitor
+       who opened an address they couldn't (core/workspace.js visitorAddress) goes on to it.
+     - link (Sign in on a /s/… link page, or Use another account on /s/… and /w/…): Sign in to open this link; the link resolves
+       again for the account (never joins a public workspace by itself).
      Closing it (×, Escape, outside) keeps browsing. The pending action lives in memory only: a reload forgets it. */
   let pending = null;   // { mode, ws, path, action, resume, away: left the dialog for Forgot password / Create account } | { page: true, away: true } from the Sign in page
   const GATE_UI = { id: '', pw: '', show: false, err: {}, busy: '', notice: '' };
@@ -378,11 +380,10 @@
   /** Back to signing in from Create account or password reset: the dialog, reopened over the address it came from with the same
       pending action; the Sign in page when that's where it started; with no origin, the plain dialog where BoMesh opens. */
   function returnToSignin(prefill = {}) {
-    const p = pending, toPage = () => { pending = null; Object.assign(signinUi(), { pw: '', err: {}, busy: '', show: false, notice: '', ...prefill }); go('/signin'); };
-    if (p?.page) { toPage(); return; }
+    const p = pending;
+    if (p?.page) { pending = null; Object.assign(signinUi(), { pw: '', err: {}, busy: '', show: false, notice: '', ...prefill }); go('/signin'); return; }
     if (p) { p.away = false; goThen(p.path, () => openGate(p, prefill)); return; }
     const to = landing();
-    if (to === '/signin') { toPage(); return; }
     goThen(to, () => openGate({ mode: 'plain', ws: S.ws, path: to, action: null, resume: null, away: false }, prefill));
   }
   /** The one sentence naming the action. A document or a space is named only when the visitor can see it. */
@@ -426,9 +427,14 @@
     if (!p || p.mode === 'link') { persist(); p ? here() : refresh(); return; }
     S.ws = p.ws; persist(); applyTheme();
     if (p.mode === 'plain') {
-      // A member here stays; otherwise their last workspace; with none, they keep previewing, signed in.
       const mine = workspacesForMe().sort((a, b) => ((D.wsOpened || {})[b.id] || 0) - ((D.wsOpened || {})[a.id] || 0));
-      if (isVisitor() && mine.length) { enterWorkspace(mine[0].id, { quiet: true }); return; }
+      // Over the workspace chooser (no workspace is public): one workspace → straight in; several → choose; none → its no-workspace state.
+      if (S.cur.r.page === 'workspaces') { if (mine.length === 1) enterWorkspace(mine[0].id, { quiet: true }); else refresh(); return; }
+      // A member here stays; otherwise their last workspace; with none, they keep previewing, signed in. An address a visitor
+      // was sent away from opens once they may.
+      const to = takeVisitorReturn(p.path);
+      if (isVisitor() && mine.length) { enterWorkspace(mine[0].id, { quiet: true, to }); return; }
+      if (to && !isVisitor()) { go(to); return; }
       here(); return;
     }
     const ws = curWs(), joined = isVisitor() && joinWorkspace(p.ws);
@@ -577,7 +583,14 @@
   }
   P.workspaces = () => {
     const w = wsUi();
-    if (!w.fresh && !S.signedIn) { setTimeout(() => { history.replaceState(null, '', '#' + landing()); render(); }); return ''; }
+    // Signed out: where BoMesh opens when no workspace is public — one action, Sign in (the dialog, plain). With a public one,
+    // BoMesh opens there instead.
+    if (!w.fresh && !S.signedIn) {
+      if (publicWorkspaces().length) { setTimeout(() => { history.replaceState(null, '', '#' + landing()); render(); }); return ''; }
+      return authPage(`<span class="au-mark">${ic('layers')}</span><h1 class="t-title au-title">Welcome to BoMesh</h1>
+        <p class="muted au-sub">Sign in to open your workspace.</p>
+        <div class="sh-actions">${btn('Sign in', { v: 'primary', size: 'lg', full: true, act: 'au-signin-open' })}</div>`);
+    }
     const email = w.fresh ? w.email : me().email;
     const all = w.fresh ? [] : workspacesForMe().sort((a, b) => opened(b) - opened(a));
     const console_ = !w.fresh && isOperator() ? `<div class="au-group"><div class="t-label au-group__label">Administration</div>${list([item({ lead: `<span class="ws-mark au-console-mark" style="width:36px;height:36px">${ic('layers', 'i-sm')}</span>`, title: 'Platform console', desc: 'Workspaces, users, connectors and system health', trail: ic('chevron-right', 'au-chev'), act: 'au-console' })])}</div>` : '';
