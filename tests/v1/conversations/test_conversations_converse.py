@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 from unittest.mock import ANY
@@ -246,6 +247,27 @@ async def test_a_reference_the_caller_can_no_longer_read_leaves_the_next_turn(ch
     assert "Leave policy" in third and "Budget" not in third
 
 
+async def test_a_burst_of_turns_larger_than_the_connection_pool_all_complete(chat: Chat) -> None:
+    # A turn's transactions make permission lookups while they are open; were every connection taken by such a
+    # transaction, each would wait for a lookup connection that never frees until the pool timeout.
+    pool = chat.sessions.kw["bind"].sync_engine.pool
+    turns = 10 * (pool.size() + pool._max_overflow)
+    script_model(chat.runtime, chat.fakes, *(answer("Done.") for _ in range(turns)))
+    codes = [_code(await chat.conversation()) for _ in range(turns)]
+    clients = [await chat.api() for _ in range(turns)]
+
+    with anyio.fail_after(30):
+        replies = await asyncio.gather(
+            *(
+                api.post(conversation_url(chat.workspace, code, ":converse"), json={"message": "Hi"})
+                for api, code in zip(clients, codes, strict=True)
+            )
+        )
+
+    assert [reply.status_code for reply in replies] == [200] * turns
+    assert {sse_events(reply.text)[-1][0] for reply in replies} == {"response.completed"}
+
+
 async def test_edit_artifact_names_a_file_of_this_conversation_for_the_turn_to_change(chat: Chat) -> None:
     transport = script_model(chat.runtime, chat.fakes, answer("Added the column."))
     code = _code(await chat.conversation())
@@ -331,7 +353,21 @@ async def test_a_disconnect_stores_the_partial_answer_before_the_response_ends(
         return message
 
     monkeypatch.setattr(ConversationService, "finish_turn", recording_finish_turn)
-    script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never ", "finished"))
+    transport = script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never ", "finished"))
+    replay = transport.stream_response
+
+    async def still_writing(**kwargs: Any) -> Any:
+        events = await replay(**kwargs)
+
+        async def iterator() -> Any:
+            async for event in events:
+                yield event
+                if event.type == "response.output_text.delta":
+                    await anyio.sleep_forever()  # the model is still writing when the client goes away
+
+        return iterator()
+
+    monkeypatch.setattr(transport, "stream_response", still_writing)
     code = _code(await chat.conversation())
     api = await chat.api()
     path = conversation_url(chat.workspace, code, ":converse")

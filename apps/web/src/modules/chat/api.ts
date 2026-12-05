@@ -10,7 +10,6 @@ import type { QueryClient } from "@tanstack/react-query";
 import { api, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
 
 import { SseDecoder, parseFrame, type SseFrame } from "./sse.ts";
-import { StreamEventDeduplicator } from "./stream-deduplicator.ts";
 import { emptyTurn, endTurn, isTerminalEvent, reduceTurn, type StreamEvent, type Turn } from "./turn.ts";
 
 export type Conversation = Schema<"Conversation">;
@@ -96,19 +95,6 @@ export function updateConversation(workspace: string, conversation: string, patc
   );
 }
 
-export function deleteConversation(workspace: string, conversation: string): Promise<Conversation> {
-  return call(api.DELETE("/api/v1/workspaces/{workspace}/conversations/{conversation}", { params: { path: { workspace, conversation } } }));
-}
-
-export function undeleteConversation(workspace: string, conversation: string): Promise<Conversation> {
-  return call(
-    api.POST("/api/v1/workspaces/{workspace}/conversations/{conversation}:undelete", {
-      params: { path: { workspace, conversation } },
-      body: {},
-    }),
-  );
-}
-
 /* ═══════════════ Messages ═══════════════ */
 
 /** How many messages a thread shows: the newest page (100 turns); the thread has no control to load older ones. */
@@ -159,6 +145,12 @@ export interface ConverseOptions {
   onTurn?: (turn: Turn) => void;
 }
 
+/** The server sends a comment frame after 15 s without an event (conversation_loop.md): this long without a byte
+ *  means the connection is gone even if it was never closed (a sleeping laptop, a dropped network). */
+const STALL_MS = 45_000;
+
+const CUT_SHORT = "Kết nối bị đóng trước khi câu trả lời hoàn tất.";
+
 /**
  * Send one turn and stream the reply. Resolves with the settled turn: aborting
  * (Stop) resolves it `interrupted` — the server stores the partial answer as
@@ -178,19 +170,24 @@ export async function converse(workspace: string, conversation: string, request:
 
   const reader = response.body.getReader();
   const decoder = new SseDecoder();
-  const dedup = new StreamEventDeduplicator();
   const apply = (frames: SseFrame[]) => {
     for (const frame of frames) {
-      const event = parseFrame<StreamEvent & { sequence_number?: number }>(frame);
-      if (!event || !dedup.shouldAccept(event)) continue;
+      const event = parseFrame<StreamEvent>(frame);
+      if (!event) continue;
       turn = reduceTurn(turn, event);
       if (isTerminalEvent(event)) break;
     }
     onTurn?.(turn);
   };
+  // A stalled connection is cancelled: the pending read then ends and the turn settles as cut short.
+  let lastByte = Date.now();
+  const watchdog = setInterval(() => {
+    if (Date.now() - lastByte > STALL_MS) void reader.cancel().catch(() => undefined);
+  }, STALL_MS / 3);
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      lastByte = Date.now();
       if (done) {
         apply(decoder.end());
         break;
@@ -202,14 +199,14 @@ export async function converse(workspace: string, conversation: string, request:
       }
     }
   } catch (error) {
-    turn = signal?.aborted
-      ? endTurn(turn, "interrupted")
-      : endTurn(turn, "failed", error instanceof Error && error.message ? error.message : "Kết nối bị đóng trước khi câu trả lời hoàn tất.");
+    turn = signal?.aborted ? endTurn(turn, "interrupted") : endTurn(turn, "failed", error instanceof Error && error.message ? error.message : CUT_SHORT);
     onTurn?.(turn);
     return turn;
+  } finally {
+    clearInterval(watchdog);
   }
   if (turn.status === "streaming") {
-    turn = endTurn(turn, signal?.aborted ? "interrupted" : "failed", signal?.aborted ? undefined : "Kết nối bị đóng trước khi câu trả lời hoàn tất.");
+    turn = endTurn(turn, signal?.aborted ? "interrupted" : "failed", signal?.aborted ? undefined : CUT_SHORT);
     onTurn?.(turn);
   }
   return turn;

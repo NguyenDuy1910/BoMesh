@@ -1,6 +1,10 @@
 /**
- * Sources of a stored answer (`Message.citations`, conversation_loop.md
+ * Citation markers and the sources of a stored answer (`Message.citations`, conversation_loop.md
  * "Citations in an answer").
+ *
+ * The backend replaces its internal `[[cite:ref_1]]` with the reader-facing `[1]` at the exact position the model
+ * placed it, so a marker arrives as ordinary text: {@link rehypeCitationMarkers} finds it after Markdown is parsed,
+ * which keeps a chip inside whatever inline context it belongs to (a list item, a bold run, a heading).
  *
  * The server lists the cited references once each, in first-use order, and the
  * text carries one `[n]` per *document* in that same order — so grouping the
@@ -26,12 +30,81 @@ export interface StoredCitation extends ReferenceFields {
   updateTime?: string;
 }
 
-const MARKER = /\[(\d{1,3})\]/g;
+const MARKER_PATTERN = /\[(\d{1,3})\]/g;
+
+/** Elements whose text is literal and must never become a citation chip. */
+const OPAQUE_ELEMENTS = new Set(["code", "pre", "a", "cite"]);
+
+/** The element a marker becomes; `components.cite` renders it. */
+export const CITATION_ELEMENT = "cite";
+
+/** The citation number's two spellings: hast camel-cases a data attribute, the JSX runtime hands a component the
+ *  hyphenated DOM name. */
+export const CITATION_NUMBER_PROPERTY = "dataCitationNumber";
+export const CITATION_NUMBER_PROP = "data-citation-number";
+
+export type CitationSegment = { type: "text"; value: string } | { type: "citation"; number: number; value: string };
+
+/** One text run's literal and citation parts, in order. Numbers are not validated: an answer's own sources decide
+ *  which resolve, and an unresolved one falls back to its literal text. */
+export function splitCitationMarkers(text: string): CitationSegment[] {
+  const segments: CitationSegment[] = [];
+  let lastIndex = 0;
+  for (const match of text.matchAll(MARKER_PATTERN)) {
+    const index = match.index ?? 0;
+    if (index > lastIndex) segments.push({ type: "text", value: text.slice(lastIndex, index) });
+    segments.push({ type: "citation", number: Number(match[1]), value: match[0] });
+    lastIndex = index + match[0].length;
+  }
+  if (!segments.length) return [{ type: "text", value: text }];
+  if (lastIndex < text.length) segments.push({ type: "text", value: text.slice(lastIndex) });
+  return segments;
+}
+
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+/** Rehype plugin turning `[n]` text into a citation element. Stateless, so the plugin list stays one constant and a
+ *  piece is never re-parsed for it; which numbers resolve is decided by the renderer from React context. */
+export function rehypeCitationMarkers() {
+  return (tree: HastNode) => markCitations(tree);
+}
+
+function markCitations(node: HastNode): void {
+  const children = node.children;
+  if (!children?.length || (node.tagName && OPAQUE_ELEMENTS.has(node.tagName))) return;
+  let replaced: HastNode[] | undefined;
+  for (const child of children) {
+    if (child.type === "element") {
+      markCitations(child);
+      continue;
+    }
+    if (child.type !== "text" || typeof child.value !== "string" || !child.value.includes("[")) continue;
+    const segments = splitCitationMarkers(child.value);
+    if (segments.length === 1 && segments[0]!.type === "text") continue;
+    replaced ??= children.slice();
+    replaced.splice(
+      replaced.indexOf(child),
+      1,
+      ...segments.map((segment) =>
+        segment.type === "text"
+          ? { type: "text", value: segment.value }
+          : { type: "element", tagName: CITATION_ELEMENT, properties: { [CITATION_NUMBER_PROPERTY]: String(segment.number) }, children: [{ type: "text", value: segment.value }] },
+      ),
+    );
+  }
+  if (replaced) node.children = replaced;
+}
 
 /** Distinct `[n]` numbers in the text, in order of first appearance. */
 export function markerNumbers(text: string): number[] {
   const out: number[] = [];
-  for (const m of text.matchAll(MARKER)) {
+  for (const m of text.matchAll(MARKER_PATTERN)) {
     const n = Number(m[1]);
     if (!out.includes(n)) out.push(n);
   }
@@ -108,17 +181,6 @@ export function sourceLookup(sources: readonly AnswerSource[]): Map<number, Answ
     for (const a of s.aliases ?? []) map.set(a, s);
   }
   return map;
-}
-
-/** Answer text for the clipboard: links, emphasis, markers and table rows removed (preview `plain`). */
-export function plainAnswer(text: string): string {
-  return String(text || "")
-    .replace(/\[([^\]]+)\]\((?:[^)\s]*)\)/g, "$1")
-    .replace(/\*\*|\*/g, "")
-    .replace(/\s?\[\d+\]/g, "")
-    .replace(/^\|.*$/gm, "")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
 }
 
 /** A short conversation title from the first question (preview `makeTitle`). */

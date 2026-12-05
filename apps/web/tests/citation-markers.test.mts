@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  answerFreshness,
   CITATION_ELEMENT,
   CITATION_NUMBER_PROPERTY,
+  markerNumbers,
   rehypeCitationMarkers,
+  sourceLookup,
+  sourcesFromCitations,
   splitCitationMarkers,
-} from "../src/modules/chat/citation-markers.ts";
-import { answerFreshness, markerNumbers, plainAnswer, sourceLookup, sourcesFromCitations, type StoredCitation } from "../src/modules/chat/citations.ts";
+  type StoredCitation,
+} from "../src/modules/chat/citations.ts";
 
 function text(value: string) {
   return { type: "text", value };
@@ -159,10 +163,6 @@ test("a document's repeated reference is kept once; one without blocks keeps the
 
 test("marker numbers come out once each, in reading order", () => {
   assert.deepEqual(markerNumbers("x [2] y [1] z [2] `[9]`"), [2, 1, 9]);
-});
-
-test("plain copy drops markers, emphasis, links and table rows", () => {
-  assert.equal(plainAnswer("**Bold** claim [1] and [a link](/doc/1).\n\n| a | b |\n|---|---|"), "Bold claim and a link.");
 });
 
 // --- living answers -------------------------------------------------------

@@ -347,7 +347,7 @@ class _Reply:
         output_index = getattr(event, "output_index", None)
         if isinstance(output_index, int):
             self._step_items = max(self._step_items, output_index + 1)
-            event = event.model_copy(update={"output_index": self._offset + output_index})
+            return self._stamp(event, output_index=self._offset + output_index)
         return self._stamp(event)
 
     def fail(self, error: ServiceError) -> None:
@@ -397,9 +397,10 @@ class _Reply:
             metadata=self._metadata,
         )
 
-    def _stamp(self, event: AgentStreamEvent) -> AgentStreamEvent:
+    def _stamp(self, event: AgentStreamEvent, **update: Any) -> AgentStreamEvent:
+        # One copy per forwarded event: the sequence number and any re-based output index together.
         self._sequence += 1
-        return event.model_copy(update={"sequence_number": self._sequence})
+        return event.model_copy(update={**update, "sequence_number": self._sequence})
 
 
 def _failure(error: ResponseError | None) -> ServiceError:

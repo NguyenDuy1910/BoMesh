@@ -15,7 +15,9 @@
 import { createContext, createElement as h, Fragment, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
+import { fromHtmlIsomorphic } from "hast-util-from-html-isomorphic";
 import { urlAttributes } from "html-url-attributes";
+import katex from "katex";
 import Link from "next/link";
 import { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -26,8 +28,7 @@ import remend, { type RemendOptions } from "remend";
 import { unified, type PluggableList } from "unified";
 
 import { locationLabel } from "../knowledge/content/reference.ts";
-import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citation-markers.ts";
-import { rehypeKatexCached } from "./katex.ts";
+import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
 import { openMathAsCode, rehypeCaret, tableCells, type Segment } from "./streaming-markdown.ts";
 import type { AnswerSource } from "./turn.ts";
 
@@ -54,6 +55,71 @@ function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElemen
   const where = locationLabel(source.references[0]);
   const label = `Nguồn ${n}: ${source.title || "Tài liệu"}${where ? `, ${where}` : ""}`;
   return h("button", { type: "button", className: "cite", "aria-pressed": activeN === source.n, "aria-label": label, onClick: () => onCite?.(n) }, n);
+}
+
+/* ═══════════════ Math ═══════════════ */
+
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+/** Rendered formulas by `(display, TeX)`, oldest first: a formula re-parsed in the piece being written, or the same
+ *  formula in another answer, is copied instead of typeset again. Bounded so a long session never grows it. */
+const formulas = new Map<string, HastNode[]>();
+const MAX_FORMULAS = 500;
+
+function textOf(node: HastNode): string {
+  return node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join("");
+}
+
+function typeset(tex: string, displayMode: boolean): HastNode[] {
+  const key = `${displayMode ? "D" : "I"}\u0000${tex}`;
+  let nodes = formulas.get(key);
+  if (!nodes) {
+    try {
+      const html = katex.renderToString(tex, { displayMode, throwOnError: false, strict: "ignore" });
+      nodes = fromHtmlIsomorphic(html, { fragment: true }).children as HastNode[];
+    } catch (error) {
+      nodes = [{ type: "element", tagName: "span", properties: { className: ["katex-error"], title: String(error) }, children: [{ type: "text", value: tex }] }];
+    }
+    formulas.set(key, nodes);
+    if (formulas.size > MAX_FORMULAS) formulas.delete(formulas.keys().next().value!);
+  }
+  // Later plugins change the tree and React reads it: every use gets its own copy.
+  return structuredClone(nodes);
+}
+
+function classes(node: HastNode): readonly unknown[] {
+  const value = node.properties?.className;
+  return Array.isArray(value) ? value : [];
+}
+
+function typesetMath(parent: HastNode): void {
+  const children = parent.children;
+  if (!children) return;
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]!;
+    if (child.type !== "element") continue;
+    // A ` ```math ` fence: the whole `<pre>` is display math.
+    const fenced = child.tagName === "pre" && child.children?.length === 1 && classes(child.children[0]!).includes("language-math");
+    const own = classes(child);
+    if (fenced || own.includes("math-inline") || own.includes("math-display") || own.includes("language-math")) {
+      const nodes = typeset(textOf(child), fenced || own.includes("math-display"));
+      children.splice(index, 1, ...nodes);
+      index += nodes.length - 1;
+      continue;
+    }
+    typesetMath(child);
+  }
+}
+
+/** remark-math's `math-inline`/`math-display` (and ` ```math ` fences) as KaTeX markup, like rehype-katex, cached. */
+function rehypeKatexCached() {
+  return (tree: HastNode) => typesetMath(tree);
 }
 
 /* ═══════════════ Elements ═══════════════ */
@@ -86,14 +152,6 @@ function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement>
 const COMPONENTS: Components = { h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation };
 
 /* ═══════════════ Parsing ═══════════════ */
-
-interface HastNode {
-  type: string;
-  tagName?: string;
-  value?: string;
-  properties?: Record<string, unknown>;
-  children?: HastNode[];
-}
 
 const elements = (node: HastNode | undefined, tag: string) => (node?.children ?? []).filter((c) => c.type === "element" && c.tagName === tag);
 

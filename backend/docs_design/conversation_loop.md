@@ -64,11 +64,15 @@ attachments and its history, stores the user message
   as it settled (`response.output_item.done`), so a long turn never ends by
   repeating itself. Every SSE frame carries `id:` = the event's
   `sequence_number`; after 15 s without an event a comment frame (`: ping`)
-  keeps the connection open through proxies. A client that disconnects
-  leaves the partial answer stored as `INTERRUPTED`; the response finishes
-  only once that answer is stored (the API closes the turn's stream before
-  the request ends), so storing never waits on garbage collection of the
-  abandoned stream.
+  keeps the connection open through proxies, so a client that receives no
+  byte for 45 s treats the connection as lost. The turn never waits on its
+  reader: events queue while the client reads, and every frame already
+  queued goes out in one write. A client that disconnects while the answer
+  is being written leaves the partial answer stored as `INTERRUPTED` (an
+  answer finished before it left is stored as it ended); the response
+  finishes only once that answer is stored (the API closes the turn's
+  stream before the request ends), so storing never waits on garbage
+  collection of the abandoned stream.
 - **The client names its question.** `clientMessageId` (a client-generated
   UUID) becomes the stored user message's ID, so the client keys the turn by
   the same identity before and after it is stored. It is also the turn's
@@ -447,9 +451,11 @@ history.
   question and the answer (text, citations, artifacts, state) into its copy
   of ListMessages from the stream itself; the live copy is released only once
   that copy holds the answer. ListMessages is read again only after
-  `replaceFromMessage`, whose superseded messages the stream does not name.
-  Stopping keeps the partial answer as `INTERRUPTED` in that copy and reads
-  ListMessages again (with retries) until the server's copy holds it.
+  `replaceFromMessage`, whose superseded messages the stream does not name,
+  and after a turn that did not complete (stopped, failed, or the connection
+  lost): the client keeps its partial copy and reads ListMessages again (with
+  retries) until the server's copy holds it. A read that returns after a
+  newer turn of the conversation started is dropped, never written over it.
 - **Work line.** Built only from the turn's items and runtime facts: function
   calls the runtime started (a `run_shell` call with its output is a shell
   run), and the turn's start/finish time. On save the live runtime activity is

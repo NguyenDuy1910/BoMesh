@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from contextvars import ContextVar
 from functools import lru_cache
-from typing import Any
-from typing import Protocol
+from typing import Any, Protocol
+from weakref import WeakKeyDictionary
 
 from sqlalchemy import text
 from sqlalchemy.engine import URL, make_url
@@ -19,13 +21,17 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import Pool, QueuePool
 
 DATABASE_URL_ENV = "DATABASE_URL"
 
 #: Connections one process keeps open, and may open beyond them under load.
-#: A request holds at most two at once (its Authorizer's read connection and
-#: one ``transaction_scope``), so ``pool_size + max_overflow`` should be at
-#: least twice the requests a process serves concurrently.
+#: Waiting for a connection while holding one is what deadlocks a pool under a
+#: burst of requests, so (database_architecture.md "Database operation
+#: lifecycle"): ``transaction_scope`` never takes the pool's last
+#: :func:`_reserved` connections, a permission lookup made inside a transaction
+#: finds one of them, and a request's kept lookup connection is returned
+#: before its transaction waits for a slot (:func:`release_before_waiting`).
 DEFAULT_POOL_SIZE = 20
 DEFAULT_MAX_OVERFLOW = 20
 
@@ -137,6 +143,46 @@ class LazySessionFactory:
         return getattr(self.resolve(), name)
 
 
+#: Transaction slots of each pool, per event loop (a semaphore belongs to one loop).
+_slots: WeakKeyDictionary[Pool, WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore]] = (
+    WeakKeyDictionary()
+)
+#: What the current request returns to the pool before one of its transactions waits for a slot.
+_before_waiting: ContextVar[Callable[[], Awaitable[None]] | None] = ContextVar(
+    "bomesh_release_before_waiting", default=None
+)
+
+
+def release_before_waiting(release: Callable[[], Awaitable[None]]) -> None:
+    """Have the current context's transactions call ``release`` before they wait for a slot.
+
+    The request Authorizer registers the return of its kept connection: a
+    request then never holds one connection while it waits for another.
+    """
+    _before_waiting.set(release)
+
+
+def _reserved(capacity: int) -> int:
+    """Connections of a pool of ``capacity`` that transactions leave to permission lookups."""
+    return max(1, capacity // 4)
+
+
+def _transaction_slots(factory: SessionFactory) -> asyncio.Semaphore | None:
+    bind = getattr(factory, "kw", {}).get("bind")
+    pool = getattr(getattr(bind, "sync_engine", None), "pool", None)
+    if not isinstance(pool, QueuePool) or pool._max_overflow < 0:
+        return None  # no fixed capacity to share out
+    capacity = pool.size() + pool._max_overflow
+    if capacity < 2:
+        return None
+    per_loop = _slots.setdefault(pool, WeakKeyDictionary())
+    loop = asyncio.get_running_loop()
+    slots = per_loop.get(loop)
+    if slots is None:
+        slots = per_loop[loop] = asyncio.Semaphore(capacity - _reserved(capacity))
+    return slots
+
+
 @asynccontextmanager
 async def transaction_scope(
     session_factory: SessionFactory | None = None,
@@ -146,10 +192,18 @@ async def transaction_scope(
     ``async_sessionmaker.begin()`` owns session creation, transaction start,
     commit/rollback, and connection release. Callers must finish all database
     work inside this scope and perform external or long-running work after it.
+    Scopes take a slot of their pool first (see :data:`DEFAULT_POOL_SIZE`).
     """
 
     factory = session_factory or get_session_factory()
-    async with factory.begin() as session:
+    slots = _transaction_slots(factory)
+    if slots is None:
+        async with factory.begin() as session:
+            yield session
+        return
+    if slots.locked() and (release := _before_waiting.get()) is not None:
+        await release()
+    async with slots, factory.begin() as session:
         yield session
 
 
@@ -199,5 +253,6 @@ __all__ = [
     "get_engine",
     "get_session_factory",
     "advisory_lock_scope",
+    "release_before_waiting",
     "transaction_scope",
 ]
