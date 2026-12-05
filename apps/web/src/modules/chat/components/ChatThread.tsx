@@ -33,7 +33,7 @@ import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "..
 import type { FoundSource, Turn } from "../turn";
 import { Composer, setDraft } from "./Composer";
 import { SharedThread } from "./SharedThread";
-import { Answer, LiveAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
+import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
 
 /* The file panel and dialogs load on first open; the thread's first paint needs none of them. */
 const FilePanel = dynamic(() => import("@/modules/artifacts/components/FilePanel").then((m) => m.FilePanel), { ssr: false });
@@ -385,7 +385,7 @@ export function ChatThread({ id }: { id: string }) {
 
   const renderRow = (row: ThreadRow) => {
     if (row.kind === "user") {
-      const stored = row.key !== "live-q" && row.message ? storedByName.get(row.message) : undefined;
+      const stored = row.message ? storedByName.get(row.message) : undefined;
       return (
         <UserMessage
           key={row.key}
@@ -425,8 +425,8 @@ export function ChatThread({ id }: { id: string }) {
       onFeedbackComment: setCommentFor,
       onOpenSource: rowHandlers.openSource,
     };
-    if (row.kind === "live") return <LiveAnswer key={row.key} conversation={id} question={row.question} {...shared} />;
-    return <Answer key={row.answer.key} answer={row.answer} {...shared} />;
+    if (row.kind === "live") return <ThreadAnswer key={row.key} conversation={id} question={row.question} {...shared} />;
+    return <ThreadAnswer key={row.answer.key} answer={row.answer} {...shared} />;
   };
 
   return (

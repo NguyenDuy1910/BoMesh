@@ -5,6 +5,8 @@
  * resource names.
  */
 
+import type { QueryClient } from "@tanstack/react-query";
+
 import { api, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
 
 import { SseDecoder, parseFrame, type SseFrame } from "./sse.ts";
@@ -24,6 +26,12 @@ export const chatKeys = {
   messages: (ws: string, id: string) => [ws, "conversations", "messages", id] as const,
   assistant: (ws: string) => [ws, "assistant"] as const,
 };
+
+/** Refresh the conversation lists (sidebar, Projects, search) after a turn or a new chat, never a thread's own
+ *  conversation or messages: those are written from the stream, and a read of them is not needed to show it. */
+export function invalidateConversationLists(queryClient: QueryClient, ws: string) {
+  return queryClient.invalidateQueries({ queryKey: chatKeys.conversations(ws), predicate: (q) => q.queryKey[2] !== "one" && q.queryKey[2] !== "messages", refetchType: "active" });
+}
 
 export function getAssistant(workspace: string): Promise<Assistant> {
   return call(api.GET("/api/v1/workspaces/{workspace}/assistant", { params: { path: { workspace } } }));
@@ -45,16 +53,37 @@ export async function listMemberCandidates(workspace: string, q: string): Promis
 
 /* ═══════════════ Conversations ═══════════════ */
 
-export function createConversation(workspace: string, body: { displayName?: string; scope?: ConversationScope }): Promise<Conversation> {
+/** A conversation ID chosen by the client (`conversationId`, AIP-133), shaped like the server's own. */
+export function newConversationId(): string {
+  return `r${crypto.randomUUID().replaceAll("-", "")}`;
+}
+
+/** Conversations being created right now, by ID: reads of one wait for its creation (a new chat opens before it exists). */
+const creating = new Map<string, Promise<unknown>>();
+
+/** `id` is being created by `creation`; reads of it wait until it settles, either way. */
+export function trackCreation(id: string, creation: Promise<unknown>) {
+  const settled = creation.then(
+    () => undefined,
+    () => undefined,
+  );
+  creating.set(id, settled);
+  void settled.then(() => {
+    if (creating.get(id) === settled) creating.delete(id);
+  });
+}
+
+export function createConversation(workspace: string, body: { displayName?: string; scope?: ConversationScope }, conversationId?: string): Promise<Conversation> {
   return call(
     api.POST("/api/v1/workspaces/{workspace}/conversations", {
-      params: { path: { workspace }, query: { requestId: requestId() } },
+      params: { path: { workspace }, query: { requestId: requestId(), ...(conversationId ? { conversationId } : {}) } },
       body,
     }),
   );
 }
 
-export function getConversation(workspace: string, conversation: string): Promise<Conversation> {
+export async function getConversation(workspace: string, conversation: string): Promise<Conversation> {
+  await creating.get(conversation);
   return call(api.GET("/api/v1/workspaces/{workspace}/conversations/{conversation}", { params: { path: { workspace, conversation } } }));
 }
 
@@ -87,6 +116,7 @@ const THREAD_MESSAGES = 200;
 
 /** The conversation's newest {@link THREAD_MESSAGES} messages (one ListMessages page), in conversation order. */
 export async function listMessages(workspace: string, conversation: string): Promise<Message[]> {
+  await creating.get(conversation);
   const page = await call(
     api.GET("/api/v1/workspaces/{workspace}/conversations/{conversation}/messages", {
       params: { path: { workspace, conversation }, query: { pageSize: THREAD_MESSAGES, orderBy: "createTime desc" } },
@@ -119,6 +149,8 @@ export interface ConverseRequest {
   replaceFromMessage?: string;
   /** An artifact of this conversation the message asks to change: the assistant writes its next version. */
   editArtifact?: string;
+  /** The question's ID, chosen here: the stored user message keeps it (and a resent turn is refused). */
+  clientMessageId?: string;
 }
 
 export interface ConverseOptions {

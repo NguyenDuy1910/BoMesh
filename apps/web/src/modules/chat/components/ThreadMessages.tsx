@@ -376,18 +376,21 @@ export const Answer = memo(function Answer(props: AnswerProps) {
   );
 });
 
-export interface LiveAnswerProps extends Omit<AnswerProps, "answer"> {
-  conversation: string;
-  /** The stored question a retry or edit replaces. */
+export interface ThreadAnswerProps extends Omit<AnswerProps, "answer"> {
+  /** The stored answer; unset while the row shows the live turn of `conversation`. */
+  answer?: AnswerView;
+  conversation?: string;
+  /** The stored question a retry or edit replaces (live turn only). */
   question?: Message;
 }
 
-/** The answer being written (a thread `live` row): the one row that reads the live turn, so only it re-renders as the
- *  answer arrives; the thread, the questions and the settled answers around it don't. */
-export const LiveAnswer = memo(function LiveAnswer({ conversation, question, ...props }: LiveAnswerProps) {
-  const live = useLiveTurn(conversation);
-  const answer = useMemo(() => (live ? liveAnswer(live, question) : undefined), [live, question]);
-  return answer ? <Answer answer={answer} {...props} /> : null;
+/** One answer row of the thread, live or stored. The answer being written is the one row that reads the live turn, so
+ *  only it re-renders as the answer arrives; when it is stored the same row (same component, same key) shows the
+ *  stored copy, so nothing on screen is re-mounted. */
+export const ThreadAnswer = memo(function ThreadAnswer({ answer, conversation, question, ...props }: ThreadAnswerProps) {
+  const live = useLiveTurn(answer ? undefined : conversation);
+  const view = useMemo(() => answer ?? (live ? liveAnswer(live, question) : undefined), [answer, live, question]);
+  return view ? <Answer answer={view} {...props} /> : null;
 });
 
 /** Above an answer (preview `freshnessHtml`): which source changed and Update answer; on an earlier attempt, the way back to the

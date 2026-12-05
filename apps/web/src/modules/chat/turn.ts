@@ -153,6 +153,8 @@ export interface Turn {
   reason?: string;
   /** The answer, with `[n]` markers. */
   text: string;
+  /** The answer's annotations (citations, artifacts), in arrival order: what its stored copy is built from. */
+  annotations: WireAnnotation[];
   sources: AnswerSource[];
   /** Artifact names (`workspaces/{w}/artifacts/{a}`) the turn saved. */
   artifacts: string[];
@@ -190,7 +192,7 @@ interface ToolFact {
 }
 
 export function emptyTurn(startedAt = Date.now()): Turn {
-  return { status: "streaming", text: "", sources: [], artifacts: [], steps: [], startedAt, items: {}, tools: {} };
+  return { status: "streaming", text: "", annotations: [], sources: [], artifacts: [], steps: [], startedAt, items: {}, tools: {} };
 }
 
 const TERMINAL = new Set(["response.completed", "response.incomplete", "response.failed", "error"]);
@@ -338,7 +340,7 @@ function derive(turn: Turn): Turn {
   for (const it of indexes.map((i) => turn.items[i]!)) {
     for (const p of it.parts) for (const a of p.annotations) if (a.type === "bomesh:artifact" && a.artifact?.id) artifacts = addArtifact(artifacts, artifactName(turn.message, a.artifact.id));
   }
-  return { ...turn, text, sources, artifacts, steps: stepsOf(turn, indexes, lastCall) };
+  return { ...turn, text, annotations, sources, artifacts, steps: stepsOf(turn, indexes, lastCall) };
 }
 
 function lastCallIndex(turn: Turn, indexes: number[]): number {

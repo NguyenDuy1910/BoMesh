@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import json
 from typing import Any
 from unittest.mock import ANY
-from uuid import UUID
+from uuid import UUID, uuid4
 
+import anyio
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import select
 
 from bomesh.services.conversations.conversations import ConversationResourceService
+from bomesh.services.conversations.turn_store import ConversationService
 from bomesh.services.kernel.context import RequestContext
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Message, MessageItem, SpaceMaterial
@@ -298,6 +302,84 @@ async def test_client_disconnect_stores_the_partial_answer_interrupted(chat: Cha
     stored = await _messages(chat, code)
     assert stored[1]["state"] == "INTERRUPTED"
     assert stored[1]["text"] == "Partial answer"
+
+
+async def test_a_disconnect_stores_the_partial_answer_before_the_response_ends(
+    chat: Chat, app: FastAPI, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    stored_states: list[str] = []
+    finish_turn = ConversationService.finish_turn
+
+    async def recording_finish_turn(self: ConversationService, *args: Any, **kwargs: Any) -> Any:
+        message = await finish_turn(self, *args, **kwargs)
+        stored_states.append(kwargs["state"])
+        return message
+
+    monkeypatch.setattr(ConversationService, "finish_turn", recording_finish_turn)
+    script_model(chat.runtime, chat.fakes, answer("Partial ", "answer ", "never ", "finished"))
+    code = _code(await chat.conversation())
+    api = await chat.api()
+    path = conversation_url(chat.workspace, code, ":converse")
+    body = json.dumps({"message": "Tell me"}).encode()
+    gone = anyio.Event()
+    requested = False
+
+    async def receive() -> dict[str, Any]:
+        nonlocal requested
+        if not requested:
+            requested = True
+            return {"type": "http.request", "body": body, "more_body": False}
+        await gone.wait()
+        return {"type": "http.disconnect"}
+
+    async def send(message: dict[str, Any]) -> None:
+        # The client stops reading at the first answer delta, then goes away.
+        if message["type"] == "http.response.body" and b"output_text.delta" in message.get("body", b""):
+            gone.set()
+            await anyio.sleep_forever()
+
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [
+            (b"host", b"test"),
+            (b"content-type", b"application/json"),
+            (b"authorization", f"Bearer {api.token}".encode()),
+        ],
+        "client": ("127.0.0.1", 1),
+        "server": ("test", 80),
+    }
+    await app(scope, receive, send)
+
+    # Stored by the time the response ended, not whenever the abandoned stream is collected.
+    assert stored_states == ["interrupted"]
+    stored = await _messages(chat, code)
+    assert [(m["role"], m["state"]) for m in stored] == [("USER", "COMPLETED"), ("ASSISTANT", "INTERRUPTED")]
+    assert stored[1]["text"] == "Partial"
+
+
+async def test_client_message_id_names_the_question_and_starts_one_turn(chat: Chat) -> None:
+    script_model(chat.runtime, chat.fakes, answer("First."), answer("Second."))
+    code = _code(await chat.conversation())
+    question = uuid4()
+    question_name = f"workspaces/{chat.workspace.id}/conversations/{code}/messages/{question}"
+
+    first = await _converse(chat, code, message="Hello", clientMessageId=str(question))
+    again = await _converse(chat, code, message="Hello", clientMessageId=str(question))
+
+    assert sse_events(first.text)[0][1]["response"]["metadata"]["question"] == question_name
+    assert again.status_code == 409, again.text
+    assert again.json()["error"]["status"] == "ALREADY_EXISTS"
+    stored = await _messages(chat, code)
+    assert [(m["name"], m["role"]) for m in stored][:1] == [(question_name, "USER")]
+    assert [m["role"] for m in stored] == ["USER", "ASSISTANT"]
 
 
 async def test_deleted_or_foreign_conversations_cannot_converse(chat: Chat) -> None:
