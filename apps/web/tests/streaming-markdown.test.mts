@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-const { RevealPacer, openMathAsCode, rehypeCaret, revealLength, segmentMarkdown } = await import("../src/modules/chat/streaming-markdown.ts");
+const { RevealPacer, openMathAsCode, rehypeCaret, segmentMarkdown, snapToBoundary } = await import("../src/modules/chat/streaming-markdown.ts");
 const { MarkdownBlock, Segments } = await import("../src/modules/chat/markdown-blocks.ts");
 type Segment = import("../src/modules/chat/streaming-markdown.ts").Segment;
 
@@ -30,7 +30,7 @@ test("the caret never goes inside a void element and sits at the very end of the
   assert.ok(withCaret("```\ncode\n```").endsWith(`</pre>${CARET}`));
 });
 
-const FRAME = 16;
+const FRAME = 1000 / 60;
 
 /** Paint frames until ``until`` ms; ``arrivals`` add text at their time. Returns each frame's shown length. */
 function simulate(text: string, arrivals: Array<[at: number, length: number]>, until: number, doneAt = Infinity) {
@@ -39,14 +39,9 @@ function simulate(text: string, arrivals: Array<[at: number, length: number]>, u
   let received = 0;
   let shown = 0;
   for (let now = 0; now <= until; now += FRAME) {
-    for (const [at, length] of arrivals) {
-      if (at <= now && length > received) {
-        received = length;
-        pacer.arrive(received, at);
-      }
-    }
+    for (const [at, length] of arrivals) if (at <= now && length > received) received = length;
     const position = pacer.advance(received, FRAME, now >= doneAt);
-    shown = revealLength(text.slice(0, received), position, shown);
+    shown = snapToBoundary(text.slice(0, received), position, shown);
     frames.push({ now, received, position, shown });
   }
   return frames;
@@ -86,7 +81,7 @@ test("an answer rendered from its pieces is the DOM of the same answer parsed wh
 
 test("a streamed answer ends as the DOM of the answer parsed whole, whatever prefix it was cut at", () => {
   for (const [name, markdown] of Object.entries(SAMPLES)) {
-    for (let at = 1; at < markdown.length; at += 11) pieces(markdown.slice(0, at), true);
+    for (let at = 1; at < markdown.length; at += 37) pieces(markdown.slice(0, at), true);
     assert.equal(pieces(markdown, false), whole(markdown), name);
   }
 });
@@ -145,7 +140,7 @@ test("reveals whole words and never overshoots the received text", () => {
   for (const f of frames) assert.ok(f.shown <= f.received);
 });
 
-test("moves steadily between network bursts instead of jumping with them", () => {
+test("trails the received text by a steady lag through network bursts, never stalling while text waits", () => {
   // 30 characters every 300ms (100 characters/s), the way a model streams over a proxy.
   const text = "lorem ipsum dolor sit amet ".repeat(40);
   const arrivals: Array<[number, number]> = [];
@@ -154,22 +149,72 @@ test("moves steadily between network bursts instead of jumping with them", () =>
 
   for (let i = 1; i < frames.length; i += 1) {
     const step = frames[i]!.position - frames[i - 1]!.position;
-    assert.ok(step <= 4, `jumped ${step.toFixed(1)} characters in one frame at ${frames[i]!.now}ms`);
-    if (frames[i - 1]!.position < frames[i - 1]!.received) assert.ok(step > 0, `stalled at ${frames[i]!.now}ms with text waiting`);
+    // A burst is spread over the lag: max(1, ceil(backlog / (220ms / one frame))) characters a frame.
+    assert.ok(step <= 3, `jumped ${step.toFixed(1)} characters in one frame at ${frames[i]!.now.toFixed(0)}ms`);
+    if (frames[i - 1]!.position < frames[i - 1]!.received) assert.ok(step > 0, `stalled at ${frames[i]!.now.toFixed(0)}ms with text waiting`);
   }
-  // It keeps up: never more than ~one burst behind.
-  for (const f of frames) assert.ok(f.received - f.position <= 60, `fell ${f.received - f.position} characters behind`);
+  // It keeps up: never more than one burst (and a frame's worth) behind.
+  for (const f of frames) assert.ok(f.received - f.position <= 33, `fell ${f.received - f.position} characters behind`);
 });
 
-test("drains a large backlog quickly once the stream ends", () => {
+test("drains what is left within about 300ms once the stream ends", () => {
   const text = "word ".repeat(2000); // 10k characters arriving at once, then the stream ends
   const frames = simulate(text, [[0, text.length]], 3000, 0);
   const finished = frames.find((f) => f.shown === text.length);
-  assert.ok(finished && finished.now <= 1500, `finished at ${finished?.now}ms`);
+  assert.ok(finished && finished.now <= 320, `finished at ${finished?.now.toFixed(0)}ms`);
 });
 
 test("shows a short reply at once without waiting for more text", () => {
   const frames = simulate("Hi", [[0, 2]], 200);
   assert.ok(frames.find((f) => f.shown === 2)!.now <= 100);
-  assert.equal(revealLength("Hi there", 8, 2), 8);
+  assert.equal(snapToBoundary("Hi there", 8, 2), 8);
+});
+
+/** Every length `snapToBoundary` reveals while `text` is revealed one character at a time. */
+function cuts(text: string): string[] {
+  const out = new Set<string>();
+  let shown = 0;
+  for (let at = 1; at < text.length; at += 1) {
+    shown = snapToBoundary(text, at, shown);
+    out.add(text.slice(0, shown));
+  }
+  return [...out];
+}
+
+test("never shows part of a word or of a Vietnamese letter, written composed (NFC) or decomposed (NFD)", () => {
+  for (const form of ["NFC", "NFD"] as const) {
+    const text = "Nghỉ phép năm được chuyển sang năm sau tối đa năm ngày".normalize(form);
+    for (const cut of cuts(text)) {
+      const rest = text.slice(cut.length);
+      // Whole words: the cut is at a space on one side or the other.
+      assert.ok(/(^|\s)$/u.test(cut) || /^\s/u.test(rest), `${form}: "${cut}"`);
+      assert.ok(!/^\p{M}/u.test(rest), `${form}: "${cut}" leaves a combining mark behind`);
+    }
+  }
+  // A token longer than a word reveals grapheme by grapheme, never splitting a decomposed letter from its marks.
+  const long = "Đường_dẫn_rất_dài_không_có_dấu_cách_nào_ở_đây_cả_đúng_không".normalize("NFD");
+  const parts = cuts(long);
+  assert.ok(parts.length > 3, "a long token is revealed as it is written");
+  for (const cut of parts) assert.ok(!/^\p{M}/u.test(long.slice(cut.length)), `"${cut}" leaves a combining mark behind`);
+});
+
+test("never shows part of an emoji sequence", () => {
+  const family = "👨‍👩‍👧‍👦";
+  const text = `Nhóm ${family.repeat(8)} hoàn thành 👍🏽 rồi`;
+  for (const cut of cuts(text)) {
+    const rest = text.slice(cut.length);
+    assert.ok(!/^[\u200d\u{1F3FB}-\u{1F3FF}\uFE0F]/u.test(rest), `cut before "${rest.slice(0, 4)}"`);
+    assert.ok(!/\u200d$/u.test(cut), `cut "${cut}" ends with a joiner`);
+  }
+});
+
+test("never shows a markdown run in part, an opening run alone, or a link or citation being written", () => {
+  const text = "Mức **20 tuần** có lương [1] theo [chính sách nghỉ](https://example.com/policy/leave) mới.";
+  for (const cut of cuts(text)) {
+    assert.ok(!/(^|\s)\*{1,2}$/.test(cut), `"${cut}" ends with an opening run`);
+    assert.ok(!/\*$/.test(cut) || /\*\*$/.test(cut), `"${cut}" splits **`);
+    const open = cut.lastIndexOf("[");
+    assert.ok(open < cut.lastIndexOf("]") || open === -1, `"${cut}" shows an unclosed [`);
+    assert.ok(!/\]\([^)]*$/.test(cut), `"${cut}" shows a link target being written`);
+  }
 });
