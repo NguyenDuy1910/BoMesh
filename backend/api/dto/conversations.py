@@ -276,5 +276,5 @@ MESSAGE_ORDER = OrderSchema(
 
 
 def sse_frame(event: AgentStreamEvent) -> str:
-    """One Server-Sent Event: the OpenResponses event type and its JSON payload."""
-    return f"event: {event.type}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
+    """One Server-Sent Event: its sequence number as ``id``, the OpenResponses event type and its JSON payload."""
+    return f"id: {event.sequence_number}\nevent: {event.type}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"

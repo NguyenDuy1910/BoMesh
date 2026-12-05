@@ -6,18 +6,31 @@ import { emptyTurn, endTurn, reduceTurn, shellRuns, sourcesFromAnnotations, type
 
 // --- SSE framing ----------------------------------------------------------
 
-test("frames split across chunks, lines and CRLF come out whole", () => {
+test("frames split across chunks, lines and CRLF come out whole; ids and heartbeats are read", () => {
   const decoder = new SseDecoder();
   const out = [
-    ...decoder.push("event: response.output_text.delta\r\nda"),
+    ...decoder.push("id: 7\nevent: response.output_text.delta\r\nda"),
     ...decoder.push('ta: {"delta":"Hel'),
     ...decoder.push('lo"}\r'),
-    ...decoder.push("\n\r\n: keep-alive\n\nevent: response.completed\ndata: {}\n\n"),
+    ...decoder.push("\n\r\n: ping\n\nevent: response.completed\ndata: {}\n\n"),
   ];
   assert.deepEqual(out, [
-    { event: "response.output_text.delta", data: '{"delta":"Hello"}' },
-    { event: "response.completed", data: "{}" },
+    { event: "response.output_text.delta", data: '{"delta":"Hello"}', id: "7" },
+    { event: "response.completed", data: "{}", id: "7" },
   ]);
+});
+
+test("a frame arriving in many small chunks is scanned once, not once per chunk", () => {
+  // 64k of data in 1-byte pushes: the whole frame must not be re-scanned on every push.
+  const payload = `data: ${JSON.stringify({ output: "x".repeat(64 * 1024) })}\n\n`;
+  const decoder = new SseDecoder();
+  const started = performance.now();
+  let out: ReturnType<typeof decoder.push> = [];
+  for (const ch of payload) out = out.concat(decoder.push(ch));
+  const ms = performance.now() - started;
+  assert.equal(out.length, 1);
+  assert.equal(JSON.parse(out[0]!.data).output.length, 64 * 1024);
+  assert.ok(ms < 500, `${ms.toFixed(0)}ms for 64k single-byte pushes`);
 });
 
 test("a multi-byte character split between reads is decoded once", () => {

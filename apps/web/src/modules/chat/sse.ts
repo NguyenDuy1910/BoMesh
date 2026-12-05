@@ -4,54 +4,76 @@
  * Bytes arrive in arbitrary chunks: a frame, a line, even a multi-byte UTF-8
  * character can be split across reads. The decoder keeps the unfinished tail
  * and emits only complete frames: `event:` names the OpenResponses event type,
- * `data:` lines (possibly several) join with "\n" into the JSON payload.
- * Comment lines (`:`) and unknown fields are ignored.
+ * `id:` the event's sequence number, `data:` lines (possibly several) join
+ * with "\n" into the JSON payload. Comment lines (`:`, the heartbeat) and
+ * unknown fields are ignored. Each push scans only the chunk it was given and
+ * keeps an unfinished line as the chunks that make it up, so a large frame
+ * arriving in many chunks costs its own length, not its length times the chunks.
  */
 
 export interface SseFrame {
   /** `event:` field; "message" when the frame named none. */
   event: string;
   data: string;
+  /** `id:` field, when the frame named one. */
+  id?: string;
 }
 
 export class SseDecoder {
   private readonly decoder = new TextDecoder();
-  private buffer = "";
+  /** The unfinished line, as the chunks that make it up (joined only when it ends: a long line arriving in many
+   *  chunks is never copied once per chunk). */
+  private parts: string[] = [];
+  /** The last chunk ended with a lone "\r": a "\n" starting the next one belongs to it. */
+  private afterCr = false;
   private event = "";
+  private id: string | undefined;
   private data: string[] = [];
 
   /** Feed one chunk; returns the frames it completed. */
   push(chunk: Uint8Array | string): SseFrame[] {
-    this.buffer += typeof chunk === "string" ? chunk : this.decoder.decode(chunk, { stream: true });
-    return this.drain(false);
+    return this.scan(typeof chunk === "string" ? chunk : this.decoder.decode(chunk, { stream: true }), false);
   }
 
   /** End of stream: flushes a final frame that had no trailing blank line. */
   end(): SseFrame[] {
-    this.buffer += this.decoder.decode();
-    return this.drain(true);
+    return this.scan(this.decoder.decode(), true);
   }
 
-  private drain(final: boolean): SseFrame[] {
+  private scan(chunk: string, final: boolean): SseFrame[] {
     const frames: SseFrame[] = [];
-    let start = 0;
-    for (;;) {
-      const newline = this.buffer.slice(start).search(/\r\n|\r|\n/);
-      if (newline < 0) break;
-      const at = start + newline;
-      // A lone "\r" at the very end may be the first half of "\r\n": wait for more.
-      if (!final && this.buffer[at] === "\r" && at === this.buffer.length - 1) break;
-      const line = this.buffer.slice(start, at);
-      start = at + (this.buffer.startsWith("\r\n", at) ? 2 : 1);
-      const frame = this.line(line);
-      if (frame) frames.push(frame);
+    let at = 0;
+    if (this.afterCr) {
+      this.afterCr = false;
+      if (chunk.startsWith("\n")) at = 1;
     }
-    this.buffer = this.buffer.slice(start);
+    for (;;) {
+      // The next line break at or after `at`, in this chunk only.
+      let lf = chunk.indexOf("\n", at);
+      let cr = chunk.indexOf("\r", at);
+      if (lf < 0 && cr < 0) break;
+      if (lf < 0) lf = Infinity;
+      if (cr < 0) cr = Infinity;
+      const end = Math.min(lf, cr);
+      this.parts.push(chunk.slice(at, end));
+      const frame = this.line(this.parts.length === 1 ? this.parts[0]! : this.parts.join(""));
+      this.parts = [];
+      if (frame) frames.push(frame);
+      if (end === cr) {
+        if (chunk[end + 1] === "\n") at = end + 2;
+        else {
+          at = end + 1;
+          // A lone "\r" at the very end may be the first half of "\r\n" split across chunks.
+          if (at === chunk.length) this.afterCr = true;
+        }
+      } else at = end + 1;
+    }
+    if (at < chunk.length) this.parts.push(chunk.slice(at));
     if (final) {
-      if (this.buffer) {
-        const frame = this.line(this.buffer);
+      if (this.parts.length) {
+        const frame = this.line(this.parts.join(""));
+        this.parts = [];
         if (frame) frames.push(frame);
-        this.buffer = "";
       }
       const frame = this.dispatch();
       if (frame) frames.push(frame);
@@ -68,11 +90,12 @@ export class SseDecoder {
     if (value.startsWith(" ")) value = value.slice(1);
     if (field === "event") this.event = value;
     else if (field === "data") this.data.push(value);
+    else if (field === "id" && !value.includes("\0")) this.id = value;
     return null;
   }
 
   private dispatch(): SseFrame | null {
-    const frame = this.data.length ? { event: this.event || "message", data: this.data.join("\n") } : null;
+    const frame = this.data.length ? { event: this.event || "message", data: this.data.join("\n"), ...(this.id !== undefined ? { id: this.id } : {}) } : null;
     this.event = "";
     this.data = [];
     return frame;

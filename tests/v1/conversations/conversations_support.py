@@ -142,14 +142,16 @@ def failure(code: str = "server_error", text: str = "provider exploded") -> list
 
 
 def sse_events(body: str) -> list[tuple[str, dict[str, Any]]]:
-    """``(event name, data)`` of every Server-Sent Event in ``body``."""
+    """``(event name, data)`` of every Server-Sent Event in ``body``; comment frames (heartbeats) are skipped and
+    every event's ``id`` must be its ``sequence_number``."""
     events: list[tuple[str, dict[str, Any]]] = []
     for frame in body.split("\n\n"):
-        if not frame.strip():
+        if not frame.strip() or frame.startswith(":"):
             continue
         fields = dict(line.split(": ", 1) for line in frame.splitlines())
         data = json.loads(fields["data"])
         assert data["type"] == fields["event"]
+        assert fields["id"] == str(data["sequence_number"])
         events.append((fields["event"], data))
     return events
 
