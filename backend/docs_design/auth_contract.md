@@ -199,8 +199,9 @@ account (no enumeration). ResetPassword consumes a single-use, expiring
 
 ## Workspace selection
 
-After sign-in the client calls ListWorkspaces (workspaces the caller is a
-member of). It opens `lastWorkspace` from GetUserPreferences when still listed;
+After sign-in the client calls ListWorkspaces with `filter=membership = ACTIVE`
+(the workspaces the caller is a member of; a platform admin's role lists every
+workspace without it, none of which is theirs). It opens `lastWorkspace` from GetUserPreferences when still listed;
 otherwise one membership enters directly and several show a chooser. Choosing
 a workspace is a client navigation plus UpdateUserPreferences
 (`lastWorkspace`); it issues no new token. UpdateUserPreferences rejects a

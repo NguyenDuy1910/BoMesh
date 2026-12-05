@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiError } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/client";
 import { serverText } from "@/lib/i18n";
 
 import { createConnection, deleteConnection, reauthorizeConnection, testConnection, type Connection } from "./api";
@@ -69,7 +69,7 @@ export async function connectConfluence(workspace: string, input: ConfluenceInpu
     ok = !!result.ok;
     message = serverText(result.message ?? "");
   } catch (error) {
-    message = error instanceof ApiError ? serverText(error.message) : "";
+    message = error instanceof ApiError ? errorMessage(error) : "";
   }
   if (ok) return connection;
   await deleteConnection(workspace, connection.name ?? "").catch(() => undefined);

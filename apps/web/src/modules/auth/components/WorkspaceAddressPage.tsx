@@ -9,7 +9,7 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
 import { api, call, errorMessage, resourceId, type Schema } from "@/lib/api/client";
 import { LANDING_PATH } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
-import { listPublicWorkspaces, previewWorkspace, workspaceQueryKey } from "@/lib/workspace";
+import { listPublicWorkspaces, MEMBERSHIP, previewWorkspace, workspaceQueryKey } from "@/lib/workspace";
 import { openWorkspace, signOut } from "@/modules/auth/api";
 import { AuthLayout, AuthMark as Mark } from "@/modules/auth/components/AuthLayout";
 import { openLinkSignIn, SignInGateHost } from "@/modules/auth/gate";
@@ -18,7 +18,7 @@ import { openLinkSignIn, SignInGateHost } from "@/modules/auth/gate";
 async function lookUp(code: string, signedIn: boolean): Promise<{ member: Schema<"Workspace"> | null; open: Schema<"Workspace"> | null }> {
   const [mine, open] = await Promise.all([
     signedIn
-      ? call(api.GET("/api/v1/workspaces", { params: { query: { filter: `code = ${JSON.stringify(code)}`, pageSize: 1 } } })).then((p) => p.workspaces ?? [])
+      ? call(api.GET("/api/v1/workspaces", { params: { query: { filter: `${MEMBERSHIP} AND code = ${JSON.stringify(code)}`, pageSize: 1 } } })).then((p) => p.workspaces ?? [])
       : Promise.resolve([]),
     listPublicWorkspaces(code),
   ]);

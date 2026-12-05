@@ -112,6 +112,7 @@ from api.dto.workspaces.workspace import (
     WorkspaceStateRequest,
     assistant_changes,
     assistant_message,
+    lists_memberships,
     lists_public,
     overview_message,
     settings_changes,
@@ -243,12 +244,13 @@ async def list_workspaces(
     params: Listing, ctx: OptionalContext, workspaces: Workspaces
 ) -> ListWorkspacesResponse:
     public = lists_public(params.filter)
+    members_only = lists_memberships(params.filter)
     if public and not params.order_by:
         params.order_by = DIRECTORY_ORDER
     query, paging = list_query(
         params, parent="", filters=WORKSPACE_FILTERS, order=WORKSPACE_ORDER
     )
-    page = paging.page(await workspaces.list(ctx, query, public=public))
+    page = paging.page(await workspaces.list(ctx, query, public=public, members_only=members_only))
     return ListWorkspacesResponse(
         workspaces=[workspace_message(record) for record in page.items],
         next_page_token=page.next_page_token or None,

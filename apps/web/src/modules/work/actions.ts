@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 
 import { confirm, toast } from "@/components/ui";
-import { errorMessage, resourceId } from "@/lib/api/client";
+import { errorMessage, resourceId, statusError } from "@/lib/api/client";
 import { useWorkspace } from "@/lib/workspace";
 import {
   commitArtifact,
@@ -198,7 +198,7 @@ export function useWorkActions(artifact: Artifact): WorkActions {
         const done = await waitForOperation(op);
         refresh();
         if (done.error) {
-          toast(failure, { tone: "danger", description: done.error.message || "Trợ lý hiện không khả dụng. Hãy thử lại sau." });
+          toast(failure, { tone: "danger", description: errorMessage(statusError(done.error)) });
           return false;
         }
         return true;

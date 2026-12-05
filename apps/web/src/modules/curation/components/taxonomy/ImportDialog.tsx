@@ -6,9 +6,8 @@ import { ArrowLeft, CircleAlert, CircleCheck, Download, Sparkles, Table, Upload 
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { Callout, EmptyState, ErrorState, FileIcon, LinkButton, SkeletonRows, StatusChip, toast } from "@/components/ui";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
 import { fmtNum, fmtSize, plural } from "@/lib/format";
-import { serverText } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { readXlsx } from "@/lib/xlsx";
 import type { ConceptScheme } from "@/modules/knowledge/api";
@@ -63,7 +62,7 @@ async function checkBatches(batches: readonly ImportBatch[]): Promise<Checked> {
         if (error instanceof ApiError)
           for (const v of error.fieldViolations) {
             const m = /^rows\[(\d+)\]/.exec(v.field);
-            if (m && !bad.has(Number(m[1]))) bad.set(Number(m[1]), serverText(v.description));
+            if (m && !bad.has(Number(m[1]))) bad.set(Number(m[1]), fieldMessage(v.description));
           }
         if (!bad.size || attempt >= 4) throw error;
         for (const [i, reason] of bad) skipped.push({ line: batch.lines[i], label: batch.rows[i]?.notation ?? "", reason });

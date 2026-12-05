@@ -166,7 +166,12 @@ class WorkspaceService:
         return self._signed(record)
 
     async def list(
-        self, ctx: RequestContext, query: ListQuery, *, public: bool = False
+        self,
+        ctx: RequestContext,
+        query: ListQuery,
+        *,
+        public: bool = False,
+        members_only: bool = False,
     ) -> list[WorkspaceRecord]:
         """Every workspace for ``workspaces.list`` holders, else the caller's active ones.
 
@@ -174,19 +179,26 @@ class WorkspaceService:
         directory), so every ACTIVE public workspace is listed too, to anyone,
         signed in or not; the caller reads those it is not a member of as a
         visitor (identity fields). Without a token only the directory is served.
+        ``members_only``: the filter requires ``membership = ACTIVE``, so only the
+        caller's active memberships are listed, platform callers included (a
+        platform role reaches no workspace's data, so it is not one of "their"
+        workspaces).
         """
-        if ctx.principal.anonymous and not public:
+        if ctx.principal.anonymous and (members_only or not public):
             raise Unauthenticated("A bearer access token is required.")
         statement = _records()
         platform = "workspaces.list" in await ctx.authorizer.platform_permissions(ctx.principal)
-        if not platform:
-            scope = Tenant.id.in_(
-                select(TenantMembership.tenant_id).where(
-                    TenantMembership.user_id == ctx.user_id,
-                    TenantMembership.status == "active",
-                    TenantMembership.deleted_at.is_(None),
-                )
+        mine = Tenant.id.in_(
+            select(TenantMembership.tenant_id).where(
+                TenantMembership.user_id == ctx.user_id,
+                TenantMembership.status == "active",
+                TenantMembership.deleted_at.is_(None),
             )
+        )
+        if members_only:
+            statement = statement.where(mine)
+        elif not platform:
+            scope = mine
             if public:
                 scope = or_(
                     scope, and_(Tenant.visibility == "public", Tenant.status == "active")

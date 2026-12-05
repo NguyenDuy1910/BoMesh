@@ -1,4 +1,4 @@
-import { api, call, requestId, resourceId, type Schema } from "@/lib/api/client";
+import { api, call, requestId, resourceId, statusError, type Schema } from "@/lib/api/client";
 
 export type AuditEvent = Schema<"AuditEvent">;
 
@@ -32,7 +32,7 @@ export async function exportAuditEvents(workspace: string, filter: string): Prom
       body: { filter },
     }),
   );
-  if (operation.error) throw new Error(operation.error.message || "Không xuất được dữ liệu.");
+  if (operation.error) throw statusError(operation.error);
   const uri = (operation.response as { downloadUri?: string } | undefined)?.downloadUri;
   if (!operation.done || !uri) throw new Error("Tệp xuất vẫn đang được chuẩn bị. Hãy thử lại sau giây lát.");
   return uri;
