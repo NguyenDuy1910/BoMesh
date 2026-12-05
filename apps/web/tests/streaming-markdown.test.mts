@@ -129,6 +129,84 @@ test("math still being written shows as its TeX, never as a broken formula", () 
   assert.equal(openMathAsCode("Giá $ 5"), "Giá $ 5");
 });
 
+/** A stored answer (conversation "cho tôi công thức phương trình bậc 2"): one-line `$$…$$` formulas, two of them
+ *  continuing list items after a hard line break. */
+const QUADRATIC = [
+  "Phương trình bậc hai có dạng:",
+  "",
+  "$$ax^2 + bx + c = 0 \\quad (a \\ne 0)$$",
+  "",
+  "Tính biệt thức:",
+  "",
+  "$$\\Delta = b^2 - 4ac$$",
+  "",
+  "Nghiệm của phương trình:",
+  "",
+  "- Nếu $\\Delta < 0$: phương trình vô nghiệm trong tập số thực.",
+  "- Nếu $\\Delta = 0$: phương trình có nghiệm kép  ",
+  "  $$x = \\frac{-b}{2a}$$",
+  "- Nếu $\\Delta > 0$: phương trình có hai nghiệm phân biệt  ",
+  "  $$x_1 = \\frac{-b+\\sqrt{\\Delta}}{2a}, \\qquad x_2 = \\frac{-b-\\sqrt{\\Delta}}{2a}$$",
+].join("\n");
+
+const MATH_SAMPLES: Record<string, string> = {
+  "formulas inside bullet items": QUADRATIC,
+  "formula at column 0 right under an item": "- Nếu $\\Delta = 0$: nghiệm kép\n$$x = \\frac{-b}{2a}$$\n- Nếu $\\Delta > 0$: hai nghiệm",
+  "formulas inside numbered items": "1. Tính biệt thức:\n   $$\\Delta = b^2 - 4ac$$\n2. Tính nghiệm:\n   $$x = \\frac{-b \\pm \\sqrt{\\Delta}}{2a}$$\n3. Kết luận.",
+  "formula right after a paragraph, no blank line": "Ta có công thức\n$$\\Delta = b^2 - 4ac$$\nvới a khác 0.",
+  "formulas one after another": "$$a = 1$$\n$$b = 2$$\n\n$$\nc = 3\n$$\n$$\nd = 4\n$$",
+  "a display block whose lines look like list items": "- Bước một:\n\n  $$\n  - b + 1\n  1. x\n  $$\n- Bước hai",
+  "a formula KaTeX cannot read, in Vietnamese": "Công thức: $$\\frac{a}{ trình tính$$ xong.\n\n$$\n\\frac{1}{ trình\n$$",
+};
+
+/** An answer's pieces in order, flat: blocks, list items, table header and rows. */
+function parts(segments: readonly Segment[]): string[] {
+  return segments.flatMap((s) => (s.kind === "md" ? [`md:${s.source}`] : s.kind === "list" ? s.items.map((item) => `li:${item}`) : [`th:${s.header}`, ...s.rows.map((row) => `tr:${row}`)]));
+}
+
+test("formulas in lists and paragraphs render as KaTeX, keep every item, and never print undefined", () => {
+  for (const [name, markdown] of Object.entries(MATH_SAMPLES)) {
+    const out = whole(markdown);
+    assert.ok(!out.includes("undefined"), name);
+    assert.ok(!out.includes("katex-error"), name);
+    assert.equal(pieces(markdown), out, name);
+  }
+  const out = whole(QUADRATIC);
+  const list = out.slice(out.indexOf("<ul>"));
+  assert.equal((list.match(/<li>/g) ?? []).length, 3);
+  assert.equal((list.match(/class="katex-display"/g) ?? []).length, 2);
+  assert.ok(!/<p>[^<]*\\frac/.test(out), "no formula is left as raw TeX");
+  // The formula under an item at column 0 is still written as the item's formula, and the next item is kept.
+  const lazy = whole(MATH_SAMPLES["formula at column 0 right under an item"]!);
+  assert.match(lazy, /hai nghiệm/);
+  assert.ok(!/<p>[^<]*\\frac/.test(lazy));
+});
+
+test("while formulas are written, settled pieces never change and the end is the answer parsed whole", () => {
+  for (const [name, markdown] of Object.entries(MATH_SAMPLES)) {
+    const final = parts(segmentMarkdown(markdown, false));
+    for (let at = 1; at < markdown.length; at += 1) {
+      // Every piece but the one being written is settled: it is already the final answer's piece.
+      const done = parts(segmentMarkdown(markdown.slice(0, at), true)).slice(0, -1);
+      assert.deepEqual(done, final.slice(0, done.length), `${name}: a settled piece changed at ${at}`);
+      assert.ok(!pieces(markdown.slice(0, at), true).includes("undefined"), `${name} at ${at}`);
+    }
+    assert.equal(pieces(markdown, false), whole(markdown), name);
+  }
+});
+
+test("an empty formula shows nothing, one KaTeX cannot read shows its TeX quietly", () => {
+  assert.equal(whole("A $$ $$ B"), whole("A  B"));
+  assert.equal(whole("$$\n\n$$"), "");
+  const broken = whole("$$\n\\frac{1}{ trình\n$$");
+  assert.match(broken, /<code class="math-error math-error--display">\\frac\{1\}\{ trình<\/code>/);
+  assert.ok(!broken.includes("undefined") && !broken.includes("color:"));
+  assert.match(whole("Giá $\\frac{1$ đồng"), /<code class="math-error">\\frac\{1<\/code>/);
+  // A formula still open at the end of the stream shows as its TeX, not as math or as an error.
+  const open = pieces("Ta có\n\n$$\nx = \\frac{-b}{", true);
+  assert.ok(!open.includes("katex") && !open.includes("math-error") && open.includes("\\frac{-b}{"), open);
+});
+
 test("reveals whole words and never overshoots the received text", () => {
   const text = "The quick brown fox jumps over the lazy dog and keeps running along.";
   const frames = simulate(text, [[0, text.length]], 3000, 0);

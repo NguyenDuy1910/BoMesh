@@ -76,15 +76,22 @@ function textOf(node: HastNode): string {
   return node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join("");
 }
 
+/**
+ * A formula as KaTeX markup; one KaTeX cannot read stays its TeX, in a quiet code span (`.math-error`). KaTeX's own
+ * error rendering is not used: it is red, and it prints "undefined" for any expression containing î, ï, í or ì
+ * (KaTeX 0.17 `SymbolNode` maps the whole expression through its single-letter `iCombinations` table), which every
+ * Vietnamese sentence swallowed by a broken formula ("trình", "tính") does.
+ */
 function typeset(tex: string, displayMode: boolean): HastNode[] {
   const key = `${displayMode ? "D" : "I"}\u0000${tex}`;
   let nodes = formulas.get(key);
   if (!nodes) {
     try {
-      const html = katex.renderToString(tex, { displayMode, throwOnError: false, strict: "ignore" });
+      const html = katex.renderToString(tex, { displayMode, throwOnError: true, strict: "ignore" });
       nodes = fromHtmlIsomorphic(html, { fragment: true }).children as HastNode[];
-    } catch (error) {
-      nodes = [{ type: "element", tagName: "span", properties: { className: ["katex-error"], title: String(error) }, children: [{ type: "text", value: tex }] }];
+    } catch {
+      const className = displayMode ? ["math-error", "math-error--display"] : ["math-error"];
+      nodes = [{ type: "element", tagName: "code", properties: { className }, children: [{ type: "text", value: tex }] }];
     }
     formulas.set(key, nodes);
     if (formulas.size > MAX_FORMULAS) formulas.delete(formulas.keys().next().value!);
@@ -108,7 +115,9 @@ function typesetMath(parent: HastNode): void {
     const fenced = child.tagName === "pre" && child.children?.length === 1 && classes(child.children[0]!).includes("language-math");
     const own = classes(child);
     if (fenced || own.includes("math-inline") || own.includes("math-display") || own.includes("language-math")) {
-      const nodes = typeset(textOf(child), fenced || own.includes("math-display"));
+      const tex = textOf(child).trim();
+      // An empty formula (`$$ $$`, a fence with nothing in it) shows nothing.
+      const nodes = tex ? typeset(tex, fenced || own.includes("math-display")) : [];
       children.splice(index, 1, ...nodes);
       index += nodes.length - 1;
       continue;
@@ -226,7 +235,7 @@ function markdown(source: string, set: PluginSet): ReactNode {
 // Only the piece being written can hold half-written syntax; `text-only` keeps a partial link as text.
 const TAIL_REMEND: RemendOptions = { linkMode: "text-only" };
 
-/** `\[…\]` / `\(…\)` → `$$…$$` / `$…$`, outside code fences. */
+/** `\[…\]` / `\(…\)` → `$$…$$` / `$…$`, and a line that is one `$$…$$` formula → a display block, outside code fences. */
 export function normalizeMarkdownMath(content: string): string {
   if (!content || (content.match(/^```/gm)?.length ?? 0) % 2 === 1) return content;
   const fence = /(^|\n)(```+|~~~+)[^\n]*\n[\s\S]*?\n\2[^\n]*(?=\n|$)/g;
@@ -240,13 +249,20 @@ export function normalizeMarkdownMath(content: string): string {
   return out + mathText(content.slice(at));
 }
 
+/** A line holding only `$$…$$` (indented or not): remark-math reads it as inline math, so it becomes a block. */
+const DISPLAY_LINE = /^([ \t]*)\$\$((?:(?!\$\$)[^\n])+)\$\$[ \t]*$/gm;
+
 function mathText(content: string): string {
-  return content
-    .replace(/\\\[/g, () => "$$")
-    .replace(/\\\]/g, () => "$$")
-    .replace(/\\\(/g, () => "$")
-    .replace(/\\\)/g, () => "$")
-    .replace(/\$\$([\s\S]*?)\$\$/g, (match, expression: string) => (expression.trim() ? `$$\n${expression.trim()}\n$$` : match));
+  return (
+    content
+      .replace(/\\\[/g, () => "$$")
+      .replace(/\\\]/g, () => "$$")
+      .replace(/\\\(/g, () => "$")
+      .replace(/\\\)/g, () => "$")
+      // Every line keeps the formula's indentation: inside a list item the block stays in the item; at column 0 it
+      // would end the list and leave its closing `$$` to open a block that swallows the next item.
+      .replace(DISPLAY_LINE, (line, indent: string, expression: string) => (expression.trim() ? `${indent}$$\n${indent}${expression.trim()}\n${indent}$$` : line))
+  );
 }
 
 /** What a piece is parsed from: finished, its math normalized; being written, also its open math shown as TeX code
