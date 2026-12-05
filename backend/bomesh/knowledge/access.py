@@ -19,18 +19,22 @@ from bomesh.services.knowledge_items.item_store import catalog_visibility, colle
 
 
 class ItemReadAccess:
-    """Readable/editable collections per search, and the visibility re-check of hits.
+    """Readable collections per search, and the visibility re-check of hits.
 
-    No cache: a grant, revoke, move, unpublish or delete is effective at the
-    next search.
+    The assistant reads PUBLISHED documents only (``conversation_loop.md``):
+    the scoped collections grant no editable branch, so an editor's unpublished
+    document is neither a candidate nor admitted by the re-check — only a
+    document the request names itself (an attachment) is read as its caller
+    may see it. No cache: a grant, revoke, move, unpublish or delete is
+    effective at the next search.
     """
 
     def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = sessions
 
     async def scope(self, ctx: RetrievalContext) -> ReadScope:
-        """The caller's visibility narrowed to the subtrees of ``ctx.collection_item_ids``
-        and the documents of ``ctx.document_item_ids``."""
+        """The caller's visibility narrowed to the published documents of the subtrees
+        of ``ctx.collection_item_ids``, and the documents of ``ctx.document_item_ids``."""
         workspace_id = UUID(ctx.tenant_id)
         roots = [UUID(value) for value in ctx.collection_item_ids]
         documents = [UUID(value) for value in ctx.document_item_ids]
@@ -42,7 +46,7 @@ class ItemReadAccess:
         narrowed = replace(
             visibility,
             readable=visibility.readable & subtree,
-            editable=visibility.editable & subtree,
+            editable=frozenset(),
         )
         documents_only = frozenset(documents)
 

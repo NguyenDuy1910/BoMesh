@@ -46,6 +46,7 @@ from api.dto.workspaces.people import (
     GROUP_FIELDS,
     GROUP_FILTERS,
     GROUP_ORDER,
+    MEMBER_FIELDS,
     MEMBER_ORDER,
     MEMBERSHIP_FILTERS,
     MEMBERSHIP_ORDER,
@@ -57,11 +58,14 @@ from api.dto.workspaces.people import (
     ROLE_FILTERS,
     ROLE_ORDER,
     GroupMessage,
+    ImportMemberAffiliationsRequest,
+    ImportMemberAffiliationsResponse,
     ListGroupsResponse,
     ListMembershipsResponse,
     ListMembersResponse,
     ListPermissionsResponse,
     ListRolesResponse,
+    MemberAffiliationMessage,
     MemberMessage,
     MembershipMessage,
     MemberStateRequest,
@@ -69,6 +73,7 @@ from api.dto.workspaces.people import (
     RoleMessage,
     UndeleteRoleRequest,
     group_message,
+    import_rows,
     member_filters,
     member_message,
     membership_message,
@@ -88,6 +93,7 @@ from api.dto.workspaces.shares import (
 )
 from api.dto.workspaces.workspace import (
     ASSISTANT_FIELDS,
+    DIRECTORY_ORDER,
     SETTINGS_FIELDS,
     WORKSPACE_FIELDS,
     WORKSPACE_FILTERS,
@@ -114,7 +120,7 @@ from api.dto.workspaces.workspace import (
     workspace_changes,
     workspace_message,
 )
-from api.v1.deps import Context, CurrentPrincipal, service
+from api.v1.deps import Context, OptionalContext, service
 from api.v1.listing import ListParams, list_query
 from bomesh.errors import InvalidArgument
 from bomesh.services.kernel.workspaces import parse_workspace_name
@@ -172,12 +178,12 @@ def _changes(
 
 
 # -- Permissions and predefined roles -------------------------------------------
+# A static catalog without workspace data: served without a token too (visitors read
+# `roles/workspaceMember` to show what a new member can do).
 
 
 @router.get("/permissions", name="ListPermissions")
-async def list_permissions(
-    params: Listing, _: CurrentPrincipal, catalog: Catalog
-) -> ListPermissionsResponse:
+async def list_permissions(params: Listing, catalog: Catalog) -> ListPermissionsResponse:
     query, paging = list_query(
         params, parent="", filters=PERMISSION_FILTERS, order=PERMISSION_ORDER
     )
@@ -189,16 +195,12 @@ async def list_permissions(
 
 
 @router.get("/permissions/{permission:id}", name="GetPermission")
-async def get_permission(
-    permission: str, _: CurrentPrincipal, catalog: Catalog
-) -> PermissionMessage:
+async def get_permission(permission: str, catalog: Catalog) -> PermissionMessage:
     return permission_message(catalog.get_permission(permission))
 
 
 @router.get("/roles", name="ListPredefinedRoles")
-async def list_predefined_roles(
-    params: Listing, _: CurrentPrincipal, catalog: Catalog
-) -> ListRolesResponse:
+async def list_predefined_roles(params: Listing, catalog: Catalog) -> ListRolesResponse:
     query, paging = list_query(
         params, parent="", filters=PREDEFINED_ROLE_FILTERS, order=PREDEFINED_ROLE_ORDER
     )
@@ -210,7 +212,7 @@ async def list_predefined_roles(
 
 
 @router.get("/roles/{role:id}", name="GetPredefinedRole")
-async def get_predefined_role(role: str, _: CurrentPrincipal, catalog: Catalog) -> RoleMessage:
+async def get_predefined_role(role: str, catalog: Catalog) -> RoleMessage:
     return predefined_role_message(catalog.get_predefined_role(role))
 
 
@@ -238,12 +240,15 @@ async def create_workspace(
 
 @router.get("/workspaces", name="ListWorkspaces")
 async def list_workspaces(
-    params: Listing, ctx: Context, workspaces: Workspaces
+    params: Listing, ctx: OptionalContext, workspaces: Workspaces
 ) -> ListWorkspacesResponse:
+    public = lists_public(params.filter)
+    if public and not params.order_by:
+        params.order_by = DIRECTORY_ORDER
     query, paging = list_query(
         params, parent="", filters=WORKSPACE_FILTERS, order=WORKSPACE_ORDER
     )
-    page = paging.page(await workspaces.list(ctx, query, public=lists_public(params.filter)))
+    page = paging.page(await workspaces.list(ctx, query, public=public))
     return ListWorkspacesResponse(
         workspaces=[workspace_message(record) for record in page.items],
         next_page_token=page.next_page_token or None,
@@ -251,7 +256,9 @@ async def list_workspaces(
 
 
 @router.get("/workspaces/{workspace:id}", name="GetWorkspace")
-async def get_workspace(workspace: UUID, ctx: Context, workspaces: Workspaces) -> WorkspaceMessage:
+async def get_workspace(
+    workspace: UUID, ctx: OptionalContext, workspaces: Workspaces
+) -> WorkspaceMessage:
     return workspace_message(await workspaces.get(ctx, workspace))
 
 
@@ -350,7 +357,7 @@ async def export_workspace_usage(
 
 @router.get("/workspaces/{workspace:id}/settings", name="GetWorkspaceSettings")
 async def get_workspace_settings(
-    workspace: UUID, ctx: Context, settings: Settings
+    workspace: UUID, ctx: OptionalContext, settings: Settings
 ) -> WorkspaceSettingsMessage:
     return settings_message(await settings.get_settings(ctx, workspace))
 
@@ -397,7 +404,7 @@ async def upload_workspace_logo(
 
 @router.get("/workspaces/{workspace:id}/assistant", name="GetWorkspaceAssistant")
 async def get_workspace_assistant(
-    workspace: UUID, ctx: Context, settings: Settings
+    workspace: UUID, ctx: OptionalContext, settings: Settings
 ) -> WorkspaceAssistantMessage:
     return assistant_message(await settings.get_assistant(ctx, workspace))
 
@@ -490,6 +497,11 @@ async def create_member(
 ) -> MemberMessage:
     if not body.user:
         raise InvalidArgument.for_field("user", "user is required.")
+    if body.affiliation is not None:
+        raise InvalidArgument.for_field(
+            "affiliation",
+            "affiliation is set by UpdateMember or ImportMemberAffiliations.",
+        )
     record = await members.create(
         ctx,
         workspace,
@@ -520,11 +532,49 @@ async def list_members(
     )
 
 
+@router.post(
+    "/workspaces/{workspace:id}/members:importAffiliations", name="ImportMemberAffiliations"
+)
+async def import_member_affiliations(
+    workspace: UUID, body: ImportMemberAffiliationsRequest, ctx: Context, members: Members
+) -> ImportMemberAffiliationsResponse:
+    records, skipped = await members.import_affiliations(
+        ctx, workspace, import_rows(body), validate_only=body.validate_only
+    )
+    return ImportMemberAffiliationsResponse(
+        members=[member_message(record) for record in records], skipped_members=skipped
+    )
+
+
 @router.get("/workspaces/{workspace:id}/members/{member:id}", name="GetMember")
 async def get_member(
     workspace: UUID, member: str, ctx: Context, members: Members
 ) -> MemberMessage:
     return member_message(await members.get(ctx, workspace, member))
+
+
+@router.patch("/workspaces/{workspace:id}/members/{member:id}", name="UpdateMember")
+async def update_member(
+    workspace: UUID,
+    member: str,
+    body: MemberMessage,
+    ctx: Context,
+    members: Members,
+    update_mask: UpdateMask = None,
+) -> MemberMessage:
+    changes = _changes(MEMBER_FIELDS, update_mask, body)
+    if "affiliation" not in changes:
+        raise InvalidArgument.for_field("updateMask", "updateMask must be 'affiliation'.")
+    value = changes["affiliation"] or MemberAffiliationMessage()
+    record = await members.update_affiliation(
+        ctx,
+        workspace,
+        member,
+        units=value.units or (),
+        programs=value.programs or (),
+        cohort=value.cohort,
+    )
+    return member_message(record)
 
 
 @router.delete("/workspaces/{workspace:id}/members/{member:id}", name="DeleteMember")

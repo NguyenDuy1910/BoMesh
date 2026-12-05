@@ -13,12 +13,12 @@ import { useRequestType, useSpaceMap } from "../queries";
 import { RequestStatusChip } from "./RequestStatus";
 
 /**
- * One request as a list row (preview `X.requestItem`) for My requests, Home and Spaces.
+ * One request as a list row (preview `X.requestItem`) for My requests and Spaces.
  * Resolves its type, space and requester names from cached queries.
  */
 export function RequestRow({ request }: { request: Request }) {
   const { member } = useWorkspace();
-  const mine = request.requester === member.name;
+  const mine = !!member && request.requester === member.name;
   const type = useRequestType(request.requestType).data;
   const space = useSpaceMap().get(request.space ?? "");
   const requester = useMember(mine ? undefined : request.requester).data;

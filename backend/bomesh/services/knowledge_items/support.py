@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
@@ -15,15 +15,17 @@ from sqlalchemy.orm import aliased
 from bomesh import etag as etags
 from bomesh.db.engine import SessionFactory
 from bomesh.db.models import (
+    Concept,
+    ConceptScheme,
+    Contribution,
     ExternalResource,
     IngestionRunItem,
     IngestionSource,
     Item,
     ItemShortcut,
-    ItemTopic,
     ItemUpload,
-    Topic,
 )
+from bomesh.db.models.knowledge import OPEN_CONTRIBUTION_STATES
 from bomesh.document_index import ItemIndex
 from bomesh.errors import (
     FailedPrecondition,
@@ -38,6 +40,7 @@ from bomesh.iam.visibility import (
     governing_collection_id,
     require_visible_item,
 )
+from bomesh.services import analysis_version
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.retention import purge_time
 from bomesh.services.kernel.workspaces import WorkspaceResolver
@@ -50,23 +53,33 @@ from bomesh.services.knowledge_items.item_store import (
     has_open_contribution,
     is_personal,
     purpose,
+    visible_item_ids,
 )
 from bomesh.services.knowledge_items.names import item_name
 from bomesh.services.knowledge_items.records import (
+    Acknowledgement,
     Ancestor,
+    Applicability,
+    Assessment,
     CollectionFacet,
+    ConceptKey,
     DocumentFacet,
+    Issuance,
     ItemRecord,
     Origin,
     Verification,
 )
 from bomesh.services.previews.covers import resolve_cover
 from bomesh.services.previews.engine import PreviewEngine
+from bomesh.services.taxonomy.assignments import assignment_records
+from bomesh.services.taxonomy.profiles import ProfileRecord, profile_records
 from bomesh.storage import DocumentStorage
 from bomesh.storage.keys import content_key
 
 if TYPE_CHECKING:
     from bomesh.runtime import AppRuntime
+    from bomesh.services.ingestion.run_engine import IngestionRunService
+    from bomesh.services.knowledge_items.structure_store import StructureStore
 
 READ = "items.get"
 EDIT = "items.update"
@@ -82,6 +95,9 @@ class KnowledgeDeps:
     index: ItemIndex
     previews: PreviewEngine
     payloads: ItemIngestionService
+    #: Publishing starts indexing here (:meth:`IngestionRunService.enqueue_publication`).
+    runs: IngestionRunService
+    structures: StructureStore
     processing_version: Callable[[], str]
     request_hash_secret: bytes
     max_upload_bytes: int
@@ -99,6 +115,8 @@ class KnowledgeDeps:
             index=index,
             previews=runtime.preview_engine(),
             payloads=ItemIngestionService(sessions, index=index),
+            runs=runtime.ingestion_run_service(),
+            structures=runtime.structure_store(),
             processing_version=runtime.processing_version,
             request_hash_secret=runtime.request_hash_secret(),
             max_upload_bytes=runtime.config.upload.max_upload_bytes,
@@ -157,7 +175,7 @@ async def load_content_source(
     """An item whose content is about to be served: DELETED ones are NOT_FOUND.
 
     A caller who may see the DELETED item (``items.undelete``) learns that it
-    exists through GetItem, but its content, passages and bytes are never served.
+    exists through GetItem, but its content and bytes are never served.
     """
     item = await load_item(
         session,
@@ -193,6 +211,26 @@ async def load_referenced(
         )
     except NotFound:
         raise permission_denied(permission, ItemRef(workspace_id, item_id)) from None
+
+
+async def require_catalog_items(
+    session: AsyncSession,
+    visibility: ItemVisibility,
+    workspace_id: UUID,
+    item_ids: Iterable[UUID],
+) -> None:
+    """A visitor's request may name (``parentItem``, ``ancestors``) only items of its
+    catalog (``visibility``); any other is PERMISSION_DENIED, absent or not."""
+    wanted = list(dict.fromkeys(item_ids))
+    shown = await visible_item_ids(session, visibility, wanted)
+    for item_id in wanted:
+        if item_id not in shown:
+            raise permission_denied(READ, ItemRef(workspace_id, item_id))
+
+
+def catalog_record(record: ItemRecord) -> ItemRecord:
+    """``record`` as a visitor reads it: its catalog fields only (``ItemRecord.catalog``)."""
+    return replace(record, catalog=True)
 
 
 async def is_hidden_item(ctx: RequestContext, item_id: UUID) -> bool:
@@ -251,6 +289,8 @@ async def boundary_of(ctx: RequestContext, item_id: UUID) -> UUID | None:
 _INDEXING_STATES = {
     "pending": "PENDING",
     "processing": "RUNNING",
+    "analyzed": "ANALYZED",
+    "held": "HELD",
     "ready": "SUCCEEDED",
     "failed": "FAILED",
     "unsupported": "UNSUPPORTED",
@@ -258,8 +298,11 @@ _INDEXING_STATES = {
 
 
 def indexing_state(item: Item, processing_version: str) -> str:
+    """``Document.indexingState``: SUCCEEDED/ANALYZED made with another version is OUTDATED."""
     state = _INDEXING_STATES.get(item.index_status or "pending", "PENDING")
     if state == "SUCCEEDED" and item.processed_version != processing_version:
+        return "OUTDATED"
+    if state == "ANALYZED" and item.processed_version != analysis_version():
         return "OUTDATED"
     return state
 
@@ -393,11 +436,16 @@ class Projector:
         held: Mapping[tuple[UUID, bool], frozenset[str]],
     ) -> dict[UUID, tuple[Ancestor, ...]]:
         """Root-first collections the caller can read, plus discoverable roots."""
+        known = self._known_visibility
+        # A visitor holds no grant of its own: its catalog's collections are what it reads.
+        catalog = known.readable if known is not None and known.visitor else frozenset()
         shown = {
             item.id: [
                 node.item_id
                 for node in _ancestor_collections(paths[item.id])
-                if READ in held[(node.item_id, True)] or node.parent_item_id is None
+                if READ in held[(node.item_id, True)]
+                or node.item_id in catalog
+                or node.parent_item_id is None
             ]
             for item in items
         }
@@ -525,17 +573,22 @@ class Projector:
             return {}
         ids = [item.id for item in items]
         revisions = await ItemService(self._session).current_revision_numbers(ids)
-        topics: dict[UUID, list[str]] = {}
-        assistant_topics: dict[UUID, list[str]] = {}
-        for item_id, code, by_assistant in await self._session.execute(
-            select(ItemTopic.item_id, Topic.code, ItemTopic.created_by_user_id.is_(None))
-            .join(Topic, ItemTopic.topic_id == Topic.id)
-            .where(ItemTopic.item_id.in_(ids))
-            .order_by(ItemTopic.item_id, Topic.code)
-        ):
-            topics.setdefault(item_id, []).append(code)
-            if by_assistant:
-                assistant_topics.setdefault(item_id, []).append(code)
+        concepts = await assignment_records(self._session, ids)
+        profiles = await profile_records(self._session, ids)
+        keys = await _concept_keys(
+            self._session,
+            {
+                concept_id
+                for record in profiles.values()
+                for concept_id in (
+                    record.issuer_id,
+                    record.campus_id,
+                    *record.unit_ids,
+                    *record.program_ids,
+                )
+                if concept_id is not None
+            },
+        )
         uploaders = await self._uploaders([item.id for item in items if _awaits_upload(item)])
         # One statement: the collection kind; for a document a Source registered, its origin
         # (the provider identity; a live one first); and its latest ingestion task — its run,
@@ -585,14 +638,16 @@ class Projector:
         if self._now is None:
             self._now = await self._session.scalar(select(func.now()))
         assert self._now is not None
+        assessments = await self._assessments(items, held, profiles, revisions)
         return {
             item.id: DocumentFacet(
                 file_name=item.file_name,
                 mime_type=item.mime_type,
                 size_bytes=item.size_bytes,
                 purpose=purpose(item).upper(),
-                topics=tuple(topics.get(item.id, ())),
-                assistant_topics=tuple(assistant_topics.get(item.id, ())),
+                concepts=concepts.get(item.id, ()),
+                issuance=_issuance(profiles.get(item.id), keys),
+                applicability=_applicability(profiles.get(item.id), keys),
                 summary=item.description,
                 language_code=item.language_code,
                 owner_id=item.owner_user_id,
@@ -615,9 +670,83 @@ class Projector:
                 editor=EDIT in held[(item.id, item.deleted_at is not None)],
                 last_run_id=last_task[item.id][0] if item.id in last_task else None,
                 indexing_error=_failure(item, last_task.get(item.id)),
+                assessment=assessments.get(item.id),
             )
             for item in items
         }
+
+    async def _assessments(
+        self,
+        items: Sequence[Item],
+        held: Mapping[tuple[UUID, bool], frozenset[str]],
+        profiles: Mapping[UUID, ProfileRecord],
+        revisions: Mapping[UUID, int],
+    ) -> dict[UUID, Assessment]:
+        """``document.assessment`` of the documents the caller edits, or reviews through an
+        open contribution; near duplicates the caller cannot read are left out."""
+        assessed = {
+            item.id: record.assessment
+            for item in items
+            if (record := profiles.get(item.id)) is not None and record.assessment is not None
+        }
+        if not assessed:
+            return {}
+        shown = {
+            item.id
+            for item in items
+            if item.id in assessed and EDIT in held[(item.id, item.deleted_at is not None)]
+        }
+        others = [item_id for item_id in assessed if item_id not in shown]
+        if others:
+            # Imported here: knowledge_curation imports this package.
+            from bomesh.services.knowledge_curation.access import is_reviewer
+
+            for contribution in await self._session.scalars(
+                select(Contribution).where(
+                    Contribution.item_id.in_(others),
+                    Contribution.state.in_(OPEN_CONTRIBUTION_STATES),
+                )
+            ):
+                if contribution.item_id not in shown and await is_reviewer(
+                    self._ctx.authorizer, self._ctx.principal, contribution
+                ):
+                    shown.add(contribution.item_id)
+        wanted = {
+            duplicate for item_id in shown for duplicate in assessed[item_id].duplicates
+        }
+        readable: set[UUID] = set()
+        if wanted:
+            visibility = await self._visibility()
+            readable = set(
+                await self._session.scalars(
+                    select(Item.id).where(Item.id.in_(wanted), visibility.clause())
+                )
+            )
+        result: dict[UUID, Assessment] = {}
+        for item_id in shown:
+            record = assessed[item_id]
+            current = revisions.get(item_id)
+            acknowledged = (
+                Acknowledgement(
+                    user_id=record.acknowledged_by,
+                    time=record.acknowledged_at,
+                    note=record.note,
+                )
+                if record.acknowledged_at is not None
+                and current is not None
+                and record.acknowledged_revision == current
+                else None
+            )
+            result[item_id] = Assessment(
+                verdict=record.verdict,
+                value=record.value,
+                flags=record.flags,
+                reasons=record.reasons,
+                duplicates=tuple(d for d in record.duplicates if d in readable),
+                revision_number=record.revision_number,
+                acknowledged=acknowledged,
+            )
+        return result
 
     async def _uploaders(self, item_ids: list[UUID]) -> dict[UUID, UUID]:
         """Who uploads each of the documents still awaiting their bytes."""
@@ -634,10 +763,48 @@ class Projector:
         """``uploadUri`` of a document with an upload ledger (its content is the upload's promise)."""
         assert item.content_id is not None and item.mime_type is not None
         return self._deps.storage.presign_upload(
-            content_key(item.tenant_id, item.content_id),
+            content_key(item.workspace_code, item.content_id),
             content_type=item.mime_type,
             expires_seconds=self._deps.upload_url_seconds,
         ).url
+
+
+async def _concept_keys(session: AsyncSession, ids: set[UUID]) -> dict[UUID, ConceptKey]:
+    """(scheme code, notation) of each concept a profile names."""
+    if not ids:
+        return {}
+    rows = await session.execute(
+        select(Concept.id, ConceptScheme.code, Concept.notation)
+        .join(ConceptScheme, ConceptScheme.id == Concept.scheme_id)
+        .where(Concept.id.in_(ids))
+    )
+    return {concept_id: (code, notation) for concept_id, code, notation in rows}
+
+
+def _issuance(record: ProfileRecord | None, keys: Mapping[UUID, ConceptKey]) -> Issuance | None:
+    if record is None:
+        return None
+    return Issuance(
+        issuer=keys.get(record.issuer_id) if record.issuer_id else None,
+        campus=keys.get(record.campus_id) if record.campus_id else None,
+        number=record.number,
+        issued_on=record.issued_on,
+        effective_on=record.effective_on,
+        supersedes=tuple(record.supersedes),
+    )
+
+
+def _applicability(
+    record: ProfileRecord | None, keys: Mapping[UUID, ConceptKey]
+) -> Applicability | None:
+    if record is None:
+        return None
+    return Applicability(
+        level=record.level,
+        units=tuple(keys[cid] for cid in record.unit_ids if cid in keys),
+        programs=tuple(keys[cid] for cid in record.program_ids if cid in keys),
+        cohorts=tuple(record.cohorts),
+    )
 
 
 def _awaits_upload(item: Item) -> bool:
@@ -703,6 +870,7 @@ __all__ = [
     "Projector",
     "absent",
     "boundary_of",
+    "catalog_record",
     "check_etag",
     "governing_collection",
     "indexing_state",
@@ -711,6 +879,7 @@ __all__ = [
     "load_content_source",
     "load_item",
     "load_referenced",
+    "require_catalog_items",
     "require_document",
     "require_no_open_contribution",
     "verification",

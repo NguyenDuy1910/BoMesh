@@ -124,7 +124,7 @@ async def test_public_listing_for_non_members(
         assert _uids(await api.get("/api/v1/workspaces", params={"filter": loose})) == []
 
 
-async def test_non_member_cannot_read_a_public_workspace_before_joining(
+async def test_non_member_reads_only_the_identity_of_a_public_workspace(
     client: ApiClient, world: World, sessions
 ) -> None:
     owner = await world.make_user()
@@ -132,7 +132,10 @@ async def test_non_member_cannot_read_a_public_workspace_before_joining(
     await set_visibility(sessions, workspace, "public")
     api = await client.as_(await world.make_user())
 
-    assert (await api.get(ws_path(workspace))).status_code == 403
+    # A visitor (auth_contract.md "Visitor preview") reads the identity fields only.
+    visited = await api.get(ws_path(workspace))
+    assert visited.status_code == 200, visited.text
+    assert "state" not in visited.json() and "etag" not in visited.json()
     assert (await api.get(f"{ws_path(workspace)}/members")).status_code == 403
 
 
@@ -212,7 +215,9 @@ async def test_leave_ends_access_and_a_left_member_rejoins(
     assert "LeaveWorkspace" in await audit_actions(sessions, workspace)
 
     after = await client.as_(member)
-    assert (await after.get(ws_path(workspace))).status_code == 403
+    # Back to a visitor of the public workspace: its identity only, no member reads.
+    assert "state" not in (await after.get(ws_path(workspace))).json()
+    assert (await after.get(f"{ws_path(workspace)}/members")).status_code == 403
     assert _uids(await after.get("/api/v1/workspaces")) == []
     again = await after.post(f"{ws_path(workspace)}:leave", json={})
     assert again.status_code == 403
@@ -221,7 +226,7 @@ async def test_leave_ends_access_and_a_left_member_rejoins(
     assert rejoined.status_code == 200, rejoined.text
     # Readmitted as a plain member: yesterday's admin role does not come back.
     assert rejoined.json()["roles"] == ["roles/workspaceMember"]
-    assert (await (await client.as_(member)).get(ws_path(workspace))).status_code == 200
+    assert "state" in (await (await client.as_(member)).get(ws_path(workspace))).json()
 
 
 async def test_leave_non_member_and_last_admin(client: ApiClient, world: World) -> None:

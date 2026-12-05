@@ -121,7 +121,7 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
   const own = hasOwnAccess(folder);
   const basePolicy = useBasePolicy(collection);
   const folderPolicy = useBasePolicy(own ? folder : null);
-  const me = `user:${resourceId(member.user)}`;
+  const me = `user:${resourceId(member?.user)}`;
   const [edited, setEdited] = useState<Share[] | null>(null);
   const [q, setQ] = useState("");
   const [tried, setTried] = useState(false);
@@ -134,9 +134,9 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
     if (own) return folderPolicy.data ? sharesOf(folderPolicy.data) : null;
     if (!basePolicy.data) return null;
     const owners = sharesOf(basePolicy.data).filter((s) => s.role === "owner");
-    if (!can("workspaces.update") && !owners.some((s) => s.principal === me)) owners.push({ principal: me, kind: "user", id: resourceId(member.user), role: "owner" });
+    if (!can("workspaces.update") && !owners.some((s) => s.principal === me)) owners.push({ principal: me, kind: "user", id: resourceId(member?.user), role: "owner" });
     return owners;
-  }, [own, folderPolicy.data, basePolicy.data, can, me, member.user]);
+  }, [own, folderPolicy.data, basePolicy.data, can, me, member?.user]);
   const shares = edited ?? start ?? [];
   const people = useSharePeople(shares.map((s) => s.principal));
   const taken = useMemo(() => new Set(shares.map((s) => s.principal)), [shares]);

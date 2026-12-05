@@ -139,7 +139,7 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
   const all = query.notifications ?? [];
   const loaded = useNotificationSubjects(all);
   const admin = can("workspaces.getOverview");
-  const subjects: Subjects = { ...loaded, me: member.name ?? "", admin };
+  const subjects: Subjects = { ...loaded, me: member?.name ?? "", admin };
   const m = useInboxMutations();
   const unread = useUnreadNotificationCount().data ?? 0;
 

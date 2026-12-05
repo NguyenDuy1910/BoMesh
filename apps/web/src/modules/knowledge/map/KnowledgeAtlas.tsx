@@ -27,6 +27,7 @@ import { EmptyState, ErrorState, IconButton, LinkButton, SearchInput } from "@/c
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
 import { useWorkspace } from "@/lib/workspace";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import type { Item } from "../api";
 import { BaseMark } from "../bases/components/BaseMark";
@@ -63,6 +64,7 @@ export interface AtlasStats {
  */
 export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void }) {
   const ws = useWorkspace();
+  const requireMember = useRequireMember();
   const tree = useAtlasTree();
   const docsModel = useAtlasDocsModel();
   const viewport = useRef<HTMLDivElement | null>(null);
@@ -84,10 +86,12 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
   const [q, setQ] = useState("");
   const term = useDeferredValue(q.trim());
   const [debounced, setDebounced] = useState("");
+  // A visitor's words wait in the field: searching documents is a member's step, run on Enter once they've signed in.
   useEffect(() => {
+    if (ws.visitor && term) return;
     const t = window.setTimeout(() => setDebounced(term), 250);
     return () => window.clearTimeout(t);
-  }, [term]);
+  }, [term, ws.visitor]);
   const search = useAtlasSearch(debounced, docsModel.toResource);
   const words = useMemo(() => (debounced ? queryWords(debounced) : []), [debounced]);
 
@@ -336,6 +340,10 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
             placeholder="Tìm trong sơ đồ"
             className="atlas-toolbar__search"
             onSubmit={() => {
+              if (ws.visitor) {
+                if (term) requireMember("search", () => setDebounced(term));
+                return;
+              }
               const hit = layout.nodes.find(
                 (n) => n.kind === "doc" || ((n.kind === "org" || n.kind === "root") && wordHits(n.coll!.displayName, words)),
               );

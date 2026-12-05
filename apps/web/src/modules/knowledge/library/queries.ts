@@ -21,7 +21,7 @@ export const LIBRARY_PAGE = 30;
 /** One page of documents in the caller's personal collection (`search`: a `displayName` clause); disabled when the member has none. */
 export function useMyFiles(search: string) {
   const { id, member } = useWorkspace();
-  const pc = member.personalCollection ?? "";
+  const pc = member?.personalCollection ?? "";
   return useTokenPages([...myFilesKey(id), search], (pageToken) => listMyFiles(id, pc, { search, pageSize: LIBRARY_PAGE, pageToken }), { enabled: !!pc });
 }
 
@@ -44,23 +44,27 @@ export function useMyOpenContributions(items: readonly string[]) {
   });
 }
 
-/** One page of the caller's contributions in a group (newest activity first); `search` is an `itemDisplayName` clause. */
+/** One page of the caller's contributions in a group (newest activity first); `search` is an `itemDisplayName` clause. A
+ *  visitor has none (no call). */
 export function useMyContributionPage(group: ContributionGroup, search: string) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const filter = [mine(id), CTB_GROUP_FILTER[group], search].filter(Boolean).join(" AND ");
-  return useTokenPages(knowledgeKeys.contributionList(id, `mine|${filter}`), (pageToken) =>
-    listContributionsPage(id, { filter, orderBy: "updateTime desc", view: "FULL", pageSize: LIBRARY_PAGE, pageToken }),
+  return useTokenPages(
+    knowledgeKeys.contributionList(id, `mine|${filter}`),
+    (pageToken) => listContributionsPage(id, { filter, orderBy: "updateTime desc", view: "FULL", pageSize: LIBRARY_PAGE, pageToken }),
+    { enabled: !visitor },
   );
 }
 
 /** How many of the caller's contributions each group holds (one `pageSize=1` count per group). */
 export function useMyContributionCounts(): Partial<Record<ContributionGroup, number>> {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   return useQueries({
     queries: CTB_GROUPS.map(([group]) => ({
       queryKey: knowledgeKeys.contributionList(id, `mineCount|${group}`),
       queryFn: () => countContributions(id, `${mine(id)} AND ${CTB_GROUP_FILTER[group]}`),
       staleTime: 30_000,
+      enabled: !visitor,
     })),
     combine: (results) => Object.fromEntries(CTB_GROUPS.flatMap(([group], i) => (results[i]?.data === undefined ? [] : [[group, results[i].data]]))),
   });

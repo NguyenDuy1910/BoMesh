@@ -14,15 +14,16 @@ import { listRecentConversationPage, listRoles, SEARCHED_CONVERSATIONS } from ".
  * (and any other consumer of this key) reuses it. Under `[ws, "conversations"]`, so creating or changing one refreshes it.
  */
 export function useSearchedConversations() {
-  const { id } = useWorkspace();
-  return useQuery({ queryKey: [id, "conversations", "searched", SEARCHED_CONVERSATIONS], queryFn: () => listRecentConversationPage(id), staleTime: 30_000 });
+  const { id, visitor } = useWorkspace();
+  return useQuery({ queryKey: [id, "conversations", "searched", SEARCHED_CONVERSATIONS], queryFn: () => listRecentConversationPage(id), enabled: !visitor, staleTime: 30_000 });
 }
 
 /** Members whose name or email contains `q` (one server page of `pageSize`) and role names, for people managers only. */
 export function usePeople(q: string, pageSize: number, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
+  const on = enabled && !visitor;
   const filter = memberSearch(q);
-  const members = useTokenPages([id, "members", "search", filter, pageSize], (pageToken) => listMemberPage(id, { filter, orderBy: "displayName", pageSize, pageToken }), { enabled });
-  const roles = useQuery({ queryKey: [id, "roles", "all"], queryFn: () => listRoles(id), enabled, staleTime: 5 * 60_000 });
+  const members = useTokenPages([id, "members", "search", filter, pageSize], (pageToken) => listMemberPage(id, { filter, orderBy: "displayName", pageSize, pageToken }), { enabled: on });
+  const roles = useQuery({ queryKey: [id, "roles", "all"], queryFn: () => listRoles(id), enabled: on, staleTime: 5 * 60_000 });
   return { members, roles };
 }

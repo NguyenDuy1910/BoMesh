@@ -41,7 +41,7 @@ test("placeCard puts the card to the right of a sidebar item, vertically centred
 });
 
 test("placeCard puts the card below a main-content target even when it would fit beside it, off the sidebar", () => {
-  // Home's Ask box at 1440 px: there is room on its left, but that is the sidebar.
+  // New chat's Ask box at 1440 px: there is room on its left, but that is the sidebar.
   const composer: Box = { left: 478, top: 262, right: 1210, bottom: 444 };
   const at = placeCard(composer, CARD, VIEW, "main");
   assert.equal(at.top, composer.bottom + 12);

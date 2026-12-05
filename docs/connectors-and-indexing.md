@@ -122,8 +122,7 @@ processing configuration changed shows as outdated until a run re-processes it.
   QUEUED/RUNNING run or a RUNNING sync with a session-level advisory lock,
   opens due schedules from `next_sync_at`, and runs index upkeep. A worker
   that dies frees its locks; the next one recovers the run (tasks it left
-  running fail as `interrupted`) and resumes it. Temporal is disabled in this
-  phase (see [Temporal](temporal.md)).
+  running fail as `interrupted`) and resumes it.
 - Re-processed Documents replace their deterministic Qdrant points. Deleted
   Items are tombstoned and their index content is removed at once; normal reads
   exclude tombstones.

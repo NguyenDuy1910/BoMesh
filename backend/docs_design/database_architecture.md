@@ -66,8 +66,8 @@ recipient. It is not a universal join key.
 | Domain | Owning relationship | Intentional user reference |
 |---|---|---|
 | Conversation | `conversation_id -> messages`; `resource_shares.conversation_id` (its live shares) | `owner_user_id`; `created_by_session_id` records the creating user session |
-| Knowledge | `item_id -> item_revisions`, `item_id -> citations`; `item_shortcuts`, `saved_items`, `recent_items`, `space_materials`, `message_items`, `artifact_source_items`, `resource_shares` reference Items; `item_topics -> topics`; `topic_corrections -> topic_correction_changes` | `created_by_user_id`; `owner_user_id` on Documents; `user_id` on saved/recent items and saved searches |
-| Contribution | `contributions.item_id` (candidate) `-> target_item_id` (Collection); `contribution_topics` | contributor and reviewer user fields |
+| Knowledge | `item_id -> item_revisions`; `item_shortcuts`, `saved_items`, `recent_items`, `space_materials`, `message_items`, `message_citations`, `artifact_source_items`, `resource_shares` reference Items; `item_concepts -> concepts -> concept_schemes`; `document_profiles`, `document_applicability`, `document_supersessions` (1:1 / per Document) | `created_by_user_id`; `owner_user_id` on Documents; `user_id` on saved/recent items and saved searches |
+| Contribution | `contributions.item_id` (candidate) `-> target_item_id` (Collection); suggested concepts are the candidate's `item_concepts` | contributor and reviewer user fields |
 | Ingestion | `integration_connection_id -> ingestion_sources -> external_resources -> item_id`; `ingestion_sources -> ingestion_syncs`; `ingestion_runs -> ingestion_run_items -> item_id` | creator/owner fields only |
 | Artifact | `artifacts.item_id` (its Item) `-> item_revisions`, `-> artifact_source_items`, `-> evidence_review_cells` | the Item's `owner_user_id` (no copy on `artifacts`) |
 | Collaboration | `space_id -> space_materials`, `space_announcements`, `space_events`, `request_types`; `request_id -> request_messages` | requester, assignee, author fields |
@@ -75,7 +75,7 @@ recipient. It is not a universal join key.
 | Operations | `operations.user_id` (own-only) | `request_idempotency.user_id` scopes `requestId` |
 | Memory | `tenant_id + user_id` | Both are domain keys, not convenience copies |
 
-Messages, citations, and external resources do not carry redundant `user_id`
+Messages, message citations, and external resources do not carry redundant `user_id`
 or `tenant_id`. They inherit security context through their owning resource.
 
 ### Tenant boundary
@@ -88,7 +88,10 @@ root resources where it materially supports authorization and access paths:
 - `integration_connections` — connector ownership
 - `ingestion_sources` — scope of the client-chosen source ID (trigger-checked
   against its connection and target Collection)
-- `spaces`, `topics`, `requests` — collaboration and taxonomy roots
+- `spaces`, `requests` — collaboration roots
+- `concept_schemes`, `concepts`, `concept_rules`, `concept_proposals`,
+  `member_affiliations` — taxonomy roots (`tenant_id` NULL = platform
+  template; a template row references only template rows)
 - `audit_logs` — tenant/platform audit partition
 
 `access_sessions` carry no tenant. Child resources use their real parent
@@ -153,9 +156,12 @@ Document state is independent facts that clients never collapse:
   one `varchar` with a CHECK, never one boolean per value.
 - The indexing state is `item_index_states`, one row per Document created
   with it by the AFTER INSERT trigger `trg_items_index_state`:
-  `index_status` (`pending | processing | ready | failed | unsupported`),
+  `index_status` (`pending | processing | analyzed | held | ready | failed |
+  unsupported`: `analyzed` = analysis done, not indexed because unpublished;
+  `held` = published, value assessment awaiting an acknowledgement),
   `processed_version` (the processing configuration the index was built
-  with), `indexed_revision_number` (the revision the chunks belong to) and
+  with, or the analysis version while `analyzed`/`held`),
+  `indexed_revision_number` (the revision the analysis or chunks belong to) and
   `payload_dirty_at`. It is off `items` because an Ingestion Run writes it
   several times per Document per run and the payload sync clears it: on
   `items` every such write was a new row version that also moved
@@ -169,8 +175,18 @@ The API maps these to `state`, `document.contentState`,
 `document.publicationState` and `document.indexingState`, where `OUTDATED` is
 `index_status = ready` with a `processed_version` that differs from
 `processing_version()` of the current configuration (parser, chunker,
-embedding model, index schema, contextualization model). The private
-`item_uploads` ledger is never exposed: it holds what a pending upload
+preview representation version — citation highlights index the
+representation —, embedding model, index schema; never the chat or
+contextualization model, which points and runs only record), or
+`index_status = analyzed` with one that differs from `analysis_version()`
+(parser, chunker, representation and analysis versions). The value
+assessment of a Document's current revision lives in targeted
+`document_profiles` columns (`assessment_verdict`, `assessment_value`,
+`assessment_flags`, `assessment_revision`, `content_simhash`, the
+per-revision acknowledgement) beside the issuance metadata, because the
+publish gate, the review queue filters and the flags facet read them
+(`item_model.md` §5 row 54). The
+private `item_uploads` ledger is never exposed: it holds what a pending upload
 promised (`content_id`, `mime_type`, `size_bytes`, `file_name`) until
 completion turns it into revision 1, its `status` and `error_code` (for
 example `ITEM_TYPE_MISMATCH` when the validated content has another file class
@@ -189,9 +205,10 @@ pending upload's; and the revision's `exports.cover`) through read-only `Item`
 attributes built like the index views, so a page of Items stays one
 statement; the revision and upload rows themselves load only on request.
 `contributions` holds review of one candidate Document; a NEW_DOCUMENT
-candidate is processed (an explicit Ingestion Run) before it is decided, and
-approval moves or publishes it, or appends a revision, in one transaction and
-never starts an Ingestion Run. `item_shortcuts` shows a Document inside another Collection
+candidate is analyzed (an explicit Ingestion Run, no embedding) before it is
+decided, and approval moves or publishes it, or appends a revision, in one
+transaction that also appends the published Document to the tenant's queued
+`publish` Ingestion Run, which indexes it. `item_shortcuts` shows a Document inside another Collection
 without changing its canonical parent or granting access. `saved_items`,
 `recent_items`, `space_materials` and `message_items` are references outside
 the tree; every read re-checks access to the referenced Item. `space_materials`
@@ -249,26 +266,40 @@ plus an object copy, never a rewrite of stored strings.
 
 One private bucket per deployment environment (`RUSTFS_BUCKET`, an S3 or R2
 bucket); environments never share a bucket, so keys carry no environment.
-The first path segment is the **lifecycle class**, so bucket lifecycle rules,
-backups and inventory reports select a class by prefix; the second is the
-owning **tenant UUID** (never the mutable workspace `code`), or `platform`
-for platform-level objects; the leaf is an **immutable identity**:
+A key reads as a path a person can follow in the storage console: **whose**
+object it is (`workspaces/{code}` — the workspace's immutable `code`, its web
+address, never the tenant UUID — or `platform`), **which part of the product**
+it belongs to (`files`, `taxonomies`, `branding`, `exports`), then an **immutable
+identity**. One file is one folder: its original and everything built from it.
 
-| Class | Key | Holds | Lifecycle |
-| --- | --- | --- | --- |
-| `content` | `content/{tenant}/{content_id}` | the bytes of a revision: uploads, conversation images and attachments, source originals, archive members, artifacts | kept until no live revision references `content_id` (purge) |
-| `derived` | `derived/{tenant}/{content_id}/{product}-v{n}[/{part}]` | what producers build from that content: `representation-v1`, `cover-v2`, the artifact viewer's `preview-v1/page-0001`, the vision model's transcriptions of scanned PDF pages `transcript-v1/{fingerprint}-p{first}-{last}.json` (the fingerprint names model, prompt and output bound, so processing the same content again reuses them) … | rebuildable; deleted with its content (one prefix) |
-| `assets` | `assets/{tenant}/{kind}/{asset_id}` | workspace assets that are not Documents: `map-background`, `logo` | deleted when replaced or removed |
-| `exports` | `exports/{tenant or platform}/{operation_id}` | results of finished export Operations (CSV) | deleted at `result_expires_at` |
+| Key | Holds | Lifecycle |
+| --- | --- | --- |
+| `workspaces/{code}/files/{content_id}/original` | the bytes of a file: uploads, conversation images and attachments, source originals, archive members, artifacts | kept until no live revision references `content_id` (purge) |
+| `workspaces/{code}/files/{content_id}/{product}-v{n}[/{part}]` | what producers build from that file: `preview-v1` (the representation the Original preview shows), `thumbnail-v2` (the cover), the Structured Document `structure-v1/{fingerprint}.json.gz` (one per parse profile; `document_contract.md` "Structured Document") and the images it references `images-v1/{sha256}.png` (named by content hash, shared by every fingerprint), the vision model's readings of scanned PDF pages `ocr-v1/{fingerprint}-p{first}-{last}.json` (the fingerprint names model, prompt and output bound, so processing the same file again reuses them), the classification answers `classification-v2/{key}.json` (the key names model, prompt, published scheme versions, concept rules, classifier version, note and the document's part; `document_contract.md` "Classification reuse"), the chunk contexts of each contextualization window `context-v1/{key}.json` (the key names the window's reuse key and the chunks asked for; `document_contract.md` "Reuse") | rebuildable (a Structured Document a citation names is rebuilt only by the same parse profile); deleted with the file's folder |
+| `workspaces/{code}/taxonomies/{scheme}/{version}/cards-{embedding_model}.json` | the concept-card embeddings of one published classification scheme version (labels, definition, scope note, examples), computed by the first classification that needs them (`document_contract.md` "Processing") | rebuildable; immutable per version and embedding model |
+| `workspaces/{code}/branding/{kind}/{asset_id}` | workspace images that are not Documents: `logo`, `map-background` | deleted when replaced or removed |
+| `workspaces/{code}/exports/{operation_id}.csv`, `platform/exports/{operation_id}.csv` | results of finished export Operations | deleted once `result_expires_at` has passed |
+
+Expired exports are removed by the ingestion worker's hourly `export-purge`
+pass, which lists the stored CSVs (every workspace's `exports/` and
+`platform/exports/`) and deletes each whose operation has passed
+`result_expires_at`, finished without it (failed after storing) or no longer
+exists; a CSV of an export still running is kept. Being driven by what is
+stored, it also cleans CSVs left from before it ran.
 
 Rules:
 
+- **The workspace `code` is immutable** (set on create, never in
+  UpdateWorkspace's `updateMask`), so a key never moves. Loaded Items and
+  Operations carry it as the read-only `workspace_code` (a correlated
+  subquery, no extra statement); a caller that holds only the workspace ID
+  reads it once (`services.kernel.workspaces.workspace_code`).
 - **`content_id` is the identity of bytes, not of a revision.** A revision
   that shows existing bytes (rollback, an approved NEW_REVISION, an artifact
   revert, an artifact published as a Document) copies the `content_id` and
   the derived exports of the revision it reuses; objects are never copied. A
-  purge deletes `content/{tenant}/{c}` and the `derived/{tenant}/{c}/` prefix
-  only when no live revision of a non-purged Item has `content_id = c`.
+  purge deletes the folder `workspaces/{code}/files/{c}/` only when no live
+  revision of a non-purged Item has `content_id = c`.
 - **Where a `content_id` comes from.** Uploads and artifacts take a new random
   UUID; a presigned upload reserves it in `item_uploads.content_id` at
   CreateItem, so the client PUTs straight to its final key and completion only
@@ -279,23 +310,24 @@ Rules:
   unversioned provider object gets a random UUID, so it never overwrites bytes
   an older revision shows), an archive member is
   `archive-content:{archive content}:{member path}`.
-- **Immutable keys.** A `content` or `assets` key is written once; a `derived`
-  key changes only by bumping its product version. Objects are stored with
-  `Cache-Control: private, max-age=31536000, immutable`.
+- **Immutable keys.** An `original` or branding key is written once; a
+  product key changes only by bumping its product version. Objects are stored
+  with `Cache-Control: private, max-age=31536000, immutable`.
 - **No names in keys.** File names, titles and provider paths never appear in
   a key (no personal data, no encoding or traversal concerns, a rename never
   moves bytes). `Content-Type` is object metadata; the file name is sent per
   download as `Content-Disposition` on the signed URL.
-- **Tenant isolation by prefix.** Every tenant object is under
-  `{class}/{tenant}/`; a workspace's objects are one prefix per class.
-  Clients only ever receive short-lived signed URLs, issued per request after
-  the matching authorization check.
+- **Workspace isolation by prefix.** Every object of a workspace is under
+  `workspaces/{code}/`; platform objects are under `platform/`. Clients only
+  ever receive short-lived signed URLs, issued per request after the matching
+  authorization check.
 
 ### Knowledge inventory vs ingestion execution
 
 ```text
 upload / archive upload / source sync  ->  Item (+ item_index_states pending) + item_revisions
-Ingestion Run (manual | api | schedule | platform_retry) -> ingestion_run_items -> processed index
+Ingestion Run (manual | api | schedule | platform_retry | taxonomy | bulk) -> ingestion_run_items -> analysis (+ index when published)
+publication (PublishItem | ApproveContribution | bulk publish)  ->  append to the queued publish (or bulk) run -> index
 ```
 
 Adding data changes only the inventory: an upload stores its bytes and
@@ -304,15 +336,23 @@ updates (back to pending when the provider version changed) or tombstones
 Documents. Neither parses, contextualizes, embeds, indexes, or starts a
 processing workflow.
 
-Processing happens only in an Ingestion Run. `ingestion_runs` is execution
+Processing happens only in an Ingestion Run, in two phases
+(`document_contract.md` "Analysis and indexing"): analysis (parse, chunk,
+classification, value assessment) for every selected Document, and indexing
+(contextualization, embedding, Qdrant points) only for published ones whose
+assessment is ok or acknowledged. An explicit run analyzes; a publication
+appends its Document, in the publishing transaction, to the tenant's queued
+run of trigger `publish` (fewer than 1000 items, else a new one; the bulk
+script appends to a `bulk` run), so indexing starts without a person creating
+a run and coalesces many publications into few runs. `ingestion_runs` is execution
 history; `ingestion_run_items` records each Document's participation (status,
 phases with timings, user-safe error, chunk count). The Item keeps its single
 identity across any number of runs: re-indexing after a model change is a new
-run over the same Items, never a new upload. The run's Documents are fixed
+run over the same Items, never a new upload. An explicit run's Documents are fixed
 when it is created (one `INSERT ... SELECT`), so uploads that arrive while it
-executes wait for a later run. An archive is the one exception that grows a
-run: processing it unpacks its members into new pending Documents, which are
-appended to the same run.
+executes wait for a later run. Two exceptions grow a run: processing an
+archive unpacks its members into new pending Documents, which are appended to
+the same run, and publications append to a still queued `publish` or `bulk` run.
 
 `item_index_states.index_status` stays the one source of truth for a Document's processing
 state; run items are history, and the Document's latest run item supplies the
@@ -329,7 +369,10 @@ dedicated connection; that connection must reach PostgreSQL directly, not
 through transaction pooling. A worker that dies closes the connection, so
 PostgreSQL frees the lock and the next worker to take it recovers the run:
 tasks left `running` fail as `interrupted` (their Documents return to
-`pending`), queued tasks are planned again, and the run resumes. A graceful
+`pending`), queued tasks are planned again, and the run resumes. Every
+worker, whatever its lane, also releases at start the `running` tasks of the
+active runs whose lock no one holds, the same way, so a run of another lane
+shows no document in progress until its own lane resumes it. A graceful
 shutdown instead returns the tasks in flight to `queued`. A cancel is a
 status write: a run no worker holds is settled at once, an owned one by its
 worker within seconds. A worker that loses its lock connection stops its runs
@@ -368,6 +411,38 @@ them. `schedule_cron`/`schedule_time_zone` hold the schedule and
 `ingestion_sources.publishing_policy` (`auto_publish | review_first`) decides
 whether synced Documents are published directly or enter as contributions.
 
+### Taxonomy
+
+The faceted SKOS taxonomy (`item_model.md` 4.13)
+keeps every rule a write could break in the database (`models/triggers.py`):
+
+- same tenant everywhere, NULL-tenant templates included
+  (`trg_concepts_references`, `trg_concept_schemes_template`: a fork names a
+  template scheme or concept); proposals, rules, profiles, applicability,
+  supersessions and affiliations check their references
+  (`trg_<table>_references`); affiliations, applicability, issuer and campus
+  name authority Concepts of the tenant;
+- `notation` immutable and unique over every row of a scheme, deleted drafts
+  included (I5); `color` only on a Concept without `broader` rows, checked at
+  the concept write and at the broader insert (I9);
+- `trg_concept_relations_graph`: same scheme, and a recursive walk up the
+  `broader` rows rejects a cycle, through any parent (I3); `related` is stored
+  once with source < target (CHECK);
+- `trg_item_concepts_references` (I10): a Document of the Concept's tenant,
+  `scheme_id` = the Concept's, a classification scheme, and on insert or
+  re-point a published Concept that is not top when
+  `assign_top_concepts = false`;
+- `trg_item_concepts_cardinality`, a deferred constraint trigger (I11):
+  accepted whole-document rows per (item, scheme) ≤ `max_labels` and exactly
+  one `is_primary` when `has_primary` and any exist, checked at commit so a
+  label swap may pass through an intermediate state.
+
+`concept_closure` holds only the published graph and is rebuilt per scheme in
+the publish transaction (`services/taxonomy/closure.py`); queries never walk
+`concept_relations`. The view `cross_scheme_labels` (tenant, `normalized`,
+scheme ids, concept ids: labels of published Concepts found in more than one
+scheme) is created with the schema after the tables and dropped before them.
+
 ### Authorization
 
 `tenant_memberships` answers only whether a user belongs to a tenant.
@@ -378,17 +453,20 @@ or `all_members` (every active member of the Item's tenant, collection scope
 only); space grants take user principals only, because a space member is a
 person with a join time. Workspace access requires both an active membership
 and tenant-scope role assignments; platform roles are a separate scope.
-A public tenant (`tenants.visibility`) only lets a signed-in user create their
-own membership with the predefined member role; there is no baseline public
-role and no access without a membership. `groups` are
+A public tenant (`tenants.visibility`) lets a signed-in user create their
+own membership with the predefined member role, and lets a non-member preview
+its catalog read-only as the `all_members` principal reads it (Browse scope,
+no content; `auth_contract.md` "Visitor preview"); there is no baseline
+public role, no grant row for visitors and no other access without a
+membership. `groups` are
 principals, not a second authorization system. Only Collections carry item
 grants; effective permission is tenant grants plus grants up the canonical
 chain to the first `inherit_access = false` Collection, and for a space,
 tenant grants plus that space's grants. Role scope, tenant ownership,
 principal membership, and deleted-row behavior are validated by
-constraints/triggers and the authorization service. `role_permissions` and
-citations retain tombstones and reactivate stable identities instead of
-creating duplicate rows.
+constraints/triggers and the authorization service. `role_permissions`
+retain tombstones and reactivate stable identities instead of creating
+duplicate rows.
 
 Permissions are the catalog rows of `permissions`, named
 `<collection>.<method>` exactly as `x-permission` (`items.get`,
@@ -403,18 +481,55 @@ bound at its tenant, collection or space scope, and are soft-deleted
 `Space.callerRole` and IAM policies (etag = hash of the live bindings) are
 computed from `role_assignments`.
 
-### Citations
+### Citations and the index
 
 ```text
-Document Item -> chunk_id -> page/section/span geometry
+message_citations / CitationTarget JSON
+  -> (item_id, revision_number, structure_version, refs)
+  -> workspaces/{code}/files/{content_id}/structure-v1/{structure_version}.json.gz blocks
 ```
 
-`citations` is provider-neutral canonical evidence. Qdrant stores retrieval
-payloads; PostgreSQL stores durable navigation geometry. Citation lookup always
-re-checks Item permission before returning a viewer target. Qdrant filters on
+A citation names blocks of one immutable Structured Document of one revision
+and copies their `quote`, `location` and `highlights`, so reading answers never
+touches object storage and reprocessing never breaks a citation. PostgreSQL
+holds identities and manifests only (`item_revisions.exports.structure`); no
+table stores blocks or geometry. Every citation read re-checks Item
+permission first.
+
+Qdrant points (index schema 14) are internal retrieval units: point and chunk
+ids derive from chunk positions and never leave the backend. Each payload
+carries the retrieval fields (`chunk_text`, `context_prefix`,
+`semantic_context`, `context_key`, `context_model` — the model that wrote
+`semantic_context`, for traceability —, `embedding_model`, `section_path`), the
+access pre-filter fields (`tenant_id`, `collection_item_id`, `published`,
+`is_deleted`) and the citation target of the chunk: `refs` (block refs, at
+least one), `quote` (plain text, ≤280 characters), `location`, `page`,
+`revision_number` and `structure_version`. The contextual text that is
+embedded and BM25-indexed is `context_prefix` followed by `chunk_text`: the
+payload stores the chunk text once and readers rebuild the contextual text
+(an absent prefix means the chunk text alone). A point without `refs`,
+`revision_number` or `structure_version` is not read. Qdrant filters on
 `tenant_id`, the governing `collection_item_id` and `published` are a
-pre-filter only; PostgreSQL re-checks every hit, and viewer, passage and
-citation reads fetch by `item_id`.
+pre-filter only; PostgreSQL re-checks every hit, and viewer and content
+reads fetch by `item_id`.
+
+#### Vector index
+
+One collection (`make qdrant-init`, the only place it is created) holds every
+tenant's points: a dense `content` vector (cosine) and a sparse `content_bm25`
+vector Qdrant computes from the contextual text (IDF). It is configured for
+1.5–6 million points (16–31k documents of 50–200 chunks): at 1,536 dimensions
+the original vectors alone are 9–37 GB, so they, the payloads and the BM25
+index live on disk (mmap), while int8 scalar quantization (quantile 0.99,
+always in RAM: 2.3–9.2 GB) and the HNSW graph (`m` 16, `ef_construct` 128)
+stay in memory. Dense search walks the quantized vectors and re-scores twice
+the candidates with the originals (`rescore`, oversampling 2). `tenant_id` is
+the tenant payload index; every filtered field has a payload index
+(`chunk_id` on disk, `chunk_index` lookup only). HNSW is built once a segment
+holds 20,000 KB of unindexed vectors; a bulk ingest sets the threshold to 0
+first and back afterwards (`make qdrant-indexing`), so segments are indexed
+once rather than rebuilt while they grow. Writes go in requests of 256 points
+built one request at a time.
 
 ### Conversations
 
@@ -446,12 +561,13 @@ with the provider's row, not with the canonical one.
 | `auth_identities.profile` | the identity provider's normalized profile | provider-shaped, informational |
 | `integration_connections.config`, `ingestion_sources.config`/`sync_checkpoint` | the connector | provider-specific, opaque to the core |
 | `external_resources.provider_data` | the connector: provider facts about one external object (labels, owners, provider path and kind, hierarchy, its cache) | provider-specific; the canonical Item never holds them |
-| `item_revisions.exports` | the producers of derived products (representation, cover, artifact preview, archive expansion summary) | manifests of products, read with their revision |
-| `contributions.suggestions`/`flags`, `request_types.fields`/`rules`, `requests.fields`/`assistant_context`/`eligibility`, `artifacts.evidence_review`, `evidence_review_cells.citations` | their service, typed in the API | small documents read whole with the row |
+| `item_revisions.exports` | the producers of derived products (representation, cover, Structured Document manifest, archive expansion summary) | manifests of products, read with their revision |
+| `document_profiles.source_metadata` | the batch import (`document_contract.md` "Source metadata"): the source catalogue record a Document was created from — record id, source, URL, the raw fields as the source gave them, the normalised snapshot and the source categories with their paths | catalogue fields differ per source (MARC, OJS, curricula) and are read whole: by CLASSIFYING as hints and by reviewers as lineage; what queries filter on (issuer, number, dates, applicability) is copied into the typed profile columns with field source `source` |
+| `document_profiles.assessment` | the value assessment (`document_contract.md` "Value assessment"): `reasons`, `evidence` (count per detector), `duplicates` (item ids), `model`, `prompt_version` | evidence and reasons are read whole for display and audit; what the gate, filters and facet read (verdict, value, flags, revision, acknowledgement) are typed columns |
+| `contributions.suggestions`/`flags`, `request_types.fields`/`rules`, `requests.fields`/`assistant_context`/`eligibility`, `artifacts.evidence_review`, `evidence_review_cells.citations`, `message_citations.highlights` | their service, typed in the API | small documents read whole with the row |
 | `ingestion_runs.scope`/`configuration`, `ingestion_run_items.phases`, `ingestion_syncs.failures`, `operations.error`, `*.error` | the run, sync or operation | snapshots and google.rpc.Status, read whole |
 | `conversations.state`, `sandbox_sessions.manifest`/`provider_state` | the assistant runtime | never exposed |
 | `audit_logs.details` | the audit writer | append-only detail, never filtered |
-| `citations.spans` | the parser | geometry read with the citation |
 
 Removed (`item_model.md` §5 row 27): `items.metadata` (every key became a
 typed column or moved to `external_resources.provider_data` or
@@ -506,10 +622,9 @@ Collection) is renamed `item_shortcuts`, so "link" names no table.
 ### API resource persistence
 
 Every API resource in `openapi.yaml` has a home in `design.dbml`. Item-side
-changes (Space links through materials, topics and their classification
-signals, topic corrections and their changes, artifacts, item kind and type,
-merge, upload lineage) are justified in `item_model.md` §5 rows 16–22 and
-29–34; the rest is justified here.
+changes (Space links through materials, artifacts, item kind and type,
+merge, upload lineage, the faceted taxonomy) are justified in `item_model.md`
+§5 rows 16–22, 29–34 and 39–49; the rest is justified here.
 
 | Addition | Limitation it removes | Alternatives rejected |
 | --- | --- | --- |
@@ -525,7 +640,7 @@ merge, upload lineage) are justified in `item_model.md` §5 rows 16–22 and
 | per-recipient `notifications` only (`notification_reads` dropped) | dismiss and undelete of a broadcast notice are per member | broadcast rows plus a read table plus a dismissal table |
 | `code` columns (see "ID policy") | client-chosen `{resource}Id` values had no column | using the uuid only (cannot honour client IDs) |
 | `ingestion_sources.sync_checkpoint` (jsonb, nullable) | the API rewrite dropped the connector cursor, so every sync re-listed the whole Source and incremental providers (Google Drive's Changes API) never reported deletions: removed files stayed live | a full listing plus a `last_seen_at` sweep (one complete crawl per sync, and a crawl that misses a file through a transient error would tombstone it); a `source_checkpoints` table (one row per source with no identity or lifecycle of its own). Impact: one opaque, connector-owned cursor per source; written only when a sync finished without failures, cleared when `config` is replaced so the next sync re-scans |
-| `tenants.visibility` (`private \| public`) | a workspace could only be entered by admin invitation; public workspaces (a university open to applicants) need self-service joining and a public listing | an invite link shared publicly (it expires, is single-audience and cannot be listed); a `public` flag in `tenants.settings` (it filters ListWorkspaces, so it must be an indexed-capable column, and JSON settings are never filtered). Impact: one column; joining reuses `tenant_memberships` and `role_assignments` (`roles/workspaceMember`), so no new access path exists |
+| `tenants.visibility` (`private \| public`) | a workspace could only be entered by admin invitation; public workspaces (a university open to applicants) need self-service joining and a public listing | an invite link shared publicly (it expires, is single-audience and cannot be listed); a `public` flag in `tenants.settings` (it filters ListWorkspaces, so it must be an indexed-capable column, and JSON settings are never filtered). Impact: one column; joining reuses `tenant_memberships` and `role_assignments` (`roles/workspaceMember`), and the visitor preview evaluates the existing `all_members` grants, so no new grant path exists |
 
 Targeted columns, each a filter, authorization or lifecycle input:
 `tenants.template`, `demo`, `ingestion_paused_at` and the `creating |
@@ -556,8 +671,9 @@ classification and merge cutover (`item_model.md` §5 rows 2, 8, 16, 29–34):
 special-Collection discriminator (now `item_type`), `space_id`, `merged_into_item_id` and `summary` (folded into `description`);
 `items.archive_item_id`/`archive_path` (moved to `item_uploads`);
 `tenants.settings.document_types`; the curated-list tables;
-`topic_corrections.from_topic_ids`, `to_topic_ids`, `state`, `updated_at`
-(now `topic_correction_changes` and `dismissed_at`); `messages.status`
+`topics`, `item_topics`, `contribution_topics`, `topic_corrections`,
+`topic_correction_changes` and the topic keys of `contributions.suggestions`
+(replaced by the faceted taxonomy, `item_model.md` 4.13); `messages.status`
 (`superseded_at`); `groups.status` and `group_memberships.status`
 (`deleted_at`); `artifacts.owner_user_id`, `created_at`, `updated_at` (the
 Item's).
@@ -567,7 +683,8 @@ Item's).
 A table's own name column is `<entity>_name`, never a generic `name`,
 `display_name` or `title`, so joins read unambiguously: `users.login_name`
 (optional local login) and `users.user_name`, `tenants.tenant_name`,
-`roles.role_name`, `groups.group_name`, `topics.topic_name`,
+`roles.role_name`, `groups.group_name`, `concept_schemes.scheme_name`,
+`concept_groups.group_name`, `concept_proposals.proposal_name`,
 `items.item_name`, `saved_searches.saved_search_name`,
 `integration_connections.integration_connection_name`,
 `ingestion_sources.ingestion_source_name`,
@@ -589,13 +706,12 @@ returns the same session with a fresh token (`token_version` + 1), because
 tokens are never stored.
 
 Computed, never stored: `memberCount`, `childCount`, `documentCount`,
-`shortcutCount`, `Document.contentState`, `Topic.documentCount`/
-`inReviewCount`/`evidence`, `Space.memberCount`/`callerRole`/`collections`,
+`shortcutCount`, `Document.contentState`, concept document counts, `Space.memberCount`/`callerRole`/`collections`,
 `Source.state`/`lastSync`/`pendingDocumentCount`/`inReviewCount`,
 `IngestionRun.counts`, `IngestionTask.phase`, `Connector.workspaceCount`/
 `requestCount`/`authenticationType`, `Connection.authorizationUri`,
 `User.platformRole`, `Member.roles`/`groups`, `Group.memberCount`,
-`TopicCorrection.state`, `Request.overdue`,
+`Request.overdue`,
 `Artifact.state`/`revision`/`hiddenSourceCount`, `Share.uri`,
 `AuditEvent.description`, `KnowledgeGap` (except its decision),
 `contributionReviewRequired`, every `purgeTime`, policy etags and singleton
@@ -625,11 +741,12 @@ personal/artifact collection and external-resource IDs are uuid5 values of
 unique on `lower(login_name)`.
 
 API resource IDs: a resource whose Create accepts a client-chosen
-`{resource}Id` (groups, roles, topics, connections, sources,
+`{resource}Id` (groups, roles, concept schemes, concepts (`notation`),
+concept groups, concept rules, connections, sources,
 conversations, spaces, request types) keeps it in an immutable `code`
 column, unique within its parent; when the client omits it the server writes
 `r` followed by the 32 hex digits of the row uuid, which matches every client
-ID pattern. Workspace `tenants.code` is the mutable web address, not
+ID pattern. Workspace `tenants.code` is the immutable web address (and object-key prefix), not
 the ID. Every other resource ID is the row uuid, or the referenced item or
 member ID where the API says so (saved/recent items,
 tasks, shortcuts, memberships, space members).
@@ -648,6 +765,9 @@ Indexes follow known access paths, not every foreign key:
   `item_index_states (payload_dirty_at) WHERE payload_dirty_at IS NOT NULL`;
   documents per processing state by `item_index_states (index_status, item_id)`
   (`indexingState` filters probe one state's set instead of a subquery per row);
+  documents per assessment verdict by `document_profiles (assessment_verdict,
+  item_id)` and per flag by a GIN index on `assessment_flags` (the review
+  queue, `document.assessment.*` filters and the flags facet);
   live revisions by `item_revisions (created_at) WHERE deleted_at IS NULL` and
   content-less documents by `items (tenant_id, created_at) WHERE
   current_revision_id IS NULL AND item_kind = 'document'` (Home's recently
@@ -655,11 +775,15 @@ Indexes follow known access paths, not every foreign key:
 - item revisions by Item/revision number; contributions by target/status and
   contributor; item shortcuts by container and target; saved/recent items and
   saved searches by user/recency; item uploads by owner/status and archive
-  members by archive (partial); open topic corrections by tenant/time and
-  correction changes by topic/change type;
+  members by archive (partial);
   resource shares by creator, by target and by token hash, recipients by GIN;
-  topics by tenant/state/kind, item and contribution tags by topic
-- citations by Item/chunk and live lifecycle
+  concepts by scheme/state and notation; labels by `normalized`; closure by
+  descendant; item concepts by concept/state/item and the suggestions queue by
+  scheme/state/time (one live label per (item, concept, section) and one
+  accepted primary per (item, scheme), partial unique); classifications by
+  scheme/outcome; profiles by issuer, issue date and `document_number_key`,
+  and the profiles waiting for a number by GIN on `unresolved_supersedes`;
+  applicability and affiliations by concept
 - connections by tenant/connector/status and owner
 - sources by tenant/code, connection and target collection; due schedules by
   `next_sync_at`; syncs by source/start time and one running per source

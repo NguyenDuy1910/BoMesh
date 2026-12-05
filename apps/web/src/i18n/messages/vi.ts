@@ -33,7 +33,6 @@ export const vi = {
 
   /** Sidebar, its groups, route titles, section labels and the shell's own controls (PL §2.1). */
   nav: {
-    home: "Trang chủ",
     knowledge: "Tài liệu",
     browse: "Tra cứu",
     saved: "Đã lưu",
@@ -59,7 +58,7 @@ export const vi = {
     documents: "Tài liệu",
     collections: "Kho tài liệu",
     collection: "Kho tài liệu",
-    topics: "Chủ đề",
+    taxonomy: "Phân loại",
     sources: "Nguồn dữ liệu",
     people: "Người dùng & phân quyền",
     members: "Thành viên",
@@ -78,7 +77,7 @@ export const vi = {
     resetPassword: "Đặt lại mật khẩu",
     chooseWorkspace: "Chọn không gian làm việc",
     sharedLink: "Liên kết chia sẻ",
-    joinWorkspace: "Tham gia không gian làm việc",
+    workspaceLink: "Liên kết không gian làm việc",
     notFound: "Không tìm thấy",
     platformConsole: "Bảng điều khiển nền tảng",
     workspaces: "Không gian làm việc",
@@ -117,6 +116,9 @@ export const vi = {
       sourceChanged: ({ name }: { name: string }) => `“${name}” đã thay đổi`,
       someSourceChanged: "Một nguồn đã thay đổi",
       sourcesChanged: ({ count }: { count: number }) => `${count} nguồn đã thay đổi`,
+      /** A visitor's footer row, where the account button sits (preview `sidebar()` signed out). */
+      signIn: "Đăng nhập",
+      signInHint: "Để hỏi AI và mở tài liệu",
     },
     topbar: {
       openSidebar: "Mở thanh bên",
@@ -138,8 +140,10 @@ export const vi = {
     /** Can search and the assistant use it? */
     processing: {
       pending: { label: NOT_PROCESSED, desc: "Trợ lý chưa đọc, chưa phân loại tài liệu này. Tìm kiếm và trợ lý chưa dùng được." },
-      processing: { label: PROCESSING, desc: "Trợ lý đang đọc, phân loại theo chủ đề và chuẩn bị cho tra cứu." },
-      ready: { label: "Đã xử lý", desc: "Đã đọc và phân loại: tìm kiếm và trợ lý dùng được tài liệu này sau khi công bố." },
+      processing: { label: PROCESSING, desc: "Trợ lý đang đọc, phân loại và đánh giá; tài liệu đã công bố được index luôn." },
+      analyzed: { label: "Đã phân tích — chưa index", desc: "Đã đọc, phân loại và đánh giá giá trị. Tài liệu được index khi được công bố." },
+      held: { label: "Chờ xác nhận", desc: "Đã công bố nhưng trợ lý gắn cảnh báo. Tài liệu được index khi người duyệt xác nhận nên công bố." },
+      ready: { label: "Đã xử lý", desc: "Đã đọc, phân loại và index: tìm kiếm và trợ lý dùng được khi tài liệu đang công bố." },
       failed: { label: PROCESSING_FAILED, desc: "Không đọc được tệp hoặc chưa chuẩn bị được cho tra cứu. Hãy xử lý lại trong Đang xử lý." },
       outdated: { label: CHANGED_AT_SOURCE, desc: "Bản gốc đã thay đổi sau lần xử lý gần nhất. Câu trả lời dùng phiên bản trước cho đến khi xử lý lại." },
       unsupported: { label: "Không hỗ trợ", desc: "Không xử lý được hình ảnh và tệp nén. Người đọc vẫn tải xuống được." },
@@ -164,6 +168,7 @@ export const vi = {
       },
       publishing: { label: PROCESSING, desc: "Trợ lý đang đọc và phân loại. Vài phút nữa là tra cứu được." },
       published: { label: PUBLISHED, desc: "Tra cứu được và trợ lý dùng được." },
+      held: { label: "Chờ xác nhận", desc: "Đã công bố nhưng trợ lý gắn cảnh báo. Tài liệu chưa được index cho đến khi người duyệt xác nhận nên công bố." },
       update: { label: CHANGED_AT_SOURCE, desc: "Bản gốc đã thay đổi. Câu trả lời dùng phiên bản trước cho đến khi xử lý lại." },
       failed: { label: PROCESSING_FAILED, desc: "Không đọc được tệp hoặc chưa chuẩn bị được cho tra cứu. Cách khắc phục nằm ở Tài liệu → Sự cố." },
       merged: { label: "Đã công bố thành phiên bản mới", desc: "Đã thay thế phiên bản trước của tài liệu." },
@@ -187,9 +192,8 @@ export const vi = {
       details: "Thiếu thông tin",
       duplicates: "Có thể trùng lặp",
     },
-    topicViews: {
-      label: "Chế độ xem chủ đề",
-      topics: "Chủ đề",
+    taxonomyViews: {
+      label: "Trục phân loại",
       suggestions: "Gợi ý",
     },
     sourceViews: {
@@ -204,9 +208,8 @@ export const vi = {
   knowledge: {
     browse: {
       facets: {
-        topic: "Chủ đề",
+        type: "Định dạng",
         space: "Cộng đồng",
-        type: "Loại",
         owner: "Chủ sở hữu",
         src: "Nguồn dữ liệu",
         kb: "Kho tài liệu",
@@ -227,5 +230,41 @@ export const vi = {
       published: PUBLISHED,
       rejected: DECLINED,
     },
+  },
+
+  /** Signing in: the sign-in dialog (preview `M.signinGate`) and where BoMesh opens with nothing to preview. */
+  auth: {
+    signIn: "Đăng nhập",
+    gate: {
+      title: "Đăng nhập để tiếp tục",
+      /** The one sentence naming what the visitor asked to do. */
+      doc: ({ title }: { title: string }) => `Đăng nhập để mở “${title}”.`,
+      ask: "Đăng nhập để hỏi trợ lý.",
+      search: ({ workspace }: { workspace: string }) => `Đăng nhập để tìm kiếm trong ${workspace}.`,
+      contribute: "Đăng nhập để gửi tài liệu.",
+      project: "Đăng nhập để tạo dự án.",
+      request: "Đăng nhập để gửi yêu cầu.",
+      other: "Đăng nhập để tiếp tục.",
+      link: "Đăng nhập để mở liên kết này.",
+      youWillJoin: ({ workspace }: { workspace: string }) => `Bạn sẽ tham gia ${workspace}.`,
+      joinTitle: ({ workspace }: { workspace: string }) => `Tham gia ${workspace} để tiếp tục`,
+      joinDescription: "Đây là không gian làm việc công khai: bạn trở thành thành viên và có thể rời đi bất cứ lúc nào.",
+      join: "Tham gia và tiếp tục",
+      joined: ({ workspace }: { workspace: string }) => `Bạn đã tham gia ${workspace}`,
+      newHere: "Mới dùng BoMesh?",
+      createAccount: "Tạo tài khoản",
+      passwordChanged: "Đã đổi mật khẩu",
+      passwordChangedDescription: "Bạn đã đăng xuất trên mọi thiết bị. Hãy đăng nhập bằng mật khẩu mới.",
+    },
+    signUpLead: {
+      join: ({ workspace }: { workspace: string }) => `Tạo tài khoản để tiếp tục. Bạn sẽ tham gia ${workspace}.`,
+      link: "Tạo tài khoản để mở liên kết bạn được gửi.",
+      plain: "Được quản trị viên mời? Hãy dùng email đã nhận lời mời.",
+    },
+    welcome: {
+      title: "Chào mừng bạn đến với BoMesh",
+      description: "Đăng nhập để mở không gian làm việc của bạn.",
+    },
+    signedOut: "Đã đăng xuất",
   },
 } as const;

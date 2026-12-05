@@ -26,6 +26,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { useWorkspace } from "@/lib/workspace";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import type { Resource } from "../model";
 import { useDocumentOperations } from "../operations";
@@ -41,23 +42,28 @@ export interface SaveButtonProps {
   size?: "sm" | "md";
   /** Labelled button ("Save" / "Saved") instead of the icon-only bookmark. */
   label?: boolean;
+  /** The icon button's accessible name, when it says more than its tooltip (the card's "Lưu tài liệu"). */
+  name?: string;
+  className?: string;
 }
 
 /**
- * Bookmark toggle (preview `X.res.saveBtn`): toast with Undo, `aria-pressed`. Your own files already live
- * in My files, so they have none (saving would only make a second copy) — unless one is saved already
- * (saved before it moved, or from another client): then it stays so Saved can drop it.
+ * Bookmark toggle (preview `X.res.saveBtn`, the card's `cardSave`): toast with Undo, `aria-pressed`. Your own files
+ * already live in My files, so they have none (saving would only make a second copy) — unless one is saved already
+ * (saved before it moved, or from another client): then it stays so Saved can drop it. A visitor signs in first, then
+ * it is saved.
  */
-export function SaveButton({ resource, size = "sm", label = false }: SaveButtonProps) {
+export function SaveButton({ resource, size = "sm", label = false, name, className }: SaveButtonProps) {
   const saved = useSavedItems();
   const ops = useDocumentOperations();
+  const requireMember = useRequireMember();
   const on = saved.isSaved(resource.id);
   if (resource.isPersonal && !on) return null;
   const icon = <Bookmark aria-hidden fill={on ? "currentColor" : "none"} />;
-  const press = () => void ops.setSaved(resource, !on);
+  const press = () => requireMember("save", () => void ops.setSaved(resource, !on));
   if (label) {
     return (
-      <Button size={size} variant="secondary" aria-pressed={on} className={clsx("res-save", on && "is-on")} onPress={press}>
+      <Button size={size} variant="secondary" aria-pressed={on} className={clsx("res-save", on && "is-on", className)} onPress={press}>
         {icon}
         {on ? "Đã lưu" : "Lưu"}
       </Button>
@@ -69,9 +75,9 @@ export function SaveButton({ resource, size = "sm", label = false }: SaveButtonP
         isIconOnly
         size={size}
         variant="ghost"
-        aria-label={on ? "Bỏ lưu" : "Lưu"}
+        aria-label={name ?? (on ? "Bỏ lưu" : "Lưu")}
         aria-pressed={on}
-        className={clsx("res-save", !on && "button--muted", on && "is-on")}
+        className={clsx("res-save", !on && "button--muted", on && "is-on", className)}
         onPress={press}
       >
         {icon}
@@ -146,18 +152,19 @@ const entryItem = (e: MenuEntry): ReactNode => (
 /**
  * A resource's ⋯ (preview `MENUS['res-more']`): reading (Ask, Copy link, Download),
  * Use in, then Manage for editors, Archive last — at most 8 entries; when Manage would push it past 8 it
- * becomes one "Manage…" entry with its own menu. Item permissions load when the menu first opens.
+ * becomes one "Manage…" entry with its own menu. Item permissions load when the menu first opens. A visitor has none.
  */
 export function ResourceMenu({ resource: r, size = "sm", context, extra = [], q = "" }: ResourceMenuProps) {
   const router = useRouter();
-  const { can, hasModule, memberId, member } = useWorkspace();
+  const { can, hasModule, memberId, member, visitor } = useWorkspace();
   const [opened, setOpened] = useState(false);
   const perms = useItemPermissions(r.name, { enabled: opened && r.editable });
   const ops = useDocumentOperations();
   const useIn = useUseInEntries(r);
+  if (visitor) return null;
 
   const published = r.item.document?.publicationState !== "UNPUBLISHED";
-  const mine = r.item.creator === member.name || !!r.item.creator?.endsWith(`/members/${memberId}`);
+  const mine = (!!member && r.item.creator === member.name) || (!!memberId && !!r.item.creator?.endsWith(`/members/${memberId}`));
   const edit = perms.can("items.update");
   const askShown = context === "reader" || context === "peek";
 

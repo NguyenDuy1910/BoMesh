@@ -83,6 +83,7 @@ from api.dto.ingestion.sources import (
     sync_filters,
     sync_message,
 )
+from api.dto.knowledge_items import caller_assessment_scope
 from api.v1.deps import Context, Runtime, service
 from api.v1.listing import ListParams, list_query
 from bomesh.errors import ServiceError
@@ -630,9 +631,13 @@ async def create_ingestion_run(
             body.selector,
             workspace_id=workspace_id,
             processing_version=runtime.processing_version(),
+            assessment_scope=await caller_assessment_scope(
+                ctx, workspace_id, body.selector.filter if body.selector else None
+            ),
         ),
-        classification=run_classification(body.classification, workspace_id=workspace_id),
+        classification=run_classification(body.classification),
         read_images=bool(body.read_images),
+        classify_only=bool(body.classify_only),
         trigger=body.trigger or "MANUAL",
         request_id=request_id,
         validate_only=validate_only,

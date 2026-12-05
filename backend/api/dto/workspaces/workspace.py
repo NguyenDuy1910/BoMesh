@@ -29,6 +29,7 @@ from bomesh.services.workspaces.records import (
     WorkspaceUsage,
     member_name,
 )
+from bomesh.services.workspaces.support import member_count_of
 
 UsageWindow = Literal["P1D", "P7D", "P30D"]
 
@@ -78,19 +79,25 @@ class LeaveWorkspaceRequest(ProtoMessage):
 
 
 def workspace_message(record: WorkspaceRecord) -> WorkspaceMessage:
+    """The Workspace; a visitor's read (``record.visitor``) carries the identity fields only."""
     workspace = record.workspace
+    identity: dict[str, Any] = {
+        "name": record.name,
+        "uid": str(workspace.id),
+        "display_name": workspace.tenant_name,
+        "code": workspace.code,
+        "visibility": workspace.visibility.upper(),
+        "member_count": record.member_count,
+        "logo_uri": record.logo_uri,
+    }
+    if record.visitor:
+        return WorkspaceMessage(**identity)
     return WorkspaceMessage(
-        name=record.name,
-        uid=str(workspace.id),
-        display_name=workspace.tenant_name,
-        code=workspace.code,
+        **identity,
         template=workspace.template.upper(),  # type: ignore[arg-type]
         demo=workspace.demo,
-        visibility=workspace.visibility.upper(),  # type: ignore[arg-type]
         state=workspace.status.upper(),  # type: ignore[arg-type]
         ingestion_state="PAUSED" if record.ingestion_paused else "ACTIVE",
-        member_count=record.member_count,
-        logo_uri=record.logo_uri,
         etag=record.etag,
         create_time=workspace.created_at,
         update_time=workspace.updated_at,
@@ -99,7 +106,8 @@ def workspace_message(record: WorkspaceRecord) -> WorkspaceMessage:
 
 register_response_message("Workspace", workspace_message)
 
-WORKSPACE_FIELDS = MutableFields(("displayName", "code", "visibility"))
+#: ``code`` is set on create and immutable: it scopes the workspace's object keys.
+WORKSPACE_FIELDS = MutableFields(("displayName", "visibility"))
 
 
 def workspace_changes(changes: Mapping[str, Any]) -> dict[str, Any]:
@@ -130,7 +138,7 @@ WORKSPACE_FILTERS = FilterSchema(
 
 def lists_public(filter: str | None) -> bool:
     """Whether ``filter`` has a top-level conjunct ``visibility = PUBLIC``: the public
-    listing, which any signed-in user may read (``WorkspaceService.list``)."""
+    directory, which anyone may read, signed in or not (``WorkspaceService.list``)."""
     return _public_conjunct(filtering.parse(filter))
 
 
@@ -146,10 +154,17 @@ def _public_conjunct(node: filtering.Node | None) -> bool:
 
 
 WORKSPACE_ORDER = OrderSchema(
-    {"displayName": Tenant.tenant_name, "code": Tenant.code, "createTime": Tenant.created_at},
+    {
+        "displayName": Tenant.tenant_name,
+        "code": Tenant.code,
+        "createTime": Tenant.created_at,
+        "memberCount": member_count_of(Tenant.id),
+    },
     tie_breaker=[Tenant.id],
     default="displayName",
 )
+#: The public directory's order when the request names none (``auth_contract.md``).
+DIRECTORY_ORDER = "memberCount desc, displayName"
 
 # -- Settings -------------------------------------------------------------------
 
@@ -252,22 +267,27 @@ def settings_changes(changes: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def settings_message(settings: WorkspaceSettings) -> WorkspaceSettingsMessage:
+    branding = BrandingMessage(
+        accent_color=settings.accent_color.upper() if settings.accent_color else None,  # type: ignore[arg-type]
+        map_background=_map_background_message(settings),
+        logo=(
+            WorkspaceLogoMessage(
+                uri=settings.logo.uri,
+                file_name=settings.logo.file_name,
+                update_time=settings.logo.updated_at,
+            )
+            if settings.logo
+            else None
+        ),
+    )
+    if settings.visitor:
+        return WorkspaceSettingsMessage(
+            name=settings.name, modules=ModulesMessage(**settings.modules), branding=branding
+        )
     return WorkspaceSettingsMessage(
         name=settings.name,
         modules=ModulesMessage(**settings.modules),
-        branding=BrandingMessage(
-            accent_color=settings.accent_color.upper() if settings.accent_color else None,  # type: ignore[arg-type]
-            map_background=_map_background_message(settings),
-            logo=(
-                WorkspaceLogoMessage(
-                    uri=settings.logo.uri,
-                    file_name=settings.logo.file_name,
-                    update_time=settings.logo.updated_at,
-                )
-                if settings.logo
-                else None
-            ),
-        ),
+        branding=branding,
         space_types=[
             SpaceTypeMessage(
                 key=entry.key, display_name=entry.display_name, icon=entry.icon, enabled=entry.enabled
@@ -301,7 +321,7 @@ def _map_background_message(settings: WorkspaceSettings) -> MapBackgroundMessage
         update_time=background.updated_at,
         updater=(
             member_name(settings.workspace_id, background.updated_by)
-            if background.updated_by
+            if background.updated_by and not settings.visitor
             else None
         ),
     )
@@ -370,6 +390,16 @@ def assistant_changes(changes: Mapping[str, Any]) -> dict[str, Any]:
 
 
 def assistant_message(assistant: AssistantSettings) -> WorkspaceAssistantMessage:
+    starters = [
+        StarterPromptMessage(title=p.title, prompt=p.prompt, roles=list(p.roles))
+        for p in assistant.starter_prompts
+    ]
+    if assistant.visitor:
+        return WorkspaceAssistantMessage(
+            name=assistant.name,
+            welcome_message=assistant.welcome_message,
+            starter_prompts=starters,
+        )
     return WorkspaceAssistantMessage(
         name=assistant.name,
         instructions=assistant.instructions,
@@ -380,10 +410,7 @@ def assistant_message(assistant: AssistantSettings) -> WorkspaceAssistantMessage
             charts=assistant.charts,
         ),
         welcome_message=assistant.welcome_message,
-        starter_prompts=[
-            StarterPromptMessage(title=p.title, prompt=p.prompt, roles=list(p.roles))
-            for p in assistant.starter_prompts
-        ],
+        starter_prompts=starters,
         etag=assistant.etag,
     )
 

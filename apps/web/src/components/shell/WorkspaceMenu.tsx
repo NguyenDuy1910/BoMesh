@@ -9,7 +9,7 @@ import { toast } from "@/components/ui/Toast";
 import { WorkspaceMark } from "@/components/ui/WorkspaceMark";
 import { resourceId, type Schema } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
-import { PLATFORM_CONSOLE, type ShellMode } from "@/lib/navigation";
+import { LANDING_PATH, PLATFORM_CONSOLE, type ShellMode } from "@/lib/navigation";
 import { isPlatformOperator, useSession } from "@/lib/session";
 import { listMyWorkspaces, rememberedWorkspace, rememberWorkspace, useOptionalWorkspace } from "@/lib/workspace";
 import { markWorkspaceOpened } from "@/modules/auth/api";
@@ -34,7 +34,10 @@ export function useShellWorkspaces(enabled: boolean): ShellWorkspaces {
   return { workspaces, current: workspaces.find((w) => resourceId(w.name) === remembered) ?? workspaces[0] ?? null };
 }
 
-/** Sidebar header: workspace switcher (preview `MENUS.ws`). */
+/**
+ * Sidebar header: workspace switcher (preview `MENUS.ws`). A visitor also sees the public workspaces they aren't in, in
+ * directory order; choosing one previews it (nothing is joined until they act).
+ */
 export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
   const router = useRouter();
   const m = useMessages();
@@ -44,22 +47,32 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
   const platform = mode === "platform";
   const fallback = useShellWorkspaces(!ctx);
   const workspaces = ctx?.workspaces ?? fallback.workspaces;
+  const publicOnes = !platform && ctx?.visitor ? ctx.publicWorkspaces : [];
   const activeId = ctx?.id ?? null;
   const operator = isPlatformOperator(session);
 
   const switchTo = (workspace: Schema<"Workspace">) => {
     const id = resourceId(workspace.name);
     if (!id || (!platform && id === activeId)) return;
-    markWorkspaceOpened(id);
+    if (workspaces.some((w) => w.name === workspace.name)) markWorkspaceOpened(id);
     if (ctx) ctx.switchTo(id);
     else
       void rememberWorkspace(id).then(() => {
         queryClient.clear();
-        router.push("/home");
+        router.push(LANDING_PATH);
       });
     if (id !== activeId) toast(`Đã chuyển sang ${workspace.displayName}`, { tone: "accent" });
   };
-
+  const row = (w: Schema<"Workspace">) => (
+    <Dropdown.Item key={w.name} id={resourceId(w.name)} textValue={w.displayName} onAction={() => switchTo(w)}>
+      <WorkspaceMark name={w.displayName} logo={w.logoUri} size={22} />
+      <Label className="grow clamp-2" translate="no">
+        {w.displayName}
+      </Label>
+      <Dropdown.ItemIndicator />
+    </Dropdown.Item>
+  );
+  const selected = !platform && activeId ? [activeId] : [];
   const name = platform ? "Bảng điều khiển nền tảng" : (ctx?.workspace.displayName ?? "");
   const ident = (
     <>
@@ -79,7 +92,7 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
     </>
   );
   // One workspace and no console: a static identity row, not a switcher with a one-item menu.
-  if (!platform && !operator && workspaces.length <= 1) return <div className="ws-switch ws-switch--static">{ident}</div>;
+  if (!platform && !operator && workspaces.length + publicOnes.length <= 1) return <div className="ws-switch ws-switch--static">{ident}</div>;
 
   return (
     <Dropdown>
@@ -89,38 +102,41 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
       </Dropdown.Trigger>
       <Dropdown.Popover placement="bottom start" offset={4}>
         <Dropdown.Menu aria-label="Không gian làm việc">
-          <Dropdown.Section selectionMode="single" selectedKeys={!platform && activeId ? [activeId] : []}>
-            <Header>Không gian làm việc</Header>
-            {workspaces.map((w) => (
-              <Dropdown.Item key={w.name} id={resourceId(w.name)} textValue={w.displayName} onAction={() => switchTo(w)}>
-                <WorkspaceMark name={w.displayName} logo={w.logoUri} size={22} />
-                <Label className="grow clamp-2" translate="no">
-                  {w.displayName}
-                </Label>
-                <Dropdown.ItemIndicator />
+          {workspaces.length ? (
+            <Dropdown.Section selectionMode="single" selectedKeys={selected}>
+              <Header>Không gian làm việc</Header>
+              {workspaces.map(row)}
+            </Dropdown.Section>
+          ) : null}
+          {publicOnes.length ? (
+            <Dropdown.Section selectionMode="single" selectedKeys={selected}>
+              <Header>Không gian làm việc công khai</Header>
+              {publicOnes.map(row)}
+            </Dropdown.Section>
+          ) : null}
+          {/* Signed out, the switcher only lists what can be previewed. */}
+          {session ? <Separator /> : null}
+          {session ? (
+            <Dropdown.Section>
+              {operator ? (
+                platform ? (
+                  <Dropdown.Item id="back" textValue="Quay lại không gian làm việc" onAction={() => router.push(LANDING_PATH)}>
+                    <ArrowLeft className="i" aria-hidden />
+                    <Label>Quay lại không gian làm việc</Label>
+                  </Dropdown.Item>
+                ) : (
+                  <Dropdown.Item id="platform" textValue={PLATFORM_CONSOLE.label(m)} onAction={() => router.push(PLATFORM_CONSOLE.href)}>
+                    <Layers className="i" aria-hidden />
+                    <Label>{PLATFORM_CONSOLE.label(m)}</Label>
+                  </Dropdown.Item>
+                )
+              ) : null}
+              <Dropdown.Item id="all" textValue="Tất cả không gian làm việc" onAction={() => router.push("/workspaces")}>
+                <LayoutGrid className="i" aria-hidden />
+                <Label>Tất cả không gian làm việc</Label>
               </Dropdown.Item>
-            ))}
-          </Dropdown.Section>
-          <Separator />
-          <Dropdown.Section>
-            {operator ? (
-              platform ? (
-                <Dropdown.Item id="back" textValue="Quay lại không gian làm việc" onAction={() => router.push("/home")}>
-                  <ArrowLeft className="i" aria-hidden />
-                  <Label>Quay lại không gian làm việc</Label>
-                </Dropdown.Item>
-              ) : (
-                <Dropdown.Item id="platform" textValue={PLATFORM_CONSOLE.label(m)} onAction={() => router.push(PLATFORM_CONSOLE.href)}>
-                  <Layers className="i" aria-hidden />
-                  <Label>{PLATFORM_CONSOLE.label(m)}</Label>
-                </Dropdown.Item>
-              )
-            ) : null}
-            <Dropdown.Item id="all" textValue="Tất cả không gian làm việc" onAction={() => router.push("/workspaces")}>
-              <LayoutGrid className="i" aria-hidden />
-              <Label>Tất cả không gian làm việc</Label>
-            </Dropdown.Item>
-          </Dropdown.Section>
+            </Dropdown.Section>
+          ) : null}
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>

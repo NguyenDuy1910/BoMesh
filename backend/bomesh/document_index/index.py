@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections import OrderedDict
-from collections.abc import Sequence
+from collections import Counter, OrderedDict
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any
 
 from bomesh.connector.protocol import Chunk, DocumentItem
@@ -13,7 +13,9 @@ from bomesh.document_index import (
     DEFAULT_HYBRID_CANDIDATE_LIMIT,
     INDEX_SCHEMA_VERSION,
     ChunkContextGenerator,
+    ClassificationCache,
     ClassificationRequest,
+    ContextCache,
     ContextualChunk,
     DocumentClassification,
     EmbeddingService,
@@ -23,10 +25,13 @@ from bomesh.document_index import (
     sample_document_context,
 )
 from bomesh.document_index._qdrant import _QdrantBackend
+from bomesh.document_index.contextualization import classify_chunks
 from bomesh.document_index.payload import (
     _contextual_chunk_from_point,
     build_index_records,
+    payload_contextual_text,
 )
+from bomesh.provider_gate import EMBEDDING_GATE, provider_gate
 from bomesh.request_timing import stage
 
 log = logging.getLogger(__name__)
@@ -89,55 +94,48 @@ class ItemIndex:
         chunks: Sequence[Chunk],
         *,
         context: IndexingContext,
-        classification: ClassificationRequest | None = None,
+        context_cache: ContextCache | None = None,
         progress: IndexProgress | None = None,
-    ) -> tuple[int, DocumentClassification | None]:
-        """Classify, contextualize, embed, and replace all indexed content for one Item.
+        analysis_summary: str | None = None,
+    ) -> int:
+        """INDEX: contextualize, embed, and replace all indexed content for one Item.
 
-        Work already done for unchanged content is reused from the Item's
-        current points: a chunk whose context key is unchanged keeps its
-        context (no model call), and a point whose contextual text and embedding
-        model are unchanged keeps its vector (no embedding call). Returns the
-        chunk count and the classification (``None`` when none was asked for, no
-        contextualizer is configured, or it failed).
+        The Item was classified by ANALYZE (:meth:`classify_document`) before;
+        ``analysis_summary`` is that classification's summary, standing in for a
+        missing Item summary. Work already done for unchanged content is reused
+        from the Item's current points: a chunk whose context key is unchanged
+        keeps its context (no model call), and a point whose contextual text and
+        embedding model are unchanged keeps its vector (no embedding call).
+        ``context_cache`` holds the Item's content's window contexts, kept as
+        each window is answered. Returns the chunk count.
         """
 
         embedder = self._require_embedder()
         known_contexts, known_vectors = await self._previous_work(
             item.id, tenant_id=context.tenant_id, embedding_model=embedder.embedding_model
         )
-        records, classified = await build_index_records(
+        records = await build_index_records(
             chunks,
             item,
             context,
             semantic_contextualizer=self._semantic_contextualizer,
-            classification=classification,
+            context_cache=context_cache,
             progress=progress,
             known_contexts=known_contexts,
             embedding_model=embedder.embedding_model,
+            analysis_summary=analysis_summary,
         )
         texts = [record.payload.contextual_text for record in records]
-        vectors: list[list[float] | None] = [known_vectors.get(text) for text in texts]
-        missing = [position for position, vector in enumerate(vectors) if vector is None]
-        for start in range(0, len(missing), self._embedding_batch_size):
-            if progress is not None:
-                progress("embedding", len(texts) - len(missing) + start, len(texts))
-            batch = missing[start : start + self._embedding_batch_size]
-            for position, vector in zip(
-                batch,
-                await embedder.embed_documents([texts[position] for position in batch]),
-                strict=True,
-            ):
-                vectors[position] = vector
-        if any(not vector for vector in vectors):
-            raise ValueError("every contextual chunk requires one embedding")
-        if len(texts) > len(missing):
-            log.info(
-                "indexing: item %s reused %d of %d embeddings",
-                item.id,
-                len(texts) - len(missing),
-                len(texts),
-            )
+        vectors = await _embed_texts(
+            embedder,
+            texts,
+            known_vectors,
+            batch_size=self._embedding_batch_size,
+            progress=progress,
+        )
+        reused = sum(1 for text in texts if text in known_vectors)
+        if reused:
+            log.info("indexing: item %s reused %d of %d embeddings", item.id, reused, len(texts))
 
         if progress is not None:
             progress("storing", 0, len(records))
@@ -145,11 +143,11 @@ class ItemIndex:
             item_id=item.id,
             tenant_id=context.tenant_id,
             records=records,
-            vectors=[vector for vector in vectors if vector],
+            vectors=vectors,
         )
         if progress is not None:
             progress("storing", len(records), len(records))
-        return len(records), classified
+        return len(records)
 
     async def _previous_work(
         self, item_id: str, *, tenant_id: str, embedding_model: str
@@ -169,8 +167,8 @@ class ItemIndex:
             key, semantic = payload.get("context_key"), payload.get("semantic_context")
             if isinstance(key, str) and key and isinstance(semantic, str) and semantic.strip():
                 contexts[key] = semantic
-            text = payload.get("contextual_text")
-            if vector and isinstance(text, str) and payload.get("embedding_model") == embedding_model:
+            text = payload_contextual_text(payload)
+            if vector and text is not None and payload.get("embedding_model") == embedding_model:
                 vectors[text] = vector
         return contexts, vectors
 
@@ -183,13 +181,16 @@ class ItemIndex:
         collection_item_ids: tuple[str, ...],
         editable_collection_ids: tuple[str, ...],
         document_item_ids: tuple[str, ...] = (),
+        within_item_ids: tuple[str, ...] | None = None,
     ) -> list[ContextualChunk]:
         """Return the fused candidates of every query, within the access scope.
 
         A point matches when its collection is in ``collection_item_ids`` and
         it is published or its collection is in ``editable_collection_ids``, or
-        when its item is in ``document_item_ids``. Embedding and the vector
-        query share the search deadline: past it, :class:`TimeoutError`.
+        when its item is in ``document_item_ids``. ``within_item_ids`` narrows
+        that scope to those items (``None`` = no narrowing, empty = nothing): the
+        recall pass over the documents a query's concepts match. Embedding and
+        the vector query share the search deadline: past it, :class:`TimeoutError`.
         """
 
         normalized_queries = [" ".join(query.split()) for query in queries]
@@ -201,6 +202,8 @@ class ItemIndex:
         if not normalized_tenant_id:
             raise ValueError("tenant_id must not be empty")
         if not collection_item_ids and not document_item_ids:
+            return []
+        if within_item_ids is not None and not within_item_ids:
             return []
 
         async with asyncio.timeout(self._search_deadline_seconds):
@@ -215,6 +218,7 @@ class ItemIndex:
                     collection_item_ids=collection_item_ids,
                     editable_collection_ids=editable_collection_ids,
                     document_item_ids=document_item_ids,
+                    within_item_ids=within_item_ids,
                     limit=limit,
                     candidate_limit=max(limit, self._candidate_limit),
                 )
@@ -254,6 +258,16 @@ class ItemIndex:
             limit=limit,
         )
         return sorted(_normalise_points(points), key=lambda chunk: chunk.chunk_index)
+
+    async def get_item_chunks(self, *, tenant_id: str, chunks: Mapping[str, Collection[int]]) -> list[ContextualChunk]:
+        """The live chunks at the given ``chunk_index`` values of Items the caller was
+        authorized for, in one index read; per Item in source order."""
+
+        points = await self._backend.get_chunk_points(
+            tenant_id=_required_text(tenant_id, "tenant_id"),
+            chunks={item_id: sorted(set(indexes)) for item_id, indexes in chunks.items()},
+        )
+        return sorted(_normalise_points(points), key=lambda chunk: (chunk.item_id, chunk.chunk_index))
 
     async def remove_item_content(
         self,
@@ -306,12 +320,13 @@ class ItemIndex:
     async def classify_sample(
         self, *, title: str, text: str, request: ClassificationRequest
     ) -> DocumentClassification | None:
-        """CLASSIFYING of a sample document, exactly as processing does it:
-        settled rules first, else one call to the contextualization model.
-        ``None`` when the model is needed but contextualization is not configured."""
+        """CLASSIFYING of a sample document, exactly as processing does it: an
+        empty answer when the request asks the model nothing, else one call to
+        the contextualization model. ``None`` when the model is needed but
+        contextualization is not configured."""
 
-        if request.settled:
-            return DocumentClassification(topics=request.settled)
+        if not request.needs_model:
+            return DocumentClassification()
         if self._semantic_contextualizer is None:
             return None
         return await self._semantic_contextualizer.classify(
@@ -320,23 +335,87 @@ class ItemIndex:
             title=title,
         )
 
-    def current_processing_signature(self) -> dict[str, Any]:
-        """Report this index's own embedding/contextualization/schema versions.
+    async def classify_document(
+        self,
+        item: DocumentItem,
+        chunks: Sequence[Chunk],
+        *,
+        classification: ClassificationRequest,
+        cache: ClassificationCache | None = None,
+        progress: IndexProgress | None = None,
+    ) -> DocumentClassification | None:
+        """CLASSIFYING, ANALYZE's model step (and classifyOnly runs'): one call to
+        the contextualization model; no contextualizing, embedding or storing.
+        ``None`` when the model is needed but not configured, or the call failed."""
 
-        Callers use this to decide whether previously indexed content is still
-        current, without document_index owning that decision itself.
+        return await classify_chunks(
+            chunks,
+            item,
+            semantic_contextualizer=self._semantic_contextualizer,
+            classification=classification,
+            classification_cache=cache,
+            progress=progress,
+        )
+
+    @property
+    def embedder(self) -> EmbeddingService | None:
+        """The index's embedding service; ``None`` when not configured."""
+
+        return self._embedder
+
+    async def nearest_items(
+        self,
+        probe: str,
+        vector: list[float],
+        *,
+        tenant_id: str,
+        document_item_ids: tuple[str, ...],
+        limit: int,
+    ) -> list[ContextualChunk]:
+        """The chunks of ``document_item_ids`` nearest to ``probe`` (its text, for
+        BM25) and ``vector`` (its dense embedding), fused; ``[]`` without ids."""
+
+        if not document_item_ids:
+            return []
+        if limit < 1:
+            raise ValueError("limit must be at least one")
+        normalized_probe = " ".join(probe.split())
+        if not normalized_probe:
+            raise ValueError("probe must not be empty")
+        points = await self._backend.search_item_points(
+            queries=[(normalized_probe, vector)],
+            tenant_id=_required_text(tenant_id, "tenant_id"),
+            collection_item_ids=(),
+            editable_collection_ids=(),
+            document_item_ids=document_item_ids,
+            limit=limit,
+            candidate_limit=max(limit, self._candidate_limit),
+        )
+        return _normalise_points(points)
+
+    def current_processing_signature(self) -> dict[str, Any]:
+        """Report this index's embedding model, schema version and contextualization model.
+
+        Callers decide from it whether previously indexed content is still
+        current (the processing version names the embedding model and schema,
+        never the contextualization model, which runs only record), without
+        document_index owning that decision itself.
         """
 
         return {
             "embedding_model": self._require_embedder().embedding_model,
             "index_schema_version": INDEX_SCHEMA_VERSION,
-            "contextualization_enabled": self._semantic_contextualizer is not None,
             "contextualization_model": (
                 self._semantic_contextualizer.model_name
                 if self._semantic_contextualizer is not None
                 else None
             ),
         }
+
+    async def embed_texts(self, texts: list[str]) -> list[list[float]]:
+        """Embed short texts with the index's embedding model (one batched call)."""
+
+        return await self._require_embedder().embed_documents(texts)
 
     def _require_embedder(self) -> EmbeddingService:
         if self._embedder is None:
@@ -378,6 +457,51 @@ def _required_text(value: str, field: str) -> str:
     if not normalized:
         raise ValueError(f"{field} must not be empty")
     return normalized
+
+
+async def _embed_texts(
+    embedder: EmbeddingService,
+    texts: Sequence[str],
+    known: Mapping[str, list[float]],
+    *,
+    batch_size: int,
+    progress: IndexProgress | None,
+) -> list[list[float]]:
+    """One vector per text, in order: reused from ``known``, else embedded once
+    per distinct text (repeated form rows and boilerplate cost one input), in
+    requests of ``batch_size`` texts sent together, each waiting for a slot of
+    the process's embedding gate. A failed request fails the whole call."""
+
+    vectors = {text: known[text] for text in texts if text in known}
+    distinct = list(dict.fromkeys(text for text in texts if text not in vectors))
+    uses = Counter(texts)
+    done = len(texts) - sum(uses[text] for text in distinct)
+    if progress is not None:
+        progress("embedding", done, len(texts))
+
+    async def embed(batch: list[str]) -> None:
+        nonlocal done
+        async with provider_gate(EMBEDDING_GATE).slot():
+            embedded = await embedder.embed_documents(batch)
+        vectors.update(zip(batch, embedded, strict=True))
+        done += sum(uses[text] for text in batch)
+        if progress is not None:
+            progress("embedding", done, len(texts))
+
+    requests = [
+        asyncio.ensure_future(embed(distinct[start : start + batch_size]))
+        for start in range(0, len(distinct), batch_size)
+    ]
+    try:
+        await asyncio.gather(*requests)
+    except BaseException:
+        for request in requests:
+            request.cancel()
+        raise
+    ordered = [vectors[text] for text in texts]
+    if any(not vector for vector in ordered):
+        raise ValueError("every contextual chunk requires one embedding")
+    return ordered
 
 
 __all__ = ["ItemIndex"]

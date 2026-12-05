@@ -7,7 +7,7 @@ import pytest
 from bomesh.services.knowledge_items.file_types import file_class, processed_as_pdf
 from bomesh.services.previews.formats import FILE_CLASSES, FORMATS, Producer, classify, format_key
 
-_OFFICE = "doc docx docm dot dotx dotm odt ott rtf wpd ppt pptx pptm pps ppsx pot potx odp otp xls ods ots vsd vsdx odg pub"
+_OFFICE = "doc docx docm dot dotx dotm odt ott rtf wpd ppt pptx pptm pps ppsx pot potx odp otp ods ots vsd vsdx odg pub"
 _SLIDES = set("ppt pptx pptm pps ppsx pot potx odp otp".split())
 _CODE = (
     "py js mjs ts tsx jsx java kt go rs c h cc cpp hpp cs rb php swift scala sh bash zsh "
@@ -22,12 +22,12 @@ TABLE: list[tuple[str, str, Producer, str | None, str | None]] = [
     ("PDF", "html htm xhtml mht eml", Producer.CHROMIUM, None, None),
     ("IMAGE", "png jpg jpeg gif webp avif svg", Producer.AS_IS, None, None),
     ("IMAGE", "bmp tif tiff ico", Producer.PILLOW, None, None),
-    ("TABLE", "csv tsv xlsx xlsm", Producer.TABLE, None, None),
+    ("TABLE", "csv tsv xlsx xlsm xls", Producer.TABLE, None, None),
     ("TEXT", "md markdown", Producer.TEXT, "MARKDOWN", None),
     ("TEXT", f"{_PLAIN} {_CODE}", Producer.TEXT, "PLAIN", None),
     ("MEDIA", "mp4 m4v webm ogv", Producer.AS_IS, None, "VIDEO"),
     ("MEDIA", "mp3 m4a aac wav oga ogg opus flac", Producer.AS_IS, None, "AUDIO"),
-    ("ARCHIVE", "zip", Producer.ARCHIVE, None, None),
+    ("ARCHIVE", "zip rar 7z", Producer.ARCHIVE, None, None),
 ]
 ROWS = [
     (name, kind, producer, text_format, media_type)
@@ -74,6 +74,9 @@ def test_each_extension_maps_to_its_representation(
         ("video/mp4", "mp4"),
         ("audio/mpeg", "mp3"),
         ("application/zip", "zip"),
+        ("application/vnd.rar", "rar"),
+        ("application/x-rar-compressed", "rar"),
+        ("application/x-7z-compressed", "7z"),
     ],
 )
 def test_an_unknown_extension_falls_back_to_the_mime_type(mime_type: str, name: str) -> None:
@@ -93,7 +96,7 @@ def test_any_other_text_type_is_plain_text_but_html_is_a_page() -> None:
 
 
 def test_unsupported_files_have_no_row() -> None:
-    assert classify("archive.7z", "application/x-7z-compressed") is None
+    assert classify("archive.tar.xz", "application/x-xz") is None
     assert classify("data.bin", "application/octet-stream") is None
     assert classify("noext", None) is None
 
@@ -126,6 +129,8 @@ def test_format_keys_of_special_names() -> None:
         ("audio/x-unknown", "voice", "audio"),
         ("video/quicktime", "clip.mov", "video"),
         ("application/zip", "bundle", "archive"),
+        (None, "bundle.rar", "archive"),
+        (None, "bundle.7z", "archive"),
         ("application/octet-stream", "blob.bin", "other"),
         (None, "drawing.vsdx", "other"),
     ],
@@ -145,7 +150,6 @@ def test_every_registry_row_names_a_file_class() -> None:
     [
         # No parser of their own: processing reads the PDF Gotenberg made for the viewer.
         ("legacy.doc", None, True),
-        ("budget.XLS", None, True),
         ("deck.ppt", None, True),
         ("notes.odt", None, True),
         ("memo.rtf", None, True),
@@ -153,6 +157,8 @@ def test_every_registry_row_names_a_file_class() -> None:
         # Parsed as they are.
         ("report.docx", None, False),
         ("sheet.xlsx", None, False),
+        # Rewritten as .xlsx and parsed as a workbook.
+        ("budget.XLS", None, False),
         ("deck.pptx", None, False),
         ("scan.pdf", None, False),
         ("page.html", None, False),

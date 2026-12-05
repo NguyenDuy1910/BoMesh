@@ -31,36 +31,39 @@ Shown at the bottom of the screen, outside the product.
 | --- | --- | --- |
 | Northwind Group | Enterprise | Member, Admin, Operator |
 | Finx Workspace — fictional Vietnamese digital-banking company with Spaces, Work and Requests on ([docs/FINX_WORKSPACE.md](docs/FINX_WORKSPACE.md)) | Enterprise | Engineer, Lead, Analyst, Admin, Operator |
-| Trường Đại học UTE — fictional Vietnamese university, content in Vietnamese (`scripts/data/campus.js`) | Campus | Student, New student, Lecturer, Admin, Operator |
+| Trường Đại học UTE — fictional Vietnamese university, content in Vietnamese (`scripts/data/campus.js`); the public workspace (where BoMesh opens signed out) | Campus | Student, New student, Lecturer, Admin, Applicant, Operator |
 
-The Operator is the platform operator and can open every workspace. Every persona lands on Home ([docs/HOME.md](docs/HOME.md)).
+The Operator is the platform operator and can open every workspace. Every persona lands on Knowledge › Browse ([docs/KNOWLEDGE_HUB.md](docs/KNOWLEDGE_HUB.md)); New chat ([docs/NEW_CHAT.md](docs/NEW_CHAT.md)) is the sidebar row below it.
 
 ### Sign in
 
-Password `demo` for every account (any persona email, or its local part as username):
+Nothing asks you to sign in until you act. Signed out, the preview opens on the public workspace with the most members (then by name; UTE) in Knowledge › Browse as a visitor: browse freely; opening a document, sending a question or searching asks you to sign in (or, signed in elsewhere, to join) and then does it. Addresses and links open without asking too: a document's address shows its title and summary with **Sign in**, a shared link (`#/s/…`) shows **Sign in to open this link**, any other address the nearest page a visitor may open. The sidebar's **Sign in** opens the same dialog without an action (it never joins); sign out from the account menu (it lands here) or run a visitor journey to try it. With no public workspace, BoMesh opens *Welcome to BoMesh* with one **Sign in**. Users have no sign-in page: the Sign in page (`#/signin`) is for admins and operators who type its address (journey *Admin signs in from /signin*).
+
+Password `demo` for every account (any persona email, or its local part as username); *Continue with Google* signs in as the last persona used:
 
 - Northwind: `minh.pham@northwind.com` (Member), `linh.tran@northwind.com` (Admin), `alex.rivera@northwind.com` (Operator)
 - Finx: `khoa.tran@finx.vn` (Engineer), `ha.le@finx.vn` (Lead), `bao.pham@finx.vn` (Analyst), `lan.vo@finx.vn` (Admin)
-- UTE: `22110101@student.ute.edu.vn` (Student), `25110072@student.ute.edu.vn` (New student), `hunglv@ute.edu.vn` (Lecturer), `phuongttm@ute.edu.vn` (Admin)
+- UTE: `22110101@student.ute.edu.vn` (Student), `25110072@student.ute.edu.vn` (New student), `hunglv@ute.edu.vn` (Lecturer), `phuongttm@ute.edu.vn` (Admin), `giakhanh.pham2008@gmail.com` (Applicant)
 
 ### Journeys
 
 Defined in `JOURNEYS` in `scripts/core/proto.js`. By persona:
 
 - **Northwind member** — sign in and ask; verify an answer's source; request access; contribute a document, track it and revise it after review; pick up and share conversations; join a workspace from an invite link.
-- **Northwind admin** — set up knowledge (collections → topics → sources); process, review and publish submissions; import topics and reclassify; merge a duplicate; manage sources and accounts; manage people, access requests and invite links; turn on Spaces.
-- **Finx engineer, lead, analyst** — start from Home; ask, then file a request; read with AI beside the document; draft from earlier decisions; keep chats in a project; review contributions and manage collection access; compare options; find metric definitions.
-- **Finx admin** — follow documents from upload to searchable; choose which uploads to process; fix failed processing; teach classification from corrections; approve proposed topics; work the review queue; configure the workspace.
-- **UTE** — first week as a new student; find a form on the knowledge map; look after a department's materials; organise faculties, offices and forms; choose which digitised records to process.
+- **Northwind admin** — sign in from the Sign in page; set up knowledge (collections → classification → sources); process, review and publish submissions; import concepts and publish the scheme; merge a duplicate; manage sources and accounts; manage people, access requests and invite links; turn on Spaces.
+- **Finx engineer, lead, analyst** — start from Knowledge; ask in New chat, then file a request; read with AI beside the document; draft from earlier decisions; keep chats in a project; review contributions and manage collection access; compare options; find metric definitions.
+- **Finx admin** — follow documents from upload to searchable; choose which uploads to process; fix failed processing; teach classification from reviewers’ corrections; confirm concepts the classifier suggested; work the review queue; configure the workspace.
+- **UTE** — first week as a new student; find a form on the knowledge map; student: search “khóa luận” and pick what you meant; look after a department's materials; organise faculties, offices and forms; admin: make UTE public, choose which digitised records to process, publish a change to the classification schemes, confirm what the classifier left for review; applicant: browse UTE signed out and sign in to open a document, open a document link signed out and sign in to read it, ask the assistant as a visitor, join while signed in and ask about admissions.
+- **Learning community (Spaces)** — every community uses the Learning template: the assistant organizes units from the admin's documents; members learn (Understand → Practice → Review), ask the assistant inside a unit and share what helps. Journeys *Learning A–F* and *Learning state 1–5*: UTE lecturer creates one (template → documents → who can join → setup), sees it empty, set up with an unreadable scan, ready, and with too little to organize; new student looks around and joins; student continues where she left off, reads a unit and asks about it, practises and reviews, shares an explanation or a chat answer; UTE admin adds five documents and decides what changes; Finx engineer switches to the AWS study group (same template) and practises; Finx lead updates the AWS group ([docs/COMMUNITY.md](docs/COMMUNITY.md)). Community content is illustrative (the prototype bar says so).
 - **Operator** — create a workspace; investigate degraded processing; check indexing health.
 
 ## Product map
 
 | Persona | Destinations |
 | --- | --- |
-| Every member | Workspace: Home · Knowledge (Browse, Map, My library, document reader) · New chat · Work and Requests when the module is on. Your work: Projects · Spaces (module) · My contributions. Search (⌘K) and the Inbox in the header |
+| Every member | Workspace: Knowledge (Browse, Map, My library, document reader) · New chat · Work and Requests when the module is on. Your work: Projects · Spaces (module) · My contributions. Search (⌘K) and the Inbox in the header |
 | Collection owners and editors | Manage › Knowledge Studio for the collections they look after |
-| Workspace admin | Manage: Overview · Knowledge Studio (Documents, Collections, Topics, Sources) · People · Assistant · Activity · Settings |
+| Workspace admin | Manage: Overview · Knowledge Studio (Documents, Collections, Classification, Sources) · People · Assistant · Activity · Settings |
 | Operator | Platform console: Workspaces · Users · Connectors · Indexing · Usage · Audit log · System health |
 
 An area's sections are sidebar sub-rows, never page tabs. The full route list is in `scripts/core/router.js` and [docs/SCREEN_INVENTORY.md](docs/SCREEN_INVENTORY.md).
@@ -72,10 +75,11 @@ An area's sections are sidebar sub-rows, never page tabs. The full route list is
 - [docs/PRODUCT_FLOW.md](docs/PRODUCT_FLOW.md) — product overview and core flows.
 - [docs/SCREEN_INVENTORY.md](docs/SCREEN_INVENTORY.md) — every route, its primary action and states.
 - [docs/PAGE_AUDIT.md](docs/PAGE_AUDIT.md) — per-screen purpose, main action, content and next step.
-- [docs/HOME.md](docs/HOME.md) — Home, where everyone starts.
+- [docs/NEW_CHAT.md](docs/NEW_CHAT.md) — New chat: asking, Getting started, the product tour, and what a visitor can do there.
 - [docs/KNOWLEDGE_HUB.md](docs/KNOWLEDGE_HUB.md) — finding, reading and using knowledge.
+- [docs/COMMUNITY.md](docs/COMMUNITY.md) — Community: the Learning template — research, the admin's part, AI setup and knowledge updates, Learning · Documents · Discussion, a unit (Understand → Practice → Review), the assistant, contributions, lifecycle, two subjects compared, decisions, production integration.
 - [docs/KNOWLEDGE_MAP.md](docs/KNOWLEDGE_MAP.md) — the Knowledge Atlas (`/knowledge/map`).
-- [docs/KNOWLEDGE_STUDIO.md](docs/KNOWLEDGE_STUDIO.md) — Manage › Knowledge Studio: intake, explicit processing, review, topics, sources.
+- [docs/KNOWLEDGE_STUDIO.md](docs/KNOWLEDGE_STUDIO.md) — Manage › Knowledge Studio: intake, explicit processing, review, classification, sources.
 - [docs/DOCUMENT_LIFECYCLE.md](docs/DOCUMENT_LIFECYCLE.md) — contribute → process → review → publish.
 - [docs/FINX_WORKSPACE.md](docs/FINX_WORKSPACE.md) — the Finx demo workspace.
 
@@ -92,11 +96,12 @@ scripts/core/       util, icons, store (state + per-workspace persistence), them
                     overlays (modal, drawer, popover, menu, toast, palette), shell (sidebar,
                     header), app (render + events), proto (prototype bar, journeys)
 scripts/data/       mock.js (Northwind + platform), finx.js, campus.js, knowledge.js,
-                    contributions.js
+                    contributions.js, communities.js (learning communities: UTE study group and research
+                    group, Finx guild and AWS study group; setup and update samples)
 scripts/i18n/       vi.js (Vietnamese interface strings)
 scripts/features/   one IIFE per product area, e.g. home, chat + conversations, knowledge,
                     reader, preview, library, contribute, curation (Knowledge Studio),
-                    governance, masterdata (topics), documents, sources + connections,
+                    governance, masterdata (classification), documents, sources + connections,
                     shares, people, settings, platform
 ```
 

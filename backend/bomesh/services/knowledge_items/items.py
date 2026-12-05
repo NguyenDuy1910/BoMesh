@@ -19,7 +19,7 @@ from sqlalchemy import ColumnElement, and_, case, false, func, literal, or_, sel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh.db.engine import transaction_scope
-from bomesh.db.models import Item, ItemRevision, ItemUpload, Tenant
+from bomesh.db.models import Concept, ConceptScheme, Item, ItemRevision, ItemUpload, Tenant
 from bomesh.errors import (
     AlreadyExists,
     FailedPrecondition,
@@ -42,15 +42,10 @@ from bomesh.services.kernel.idempotency import Idempotency
 from bomesh.services.kernel.listing import ListQuery
 from bomesh.services.kernel.retention import require_restorable
 from bomesh.services.kernel.workspaces import workspace_name
-from bomesh.services.knowledge_curation.topic_assignments import (
-    assistant_topic_ids,
-    record_topic_correction,
-)
 from bomesh.services.knowledge_items.collection_import import (
     FolderPlanner,
     load_folders,
 )
-from bomesh.services.knowledge_items.documents import tag_document
 from bomesh.services.knowledge_items.file_types import (
     ITEM_TYPE_MISMATCH,
     ItemTypeMismatchError,
@@ -76,9 +71,12 @@ from bomesh.services.knowledge_items.names import (
     parse_item,
 )
 from bomesh.services.knowledge_items.records import (
+    Applicability,
     CollectionImportChange,
     CollectionImportResult,
     CollectionImportRow,
+    ConceptKey,
+    Issuance,
     ItemPage,
     ItemRecord,
     NewDocument,
@@ -91,17 +89,29 @@ from bomesh.services.knowledge_items.support import (
     KnowledgeDeps,
     Projector,
     boundary_of,
+    catalog_record,
     check_etag,
     governing_collection,
     is_hidden_item,
     load_content_source,
     load_item,
     load_referenced,
+    require_catalog_items,
     require_document,
     require_no_open_contribution,
 )
+from bomesh.services.taxonomy.assessment import require_assessment_acknowledged
+from bomesh.services.taxonomy.assignments import ConceptEntry, set_document_concepts
+from bomesh.services.taxonomy.profiles import (
+    ApplicabilityInput,
+    IssuanceInput,
+    set_applicability,
+    set_issuance,
+)
+from bomesh.services.taxonomy.names import concept_name
 from bomesh.storage import ObjectNotFoundError, ObjectStorageError
 from bomesh.storage.keys import IMMUTABLE_CACHE_CONTROL, content_key
+from config import RunLane
 
 MAX_DISPLAY_NAME = 512
 
@@ -116,7 +126,9 @@ COLLECTION_PATHS = frozenset(
 )
 DOCUMENT_PATHS = frozenset(
     {
-        "document.topics",
+        "document.concepts",
+        "document.issuance",
+        "document.applicability",
         "document.summary",
         "document.languageCode",
         "document.owner",
@@ -137,11 +149,27 @@ class KnowledgeItemService:
     # -- Create ---------------------------------------------------------------
 
     async def create(
-        self, ctx: RequestContext, workspace_id: UUID, spec: NewItem, *, request_id: UUID | None
+        self,
+        ctx: RequestContext,
+        workspace_id: UUID,
+        spec: NewItem,
+        *,
+        request_id: UUID | None,
+        published: bool = True,
     ) -> ItemRecord:
-        """CreateItem: a collection, or a document awaiting its bytes at ``uploadUri``."""
+        """CreateItem: a collection, or a document awaiting its bytes at ``uploadUri``.
+
+        ``published=False`` (in-process callers: the bulk ingestion script) creates
+        the document UNPUBLISHED, as a source sync does.
+        """
         item_id = await self._create(
-            ctx, workspace_id, spec, request_id=request_id, method="CreateItem", digest=None
+            ctx,
+            workspace_id,
+            spec,
+            request_id=request_id,
+            method="CreateItem",
+            digest=None,
+            published=published,
         )
         return await self.get(ctx, workspace_id, item_id)
 
@@ -201,7 +229,6 @@ class KnowledgeItemService:
                 summary=document.summary,
                 language_code=document.language_code,
                 owner_id=document.owner_id,
-                topics=document.topics,
             ),
         )
         item_id = await self._create(
@@ -217,7 +244,7 @@ class KnowledgeItemService:
             item = await session.get(Item, item_id)
             assert item is not None and item.content_id is not None and item.mime_type is not None
             pending = item.content_state != "available"
-            key = content_key(item.tenant_id, item.content_id)
+            key = content_key(item.workspace_code, item.content_id)
             mime_type = item.mime_type
         if pending:
             try:
@@ -387,10 +414,6 @@ class KnowledgeItemService:
         )
         if source is not None:
             await self._reuse(session, workspace_id, item, source, ctx=ctx)
-        if facet.topics:
-            await tag_document(
-                session, workspace_id, item.id, facet.topics, created_by_user_id=ctx.user_id
-            )
         return item
 
     @staticmethod
@@ -442,7 +465,7 @@ class KnowledgeItemService:
             upload = await session.get(ItemUpload, item.id)
             if upload is None:
                 raise FailedPrecondition("The document has no upload.")
-            key = content_key(item.tenant_id, upload.content_id)
+            key = content_key(item.workspace_code, upload.content_id)
             expected_size, expected_type = upload.size_bytes, upload.mime_type
             file_name, item_type = upload.file_name, item.item_type
         try:
@@ -533,20 +556,32 @@ class KnowledgeItemService:
         show_locked: bool = False,
         referenced: frozenset[UUID] = frozenset(),
     ) -> ItemPage:
-        """ListItems: visible items (DELETED ones for restorers), LOCKED roots last."""
-        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "items.list", write=False)
+        """ListItems: visible items (DELETED ones for restorers), LOCKED roots last.
+
+        A visitor (``item_model.md`` §6 rule 12) lists the catalog of the Browse
+        scope (:func:`catalog_visibility` ``visitor``), never DELETED or LOCKED
+        items, and gets catalog records (``ItemRecord.catalog``).
+        """
+        _, visitor = await self._deps.workspaces.preview(ctx, workspace_id, "items.list")
+        if visitor:
+            query = replace(query, show_deleted=False)
+            show_locked = False
         async with transaction_scope(self._deps.sessions) as session:
-            for referenced_id in referenced:
-                await load_referenced(
-                    session, ctx, workspace_id, referenced_id, permission="items.get"
-                )
             visibility = await catalog_visibility(
                 session,
                 ctx.authorizer,
                 ctx.principal,
                 workspace_id,
                 show_deleted=query.show_deleted,
+                visitor=visitor,
             )
+            if visitor:
+                await require_catalog_items(session, visibility, workspace_id, referenced)
+            else:
+                for referenced_id in referenced:
+                    await load_referenced(
+                        session, ctx, workspace_id, referenced_id, permission="items.get"
+                    )
             records = await self._page(
                 session, ctx, workspace_id, query, visibility, full=full, show_locked=show_locked
             )
@@ -554,6 +589,8 @@ class KnowledgeItemService:
             total = await session.scalar(
                 select(func.count()).select_from(select(Item.id).where(scope).subquery())
             )
+        if visitor:
+            records = [catalog_record(record) for record in records]
         return ItemPage(items=records, total_size=int(total or 0))
 
     async def page(
@@ -692,20 +729,28 @@ class KnowledgeItemService:
                         "A PERSONAL collection cannot be shared.", reason="PERSONAL_COLLECTION"
                     )
                 item.inherit_access = bool(value) and item.parent_item_id is not None
-            case "document.topics":
-                assistant = await assistant_topic_ids(session, item.id)
-                chosen = await tag_document(
-                    session, workspace_id, item.id, tuple(value or ()), created_by_user_id=ctx.user_id
-                )
-                if assistant:
-                    await record_topic_correction(
-                        session,
-                        tenant_id=workspace_id,
-                        item_id=item.id,
-                        assistant_topic_ids=assistant,
-                        chosen_topic_ids=chosen,
-                        actor_user_id=ctx.user_id,
+            case "document.concepts":
+                entries = [
+                    ConceptEntry(
+                        concept_id=await _concept_id(
+                            session, workspace_id, choice.concept, field="document.concepts"
+                        ),
+                        primary=choice.primary,
                     )
+                    for choice in value or ()
+                ]
+                await set_document_concepts(session, ctx, item.id, entries)
+            case "document.issuance":
+                await set_issuance(
+                    session, item.id, workspace_id, await _issuance_input(session, workspace_id, value)
+                )
+            case "document.applicability":
+                await set_applicability(
+                    session,
+                    item.id,
+                    workspace_id,
+                    await _applicability_input(session, workspace_id, value),
+                )
             case "document.owner":
                 if value is None:
                     item.owner_user_id = None
@@ -894,37 +939,75 @@ class KnowledgeItemService:
             )
 
     async def publish(
-        self, ctx: RequestContext, workspace_id: UUID, item_id: UUID, *, etag: str | None
-    ) -> ItemRecord:
-        return await self._set_publication(ctx, workspace_id, item_id, etag=etag, published=True)
-
-    async def unpublish(
-        self, ctx: RequestContext, workspace_id: UUID, item_id: UUID, *, etag: str | None
-    ) -> ItemRecord:
-        return await self._set_publication(ctx, workspace_id, item_id, etag=etag, published=False)
-
-    async def _set_publication(
         self,
         ctx: RequestContext,
         workspace_id: UUID,
         item_id: UUID,
         *,
         etag: str | None,
-        published: bool,
+        acknowledge_assessment: bool = False,
+        assessment_note: str | None = None,
+        index_lane: RunLane = "default",
     ) -> ItemRecord:
+        """PublishItem: PUBLISHED, and indexing starts in the same transaction.
+
+        The value gate applies (``require_assessment_acknowledged``): a current
+        assessment that needs review fails ASSESSMENT_REVIEW_REQUIRED unless
+        ``acknowledge_assessment`` (with ``assessment_note``). An already
+        PUBLISHED Document fails, except a HELD one being acknowledged: it is
+        released for indexing. The Document joins the workspace's open publish
+        run (:meth:`IngestionRunService.enqueue_publication`); ``index_lane``
+        ``bulk`` (the bulk ingestion script) a bulk-lane run instead.
+        """
         await self._deps.workspaces.open(ctx, ItemRef(workspace_id, item_id), "items.publish", write=True)
         async with transaction_scope(self._deps.sessions) as session:
             item = await load_item(
                 session, ctx, workspace_id, item_id, permission="items.publish", for_update=True
             )
             check_etag(item, etag)
-            await _check_publishable(session, item, published=published)
-            await ItemService(session).set_publication(item, published=published)
+            release = bool(item.is_published) and item.index_status == "held" and acknowledge_assessment
+            if not release:
+                await _check_publishable(session, item, published=True)
+            await require_assessment_acknowledged(
+                session, ctx, item, acknowledge=acknowledge_assessment, note=assessment_note
+            )
+            if not release:
+                await ItemService(session).set_publication(item, published=True)
+                await Audit(session).record(
+                    ctx,
+                    workspace_id=workspace_id,
+                    category="knowledge",
+                    action="PublishItem",
+                    target=item_name(workspace_id, item_id),
+                )
+            await self._deps.runs.enqueue_publication(
+                session,
+                workspace_id=workspace_id,
+                item_ids=(item.id,),
+                bulk=index_lane == "bulk",
+                created_by_user_id=ctx.user_id,
+            )
+        if not release:
+            await self._deps.payloads.sync_payloads((item_id,))
+        return await self._reload(ctx, workspace_id, item_id)
+
+    async def unpublish(
+        self, ctx: RequestContext, workspace_id: UUID, item_id: UUID, *, etag: str | None
+    ) -> ItemRecord:
+        """UnpublishItem: its points stay (their payload says unpublished)."""
+        await self._deps.workspaces.open(ctx, ItemRef(workspace_id, item_id), "items.publish", write=True)
+        async with transaction_scope(self._deps.sessions) as session:
+            item = await load_item(
+                session, ctx, workspace_id, item_id, permission="items.publish", for_update=True
+            )
+            check_etag(item, etag)
+            await _check_publishable(session, item, published=False)
+            await ItemService(session).set_publication(item, published=False)
             await Audit(session).record(
                 ctx,
                 workspace_id=workspace_id,
                 category="knowledge",
-                action="PublishItem" if published else "UnpublishItem",
+                action="UnpublishItem",
                 target=item_name(workspace_id, item_id),
             )
         await self._deps.payloads.sync_payloads((item_id,))
@@ -1435,6 +1518,79 @@ async def _require_on_boundaries(
 async def _require_member(ctx: RequestContext, workspace_id: UUID, user_id: UUID, *, field: str) -> None:
     if not await ctx.authorizer.is_active_member(Principal(user_id), workspace_id):
         raise InvalidArgument.for_field(field, "The member is not an active member of this workspace.")
+
+
+async def _concept_id(
+    session: AsyncSession, workspace_id: UUID, key: ConceptKey, *, field: str
+) -> UUID:
+    """The concept ``key`` (scheme code, notation) names in this workspace."""
+    scheme_code, notation = key
+    concept_id = await session.scalar(
+        select(Concept.id)
+        .join(ConceptScheme, ConceptScheme.id == Concept.scheme_id)
+        .where(
+            ConceptScheme.tenant_id == workspace_id,
+            ConceptScheme.deleted_at.is_(None),
+            ConceptScheme.code == scheme_code,
+            Concept.notation == notation,
+            Concept.deleted_at.is_(None),
+        )
+    )
+    if concept_id is None:
+        raise InvalidArgument.for_field(
+            field, f"'{concept_name(workspace_id, scheme_code, notation)}' does not exist."
+        )
+    return concept_id
+
+
+async def _issuance_input(
+    session: AsyncSession, workspace_id: UUID, issuance: Issuance | None
+) -> IssuanceInput:
+    """UpdateItem ``document.issuance`` with concepts resolved; None clears it."""
+    if issuance is None:
+        return IssuanceInput()
+    return IssuanceInput(
+        issuer_id=(
+            await _concept_id(session, workspace_id, issuance.issuer, field="document.issuance.issuer")
+            if issuance.issuer
+            else None
+        ),
+        campus_id=(
+            await _concept_id(session, workspace_id, issuance.campus, field="document.issuance.campus")
+            if issuance.campus
+            else None
+        ),
+        number=_text(issuance.number),
+        issued_on=issuance.issued_on,
+        effective_on=issuance.effective_on,
+        supersedes=issuance.supersedes,
+    )
+
+
+async def _applicability_input(
+    session: AsyncSession, workspace_id: UUID, applicability: Applicability | None
+) -> ApplicabilityInput:
+    """UpdateItem ``document.applicability`` with concepts resolved; None clears it."""
+    if applicability is None:
+        return ApplicabilityInput()
+    return ApplicabilityInput(
+        level=applicability.level,
+        unit_ids=tuple(
+            [
+                await _concept_id(session, workspace_id, key, field="document.applicability.units")
+                for key in applicability.units
+            ]
+        ),
+        program_ids=tuple(
+            [
+                await _concept_id(
+                    session, workspace_id, key, field="document.applicability.programs"
+                )
+                for key in applicability.programs
+            ]
+        ),
+        cohorts=applicability.cohorts,
+    )
 
 
 async def _discoverable_root(

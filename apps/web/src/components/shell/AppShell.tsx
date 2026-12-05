@@ -2,14 +2,15 @@
 
 import clsx from "clsx";
 import dynamic from "next/dynamic";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { messages } from "@/i18n/messages";
 import { useOpened } from "@/lib/lazy";
-import { matchRoute, routeGate, studioSections, type RouteInfo, type ShellMode } from "@/lib/navigation";
+import { LANDING_PATH, matchRoute, routeGate, studioSections, visitorAddress, type RouteInfo, type ShellMode } from "@/lib/navigation";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
-import { useWorkspace } from "@/lib/workspace";
+import { useOptionalWorkspace, useWorkspace } from "@/lib/workspace";
+import { forgetVisitorReturnUnlessAt, sendVisitorAway, SignInGateHost } from "@/modules/auth/gate";
 import { closeInbox } from "@/modules/inbox";
 import { ContributeHost, DocumentPreviewHost, KnowledgeDialogsHost } from "@/modules/knowledge/components/hosts";
 
@@ -29,6 +30,8 @@ const PreferencesDialog = dynamic(() => import("./PreferencesDialog").then((m) =
 const AppearanceDrawer = dynamic(() => import("./AppearanceDrawer").then((m) => m.AppearanceDrawer), { ssr: false });
 const ShortcutsDialog = dynamic(() => import("./ShortcutsDialog").then((m) => m.ShortcutsDialog), { ssr: false });
 const ProductTour = dynamic(() => import("./ProductTour").then((m) => m.ProductTour), { ssr: false });
+/* A new member's first visit to the landing: the welcome card loads only there. */
+const WelcomeCard = dynamic(() => import("@/modules/onboarding/components/WelcomeCard").then((m) => m.WelcomeCard), { ssr: false });
 
 const COLLAPSED_KEY = "bomesh.sidebarCollapsed";
 /** Below this width the sidebar is an off-canvas sheet (layout.css `@container app (max-width: 1023px)`). */
@@ -51,10 +54,29 @@ function syncHeader() {
   main.classList.toggle("is-past-hero", hero.getBoundingClientRect().bottom <= sc.getBoundingClientRect().top + 8);
 }
 
+/**
+ * A visitor outside the preview's pages is sent, without a dialog, to the nearest page they may open (preview
+ * `visitorAddress`): search words wait in Browse's search box; any other address is where a plain sign-in from there goes on.
+ */
+function VisitorAway({ to, words }: { to: string; words: string | null }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  useEffect(() => {
+    sendVisitorAway(search ? `${pathname}?${search}` : pathname, to, words);
+    router.replace(to);
+  }, [router, pathname, search, to, words]);
+  return null;
+}
+
 /** Workspace routes the caller may not open, or whose module is off, render a state instead of the page. */
 function WorkspaceGate({ route, children }: { route: RouteInfo; children: ReactNode }) {
   const access = useWorkspace();
+  const pathname = usePathname();
+  const params = useSearchParams();
   const studio = useStudioAccess();
+  const away = access.visitor ? visitorAddress(pathname, params) : null;
+  if (away) return <VisitorAway to={away.to} words={away.words} />;
   const gate = routeGate(route, access);
   if (gate === "permission") return <NoAccess />;
   // A module held back for a later phase says what's coming instead of "turned off".
@@ -83,7 +105,10 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
   const [navOpen, setNavOpen] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const toggled = useRef(false);
-  usePreferencesSync();
+  const search = useSearchParams().toString();
+  // A visitor has no preferences of their own to sync, and no welcome card (it greets a new member).
+  const visitor = useOptionalWorkspace()?.visitor ?? false;
+  usePreferencesSync(!visitor);
 
   useEffect(() => {
     setCollapsed(window.localStorage.getItem(COLLAPSED_KEY) === "1");
@@ -101,6 +126,9 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
     document.getElementById("scroll")?.scrollTo({ top: 0 });
     document.getElementById("main")?.classList.remove("is-scrolled", "is-past-hero");
   }, [pathname]);
+
+  // The address a visitor was sent away from holds only while the page shown instead stays on screen.
+  useEffect(() => forgetVisitorReturnUnlessAt(search ? `${pathname}?${search}` : pathname), [pathname, search]);
 
   useEffect(() => {
     const onScroll = (e: Event) => {
@@ -182,9 +210,11 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
       {mode === "workspace" && (
         <>
           {overlays.tour && <ProductTour onStart={closeNav} />}
+          {pathname === LANDING_PATH && !visitor && <WelcomeCard />}
           <ContributeHost />
           <KnowledgeDialogsHost />
           <DocumentPreviewHost />
+          <SignInGateHost />
         </>
       )}
     </>

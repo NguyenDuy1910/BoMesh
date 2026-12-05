@@ -27,8 +27,9 @@ import { listItems, quote } from "../../api";
 import { openMoveFolder, openMoveItems } from "../../components/dialogs";
 import { LifecycleChip } from "../../components/LifecycleChip";
 import { useWhoCanSeeAt } from "../../components/ResourceDetails";
-import { fold } from "../../model";
+import { conceptOrder, fold } from "../../model";
 import { knowledgeKeys, useKnowledgeModel, useMemberNames } from "../../queries";
+import { conceptLabel } from "../../taxonomy";
 import { LEVELS, levelOf } from "../../map/layout";
 import { useFolderOperations } from "../operations";
 import { collectionHref, folderPath, folderSubtree, hasOwnAccess, isOwner, sharesOf, whereLabel, type FolderIndex, type Item } from "../model";
@@ -42,7 +43,7 @@ type Row = { kind: "folder"; item: Item } | { kind: "doc"; item: Item };
 type Overlay = { kind: "new"; parent: string } | { kind: "import"; parent: string } | { kind: "edit"; folder: Item } | { kind: "access"; folder: Item } | null;
 
 /**
- * Contents (preview `contentsTab`): the collection's structure (the folder tree Home draws) and its documents in one
+ * Contents (preview `contentsTab`): the collection's structure (the folder tree the knowledge map draws) and its documents in one
  * place — a folder tree beside the open folder's folders and documents. Folders are made, described, moved and
  * removed here, documents are moved between them, and a folder can take its own access. `?folder=<id>` opens a folder.
  */
@@ -185,7 +186,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
   const levels = LEVELS[workspace.template === "CAMPUS" ? "CAMPUS" : "ENTERPRISE"];
   const router = useRouter();
   const ops = useFolderOperations();
-  const { ctx } = useKnowledgeModel();
+  const { ctx, taxonomy } = useKnowledgeModel();
   const root = collection.name ?? "";
   const here = folder?.name ?? root;
   const [q, setQ] = useState("");
@@ -271,7 +272,12 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
             </div>
           );
         }
-        const sub = needle ? where(r.item.parentItem) : (r.item.document?.topics ?? []).slice(0, 2).map((t) => ctx.topicNames?.get(t) ?? "").filter(Boolean).join(" · ");
+        const sub = needle
+          ? where(r.item.parentItem)
+          : conceptOrder(taxonomy, r.item.document?.concepts ?? [])
+              .slice(0, 2)
+              .map((c) => conceptLabel(taxonomy, c))
+              .join(" · ");
         return (
           <div className="row gap-12">
             <FileIcon name={r.item.document?.fileName || r.item.displayName} mime={r.item.document?.mimeType} />

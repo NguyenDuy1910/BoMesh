@@ -22,6 +22,7 @@ from bomesh.services.kernel.workspaces import WorkspaceResolver
 
 if TYPE_CHECKING:
     from bomesh.runtime import AppRuntime
+    from bomesh.services.ingestion.run_engine import IngestionRunService
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +33,8 @@ class CurationDeps:
     #: The processing configuration a processed document must match to be current
     #: (``indexingState`` SUCCEEDED rather than OUTDATED).
     processing_version: Callable[[], str]
+    #: Approval starts indexing here (:meth:`IngestionRunService.enqueue_publication`).
+    runs: IngestionRunService
 
     @classmethod
     def from_runtime(cls, runtime: AppRuntime) -> CurationDeps:
@@ -40,6 +43,7 @@ class CurationDeps:
             index=runtime.item_index(),
             request_hash_secret=runtime.request_hash_secret(),
             processing_version=runtime.processing_version,
+            runs=runtime.ingestion_run_service(),
         )
 
     @property

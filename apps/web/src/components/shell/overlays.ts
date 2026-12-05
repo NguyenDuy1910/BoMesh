@@ -13,7 +13,7 @@ interface OverlayState {
   open: ShellOverlay;
   /** Initial palette query. */
   query: string;
-  /** The product tour is running (or on its way: opening Home, waiting for it to load). */
+  /** The product tour is running (or on its way: opening New chat, waiting for it to load). */
   tour: boolean;
   /** Preferences section to scroll to when the dialog opens. */
   prefsFocus: PreferencesSection | null;
@@ -63,7 +63,7 @@ export function closeOverlay(): void {
   set({ open: null, query: "", prefsFocus: null });
 }
 
-/** Starts the product tour, closing any shell overlay (the tour opens Home first). */
+/** Starts the product tour, closing any shell overlay (the tour opens New chat first). */
 export function startTour(): void {
   set({ open: null, query: "", prefsFocus: null, tour: true });
 }

@@ -59,12 +59,12 @@ function transitions(run: () => void): SessionTransition[] {
   return seen;
 }
 
-test("sessionTransition: expiry, same-user renewal, account switch, sign-out", () => {
+test("sessionTransition: sign-in over a visitor's page, expiry, same-user renewal, account switch, sign-out", () => {
   const a1 = make("a1", "ana");
   const a2 = make("a2", "ana");
   const b1 = make("b1", "bao");
   const expired = { ...a1, expired: true };
-  assert.equal(session.sessionTransition(null, a1), "none");
+  assert.equal(session.sessionTransition(null, a1), "signedIn");
   assert.equal(session.sessionTransition(a1, { ...a1, user: { ...a1.user, displayName: "Ana" } }), "none");
   assert.equal(session.sessionTransition(a1, expired), "expired");
   assert.equal(session.sessionTransition(expired, expired), "none");
@@ -179,19 +179,17 @@ test("safeNext follows only same-origin paths and never Sign in itself", () => {
     "/\t/evil.example",
     "/\n/evil.example",
     "javascript:alert(1)",
-    "/signin?next=/home",
+    "/signin?next=/knowledge",
   ]) {
     assert.equal(safeNext(bad), null, String(bad));
   }
 });
 
-test("signInHref keeps the address and says why", () => {
-  const href = signInHref("/knowledge?q=a&b=c", "expired");
-  const url = new URL(href, "https://bomesh.test");
+test("signInHref is the Sign in page with the address to return to", () => {
+  const url = new URL(signInHref("/p/workspaces?open=w1"), "https://bomesh.test");
   assert.equal(url.pathname, "/signin");
-  assert.equal(url.searchParams.get("next"), "/knowledge?q=a&b=c");
-  assert.equal(url.searchParams.get("reason"), "expired");
-  assert.equal(new URL(signInHref("/home"), "https://bomesh.test").searchParams.get("reason"), null);
+  assert.equal(url.searchParams.get("next"), "/p/workspaces?open=w1");
+  assert.equal(safeNext(url.searchParams.get("next")), "/p/workspaces?open=w1");
 });
 
 test("while expired the API boundary sends nothing but the public sign-in methods", async (context) => {

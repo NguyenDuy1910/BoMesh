@@ -94,8 +94,14 @@ Details are in `item_model.md`.
    materials, message items. References never grant access and never copy
    objects or embeddings.
 3. Deletion, content, publication and indexing are four independent document
-   states. Review state lives on `contributions`. Approval never starts
-   ingestion; processing is always an explicit ingestion run.
+   states. Review state lives on `contributions`. Analysis (parse, chunk,
+   metadata, classification, value assessment) is always an explicit ingestion
+   run, whatever the publication state. Indexing (contextualization,
+   embedding, search-index writes) happens only for published documents and
+   is started by publishing (PublishItem, ApproveContribution, the bulk
+   script's `publish`) or by an explicit run over published documents;
+   unpublished documents are never embedded. Publishing a document whose
+   value assessment is not OK needs an explicit, audited acknowledgement.
 4. "Readable" always means the visibility rule in `item_model.md` §6. Every
    derived surface (lists, search, facets, counts, home, shares, artifacts,
    tasks) re-checks it in PostgreSQL; the search index is only a pre-filter.
@@ -327,7 +333,7 @@ response streaming
 
 aligned with the documented conversation architecture.
 
-Temporal or other workflow infrastructure must not leak into the public agent contract unless explicitly designed there.
+Workflow or job-execution infrastructure must not leak into the public agent contract unless explicitly designed there.
 
 ---
 
@@ -416,8 +422,8 @@ authorization-aware retrieval
 cross-capability orchestration
 → services
 
-Temporal
-→ services.workflow
+ingestion execution (queue, advisory locks, run/sync workers)
+→ services.ingestion.worker
 
 HTTP/FastAPI
 → backend/api
@@ -453,6 +459,7 @@ configured in `.env`:
 ```text
 OPENROUTER_MODEL                 chat / agent loop (OpenRouter)
 OPENAI_MODEL                     chat via OpenAI
+OPENCODE_MODEL                   chat via OpenCode
 EMBEDDING_MODEL                  embeddings
 BOMESH_CONTEXTUALIZATION_MODEL   chunk contextualization
 BOMESH_DOCLING_MODEL             document vision parsing
@@ -469,6 +476,14 @@ Rules:
   decision and is made only by editing `.env` at the user's request.
 * Tests that need a model use fakes or the configured value; they never pin a
   different model.
+* Local benchmarks (`python -m eval.bench_ingest run --llm-profile backend/eval/.env.bench`)
+  may also use the models and endpoint named in the git-ignored
+  `backend/eval/.env.bench` the user configures, in the benchmark's scratch
+  processes only.
+* The bulk ingestion script (`python -m script.ingestion_prod <profile> …`)
+  may also use the models and endpoint named in the git-ignored
+  `backend/script/ingestion_prod/.env.ingestion` the user configures, in the
+  script's own process only.
 
 ---
 

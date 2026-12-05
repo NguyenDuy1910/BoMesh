@@ -3,10 +3,11 @@ import type { Contribution, Item } from "./api";
 /**
  * A document's two independent states (preview `core/lifecycle.js`, DOCUMENT_LIFECYCLE.md), as the backend keeps
  * them (`document.publicationState`, `document.indexingState`): publication (can readers see it?) and processing
- * (read, classified and indexed: can search and the assistant use it?). An open submission decides publication; a new
- * document's submission is processed before it's reviewed (the assistant classifies it for its reviewer), a new
- * version's once it's approved. Nothing is processed until someone asks; a run never publishes. Searchable = published
- * and processed.
+ * (can search and the assistant use it?). Processing has two phases: analysis (read, classify, assess the value) runs
+ * for any document in an explicit run; indexing runs only for published documents and publishing starts it. So a
+ * document is Analyzed (not indexed, because unpublished) or Awaiting confirmation (published, but its value
+ * assessment flagged it and nobody acknowledged it). An open submission decides publication; a new document's
+ * submission is analyzed before it's reviewed, a new version's once it's approved. Searchable = published and indexed.
  * Pure (no React, no icons) so the mapping is unit-tested. Labels and descriptions are the catalog's
  * (`m.state.publication[key]`, `m.state.processing[key]`); these tables keep only how a state looks.
  */
@@ -49,14 +50,16 @@ export function publicationOf({ item, contribution }: DocStates): PublicationKey
 
 /* ═══════════════ Processing ═══════════════ */
 
-export type ProcessingKey = "pending" | "processing" | "ready" | "failed" | "outdated" | "unsupported";
+export type ProcessingKey = "pending" | "processing" | "analyzed" | "held" | "ready" | "failed" | "outdated" | "unsupported";
 export type IndexingState = NonNullable<NonNullable<Item["document"]>["indexingState"]>;
 
-export const PROCESSING_ORDER = ["pending", "processing", "ready", "failed", "outdated", "unsupported"] as const satisfies readonly ProcessingKey[];
+export const PROCESSING_ORDER = ["pending", "processing", "analyzed", "held", "ready", "failed", "outdated", "unsupported"] as const satisfies readonly ProcessingKey[];
 
 export const PROCESSING: Readonly<Record<ProcessingKey, StateMeta>> = {
   pending: { tone: "default" },
   processing: { tone: "accent", live: true },
+  analyzed: { tone: "default" },
+  held: { tone: "warning" },
   ready: { tone: "success" },
   failed: { tone: "danger" },
   outdated: { tone: "warning" },
@@ -67,6 +70,8 @@ export const PROCESSING: Readonly<Record<ProcessingKey, StateMeta>> = {
 export const PROCESSING_STATE: Readonly<Record<ProcessingKey, IndexingState>> = {
   pending: "PENDING",
   processing: "RUNNING",
+  analyzed: "ANALYZED",
+  held: "HELD",
   ready: "SUCCEEDED",
   failed: "FAILED",
   outdated: "OUTDATED",
@@ -103,12 +108,12 @@ export function processingOf({ item, contribution }: DocStates): ProcessingKey {
   return indexingOf(item);
 }
 
-/** Ready for a reviewer's decision: a new document once processed (or a format that can't be), or a new version. */
+/** Ready for a reviewer's decision: a new document once analyzed (or a format that can't be), or a new version. */
 export function readyToReview(contribution: Contribution, item: Item | null | undefined): boolean {
   if (contribution.state !== "ANALYZING" && contribution.state !== "IN_REVIEW") return false;
   if (!isCandidate(contribution)) return true;
   const p = processingOf({ item, contribution });
-  return p === "ready" || p === "outdated" || p === "unsupported";
+  return p === "analyzed" || p === "ready" || p === "outdated" || p === "unsupported";
 }
 
 /** In search and answers: published and processed. */

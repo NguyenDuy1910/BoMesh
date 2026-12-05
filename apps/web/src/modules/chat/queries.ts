@@ -10,18 +10,19 @@ import { useLiveShares } from "@/modules/shares/queries";
 
 import { chatKeys, getAssistant, getConversation, listMemberCandidates, listMessages } from "./api";
 
-/** The published assistant: welcome message and starters (readable by every member). Publishing writes it into the cache. */
+/** The published assistant: welcome message and starters (readable by every member). Publishing writes it into the cache.
+ *  A visitor reads its reduced form (welcome message, every-role starters), kept apart from the member's. */
 export function useAssistant() {
-  const { id } = useWorkspace();
-  return useQuery({ queryKey: chatKeys.assistant(id), queryFn: () => getAssistant(id), staleTime: 10 * 60_000 });
+  const { id, visitor } = useWorkspace();
+  return useQuery({ queryKey: visitor ? [...chatKeys.assistant(id), "visitor"] : chatKeys.assistant(id), queryFn: () => getAssistant(id), staleTime: 10 * 60_000 });
 }
 
 export function useConversation(conversation: string | undefined) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   return useQuery({
     queryKey: chatKeys.conversation(id, conversation ?? ""),
     queryFn: () => getConversation(id, conversation!),
-    enabled: !!conversation,
+    enabled: !!conversation && !visitor,
     retry: false,
   });
 }
@@ -48,9 +49,9 @@ export function useMemberCandidates(q: string, { enabled = true }: { enabled?: b
 /** Your live share of a conversation (one at most; Share / Update sharing replaces it). */
 export function useMyConversationShare(conversation: string, { enabled = true }: { enabled?: boolean } = {}) {
   const { id, memberId } = useWorkspace();
-  const shares = useLiveShares(`workspaces/${id}/conversations/${conversation}`, "SHARE", { enabled });
-  const me = memberName(id, memberId);
-  return { share: shares.data?.find((s) => s.creator === me) ?? null, isPending: enabled && shares.isPending };
+  const shares = useLiveShares(`workspaces/${id}/conversations/${conversation}`, "SHARE", { enabled: enabled && !!memberId });
+  const me = memberId ? memberName(id, memberId) : "";
+  return { share: shares.data?.find((s) => s.creator === me) ?? null, isPending: enabled && !!memberId && shares.isPending };
 }
 
 /** "Shared with Lan and Minh" / "Anyone in {workspace} can open it" (preview `shareSummary`); empty when not shared. */

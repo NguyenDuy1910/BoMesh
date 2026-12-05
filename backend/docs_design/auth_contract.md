@@ -5,28 +5,90 @@ client. Method catalogue: `api_design.md` §3; schemas:
 `openapi.yaml`.
 
 Implementation status: sign-in throttling (`429`) is not implemented, and no
-mail transport is configured, so password-reset emails are not sent.
+mail transport is configured, so password-reset emails are not sent. Of the
+visitor preview (below), visitor throttling (`429`) is not implemented, and
+ListSpaces and ListRequestTypes are deliberately not served to visitors yet
+(Community is unfinished; visitors do not see Spaces): they answer visitors as
+any non-member (`401` without a token, `403` with one).
 
 ## Multi-tenant access
 
-Every request is made by an authenticated User. There is no anonymous or guest
-session. A User reaches a workspace only as an ACTIVE Member
+Every request that reads or changes a workspace's data or acts in it is made
+by an authenticated User who is an ACTIVE Member
 (`workspaces/{workspace}/members/{member}`) whose IAM bindings grant the
-needed permission. Platform roles (`platformRole` `OPERATOR`, `ADMIN`) are a
-separate scope and never grant workspace data access by themselves.
+needed permission. The only exception is the visitor preview of a public
+workspace (below), which reads a catalog and nothing else; there is no
+anonymous or guest session. Platform roles (`platformRole` `OPERATOR`,
+`ADMIN`) are a separate scope and never grant workspace data access by
+themselves.
 
 A workspace is `PRIVATE` (members are added or invited by admins) or `PUBLIC`.
-A public workspace is listed to every signed-in User
-(`ListWorkspaces` `filter=visibility = PUBLIC`) and any signed-in User may
-join it (`:join`), which makes them an ACTIVE Member holding
-`roles/workspaceMember`, exactly as if an admin had added them. Being public
-grants nothing by itself: without the membership, every workspace request is
-denied as below. Any Member may `:leave`, except the last workspace admin.
+Public workspaces form a directory (`ListWorkspaces`
+`filter=visibility = PUBLIC`) ordered by `memberCount` descending, then
+`displayName`; its first entry is the default workspace a client without
+membership opens. Any signed-in User may join a public workspace (`:join`),
+which makes them an ACTIVE Member holding `roles/workspaceMember`, exactly as
+if an admin had added them. Any Member may `:leave`, except the last workspace
+admin.
+
+### Visitor preview
+
+A caller who is not an ACTIVE Member of an ACTIVE `PUBLIC` workspace — no
+bearer token, or a signed-in User without membership there — is a *visitor*
+of it. A visitor may call only:
+
+- ListWorkspaces with `filter=visibility = PUBLIC` (optionally `AND code =
+  "…"`) and GetWorkspace of that workspace (identity fields only: `name`,
+  `uid`, `displayName`, `code`, `logoUri`, `visibility`, `memberCount`);
+- ListItems and SearchItems **without `query`** (filter, facets, `orderBy`),
+  evaluated with only the workspace's `all_members` grants (collection
+  "general access", `item_model.md` §6) and limited to the Browse scope:
+  `STANDARD` collections and their `PUBLISHED`, processed (indexed) documents.
+  Items carry their catalog fields only (`displayName`, type, collection,
+  `document.summary`, accepted concepts, times, the cover thumbnail); no
+  snippets, content `references`, `showLocked`, `showDeleted` or
+  `relatedItem`; facets on people, review data and spaces (`document.owner`,
+  `document.suggestedConcepts`, `document.uncertainSchemes`,
+  `document.assessment.flags`, `spaces`) count nothing; a filter may name
+  (`parentItem`, `ancestors`) only items of that catalog, and `name = "…"`
+  finds a document only inside it;
+- GetWorkspaceAssistant, reduced to `welcomeMessage` and the every-role
+  starter prompts (so New chat greets the visitor; sending a question needs
+  membership);
+- GetWorkspaceSettings, reduced to `modules` and `branding` (which pages
+  exist, accent and map background);
+- ListSpaces, the directory a member without any space role sees, with
+  directory fields only (`displayName`, `spaceType`, `description`,
+  `joinPolicy`, `memberCount`), and ListRequestTypes of those spaces
+  (`displayName`, `description`, `slaDuration`; never `fields` or `rules`);
+- ListConceptSchemes, GetConceptScheme, ListConcepts and GetConcept: the
+  published schemes and their PUBLISHED concepts (no drafts), catalog fields
+  only (`name`, `displayName`, labels, `definition`, `broader`, `related`,
+  groups, `color`, `icon`, order, and `documentCount` over the visitor's
+  catalog), so Browse and the map show concept facets and "Explore by";
+- GetPredefinedRole, ListPredefinedRoles and the permission catalog
+  (`roles/workspaceMember`: the client shows a visitor the pages and buttons
+  a new member gets; a static catalog, no workspace data).
+
+So a visitor sees the member's navigation and every page a new member sees —
+personal pages (saved, My files, projects, contributions, own requests,
+conversations) simply empty, with no call — and every action on them (submit
+a document, start a project, make a request, join or open a space, ask,
+search) asks to sign in. Everything else — content, preview, download, text
+search (a `query` costs a model call and returns content snippets), space
+contents, conversations, library, people, writes — needs membership: without
+a token it answers `401 UNAUTHENTICATED`, with a token and no membership `403`
+as before. A visitor never causes a model call and holds no grant beyond
+`all_members`, so it sees exactly what any account would see right after
+`:join`. Visitor calls are throttled per client address (`429`); they are not
+audited per user. Making a workspace `PRIVATE` ends its visitor preview at the
+next request.
 
 Sessions carry no workspace. The workspace is explicit in every resource name
 (`workspaces/{workspace}/...`), and membership plus permission are checked on
 every request against that name. A request for a workspace where the caller is
-not an active member is denied (`403`); there is no fallback workspace.
+not an active member is denied (`403`; `401` without a token), outside the
+visitor preview above; there is no fallback workspace.
 
 ## Identity and session separation
 
@@ -70,8 +132,10 @@ invalid input `400 INVALID_ARGUMENT`; throttling `429` (target; not implemented 
 An account belongs to no workspace until a membership is created for it:
 CreateMember by an administrator, or an accepted INVITE share
 (`api_design.md` §4 "Share"). The invite URL `/s/{token}` is opened by the web
-client; a signed-out visitor signs in or signs up (CreateUser, then
-CreateSession) and is sent back to the same URL, which calls ResolveShare and,
+client; signed out, the link page shows only **Sign in** (nothing about the
+target, and no dialog by itself); the visitor signs in or signs up in the
+"Sign in to continue" dialog that button opens (never by being sent to the
+Sign in page) and stays at the same URL, which calls ResolveShare and,
 on the visitor's confirmation, AcceptShare. Accepting a workspace invite
 creates the membership (with the member's PERSONAL collection) and grants the
 invite's role; the client then enters that workspace. The token is a bearer
@@ -145,6 +209,28 @@ GetMember on `workspaces/{workspace}/members/me` and
 TestWorkspaceIamPermissions give the caller's membership and permissions for
 navigation.
 
+## Member affiliation (personal data)
+
+`Member.affiliation {units[], programs[], cohort, source}` records which org
+units (`org-unit` concepts), study programs (`program` concepts) and entry
+year a member belongs to. It is personal data:
+
+- **Sources.** `DIRECTORY`: ImportMemberAffiliations
+  (`workspaces/{workspace}/members:importAffiliations`) loads the registrar's
+  list (email, program or unit as notation, concept name or exact mapping
+  code such as the MOET program code, cohort), atomically. `ADMIN`:
+  UpdateMember with `updateMask=affiliation`. A directory import never
+  overwrites an admin edit (the member is returned in `skippedMembers`).
+  Members never declare their own affiliation; no other method writes it.
+- **Who reads it.** The member on their own membership (`members/me` or their
+  ID) and holders of `members.update` (workspace admins). Everyone else gets
+  Members without the field, in GetMember, ListMembers and every other Member
+  response. Writing it needs `members.update`, also for one's own membership.
+- **Use.** Only search ranking and applicability exclusion
+  (`conversation_loop.md` "Knowledge retrieval"; `api_design.md` SearchItems interpretation); it is never shown to other members.
+- **Lifetime.** Ending the membership (DeleteMember, LeaveWorkspace) deletes
+  it; a re-admitted member starts without one.
+
 ## Error rules
 
 - Global OpenAPI security is bearer; CreateUser, CreateSession,
@@ -163,10 +249,40 @@ late response for a replaced token cannot invalidate a newer session. Switching
 workspace discards open resource routes and workspace-scoped caches; pending
 work for the previous workspace keeps addressing that workspace by name and is
 authorized on its own. Conversation and other local caches are separated by
-account and workspace. Unauthenticated clients show sign-in/sign-up and never
-create a session automatically. Sign-out calls DeleteSession and clears local
-credentials even when the server is unreachable; an offline failure is
-reported, not shown as confirmed revocation.
+account and workspace. An unauthenticated client never creates a session
+automatically, and opening an address or a link never asks anyone to sign in:
+opened without an address it shows the default public workspace (first in the
+directory) as a visitor, or, when there is none, a page whose one action is
+**Sign in** (the dialog below; no API call). A signed-in User without any
+membership also lands on that default public workspace. A visitor who opens
+an address outside the visitor preview sees the nearest page the preview
+covers, without a dialog; a document's address shows that document's catalog
+fields (ListItems `filter=name = "…"`, visitor rules above; absent → not
+available) with **Sign in**.
+
+Users sign in in place, through one "Sign in to continue" dialog (Google,
+password, Forgot password, Create account), never by being sent to a page, and
+only when they act. An action that needs membership (opening a document,
+sending a question, searching, saving, contributing) opens it with that
+action; a signed-in non-member gets "Join {workspace} to continue". On success
+the client calls `:join` when the caller is not yet a member and resumes that
+action at the same address, with no workspace chooser or welcome step in
+between. The visitor's own **Sign in** button opens the same dialog without
+an action: it never joins; a member of the previewed workspace stays there,
+anyone else goes to their last workspace (or to the address they had opened
+outside the preview), or keeps previewing without one. Sign-up and password
+reset return to the address they started from and reopen the dialog with its
+pending action.
+
+The Sign in page (`/signin`) is the administrators' entry. It is reached only
+by its address and by a signed-out visit to a Platform console address
+(`/p/…`); forgot password and sign-up started from it return to it. Users have
+no sign-in page: no user flow links or redirects to
+it. It accepts any account, since the role is unknown before sign-in, never
+joins anything, and lands on the account's last workspace (the chooser when
+there are several and none is remembered). Sign-out calls DeleteSession, clears local credentials even
+when the server is unreachable (an offline failure is reported, not shown as
+confirmed revocation) and ends on the default landing above.
 
 The web client treats the end of the current session — `expireTime` passing
 (a timer on the device clock, with `expireTime - createTime` counted from
@@ -179,10 +295,8 @@ which is never retried) except the public identity methods. A blocking
 "Your session expired" dialog offers the regular password/Google sign-in in
 place: a new session for the same user resumes the page at the same address
 and refetches its data; a session for a different user drops all cached data
-and reloads Home. The dialog also offers the full Sign in page
-(`/signin?next=<page>&reason=expired`, which explains the expiry and returns
-to `next` — a same-origin path only — for the same user) and Sign out. A page
-opened with an already expired session goes straight to that Sign in page.
+and reloads Home. Its only other way out is Sign out. A page opened with an
+already expired session shows the same dialog over that page.
 Sign-out keeps clearing the session in every tab. Renewal without
 re-authentication is not supported: there is no refresh method.
 
@@ -205,8 +319,8 @@ password is `19102003` (`--password` overrides). It seeds two CAMPUS workspaces:
 
 | Code | Workspace | Seeded structure |
 | --- | --- | --- |
-| `hcmute` | *Trường Đại học Công nghệ Kỹ thuật TP. Hồ Chí Minh* | shared root collection *Kho tài liệu chung* (`workspaceMembers` → `collectionViewer`, accepts contributions) with the faculty/office folders of `seed_fixtures/hcmute/collections.json`; restricted root *Kho bài giảng nội bộ* (no `workspaceMembers` grant, discoverable); space *Khoa Công nghệ Thông tin* (`khoa-cntt`); the topics of `seed_fixtures/hcmute/topics.csv` |
-| `ftu-hcmc` | *Phân hiệu Trường Đại học Ngoại thương tại TP. Hồ Chí Minh* | none: collections and topics come with its ingestion |
+| `hcmute` | *Trường Đại học Công nghệ Kỹ thuật TP. Hồ Chí Minh* | shared root collection *Kho tài liệu chung* (`workspaceMembers` → `collectionViewer`, accepts contributions) with the faculty/office folders of `seed_fixtures/hcmute/collections.json`; restricted root *Kho bài giảng nội bộ* (no `workspaceMembers` grant, discoverable); space *Khoa Công nghệ Thông tin* (`khoa-cntt`); the forked university templates plus the `domain` scheme and the `org-unit`, `program` and `course` authorities of `seed_fixtures/hcmute/` (rebuilt from the library's curriculum catalogue by `script.ingestion_prod utex taxonomy --apply`) with its `rules.csv` |
+| `ftu-hcmc` | *Phân hiệu Trường Đại học Ngoại thương tại TP. Hồ Chí Minh* | the forked university templates only: collections and its own schemes come with its ingestion |
 
 A workspace's display name is the organization's official name; its code is
 the short web address. Apart from the platform owner, every seeded account is a
@@ -224,7 +338,7 @@ username or email.
 | `platform.noaccess` | Negative case | active account, no membership, no role |
 | `hcmute.admin` | HCM-UTE system administration | `workspaceAdmin` |
 | `hcmute.curator` | HCM-UTE knowledge administration; creates its seeded resources | `workspaceAdmin` |
-| `hcmute.member` | Plain member | `workspaceMember` |
+| `hcmute.member` | Plain member; a student: affiliation program Công nghệ thông tin (`p-7480201`), cohort 2022 | `workspaceMember` |
 | `hcmute.collection-owner` | Collection role | `workspaceMember` + `collectionOwner` on *Kho bài giảng nội bộ* |
 | `hcmute.collection-editor` | Collection role | `workspaceMember` + `collectionEditor` on *Kho bài giảng nội bộ* |
 | `hcmute.collection-viewer` | Collection role | `workspaceMember` + `collectionViewer` on *Kho bài giảng nội bộ* |
@@ -238,9 +352,17 @@ username or email.
 | `ftu-hcmc.suspended` | Negative case | `workspaceMember`, account `SUSPENDED` |
 
 The seed writes identities, memberships (each with its PERSONAL collection),
-the shared resources and the role bindings in one transaction, then imports
-topics and folders through the public API (ImportTopics MERGE,
-ImportCollections) as the workspace's curator. Every run restores the matrix:
+the shared resources and the role bindings in one transaction, then works
+through the public API: as the platform administrator it creates and publishes
+the platform templates of `seed_fixtures/templates/vn-university` (function,
+document-type and audience schemes with their groups, ImportConcepts MERGE);
+as each workspace's curator it forks those templates (a re-run takes the
+templates' non-conflicting changes, DiffConceptSchemeTemplate), creates the
+workspace's own schemes, publishes every scheme, turns the template's and the
+workspace's `rules.csv` files into ConceptRules, imports the seeded students'
+affiliations (ImportMemberAffiliations, `source` DIRECTORY) and the folders
+(ImportCollections). Workspaces created through the API fork nothing: their
+administrators fork the templates they want. Every run restores the matrix:
 names and passwords are reset, imports create only what is missing, and each
 account's direct bindings on the workspace, the restricted collection and the
 space become exactly the listed roles. Workspace and account IDs are

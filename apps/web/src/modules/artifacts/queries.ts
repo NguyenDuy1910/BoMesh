@@ -49,11 +49,11 @@ export function useVersions(artifact: string | null | undefined, current: string
 }
 
 /**
- * One version with its viewer preview (`pageAssets`, `rendition`). The list
- * carries a preview only for the current version, so binary files read
- * other versions here.
+ * One version with its Structured Document (`structureVersion`). The list
+ * carries one only for the current version, so binary documents read other
+ * versions here.
  */
-export function useRevisionPreview(artifact: string, n: number, { enabled = true }: { enabled?: boolean } = {}) {
+export function useRevisionStructure(artifact: string, n: number, { enabled = true }: { enabled?: boolean } = {}) {
   const { id } = useWorkspace();
   return useQuery({
     queryKey: artifactKeys.revision(id, artifact, n),
@@ -77,12 +77,12 @@ export function usePublishTargets({ enabled = true }: { enabled?: boolean } = {}
     staleTime: 60_000,
     queryFn: async (): Promise<PublishTarget[]> => {
       // The caller's own "My files" only (other people's, which an admin may write to, aren't read nor offered).
-      const roots = (await listRootCollections(id, { personalCollection: member.personalCollection })).filter((base) => base.access !== "LOCKED" && base.state !== "DELETED");
+      const roots = (await listRootCollections(id, { personalCollection: member?.personalCollection })).filter((base) => base.access !== "LOCKED" && base.state !== "DELETED");
       const allowed = await Promise.all(
         roots.map(async (base) => (await testItemPermissions(id, resourceId(base.name), ["items.create"]).catch((): string[] => [])).includes("items.create")),
       );
       const targets = roots.filter((_, i) => allowed[i]).map((item) => ({ item, personal: item.itemType === "PERSONAL" }));
-      const personal = member.personalCollection;
+      const personal = member?.personalCollection;
       if (personal && !targets.some((t) => t.item.name === personal)) {
         targets.push({ item: { name: personal, displayName: "Tệp của tôi", itemKind: "COLLECTION", itemType: "PERSONAL", collection: {} }, personal: true });
       }

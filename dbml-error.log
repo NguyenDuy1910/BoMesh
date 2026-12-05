@@ -1,0 +1,10 @@
+2026-11-30T07:38:34.934Z
+
+    design.dbml(453,235): Expect a comma ','
+    design.dbml(468,9): Expect a following space
+    design.dbml(750,78): Expect a comma ','
+    design.dbml(768,9): Expect a following space
+    design.dbml(1029,437): Expect a comma ','
+    design.dbml(468,308): A Note can only contain one quoted string
+    design.dbml(768,755): A Note can only contain one quoted string
+

@@ -6,15 +6,18 @@ import { Building, ChevronRight, Layers, LogOut, RefreshCw } from "lucide-react"
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
+import { SessionExpiredDialog } from "@/components/shell/SessionExpiredDialog";
 import { welcomesOnArrival } from "@/components/shell/tour";
 import { EmptyState, ErrorState, List, ListItem, NoMatches, SkeletonRows, StatusChip, toast, WorkspaceMark } from "@/components/ui";
 import { api, call, errorMessage, resourceId, type Schema } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
+import { LANDING_PATH } from "@/lib/navigation";
 import { isPlatformOperator, useSession, useSessionExpired } from "@/lib/session";
 import { joinWorkspace, listMyWorkspaces, listPublicWorkspaces, workspaceQueryKey } from "@/lib/workspace";
 import { openWorkspace, roleDisplayName, signOut, TEMPLATE_LABEL, workspacesOpened } from "@/modules/auth/api";
-import { AuthLayout } from "@/modules/auth/components/AuthLayout";
-import { signInHref } from "@/modules/auth/next";
+import { AuthLayout, AuthMark } from "@/modules/auth/components/AuthLayout";
+import { SignInGateHost, useOpenSignIn } from "@/modules/auth/gate";
 
 /** Search appears once the list is long enough to need it (preview `TOOLS_MIN`). */
 const TOOLS_MIN = 7;
@@ -41,25 +44,50 @@ async function loadChoices(): Promise<Choice[]> {
   return choices.sort((a, b) => b.opened - a.opened || a.workspace.displayName.localeCompare(b.workspace.displayName));
 }
 
+/**
+ * `/workspaces` (preview `P.workspaces`): choose a workspace, join a public one, or — signed out with nothing public to
+ * preview — *Welcome to BoMesh*, whose one action is Sign in (the plain dialog). Signed out with a public workspace,
+ * BoMesh opens there instead.
+ */
 export function WorkspaceChooserPage() {
+  return (
+    <>
+      <Chooser />
+      <SignInGateHost />
+    </>
+  );
+}
+
+function Welcome() {
+  const m = useMessages();
+  const openSignIn = useOpenSignIn();
+  return (
+    <AuthLayout innerClassName="au-narrow">
+      <AuthMark icon={Layers} />
+      <h1 className="t-title au-title">{m.auth.welcome.title}</h1>
+      <p className="muted au-sub">{m.auth.welcome.description}</p>
+      <div className="sh-actions">
+        <Button variant="primary" size="lg" fullWidth onPress={openSignIn}>
+          {m.auth.signIn}
+        </Button>
+      </div>
+    </AuthLayout>
+  );
+}
+
+function Chooser() {
   const router = useRouter();
   const next = useSearchParams().get("next");
   const session = useSession();
   const expired = useSessionExpired();
-  const [signedOutChecked, setSignedOutChecked] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   const [q, setQ] = useState("");
   const [opening, setOpening] = useState<string | null>(null);
   const [joining, setJoining] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
-  // useSession is null during server render; check after mount before redirecting. An expired session has
-  // nothing to keep on this page: Sign in explains and comes back here.
-  useEffect(() => setSignedOutChecked(true), []);
-  useEffect(() => {
-    if (!signedOutChecked) return;
-    if (expired) router.replace(signInHref(`${window.location.pathname}${window.location.search}`, "expired"));
-    else if (!session) router.replace("/signin");
-  }, [signedOutChecked, session, expired, router]);
+  // useSession is null during server render: decide after mount.
+  useEffect(() => setHydrated(true), []);
 
   const query = useQuery({
     queryKey: ["my-workspaces", session?.user.name],
@@ -67,10 +95,15 @@ export function WorkspaceChooserPage() {
     enabled: !!session && !expired,
   });
   const publicQuery = useQuery({
-    queryKey: ["public-workspaces", session?.user.name],
+    queryKey: ["public-workspaces", session?.user.name ?? null],
     queryFn: () => listPublicWorkspaces(),
-    enabled: !!session && !expired,
+    enabled: hydrated && !expired,
   });
+  // Signed out with something public to preview: BoMesh opens there instead.
+  const previewable = hydrated && !session && Boolean(publicQuery.data?.length);
+  useEffect(() => {
+    if (previewable) router.replace(LANDING_PATH);
+  }, [previewable, router]);
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -84,7 +117,16 @@ export function WorkspaceChooserPage() {
     );
   }, [query.data, q]);
 
-  if (!session) return null;
+  if (!hydrated) return null;
+  if (!session) return publicQuery.isPending || previewable ? null : <Welcome />;
+  // Expired: nothing on this page can load until the person signs in again (or signs out) in place.
+  if (expired)
+    return (
+      <AuthLayout innerClassName="au-ws">
+        <SkeletonRows rows={3} />
+        <SessionExpiredDialog session={session} />
+      </AuthLayout>
+    );
 
   const all = query.data ?? [];
   const fresh = query.isSuccess && all.length === 0;
@@ -113,7 +155,7 @@ export function WorkspaceChooserPage() {
     queryClient.removeQueries({ queryKey: workspaceQueryKey });
     const path = await openWorkspace(id, next);
     router.replace(path);
-    // A new member landing on Home gets its welcome card, which confirms the join in place of the toast.
+    // A new member landing on Knowledge gets its welcome card, which confirms the join in place of the toast.
     if (!welcomesOnArrival(id, path)) toast(`Bạn đã tham gia ${workspace.displayName}`);
   }
 
@@ -124,9 +166,10 @@ export function WorkspaceChooserPage() {
     else toast("Chưa có. Chưa không gian làm việc nào thêm hoặc mời bạn.", { tone: "accent" });
   }
 
+  // Back to where BoMesh opens, signed out.
   async function leave() {
     await signOut();
-    router.replace("/signin");
+    router.replace("/");
     toast("Đã đăng xuất", { tone: "accent" });
   }
 

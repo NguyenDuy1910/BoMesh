@@ -64,66 +64,52 @@ services:
       retries: 12
     restart: unless-stopped
 
-  # [temporal-disabled] Temporal is not used in this phase: ingestion runs in its
-  # own worker process (python -m bomesh.services.ingestion.worker) with
-  # PostgreSQL as the queue. Uncomment these services to bring Temporal back.
-  # temporal:
-  #   image: temporalio/auto-setup:${TEMPORAL_VERSION:-1.29.1}
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #   environment:
-  #     DB: postgres12
-  #     DB_PORT: 5432
-  #     POSTGRES_USER: ${POSTGRES_USER:-bomesh}
-  #     POSTGRES_PWD: ${POSTGRES_PASSWORD:-bomesh}
-  #     POSTGRES_SEEDS: postgres
-  #     DYNAMIC_CONFIG_FILE_PATH: config/dynamicconfig/development-sql.yaml
-  #     TEMPORAL_ADDRESS: temporal:7233
-  #     TEMPORAL_CLI_ADDRESS: temporal:7233
-  #   ports:
-  #     - "${TEMPORAL_PORT:-7233}:7233"
-  #   volumes:
-  #     - ./temporal-dynamicconfig:/etc/temporal/config/dynamicconfig:ro
-  #   restart: unless-stopped
-  #
-  # temporal-admin-tools:
-  #   image: temporalio/admin-tools:${TEMPORAL_ADMIN_TOOLS_VERSION:-1.29.1-tctl-1.18.4-cli-1.5.0}
-  #   depends_on:
-  #     - temporal
-  #   environment:
-  #     TEMPORAL_ADDRESS: temporal:7233
-  #     TEMPORAL_CLI_ADDRESS: temporal:7233
-  #   stdin_open: true
-  #   tty: true
-  #
-  # temporal-init:
-  #   image: temporalio/admin-tools:${TEMPORAL_ADMIN_TOOLS_VERSION:-1.29.1-tctl-1.18.4-cli-1.5.0}
-  #   depends_on:
-  #     - temporal
-  #   environment:
-  #     TEMPORAL_ADDRESS: temporal:7233
-  #     TEMPORAL_CLI_ADDRESS: temporal:7233
-  #     TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
-  #   entrypoint: ["/bin/sh", "-ec"]
-  #   # Readiness only: workflows use no custom Search Attributes; run state
-  #   # lives in PostgreSQL.
-  #   command:
-  #     - |
-  #       until temporal operator cluster health >/dev/null 2>&1; do sleep 1; done
-  #       until temporal operator namespace describe \
-  #         --namespace "$$TEMPORAL_NAMESPACE" >/dev/null 2>&1; do sleep 1; done
-  #
-  # temporal-ui:
-  #   image: temporalio/ui:${TEMPORAL_UI_VERSION:-2.34.0}
-  #   depends_on:
-  #     - temporal
-  #   environment:
-  #     TEMPORAL_ADDRESS: temporal:7233
-  #     TEMPORAL_CORS_ORIGINS: http://localhost:3000
-  #   ports:
-  #     - "${TEMPORAL_UI_PORT:-8080}:8080"
-  #   restart: unless-stopped
+  # The ingestion worker (document_contract.md "Ingestion worker"): the API's
+  # image running `python -m bomesh.services.ingestion.worker` as a long-lived
+  # process, so restarting the API never reloads Docling and the processing
+  # stack. Started only by `make worker` (profile `worker`), which passes the
+  # root .env's endpoints rewritten for this network (WORKER_*): the local
+  # services by name, any other loopback address through the host. The source
+  # is mounted read-only; `make worker` again restarts it on changed code, and
+  # rebuilds the image only when the dependencies change. Its memory is capped
+  # (document_contract.md "Processing limits"): the worker (≈ 1.5-2 GB with 8
+  # documents in flight), the parsing forkserver's shared imports (≈ 0.5 GB)
+  # and 4 parsing children of at most ~1 GB of their own each; a child is
+  # stopped at its own limit before the container's is reached. `init` reaps
+  # the parsing children the kernel kills.
+  ingestion-worker:
+    profiles: ["worker"]
+    build:
+      context: ../backend
+    image: bomesh-backend:local
+    command: ["python", "-m", "bomesh.services.ingestion.worker"]
+    init: true
+    mem_limit: ${WORKER_MEMORY_LIMIT:-8g}
+    env_file: ../.env
+    environment:
+      DATABASE_URL: ${WORKER_DATABASE_URL-}
+      BOMESH_INGESTION_LOCK_DATABASE_URL: ${WORKER_LOCK_DATABASE_URL-}
+      QDRANT_URL: ${WORKER_QDRANT_URL-}
+      BOMESH_S3_ENDPOINT_URL: ${WORKER_S3_ENDPOINT_URL-}
+      BOMESH_GOTENBERG_URL: ${WORKER_GOTENBERG_URL-}
+      HTTPS_PROXY: ${WORKER_HTTPS_PROXY-}
+      HTTP_PROXY: ${WORKER_HTTP_PROXY-}
+      NO_PROXY: postgres,qdrant,rustfs,gotenberg,localhost,127.0.0.1
+    volumes:
+      - ../backend/api:/app/backend/api:ro
+      - ../backend/bomesh:/app/backend/bomesh:ro
+      - ../backend/config:/app/backend/config:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      gotenberg:
+        condition: service_healthy
+    stop_grace_period: 45s
+    restart: unless-stopped
 
   # Raw document storage. Private by default: the bucket has no public policy,
   # the S3 API binds to loopback unless RUSTFS_API_BIND widens it, and the

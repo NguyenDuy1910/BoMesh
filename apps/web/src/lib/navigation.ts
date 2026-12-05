@@ -7,7 +7,6 @@ import {
   ClipboardList,
   Database,
   Folder,
-  House,
   LayoutDashboard,
   Layers,
   Library,
@@ -37,7 +36,14 @@ import type { WorkspaceModule, WorkspacePermission } from "@/lib/workspace";
 
 export type ShellMode = "auth" | "workspace" | "platform";
 
-/** The catalog's place names (`m.nav.home`, …): the string entries of `nav`. */
+/**
+ * Where people land (preview `landingRoute()`): Knowledge › Browse, in every workspace — where BoMesh opens (a visitor's
+ * preview too), after sign-in, a workspace switch, joining or accepting an invite, and Back to workspace. New chat is the
+ * sidebar row below it.
+ */
+export const LANDING_PATH = "/knowledge";
+
+/** The catalog's place names (`m.nav.knowledge`, …): the string entries of `nav`. */
 type PlaceName = { [K in keyof Messages["nav"]]: Messages["nav"][K] extends string ? K : never }[keyof Messages["nav"]];
 
 /** A place's name as a message accessor. */
@@ -95,17 +101,17 @@ export interface StudioAccess {
   managesCollections: boolean;
 }
 
-export type StudioSectionId = "documents" | "collections" | "topics" | "sources";
+export type StudioSectionId = "documents" | "collections" | "taxonomy" | "sources";
 
 /** [id, label, cluster, who may use it]; setup is listed in the order it's done: where → what about → what comes in. */
 const STUDIO_DEFS: readonly [StudioSectionId, Msg, "work" | "setup", (a: StudioAccess) => boolean][] = [
   ["documents", (m) => m.nav.documents, "work", (a) => a.can("contributions.review")],
   ["collections", (m) => m.nav.collections, "setup", (a) => a.managesCollections],
-  ["topics", (m) => m.nav.topics, "setup", (a) => a.can("topics.update")],
+  ["taxonomy", (m) => m.nav.taxonomy, "setup", (a) => a.can("conceptSchemes.update") || a.can("conceptProposals.decide")],
   ["sources", (m) => m.nav.sources, "setup", (a) => a.can("sources.list")],
 ];
 
-/** Knowledge Studio's sections the caller may use: Documents │ Collections · Topics · Sources. */
+/** Knowledge Studio's sections the caller may use: Documents │ Collections · Classification · Sources. */
 export function studioSections(access: StudioAccess): Section[] {
   const defs = STUDIO_DEFS.filter((d) => d[3](access));
   return defs.map(([id, label, cluster], i) => ({
@@ -116,7 +122,7 @@ export function studioSections(access: StudioAccess): Section[] {
   }));
 }
 
-const OLD_TABS = ["flow", "review", "quality", "details", "duplicates", "all", "library", "taxonomy", "master", "bases"];
+const OLD_TABS = ["flow", "review", "quality", "details", "duplicates", "all", "library", "master", "bases"];
 const QUALITY_PARTS = ["reverify", "details", "duplicates"];
 /** The retired `?life=` stage filter → Documents' views and All's filters (`processing=`, `pub=`); other stages drop. */
 const OLD_LIFE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
@@ -132,9 +138,9 @@ const OLD_LIFE: Readonly<Record<string, Readonly<Record<string, string>>>> = {
 /**
  * Old Knowledge Studio addresses → the current one (preview `features/curation.js` `legacyOf`), null when `q` is
  * current. Review, Quality, Issues, Knowledge flow and their queues land in Documents' views (`view=all|processing|
- * review`; Quality is All's `quality=` filter, Issues is Processing); Taxonomy, Master data and classification rules in
- * Topics; corrections, confirmations and proposals in Topics → Suggestions; Library and All in Documents → All; Bases in
- * Collections. The Studio replaces the address with the result (no history entry).
+ * review`; Quality is All's `quality=` filter, Issues is Processing); Master data and classification rules in
+ * Classification (its first scheme); corrections, confirmations and proposals in Classification → Suggestions; Library
+ * and All in Documents → All; Bases in Collections. The Studio replaces the address with the result (no history entry).
  */
 export function studioAddress(q: Readonly<Record<string, string>>): Record<string, string> | null {
   const life = q.life ?? "";
@@ -147,9 +153,10 @@ export function studioAddress(q: Readonly<Record<string, string>>): Record<strin
   if (q.tab === "bases") return { ...n, tab: "collections" };
   const queue = q.queue || q.seg || (q.tab === "details" || q.tab === "duplicates" ? q.tab : "");
   const suggestions = queue === "confirm" || queue === "classify" || learn;
-  if (q.tab === "taxonomy" || q.tab === "master" || q.mode === "rules" || suggestions) {
+  if (q.tab === "master" || q.mode === "rules" || suggestions) {
     if (learn) delete n.node;
-    return { ...n, tab: "topics", view: suggestions ? "suggestions" : "topics" };
+    delete n.view;
+    return { ...n, tab: "taxonomy", ...(suggestions ? { view: "suggestions" } : {}) };
   }
   n.tab = "documents";
   const part = QUALITY_PARTS.find((p) => p === q.part || p === queue);
@@ -222,14 +229,16 @@ export interface NavItem {
 export interface NavAccess {
   can: (permission: WorkspacePermission) => boolean;
   hasModule: (module: WorkspaceModule) => boolean;
+  /** Previewing a public workspace without membership: only the preview's pages open (`routeGate`). */
+  visitor?: boolean;
 }
 
 /**
  * WORKSPACE: where the organisation's knowledge and work live, filtered by workspace modules. Inbox is the top-row bell.
- * New chat starts a conversation; the conversations themselves are the sidebar's last group, Recent.
+ * Knowledge comes first (it is where everyone lands); New chat starts a conversation, and the conversations themselves are
+ * the sidebar's last group, Recent.
  */
 export const MEMBER_NAV: readonly NavItem[] = [
-  { id: "home", label: place("home"), icon: House, href: "/home" },
   { id: "knowledge", label: place("knowledge"), icon: BookOpen, href: "/knowledge", sections: "library", home: place("browse") },
   { id: "chat", label: place("newChat"), icon: MessageSquarePlus, href: "/chat" },
   { id: "work", label: place("work"), icon: Sparkles, href: "/work", module: "work" },
@@ -309,6 +318,8 @@ export interface RouteInfo {
   module?: WorkspaceModule;
   /** The page manages its own scrolling (chat, reader, work item). */
   bare?: boolean;
+  /** A visitor (signed out, or not a member of the public workspace on screen) opens it as it is (preview `VISITOR_PAGES`). */
+  visitor?: true;
 }
 
 interface RouteDef extends RouteInfo {
@@ -323,27 +334,26 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/password-reset/:token", title: place("resetPassword"), mode: "auth" },
   { pattern: "/workspaces", title: place("chooseWorkspace"), mode: "auth" },
   { pattern: "/s/:token", title: place("sharedLink"), mode: "auth" },
-  { pattern: "/w/:code", title: place("joinWorkspace"), mode: "auth" },
-  { pattern: "/home", title: place("home"), mode: "workspace", nav: "home" },
-  { pattern: "/projects", title: place("projects"), mode: "workspace", nav: "projects" },
+  { pattern: "/w/:code", title: place("workspaceLink"), mode: "auth" },
+  { pattern: "/projects", title: place("projects"), mode: "workspace", nav: "projects", visitor: true },
   { pattern: "/project/:id", title: place("project"), mode: "workspace", nav: "projects" },
-  { pattern: "/contributions", title: place("myContributions"), mode: "workspace", nav: "contributions" },
+  { pattern: "/contributions", title: place("myContributions"), mode: "workspace", nav: "contributions", visitor: true },
   { pattern: "/spaces", title: place("spaces"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/space/:id", title: place("space"), mode: "workspace", nav: "spaces", module: "spaces" },
-  { pattern: "/work", title: place("work"), mode: "workspace", nav: "work", module: "work" },
+  { pattern: "/work", title: place("work"), mode: "workspace", nav: "work", module: "work", visitor: true },
   { pattern: "/work/new", title: place("newWork"), mode: "workspace", nav: "work", module: "work" },
   { pattern: "/work/:id", title: place("work"), mode: "workspace", nav: "work", module: "work", bare: true },
-  { pattern: "/requests", title: place("requests"), mode: "workspace", nav: "requests", module: "requests" },
+  { pattern: "/requests", title: place("requests"), mode: "workspace", nav: "requests", module: "requests", visitor: true },
   { pattern: "/requests/new", title: place("newRequest"), mode: "workspace", nav: "requests", module: "requests" },
   { pattern: "/requests/:id", title: place("request"), mode: "workspace", nav: "requests", module: "requests" },
   // New chat (/chat) starts a conversation; an open one (/chat/:id) is marked in the sidebar's Recent list, not on New chat.
-  { pattern: "/chat", title: place("newChat"), mode: "workspace", nav: "chat", bare: true },
+  { pattern: "/chat", title: place("newChat"), mode: "workspace", nav: "chat", bare: true, visitor: true },
   { pattern: "/chat/:id", title: place("conversation"), mode: "workspace", nav: "conversation", bare: true },
   { pattern: "/search", title: place("search"), mode: "workspace" },
-  { pattern: "/knowledge", title: place("knowledge"), mode: "workspace", nav: "knowledge" },
-  { pattern: "/knowledge/library", title: place("knowledge"), mode: "workspace", nav: "knowledge" },
-  { pattern: "/knowledge/map", title: place("knowledgeMap"), mode: "workspace", nav: "knowledge" },
-  { pattern: "/doc/:id", title: place("document"), mode: "workspace", nav: "knowledge", bare: true },
+  { pattern: "/knowledge", title: place("knowledge"), mode: "workspace", nav: "knowledge", visitor: true },
+  { pattern: "/knowledge/library", title: place("knowledge"), mode: "workspace", nav: "knowledge", visitor: true },
+  { pattern: "/knowledge/map", title: place("knowledgeMap"), mode: "workspace", nav: "knowledge", visitor: true },
+  { pattern: "/doc/:id", title: place("document"), mode: "workspace", nav: "knowledge", bare: true, visitor: true },
   { pattern: "/overview", title: place("overview"), mode: "workspace", nav: "overview", permission: "workspaces.getOverview" },
   { pattern: "/studio", title: place("studio"), mode: "workspace", nav: "studio" },
   { pattern: "/studio/collections/:id", title: place("collection"), mode: "workspace", nav: "studio" },
@@ -360,7 +370,7 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/p/health", title: place("systemHealth"), mode: "platform", nav: "p-health" },
 ];
 
-const NOT_FOUND: RouteInfo = { title: place("notFound"), mode: "workspace" };
+const NOT_FOUND: RouteInfo = { title: place("notFound"), mode: "workspace", visitor: true };
 
 function matches(pattern: string, pathname: string): boolean {
   const want = pattern.split("/");
@@ -383,9 +393,36 @@ export function isNavItemActive(item: NavItem, route: RouteInfo): boolean {
   return route.nav === item.id;
 }
 
-/** Why the shell would not render a screen for this caller, if it wouldn't. */
-export function routeGate(route: RouteInfo, access: NavAccess): "permission" | "module" | null {
+/** Why the shell would not render a screen for this caller, if it wouldn't: a visitor outside the preview's pages, a
+ *  missing permission (checked before the module), a module that is off. */
+export function routeGate(route: RouteInfo, access: NavAccess): "visitor" | "permission" | "module" | null {
+  if (access.visitor && !route.visitor) return "visitor";
   if (route.permission && !access.can(route.permission)) return "permission";
   if (route.module && !access.hasModule(route.module)) return "module";
   return null;
+}
+
+/** The nearest visitor page for addresses a visitor may not open (preview `VISITOR_BASE`); anything else → Browse. */
+const VISITOR_BASE: readonly [RegExp, string][] = [
+  [/^\/requests\//, "/requests"],
+  [/^\/project\//, "/projects"],
+  [/^\/work\//, "/work"],
+];
+
+/**
+ * Where a visitor goes instead of an address outside the preview (preview `visitorAddress`), or null when they may open it
+ * as it is. Search words (`/knowledge?q=`, `/search?q=`) are handed to Browse's search box (`words`, run once they act);
+ * Browse keeps its other filters. Nothing asks them to sign in: they land on the nearest page they may open.
+ */
+export function visitorAddress(pathname: string, query: URLSearchParams): { to: string; words: string | null } | null {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const route = matchRoute(path);
+  const words = path === "/knowledge" || path === "/search" ? (query.get("q") ?? "").trim() : "";
+  if (route.mode !== "workspace" || (route.visitor && !words)) return null;
+  let to = VISITOR_BASE.find(([re]) => re.test(path))?.[1] ?? LANDING_PATH;
+  if (path === "/knowledge") {
+    const rest = new URLSearchParams([...query].filter(([k, v]) => k !== "q" && v)).toString();
+    if (rest) to += `?${rest}`;
+  }
+  return { to, words: words || null };
 }

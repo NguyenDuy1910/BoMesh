@@ -138,7 +138,8 @@ export function useSyncPages(sync: SyncFilter, pageSize: number) {
 /** Connector names the caller has an open request for. */
 export function useMyConnectorRequests() {
   const { id, member } = useWorkspace();
-  const query = useQuery({ queryKey: ingestionKeys.requests(id), queryFn: () => listMyConnectorRequests(id, member.name ?? ""), enabled: !!member.name, retry: false });
+  const me = member?.name ?? "";
+  const query = useQuery({ queryKey: ingestionKeys.requests(id), queryFn: () => listMyConnectorRequests(id, me), enabled: !!me, retry: false });
   const requested = useMemo(() => new Set((query.data ?? []).map((r) => r.target ?? "")), [query.data]);
   return { ...query, requested };
 }

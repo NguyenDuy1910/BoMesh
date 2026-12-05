@@ -7,19 +7,27 @@ worker owns a run or sync while it holds its session-level advisory lock on
 one dedicated connection. A worker that dies closes that connection, so
 PostgreSQL frees its locks and the next worker recovers and resumes the run.
 
-Loops: claim runs and syncs (every ``poll_seconds``), open due schedules
-(every 30 s), re-apply dirty index payloads (every minute) and purge deleted
-Items (hourly); each maintenance pass runs on one replica at a time. The
+Loops: claim runs and syncs (every ``poll_seconds``, each kind within its own
+limit), open due schedules (every 30 s), re-apply dirty index payloads (every
+minute) and purge deleted Items (hourly); each maintenance pass runs on one
+replica at a time, holding a session-level advisory lock on the lock
+connection (never a pooled transaction) while it works. The
 preview engine (``document_viewer.md`` "Producing"): a document whose content
 arrived is notified on ``bomesh_cover`` and a read that found a revision's
 representation missing on ``bomesh_preview`` (``{item}:{revision}``), both
 LISTENed on the lock connection; the jobs wait in one deduplicated queue and
-run in the worker's document slots under the per-item ``item-preview`` lock
-(the representation, then — for the current revision — the cover), as many
-at once as ``BOMESH_PREVIEW_CONVERSIONS``. A sweep at start and every ten
-minutes (one replica at a time) catches what notifications missed.
+run under the per-item ``item-preview`` lock (the representation, then — for
+the current revision — the cover), as many at once as
+``BOMESH_PREVIEW_CONVERSIONS``, outside the document slots. A sweep at start
+and every ten minutes (one replica at a time) catches what notifications missed.
 SIGTERM/SIGINT stop claiming and give back what runs: interrupted Documents
 are queued again for another worker.
+
+Lanes (``BOMESH_INGESTION_RUN_LANE``, ``document_contract.md`` "Bulk
+ingestion"): a ``default`` worker claims every run except trigger ``bulk``
+and owns syncs, schedules, upkeep and previews; a ``bulk`` worker claims only
+the bulk ingestion script's runs and nothing else. The script runs its
+in-process ``bulk`` worker with :func:`run_lane`.
 """
 
 from __future__ import annotations
@@ -28,6 +36,7 @@ import asyncio
 import logging
 import signal
 from collections.abc import Awaitable, Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
@@ -49,6 +58,7 @@ from bomesh.services.ingestion.executor import (
 )
 from bomesh.services.ingestion.run_engine import (
     ACTIVE_RUN_STATUSES,
+    BULK_TRIGGER,
     IngestionRunService,
     LockClaim,
     advisory_lock_key,
@@ -61,7 +71,14 @@ from bomesh.services.knowledge_items.indexing import ItemIngestionService, recon
 from bomesh.services.knowledge_items.purge import purge_deleted_items
 from bomesh.services.previews.covers import COVER_CHANNEL
 from bomesh.services.previews.engine import PREVIEW_CHANNEL, PreviewEngine, parse_preview_request
-from config import IngestionWorkerConfig, get_config
+from bomesh.services.taxonomy.proposal_jobs import (
+    chat_namer,
+    propose_from_clusters,
+    propose_from_corrections,
+)
+from bomesh.services.taxonomy.reclassify import settle_reclassifications
+from bomesh.services.workspaces.exports import purge_expired_exports
+from config import IngestionWorkerConfig, RunLane, get_config
 
 log = logging.getLogger(__name__)
 
@@ -75,6 +92,13 @@ SYNC_ATTEMPTS = 3
 #: Index upkeep: (name, interval, Items per pass).
 PAYLOAD_RECONCILIATION = ("payload-reconciliation", 60.0, 500)
 DELETED_ITEM_PURGE = ("deleted-item-purge", 3600.0, 100)
+#: Export CSVs past their download window: (name, interval).
+EXPORT_PURGE = ("export-purge", 3600.0)
+#: Taxonomy upkeep: (name, interval). Reclassifications settle once their runs
+#: end; concept proposals from unsure clusters weekly, from corrections daily.
+RECLASSIFICATION_SETTLE = ("reclassification-settle", 60.0)
+CONCEPT_CLUSTER_PROPOSALS = ("concept-cluster-proposals", 7 * 86400.0)
+CONCEPT_CORRECTION_PROPOSALS = ("concept-correction-proposals", 86400.0)
 #: Preview engine: the sweep's interval and page; notified jobs queued at most.
 PREVIEW_SWEEP_SECONDS = 600.0
 PREVIEW_SWEEP_PAGE = 200
@@ -197,7 +221,17 @@ class IngestionWorker:
         retry: BatchRetry = BatchRetry(),
         status_poll_seconds: float = STATUS_POLL_SECONDS,
         previews: PreviewEngine | None = None,
+        lane: RunLane | None = None,
+        stop_when_idle: bool = False,
     ) -> None:
+        """``lane`` (default ``config.run_lane``) picks the runs this worker claims;
+        a ``bulk`` worker takes no syncs, schedules, ``maintenance`` or ``previews``.
+        ``stop_when_idle``: stop once a claim pass finds no run to take and none runs.
+        """
+        self._lane: RunLane = lane or config.run_lane
+        if self._lane == "bulk" and (maintenance or previews is not None):
+            raise ValueError("a bulk lane worker runs no maintenance and no previews")
+        self._stop_when_idle = stop_when_idle
         self._sessions = sessions
         self._runs = runs
         self._ingestion = ingestion
@@ -224,9 +258,23 @@ class IngestionWorker:
             self._locks.listen(PREVIEW_CHANNEL, self._preview_notified)
 
     @classmethod
-    def from_runtime(cls, runtime: AppRuntime) -> IngestionWorker:
-        sessions, index = runtime.sessions(), runtime.item_index()
-        storage = runtime.object_storage()
+    def from_runtime(
+        cls, runtime: AppRuntime, *, lane: RunLane | None = None, stop_when_idle: bool = False
+    ) -> IngestionWorker:
+        sessions = runtime.sessions()
+        lane = lane or runtime.config.ingestion_worker.run_lane
+        if lane == "bulk":
+            return cls(
+                sessions=sessions,
+                runs=runtime.ingestion_run_service(),
+                ingestion=runtime.ingestion_service(),
+                archives=runtime.archive_expansion_service(),
+                syncs=runtime.source_sync_service(),
+                config=runtime.config.ingestion_worker,
+                lane=lane,
+                stop_when_idle=stop_when_idle,
+            )
+        index, storage = runtime.item_index(), runtime.object_storage()
         payloads, payload_seconds, payload_limit = PAYLOAD_RECONCILIATION
         purge, purge_seconds, purge_limit = DELETED_ITEM_PURGE
         return cls(
@@ -247,8 +295,36 @@ class IngestionWorker:
                     purge_seconds,
                     lambda: purge_deleted_items(sessions, index, storage, limit=purge_limit),
                 ),
+                (
+                    EXPORT_PURGE[0],
+                    EXPORT_PURGE[1],
+                    lambda: purge_expired_exports(sessions, storage),
+                ),
+                (
+                    RECLASSIFICATION_SETTLE[0],
+                    RECLASSIFICATION_SETTLE[1],
+                    lambda: settle_reclassifications(sessions),
+                ),
+                (
+                    CONCEPT_CLUSTER_PROPOSALS[0],
+                    CONCEPT_CLUSTER_PROPOSALS[1],
+                    lambda: propose_from_clusters(
+                        sessions,
+                        embed=index.embed_texts,
+                        name=chat_namer(
+                            runtime.agent_transport(), runtime.config.model.chat_model
+                        ),
+                    ),
+                ),
+                (
+                    CONCEPT_CORRECTION_PROPOSALS[0],
+                    CONCEPT_CORRECTION_PROPOSALS[1],
+                    lambda: propose_from_corrections(sessions),
+                ),
             ),
             previews=runtime.preview_engine(),
+            lane=lane,
+            stop_when_idle=stop_when_idle,
         )
 
     # -- Lifecycle -------------------------------------------------------------------
@@ -258,7 +334,8 @@ class IngestionWorker:
         self._stopping.set()
 
     async def run(self) -> None:
-        """Work until :meth:`stop`; then give back what runs and release every lock."""
+        """Work until :meth:`stop` (or, ``stop_when_idle``, until idle); then give
+        back what runs and release every lock."""
 
         await self._locks.connect()
         try:
@@ -267,7 +344,11 @@ class IngestionWorker:
             log.warning("orphaned documents could not be released", exc_info=True)
         loops = [
             asyncio.create_task(self._every(self._config.poll_seconds, self.claim)),
-            asyncio.create_task(self._every(SCHEDULE_SECONDS, self.fire_schedules)),
+            *(
+                (asyncio.create_task(self._every(SCHEDULE_SECONDS, self.fire_schedules)),)
+                if self._lane == "default"
+                else ()
+            ),
             *(
                 asyncio.create_task(self._every(every, self._exclusive(name, job)))
                 for name, every, job in self._maintenance
@@ -285,7 +366,8 @@ class IngestionWorker:
             ),
         ]
         log.info(
-            "ingestion worker started max_concurrent_runs=%s max_concurrent_documents=%s",
+            "ingestion worker started lane=%s max_concurrent_runs=%s max_concurrent_documents=%s",
+            self._lane,
             self._config.max_concurrent_runs,
             self._config.max_concurrent_documents,
         )
@@ -356,11 +438,13 @@ class IngestionWorker:
     # -- Claiming --------------------------------------------------------------------
 
     async def claim(self) -> None:
-        """One pass: take open runs and running syncs no worker holds, within the limits.
+        """One pass: take open runs of this lane and (default lane) running syncs
+        no worker holds, within the limits.
 
         Candidates are read oldest first, a page at a time, until this worker
         is at capacity or none are left: rows other workers hold never starve
-        newer ones.
+        newer ones. With ``stop_when_idle`` a pass that leaves this worker
+        running no run stops it.
         """
 
         if self._stopping.is_set():
@@ -379,7 +463,14 @@ class IngestionWorker:
                     self._start_run(run_id, self._locks.claim(key))
             if len(page) < CLAIM_SCAN:
                 break
+        if self._stop_when_idle and not self._executions:
+            log.info("ingestion worker lane=%s has no run left to claim; stopping", self._lane)
+            self._stopping.set()
+            return
+        if self._lane != "default":
+            return
         after = None
+        limit = self._config.max_concurrent_syncs
         while len(self._sync_tasks) < limit:
             syncs = await self._running_syncs(after)
             for started_at, sync_id, trigger, source_id, tenant_id in syncs:
@@ -401,7 +492,8 @@ class IngestionWorker:
                 break
 
     async def _open_runs(self, after: tuple[datetime, UUID] | None) -> list[tuple[datetime, UUID]]:
-        """A page of queued or running runs (and cancelled ones nobody settled), oldest first."""
+        """A page of this lane's queued or running runs (and cancelled ones nobody
+        settled), oldest first."""
 
         statement = (
             select(IngestionRun.created_at, IngestionRun.id)
@@ -409,7 +501,10 @@ class IngestionWorker:
                 or_(
                     IngestionRun.status.in_(ACTIVE_RUN_STATUSES),
                     and_(IngestionRun.status == "cancelled", IngestionRun.finished_at.is_(None)),
-                )
+                ),
+                IngestionRun.trigger_type == BULK_TRIGGER
+                if self._lane == "bulk"
+                else IngestionRun.trigger_type != BULK_TRIGGER,
             )
             .order_by(IngestionRun.created_at, IngestionRun.id)
             .limit(CLAIM_SCAN)
@@ -452,6 +547,7 @@ class IngestionWorker:
             owner=claim,
             retry=self._retry,
             status_poll_seconds=self._status_poll_seconds,
+            document_timeout=self._config.document_timeout,
         )
         task = asyncio.create_task(self._execute(executor, claim))
         self._executions[run_id] = (executor, task)
@@ -513,14 +609,23 @@ class IngestionWorker:
         return await self._syncs.fire_due_schedules(limit=SCHEDULE_SCAN)
 
     def _exclusive(self, name: str, job: Callable[[], Awaitable[int]]) -> Callable[[], Awaitable[None]]:
-        """``job`` run by one replica at a time (a transaction-level advisory lock)."""
+        """``job`` run by one replica at a time.
+
+        The advisory lock is session-level, on the worker's lock connection: no
+        pooled connection or transaction stays open while the job works (it
+        may embed and call the model); the job's own transactions are short.
+        """
 
         async def run() -> None:
-            async with transaction_scope(self._sessions) as session:
-                key = advisory_lock_key("ingestion-maintenance", name)
-                if not await session.scalar(select(func.pg_try_advisory_xact_lock(key))):
-                    return
+            key = advisory_lock_key("ingestion-maintenance", name)
+            if not await self._locks.try_lock(key):
+                return
+            claim = self._locks.claim(key)
+            try:
                 handled = await job()
+            finally:
+                with suppress(LockConnectionLost):
+                    await self._locks.unlock(claim)
             if handled:
                 log.info("ingestion maintenance %s handled %s items", name, handled)
 
@@ -601,15 +706,14 @@ class IngestionWorker:
         return changed
 
     async def _produce(self, item_id: UUID, revision_number: int | None) -> bool:
-        """One engine job in one of the worker's document slots, unless another worker runs one."""
+        """One engine job, unless another worker runs one for the item."""
         assert self._previews is not None
         key = advisory_lock_key("item-preview", item_id)
         if not await self._locks.try_lock(key):
             return False
         claim = self._locks.claim(key)
         try:
-            async with self._documents:
-                return await self._previews.produce(item_id, revision_number)
+            return await self._previews.produce(item_id, revision_number)
         finally:
             with suppress(LockConnectionLost):
                 await self._locks.unlock(claim)
@@ -618,6 +722,41 @@ class IngestionWorker:
 def _sync_lock_key(sync_id: UUID) -> int:
     """The lock a worker holds (session level) while it runs the sync row."""
     return advisory_lock_key("ingestion-sync", sync_id)
+
+
+async def run_lane(
+    runtime: AppRuntime,
+    *,
+    lane: RunLane = "bulk",
+    stop: asyncio.Event | None = None,
+    stop_when_idle: bool = False,
+) -> None:
+    """Run an in-process worker of ``lane`` (the bulk ingestion script's entry point).
+
+    The same executor as the worker process — parse processes, per-document
+    deadlines, provider pauses, advisory-lock claims, recovery — on ``runtime``,
+    which the caller owns (and closes). Returns once ``stop`` is set (running
+    Documents are given back: queued again, locks released) or, with
+    ``stop_when_idle``, once no run of the lane is left to claim and none runs.
+    Installs no signal handler and leaves the loop's default executor alone.
+    """
+
+    worker = IngestionWorker.from_runtime(runtime, lane=lane, stop_when_idle=stop_when_idle)
+    if stop is None:
+        await worker.run()
+        return
+
+    async def stop_on_event() -> None:
+        await stop.wait()
+        worker.stop()
+
+    watcher = asyncio.create_task(stop_on_event())
+    try:
+        await worker.run()
+    finally:
+        watcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await watcher
 
 
 async def _main() -> None:
@@ -632,6 +771,14 @@ async def _main() -> None:
     runtime = AppRuntime(config)
     worker = IngestionWorker.from_runtime(runtime)
     loop = asyncio.get_running_loop()
+    # Storage calls, chunking, citation locating and reading parse results run in
+    # threads; size the pool by the documents in flight, not by the CPUs.
+    loop.set_default_executor(
+        ThreadPoolExecutor(
+            max_workers=max(32, 4 * config.ingestion_worker.max_concurrent_documents),
+            thread_name_prefix="bomesh-worker",
+        )
+    )
     for signum in (signal.SIGTERM, signal.SIGINT):
         loop.add_signal_handler(signum, worker.stop)
     try:
@@ -644,4 +791,4 @@ if __name__ == "__main__":
     asyncio.run(_main())
 
 
-__all__ = ["IngestionWorker", "LockConnectionLost"]
+__all__ = ["IngestionWorker", "LockConnectionLost", "run_lane"]

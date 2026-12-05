@@ -36,16 +36,17 @@ export interface StoredSession {
 
 /**
  * How the stored session changed (`watchSession`):
+ * - `signedIn`: someone signed in where nobody was (a visitor's page): what is on screen was read as a visitor.
  * - `expired`: the current session ended; keep the page and its data, stop requests.
  * - `renewed`: the same user signed in again; refetch what is on screen.
  * - `switched`: a different user signed in; nothing of the previous user may stay.
  * - `ended`: signed out.
  */
-export type SessionTransition = "none" | "expired" | "renewed" | "switched" | "ended";
+export type SessionTransition = "none" | "signedIn" | "expired" | "renewed" | "switched" | "ended";
 
 export function sessionTransition(prev: StoredSession | null, next: StoredSession | null): SessionTransition {
   if (!next) return prev ? "ended" : "none";
-  if (!prev) return "none";
+  if (!prev) return "signedIn";
   if (prev.name === next.name) return !prev.expired && next.expired ? "expired" : "none";
   return prev.user.name === next.user.name ? "renewed" : "switched";
 }

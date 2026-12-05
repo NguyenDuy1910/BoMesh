@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 from collections.abc import Mapping, Sequence
 
@@ -18,31 +19,39 @@ from bomesh.connector.protocol import (
 from bomesh.document_index import (
     ChunkContext,
     ChunkContextGenerator,
+    ClassificationCache,
     ClassificationRequest,
+    ContextCache,
     ContextualChunk,
     DocumentClassification,
     IndexProgress,
     ModelUsage,
 )
+from bomesh.provider_gate import ProviderUnavailableError
 
 log = logging.getLogger(__name__)
 
 _DOCUMENT_CONTEXT_MAX_CHARACTERS = 12_000
 _DOCUMENT_CONTEXT_METADATA_MAX_CHARACTERS = 3_000
 _DOCUMENT_CONTEXT_CHUNK_MAX_CHARACTERS = 2_000
+#: The line of a classification context after which the chunk excerpts follow;
+#: the lines before it are the Document's metadata.
+CLASSIFICATION_EXCERPTS_HEADING = "Leading canonical chunk excerpts:"
 #: A window is the run of neighbouring chunks one contextualization prompt
-#: shows in full; its prefix is written to the provider's cache once and read
-#: by every batch of chunks asked for in it. Kept well under the provider's
+#: shows in full; one call asks for the context of every chunk of it (the
+#: window is sent once, not once per batch). Kept well under the provider's
 #: 32k-token price tier.
 _WINDOW_MAX_CHUNKS = 24
 _WINDOW_MAX_CHARACTERS = 14_000
 #: The leading excerpt that situates a window that does not start the document.
 _OVERVIEW_LEADING_CHARACTERS = 3_000
-#: Windows contextualized at the same time for one document (each runs its
-#: batches after its first call warmed the cache).
+#: Windows contextualized at the same time for one document (every call also
+#: waits for a slot of the process's model gate).
 _WINDOW_CONCURRENCY = 4
 #: A document this short is its own context: title, section and summary say
-#: what a model would.
+#: what a model would. (Ingest bench 2026-11-29: 4 of 158 documents had at most
+#: 2 chunks, 26 had 3-6; with one call per window a short document costs one
+#: small call, so the threshold stays.)
 _TINY_DOCUMENT_CHUNKS = 2
 #: A document whose chunks are at least this share tables (a spreadsheet, a
 #: roster, a schedule) gets no model context on its table chunks.
@@ -50,6 +59,14 @@ _TABULAR_DOCUMENT_SHARE = 0.8
 #: Part of every reuse key: a change of the contextualization prompt or of how
 #: windows are built must not reuse contexts written the old way.
 CONTEXT_PROMPT_VERSION = "window-v1"
+#: Source record hints (``services.taxonomy.profiles.classification_hints``) in
+#: the order the document part shows them.
+_SOURCE_HINTS = (
+    ("source_title", "Source catalogue title"),
+    ("source_categories", "Source catalogue categories"),
+    ("source_keywords", "Source catalogue keywords"),
+    ("source_abstract", "Source catalogue abstract"),
+)
 
 
 class ContextualChunkBuilder:
@@ -63,6 +80,8 @@ class ContextualChunkBuilder:
         source: SourceIdentity,
         hierarchy: Hierarchy,
         access: AccessPolicy | EffectiveAccess,
+        revision_number: int,
+        structure_version: str,
         document_summary: str | None = None,
         semantic_context: str | None = None,
         semantic_key: str | None = None,
@@ -103,7 +122,12 @@ class ContextualChunkBuilder:
             source=source,
             hierarchy=hierarchy,
             access=effective_access,
-            citation=chunk.citation,
+            refs=chunk.refs,
+            quote=chunk.quote,
+            location=chunk.location,
+            highlights=chunk.highlights,
+            revision_number=revision_number,
+            structure_version=structure_version,
         )
 
 
@@ -111,57 +135,33 @@ async def build_contextual_chunks(
     chunks: Sequence[Chunk],
     item: DocumentItem,
     *,
+    revision_number: int,
+    structure_version: str,
     semantic_contextualizer: ChunkContextGenerator | None = None,
-    classification: ClassificationRequest | None = None,
     progress: IndexProgress | None = None,
     known_contexts: Mapping[str, str] | None = None,
-) -> tuple[list[ContextualChunk], DocumentClassification | None]:
-    """Build retrieval text without modifying canonical evidence or citations.
+    context_cache: ContextCache | None = None,
+    analysis_summary: str | None = None,
+) -> list[ContextualChunk]:
+    """Build retrieval text without modifying the chunks' block refs (INDEX).
 
-    With a contextualizer and a ``classification`` that has candidates, the
-    Document is first classified (the CLASSIFYING step); its summary stands in
-    for a missing item summary in every chunk's structural context. Then the
-    chunks are contextualized window by window (:func:`_windows`): one prompt
-    prefix per window, batches of chunks per call. ``known_contexts`` maps a
-    reuse key (:func:`_context_key`) to a context written before — the
-    Document's previous index — so unchanged chunks cost no model call. Tiny
-    and tabular content is not sent (:func:`_needs_context`). Returns the
-    chunks and the classification, ``None`` when none was made or it failed.
+    ``revision_number`` and ``structure_version`` name the Structured Document
+    the chunks were cut from; every retrieval chunk carries them. The Document
+    was classified by ANALYZE (:func:`classify_chunks`) before: its model
+    summary (``analysis_summary``) stands in for a missing item summary in
+    every chunk's structural context. The chunks are contextualized window by
+    window (:func:`_windows`): one call per window asks for all its chunks.
+    ``known_contexts`` maps a reuse key (:func:`_context_key`) to a context
+    written before — the Document's previous index — so unchanged chunks cost
+    no model call. Tiny and tabular content is not sent (:func:`_needs_context`).
+    ``context_cache`` keeps each window's answer as soon as it arrives, so a
+    processing that stopped before the points were written loses none of them.
     """
 
     validated = _validate_chunks(chunks, item)
     chunk_builder = ContextualChunkBuilder()
     own_summary = _metadata_scalar(item.metadata, "summary")
-    summary = own_summary
-    classified = None
-    if (
-        semantic_contextualizer is not None
-        and classification is not None
-        and classification.candidates
-    ):
-        if progress is not None:
-            progress("classifying", 0, 1)
-        if classification.settled:
-            # A matching rule settles the topics; the model is not asked.
-            classified = DocumentClassification(topics=classification.settled)
-        else:
-            try:
-                classified = await semantic_contextualizer.classify(
-                    document_context=_document_context(item, validated, summary=summary),
-                    request=classification,
-                    title=item.title,
-                )
-            except Exception as exc:  # noqa: BLE001 - classification is best effort
-                log.warning(
-                    "document classification failed for item %s; "
-                    "indexing it unclassified: %s",
-                    item.id,
-                    type(exc).__name__,
-                )
-        if progress is not None:
-            progress("classifying", 1, 1)
-        if summary is None and classified is not None:
-            summary = classified.summary
+    summary = own_summary or (analysis_summary.strip() if analysis_summary else None) or None
 
     semantic: dict[int, tuple[str, str]] = {}
     if semantic_contextualizer is not None:
@@ -173,6 +173,7 @@ async def build_contextual_chunks(
             # reuse key, so windows are situated by the Document's own summary only.
             own_summary=own_summary,
             known=known_contexts or {},
+            cache=context_cache,
             progress=progress,
         )
     contextual = []
@@ -185,12 +186,82 @@ async def build_contextual_chunks(
                 source=item.source,
                 hierarchy=item.hierarchy,
                 access=item.access,
+                revision_number=revision_number,
+                structure_version=structure_version,
                 document_summary=summary,
                 semantic_context=semantic_context,
                 semantic_key=semantic_key,
             )
         )
-    return contextual, classified
+    return contextual
+
+
+async def classify_chunks(
+    chunks: Sequence[Chunk],
+    item: DocumentItem,
+    *,
+    semantic_contextualizer: ChunkContextGenerator | None,
+    classification: ClassificationRequest,
+    classification_cache: ClassificationCache | None = None,
+    progress: IndexProgress | None = None,
+) -> DocumentClassification | None:
+    """CLASSIFYING (ANALYZE): the Document's classification from its chunks; no
+    contextualizing, embedding or storing."""
+
+    return await _classification_step(
+        semantic_contextualizer,
+        item,
+        _validate_chunks(chunks, item),
+        classification=classification,
+        summary=_metadata_scalar(item.metadata, "summary"),
+        cache=classification_cache,
+        progress=progress,
+    )
+
+
+async def _classification_step(
+    generator: ChunkContextGenerator | None,
+    item: DocumentItem,
+    chunks: Sequence[Chunk],
+    *,
+    classification: ClassificationRequest | None,
+    summary: str | None,
+    cache: ClassificationCache | None,
+    progress: IndexProgress | None,
+) -> DocumentClassification | None:
+    """Step 0: the model's answer when ``classification`` asks it and a
+    contextualizer is configured; an empty answer when nothing is asked (the
+    rules settled every scheme); ``None`` when no classification was asked for,
+    the model is needed but not configured, or the call failed (best effort).
+    An unavailable provider is not a failed call: it propagates."""
+
+    if classification is None:
+        return None
+    if not classification.needs_model:
+        return DocumentClassification()
+    if generator is None:
+        return None
+    if progress is not None:
+        progress("classifying", 0, 1)
+    classified = None
+    try:
+        classified = await generator.classify(
+            document_context=classification_context(item, chunks, summary=summary),
+            request=classification,
+            title=item.title,
+            cache=cache,
+        )
+    except ProviderUnavailableError:
+        raise
+    except Exception as exc:  # noqa: BLE001 - classification is best effort
+        log.warning(
+            "document classification failed for item %s; its labels stay unchanged: %s",
+            item.id,
+            type(exc).__name__,
+        )
+    if progress is not None:
+        progress("classifying", 1, 1)
+    return classified
 
 
 async def _contextualize(
@@ -200,9 +271,14 @@ async def _contextualize(
     *,
     own_summary: str | None,
     known: Mapping[str, str],
+    cache: ContextCache | None,
     progress: IndexProgress | None,
 ) -> dict[int, tuple[str, str]]:
-    """``chunk_index`` → (context, reuse key) for every chunk that got one."""
+    """``chunk_index`` → (context, reuse key) for every chunk that got one.
+
+    A window's answer is read from ``cache`` when it holds it (the same
+    window asked for the same chunks) and stored there as soon as it arrives.
+    """
 
     needed = _needs_context(chunks)
     total = len(chunks)
@@ -210,7 +286,7 @@ async def _contextualize(
     if progress is not None:
         progress("contextualizing", done, total)
     result: dict[int, tuple[str, str]] = {}
-    asked: list[tuple[str, list[Chunk], list[int], dict[int, str]]] = []
+    asked: list[tuple[str, list[Chunk], list[int], dict[int, str], str]] = []
     reused = 0
     for window in _windows(chunks):
         overview = _overview(item, chunks, window, own_summary=own_summary)
@@ -229,7 +305,7 @@ async def _contextualize(
             else:
                 targets.append(index)
         if targets:
-            asked.append((overview, list(window), targets, keys))
+            asked.append((overview, list(window), targets, keys, _answer_key(window_key, targets)))
     done += reused
     if progress is not None:
         progress("contextualizing", done, total)
@@ -237,26 +313,41 @@ async def _contextualize(
     gate = asyncio.Semaphore(_WINDOW_CONCURRENCY)
     usage = ModelUsage()
 
-    async def run(overview: str, window: list[Chunk], targets: list[int], keys: dict[int, str]) -> None:
-        nonlocal done, usage
+    async def run(
+        overview: str,
+        window: list[Chunk],
+        targets: list[int],
+        keys: dict[int, str],
+        answer_key: str,
+    ) -> None:
+        nonlocal done, reused, usage
         async with gate:
-            try:
-                answer = await generator.describe_window(
-                    title=item.title, overview=overview, window=window, targets=targets
-                )
-            except Exception as exc:  # noqa: BLE001 - enrichment is best effort
-                log.warning(
-                    "semantic context generation failed for a window of item %s; "
-                    "using structural context: %s",
-                    item.id,
-                    type(exc).__name__,
-                )
-                answer = None
-        if answer is not None:
-            usage += answer.usage
-            for index, context in answer.contexts.items():
-                if index in keys:
-                    result[index] = (context, keys[index])
+            contexts = await _stored_contexts(cache, answer_key, targets) if cache is not None else None
+            if contexts is not None:
+                reused += len(contexts)
+            else:
+                try:
+                    answer = await generator.describe_window(
+                        title=item.title, overview=overview, window=window, targets=targets
+                    )
+                except ProviderUnavailableError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - enrichment is best effort
+                    log.warning(
+                        "semantic context generation failed for a window of item %s; "
+                        "using structural context: %s",
+                        item.id,
+                        type(exc).__name__,
+                    )
+                    answer = None
+                if answer is not None:
+                    usage += answer.usage
+                    contexts = answer.contexts
+                    if cache is not None and contexts:
+                        await _store_contexts(cache, answer_key, contexts)
+        for index, context in (contexts or {}).items():
+            if index in keys:
+                result[index] = (context, keys[index])
         done += len(targets)
         if progress is not None:
             progress("contextualizing", done, total)
@@ -378,13 +469,65 @@ def _context_key(window_key: str, chunk: Chunk) -> str:
     return hashlib.sha256(f"{window_key}:{chunk.chunk_index}".encode()).hexdigest()
 
 
-def _document_context(
+def _answer_key(window_key: str, targets: Sequence[int]) -> str:
+    """The reuse key of one window's answer: its window's key and the chunks it asks for."""
+
+    asked = ",".join(str(index) for index in targets)
+    return hashlib.sha256(f"{window_key}:answer:{asked}".encode()).hexdigest()
+
+
+async def _stored_contexts(
+    cache: ContextCache, key: str, targets: Sequence[int]
+) -> dict[int, str] | None:
+    """The contexts stored under ``key``; an unreadable store or entry is none."""
+
+    try:
+        stored = await cache.get(key)
+    except Exception as exc:  # noqa: BLE001 - reuse is best effort
+        log.warning("stored window contexts %s unavailable: %s", key, type(exc).__name__)
+        return None
+    if stored is None:
+        return None
+    try:
+        decoded = json.loads(stored)
+    except ValueError:
+        decoded = None
+    wanted = set(targets)
+    contexts = (
+        {
+            int(index): text
+            for index, text in decoded.items()
+            if index.isdigit() and int(index) in wanted and isinstance(text, str) and text
+        }
+        if isinstance(decoded, dict)
+        else {}
+    )
+    if not contexts:
+        log.warning("stored window contexts %s are unreadable; asking again", key)
+        return None
+    return contexts
+
+
+async def _store_contexts(cache: ContextCache, key: str, contexts: Mapping[int, str]) -> None:
+    try:
+        await cache.put(
+            key, json.dumps({str(index): contexts[index] for index in sorted(contexts)}, ensure_ascii=False)
+        )
+    except Exception as exc:  # noqa: BLE001 - storing is best effort
+        log.warning("could not store window contexts %s: %s", key, type(exc).__name__)
+
+
+def classification_context(
     item: DocumentItem,
     chunks: Sequence[Chunk],
     *,
-    summary: str | None,
+    summary: str | None = None,
 ) -> str:
-    """Bounded metadata and the leading canonical chunks: what CLASSIFYING reads."""
+    """Bounded metadata and the leading canonical chunks: what CLASSIFYING reads.
+
+    The metadata includes the hints of the Document's source record when a
+    batch import created it (``source_*`` envelope keys): the catalogue's title,
+    abstract, keywords and categories with their paths."""
 
     metadata = [f"Document: {item.title or item.id}"]
     kind = (
@@ -395,6 +538,11 @@ def _document_context(
     metadata.append(f"Document kind: {kind}")
     if summary:
         metadata.append(f"Summary: {summary}")
+    for key, label in _SOURCE_HINTS:
+        value = item.metadata.get(key)
+        text = "; ".join(value) if isinstance(value, list) else value
+        if text and text.strip():
+            metadata.append(f"{label}: {text.strip()}")
     sections = list(
         dict.fromkeys(
             " > ".join(chunk.section_path) for chunk in chunks if chunk.section_path
@@ -406,7 +554,7 @@ def _document_context(
         "\n".join(metadata),
         _DOCUMENT_CONTEXT_METADATA_MAX_CHARACTERS,
     )
-    lines = [metadata_text, "Leading canonical chunk excerpts:"]
+    lines = [metadata_text, CLASSIFICATION_EXCERPTS_HEADING]
     remaining = _DOCUMENT_CONTEXT_MAX_CHARACTERS - sum(
         _prompt_text_length(line) + 1 for line in lines
     )
@@ -423,12 +571,12 @@ def _document_context(
 
 
 def sample_document_context(title: str, text: str) -> str:
-    """The bounded document context of a sample (TestTopicClassification): the
+    """The bounded document context of a sample (TestClassification): the
     same shape and budget CLASSIFYING reads for a processed document."""
 
     lines = [
         _prompt_text_prefix(f"Document: {title}", _DOCUMENT_CONTEXT_METADATA_MAX_CHARACTERS),
-        "Leading canonical chunk excerpts:",
+        CLASSIFICATION_EXCERPTS_HEADING,
     ]
     remaining = _DOCUMENT_CONTEXT_MAX_CHARACTERS - sum(
         _prompt_text_length(line) + 1 for line in lines
@@ -492,5 +640,7 @@ def _metadata_scalar(metadata: dict[str, str | list[str]], key: str) -> str | No
 __all__ = [
     "ContextualChunkBuilder",
     "build_contextual_chunks",
+    "classification_context",
+    "classify_chunks",
     "sample_document_context",
 ]

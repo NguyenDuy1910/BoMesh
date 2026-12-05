@@ -9,10 +9,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { welcomesOnArrival } from "@/components/shell/tour";
 import { toast } from "@/components/ui";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { LANDING_PATH } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
 import { openWorkspace, routeAfterSignIn, signOut } from "@/modules/auth/api";
 import { AuthLayout, AuthMark as Mark } from "@/modules/auth/components/AuthLayout";
-import { signInHref } from "@/modules/auth/next";
+import { openLinkSignIn, SignInGateHost } from "@/modules/auth/gate";
 import { createAccessRequest } from "@/modules/knowledge/bases/api";
 import { getItem } from "@/modules/knowledge/api";
 import { catalogHref } from "@/modules/knowledge/model";
@@ -25,7 +26,7 @@ import { parseTarget, roleWord } from "../model";
 async function targetPath(target: string | undefined): Promise<{ workspace: string; path: string } | null> {
   const t = parseTarget(target);
   if (!t) return null;
-  if (t.kind === "workspace") return { workspace: t.workspace, path: "/home" };
+  if (t.kind === "workspace") return { workspace: t.workspace, path: LANDING_PATH };
   if (t.kind === "space") return { workspace: t.workspace, path: `/space/${t.id}` };
   if (t.kind === "conversation") return { workspace: t.workspace, path: `/chat/${t.id}` };
   const item = await getItem(t.workspace, t.id, "BASIC");
@@ -54,15 +55,24 @@ function Landing({ icon, warn, title, sub, actions, foot }: { icon: LucideIcon; 
 }
 
 /**
- * `/s/[token]` (preview `P.share`): every link BoMesh hands out. Signed out: sign in or create an account, then back here.
+ * `/s/[token]` (preview `P.share`): every link BoMesh hands out. Signed out: one Sign in, opening the sign-in dialog in
+ * link mode over this page (nothing about the target, nothing opens by itself); the link then resolves for the account.
  * Signed in: `shares:resolve` — open the target (replacing the link in history), Accept an invite, Request access to a
  * collection or space the caller can't open yet (never naming it), or say why the link doesn't work.
  */
 export function ShareLandingPage({ token }: { token: string }) {
+  return (
+    <>
+      <ShareLanding token={token} />
+      <SignInGateHost />
+    </>
+  );
+}
+
+function ShareLanding({ token }: { token: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const session = useSession();
-  const here = `/s/${encodeURIComponent(token)}`;
   const [busy, setBusy] = useState(false);
   const [requested, setRequested] = useState(false);
   const [openError, setOpenError] = useState("");
@@ -83,7 +93,7 @@ export function ShareLandingPage({ token }: { token: string }) {
   });
 
   // A share you can read, or an invite with nothing left to grant (or just accepted): open it, replacing the link. A new
-  // member landing on Home gets its welcome card, which confirms the join in place of the toast.
+  // member landing on Knowledge gets its welcome card, which confirms the join in place of the toast.
   useEffect(() => {
     if (!r?.canOpen || started.current) return;
     started.current = true;
@@ -106,14 +116,9 @@ export function ShareLandingPage({ token }: { token: string }) {
         title="Đăng nhập để mở liên kết này"
         sub="Liên kết chỉ mở được khi có tài khoản BoMesh. Nếu bạn được mời, hãy tạo tài khoản bằng email bất kỳ."
         actions={
-          <>
-            <Button variant="primary" size="lg" fullWidth onPress={() => router.push(signInHref(here))}>
-              Đăng nhập
-            </Button>
-            <Button variant="secondary" size="lg" fullWidth onPress={() => router.push(`/signup?next=${encodeURIComponent(here)}`)}>
-              Tạo tài khoản
-            </Button>
-          </>
+          <Button variant="primary" size="lg" fullWidth onPress={openLinkSignIn}>
+            Đăng nhập
+          </Button>
         }
       />
     );
@@ -124,9 +129,10 @@ export function ShareLandingPage({ token }: { token: string }) {
       Đến BoMesh
     </Button>
   );
+  // Use another account: signed out here, the link's sign-in dialog opens over this page.
   const switchAccount = async () => {
     await signOut();
-    router.replace(signInHref(here));
+    openLinkSignIn();
   };
   const foot = (
     <p className="au-foot">

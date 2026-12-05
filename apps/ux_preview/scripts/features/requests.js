@@ -51,7 +51,7 @@
   /** "Ask the teaching team" vs "Ask the office", by space type. */
   const teamWord = sp => sp?.type === 'course' ? 'the teaching team' : sp?.type === 'office' ? 'the office' : 'the team';
 
-  /** Colored space tile — Home owns X.spaceMark; this is the fallback while it loads. */
+  /** Colored space tile — spaces.js owns X.spaceMark; this is the fallback while it loads. */
   const mark = (sp, size = 32) => X.spaceMark?.(sp, size) || `<span class="rq-mark" style="--rq-c:${esc(sp?.color || '#4F5865')};width:${size}px;height:${size}px" aria-hidden="true">${ic(spaceType(sp?.type).icon, size < 32 ? 'i-sm' : '')}</span>`;
 
   function fmtField(fd, v) {
@@ -61,7 +61,7 @@
 
   /* ═══════════════ Status, SLA, list row ═══════════════ */
   /** The one request status, as the viewer should read it: the requester is asked to reply; staff wait for the requester.
-      Used everywhere a request shows (Requests, space queue, Home, request page). */
+      Used everywhere a request shows (Requests, space queue, request page). */
   function requestStatus(r) {
     if (r.status === 'needs_info' && r.requester !== me().id) return chip(spaceById(r.space)?.type === 'course' ? 'Waiting for student' : 'Waiting for reply', { tone: 'warning', dot: true });
     if (r.status === 'completed' && isQ(r)) return chip('Answered', { tone: 'success', variant: 'tertiary', dot: true });
@@ -83,7 +83,7 @@
   }
   const slaHtml = r => { const s = sla(r); return `<span class="${cx('rq-sla', s.tone && 'rq-sla--' + s.tone)}" ${s.tip ? `data-tip="${esc(s.tip)}"` : ''}>${s.tone === 'danger' ? ic('clock', 'i-sm') : ''}${esc(s.text)}</span>`; };
 
-  /** One request as a list row (My requests, Home, Spaces). */
+  /** One request as a list row (My requests, Spaces). */
   function requestItem(r) {
     const t = typeById(r.type), sp = spaceById(r.space), mineR = r.requester === me().id;
     const needs = mineR && r.status === 'needs_info';
@@ -214,7 +214,7 @@
     const q = hasQueue ? queueAll() : [];
     // No requests yet: the empty state's New request is the page's one primary action (no second copy in the header).
     const firstRequest = tab === 'mine' && !myRows.length;
-    const head = pageHeader({ title: 'Requests', actions: firstRequest ? '' : btn('New request', { v: 'primary', icon: 'plus', href: '/requests/new' }) });
+    const head = pageHeader({ title: 'Requests', actions: firstRequest ? '' : btn('New request', { v: 'primary', icon: 'plus', act: 'rq-new' }) });
     const tb = hasQueue ? contextBar(tabs([
       { id: 'mine', label: 'My requests', count: myRows.filter(isOpen).length || '' },
       { id: 'queue', label: 'Queue', count: q.filter(r => ACTIONABLE.includes(r.status)).length || '', alert: q.some(overdue) },
@@ -224,7 +224,7 @@
   };
 
   function mineView(rows) {
-    const empty = () => emptyState({ icon: 'clipboard', boxed: true, title: 'No requests yet', desc: 'Ask a team or office for something they handle. The assistant checks the rules before you send.', actions: btn('New request', { v: 'primary', icon: 'plus', href: '/requests/new' }) });
+    const empty = () => emptyState({ icon: 'clipboard', boxed: true, title: 'No requests yet', desc: 'Ask a team or office for something they handle. The assistant checks the rules before you send.', actions: btn('New request', { v: 'primary', icon: 'plus', act: 'rq-new' }) });
     return gate({
       loading: () => skelRows(4), empty,
       ok: () => {
@@ -370,8 +370,8 @@
   }
   const CHECK_UI = { pass: ['check-circle', 'Met'], warn: ['alert', 'Needs attention'], fail: ['x-circle', 'Not met'], info: ['info', 'Good to know'], wait: ['circle-dashed', 'Not checked yet'] };
   function citeBtn(c, n) {
-    const d = docById(c.doc);
-    return `<button type="button" class="cite" data-act="rq-quote" ${dataAttrs({ doc: c.doc, page: c.page, q: c.quote })} aria-label="Source ${n}: ${esc(d?.name || 'source')}${c.page ? ', page ' + c.page : ''}">${n}</button>`;
+    const d = docById(c.item), at = X.cite.where(c);
+    return `<button type="button" class="cite" data-act="rq-quote" ${dataAttrs({ cite: X.cite.data(c) })} aria-label="Source ${n}: ${esc(d?.name || 'source')}${at ? ', ' + esc(at) : ''}">${n}</button>`;
   }
   function checkLines(results, { notes = true } = {}) {
     let n = 0;
@@ -439,9 +439,9 @@
       else {
         // One red box: the failing rule's plain detail, then what to do about it.
         const fix = failing.find(c => c.cite)?.cite;
-        const fixDoc = fix && docById(fix.doc), readable = !!fixDoc && canReadKb(kbById(fixDoc.kb));
+        const fixDoc = fix && docById(fix.item), readable = !!fixDoc && canReadKb(kbById(fixDoc.kb));
         const actions = btn(`Ask ${teamWord(sp)} instead`, { v: 'secondary', size: 'sm', icon: 'message', act: 'rq-ask-instead', data: { type: t.id } })
-          + (readable ? linkBtn('Read the policy', { href: `/doc/${fix.doc}?q=${encodeURIComponent(fix.quote || '')}&page=${fix.page || 1}`, icon: 'arrow-up-right' }) : '');
+          + (readable ? linkBtn('Read the policy', { href: X.cite.href(fix), icon: 'arrow-up-right' }) : '');
         checkCard = card(`${alertBox('danger', 'You can’t send this request yet', esc(failing.map(c => c.consequence || c.detail).join(' ')), actions)}
           <div class="mt-12">${checkLines(failing, { notes: false })}</div>${ok.length ? `<div class="mt-8">${metLine(ok)}</div>` : ''}`, { title: 'Before you send', icon: itemIcon('shield-check', 'accent', 'sm'), cls: 'rq-checkcard' });
       }
@@ -496,16 +496,19 @@
     toast(t.question ? `Question sent to ${teamWord(spaceById(t.space))}` : `Request sent to ${spaceById(t.space)?.name || 'the office'}`);
     go('/requests/' + r.id);
   };
-  A['rq-new'] = el => {
-    const d = { ...(el?.dataset || {}) }, qs = new URLSearchParams();
+  /** New request (optionally for a type, a space or from a conversation): the request types, or a space's only one. A visitor
+      signs in first. */
+  A['rq-new'] = el => { const d = { ...(el?.dataset || {}) }; requireMember('request', () => newRequest(d)); };
+  function newRequest(d) {
+    const qs = new URLSearchParams();
     // A space that takes a single kind of request opens its form directly.
     if (d.space && !d.type) { const only = types().filter(t => t.space === d.space && !t.question && !t.archived); if (only.length === 1) d.type = only[0].id; }
     ['type', 'space', 'course', 'q', 'conv'].forEach(k => d[k] && qs.set(k, d[k]));
     delete S.ui.rqNew;
     go('/requests/new' + (qs.toString() ? '?' + qs : ''));
-  };
-  /** The passage a rule check relied on: the shared document preview (preview.js), highlighted on its page. */
-  A['rq-quote'] = el => X.preview.open({ id: el.dataset.doc, page: el.dataset.page, quote: el.dataset.q });
+  }
+  /** The passage a rule check relied on: the shared document preview, the passage marked on the Original. */
+  A['rq-quote'] = el => X.openCitation(X.cite.parse(el.dataset.cite));
 
   /* ═══════════════ Ask the teaching team (or an office) ═══════════════ */
   /** The space's question type; offices without one get it on first use. */

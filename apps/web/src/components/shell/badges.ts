@@ -38,15 +38,16 @@ const count = (n: number | undefined, tone: Count["tone"] = "accent"): Count | u
 /**
  * What decides Knowledge Studio's sections: workspace permissions plus collection ownership. Owning or editing one
  * shared collection is a per-collection grant, not a workspace permission, so without `items.create` the root
- * collections list decides (personal collections don't count).
+ * collections list decides (personal collections don't count). A visitor manages nothing (and lists nothing for it).
  */
 export function useStudioAccess(): StudioAccess & { pending: boolean } {
-  const { can } = useWorkspace();
+  const { can, visitor } = useWorkspace();
   const creator = can("items.create");
-  const bases = useKnowledgeBases({ enabled: !creator });
+  const decides = !creator && !visitor;
+  const bases = useKnowledgeBases({ enabled: decides });
   const managesCollections =
     creator || (bases.data ?? []).some((b) => b.itemType !== "PERSONAL" && (b.access === "OWNER" || b.access === "EDITOR"));
-  return { can, managesCollections, pending: !creator && bases.isPending };
+  return { can, managesCollections, pending: decides && bases.isPending };
 }
 
 /** Knowledge Studio's sections for the caller (`studioSections` with collection ownership resolved). */
@@ -90,7 +91,7 @@ function stored(storageKey: string): { n: number; at: number } | undefined {
 export function useNavBadges(): NavCounts {
   const { id, can, hasModule, member } = useWorkspace();
   const path = { workspace: id };
-  const me = member.name ?? "";
+  const me = member?.name ?? "";
   const admin = can("members.create");
   const sections = useStudioSections();
   const has = (s: string) => sections.some((x) => x.id === s);
@@ -100,14 +101,21 @@ export function useNavBadges(): NavCounts {
     (await call(api.GET("/api/v1/workspaces/{workspace}/contributions", { params: { path, query: { pageSize: 1, filter: 'state = "IN_REVIEW"' } } })))
       .totalSize ?? 0,
   );
+  // Published documents held back by their value assessment wait on a reviewer's acknowledgement (preview `heldDocs`).
+  const held = useCount("held", has("documents"), async () =>
+    (
+      await call(
+        api.GET("/api/v1/workspaces/{workspace}/items", {
+          params: { path, query: { pageSize: 1, filter: "itemKind = DOCUMENT AND document.publicationState = PUBLISHED AND document.indexingState = HELD" } },
+        }),
+      )
+    ).totalSize ?? 0,
+  );
   const sources = useCount("sources", has("sources"), async () =>
     (await call(api.GET("/api/v1/workspaces/{workspace}/sources", { params: { path, query: { pageSize: 1, filter: FAILING } } }))).totalSize ?? 0,
   );
   const accounts = useCount("connections", has("sources") && can("connections.list"), async () =>
     (await call(api.GET("/api/v1/workspaces/{workspace}/connections", { params: { path, query: { pageSize: 1, filter: FAILING } } }))).totalSize ?? 0,
-  );
-  const proposed = useCount("topics", has("topics"), async () =>
-    (await call(api.GET("/api/v1/workspaces/{workspace}/topics", { params: { path, query: { pageSize: 1, filter: 'state = "PROPOSED"' } } }))).totalSize ?? 0,
   );
   // Access requests: workspace admins decide them in People › Access requests; a collection owner in Studio › Collections.
   const access = useCount("access", hasModule("requests") && (admin || has("collections")), () =>
@@ -133,13 +141,12 @@ export function useNavBadges(): NavCounts {
   const sourceProblems = (sources ?? 0) + (accounts ?? 0);
   const ownerRequests = admin ? 0 : (access ?? 0);
   const studio = {
-    documents: count(review),
+    documents: count((review ?? 0) + (held ?? 0)),
     collections: count(ownerRequests),
-    topics: count(proposed),
     sources: count(sourceProblems, "danger"),
   };
   // The Studio row carries the landing section's count: decisions in Documents, else broken sources, else access requests.
-  const landing = studioLanding(sections, { documents: review, sources: sourceProblems });
+  const landing = studioLanding(sections, { documents: (review ?? 0) + (held ?? 0), sources: sourceProblems });
   const studioRow = landing === "documents" ? studio.documents : landing === "sources" ? studio.sources : studio.collections;
 
   return {

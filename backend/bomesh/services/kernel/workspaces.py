@@ -14,6 +14,9 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from bomesh.db.models import Tenant
 from bomesh.errors import FailedPrecondition, InvalidArgument
 from bomesh.iam.authorizer import (
@@ -83,6 +86,37 @@ class WorkspaceResolver:
         require_usable(workspace, write=write)
         return workspace
 
+    async def preview(
+        self, ctx: RequestContext, workspace_id: UUID, permission: str
+    ) -> tuple[Tenant, bool]:
+        """Gate a read a visitor may make (``auth_contract.md`` "Visitor preview").
+
+        A caller holding ``permission`` on the workspace passes as with
+        :meth:`open` (``False``); a visitor (:meth:`Authorizer.is_visitor`: no
+        ACTIVE membership of an ACTIVE PUBLIC workspace) passes with ``True`` and
+        the method then serves the visitor's reduced read. Anyone else is
+        refused exactly as :meth:`open` refuses.
+        """
+        ref = WorkspaceRef(workspace_id)
+        if permission not in await ctx.authorizer.permissions(
+            ctx.principal, ref
+        ) and await ctx.authorizer.is_visitor(ctx.principal, workspace_id):
+            return await self.get(ctx, workspace_id), True
+        return await self.open(ctx, ref, permission, write=False), False
+
+
+async def workspace_code(session: AsyncSession, workspace_id: UUID) -> str:
+    """The workspace's immutable ``code``: the scope of its object keys (``bomesh.storage.keys``).
+
+    For callers that hold only the ID; a loaded Item or Operation carries it
+    as ``workspace_code``.
+    """
+    code = await session.scalar(select(Tenant.code).where(Tenant.id == workspace_id))
+    if code is None:
+        raise not_found(WorkspaceRef(workspace_id))
+    return code
+
+
 
 def require_usable(workspace: Tenant, *, write: bool) -> None:
     """Apply the workspace state rules of the module docstring."""
@@ -116,5 +150,6 @@ __all__ = [
     "parse_workspace_name",
     "require_module",
     "require_usable",
+    "workspace_code",
     "workspace_name",
 ]

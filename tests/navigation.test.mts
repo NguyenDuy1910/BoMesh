@@ -6,6 +6,7 @@ import "../apps/web/tests/support/register-aliases.mjs";
 import type { NavAccess, RouteInfo } from "../apps/web/src/lib/navigation.ts";
 
 const {
+  LANDING_PATH,
   MANAGE_NAV,
   MEMBER_NAV,
   PLATFORM_NAV,
@@ -25,6 +26,7 @@ const {
   studioSections,
   indexingSections,
   yourWorkNav,
+  visitorAddress,
 } = await import("../apps/web/src/lib/navigation.ts");
 const { messages: vi } = await import("../apps/web/src/i18n/messages/index.ts");
 
@@ -58,9 +60,9 @@ const admin = access(
   ["spaces", "work", "requests"],
 );
 
-test("everyone gets Home, Knowledge and New chat; Requests follows its module; Work (a later phase) shows as coming soon", () => {
-  assert.deepEqual(ids(memberNav(member)), ["home", "knowledge", "chat", "work"]);
-  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["home", "knowledge", "chat", "work", "requests"]);
+test("everyone gets Knowledge then New chat; Requests follows its module; Work (a later phase) shows as coming soon", () => {
+  assert.deepEqual(ids(memberNav(member)), ["knowledge", "chat", "work"]);
+  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["knowledge", "chat", "work", "requests"]);
   assert.deepEqual(ids(memberNav(admin)), ids(MEMBER_NAV));
   assert.deepEqual(memberNav(member).filter(isComingSoon).map((i) => i.id), ["work"]);
 });
@@ -83,9 +85,12 @@ test("Knowledge Studio sections follow permissions and collection ownership, in 
   const can = (perms: string[]) => (p: string) => perms.includes(p);
   assert.deepEqual(ids(studioSections({ can: can([]), managesCollections: false })), []);
   assert.deepEqual(ids(studioSections({ can: can([]), managesCollections: true })), ["collections"]);
-  const all = studioSections({ can: can(["contributions.review", "topics.update", "sources.list"]), managesCollections: true });
-  assert.deepEqual(ids(all), ["documents", "collections", "topics", "sources"]);
+  const all = studioSections({ can: can(["contributions.review", "conceptSchemes.update", "sources.list"]), managesCollections: true });
+  assert.deepEqual(ids(all), ["documents", "collections", "taxonomy", "sources"]);
   assert.deepEqual(all.map((s) => Boolean(s.gap)), [false, true, false, false]);
+  // Reviewers who decide classification suggestions open Classification too; nothing else does.
+  assert.deepEqual(ids(studioSections({ can: can(["conceptProposals.decide"]), managesCollections: false })), ["taxonomy"]);
+  assert.deepEqual(ids(studioSections({ can: can(["concepts.update", "conceptSchemes.publish"]), managesCollections: false })), []);
   assert.equal(studioLanding(all, {}), "documents");
   assert.equal(studioLanding(all, { documents: 2, sources: 1 }), "documents");
   assert.equal(studioLanding(all, { documents: 0, sources: 1 }), "sources");
@@ -101,7 +106,7 @@ test("a section comes from ?tab= and falls back; its title may differ from its l
 });
 
 test("routes carry the preview's titles, modes and nav items", () => {
-  assert.deepEqual(route("/home"), { title: "Trang chủ", mode: "workspace", nav: "home" });
+  assert.deepEqual(route("/knowledge"), { title: "Tài liệu", mode: "workspace", nav: "knowledge", visitor: true });
   assert.equal(route("/knowledge/library").nav, "knowledge");
   assert.equal(route("/knowledge/lists/abc").title, "Không tìm thấy");
   assert.equal(route("/studio/collections/abc").nav, "studio");
@@ -111,7 +116,7 @@ test("routes carry the preview's titles, modes and nav items", () => {
   assert.equal(route("/work/w1").bare, true);
   assert.equal(route("/chat/c1").bare, true);
   assert.equal(route("/doc/d1").bare, true);
-  assert.equal(route("/home/").title, "Trang chủ");
+  assert.equal(route("/knowledge/").title, "Tài liệu");
   assert.equal(route("/p/health").mode, "platform");
   assert.equal(route("/signin").mode, "auth");
   assert.equal(route("/password-reset/tok").mode, "auth");
@@ -130,7 +135,7 @@ test("route titles are catalog names", () => {
 
 test("sidebar rows and sections are named from the catalog (product language §2.1)", () => {
   const names = (items: readonly { label: (m: typeof vi) => string }[]) => items.map((item) => item.label(vi));
-  assert.deepEqual(names(MEMBER_NAV), ["Trang chủ", "Tài liệu", "Trò chuyện mới", "Công việc", "Yêu cầu"]);
+  assert.deepEqual(names(MEMBER_NAV), ["Tài liệu", "Trò chuyện mới", "Công việc", "Yêu cầu"]);
   assert.deepEqual(names(YOUR_WORK_NAV), ["Dự án", "Cộng đồng", "Tài liệu tôi đã gửi"]);
   assert.deepEqual(names(manageNav(access(["workspaces.getOverview", "members.create", "auditEvents.list"]), true)), [
     "Tổng quan",
@@ -138,16 +143,16 @@ test("sidebar rows and sections are named from the catalog (product language §2
     "Người dùng & phân quyền",
     "Nhật ký hoạt động",
   ]);
-  assert.equal(MEMBER_NAV[1].home?.(vi), "Tra cứu");
+  assert.equal(MEMBER_NAV[0].home?.(vi), "Tra cứu");
   const studio = studioSections({ can: () => true, managesCollections: true });
-  assert.deepEqual(names(studio), ["Tài liệu", "Kho tài liệu", "Chủ đề", "Nguồn dữ liệu"]);
-  assert.deepEqual(studio.map((s) => s.id), ["documents", "collections", "topics", "sources"]);
+  assert.deepEqual(names(studio), ["Tài liệu", "Kho tài liệu", "Phân loại", "Nguồn dữ liệu"]);
+  assert.deepEqual(studio.map((s) => s.id), ["documents", "collections", "taxonomy", "sources"]);
   assert.deepEqual(names(peopleSections), ["Thành viên", "Nhóm", "Vai trò", "Yêu cầu truy cập"]);
   assert.deepEqual([vi.nav.group.yourWork, vi.nav.group.manage, vi.nav.group.recent], ["Cá nhân", "Quản trị", "Gần đây"]);
 });
 
 test("unknown addresses are Not found, in the console for /p/…", () => {
-  assert.deepEqual(route("/nope"), { title: "Không tìm thấy", mode: "workspace" });
+  assert.deepEqual(route("/nope"), { title: "Không tìm thấy", mode: "workspace", visitor: true });
   assert.equal(route("/p/nope").mode, "platform");
   assert.equal(route("/knowledge/a/b/c").title, "Không tìm thấy");
 });
@@ -155,7 +160,7 @@ test("unknown addresses are Not found, in the console for /p/…", () => {
 test("exactly one sidebar item is current per screen", () => {
   const all = [...MEMBER_NAV, ...YOUR_WORK_NAV, ...MANAGE_NAV, STUDIO_NAV, ...PLATFORM_NAV];
   for (const [path, id] of [
-    ["/home", "home"],
+    ["/knowledge", "knowledge"],
     ["/studio", "studio"],
     ["/studio/collections/abc", "studio"],
     ["/doc/x", "knowledge"],
@@ -182,7 +187,34 @@ test("permission is checked before the module, and gated routes render a state i
   assert.equal(routeGate(matchRoute("/settings"), admin), null);
   assert.equal(routeGate(matchRoute("/spaces"), member), "module");
   assert.equal(routeGate(matchRoute("/space/s1"), admin), null);
-  assert.equal(routeGate(matchRoute("/home"), member), null);
+  assert.equal(routeGate(matchRoute(LANDING_PATH), member), null);
+});
+
+test("a visitor opens the member sidebar's pages and documents as they are; any other workspace page is gated", () => {
+  const visitor: NavAccess = { ...access([], ["requests"]), visitor: true };
+  for (const path of ["/knowledge", "/knowledge/library", "/knowledge/map", "/chat", "/requests", "/projects", "/contributions", "/doc/d1", "/nope"])
+    assert.equal(routeGate(matchRoute(path), visitor), null, path);
+  for (const path of ["/chat/c1", "/search", "/project/p1", "/requests/new", "/requests/r1", "/work/w1", "/spaces", "/space/s1", "/studio", "/people", "/settings"])
+    assert.equal(routeGate(matchRoute(path), visitor), "visitor", path);
+  // A member is never gated as a visitor.
+  assert.equal(routeGate(matchRoute("/chat/c1"), member), null);
+});
+
+test("a visitor outside the preview lands on the nearest page they may open, with search words kept for Browse", () => {
+  const away = (href: string) => {
+    const url = new URL(href, "https://bomesh.test");
+    return visitorAddress(url.pathname, url.searchParams);
+  };
+  for (const href of ["/knowledge", "/knowledge?kb=k1", "/knowledge?q=%20", "/knowledge/map", "/chat", "/doc/d1", "/projects", "/nope"]) assert.equal(away(href), null, href);
+  assert.deepEqual(away("/knowledge?q=travel%20policy&kb=k1"), { to: "/knowledge?kb=k1", words: "travel policy" });
+  assert.deepEqual(away("/search?q=leave"), { to: "/knowledge", words: "leave" });
+  assert.deepEqual(away("/search"), { to: "/knowledge", words: null });
+  assert.deepEqual(away("/requests/new?type=t1"), { to: "/requests", words: null });
+  assert.deepEqual(away("/requests/r1"), { to: "/requests", words: null });
+  assert.deepEqual(away("/project/p1"), { to: "/projects", words: null });
+  assert.deepEqual(away("/work/new"), { to: "/work", words: null });
+  assert.deepEqual(away("/work/w1"), { to: "/work", words: null });
+  for (const href of ["/spaces", "/space/s1", "/chat/c1", "/studio?tab=sources", "/settings"]) assert.deepEqual(away(href), { to: LANDING_PATH, words: null }, href);
 });
 
 test("every sidebar destination has a route with the same gate", () => {

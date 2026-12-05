@@ -50,19 +50,32 @@ from bomesh.iam.catalog import PERMISSIONS_BY_NAME, Scope, permissions_at_scope
 
 _COLLECTION_SCOPED = permissions_at_scope(Scope.COLLECTION)
 _SPACE_SCOPED = permissions_at_scope(Scope.SPACE)
+#: ``items.item_type`` of the workspace's shared collections (the Browse scope).
+_STANDARD_COLLECTION = "standard"
 
 
 @dataclass(frozen=True, slots=True)
 class Principal:
-    """The authenticated user of a request.
+    """The caller of a request.
 
     ``session_id`` names the access session the bearer token resolved to; it is
-    ``None`` only for work done on a user's behalf outside a request (agent
-    tools, workflows, scripts).
+    ``None`` for work done on a user's behalf outside a request (agent tools,
+    workflows, scripts) and for :data:`ANONYMOUS`.
     """
 
     user_id: UUID
     session_id: UUID | None = None
+
+    @property
+    def anonymous(self) -> bool:
+        """A caller without a bearer token (visitor reads only, ``auth_contract.md``)."""
+        return self.user_id == _ANONYMOUS_ID
+
+
+_ANONYMOUS_ID = UUID(int=0)
+#: The principal of a request made without a token: no user has its ID, so it holds
+#: no membership and no grant; only the visitor preview of a public workspace serves it.
+ANONYMOUS = Principal(_ANONYMOUS_ID)
 
 
 @dataclass(frozen=True, slots=True)
@@ -167,6 +180,7 @@ class Authorizer:
         self._collection: dict[tuple[UUID, UUID, bool], frozenset[str]] = {}
         self._space: dict[tuple[UUID, UUID], frozenset[str]] = {}
         self._allowed: dict[tuple[UUID, UUID, str, bool], frozenset[UUID]] = {}
+        self._visitor: dict[tuple[UUID, str], frozenset[UUID]] = {}
         self._collections: dict[tuple[UUID, bool], frozenset[UUID]] = {}
         self._workspaces: dict[UUID, Tenant | None] = {}
         self._space_workspaces: dict[UUID, UUID | None] = {}
@@ -256,6 +270,19 @@ class Authorizer:
                 cached = await _is_active_member(session, principal.user_id, workspace_id)
             self._member[key] = cached
         return cached
+
+    async def is_visitor(self, principal: Principal, workspace_id: UUID) -> bool:
+        """Whether the caller previews the workspace as a visitor (``auth_contract.md``
+        "Visitor preview"): it is ACTIVE and PUBLIC and the caller, signed in or not,
+        holds no ACTIVE membership of it. Read per request like every lookup, so a
+        workspace made private or suspended ends the preview at the next request."""
+        workspace = await self.workspace(workspace_id)
+        return (
+            workspace is not None
+            and workspace.status == "active"
+            and workspace.visibility == "public"
+            and not await self.is_active_member(principal, workspace_id)
+        )
 
     async def active_members(
         self, user_ids: Iterable[UUID], workspace_id: UUID
@@ -563,10 +590,41 @@ class Authorizer:
                     result = await _reachable_collections(
                         session,
                         workspace_id,
-                        seeds=_granted_collections(principal, groups, permission),
+                        seeds=_granted_collections(
+                            _held_by(principal, groups, all_members=True), permission
+                        ),
                         include_deleted=include_deleted,
                     )
         self._allowed[key] = result
+        return result
+
+    async def visitor_collections(self, workspace_id: UUID, permission: str) -> frozenset[UUID]:
+        """The live STANDARD collections where ``all_members`` grants alone confer
+        ``permission``: all a visitor of the workspace holds (``item_model.md`` §6
+        rule 12). Personal and hidden system collections never count. Callers check
+        :meth:`is_visitor` first; this set does not."""
+        key = (workspace_id, permission)
+        cached = self._visitor.get(key)
+        if cached is not None:
+            return cached
+        result: frozenset[UUID] = frozenset()
+        if permission in _COLLECTION_SCOPED:
+            async with self._reading() as session:
+                reached = await _reachable_collections(
+                    session,
+                    workspace_id,
+                    seeds=_granted_collections(RoleAssignment.all_members.is_(True), permission),
+                    include_deleted=False,
+                )
+                if reached:
+                    result = frozenset(
+                        await session.scalars(
+                            select(Item.id).where(
+                                Item.id.in_(reached), Item.item_type == _STANDARD_COLLECTION
+                            )
+                        )
+                    )
+        self._visitor[key] = result
         return result
 
     async def _every_collection(self, workspace_id: UUID, include_deleted: bool) -> frozenset[UUID]:
@@ -911,8 +969,8 @@ def _conferred(rows: Iterable[tuple[str, str]], scope: Scope) -> frozenset[str]:
     return frozenset(result)
 
 
-def _granted_collections(principal: Principal, groups: frozenset[UUID], permission: str):
-    """Collections carrying a grant of the caller that confers ``permission`` there."""
+def _granted_collections(held_by: ColumnElement[bool], permission: str):
+    """Collections carrying a grant matching ``held_by`` that confers ``permission`` there."""
     return (
         select(RoleAssignment.item_id)
         .join(Role, and_(Role.id == RoleAssignment.role_id, Role.deleted_at.is_(None)))
@@ -921,7 +979,7 @@ def _granted_collections(principal: Principal, groups: frozenset[UUID], permissi
             RoleAssignment.deleted_at.is_(None),
             RoleAssignment.item_id.is_not(None),
             RolePermission.permission_code == permission,
-            _held_by(principal, groups, all_members=True),
+            held_by,
         )
     )
 
@@ -1062,6 +1120,7 @@ async def _reachable_collections(
 
 
 __all__ = [
+    "ANONYMOUS",
     "Authorizer",
     "ItemNode",
     "ItemRef",

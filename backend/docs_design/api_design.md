@@ -30,7 +30,7 @@ lifecycle, Spaces, Work, Requests, Manage, Platform console).
 | Singletons (`{parent}/settings`) have `Get`/`Update`, never `Create`/`Delete`. | [156](https://google.aip.dev/156) |
 | Revisions are a `revisions` sub-collection; each revision holds a `snapshot`; `POST {revision}:rollback`. | [162](https://google.aip.dev/162) |
 | `-` reads across parents in `List` (`workspaces/-/ingestionRuns/-/tasks`); responses use canonical names. | [159](https://google.aip.dev/159) |
-| Pagination `pageSize` (default 50, max 1000, coerced) / `pageToken` → `nextPageToken`; optional `totalSize`. Filtering `filter` ([AIP-160](https://google.aip.dev/160) syntax): on a string field a value containing `*` (quoted or not) is a case-insensitive wildcard (`displayName = "*term*"` matches a substring; `!=` negates it and, like every `!=`, also matches an unset field; `%` and `_` are literal); `field:*` tests presence (a scalar is set; a repeated field has a value, where the method lists it, e.g. ListItems `NOT document.topics:*`). Ordering `orderBy` (`"updateTime desc"`). | 132, [158](https://google.aip.dev/158), 160 |
+| Pagination `pageSize` (default 50, max 1000, coerced) / `pageToken` → `nextPageToken`; optional `totalSize`. Filtering `filter` ([AIP-160](https://google.aip.dev/160) syntax): on a string field a value containing `*` (quoted or not) is a case-insensitive wildcard (`displayName = "*term*"` matches a substring; `!=` negates it and, like every `!=`, also matches an unset field; `%` and `_` are literal); `field:*` tests presence (a scalar is set; a repeated field has a value, where the method lists it, e.g. ListItems `NOT document.concepts:*`). Ordering `orderBy` (`"updateTime desc"`). | 132, [158](https://google.aip.dev/158), 160 |
 | Partial responses: `view` enum (`BASIC`, `FULL`) where a resource has expensive parts. | [157](https://google.aip.dev/157) |
 | Create may take a user-chosen ID (`?{resource}Id=`), `validateOnly`, and `requestId` (UUID; retrying with the same id returns the first result) for idempotency. | [133](https://google.aip.dev/133), [155](https://google.aip.dev/155), [163](https://google.aip.dev/163) |
 | Optimistic concurrency: resources edited by several people carry `etag`; a stale `etag` on Update/Delete/transition is `ABORTED` (409). | [154](https://google.aip.dev/154) |
@@ -99,15 +99,15 @@ also reaches every collection and space. Owner and self rules in
 | Predefined role (`roles/…`) | Scope | Holds |
 | --- | --- | --- |
 | `workspaceAdmin` | workspace | Every permission grantable on a workspace (knowledge, taxonomy, sources, settings, people, audit) |
-| `workspaceMember` | workspace | Workspace, settings and assistant reads; members, groups, roles; `items.list`/`.search`/`.testIamPermissions` (reading itself comes from collection grants); contributions; topics; own library, conversations and artifacts; shares (`shares.*`: what a share may target is checked on the target); connector catalog; see/join/leave spaces, request types; create, list and withdraw own requests |
+| `workspaceMember` | workspace | Workspace, settings and assistant reads; members, groups, roles; `items.list`/`.search`/`.testIamPermissions` (reading itself comes from collection grants); contributions; concept schemes and concepts (read); own library, conversations and artifacts; shares (`shares.*`: what a share may target is checked on the target); connector catalog; see/join/leave spaces, request types; create, list and withdraw own requests |
 | `collectionViewer` | collection | `items.get`/`.list`/`.search`/`.testIamPermissions`, `itemShortcuts.get`/`.list`, `tasks.get`/`.list` |
 | `collectionEditor` | collection | viewer + `items.create`/`.update`/`.move`/`.publish`/`.verify`, `itemShortcuts.create`/`.delete`, `ingestionRuns.create` |
 | `collectionOwner` | collection | editor + `items.delete`/`.undelete`/`.getIamPolicy`/`.setIamPolicy`, `contributions.review`, request deciding (`COLLECTION_ACCESS`) |
 | `spaceMember` | space | Read the space, its members, announcements, events, materials, request types; leave |
 | `spaceStaff` | space | member + post announcements, events, materials; decide and answer the space's requests |
 | `spaceLead` | space | staff + update/delete the space, its IAM policy, members and request types |
-| `platformOperator` | platform | Accounts and workspaces (read), usage, pause/resume ingestion, ingestion runs/tasks (metadata), retry runs, audit metadata, connectors and ingestion policy (read), components, incidents |
-| `platformAdmin` | platform | operator + account and workspace lifecycle (create, suspend, activate, archive), connector and ingestion-policy changes, deciding `CONNECTOR` requests; never workspace content |
+| `platformOperator` | platform | Accounts and workspaces (read), usage, pause/resume ingestion, ingestion runs/tasks (metadata), retry runs, audit metadata, connectors and ingestion policy (read), taxonomy templates (read), components, incidents |
+| `platformAdmin` | platform | operator + account and workspace lifecycle (create, suspend, activate, archive), connector and ingestion-policy changes, taxonomy templates (create, edit, publish), deciding `CONNECTOR` requests; never workspace content |
 
 Custom roles live at `workspaces/{workspace}/roles/{role}`.
 
@@ -157,12 +157,18 @@ Workspaces
 Knowledge
   workspaces/{workspace}/items/{item}            (COLLECTION or DOCUMENT)
     ◇ …/items/{item}/preview                     (documents; singleton: how to show the file)
-    …/items/{item}/passages/{passage}
+    ◇ …/items/{item}/content                     (documents; singleton: the Structured Document as blocks)
     …/items/{item}/revisions/{revision}
     …/items/{item}/shortcuts/{shortcut}          (collections: shortcuts to documents; shortcut ID = document ID)
   workspaces/{workspace}/contributions/{contribution}
-  workspaces/{workspace}/topics/{topic}
-  workspaces/{workspace}/topicCorrections/{topicCorrection}
+  workspaces/{workspace}/conceptSchemes/{conceptScheme}
+    …/conceptSchemes/{conceptScheme}/concepts/{concept}   (concept ID = notation)
+    …/conceptSchemes/{conceptScheme}/groups/{group}
+    …/conceptSchemes/{conceptScheme}/versions/{version}   (published, read-only)
+  workspaces/{workspace}/conceptRules/{conceptRule}
+  workspaces/{workspace}/conceptProposals/{conceptProposal}
+  workspaces/{workspace}/sharedLabels             (list only)
+  conceptSchemes/{conceptScheme}                 (platform templates; same children)
 
 Ingestion
   connectors/{connector}                         (platform catalog)
@@ -257,12 +263,13 @@ weeklySummary}`, `lastWorkspace`. Get/Update, self only.
 ## 4. Workspaces, people, governance
 
 **Workspace** `workspaces/{workspace}` — system ID. `displayName`, `code`
-(unique web address, mutable, `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`),
+(unique web address, set on create and immutable — it is the workspace's
+object-storage prefix — `^[a-z0-9][a-z0-9-]{1,30}[a-z0-9]$`),
 `template` (`ENTERPRISE`, `CAMPUS`), `demo`, `visibility` (`PRIVATE`,
 `PUBLIC`; default `PRIVATE`), `state` (`CREATING`, `ACTIVE`,
 `SUSPENDED`, `ARCHIVED`), `ingestionState` (`ACTIVE`, `PAUSED`),
 `memberCount`, output-only `logoUri` (the signed logo URI from
-`branding.logo`, so the chooser and join page show it to non-members), `etag`, times. State rules for every method inside a
+`branding.logo`, so the directory and visitors see it without reading the settings), `etag`, times. State rules for every method inside a
 workspace: `CREATING` → `FAILED_PRECONDITION` reason `WORKSPACE_CREATING`;
 `SUSPENDED` → reason `WORKSPACE_SUSPENDED`; `ARCHIVED` is read-only (writes →
 reason `WORKSPACE_ARCHIVED`). Get, Suspend, Activate and Archive of the
@@ -270,15 +277,30 @@ workspace itself are exempt.
 
 A `PUBLIC` workspace lets any signed-in user join by themselves: `:join`
 makes them an active Member with `roles/workspaceMember`, the same membership
-an admin creates, so they read what members read and nothing is granted
-without it (`auth_contract.md`). Making a workspace private stops new joins
-and keeps every existing member.
+an admin creates (`auth_contract.md`). Public workspaces form a directory
+ordered by `memberCount` descending, then `displayName`; its first entry is
+the default workspace a client without membership opens. A non-member — signed out or signed in — is a
+*visitor* of an active public workspace and sees what a new member sees, with
+personal pages empty: GetWorkspace, the directory,
+ListItems/SearchItems without `query` over what the `all_members` principal
+reads in the Browse scope, the assistant's welcome message and every-role
+starters, the settings' `modules` and `branding`, the published taxonomy
+(ListConceptSchemes, GetConceptScheme, ListConcepts, GetConcept: published
+schemes and concepts, catalog fields), the spaces directory and its request
+types (catalog fields), and `roles/workspaceMember`; every action and every
+other method needs membership (`auth_contract.md` "Visitor preview"). Making a
+workspace private stops new joins and the visitor preview and keeps every
+existing member.
+
+Implementation status: visitor throttling (`429`) is not implemented, and
+ListSpaces/ListRequestTypes are deliberately not served to visitors while
+Community is unfinished (visitors do not see Spaces).
 
 | Method | HTTP | Permission |
 | --- | --- | --- |
 | CreateWorkspace | `POST /workspaces` (body: the Workspace, with input-only `initialAdminEmail`; `requestId`) → Operation (`CREATING` → `ACTIVE`) | `workspaces.create` (platform) |
-| GetWorkspace / ListWorkspaces | `GET /workspaces/{workspace}` / `GET /workspaces` (filter `state`, `template`, `code`, `displayName`, `visibility`; `filter=visibility = PUBLIC`: active public workspaces, to any signed-in user) | member; platform sees all (`workspaces.list`) |
-| UpdateWorkspace | `PATCH /workspaces/{workspace}` (`displayName`, `code`, `visibility`) | `workspaces.update` |
+| GetWorkspace / ListWorkspaces | `GET /workspaces/{workspace}` / `GET /workspaces` (filter `state`, `template`, `code`, `displayName`, `visibility`; `orderBy` `memberCount`, `displayName`; `filter=visibility = PUBLIC`: the directory of active public workspaces, to anyone, signed in or not, in directory order unless `orderBy` is given) | member, or a visitor of an active public workspace (no token needed); platform sees all (`workspaces.list`) |
+| UpdateWorkspace | `PATCH /workspaces/{workspace}` (`displayName`, `visibility`; `code` is immutable → `INVALID_ARGUMENT`) | `workspaces.update` |
 | JoinWorkspace | `POST …:join` → the caller's Member (`roles/workspaceMember`); not `PUBLIC` and `ACTIVE` → `NOT_FOUND`; already a member → `ALREADY_EXISTS`; suspended member → `FAILED_PRECONDITION` reason `MEMBER_SUSPENDED`; a member who left or was removed is reactivated | none (self) |
 | LeaveWorkspace | `POST …:leave` → ends the caller's membership like DeleteMember; last admin → `FAILED_PRECONDITION` reason `LAST_ADMIN` | none (self, active members) |
 | ArchiveWorkspace | `POST …:archive` `{confirmationCode}` (must equal `code`) | `workspaces.archive` |
@@ -311,7 +333,7 @@ deletes the image); `branding.mapBackground.strength` changes only the
 strength. Both write an audit entry.
 
 `branding.logo` is the workspace's square mark, shown instead of its initial
-in the sidebar switcher, the workspace chooser and the join page: output-only
+in the sidebar switcher, the workspace chooser and the visitor preview: output-only
 `uri` (signed, short-lived), `fileName`, `updateTime`. Like the map background
 it is an object in document storage referenced from `tenants.settings` (JSON,
 no column: one optional image per workspace that nothing filters or joins on),
@@ -328,7 +350,8 @@ image). Both write an audit entry.
 **Assistant** ◇ `…/assistant` — `instructions` (≤ 2000), `answerLength`
 (`CONCISE`, `BALANCED`, `DETAILED`), `capabilities {webSearch, fileWork,
 charts}`, `welcomeMessage`, `starterPrompts [{title, prompt, roles[]}]` (≤ 3
-per role), `etag`. Get (members) / Update (`workspaces.updateAssistant`).
+per role), `etag`. Get (members; a visitor of a public workspace gets only
+`welcomeMessage` and the every-role starters) / Update (`workspaces.updateAssistant`).
 
 **WorkspaceOverview** ◇ `…/overview` — output only; Get with `timeZone`,
 `window` (`P1D`, `P7D`, `P30D`). Attention items (`kind`: `CONTRIBUTIONS_WAITING`,
@@ -339,13 +362,18 @@ per role), `etag`. Get (members) / Update (`workspaces.updateAssistant`).
 
 **Member** `…/members/{member}` — `user`, `displayName`, `email`, `state`
 (`ACTIVE`, `SUSPENDED`), `roles[]` (output, from IAM), `groups[]` (output),
-`joinTime`, `lastActiveTime`.
+`joinTime`, `lastActiveTime`, `affiliation` (`{units[], programs[], cohort,
+source (DIRECTORY, ADMIN)}`; personal data used only to rank search and
+retrieval, shown only on the caller's own membership or to `members.update`
+holders; members never set it themselves; `auth_contract.md`).
 
 | Method | HTTP | Permission |
 | --- | --- | --- |
 | CreateMember | `POST …/members` `{user}` + `roles[]` (granted in the same call) | `members.create`; cannot grant beyond the caller's own roles |
 | GetMember / ListMembers | `GET` | `members.get` / `members.list` (filter `state`, `roles`, `groups`, `name`, `displayName` (user name, else email), `email`; a `name` filter batch-reads members, missing ones simply absent; `totalSize`) |
-| DeleteMember | `DELETE` (ends membership; account untouched) | `members.delete`; not self; not the last admin |
+| UpdateMember | `PATCH` `affiliation` (`{units[], programs[], cohort}`: org-unit and program concepts of the workspace's authority schemes, entry year; `source` becomes ADMIN) | `members.update` |
+| ImportMemberAffiliations | `POST …/members:importAffiliations {rows[] {email, program, unit, cohort}, validateOnly}` — the registrar list (`source` DIRECTORY); atomic, a bad row → INVALID_ARGUMENT on `rows[i].…`; members an admin set are left untouched (`skippedMembers`) → `{members[], skippedMembers[]}` | `members.update` |
+| DeleteMember | `DELETE` (ends membership and deletes the affiliation; account untouched) | `members.delete`; not self; not the last admin |
 | SuspendMember / ActivateMember | `POST …:suspend` / `:activate` | `members.suspend`; not self; not the last admin |
 
 Role changes are `workspaces/{workspace}:setIamPolicy` (read-modify-write with
@@ -398,7 +426,7 @@ Get/List only.
 `SOURCES`, `PEOPLE`, `SETTINGS`, `SPACES`, `REQUESTS`, `SIGN_IN`), `action`,
 `description` (fixed template: action and resource type, never titles), `target`, `outcome` (`SUCCEEDED`, `FAILED`), `ipAddress`,
 `createTime`. List/Get; List filters on `category`, `actor`, `outcome`, `action`
-(e.g. Topics' "Last imported" line reads the last `action = "ImportTopics"`) and
+(e.g. the taxonomy's "Last imported" line reads the last `action = "ImportConcepts"`) and
 `createTime`; `workspaces/-/auditEvents` lists across workspaces
 (platform). ListAuditEvents and ListPlatformAuditEvents return `totalSize`. `GET …/auditEvents:summarize?window=&timeZone=` returns counts per
 bucket (activity charts); workspace only, no `workspaces/-` form. `POST …/auditEvents:export` (`filter`) → Operation
@@ -438,17 +466,38 @@ exactly one facet:
   only; roots are always boundaries), `discoverable` (roots), `acceptsContributions`,
   `childCount`, `documentCount` (output, readable published, subtree), `shortcutCount` (output, visible shortcuts).
 - `document` — `fileName`, `mimeType`, `sizeBytes`, `purpose` (`KNOWLEDGE`,
-  `CONVERSATION_ATTACHMENT`), `topics[]`, `assistantTopics[]`
-  (output: the subset of `topics` the assistant applied), `summary`,
+  `CONVERSATION_ATTACHMENT`), `concepts[]` (`{concept, scheme, primary,
+  section, confidence, source (RULE, LEXICAL, KNN, LLM, HUMAN), state
+  (SUGGESTED, ACCEPTED), evidence {quote}, reviewer, reviewTime}`; reads omit
+  REJECTED), `issuance` (`{issuer, campus, number, issueDate, effectiveDate,
+  supersedes[]}`), `applicability` (`{level (INSTITUTION, UNIT, PROGRAM,
+  COHORT), units[], programs[], cohorts[]}`), `summary`,
   `languageCode`, `owner` (member), and output `contentState` (`PENDING`,
   `AVAILABLE`, `FAILED`; derived: `AVAILABLE` once a current revision exists,
   `FAILED` when the upload failed, else `PENDING`), `publicationState` (`PUBLISHED`, `UNPUBLISHED`),
   `collectionKind` (`STANDARD` = the workspace's shared knowledge, `PERSONAL`
   = a member's My files, their private scope),
-  `indexingState` (`PENDING`, `RUNNING`, `SUCCEEDED`, `FAILED`, `OUTDATED`,
-  `UNSUPPORTED`), `indexingError`, `lastIngestionRun`, `revision`,
-  `verification`, `origin`, `qualityIssues[]` (editors), `cover`,
-  `uploadUri` (`PENDING`, creator).
+  `indexingState` (`PENDING`, `RUNNING`, `ANALYZED` = analyzed, not indexed
+  because unpublished, `HELD` = published but its assessment awaits an
+  acknowledgement, `SUCCEEDED`, `FAILED`, `OUTDATED`, `UNSUPPORTED`;
+  `document_contract.md` "Analysis and indexing"), `indexingError`,
+  `lastIngestionRun`, `revision`, `verification`, `origin`, `qualityIssues[]`
+  (editors), `assessment` (editors and reviewers of an open contribution on
+  it; below), `cover`, `uploadUri` (`PENDING`, creator).
+
+`assessment` (`DocumentAssessment`, output only, absent until the document
+is analyzed) is the value gate's judgement of the current revision
+(`document_contract.md` "Value assessment"): `verdict` (`OK`, `REVIEW`,
+`REJECT`), `value` (`HIGH`, `MEDIUM`, `LOW`, `NONE`; unset without a model
+answer), `flags[]` (`PERSONAL_DATA`, `JUNK`, `LOW_VALUE`, `DUPLICATE`,
+`TEST_CONTENT`, `UNREADABLE`), `reasons[]` (≤ 3 short phrases), `duplicates[]`
+(near-duplicate item names the caller can read), `acknowledged` (`{by`
+(member), `time`, `note}`; only when an acknowledgement covers the current
+revision) and `revisionNumber` (the revision assessed). Filters
+`document.assessment.verdict`, `document.assessment.flags:` (and `:*`),
+`document.assessment.acknowledged:*`; SearchItems facet
+`document.assessment.flags`. The filters and the facet match only documents
+whose assessment the caller may read.
 
 `cover` (`DocumentCover`) rides on every Item and Home entry, so a list
 renders what a document's first page looks like without a content read: N
@@ -474,17 +523,17 @@ collection, and it is `PUBLISHED` (or the caller holds `items.update` there).
 | CreateItem | `POST …/items` (`requestId`) → documents return `PENDING` + signed `uploadUri` and the `itemType` of the declared MIME type and file name; collections are `STANDARD`; `POST /upload/api/v1/workspaces/{workspace}/items` multipart for one-call upload | `items.create` on `parentItem` (on the workspace for a root collection). Documents only under collections; new documents are `PUBLISHED`; non-editors contribute instead |
 | CompleteItemUpload | `POST …/items/{item}:completeUpload` (validates the stored object; content of another file class than `itemType` fails the upload: `contentState FAILED`, error code `ITEM_TYPE_MISMATCH`) | creator |
 | GetItem | `GET …/items/{item}` (`view`), `?alt=media` → 302 to the signed original | `items.get` |
-| ListItems | `GET …/items` — `filter` over `name` (batch read: `name = "…/items/a" OR name = "…/items/b"`; names the caller cannot read, or that do not exist, are simply absent, as GetItem would deny them), `parentItem` (`""` = roots), `ancestors:` (subtree), `spaces:` (items a space holds as materials: pinned items and everything under pinned collections), `itemKind`, `itemType`, `displayName`, `document.*` (MIME type, language code, topics, assistant topics, owner, summary, purpose, states, collection kind, origin, verification, quality issues); presence `field:*` (a repeated field has a value, any other is set: `NOT document.topics:*` = without a topic, `NOT document.summary:*` = without a summary); `orderBy`; `showDeleted`; `showLocked` | `items.list` (visible items only) |
-| SearchItems | `POST …/items:search` `{query, filter, facetSpecs[], orderBy, relatedItem, contentSearchSpec, pageSize, pageToken}` → documents with snippets/passages, permission-filtered facets (value facets, and `intervals` buckets for `updateTime`) | `items.search`. The one catalog and retrieval search; hits are re-authorized in PostgreSQL. A text search (`query`, `relatedItem`) waits at most `BOMESH_SEARCH_DEADLINE_SECONDS` (default 8 s) for the query embedding and the index together; past it, or when either fails → `UNAVAILABLE` (503) reason `SEARCH_UNAVAILABLE` (retryable). A search matching nothing returns empty facets except disjunctive ones whose own clause matched nothing |
-| UpdateItem | `PATCH` — `displayName`, collection settings, document metadata; `collection.inheritAccess` also needs `items.setIamPolicy` | `items.update` |
+| ListItems | `GET …/items` — `filter` over `name` (batch read: `name = "…/items/a" OR name = "…/items/b"`; names the caller cannot read, or that do not exist, are simply absent, as GetItem would deny them), `parentItem` (`""` = roots), `ancestors:` (subtree), `spaces:` (items a space holds as materials: pinned items and everything under pinned collections), `itemKind`, `itemType`, `displayName`, `document.*` (MIME type, language code, concepts and suggested concepts (concept or scheme names), uncertain schemes, issuer, applicability units and programs, owner, summary, purpose, states, collection kind, origin, verification, quality issues, assessment verdict, flags and acknowledgement); presence `field:*` (a repeated field has a value, any other is set: `NOT document.concepts:*` = without an accepted concept, `NOT document.summary:*` = without a summary); `orderBy`; `showDeleted`; `showLocked` | `items.list` (visible items only); a visitor of an active public workspace (no token needed) lists only what the `all_members` principal reads in the Browse scope, `showLocked`/`showDeleted` ignored (`auth_contract.md` "Visitor preview") |
+| SearchItems | `POST …/items:search` `{query, filter, facetSpecs[], orderBy, relatedItem, contentSearchSpec, pageSize, pageToken}` → documents with snippets and content `references` (blocks of the Structured Document: `refs`, `quote`, `location`), permission-filtered facets (value facets, `prefixes` per scheme for `document.concepts`, and `intervals` buckets for `updateTime`), and `interpretation` (concepts the query mapped to, ambiguities, results grouped per option; see below) | `items.search`. A visitor of an active public workspace (no token needed) may search without `query` and `relatedItem` only — filter, facets and `orderBy` over what the `all_members` principal reads in the Browse scope, no snippets; a `query` or `relatedItem` without membership → `401` (no token) / `403` (`auth_contract.md` "Visitor preview"). The one catalog and retrieval search; hits are re-authorized in PostgreSQL. A text search (`query`, `relatedItem`) waits at most `BOMESH_SEARCH_DEADLINE_SECONDS` (default 8 s) for the query embedding and the index together; past it, or when either fails → `UNAVAILABLE` (503) reason `SEARCH_UNAVAILABLE` (retryable). A text search reaches only indexed documents: an unpublished (`ANALYZED`) or `HELD` document has no vectors and is found by its title, metadata, concepts, folder and assessment through filters and ListItems only. A search matching nothing returns empty facets except disjunctive ones whose own clause matched nothing |
+| UpdateItem | `PATCH` — `displayName`, collection settings, document metadata (`document.concepts` sets a document's whole-document concepts: listed → ACCEPTED, reviewed by the caller (machine assignments keep their source, new ones are HUMAN), unlisted → REJECTED; `document.issuance`, `document.applicability` replace the field and are never overwritten by extraction afterwards); `collection.inheritAccess` also needs `items.setIamPolicy` | `items.update` |
 | DeleteItem / UndeleteItem | `DELETE` (`force` for a non-empty collection; the live subtree is deleted together) / `POST …:undelete` (restores that cohort and its search visibility; 30-day retention). DELETED items are shown only to `items.undelete` holders and never serve content | `items.delete` / `.undelete` on every access boundary in the cohort (`SUBTREE_HAS_FOREIGN_BOUNDARY`); personal collections cannot be deleted |
 | MoveItem | `POST …:move` `{destinationParent, etag}` | `items.move` + `items.create` on the destination; crossing an access boundary also needs `items.setIamPolicy` on the source boundary; not for source-managed items, candidates of open contributions (`CONTRIBUTION_OPEN`), conversation attachments, personal collections, or into another member's personal collection |
 | ImportCollections | `POST …/items/{item}:importCollections` `{rows[] {path[], description?}, validateOnly}` — creates the missing folders of a folder tree under this COLLECTION in one transaction (MERGE only: nothing existing is renamed, moved, re-described or deleted); each row names a folder by display names from `{item}` down (≤ 1000 rows, ≤ 8 segments of 1–512 characters), a segment matches a readable live child collection case- and whitespace-insensitive (an unreadable folder is absent), missing segments are created parents first like CreateItem folders (`inheritAccess` true) → `{created[] {item, path[], row}, unchangedCount, skippedRows[{row, reason}]}`; a row that cannot apply (bad name, too deep, listed twice, ambiguous name, under a skipped folder, no `items.create` there) is skipped with a fixed English reason and never applied half-way. The client parses the JSON file; no `requestId` (re-running is a no-op by matching) | `items.create` on `{item}`, plus `items.create` on an existing descendant with its own access a new folder goes under (else that row is skipped) |
-| PublishItem / UnpublishItem | `POST …:publish` / `:unpublish` (documents; never starts processing) | `items.publish` |
+| PublishItem / UnpublishItem | `POST …:publish` `{etag, acknowledgeAssessment, assessmentNote}` / `:unpublish` (documents). Publishing enqueues the document for indexing (a coalesced `PUBLISH` run, `document_contract.md` "Analysis and indexing"); unpublishing keeps its index points and hides them. The value gate: a current-revision assessment `REVIEW`/`REJECT` not yet acknowledged → `FAILED_PRECONDITION` `ASSESSMENT_REVIEW_REQUIRED` (`ErrorInfo.metadata` `verdict`, `flags` comma-separated, `revisionNumber`) unless `acknowledgeAssessment: true` with `assessmentNote` (required, ≤ 500 characters; stored for the revision and audited as `AcknowledgeAssessment`). Already PUBLISHED → `FAILED_PRECONDITION`, except a `HELD` document with `acknowledgeAssessment`: the acknowledgement is recorded and the document enqueued (releasing it) | `items.publish` |
 | VerifyItem | `POST …:verify` | `items.verify` |
 | MergeItem | `POST …:merge` `{targetItem}` — in one transaction every reference to this duplicate (shortcuts, saved and recent items, space materials, message attachments) is re-pointed to the target (deduplicated), the duplicate is deleted and the merge is audited; UndeleteItem restores only the duplicate | `items.delete` here + `items.update` on target |
 | GetItemPreview | ◇ `GET …/items/{item}/preview` (`revision` optional) — how to show the document's own file, independent of processing, from the preview engine: `state` (READY, PREPARING, UNAVAILABLE), one `representation` of six kinds (PDF, IMAGE, TABLE, TEXT, MEDIA, ARCHIVE) the engine makes once per revision (worker, on content arrival or first read), and the `original` for download | `items.get` |
-| GetPassage / ListPassages | `GET …/passages/{passage}` (citation target; always of `document.indexedRevision`) / `GET …/passages` | `items.get` |
+| GetItemContent | ◇ `GET …/items/{item}/content` (`revision`, `version`, `anchor`, `view` FULL\|OUTLINE, `pageSize` ≤200 blocks, `pageToken`) — the document's Structured Document as BoMesh blocks (`ContentNode`: headings, paragraphs, lists, tables with spans, code, formulas, pictures), a window of the reading flow or its outline; what an artifact revision's viewer draws (citations open in the Original). Reads PostgreSQL once and at most one object; never the original, the index or a parser. `CONTENT_NOT_PROCESSED` before processing; `CONTENT_VERSION_UNAVAILABLE` when the `version` is gone. An artifact's item is readable here under the artifact's read rule | `items.get` |
 | GetItemRevision / ListItemRevisions | `GET …/revisions[/{revision}]` — newest first; created by upload, approved new revisions, source versions and rollback | `items.get` |
 | RollbackItem | `POST …/revisions/{revision}:rollback` (reuses the stored object; not for source-managed documents) | `items.publish` |
 | Get/Set/TestItemIamPermissions | `POST …:getIamPolicy` etc. | `items.getIamPolicy` / `.setIamPolicy` on collections only; `workspaceMembers` may only hold `roles/collectionViewer`; personal collections cannot be shared |
@@ -507,21 +556,62 @@ value each, in request order, with `interval` instead of `value`. `spaces`
 counts documents per live space holding them (as the `spaces:` filter); values
 are space IDs with the space's display name.
 
-Topics are a two-level taxonomy (DOMAIN → TOPIC), and `document.topics`
-is hierarchical in both the filter and the facet, like `ancestors:` for
-collections: `document.topics:"…/topics/{domain}"` matches documents tagged
-with the domain or with any topic under it, and the domain's facet value
-counts those documents once. A TOPIC has no children, so it matches only
-its own tags. Every consumer of the filter (Browse, saved searches, ListItems,
-Manage) wants the domain's documents; agent retrieval does not filter by
-topic.
+`document.concepts` is hierarchical in both the filter and the facet, like
+`ancestors:` for collections: `document.concepts:"…/concepts/{c}"` matches
+documents with an ACCEPTED assignment of `c` or of any concept under it in the
+published hierarchy (the closure of the published version; poly-hierarchy
+counts a document once). Each restriction is one such condition; clients
+compose them with AIP-160 (OR within a scheme, AND across schemes:
+`(document.concepts:"…/a" OR document.concepts:"…/b") AND
+document.concepts:"…/c"`). A scheme name instead of a concept,
+`document.concepts:"…/conceptSchemes/{s}"`, matches documents with any
+ACCEPTED whole-document concept of scheme `s` (`NOT` = not yet labeled in
+`s`), so a view never enumerates a scheme's concepts. `document.suggestedConcepts:`
+is the same over SUGGESTED assignments (Studio's review queue).
+`document.uncertainSchemes:"…/conceptSchemes/{s}"` matches documents the
+classifier left uncertain in `s` (the unclassified pool; `:*` = in any scheme);
+its facet counts documents per scheme. The facets of both take
+`prefixes[]` (scheme names, Vertex AI Search `FacetKey.prefixes`): one facet
+per scheme; with `excludedFromFilter` a facet ignores only the restrictions
+naming concepts of its own schemes (without `prefixes`, every restriction on
+its field). Values are concept names with the current prefLabel as
+`displayName`. `prefixes` on another field, or naming no scheme of the
+workspace, is INVALID_ARGUMENT. `document.issuance.issuer` (`=`/`!=`) and
+`document.applicability.units:` / `.programs:` (hierarchical in their
+authority schemes, `:*` allowed) filter on document metadata.
+
+Search and agent retrieval never filter by concept unless the caller sets
+that filter. A text search maps the query to published concepts
+(`interpretation.concepts`: labels, diacritic-free forms, `queryExpansion`
+groups; one entry per concept), boosts the documents assigned them and adds a
+recall pass over those documents (readable, at most 5,000), merged by rank
+fusion (RRF, k = 60; chunks a pass scores equally share their rank) and scaled by 1 + 0.5 × the share of the reading's schemes
+a document matches. A label several
+schemes share is read deterministically: a scheme another query term already
+settles excludes its reading; a subject term without a document type prefers
+the document type; otherwise it is an ambiguity with at most 3 options (in
+scheme tab order; `displayName` "scheme: concepts", `filter` the option's
+concepts ORed) whose results come back as `interpretation.groups` (first page
+only, at most 5 each, same filter and visibility: a group holds only documents
+with an accepted label on one of its option's concepts or under them). `interpretation` is omitted
+when the query names no concept; only the caller's own query text is read. A member's `affiliation`
+boosts documents applying to their program, unit or cohort (× 1.3); a
+document explicitly scoped to other units or programs (set by a person, or
+extracted with confidence ≥ 0.9) is left out unless the query names them, and
+institution-wide or unscoped documents are always kept. When the query's
+document type is time-sensitive, recent documents rank first (× 1 + ½^(age /
+90 days)); superseded documents rank lower (× 0.5) unless the query asks for
+history. `knowledge_search`
+applies the same interpretation and returns the groups with the reading it
+used (`conversation_loop.md`).
 
 Asking for access is `CreateRequest` with `kind: COLLECTION_ACCESS`.
-Reviewers of an open contribution may `GetItem`, `GetItemPreview` and
-download its candidate document — nothing else. NEW_REVISION contributions
-always target the replaced document's governing collection; while a
-contribution is open its candidate cannot move, be deleted or change content,
-and approval requires the contribution `etag` the reviewer saw.
+Reviewers of an open contribution may `GetItem`, `GetItemPreview`,
+`GetItemContent` and download its candidate document — nothing else.
+NEW_REVISION contributions always target the replaced document's governing
+collection; while a contribution is open its candidate cannot move, be
+deleted or change content, and approval requires the contribution `etag` the
+reviewer saw.
 
 **Contribution** `…/contributions/{contribution}` — `kind`
 (`NEW_DOCUMENT`, `NEW_REVISION`), `origin` (`MEMBER`, `SOURCE`), `item` (the
@@ -531,16 +621,19 @@ in a source's target collection), `itemDisplayName` and `itemIndexingState`
 count on the server without reading every candidate), `targetCollection` (empty = let the
 assistant suggest), `replacesItem` (`NEW_REVISION`), `contributor`, `source`,
 `note`, `changeSummary`, `suggestions` (output), `flags[]` (output, with
-`relatedItem`), `audienceSummary`, `state` (`ANALYZING`, `IN_REVIEW`,
+`relatedItem`; `DUPLICATE`, `NEW_REVISION`, `PERSONAL_DATA`,
+`UNSEARCHABLE_FORMAT`, `JUNK`, `LOW_VALUE` — `PERSONAL_DATA`, `DUPLICATE`,
+`JUNK` (junk, test content, unreadable) and `LOW_VALUE` (flag `low_value` or
+value LOW/NONE) also follow the candidate's value assessment), `audienceSummary`, `state` (`ANALYZING`, `IN_REVIEW`,
 `CHANGES_REQUESTED`, `APPROVED`, `REJECTED`, `WITHDRAWN`), `decision`,
 `events[]` (view `FULL`), times, `etag`.
 
 | Method | HTTP | Permission |
 | --- | --- | --- |
 | CreateContribution | `POST …/contributions` (`requestId`) — puts a personal document up for review without copying it | `contributions.create` |
-| GetContribution / ListContributions | `GET` (`view`) / `GET` — `filter` `name` (batch read), `state`, `targetCollection`, `contributor = "workspaces/w/members/me"`, `flags`, `kind`, `origin`, `source`, `item` (batch: the contributions of a page of documents), `itemDisplayName` (wildcards), `itemIndexingState` (Review = open AND (`kind = NEW_REVISION` OR the candidate SUCCEEDED, OUTDATED or UNSUPPORTED)) | contributor; reviewers (`contributions.review` on the target collection) |
+| GetContribution / ListContributions | `GET` (`view`) / `GET` — `filter` `name` (batch read), `state`, `targetCollection`, `contributor = "workspaces/w/members/me"`, `flags`, `kind`, `origin`, `source`, `item` (batch: the contributions of a page of documents), `itemDisplayName` (wildcards), `itemIndexingState` (Review = open AND (`kind = NEW_REVISION` OR the candidate ANALYZED, SUCCEEDED, OUTDATED or UNSUPPORTED)) | contributor; reviewers (`contributions.review` on the target collection) |
 | DeleteContribution | `DELETE` (`REJECTED`/`WITHDRAWN` only) | contributor |
-| ApproveContribution | `POST …:approve` `{targetCollection, topics[], summary, title, recordCorrection}` — moves the candidate into the collection and publishes it (source candidates are published in place; `NEW_REVISION` appends a revision to `replacesItem`); `title` renames the published document (`displayName`; `fileName` unchanged; usually the assistant's `suggestions.title`); `recordCorrection` records a TopicCorrection when `topics` differ from the suggested ones. A NEW_DOCUMENT candidate must be processed first (`indexingState` SUCCEEDED, OUTDATED or UNSUPPORTED, else `CANDIDATE_NOT_PROCESSED`): processing comes before review. A NEW_REVISION candidate of another file class than `replacesItem` → `ITEM_TYPE_MISMATCH` (also at create). **Never starts an ingestion run** | `contributions.review` and `items.publish` on the target collection |
+| ApproveContribution | `POST …:approve` `{targetCollection, concepts[], summary, title, acknowledgeAssessment, assessmentNote}` — moves the candidate into the collection and publishes it (source candidates are published in place; `NEW_REVISION` appends a revision to `replacesItem`); `title` renames the published document (`displayName`; `fileName` unchanged; usually the assistant's `suggestions.title`); `concepts` become the published document's ACCEPTED assignments of their schemes (the first of each scheme is primary). A NEW_DOCUMENT candidate must be analyzed first (`indexingState` ANALYZED, SUCCEEDED, OUTDATED or UNSUPPORTED, else `CANDIDATE_NOT_PROCESSED`): analysis comes before review, indexing after approval. The value gate applies as in PublishItem (`ASSESSMENT_REVIEW_REQUIRED`, `acknowledgeAssessment` + `assessmentNote`). A NEW_REVISION candidate of another file class than `replacesItem` → `ITEM_TYPE_MISMATCH` (also at create). Approval publishes, so it enqueues the published document for indexing (`PUBLISH` run) like PublishItem | `contributions.review` and `items.publish` on the target collection |
 | RequestContributionChanges | `POST …:requestChanges` `{message}` | `contributions.review` |
 | RejectContribution | `POST …:reject` `{message}` | `contributions.review` |
 | WithdrawContribution | `POST …:withdraw` | contributor (`MEMBER` origin) |
@@ -550,55 +643,118 @@ Sources with `publishingPolicy: REVIEW_FIRST` open `SOURCE` contributions for
 new files and `NEW_REVISION` ones for changed published files; the published
 revision keeps answering until approval.
 
-**Topic** `…/topics/{topic}` — `displayName`, `description`, `kind`
-(`DOMAIN`, `TOPIC`), `parentTopic` (topics only), `icon` (an icon name
-`^[a-z][a-z0-9-]{0,63}$`; a TOPIC without one shows its domain's), `color`
-(`#RRGGBB`, case-insensitive, stored lowercase; set on domains, whose topics
-show it) — a malformed `icon`/`color` is INVALID_ARGUMENT on that field and
-empty clears it — `state`
-(`PROPOSED`, `ACTIVE`, `REJECTED`, `DELETED`), `evidence[]` (output:
-contributions that proposed it, filtered to the caller), `documentCount`
-(readable published, output), `inReviewCount` (reviewers only; a DOMAIN's
-counts take each document or contribution tagged with it or any of its
-topics once), and the
-classification signals of a TOPIC: `keywords[]`, `synonyms[]`, `guidance`
-(for the assistant), `examples[]` (≤ 5 readable documents; reads show the
-visible ones) and `rules[]` (`{collection}` subtree or `{source}`). CLASSIFYING
-(`document_contract.md` "Processing") checks the rules first: a document a
-rule matches gets exactly the matching rules' topics and the model is not
-called; otherwise the model reads every candidate with its signals and
-example titles. There is no confidence threshold. ListTopics `view` BASIC
-(the default) omits the Studio fields — the signals, `evidence[]` and
-`inReviewCount` — so pickers, filters and chips read names, kinds, colours and
-`documentCount` only; Studio asks for FULL, which GetTopic always returns.
+**ConceptScheme** `…/conceptSchemes/{conceptScheme}` (platform templates:
+`conceptSchemes/{conceptScheme}`) — one taxonomy axis (skos:ConceptScheme):
+`displayName`, `description`, `purpose` (`CLASSIFICATION` labels documents;
+`AUTHORITY` — org units, programs, campuses — is referenced by document
+metadata and member affiliations, never assigned), `position` (tab order; the
+lowest classification scheme feeds Home), `cardinality {min, max, primary}`,
+`maxDepth`, `assignTopConcepts`, `sectionAssignments`, `llmPolicy` (`ALWAYS`,
+`FALLBACK`, `NEVER`), `autoThreshold` (≥ → ACCEPTED), `reviewThreshold` (≥ →
+SUGGESTED; below: not recorded, the document stays in the scheme's
+unclassified pool), `template` (fork source), output `templateVersion`,
+`publishedVersion`, `unpublishedChanges`, `etag`. Schemes are data of the
+workspace: the university template brings domain, function, document-type
+and audience schemes plus org-unit and program authorities; an enterprise
+workspace may hold a single `subject` scheme. Behaviour comes from the
+settings, never from scheme codes.
+
+Concepts, groups and settings form a **working copy**; `:publish` validates
+it (blocking I1–I8, warnings W1/W3/W4: `item_model.md` "Taxonomy") and writes
+an immutable **ConceptSchemeVersion** `…/versions/{version}` (`publishTime`,
+`publisher`, `conceptCount`, `changes[] {kind (ADDED, RELABELED, REDEFINED,
+MOVED, DEPRECATED, THRESHOLDS, SETTINGS, GROUPS), concept, group,
+replacedBy[]}`, `warnings[]`, `reclassification {remappedCount, rerank[],
+rerunParents[], patternsChanged[], thresholdsChanged, state, runs[]}`), rebuilds the hierarchy
+closure and remaps merged concepts, all in one transaction. Machines
+(classification, query mapping, filters and facets) read only published
+versions; people see a concept's current labels at once. Reclassification
+follows the diff and touches only the affected documents:
+
+| Change | Reclassification | Model |
+| --- | --- | --- |
+| Relabel, redefine (other than `matchPatterns`), move, settings, groups | none (a move only rebuilds the closure) | no |
+| Merge `A → B` (one `replacedBy`) | assignments of A remapped to B in the publish transaction (`remappedCount`) | no |
+| Split `A → A1, A2` (several `replacedBy`) | documents carrying A reranked among the replacements (`rerank[]`); a human A label gets SUGGESTED rows only | yes, A's documents |
+| New narrower concept under P | documents carrying P reranked among P and its children (`rerunParents[]`) | yes, P's documents |
+| Deprecation without replacement | machine assignments REJECTED (`evidence.reason = deprecated`), and so are the rule rows they implied (`evidence.premise`) unless another live label or a collection/source rule implies them too; documents left without any label of a scheme with `minLabels ≥ 1` rerun that scheme | yes, those documents |
+| Thresholds | machine assignments re-routed by their stored confidence (`thresholdsChanged`); a model pick nothing corroborated is never accepted; the rule rows a re-routed row implied take its state and confidence (rejected with it) | no |
+| ConceptRule create/update/delete | rule assignments re-evaluated on documents matching the old or new condition | no |
+| `matchPatterns` of a concept (`patternsChanged[]`) | in the publish request, like a rule change: documents whose current label of the scheme came from a pattern or rule, or whose title, number or first heading (their leading indexed chunks) an old or new pattern of a changed concept matches, get the scheme's pattern labels re-evaluated (one match settles the scheme, replacing its machine rows when that settles it; otherwise stale pattern rows are removed), then their `implies` rule rows and outcomes | no |
+
+After commit the model-bound part becomes `CLASSIFY_ONLY` ingestion runs
+(`trigger` TAXONOMY, at most 1000 documents each, `runs[]`); `state` is
+PENDING until scheduled, RUNNING while runs are open, then DONE. A scheme's
+first version classifies nothing by itself: existing documents are labelled by
+an explicit `CLASSIFY_ONLY` run. Every change handled without the model also
+recomputes the documents' classification outcome for each scheme it touched,
+implied schemes included: `ASSIGNED` with the highest live label confidence
+(a rule 1.0), `UNCERTAIN` once an assigned scheme has no live label left
+(`EMPTY`, `UNCERTAIN`, `FAILED` stay), at the scheme's published version.
+
+**Concept** `…/conceptSchemes/{conceptScheme}/concepts/{concept}` (ID = the
+notation: immutable, never reused in the scheme) — `prefLabels[]`,
+`altLabels[]`, `hiddenLabels[]` (`{languageCode, text}`; compared normalized:
+NFC, case and spacing folded, diacritics kept), `definition` and a `vi`
+prefLabel (required to publish), `scopeNote`, `examples[]` (≤ 5),
+`broader[]` (several = poly-hierarchy), `related[]`, `mappings[] {system,
+code, label, match}` (`match` `EXACT`, `CLOSE`, `BROAD`, `NARROW`, `RELATED`:
+skos:exactMatch, closeMatch, broadMatch, narrowMatch, relatedMatch),
+`matchPatterns[]` (≤ 20 RE2-compatible patterns),
+`timeSensitive`, `color` (top concepts; narrower ones inherit it), `icon`,
+output `displayName`, `state` (`DRAFT`, `PUBLISHED`, `DEPRECATED`, `DELETED`),
+`deprecationPending`, `replacedBy[]`, `groups[]`, `templateConcept`,
+`firstVersion`, `deprecatedVersion`, `documentCount` and `inReviewCount`
+(readable documents with an ACCEPTED / SUGGESTED assignment of it or of a
+concept under it). **ConceptGroup** `…/groups/{group}` (skos:Collection:
+`displayName`, `position`, `members[]`, `queryExpansion`) groups concepts for
+display and query expansion and is never a classification target.
 
 | Method | HTTP | Permission |
 | --- | --- | --- |
-| CreateTopic | `POST` (admins create `ACTIVE` topics; the assistant creates `PROPOSED` ones) | `topics.create` |
-| GetTopic / ListTopics | `GET` / `GET` (`view`) — `filter` `state`, `kind`, `parentTopic` | `topics.get` / `topics.list`; `PROPOSED` and `REJECTED` topics only for `topics.accept` holders |
-| UpdateTopic | `PATCH` | `topics.update` |
-| DeleteTopic / UndeleteTopic | `DELETE` (only when unused) / `:undelete` | `topics.delete` |
-| AcceptTopic | `POST …:accept` `{parentTopic, displayName?}` — tags the contributions that proposed it | `topics.accept` |
-| RejectTopic | `POST …:reject` | `topics.accept` |
-| MergeTopic | `POST …:merge` `{targetTopic}` — retags documents and contributions | `topics.update` |
-| ConfirmTopicAssignments | `POST …/topics/{topic}:confirmAssignments` `{filter}` — the topic's assistant-applied assignments on the documents the ListItems `filter` matches become the caller's (one statement); returns `confirmedCount`. The filter silently narrows to visible documents whose governing collection grants the caller `items.update` | `items.update` (per governing collection) |
-| ImportTopics | `POST …/topics:import` `{rows[] {domain, topic?, name?, description, keywords[], synonyms[], guidance}, mode (MERGE, REPLACE), validateOnly}` — rows name domains and topics by display name (a row without `topic` describes its domain; a missing domain is created; a topic matches by name within its domain, else is created with a server ID; `name` (resource name) from an export matches the topic itself so renames and moves apply) → `{created[], updated[], archived[], unchangedCount, skippedRows[{row, reason}]}` in one transaction, each change `{topic, kind, displayName, domain, row, changes[], previousDisplayName}` so clients show names, not IDs; absent row fields stay unchanged; REPLACE archives unused ACTIVE topics no row matched. Topic IDs are internal: clients show names, never IDs. The client parses CSV/XLSX and exports from ListTopics | `topics.update`, plus `topics.create` to create and `topics.delete` to archive |
-| TestTopicClassification | `POST …/topics:testClassification` `{title, text, collection?, source?, topics[]?}` (`topics` = unsaved changes to existing topics) → `{results[] {topic, reason (RULE, ASSISTANT)}, summary}`: rule hits, else the model's picks, exactly as CLASSIFYING; nothing is stored | `topics.update` |
-| CompileTopicClassificationPrompt | `GET …/topics:compileClassificationPrompt` → `{prompt, rules[], estimatedTokens}`: the `document_profile` prompt with every ACTIVE topic and placeholders — the prefix every document of a run shares (instructions, note, the taxonomy by domain with `T1..Tn` labels; prompt-cached), then one document's part (keyword matches, title, excerpt) (`document_contract.md` "Processing"); no model call | `topics.update` |
+| CreateConceptScheme | `POST …/conceptSchemes` (`conceptSchemeId`, `requestId`); `template` = fork: the template's settings and latest version are copied into the working copy as DRAFT concepts keeping `templateConcept` | `conceptSchemes.create` |
+| Get/List/UpdateConceptScheme | standard; `filter` `purpose`, `displayName`; `purpose` and `template` immutable | `conceptSchemes.get` / `.list` / `.update` |
+| PublishConceptScheme | `POST …:publish {etag, validateOnly}` → Operation (`PublishConceptSchemeMetadata`, response ConceptSchemeVersion; done within the request). Violations → `FAILED_PRECONDITION` `TAXONOMY_INVALID`; nothing to publish → `NO_CHANGES`; `validateOnly` returns an unstored done Operation whose version preview carries `violations[]` | `conceptSchemes.publish` |
+| ImportConcepts | `POST …:importConcepts {rows[] {notation, broader, related, prefVi, prefEn, altVi, altEn, hidden, definition, scopeNote, examples, color, icon, matchPatterns, timeSensitive, mappings}, validateOnly}` — CSV cells as strings (`\|`-separated lists, mappings `system:code:match`, match `exact`, `close`, `broad`, `narrow` or `related`); MERGE by notation; absent column unchanged, empty clears; one transaction; any bad row → INVALID_ARGUMENT with a violation per field (`rows[3].broader`) → `{created[], updated[], unchangedCount}` | `concepts.update` (+ `concepts.create` to create) |
+| DiffConceptSchemeTemplate / ApplyConceptSchemeTemplateChanges | `GET …:diffTemplate` → `{template, fromVersion, toVersion, changes[] {key, kind (ADD_CONCEPT, UPDATE_CONCEPT, DEPRECATE_CONCEPT, UPDATE_SCHEME), concept, field, baseValue, templateValue, currentValue, replacedBy[], conflict}}` (three-way: taken template version, latest template version, the fork's working copy; groups are not diffed) / `POST …:applyTemplateChanges {changes[] (keys), etag}` — applies the selected non-conflicting changes, declines the rest and records the latest `templateVersion`; the fork's own edits are never overwritten | `conceptSchemes.update` |
+| TestClassification / CompileClassificationPrompt | `POST …/conceptSchemes:testClassification {title, text, collection?, source?}` → `{assignments[], outcomes[] {scheme, outcome (ASSIGNED, EMPTY, UNCERTAIN, FAILED), confidence}, candidates[] {scheme, concept, score, signals[]}, issuance, applicability, summary, modelCalled}`, nothing stored / `GET …/conceptSchemes:compileClassificationPrompt` → `{prompt, rules[], estimatedTokens}`, no model call (`document_contract.md` "Processing") | `conceptSchemes.update` |
+| Create/Get/List/Update/DeleteConcept | standard (`conceptId` = notation); List `filter` `state`, `broader:` (`NOT broader:*` = top concepts), `notation`, `orderBy` `notation`, `documentCount`, `showDeleted`; Delete only a never-published DRAFT nothing references (tombstone; notation stays reserved) | `concepts.*` |
+| DeprecateConcept | `POST …/concepts/{c}:deprecate {replacedBy[], etag}` — takes effect at the next publish: one replacement = merge (assignments remapped in SQL), several = split (rerank among them on the old concept's documents); a concept with live narrower concepts → `FAILED_PRECONDITION` | `concepts.update` |
+| ConfirmConceptAssignments / RejectConceptAssignments | `POST …/concepts/{c}:confirmAssignments {filter}` → `{confirmedCount}` (SUGGESTED → ACCEPTED, skipping documents at `cardinality.max`) / `:rejectAssignments {filter}` → `{rejectedCount}` (machine assignments → REJECTED); one statement; `filter` (ListItems) silently narrows to readable documents whose governing collection grants the caller `items.update` | `items.update` (per governing collection) |
+| Create/Get/List/Update/DeleteConceptGroup | standard (`groupId`) | `conceptSchemes.update` / `.get` |
+| Get/ListConceptSchemeVersions / ExportConceptSchemeVersion | `GET …/versions[/{version}]` (newest first) / `GET …/versions/{v}:export?format=TURTLE\|JSON_LD` → `{format, mimeType, content}`: SKOS (ConceptScheme, Concept with prefLabel/altLabel/hiddenLabel by language, notation, broader/narrower/related, definition, scopeNote, example, exact/close/broad/narrowMatch, isReplacedBy, Collection) | `conceptSchemes.get` |
+| ListSharedLabels | `GET …/sharedLabels` — normalized labels held by several concepts: across published schemes (W2, valid; queries read them by context) and within one scheme of the working copy (W1 warning) → `{label, crossScheme, concepts[] {concept, scheme, kind, languageCode, text}}`; `filter` `crossScheme`, `scheme` | `conceptSchemes.get` |
 
-**TopicCorrection** `…/topicCorrections/{topicCorrection}` (output only) —
-`item` and `itemDisplayName` (only when the caller can see the document),
-`fromTopics[]` (the assistant's topics the person removed), `toTopics[]` (the
-topics the person chose that the assistant had not), `actor`, `state`
-(`OPEN`, `DISMISSED`: whether it was dismissed), `createTime`. Created by ApproveContribution with
-`recordCorrection` when the approved topics differ from the suggested ones,
-and by UpdateItem `document.topics` when it replaces assistant-applied topics.
-Aggregating shared title phrases into keyword suggestions stays in the client.
+Platform templates have the same scheme, concept, group, version and publish
+methods under `conceptSchemes/…` (operation IDs `…Template…`), guarded by the
+same permissions held on the platform (`platformAdmin` writes,
+`platformOperator` reads); members holding `conceptSchemes.get`/`.list` in any
+workspace read them to fork. A platform grant never reaches a workspace's
+taxonomy. Publishing a template never reclassifies; forks take its new
+version through DiffConceptSchemeTemplate. CreateWorkspace forks nothing,
+whatever its `template`: the workspace's administrator forks the templates it
+wants (CreateConceptScheme with `template`) and publishes them.
 
-| Method | HTTP | Permission |
-| --- | --- | --- |
-| GetTopicCorrection / ListTopicCorrections | `GET` — newest first; `filter` `state`, `toTopics:` | `topics.update` |
-| DismissTopicCorrection | `POST …:dismiss` (`OPEN` → `DISMISSED`; idempotent) | `topics.update` |
+**ConceptRule** `workspaces/{workspace}/conceptRules/{conceptRule}` — `when
+{concept | collection | source}` (exactly one), `then` (a classification
+concept), `effect` (`IMPLIES`: settles `then`, no model for it; `PRIOR` with
+`weight`: a weighted candidate spread over `then` and its narrower concepts),
+output `creator`, `createTime`, `etag`. Rules are not versioned; every change
+is audited and, after commit, re-evaluates the rule-derived assignments of the
+documents the old or new condition matches (no model call). CRUD;
+`conceptRules.*`.
+
+**ConceptProposal** `workspaces/{workspace}/conceptProposals/{conceptProposal}`
+(output only) — `scheme`, `kind` (`NEW_CONCEPT`, `LABEL`), `displayName`,
+`definition`, `suggestedBroader`, `targetConcept` (LABEL), `origin`
+(`CLUSTER`, `CORRECTION`, `MEMBER`, `SOURCE`: a source catalogue
+category no concept matched, from the batch import), `state` (`OPEN`, `ACCEPTED`,
+`REJECTED`), `concept` (the DRAFT accepting created), `evidence[]` (readable
+documents only), `decider`, `decideTime`. The classifier never creates
+concepts. List/Get (`conceptProposals.list`/`.get`); `:accept {conceptId,
+concept, labelKind, languageCode}` creates a DRAFT concept (NEW_CONCEPT) or
+adds an alt/hidden label to `targetConcept` (LABEL); `:reject`
+(`conceptProposals.decide`).
 
 Contribution flags reveal a `DUPLICATE` and its `relatedItem` to the
 contributor only when they can read it; `SearchItems.relatedItem` needs
@@ -619,7 +775,7 @@ contributor only when they can read it; `SearchItems.relatedItem` needs
   (dismiss, soft)/`:undelete`; `POST …/notifications:markRead` (`filter`)
   marks many. Created only for things the member may read.
 - ◇ `home`: output only — counts, suggested questions (role-aware, from the
-  assistant), topic domains with counts, root collections (incl. `LOCKED`),
+  assistant), featured concepts (top concepts of the first classification scheme) with counts, root collections (incl. `LOCKED`),
   featured (popular readable documents), recently published,
   recommended (with `reason`), continue (recent items, own contributions,
   review queue count, up next). `Member.personalCollection` names "My files".
@@ -682,50 +838,68 @@ A provider version of another file class than the document's `itemType` is not
 appended (the current revision stays) and is reported in `failures[]`.
 
 **IngestionRun** `…/ingestionRuns/{ingestionRun}` — the only way documents
-are processed. `selector {items[] ≤ 1000, filter}`: explicit documents
+are processed: each document is analyzed, and indexed when published
+(`document_contract.md` "Analysis and indexing"). `selector {items[] ≤ 1000, filter}`: explicit documents
 and/or the AIP-160 document filter of ListItems (`ancestors:`,
-`document.indexingState`, `itemType`, `document.topics:`,
+`document.indexingState`, `itemType`, `document.concepts:`,
 `document.origin.source`, …); both set narrow each other, and the selection
 is resolved once into tasks at creation. "Select all matching" in Documents
 sends the filter the list shows, so there is one filter grammar.
-`classification {topics[] ≤ 50, note ≤ 1000}` (optional, immutable): the
-topics the run's CLASSIFYING step of contextual retrieval may assign (empty =
-every ACTIVE topic; a DOMAIN = its ACTIVE topics, or itself when it has none) and a note it
-reads with each document; the contextualization model picks the topics that
-apply, without a confidence threshold. Assigned topics are assistant-applied
-and never replace a person's (`document_contract.md` "Processing").
+`classification {concepts[] ≤ 50, note ≤ 1000}` (optional, immutable):
+concepts (with the concepts under them) that narrow the candidates of the
+run's CLASSIFYING step (empty = every published concept) and a note it reads
+with each document. `classifyOnly` (optional, immutable): classify again from
+the stored Structured Document and chunks, without re-parsing or re-embedding
+(a publish starts such runs with `trigger` TAXONOMY). Machine assignments never
+replace a person's (`document_contract.md` "Processing").
 `readImages` (optional, immutable, default false): the configured vision
 model reads the text inside every picture of the documents, placed with the
 picture (`document_contract.md` "Formats"); slower and billed per distinct
 picture, so it is chosen per run in the Process dialog. Without a configured
 vision model it is `FAILED_PRECONDITION` reason `VISION_MODEL_UNAVAILABLE`.
-`trigger`, `state`
-(`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`), `counts`, `error`,
+`trigger` (`MANUAL`, `API`, `SCHEDULE`, `PLATFORM_RETRY`, `TAXONOMY`, `BULK`,
+`PUBLISH`), `state`
+(`QUEUED`, `RUNNING`, `SUCCEEDED`, `FAILED`, `CANCELLED`; a run waiting for an
+unavailable model provider stays `RUNNING` with its interrupted tasks `QUEUED`
+again — `document_contract.md` "States"), `counts`, `error`,
 `retryOf`, times. Create (`requestId`; "Process", re-process; a selector
 matching nothing yields an empty run, immediately `SUCCEEDED` with zero
 tasks), Get, List, `:cancel` (Stop: finished documents stay processed, the
 rest return to `PENDING`), `:retry` (returns the new run over the failed and
-cancelled tasks, with the same classification and `readImages`). A run never publishes;
-"approve and process" is ApproveContribution, then CreateIngestionRun with
-the target in `items[]`.
+cancelled tasks, with the same classification and `readImages`). A run never
+publishes; publishing (PublishItem, ApproveContribution) appends the document
+to the workspace's queued `PUBLISH` run (≤ 1000 documents, else a new one),
+which indexes it.
 Permission is checked on each explicit document's governing collection; the
 filter silently narrows to the collections where the caller holds
 `ingestionRuns.create`, and an item it names that the caller cannot read is
 `PERMISSION_DENIED`. Collections, attachments, artifacts, unsupported and
 content-pending documents and documents held by another active run are never
 selected; personal collections only when `items[]` or an item the filter
-names selects them; unpublished documents may be processed and stay hidden
-from retrieval. Tasks `…/ingestionRuns/{ingestionRun}/tasks/{task}` (task ID =
+names selects them; unpublished documents are analyzed only — never
+embedded — and stay hidden from retrieval. Tasks `…/ingestionRuns/{ingestionRun}/tasks/{task}` (task ID =
 item ID): `item`, `state`, `phase` (`QUEUED`, `FETCHING`, `PARSING`, `OCR`,
 `CLASSIFYING`, `CHUNKING`, `EMBEDDING`, `INDEXING`), `phases[]`, `error`,
-`errorClass`, times; Get/List (filter `name` — string over the task name, so `*` substrings and `OR` batch reads both work — `state`, `errorClass`, `createTime`; `totalSize`). Platform callers read
+`errorClass` (provider-neutral, never a raw message: `unsupported_format`,
+`content_unavailable`, `timeout` (past the document's processing deadline),
+`resource_limit` (parsing needed more memory than allowed), `parser_crash`
+(the parsing process crashed on the file, also when read again in a fresh
+one), `provider_refused`,
+`provider_unavailable`, `interrupted`, `internal`), times; Get/List (filter `name` — string over the task name, so `*` substrings and `OR` batch reads both work — `state`, `errorClass`, `createTime`; `totalSize`). Platform callers read
 `workspaces/-/ingestionRuns/-/tasks` and
 `workspaces/-/ingestionRuns:summarize` (per-workspace queue, throughput,
 failure rate, error classes, `medianProcessingDuration` of the window's SUCCEEDED tasks); their responses never include `item`,
 `selector`, `classification`, file names or content. Retrying failed jobs
 from the platform console is `CreateIngestionRun` with `selector.filter:
 "document.indexingState = FAILED"` and `trigger: PLATFORM_RETRY`
-(`ingestionRuns.create` granted by `platformOperator`).
+(`ingestionRuns.create` granted by `platformOperator`). `trigger` BULK is
+output only: such runs are created in process by the operator's bulk
+ingestion script, acting as a workspace member with `ingestionRuns.create`,
+and processed only by its `bulk` lane worker (`document_contract.md` "Bulk
+ingestion"); CreateIngestionRun with BULK is `INVALID_ARGUMENT`, and
+`:retry` of a BULK run starts a MANUAL (or PLATFORM_RETRY) run. `trigger`
+PUBLISH is output only too (system-made by a publication; CreateIngestionRun
+with it is `INVALID_ARGUMENT`); `:retry` of it starts a MANUAL (or PLATFORM_RETRY) run.
 
 **IngestionPolicy** `ingestionPolicies/default` — `allowedMimeTypes[]`,
 `maxFileSizeBytes`, `ocrScannedPdfs`, `parseSpreadsheets`,
@@ -751,19 +925,29 @@ deleted conversation is NOT_FOUND to readers), List (own; filter `name` (batch r
 
 | Method | HTTP | Rule |
 | --- | --- | --- |
-| ConverseConversation | `POST …/conversations/{conversation}:converse` `{message, attachments[] (readable document items; uploads are CreateItem with `purpose: CONVERSATION_ATTACHMENT` in the caller's personal collection), replaceFromMessage}` → `text/event-stream` (OpenResponses events) | owner; the server owns history |
+| ConverseConversation | `POST …/conversations/{conversation}:converse` `{message, attachments[] (readable document items; uploads are CreateItem with `purpose: CONVERSATION_ATTACHMENT` in the caller's personal collection), replaceFromMessage, editArtifact (a FILE of this conversation the message asks to change: the assistant writes its changed file under the same name, its next revision; asking for changes to a file in chat is always this turn)}` → `text/event-stream` (OpenResponses events) | owner; the server owns history |
 | ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]`, `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`, `available` (output; `false` only for a shared reader: the turn cites a source they cannot read now, so only `name`, `role`, `state`, `createTime` are set); List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner, or a shared reader (read-only; never `feedback`) |
 | SubmitMessageFeedback | `POST …/messages/{message}:submitFeedback` `{rating: HELPFUL\|UNHELPFUL\|RATING_UNSPECIFIED (clears), reason, comment}` | owner; feeds knowledge gaps |
 
-**Living answers.** A citation carries `outdated` and `updateTime`
+**Citations.** A citation (`Message.citations[]`, evidence-review cells,
+`assistantContext`) is a Structured Document reference: `item`, the
+`revision` it read, `structureVersion`, block `refs`, the plain-text `quote`,
+the `location` label and `highlights` — the regions of that revision's
+Original preview the blocks occupy (a PDF page with boxes, or a sheet cell
+range), computed at indexing (`document_viewer.md` "Citations open in the
+Original"). It is immutable and carries what a reader shows at once; opening
+it is GetItemPreview of `revision` with `highlights` marked — one rendering
+of a document, never a second one drawn from the parse.
+
+**Living answers.** A message citation carries `outdated` and `updateTime`
 (output, computed on every read, never stored): `outdated` is true when the
-cited document's current revision was created after the citing message, so
+cited document's current revision is newer than the citation's `revision`, so
 the answer was written from an earlier version. A conversation lists those
 documents in `outdatedSources` (its current answers only; superseded and
 unreadable ones never count). Updating an answer is ConverseConversation
 with `replaceFromMessage` = the answer's question: the new answer cites the
-current revisions, so the flag clears. No column records the cited
-revision — a revision time newer than the message is the whole rule.
+current revisions, so the flag clears. The old answer keeps opening the
+revision and Structured Document it quoted.
 
 **Artifact** `…/artifacts/{artifact}` — every assistant-made file and Work
 output; its own Assistant resource (stored on an Item row in a hidden system
@@ -780,11 +964,11 @@ collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, 
 | GetArtifact / ListArtifacts | `GET` (`?alt=media` downloads the current revision) / `GET` — `filter` `kind`, `space`, `owner`, `conversation`, `state`, `displayName` | owner, or space members when `audience: SPACE` |
 | UpdateArtifact | `PATCH` — `displayName`, `audience`, `space`, `evidenceReview.options`, `evidenceReview.criteria`; `audience: SPACE` is refused (`AUDIENCE_CANNOT_READ_SOURCES`) when the space's members cannot read every source. Reads (Get, Export) also withhold cells and text whose sources the reader cannot open now | owner |
 | DeleteArtifact / UndeleteArtifact | `DELETE` / `:undelete` | owner |
-| ReviseArtifact | `POST …:revise` `{instructions, cells?}` → Operation (assistant writes a new revision or regenerates cells) | owner |
+| ReviseArtifact | `POST …:revise` `{instructions, cells?}` → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION) | owner |
 | CommitArtifact | `POST …:commit` `{text, changeSummary}` — a person's edit becomes a new revision | owner; text kinds |
 | ExportArtifact | `GET …:export?mimeType=&revision=` (CSV, PDF, Markdown, DOCX) | readers |
 | PublishArtifact | `POST …:publish` `{collection}` → `{item}`: a new published document Item in that collection (a contributor publishes into their personal collection, then CreateContribution) | owner + `items.create` on the collection |
-| Revisions | `GET …/revisions[/{revision}]` (`snapshot`, `author`: `ASSISTANT`\|`USER`, `changeSummary`), `POST …/revisions/{revision}:rollback`, `DELETE …/revisions/{revision}` (only the newest user revision, within 10 minutes) | owner |
+| Revisions | `GET …/revisions[/{revision}]` (`snapshot`, `author`: `ASSISTANT`\|`USER`, `changeSummary`; a binary document revision's `snapshot.structureVersion`, on Get and on the list's current revision, is read with GetItemContent like any document), `POST …/revisions/{revision}:rollback`, `DELETE …/revisions/{revision}` (only the newest user revision, within 10 minutes) | owner |
 
 Withholding is per reader and per part: a cell (or the synthesis) is withheld
 when one of its citations is unreadable; text kinds derive from all sources
@@ -875,21 +1059,23 @@ FAILED, a revision returns it to ACTIVE). **Component** `components/{component}`
 
 | UX surface | Methods |
 | --- | --- |
-| Sign in, sign up, forgot password, choose workspace | CreateSession, CreateUser, SendPasswordReset, ResetPassword, ListWorkspaces (the caller's, plus `filter=visibility = PUBLIC` for "Public workspaces" with Join), JoinWorkspace, UpdateUserPreferences (`lastWorkspace`) |
-| Join link `/w/:code` (signed out: sign in or sign up, then back) | ListWorkspaces (`filter=visibility = PUBLIC AND code = "…"`; none → "This link doesn't work"), JoinWorkspace; already a member → straight in |
+| Visitor landing (signed out, or signed in without membership) — the member's sidebar and pages, personal ones empty | ListWorkspaces (`filter=visibility = PUBLIC`, directory order: the first is opened, the rest fill the workspace switcher), GetWorkspace, GetWorkspaceSettings (`modules`, `branding`), GetPredefinedRole (`roles/workspaceMember`: which pages and buttons show), Browse and the knowledge map as a visitor: SearchItems without `query` (filter, facets) and ListItems, both evaluated as the `all_members` principal, with ListConceptSchemes and ListConcepts (published schemes and concepts: concept facets and "Explore by"); a document's address: ListItems (`filter=name = "…"`, catalog fields; absent → not available) with Sign in; New chat: GetWorkspaceAssistant (`welcomeMessage`, every-role starters); Spaces: ListSpaces (directory fields; not served to visitors yet, the client hides Spaces from them); new request: ListRequestTypes (catalog fields; not served to visitors yet). Saved, My files, projects, contributions, own requests: empty, no call. Any other address shows the nearest of these pages, no dialog. Sending, searching, submitting, starting a project or request, joining or opening a space, reading a document opens the sign-in dialog |
+| "Sign in to continue" dialog — the only sign-in for users, opened only by an action, never by opening a page or a link (any action needing membership: open a document, ask, search, save, contribute; the visitor's Sign in button without an action; Sign in on a link page) | CreateSession (or CreateUser, then CreateSession), JoinWorkspace only when an action needs membership and the caller is not yet a member, then the original action's methods; a signed-in non-member only JoinWorkspace |
+| Sign in page `/signin` (administrators' entry: reached by address only, or by a signed-out console address), sign up, forgot password, choose workspace (signed out with no public workspace: one Sign in, no call) | CreateSession, CreateUser, SendPasswordReset, ResetPassword, ListWorkspaces (the caller's, plus `filter=visibility = PUBLIC` for "Public workspaces" with Join), JoinWorkspace, UpdateUserPreferences (`lastWorkspace`) |
+| Join link `/w/:code` (opens the workspace: a visitor previews it, a member goes straight in) | ListWorkspaces (`filter=visibility = PUBLIC AND code = "…"`; none → "This link doesn't work"), then the visitor landing or the member landing |
 | Account menu → Leave workspace | LeaveWorkspace (hidden for the last admin) |
-| Open a link `/s/:token` (signed out: sign in or sign up, then back) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
-| Home | GetMemberHome (greeting; `starterPrompts`; Getting started from `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` — hiding it is a per-browser preference, not stored; `recommended` with reasons, cards via BatchGetItems; `topicDomains`); ask → CreateConversation + Converse; search → SearchItems |
+| Open a link `/s/:token` (signed out: the link page with Sign in — the dialog opens on it —, then on) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
+| Home | GetMemberHome (greeting; `starterPrompts`; Getting started from `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` — hiding it is a per-browser preference, not stored; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
 | Knowledge map `/knowledge/map` | ListItems (`itemKind = COLLECTION`, `showLocked`), SearchItems, WorkspaceSettings `branding.mapBackground` |
 | New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetMemberHome (`starterPrompts`), ListRecentItems (ask about what you just read) |
 | Living answers | ListMessages (`citations[].outdated`, `updateTime`); Update answer → Converse with `replaceFromMessage` = the answer's question |
 | Browse | SearchItems (facets, snippets) over the workspace's public knowledge only: `document.collectionKind = STANDARD AND document.publicationState = PUBLISHED AND (document.indexingState = SUCCEEDED OR document.indexingState = OUTDATED)` — members' My files, unpublished documents and documents not yet processed never appear (a contribution shows up once approved and processed); ListItems (`parentItem=""` + `showLocked` for knowledge bases), ListSpaces, ListMembers |
 | ⌘K, `/search` | SearchItems (facets, snippets) over everything the caller can read, My files included; `/search` matches conversation titles client-side (accent-insensitive) in one ListConversations page (`pageSize=200`, `orderBy=lastMessageTime desc`) |
 | Knowledge base / folder view, breadcrumbs, move | ListItems(`parentItem=…`), GetItem(`view=FULL` → `ancestors`), CreateItem (collection), MoveItem, DeleteItem/UndeleteItem |
-| Reader, document preview | GetItem, GetItemPreview (the file through one of six representations, processed or not), GetPassage (citations by `boundingBoxes` on PDF pages, else by the passage text), ListItemRevisions, SearchItems(`relatedItem`), CreateSavedItem, UpdateRecentItem(`allowMissing`), Converse (attachments) |
+| Reader, document preview | GetItem, GetItemPreview (the Original: the file through one of six representations, processed or not; `?q=` matches and a citation's `highlights` marked there; `?revision=` for a citation of an older revision), ListItemRevisions, SearchItems(`relatedItem`), CreateSavedItem, UpdateRecentItem(`allowMissing`), Converse (attachments) |
 | My library | List saved / recent / saved searches, ListContributions(`contributor=me`), ListItems(`parentItem=` the member's `personalCollection`) |
-| Contribute, contributions, review | CreateItem (personal collection) → CreateContribution; Documents → Processing: CreateIngestionRun (`items[]` = the candidates; refreshes their suggestions); Documents → Review: Approve/RequestChanges/Reject (Withdraw/Resubmit by the contributor); a NEW_REVISION is processed after approval |
-| Manage → Documents (all, quality, topics) | Every view is one server-paged list and every count the same filter with `pageSize=1` (`totalSize`); nothing reads a whole queue. Review = ListContributions (open, candidate processed or a new version); Processing = ListContributions (members' submissions not processed) then ListItems (`document.indexingState` PENDING, RUNNING, FAILED, OUTDATED); All and Quality = ListItems(`filter`) with the page's contributions read by `item`; Topics to confirm = one SearchItems `document.assistantTopics` facet (each group's documents read when shown); Publish/Unpublish/Verify/Merge/Delete/Undelete, CreateIngestionRun, Topics methods (ListTopics `view=FULL` for the editor, its counts server-side; every other surface reads the BASIC default) |
+| Contribute, contributions, review | CreateItem (personal collection) → CreateContribution; Documents → Processing: CreateIngestionRun (`items[]` = the candidates; analyzes them and refreshes their suggestions and assessment); Documents → Review: Approve (indexing starts; a flagged candidate needs `acknowledgeAssessment` + note)/RequestChanges/Reject (Withdraw/Resubmit by the contributor); a NEW_REVISION is processed after approval |
+| Manage → Documents (all, quality, taxonomy) | Every view is one server-paged list and every count the same filter with `pageSize=1` (`totalSize`); nothing reads a whole queue. Review = ListContributions (open, candidate analyzed or a new version); Processing = ListContributions (members' submissions not analyzed) then ListItems (`document.indexingState` PENDING, RUNNING, FAILED, OUTDATED); Needs review ("Cần duyệt") = ListItems(`(document.assessment.verdict = REVIEW OR document.assessment.verdict = REJECT) AND NOT document.assessment.acknowledged:*`, narrowed by `document.assessment.flags:` and the `document.assessment.flags` facet; held documents are `document.indexingState = HELD`), acted on with PublishItem `acknowledgeAssessment` + `assessmentNote`, UnpublishItem or DeleteItem; All and Quality = ListItems(`filter`) with the page's contributions read by `item`; Suggestions to review = one SearchItems `document.suggestedConcepts` facet per scheme (each concept's documents read when shown; Confirm/RejectConceptAssignments act on a whole concept); Publish/Unpublish/Verify/Merge/Delete/Undelete, CreateIngestionRun; Studio › Classification: ConceptScheme, Concept, ConceptGroup, ConceptRule and ConceptProposal methods, ListSharedLabels, PublishConceptScheme (`validateOnly` for the publish dialog) |
 | Knowledge bases, access, request access, copy link | Item methods on root collections, Get/SetItemIamPolicy, CreateRequest(`COLLECTION_ACCESS`), CreateShare (SHARE of a document, collection or space; INVITE to a collection) |
 | Inbox | The bell reads only the unread count (ListNotifications `filter="read=false"`, `pageSize=1` → `totalSize`); opening the inbox lists 30 at a time, newest first; UpdateNotification, MarkNotificationsRead, DeleteNotification/Undelete, request and contribution methods |
 | Chat, conversations, files, share, feedback | Conversation, ConverseConversation, Messages, SubmitMessageFeedback, conversations shared live through a Share (re-filtered for each reader on every read: a turn citing a source the reader cannot read is withheld, unreadable citations are marked unavailable), Artifacts and revisions, ExportArtifact, PublishArtifact |
@@ -915,13 +1101,13 @@ detail out, and never fakes them in production):
 - **Reader:** PERMISSION_DENIED on GetItem does not name the governing
   collection, so Request access cannot be offered; no method lists the
   conversations that cite an item.
-- **Review and topics:** ApproveContribution cannot publish a submission as a
-  new revision of an existing item; nothing creates `PROPOSED` topics.
+- **Review:** ApproveContribution cannot publish a submission as a new
+  revision of an existing item.
 - **Quality issues:** nothing computes `document.qualityIssues` yet (it is
   always empty) and ListItems does not accept the `document.qualityIssues`
   filter, so Studio's Possible duplicates list stays empty and is not counted.
   Re-verification and Missing details use `document.verification.state`,
-  `document.topics:*`, `document.owner:*` and `document.summary:*`.
+  `document.concepts:*`, `document.owner:*` and `document.summary:*`.
 - **Workspace admin:** AuditEvent carries no sign-in method or device;
   WorkspaceAssistant has no citations setting; a denied request cannot be
   reopened (no Undo).
@@ -937,5 +1123,5 @@ detail out, and never fakes them in production):
   Component has no latency or uptime.
 
 Implementation notes (not contract): route custom methods before the plain
-`{id}` routes (IDs never contain `:`); keep Temporal, storage keys, vector IDs
-and provider IDs out of every name and field.
+`{id}` routes (IDs never contain `:`); keep worker lock keys, storage keys,
+vector IDs and provider IDs out of every name and field.

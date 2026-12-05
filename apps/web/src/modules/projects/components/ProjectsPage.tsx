@@ -9,6 +9,7 @@ import { useState } from "react";
 import { EmptyState, Gate, ItemIcon, List, ListItem, NoMatches, Page, PageHeader, PreviewChip, SearchInput, SkeletonRows } from "@/components/ui";
 import { plural, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { useRequireMember } from "@/modules/auth/gate";
 
 import { DEV_DATA_TOOLTIP, projectsAdapter, projectsAvailable } from "../adapter";
 import { useConversationModel } from "../queries";
@@ -21,9 +22,11 @@ const ProjectDialogs = dynamic(() => import("./ProjectDialogs").then((m) => m.Pr
 /** Search appears once the list needs it (preview `needsTools`). */
 const TOOLS_MIN = 7;
 
+/** New project: a visitor signs in first, then names it. */
 function NewProjectButton() {
+  const requireMember = useRequireMember();
   return (
-    <Button variant="primary" onPress={() => openProjectDialog({ kind: "new-project" })}>
+    <Button variant="primary" onPress={() => requireMember("project", () => openProjectDialog({ kind: "new-project" }))}>
       <FolderPlus className="i" aria-hidden />
       Dự án mới
     </Button>

@@ -18,11 +18,10 @@ route('/signup', { page: 'signup', mode: 'auth', title: 'Create account' });
 route('/password-reset', { page: 'passwordReset', mode: 'auth', title: 'Reset your password' });
 route('/password-reset/:token', { page: 'passwordResetToken', mode: 'auth', title: 'Choose a new password' });
 route('/workspaces', { page: 'workspaces', mode: 'auth', title: 'Choose a workspace' });
-// A public workspace's own address (/w/{code}): join it as a member. Works signed out (sign in or create an account, then back
-// here); a private or unknown workspace answers the same way (features/auth.js).
-route('/w/:code', { page: 'joinWorkspace', mode: 'auth', title: 'Join a workspace' });
-// Member — Home is the knowledge-first landing in every workspace; `module` routes exist only where the workspace has that module on (core/workspace.js)
-route('/home', { page: 'home', mode: 'workspace', nav: 'home', title: 'Home' });
+// A public workspace's own address (/w/{code}): opens it (as a visitor, or straight in for a member); a private, archived or
+// unknown workspace answers "This link doesn't work" (features/auth.js).
+route('/w/:code', { page: 'wsLink', mode: 'auth', title: 'Workspace link' });
+// Member — Knowledge (/knowledge) is the landing in every workspace, New chat (/chat) second; `module` routes exist only where the workspace has that module on (core/workspace.js)
 route('/spaces', { page: 'spaces', mode: 'workspace', nav: 'spaces', title: 'Spaces', module: 'spaces', simLoad: true });
 route('/space/:id', { page: 'space', mode: 'workspace', nav: 'space', title: 'Space', module: 'spaces', simLoad: true });
 route('/work', { page: 'work', mode: 'workspace', nav: 'work', title: 'Work', module: 'work', simLoad: true });
@@ -41,7 +40,7 @@ route('/projects', { page: 'projects', mode: 'workspace', nav: 'projects', title
 route('/project/:id', { page: 'project', mode: 'workspace', nav: 'projects', title: 'Project' });
 route('/contributions', { page: 'contributions', mode: 'workspace', nav: 'contributions', title: 'My contributions', simLoad: true });
 route('/search', { page: 'search', mode: 'workspace', nav: 'search', title: 'Search' });
-// Knowledge: Browse (the organization's knowledge: search, topics, filters) → Reader; the Map draws the same knowledge as a tree; My library is personal.
+// Knowledge: Browse (the organization's knowledge: search, concepts by scheme, filters) → Reader; the Map draws the same knowledge as a tree; My library is personal.
 route('/knowledge', { page: 'catalog', mode: 'workspace', nav: 'knowledge', title: 'Knowledge', simLoad: true });
 route('/knowledge/map', { page: 'atlas', mode: 'workspace', nav: 'knowledge', title: 'Knowledge map', simLoad: true });
 route('/knowledge/library', { page: 'library', mode: 'workspace', nav: 'knowledge', title: 'My library', simLoad: true });
@@ -50,8 +49,8 @@ route('/doc/:id', { page: 'docViewer', mode: 'workspace', nav: 'knowledge', titl
 route('/overview', { page: 'overview', mode: 'workspace', nav: 'overview', title: 'Overview', perm: 'tenant.manage', simLoad: true });
 // Knowledge Studio: the one place knowledge is run, its sections listed under it in the sidebar —
 //   Documents (every document: All · Processing · Review; publication and processing are separate states, nothing is
-//   processed until someone chooses, and a submission is processed before it's reviewed) · Collections (where documents live, who reads them) · Topics (what
-//   documents are about: the topics and their suggestions) · Sources (what comes in, with the accounts it signs in with).
+//   processed until someone chooses, and a submission is processed before it's reviewed) · Collections (where documents live, who reads them) · Classification (how
+//   documents are filed: a tab per scheme, the suggestions awaiting people) · Sources (what comes in, with the accounts it signs in with).
 // Each section shows only to the people who can use it; the page itself is open to anyone with one (P.studio decides).
 route('/studio', { page: 'studio', mode: 'workspace', nav: 'studio', title: 'Knowledge Studio', simLoad: true });
 // One collection: access, the sources that feed it, settings (its owners and editors).
@@ -76,10 +75,12 @@ const REDIRECTS = [
   [/^\/access$/, () => '/people'], [/^\/p\/models$/, () => '/p/health'], [/^\/review$/, () => '/chat'], [/^\/knowledge\/browse$/, () => '/knowledge'],
   // All conversations and the Recent page became the sidebar's Recent list; My library's Contributions became My contributions.
   [/^\/(chats|recent)$/, () => '/chat'],
+  // Home was retired: its old address opens the landing (Knowledge).
+  [/^\/home$/, () => '/knowledge'],
   [/^\/knowledge\/library$/, (m, q) => (q.tab === 'contributions' ? `/contributions?${q.open ? 'open=' + encodeURIComponent(q.open) : ''}` : q.tab === 'recent' ? '/chat' : null)],
   [/^\/(documents|knowledge-health)$/, () => '/studio'],
   // Old Studio sections (Review, Taxonomy, Library, Master data, Quality, Knowledge flow) and Documents views (Issues →
-  // Processing; Quality → All with ?quality=) land in Documents or Topics: P.studio (features/curation.js legacyOf) renders
+  // Processing; Quality → All with ?quality=) land in Documents or Classification: P.studio (features/curation.js legacyOf) renders
   // and rewrites ?tab=, ?view=, ?part=, ?mode=, ?queue=, ?life= and ?seg=.
   // Sources and Connections were pages of their own; now they are Knowledge Studio → Sources (accounts are one of its views).
   [/^\/sources$/, (m, q) => `/studio?${new URLSearchParams({ ...q, tab: 'sources', ...(q.tab === 'history' ? { view: 'history' } : {}) })}`],
@@ -89,7 +90,7 @@ const REDIRECTS = [
 ];
 
 function parseHash() {
-  const h = decodeURI(location.hash.slice(1)) || (S.signedIn ? homeRoute() : '/signin');
+  const h = decodeURI(location.hash.slice(1)) || landing();
   let [p, q = ''] = h.split('?');
   // Redirects apply in order and chain (e.g. /documents → /studio, then Knowledge Studio rewrites its old tab).
   for (const [re, to] of REDIRECTS) {
@@ -113,6 +114,13 @@ function setQuery(patch) {
   const qs = new URLSearchParams(q).toString();
   history.replaceState(null, '', '#' + S.cur.path + (qs ? '?' + qs : ''));
   render();
+}
+/** Patch query params as a new history entry: a move people expect Back to undo (opening another concept's page). */
+function pushQuery(patch) {
+  const q = { ...S.cur.query, ...patch };
+  Object.keys(q).forEach(k => (q[k] === '' || q[k] == null) && delete q[k]);
+  const qs = new URLSearchParams(q).toString();
+  go(S.cur.path + (qs ? '?' + qs : ''));
 }
 /** Run an action after navigation settles (e.g. open a dialog on the destination page). */
 function goThen(path, fn) { go(path); setTimeout(fn, 60); }

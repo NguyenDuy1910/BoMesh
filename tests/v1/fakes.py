@@ -7,8 +7,6 @@ size limits), and records what it was asked so tests can assert on it:
 - :class:`FakeObjectStorage` — ``bomesh.storage.aws_s3.S3DocumentStorage``;
 - :class:`FakeIndexBackend` — the backend of a real ``ItemIndex`` (Qdrant);
 - :class:`FakeEmbedder` — the ``EmbeddingService`` of an ``ItemIndex``;
-- :class:`FakeWorkflows` — ``bomesh.services.workflow.service.TemporalWorkflowService``
-  ([temporal-disabled]: not wired into the harness while Temporal is disabled);
 - :class:`FakeAtlassian` + :func:`fake_connection_providers` — the Atlassian
   OAuth/Confluence HTTP endpoints behind a real ``AtlassianConnectionProvider``;
 - :class:`FakeGotenberg` — the Gotenberg HTTP API behind a real ``GotenbergClient``.
@@ -22,7 +20,7 @@ from __future__ import annotations
 import hashlib
 import re
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
 from pathlib import Path
@@ -35,10 +33,10 @@ import pytest
 from PIL import Image
 
 from bomesh.document_index import INDEX_SCHEMA_VERSION
+from bomesh.document_index.payload import payload_contextual_text
 from bomesh.integrations import atlassian as atlassian_module
 from bomesh.integrations.atlassian import AtlassianConnectionProvider
 from bomesh.integrations.registry import ConnectionProviderRegistry
-from bomesh.services.workflow import WorkflowExecutionNotFoundError, ingestion_schedule_id
 from bomesh.storage import (
     ObjectNotFoundError,
     ObjectStorageError,
@@ -180,6 +178,12 @@ class FakeObjectStorage:
             del self.objects[key]
         return len(doomed)
 
+    async def list_keys(self, prefix: str) -> list[str]:
+        normalized = _object_key(prefix)
+        if not normalized.endswith("/"):
+            raise ValueError("an object prefix must end with '/'")
+        return sorted(key for key in self.objects if key.startswith(normalized))
+
     async def aclose(self) -> None:
         self.closed = True
 
@@ -264,6 +268,7 @@ class FakeIndexBackend:
         document_item_ids: Iterable[str],
         limit: int,
         candidate_limit: int,
+        within_item_ids: Iterable[str] | None = None,
     ) -> list[FakePoint]:
         if not queries:
             raise ValueError("at least one query is required")
@@ -272,6 +277,7 @@ class FakeIndexBackend:
         collections = set(collection_item_ids)
         editable = set(editable_collection_ids)
         documents = set(document_item_ids)
+        within = None if within_item_ids is None else set(within_item_ids)
         terms = {term for text, _ in queries for term in _terms(text)}
         scored: list[FakePoint] = []
         for point in self.points.values():
@@ -283,7 +289,9 @@ class FakeIndexBackend:
             )
             if not in_collections and point.payload.get("item_id") not in documents:
                 continue
-            overlap = len(terms & _terms(str(point.payload.get("contextual_text", ""))))
+            if within is not None and point.payload.get("item_id") not in within:
+                continue
+            overlap = len(terms & _terms(payload_contextual_text(point.payload) or ""))
             if overlap:
                 scored.append(replace(point, score=overlap / len(terms)))
         scored.sort(key=lambda point: (-(point.score or 0.0), point.id))
@@ -304,6 +312,23 @@ class FakeIndexBackend:
             and point.payload.get("item_id") == item_id
             and (not chunk_id or point.payload.get("chunk_id") == chunk_id)
         ][:limit]
+
+    async def get_chunk_points(self, *, tenant_id: str, chunks: dict[str, list[int]]) -> list[FakePoint]:
+        return [
+            point
+            for point in self.points.values()
+            if self._live(point, tenant_id)
+            and point.payload.get("chunk_index") in chunks.get(str(point.payload.get("item_id")), ())
+        ]
+
+    async def previous_item_points(
+        self, *, item_id: str, tenant_id: str
+    ) -> list[tuple[dict[str, Any], list[float] | None]]:
+        return [
+            (dict(point.payload), list(point.vector) or None)
+            for _, point in self._item_points(item_id, tenant_id)
+            if self._live(point, tenant_id)
+        ]
 
     async def tombstone_item_points(self, item_id: str, *, tenant_id: str) -> None:
         await self.set_item_payload(item_id, tenant_id=tenant_id, payload={"is_deleted": True})
@@ -375,117 +400,6 @@ class FakeEmbedder:
 def _vector(text: str) -> list[float]:
     digest = hashlib.sha256(text.encode()).digest()
     return [(byte + 1) / 256 for byte in digest[:8]]
-
-
-# -- Workflows -----------------------------------------------------------------
-
-
-@dataclass(slots=True)
-class FakeWorkflows:
-    """``TemporalWorkflowService`` that records every call and keeps executions open.
-
-    ``calls`` holds ``(method, arguments)`` in order. A started run or sync
-    stays open until the test calls :meth:`finish_run` / :meth:`finish_sync`.
-    """
-
-    calls: list[tuple[str, dict[str, Any]]] = field(default_factory=list)
-    open_runs: set[str] = field(default_factory=set)
-    open_syncs: set[str] = field(default_factory=set)
-    schedules: dict[str, dict[str, Any]] = field(default_factory=dict)
-
-    async def start_run(self, run_id: UUID | str, tenant_id: UUID | str) -> None:
-        self._record("start_run", run_id=str(run_id), tenant_id=str(tenant_id))
-        self.open_runs.add(str(run_id))
-
-    async def cancel_run(self, run_id: UUID | str) -> bool:
-        self._record("cancel_run", run_id=str(run_id))
-        if str(run_id) not in self.open_runs:
-            return False
-        self.open_runs.discard(str(run_id))
-        return True
-
-    async def run_is_open(self, run_id: UUID | str) -> bool:
-        return str(run_id) in self.open_runs
-
-    async def start_source_sync(
-        self, source_id: UUID | str, tenant_id: UUID | str, *, sync_id: UUID | str
-    ) -> bool:
-        self._record(
-            "start_source_sync",
-            source_id=str(source_id),
-            tenant_id=str(tenant_id),
-            sync_id=str(sync_id),
-        )
-        if str(source_id) in self.open_syncs:
-            return False
-        self.open_syncs.add(str(source_id))
-        return True
-
-    async def source_sync_is_open(self, source_id: UUID | str) -> bool:
-        return str(source_id) in self.open_syncs
-
-    async def upsert_schedule(
-        self, source_id: UUID | str, tenant_id: UUID | str, values: dict[str, Any]
-    ) -> dict[str, Any]:
-        self._record(
-            "upsert_schedule", source_id=str(source_id), tenant_id=str(tenant_id), values=values
-        )
-        enabled = values.get("enabled", True)
-        if not isinstance(enabled, bool):
-            raise ValueError("schedule enabled must be a boolean")
-        if not str(values.get("cron_expression") or "").strip():
-            raise ValueError("schedule expression is required")
-        payload = {
-            "id": ingestion_schedule_id(str(source_id)),
-            "schedule_type": str(values.get("schedule_type") or "cron").strip().casefold(),
-            "cron_expression": str(values["cron_expression"]).strip(),
-            "timezone": str(values.get("timezone") or "UTC").strip(),
-            "enabled": enabled,
-            "paused": not enabled,
-            "overlap_policy": str(values.get("overlap_policy") or "skip").strip().casefold(),
-            "next_run_at": None,
-            "last_run_at": None,
-            "num_actions": 0,
-            "num_actions_skipped_overlap": 0,
-        }
-        self.schedules[str(source_id)] = payload
-        return dict(payload)
-
-    async def describe_schedule(self, source_id: UUID | str) -> dict[str, Any] | None:
-        schedule = self.schedules.get(str(source_id))
-        return dict(schedule) if schedule is not None else None
-
-    async def pause_schedule(self, source_id: UUID | str) -> dict[str, Any]:
-        self._record("pause_schedule", source_id=str(source_id))
-        return self._set_paused(source_id, paused=True)
-
-    async def resume_schedule(self, source_id: UUID | str) -> dict[str, Any]:
-        self._record("resume_schedule", source_id=str(source_id))
-        return self._set_paused(source_id, paused=False)
-
-    async def delete_schedule(self, source_id: UUID | str) -> None:
-        self._record("delete_schedule", source_id=str(source_id))
-        self.schedules.pop(str(source_id), None)
-
-    def finish_run(self, run_id: UUID | str) -> None:
-        self.open_runs.discard(str(run_id))
-
-    def finish_sync(self, source_id: UUID | str) -> None:
-        self.open_syncs.discard(str(source_id))
-
-    def called(self, method: str) -> list[dict[str, Any]]:
-        """Arguments of every call to ``method``, in order."""
-        return [arguments for name, arguments in self.calls if name == method]
-
-    def _record(self, method: str, **arguments: Any) -> None:
-        self.calls.append((method, arguments))
-
-    def _set_paused(self, source_id: UUID | str, *, paused: bool) -> dict[str, Any]:
-        schedule = self.schedules.get(str(source_id))
-        if schedule is None:
-            raise WorkflowExecutionNotFoundError(str(source_id))
-        schedule.update(paused=paused, enabled=not paused)
-        return dict(schedule)
 
 
 # -- Connection providers ------------------------------------------------------
@@ -642,7 +556,6 @@ __all__ = [
     "FakeObject",
     "FakeObjectStorage",
     "FakePoint",
-    "FakeWorkflows",
     "fake_connection_providers",
     "pdf_page",
 ]

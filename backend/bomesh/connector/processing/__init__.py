@@ -22,10 +22,11 @@ class DoclingChunkingError(ValueError):
 
 
 class TranscriptCache(Protocol):
-    """Stored transcriptions of scanned PDF page runs of one content, by key.
+    """Stored transcriptions of the scanned PDF pages of one content, by key.
 
-    Called synchronously from the processing worker thread; a key already
-    names the model, prompt and page run (``docling.transcript_key``).
+    Called synchronously from the processing worker's page threads, several
+    at once; a key already names the model, prompt and page
+    (``transcription.transcript_key``). A page is put as soon as it is read.
     """
 
     def get(self, key: str) -> str | None:
@@ -55,7 +56,6 @@ class ApproximateTokenizer(BaseTokenizer):
 
 from .chunking import ChunkStrategy, DoclingChunker
 from .docling import DoclingProcessor
-from .mapper import DocumentMapper
 from .vision import VisionModel
 
 __all__ = [
@@ -66,7 +66,6 @@ __all__ = [
     "DoclingProcessingError",
     "DoclingProcessor",
     "DoclingTranscriptionError",
-    "DocumentMapper",
     "TranscriptCache",
     "VisionModel",
 ]

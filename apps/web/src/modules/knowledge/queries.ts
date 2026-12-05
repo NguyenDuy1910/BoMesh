@@ -26,7 +26,7 @@ import {
   listRootCollections,
   listSavedItems,
   listSavedSearches,
-  listTopics,
+  loadTaxonomyData,
   recordRecentItem,
   searchItems,
   testItemPermissions,
@@ -39,7 +39,8 @@ import {
   type SavedSearch,
   type SearchItemsRequest,
 } from "./api";
-import { toResource, topicLooks, topicNames, type ModelContext, type Resource } from "./model";
+import { toResource, type ModelContext, type Resource } from "./model";
+import { buildTaxonomy, EMPTY_TAXONOMY, type Taxonomy } from "./taxonomy";
 import type { Contribution } from "./api";
 
 /** Query keys. Every key starts with the workspace ID; mutations invalidate by prefix. */
@@ -58,7 +59,8 @@ export const knowledgeKeys = {
   contributions: (ws: string) => [ws, "contributions"] as const,
   contributionList: (ws: string, scope: string) => [ws, "contributions", "list", scope] as const,
   contribution: (ws: string, id: string) => [ws, "contributions", "one", id] as const,
-  topics: (ws: string) => [ws, "topics"] as const,
+  /** Concept schemes and every scheme's concepts (the working copy). Studio's taxonomy edits invalidate it. */
+  taxonomy: (ws: string) => [ws, "taxonomy"] as const,
   member: (ws: string, id: string) => [ws, "members", id] as const,
   source: (ws: string, id: string) => [ws, "sources", id] as const,
 };
@@ -70,15 +72,23 @@ export function invalidateKnowledge(qc: QueryClient, ws: string) {
   void qc.invalidateQueries({ queryKey: knowledgeKeys.contributions(ws) });
 }
 
-/* ═══════════════ Topics, bases and the model ═══════════════ */
+/* ═══════════════ Taxonomy, bases and the model ═══════════════ */
 
 /**
- * Active topics and domains in the BASIC view (names, tree, looks, counts; no classification signals): what Browse,
- * Search, Home and the resource model show. Studio's editor reads the FULL view (`useAllTopics`). Topic edits invalidate it.
+ * The workspace taxonomy: every scheme and its concepts (drafts and deprecated ones included, so Studio edits the same
+ * data and old assignments still resolve; reader surfaces offer published concepts only). `data` is never undefined.
  */
-export function useTopics() {
+export function useTaxonomy() {
   const { id } = useWorkspace();
-  return useQuery({ queryKey: knowledgeKeys.topics(id), queryFn: () => listTopics(id), staleTime: 10 * 60_000 });
+  const q = useQuery({
+    queryKey: knowledgeKeys.taxonomy(id),
+    queryFn: async () => {
+      const { schemes, concepts } = await loadTaxonomyData(id);
+      return buildTaxonomy(schemes, concepts);
+    },
+    staleTime: 10 * 60_000,
+  });
+  return { ...q, data: q.data ?? EMPTY_TAXONOMY } as Omit<typeof q, "data"> & { data: Taxonomy };
 }
 
 /** Readable roots: the shared `showLocked` list without the LOCKED ones (the same set and order ListItems returns without `showLocked`). */
@@ -90,10 +100,11 @@ const readableBases = (bases: Item[]) => bases.filter((b) => b.access !== "LOCKE
  * roots twice.
  */
 export function useKnowledgeBases({ showLocked = false, enabled = true }: { showLocked?: boolean; enabled?: boolean } = {}) {
-  const { id, member } = useWorkspace();
+  const { id, member, visitor } = useWorkspace();
   return useQuery({
-    queryKey: knowledgeKeys.bases(id),
-    queryFn: () => listRootCollections(id, { showLocked: true, personalCollection: member.personalCollection }),
+    queryKey: visitor ? [...knowledgeKeys.bases(id), "visitor"] : knowledgeKeys.bases(id),
+    // A visitor reads what all members read: no "My files", no LOCKED roots (auth_contract.md "Visitor preview").
+    queryFn: () => listRootCollections(id, { showLocked: !visitor, personalCollection: member?.personalCollection }),
     select: showLocked ? undefined : readableBases,
     enabled,
     // Collection changes invalidate `[ws, "items"]` (invalidateKnowledge), so the roots stay put meanwhile.
@@ -112,36 +123,36 @@ export function useContributionTargets() {
 }
 
 /**
- * The resource model for this workspace: `toResource(item)` with topic and base names and personal collections
+ * The resource model for this workspace: `toResource(item)` with the taxonomy and base names and personal collections
  * ("My files"; other members' files, which admins can read, are "Personal files") resolved.
  */
 export function useKnowledgeModel(extraCollections?: ReadonlyMap<string, string>) {
   const { id, member } = useWorkspace();
-  const topics = useTopics();
+  const personalCollection = member?.personalCollection;
+  const taxonomy = useTaxonomy();
   const bases = useKnowledgeBases();
   const ctx = useMemo<ModelContext>(() => {
     const collectionNames = new Map<string, string>(extraCollections ?? []);
     for (const b of bases.data ?? []) if (b.name) collectionNames.set(b.name, b.displayName ?? "");
-    if (member.personalCollection) collectionNames.set(member.personalCollection, "Tệp của tôi");
+    if (personalCollection) collectionNames.set(personalCollection, "Tệp của tôi");
     return {
       workspaceId: id,
-      personalCollection: member.personalCollection,
-      topicNames: topicNames(topics.data ?? []),
-      topicLooks: topicLooks(topics.data ?? []),
+      personalCollection,
+      taxonomy: taxonomy.data,
       collectionNames,
     };
-  }, [id, member.personalCollection, topics.data, bases.data, extraCollections]);
+  }, [id, personalCollection, taxonomy.data, bases.data, extraCollections]);
   const map = useCallback((item: Item, extra?: { contribution?: Contribution | null; verifierName?: string }): Resource => toResource(item, ctx, extra), [ctx]);
-  return { ctx, toResource: map, topics: topics.data ?? [], bases: bases.data ?? [] };
+  return { ctx, toResource: map, taxonomy: taxonomy.data, bases: bases.data ?? [] };
 }
 
 /* ═══════════════ Items ═══════════════ */
 
 /** GetItem. `placeholder`: the item as a list already has it, shown while the full item loads (not cached). */
 export function useItem(item: string | undefined | null, { placeholder }: { placeholder?: Item } = {}) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const itemId = resourceId(item);
-  return useQuery({ queryKey: knowledgeKeys.item(id, itemId), queryFn: () => getItem(id, itemId), enabled: !!itemId, placeholderData: placeholder });
+  return useQuery({ queryKey: knowledgeKeys.item(id, itemId), queryFn: () => getItem(id, itemId), enabled: !!itemId && !visitor, placeholderData: placeholder });
 }
 
 export interface ItemsByName {
@@ -154,7 +165,7 @@ export interface ItemsByName {
 }
 
 /**
- * Items for many names at once (saved, recent, Home cards, contribution candidates) in one
+ * Items for many names at once (saved, recent, what you just read, contribution candidates) in one
  * ListItems batch read per 35 names, never one GetItem per row. Items the caller can't read are
  * simply missing from the map. FULL reads seed the `useItem` cache so detail views open
  * instantly. `reviewerReads`: the names may be contribution candidates the caller reads only
@@ -170,12 +181,12 @@ export function useItemsByName(
     keepPrevious = false,
   }: { view?: ItemView; reviewerReads?: boolean; enabled?: boolean; keepPrevious?: boolean } = {},
 ): ItemsByName {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const qc = useQueryClient();
   const ids = [...new Set(names.map((n) => resourceId(n)).filter(Boolean))].sort();
   const query = useQuery({
     queryKey: knowledgeKeys.byName(id, view, ids),
-    enabled: enabled && ids.length > 0,
+    enabled: enabled && ids.length > 0 && !visitor,
     staleTime: 30_000,
     placeholderData: keepPrevious ? keepPreviousData : undefined,
     queryFn: async () => {
@@ -230,12 +241,12 @@ export function useSearchItems(request: SearchItemsRequest, { enabled = true }: 
 
 /** Item-level abilities (`items:testIamPermissions`); `can(p)` is false until loaded. */
 export function useItemPermissions(item: string | undefined | null, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const itemId = resourceId(item);
   const query = useQuery({
     queryKey: knowledgeKeys.itemPermissions(id, itemId),
     queryFn: () => testItemPermissions(id, itemId, ITEM_PERMISSIONS),
-    enabled: enabled && !!itemId,
+    enabled: enabled && !!itemId && !visitor,
     staleTime: 60_000,
   });
   const granted = useMemo(() => new Set(query.data ?? []), [query.data]);
@@ -246,9 +257,9 @@ export function useItemPermissions(item: string | undefined | null, { enabled = 
 /* ═══════════════ People and sources (names shown with resources) ═══════════════ */
 
 export function useMember(member: string | undefined | null) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const memberId = resourceId(member);
-  return useQuery({ queryKey: knowledgeKeys.member(id, memberId), queryFn: () => getMember(id, memberId), enabled: !!memberId, staleTime: 10 * 60_000, retry: false });
+  return useQuery({ queryKey: knowledgeKeys.member(id, memberId), queryFn: () => getMember(id, memberId), enabled: !!memberId && !visitor, staleTime: 10 * 60_000, retry: false });
 }
 
 /**
@@ -256,7 +267,7 @@ export function useMember(member: string | undefined | null) {
  * rest come from one batched ListMembers read that seeds the per-member cache (so a later `useMember` is instant).
  */
 export function useMembersByName(members: readonly (string | undefined | null)[]): ReadonlyMap<string, Schema<"Member">> {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const qc = useQueryClient();
   const unique = [...new Set(members.map((m) => resourceId(m)).filter(Boolean))].sort();
   const missing = unique.filter((m) => !qc.getQueryData(knowledgeKeys.member(id, m)));
@@ -267,7 +278,7 @@ export function useMembersByName(members: readonly (string | undefined | null)[]
       for (const m of found) qc.setQueryData(knowledgeKeys.member(id, resourceId(m.name)), m);
       return found;
     },
-    enabled: missing.length > 0,
+    enabled: missing.length > 0 && !visitor,
     staleTime: 10 * 60_000,
     retry: false,
   });
@@ -291,16 +302,17 @@ export function useMemberNames(members: readonly (string | undefined | null)[]) 
 }
 
 export function useSource(source: string | undefined | null) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const sourceId = resourceId(source);
-  return useQuery({ queryKey: knowledgeKeys.source(id, sourceId), queryFn: () => getSource(id, sourceId), enabled: !!sourceId, staleTime: 10 * 60_000, retry: false });
+  return useQuery({ queryKey: knowledgeKeys.source(id, sourceId), queryFn: () => getSource(id, sourceId), enabled: !!sourceId && !visitor, staleTime: 10 * 60_000, retry: false });
 }
 
 /* ═══════════════ Library: saved, recent, saved searches ═══════════════ */
 
+/** The caller's saved items; a visitor has none (nothing is read for them: `data` is empty, never pending). */
 export function useSavedItems() {
-  const { id } = useWorkspace();
-  const query = useQuery({ queryKey: knowledgeKeys.saved(id), queryFn: () => listSavedItems(id), staleTime: 60_000 });
+  const { id, visitor } = useWorkspace();
+  const query = useQuery({ queryKey: visitor ? [...knowledgeKeys.saved(id), "visitor"] : knowledgeKeys.saved(id), queryFn: () => (visitor ? Promise.resolve([]) : listSavedItems(id)), staleTime: 60_000 });
   const ids = useMemo(() => new Set((query.data ?? []).map((s) => resourceId(s.item))), [query.data]);
   return { ...query, ids, isSaved: useCallback((item: string) => ids.has(resourceId(item)), [ids]) };
 }
@@ -326,8 +338,8 @@ export function useToggleSaved() {
 }
 
 export function useRecentItems(pageSize = 50, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id } = useWorkspace();
-  return useQuery({ queryKey: [...knowledgeKeys.recent(id), pageSize], queryFn: () => listRecentItems(id, pageSize), enabled });
+  const { id, visitor } = useWorkspace();
+  return useQuery({ queryKey: [...knowledgeKeys.recent(id), pageSize], queryFn: () => listRecentItems(id, pageSize), enabled: enabled && !visitor });
 }
 
 /** The Reader calls `mutate(itemId)` on open. */
@@ -337,9 +349,10 @@ export function useRecordRecent() {
   return useMutation({ mutationFn: (item: string) => recordRecentItem(id, item), onSuccess: () => qc.invalidateQueries({ queryKey: knowledgeKeys.recent(id) }) });
 }
 
+/** Saved views; a visitor has none (empty, no call). */
 export function useSavedSearches() {
-  const { id } = useWorkspace();
-  return useQuery({ queryKey: knowledgeKeys.savedSearches(id), queryFn: () => listSavedSearches(id) });
+  const { id, visitor } = useWorkspace();
+  return useQuery({ queryKey: visitor ? [...knowledgeKeys.savedSearches(id), "visitor"] : knowledgeKeys.savedSearches(id), queryFn: () => (visitor ? Promise.resolve([]) : listSavedSearches(id)) });
 }
 
 export function useSavedSearchMutations() {
@@ -359,9 +372,9 @@ export function useSavedSearchMutations() {
 /* ═══════════════ Contributions ═══════════════ */
 
 export function useContribution(contribution: string | undefined | null) {
-  const { id } = useWorkspace();
+  const { id, visitor } = useWorkspace();
   const cId = resourceId(contribution);
-  return useQuery({ queryKey: knowledgeKeys.contribution(id, cId), queryFn: () => getContribution(id, cId), enabled: !!cId });
+  return useQuery({ queryKey: knowledgeKeys.contribution(id, cId), queryFn: () => getContribution(id, cId), enabled: !!cId && !visitor });
 }
 
 /* ═══════════════ Spaces (materials link documents to spaces; Spaces module only) ═══════════════ */
