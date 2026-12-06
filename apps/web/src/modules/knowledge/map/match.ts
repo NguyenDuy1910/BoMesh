@@ -65,9 +65,9 @@ export function splitMatches(text: string, words: readonly string[]): { text: st
 }
 
 /**
- * Search narrows the tree: a collection whose name matches keeps everything under it; otherwise only containers with
- * matching documents (`byContainer`: matched document names per container) and the path to them, `direct` set to the
- * matched documents.
+ * Search narrows the tree: a container (collection, concept) whose name matches keeps everything under it; otherwise only
+ * containers with matching documents (`byContainer`: matched document names per container) and the path to them, `direct`
+ * set to the matched documents.
  */
 export function narrowTree(
   c: AtlasCollection,

@@ -1,14 +1,15 @@
 "use client";
 
-import { Button, Dropdown, Label } from "@heroui/react";
+import { Button, Dropdown, Label, Separator } from "@heroui/react";
 import clsx from "clsx";
 import {
   ArrowRight,
-  Building2,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
   File,
+  Folder,
+  Library,
   ListTree,
   Lock,
   Maximize,
@@ -28,16 +29,20 @@ import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
+import { taxonomyHref } from "@/modules/curation";
 
-import type { Item } from "../api";
+import type { ConceptScheme, Item } from "../api";
 import { BaseMark } from "../bases/components/BaseMark";
 import { RequestAccessCta } from "../bases/components/RequestAccessDialog";
-import { catalogHref } from "../model";
+import { conceptIcon } from "../conceptIcon";
+import { catalogHref, conceptHref } from "../model";
+import { useTaxonomy } from "../queries";
+import { resourceKey, schemeIconName, schemeLabel, type Taxonomy } from "../taxonomy";
 import { MapBackdrop } from "./MapBackground";
-import { DocGroup, DocRow, levelIcon, NearViewContext, OrgNode, SearchDoc, WorkspaceNode } from "./AtlasNodes";
-import { edgePath, LEVELS, layoutAtlas, levelOf, relatedTo, type AtlasCollection, type AtlasLayout, type AtlasNode } from "./layout";
+import { ConceptMark, containerLook, DocGroup, DocRow, NearViewContext, OrgNode, SearchDoc, WorkspaceNode } from "./AtlasNodes";
+import { edgePath, layoutAtlas, relatedTo, type AtlasCollection, type AtlasLayout, type AtlasNode } from "./layout";
 import { narrowTree, queryWords, wordHits } from "./match";
-import { AtlasDocsContext, useAtlasDocsModel, useAtlasSearch, useAtlasTree, useContainerDocs } from "./queries";
+import { AtlasDocsContext, COLLECTIONS_LENS, lensSchemes, useAtlasDocsModel, useAtlasLens, useAtlasSearch, useContainerDocs } from "./queries";
 import { useAtlasView } from "./useAtlasView";
 
 const NEW_DAYS = 14;
@@ -50,23 +55,78 @@ const aspectOf = (el: HTMLElement | null) => {
   return Math.round(((window.innerWidth - (window.innerWidth >= 1024 ? 280 : 32)) / Math.max(320, window.innerHeight - 190)) * 10) / 10;
 };
 
-/** What the Knowledge map's header says about the atlas: documents the caller can read, collections, levels. */
-export interface AtlasStats {
-  documents: number;
-  collections: number;
-  levels: number;
+/** What the Knowledge map's header says about the atlas: documents the caller can read, then what the lens draws. */
+export type AtlasStats =
+  | { kind: "collections"; documents: number; collections: number; levels: number }
+  | { kind: "concepts"; documents: number; tops: number; unclassified: number };
+
+const lensKey = (ws: string) => `bomesh.atlas.lens.${ws}`;
+
+/**
+ * The lens the atlas is drawn by (spec "Knowledge map by classification" §1), kept per workspace: the one chosen last
+ * while it can still be drawn, else the first classification scheme with published concepts (Browse's default lens),
+ * else Collections. "" while the taxonomy loads.
+ */
+function useLens(ws: string) {
+  const taxonomy = useTaxonomy();
+  const schemes = useMemo(() => lensSchemes(taxonomy.data), [taxonomy.data]);
+  const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
+  const wanted = picked[ws] ?? (typeof window === "undefined" ? null : window.localStorage.getItem(lensKey(ws)));
+  const ids = schemes.map((s) => resourceKey(s.name));
+  const lens = taxonomy.isPending ? "" : wanted && (wanted === COLLECTIONS_LENS || ids.includes(wanted)) ? wanted : (ids[0] ?? COLLECTIONS_LENS);
+  const choose = useCallback(
+    (next: string) => {
+      window.localStorage.setItem(lensKey(ws), next);
+      setPicked((p) => ({ ...p, [ws]: next }));
+    },
+    [ws],
+  );
+  return { lens, schemes, choose, taxonomy: taxonomy.data };
+}
+
+/** Browse filtered to a container: a concept's page, or its root collection's documents; Not classified has none. */
+function openHref(t: Taxonomy, c: AtlasCollection, root: string): string | undefined {
+  if (c.kind === "concept") return conceptHref(t, c.name);
+  if (c.kind === "collection") return catalogHref({ filters: { kb: [resourceId(root)] } });
+  return undefined;
 }
 
 /**
- * The Knowledge Atlas (preview `features/atlas.js`): the workspace's collections, folders and documents on one canvas.
- * One request draws the structure; documents load per container when their boxes come near the view. Pan and zoom never
- * re-render (useAtlasView); folding re-lays out in a few milliseconds and keeps the folded box where it was on screen.
+ * The Knowledge Atlas (preview `features/atlas.js`): the workspace's documents on one canvas, drawn by a lens — a
+ * classification scheme (its top concepts as territories, narrower concepts inside) or the collections, folders and their
+ * documents. One read draws the structure; documents load per container while their boxes are near the view. Pan and
+ * zoom never re-render (useAtlasView); folding re-lays out in a few milliseconds and keeps the folded box where it was on
+ * screen.
  */
 export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void }) {
   const ws = useWorkspace();
   const requireMember = useRequireMember();
-  const tree = useAtlasTree();
-  const docsModel = useAtlasDocsModel();
+  const { lens, schemes, choose, taxonomy } = useLens(ws.id);
+  /** Container name → documents it actually holds, once loaded and different from the estimate. */
+  const [real, setReal] = useState<Readonly<Record<string, number>>>({});
+  const tree = useAtlasLens(lens, real);
+  const scheme = tree.scheme;
+  const schemeName = scheme ? schemeLabel(scheme) : "";
+
+  /** Estimated documents per concept container, to record only the real numbers that differ. */
+  const estimates = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const m = new Map<string, number>();
+    (function walk(list: readonly AtlasCollection[]) {
+      for (const c of list) {
+        if (c.kind !== "collection") m.set(c.name, c.direct);
+        walk(c.kids);
+      }
+    })(tree.roots);
+    estimates.current = m;
+  }, [tree.roots]);
+  const onTotal = useCallback((name: string, total: number) => {
+    const estimate = estimates.current.get(name);
+    if (estimate === undefined || estimate === total) return;
+    setReal((r) => (r[name] === total ? r : { ...r, [name]: total }));
+  }, []);
+  const docsModel = useAtlasDocsModel(onTotal);
+
   const viewport = useRef<HTMLDivElement | null>(null);
   /** The canvas element as state: lazy loading observes against it, and pan/zoom listeners attach once it exists. */
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
@@ -77,6 +137,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
   const world = useRef<HTMLDivElement>(null);
   const zoomLabel = useRef<HTMLButtonElement>(null);
   const view = useAtlasView(ws.id, viewport, world, zoomLabel, !!canvas);
+  const far = view.band === "far";
 
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [clustersOpen, setClustersOpen] = useState<Record<string, boolean>>({});
@@ -92,7 +153,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
     const t = window.setTimeout(() => setDebounced(term), 250);
     return () => window.clearTimeout(t);
   }, [term, ws.visitor]);
-  const search = useAtlasSearch(debounced, docsModel.toResource);
+  const search = useAtlasSearch(debounced, docsModel.toResource, tree.placesOf);
   const words = useMemo(() => (debounced ? queryWords(debounced) : []), [debounced]);
 
   const [aspect, setAspect] = useState(() => aspectOf(null));
@@ -102,10 +163,9 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
     ro.observe(canvas);
     return () => ro.disconnect();
   }, [canvas]);
-  /** Lanes are kept per canvas shape and search state, so folding never moves a territory to another lane. */
+  /** Lanes are kept per lens, canvas shape and search state, so folding never moves a territory to another lane. */
   const lanes = useRef(new Map<string, number>());
 
-  const levels = LEVELS[ws.workspace.template === "CAMPUS" ? "CAMPUS" : "ENTERPRISE"];
   const searching = words.length > 0;
   const matches = searching ? search.byContainer : null;
   const shown = useMemo(() => {
@@ -116,7 +176,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
 
   const layout = useMemo(() => {
     const shape = aspect >= 1.3 ? "wide" : aspect >= 0.8 ? "square" : "tall";
-    const key = `${shape}:${matches ? `q${shown.roots.length}` : ""}`;
+    const key = `${lens}:${shape}:${matches ? `q${shown.roots.length}` : ""}`;
     const L = layoutAtlas(shown.roots, shown.locked, {
       collapsed,
       clustersOpen,
@@ -129,16 +189,24 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
     // The layout also runs while the tree loads (no territories): pinning its single lane would stack the whole map.
     if (L.territories.length) lanes.current.set(key, L.lanes);
     return L;
-  }, [shown, collapsed, clustersOpen, expandAll, showDocs, aspect, matches]);
+  }, [lens, shown, collapsed, clustersOpen, expandAll, showDocs, aspect, matches]);
 
-  const stats = useMemo(() => {
+  const stats = useMemo<AtlasStats>(() => {
+    if (scheme)
+      return {
+        kind: "concepts",
+        documents: tree.documents,
+        tops: tree.roots.filter((r) => r.kind === "concept").length,
+        unclassified: tree.unclassified,
+      };
     const deepest = (c: AtlasCollection): number => Math.max(c.depth, ...c.kids.map(deepest));
     return {
-      documents: tree.roots.reduce((a, r) => a + r.count, 0),
+      kind: "collections",
+      documents: tree.documents,
       collections: tree.roots.length + tree.locked.length,
       levels: tree.roots.length ? Math.max(...tree.roots.map(deepest)) + 1 : 0,
     };
-  }, [tree.roots, tree.locked]);
+  }, [scheme, tree.documents, tree.roots, tree.locked, tree.unclassified]);
   useEffect(() => onStats?.(stats), [stats, onStats]);
 
   const selected = sel ? layout.byId.get(sel) : undefined;
@@ -175,6 +243,28 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
     setClustersOpen((c) => ({ ...c, [container]: !c[container] }));
   }, []);
 
+  const fitAll = () => view.fit({ x: 0, y: 0, w: layout.W, h: layout.H });
+
+  /* A new lens clears the selection and fits the atlas once its structure is drawn (folding and the search stay). */
+  const fitNext = useRef(false);
+  const onLens = (next: string) => {
+    if (next === lens) return;
+    choose(next);
+    setSel("");
+    fitNext.current = true;
+  };
+  useLayoutEffect(() => {
+    if (!fitNext.current || tree.isPending) return;
+    fitNext.current = false;
+    if (!layout.territories.length) return;
+    window.requestAnimationFrame(() =>
+      window.requestAnimationFrame(() => {
+        const L = current.current;
+        view.fit({ x: 0, y: 0, w: L.W, h: L.H });
+      }),
+    );
+  }, [layout, tree.isPending, view]);
+
   /* Hovering a box lights its path back to the workspace (straight on the SVG: no re-render). */
   const onHover = useCallback((e: React.MouseEvent) => {
     const el = (e.target as Element).closest<HTMLElement>("[data-node]");
@@ -187,8 +277,9 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
   }, []);
   const down = useRef<{ x: number; y: number } | null>(null);
 
-  const fitAll = () => view.fit({ x: 0, y: 0, w: layout.W, h: layout.H });
   const territoryOf = (n: AtlasNode | undefined) => (n ? layout.byId.get(n.anc[1] ?? n.id) : undefined);
+  /** The root collection a document opens with (Request access on a locked one); a classification lens has none. */
+  const rootOf = (n: AtlasNode) => (scheme ? undefined : (n.anc[1] ?? n.coll?.name));
 
   // Rebuilt only with the layout or the selection, so other renders (zoom band, lazy loads) keep every box memoized.
   const edges = useMemo(
@@ -233,6 +324,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
   const dimOf = (id: string) => !!related && !related.has(id);
   // The workspace's map background: fixed behind the viewport (never pans or zooms), under a wash in the theme's colours.
   const bg = ws.settings?.branding?.mapBackground;
+  const lensName = schemeName || "Kho tài liệu";
 
   return (
     <AtlasDocsContext.Provider value={docsModel}>
@@ -256,41 +348,41 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
         >
           <NearViewContext.Provider value={canvas}>
             <div ref={world} className="atlas__world" style={{ width: layout.W, height: layout.H }} onMouseOver={onHover}>
-              {layout.territories.map((t) => (
-                <section
-                  key={t.id}
-                  className={clsx("atlas-band", t.locked && "atlas-band--locked", dimOf(t.id) && "is-dim")}
-                  style={{
-                    left: t.x,
-                    top: t.y,
-                    width: t.w,
-                    height: t.h,
-                    ...(t.locked ? {} : ({ "--tone": t.coll.tone } as CSSProperties)),
-                  }}
-                  aria-label={t.coll.displayName}
-                >
-                  <header className="atlas-band__head">
-                    {tree.items.get(t.id) ? <BaseMark base={tree.items.get(t.id)!} size={20} locked={t.locked} /> : null}
-                    <span className="atlas-band__name" translate="no">
-                      {t.coll.displayName}
-                    </span>
-                    <span className="atlas-band__desc" translate="no">
-                      {t.locked ? "Hạn chế. Hãy xin quyền truy cập từ chủ sở hữu." : t.coll.description}
-                    </span>
-                    {t.locked ? null : (
-                      <NextLink
-                        className="atlas-band__open"
-                        href={catalogHref({
-                          filters: { kb: [resourceId(t.id)] },
-                        })}
-                      >
-                        Mở trong mục Tài liệu
-                        <ArrowRight className="i i-xs" aria-hidden />
-                      </NextLink>
-                    )}
-                  </header>
-                </section>
-              ))}
+              {layout.territories.map((t) => {
+                const c = t.coll;
+                const item = tree.items.get(t.id);
+                const href = t.locked ? undefined : openHref(taxonomy, c, t.id);
+                return (
+                  <section
+                    key={t.id}
+                    className={clsx("atlas-band", t.locked && "atlas-band--locked", c.kind === "unclassified" && "atlas-band--plain", dimOf(t.id) && "is-dim")}
+                    style={{
+                      left: t.x,
+                      top: t.y,
+                      width: t.w,
+                      height: t.h,
+                      ...(t.locked || !c.tone ? {} : ({ "--tone": c.tone } as CSSProperties)),
+                    }}
+                    aria-label={c.displayName}
+                  >
+                    <header className="atlas-band__head">
+                      {c.kind !== "collection" ? <ConceptMark c={c} /> : item ? <BaseMark base={item} size={20} locked={t.locked} /> : null}
+                      <span className="atlas-band__name" translate="no">
+                        {c.displayName}
+                      </span>
+                      <span className="atlas-band__desc" translate="no">
+                        {t.locked ? "Hạn chế. Hãy xin quyền truy cập từ chủ sở hữu." : c.description}
+                      </span>
+                      {href ? (
+                        <NextLink className="atlas-band__open" href={href}>
+                          Mở trong mục Tài liệu
+                          <ArrowRight className="i i-xs" aria-hidden />
+                        </NextLink>
+                      ) : null}
+                    </header>
+                  </section>
+                );
+              })}
               <svg className="atlas__edges" width={layout.W} height={layout.H} aria-hidden>
                 {edges}
               </svg>
@@ -301,31 +393,25 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
                     key={n.id}
                     node={n}
                     dim={dimOf(n.id)}
-                    label={levelOf(levels, n.coll!.depth)}
+                    scheme={schemeName}
                     selected={sel === n.id}
                     words={words}
                     onSelect={onSelect}
                     onToggle={onToggle}
                   />
                 ) : n.kind === "doc" && n.docName && search.docs.get(n.docName) ? (
-                  <SearchDoc
-                    key={n.id}
-                    node={n}
-                    r={search.docs.get(n.docName)!}
-                    words={words}
-                    root={n.anc[1] ?? ""}
-                    dim={dimOf(n.id)}
-                  />
+                  <SearchDoc key={n.id} node={n} r={search.docs.get(n.docName)!} words={words} root={rootOf(n)} dim={dimOf(n.id)} />
                 ) : null,
               )}
               {containers.map(([container, nodes]) => (
                 <DocGroup
                   key={container}
                   nodes={nodes}
-                  container={container}
-                  root={nodes[0].anc[1] ?? container}
+                  container={nodes[0].coll!}
+                  root={rootOf(nodes[0])}
                   tone={nodes[0].tone}
                   dim={dimOf(nodes[0].id)}
+                  far={far}
                   onMore={onMore}
                 />
               ))}
@@ -355,13 +441,43 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
               ? search.settled
                 ? shown.roots.length
                   ? `${plural(
-                      shown.roots.reduce((a, r) => a + r.count, 0),
+                      // A document filed under several concepts is drawn under each: count the documents found, once.
+                      scheme ? search.docs.size : shown.roots.reduce((a, r) => a + r.count, 0),
                       "document",
                     )} khớp`
                   : ""
                 : "Đang tìm…"
               : plural(stats.documents, "document")}
           </span>
+          {schemes.length ? (
+            <Dropdown>
+              <Button size="sm" variant="ghost" className="atlas-goto" aria-label={`Xem theo: ${lensName}`}>
+                <span translate="no">{lensName}</span>
+                <ChevronDown className="i i-sm" aria-hidden />
+              </Button>
+              <Dropdown.Popover placement="bottom start">
+                <Dropdown.Menu aria-label="Xem theo" selectionMode="single" selectedKeys={[lens]} onAction={(k) => onLens(String(k))}>
+                  {schemes.map((s) => {
+                    const Icon = conceptIcon(schemeIconName(s.name));
+                    const id = resourceKey(s.name);
+                    return (
+                      <Dropdown.Item key={id} id={id} textValue={schemeLabel(s)}>
+                        <Icon className="i" aria-hidden />
+                        <Label translate="no">{schemeLabel(s)}</Label>
+                        <Dropdown.ItemIndicator />
+                      </Dropdown.Item>
+                    );
+                  })}
+                  <Separator />
+                  <Dropdown.Item id={COLLECTIONS_LENS} textValue="Kho tài liệu">
+                    <Library className="i" aria-hidden />
+                    <Label>Kho tài liệu</Label>
+                    <Dropdown.ItemIndicator />
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          ) : null}
           <span className="atlas-toolbar__sep" aria-hidden />
           <IconButton
             icon={ListTree}
@@ -397,25 +513,28 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
               <ChevronDown className="i i-sm" aria-hidden />
             </Button>
             <Dropdown.Popover placement="bottom start">
-              <Dropdown.Menu aria-label="Đi tới một kho tài liệu">
-                {layout.territories.map((t) => (
-                  <Dropdown.Item
-                    key={t.id}
-                    id={t.id}
-                    textValue={t.coll.displayName}
-                    onAction={() => {
-                      setCollapsed((c) => ({ ...c, [t.id]: false }));
-                      // A selected box elsewhere would leave the territory you went to dimmed.
-                      setSel("");
-                      view.fit({ x: t.x, y: t.y, w: t.w, h: t.h });
-                    }}
-                  >
-                    {t.locked ? <Lock className="i" aria-hidden /> : <Building2 className="i" aria-hidden />}
-                    <Label className="truncate" translate="no">
-                      {t.coll.displayName}
-                    </Label>
-                  </Dropdown.Item>
-                ))}
+              <Dropdown.Menu aria-label={scheme ? "Đi tới một mục lớn" : "Đi tới một kho tài liệu"}>
+                {layout.territories.map((t) => {
+                  const Icon = t.locked ? Lock : containerLook(t.coll, "").Icon;
+                  return (
+                    <Dropdown.Item
+                      key={t.id}
+                      id={t.id}
+                      textValue={t.coll.displayName}
+                      onAction={() => {
+                        setCollapsed((c) => ({ ...c, [t.id]: false }));
+                        // A selected box elsewhere would leave the territory you went to dimmed.
+                        setSel("");
+                        view.fit({ x: t.x, y: t.y, w: t.w, h: t.h });
+                      }}
+                    >
+                      <Icon className="i" aria-hidden />
+                      <Label className="truncate" translate="no">
+                        {t.coll.displayName}
+                      </Label>
+                    </Dropdown.Item>
+                  );
+                })}
               </Dropdown.Menu>
             </Dropdown.Popover>
           </Dropdown>
@@ -446,13 +565,15 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           />
         </div>
 
-        <Legend levels={levels} depth={stats.levels - 1} />
+        <Legend scheme={scheme} />
         {selected ? (
           <Inspector
             node={selected}
-            levels={levels}
+            scheme={scheme}
             layout={layout}
             items={tree.items}
+            taxonomy={taxonomy}
+            far={far}
             onClose={() => setSel("")}
             onToggle={onToggle}
             onFocus={() => view.focus(selected)}
@@ -464,7 +585,9 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
             <EmptyState
               icon={Search}
               title={`Không có gì trong sơ đồ khớp với “${debounced}”`}
-              description="Sơ đồ tìm theo tên kho tài liệu và các tài liệu bạn có thể đọc."
+              description={
+                scheme ? "Sơ đồ tìm theo tên mục phân loại và các tài liệu bạn có thể đọc." : "Sơ đồ tìm theo tên kho tài liệu và các tài liệu bạn có thể đọc."
+              }
               compact
               actions={
                 <LinkButton href={catalogHref({ q: debounced })} size="sm">
@@ -479,62 +602,87 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
   );
 }
 
-/** The workspace's levels as a path and what the marks mean. */
-function Legend({ levels, depth }: { levels: readonly string[]; depth: number }) {
-  const path = levels.slice(0, Math.max(1, Math.min(depth, levels.length)));
+/**
+ * What the map shows and what the marks mean. A classification lens: each territory is a top concept of the scheme, and
+ * (when the scheme takes several labels) a document appears under each of its concepts. Collections: Kho tài liệu ›
+ * Thư mục › Tài liệu (the contract has no level vocabulary).
+ */
+function Legend({ scheme }: { scheme?: ConceptScheme }) {
+  const marks = (
+    <span className="atlas-legend__marks">
+      <span>
+        <ShieldCheck className="i i-xs an-ok" aria-hidden />
+        Đã xác minh
+      </span>
+      <span>
+        <span className="an-new">Mới</span>
+        {`Thay đổi trong ${NEW_DAYS} ngày qua`}
+      </span>
+    </span>
+  );
+  if (scheme) {
+    const Icon = conceptIcon(schemeIconName(scheme.name));
+    const max = scheme.cardinality?.max;
+    return (
+      <div className="atlas-legend">
+        <span className="atlas-legend__lens">
+          <Icon className="i i-xs" aria-hidden />
+          <span>{`Mỗi vùng màu là một mục lớn của ${schemeLabel(scheme)}.`}</span>
+        </span>
+        {max === undefined || max > 1 ? <span className="atlas-legend__also">Tài liệu thuộc nhiều mục sẽ xuất hiện ở từng mục.</span> : null}
+        {marks}
+      </div>
+    );
+  }
   return (
     <div className="atlas-legend">
-      <ol className="atlas-levels" aria-label="Các cấp của không gian làm việc này">
-        {path.map((l, i) => {
-          const Icon = levelIcon(l, i + 1);
-          return (
-            <li key={l} className="atlas-level">
-              <Icon className="i i-xs" aria-hidden />
-              <span>{l}</span>
-            </li>
-          );
-        })}
+      <ol className="atlas-levels" aria-label="Cách sắp xếp tài liệu">
+        <li className="atlas-level">
+          <Library className="i i-xs" aria-hidden />
+          <span>Kho tài liệu</span>
+        </li>
+        <li className="atlas-level">
+          <Folder className="i i-xs" aria-hidden />
+          <span>Thư mục</span>
+        </li>
         <li className="atlas-level atlas-level--leaf">
           <File className="i i-xs" aria-hidden />
           <span>Tài liệu</span>
         </li>
       </ol>
-      <span className="atlas-legend__marks">
-        <span>
-          <ShieldCheck className="i i-xs an-ok" aria-hidden />
-          Đã xác minh
-        </span>
-        <span>
-          <span className="an-new">Mới</span>
-          {`Thay đổi trong ${NEW_DAYS} ngày qua`}
-        </span>
-      </span>
+      {marks}
     </div>
   );
 }
 
-/** The selected box: its level, path, counts and description, the first documents in it, and what to do next. */
+/** The selected box: what it is, its path, counts and description, the first documents in it, and what to do next. */
 function Inspector({
   node,
-  levels,
+  scheme,
   layout,
   items,
+  taxonomy,
+  far,
   onClose,
   onToggle,
   onFocus,
   territory,
 }: {
   node: AtlasNode;
-  levels: readonly string[];
+  scheme: ConceptScheme | undefined;
   layout: AtlasLayout;
   items: ReadonlyMap<string, Item>;
+  taxonomy: Taxonomy;
+  /** Far zoom: the first documents wait for a closer look, like the boxes on the canvas. */
+  far: boolean;
   onClose: () => void;
   onToggle: (id: string) => void;
   onFocus: () => void;
   territory: AtlasNode | undefined;
 }) {
+  const { can } = useWorkspace();
   const c = node.coll;
-  const docs = useContainerDocs(c?.name, !!c && node.kind !== "locked" && c.direct > 0);
+  const docs = useContainerDocs(c, !!c && node.kind !== "locked" && c.direct > 0 && !far);
   if (!c) return null;
   const close = <IconButton icon={X} tip="Đóng" size="sm" onPress={onClose} />;
   if (node.kind === "locked") {
@@ -562,21 +710,28 @@ function Inspector({
       </aside>
     );
   }
-  const label = levelOf(levels, c.depth);
-  const Icon = levelIcon(label, c.depth);
+  const schemeName = scheme ? schemeLabel(scheme) : "";
+  const { Icon, type: collectionType } = containerLook(c, schemeName);
+  const type = c.kind === "collection" ? collectionType : schemeName;
   const path = node.anc
     .filter((id) => id !== "ws")
     .map((id) => layout.byId.get(id)?.coll?.displayName)
     .filter(Boolean);
   const first = docs.docs.slice(0, 5);
+  const href = openHref(taxonomy, c, territory?.id ?? c.name);
+  const edit = c.kind === "concept" && scheme && can("concepts.update") ? taxonomyHref(resourceKey(scheme.name), { node: resourceKey(c.name) }) : "";
   return (
-    <aside className="atlas-inspector" style={{ "--tone": c.tone } as CSSProperties} aria-label="Chi tiết">
+    <aside className="atlas-inspector" style={c.tone ? ({ "--tone": c.tone } as CSSProperties) : undefined} aria-label="Chi tiết">
       <div className="atlas-inspector__head">
         <span className="an__icon">
           <Icon className="i" aria-hidden />
         </span>
         <div className="grow">
-          <div className="an__type">{label}</div>
+          {type ? (
+            <div className="an__type" translate="no">
+              {type}
+            </div>
+          ) : null}
           <h2 className="atlas-inspector__title" translate="no">
             {c.displayName}
           </h2>
@@ -590,23 +745,31 @@ function Inspector({
       ) : null}
       <p className="atlas-inspector__stats num">
         {plural(c.count, "document")}
-        {c.kids.length ? ` · ${plural(c.kids.length, "folder")}` : ""}
+        {c.kids.length ? ` · ${plural(c.kids.length, c.kind === "collection" ? "folder" : "narrower concept")}` : ""}
       </p>
       {c.description ? (
         <p className="atlas-inspector__desc" translate="no">
           {c.description}
         </p>
       ) : null}
+      {c.alsoUnder?.length ? (
+        <p className="atlas-inspector__path">
+          {"Cũng thuộc: "}
+          <span translate="no">{c.alsoUnder.join(", ")}</span>
+        </p>
+      ) : null}
       {c.direct > 0 ? (
         <div className="atlas-inspector__sec">
           <div className="atlas-inspector__label">{c.direct > first.length ? `Tại đây · ${plural(c.direct, "document")}` : "Tại đây"}</div>
           {first.length
-            ? first.map((r) => <DocRow key={r.id} r={r} root={territory?.id} />)
-            : Array.from({ length: Math.min(c.direct, 5) }, (_, i) => (
-                <span key={i} className="an-row an-row--skel" aria-hidden>
-                  <span className="skeleton" />
-                </span>
-              ))}
+            ? first.map((r) => <DocRow key={r.id} r={r} root={scheme ? undefined : territory?.id} />)
+            : far
+              ? null
+              : Array.from({ length: Math.min(c.direct, 5) }, (_, i) => (
+                  <span key={i} className="an-row an-row--skel" aria-hidden>
+                    <span className="skeleton" />
+                  </span>
+                ))}
         </div>
       ) : null}
       <div className="atlas-inspector__actions">
@@ -620,15 +783,16 @@ function Inspector({
           <Target className="i" aria-hidden />
           Tập trung
         </Button>
-        <LinkButton
-          href={catalogHref({
-            filters: { kb: [resourceId(territory?.id ?? c.name)] },
-          })}
-          size="sm"
-          icon={ArrowRight}
-        >
-          Mở trong mục Tài liệu
-        </LinkButton>
+        {href ? (
+          <LinkButton href={href} size="sm" icon={ArrowRight}>
+            Mở trong mục Tài liệu
+          </LinkButton>
+        ) : null}
+        {edit ? (
+          <LinkButton href={edit} size="sm">
+            Sửa trong Quản trị tài liệu
+          </LinkButton>
+        ) : null}
       </div>
     </aside>
   );

@@ -1,14 +1,18 @@
 /* Knowledge › Map (/knowledge/map): the Knowledge Atlas — every document the caller can read, drawn
    the way the organisation keeps it, on one pannable, zoomable canvas.
-   The tree is the canonical Item hierarchy: workspace › root collection ›
-   folders (nested collections) › documents. Each workspace names its levels
-   once (mapLevels(): Faculty › Academic department › Program group › Major for
-   a university, Area › Section › … for a company); a collection or folder may
-   use another label of the same vocabulary (Administrative office, Forms).
-
+   Lens ("View by", per workspace): a classification scheme (default: the first one with a published concept, Browse's
+   default lens) or Collections. Both lenses build the same tree shape { id, kind, name, desc, depth, docs, kids, count,
+   root, tone } and share layout, folding, clusters, search and the inspector.
+   - A classification lens: workspace › top concepts holding documents (territories, in the concept's colour) › the
+     narrower concepts holding documents (a concept with several broader ones sits under its first) › documents filed
+     there, plus a last neutral Not classified territory. A document with several labels shows under each.
+   - Collections: the canonical Item hierarchy — workspace › root collection › folders (nested collections) › documents.
+     Each workspace names its levels once (mapLevels(): Faculty › Academic department › Program group › Major for
+     a university, Area › Section › … for a company); a collection or folder may use another label of the same
+     vocabulary (Administrative office, Forms).
    Visual language
    - Node type = icon + label (what it is); territory = accent colour (which
-     root collection it belongs to). Each root collection is a territory: a
+     root collection or top concept it belongs to). Each territory is a
      faintly tinted band with its own connectors.
    - Documents are lighter than organisational nodes. More than three in one
      place become a cluster card (three shown, +N to see all); search always
@@ -24,7 +28,7 @@
      a node selects (path highlighted, the rest dimmed, an inspector opens),
      its handle folds it, a document opens the preview. Folding keeps the
      node under the pointer where it was.
-   UI state: ui('atlas') { q, collapsed, more, docs, all, sel, views{ws: {k, tx, ty}} }; ui('mapBg') for the background dialog.
+   UI state: ui('atlas') { q, collapsed, more, docs, all, sel, lens{ws}, views{ws: {k, tx, ty}} }; ui('mapBg') for the background dialog.
    Map background: a workspace admin (tenant.manage) sets one image per workspace (ws.mapBg { src, name, w, h, strength,
    by, at }); it sits fixed behind the canvas — it doesn't pan or zoom — under a wash in the page colour, so nodes and
    connectors stay readable. Prefix: home-, atlas-, an-, mapbg-. */
@@ -35,17 +39,18 @@
   const CLUSTER_SHOW = 3, CLUSTER_AT = 4;
   /** "New" = changed in this many days. */
   const NEW_DAYS = 14;
-  /** Boxes at this depth and deeper start folded (workspace = 0, root collection = 1). */
+  /** Boxes at this depth and deeper start folded (workspace = 0, territory = 1). */
   const FOLD_DEPTH = 3;
   /** Overview-style titles lead their group; then the most opened (popular) documents. */
   const INTRO = /\b(overview|introduction|getting started|start here|read me|readme)\b|giới thiệu|tổng quan|bắt đầu|hướng dẫn chung/i;
-  const HEX = /^#[0-9a-f]{3,8}$/i;
+  /** Territory colours are data (a collection's or top concept's colour): only plain colour values reach the style. */
+  const TONE = /^(#[0-9a-f]{3,8}|oklch\([\d.%\s]+\))$/i;
   /** World geometry (px at 100 %). */
   const G = { pad: 40, gapX: 56, gapY: 10, gapYGroup: 18, ws: [208, 64], org: [240, 60], doc: [264, 38], clusterW: 284, row: 30,
     band: { padX: 20, top: 48, bottom: 20, gap: 32 }, lane: { gutter: 38, gap: 40, top: 44 } };
   const ZOOM = { min: 0.2, max: 2, far: 0.55, near: 1.35 };
 
-  const st = () => ui('atlas', { q: '', collapsed: {}, more: {}, docs: true, all: false, sel: '', views: {} });
+  const st = () => ui('atlas', { q: '', collapsed: {}, more: {}, docs: true, all: false, sel: '', lens: {}, views: {} });
   const byName = (a, b) => String(a).localeCompare(String(b), 'vi', { numeric: true, sensitivity: 'base' });
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -53,11 +58,11 @@
   const docOrder = (a, b) => (INTRO.test(docTitle(b)) - INTRO.test(docTitle(a))) || (b.views || 0) - (a.views || 0) || byName(docTitle(a), docTitle(b));
   const nodeOrder = (a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || byName(a.name, b.name);
 
-  /** One readable root collection as a tree: { id, name, level, desc, depth, docs, kids, count, root, kb }. Folders without readable
-      documents are dropped; documents in a missing or unreachable folder sit at the root. */
+  /** One readable root collection as a tree: { id, kind, name, level, desc, depth, docs, kids, count, root, tone, kb }. Folders
+      without readable documents are dropped; documents in a missing or unreachable folder sit at the root. */
   function branch(kb, pool) {
-    const root = { id: kb.id, name: kb.name, level: kb.level, desc: kb.desc, depth: 1, docs: [], kids: [], root: true, kb };
-    const nodes = new Map((D.folders || []).filter(f => f.kb === kb.id).map(f => [f.id, { id: f.id, name: f.name, level: f.level, desc: f.desc, order: f.order, parent: f.parent, docs: [], kids: [], kb }]));
+    const root = { id: kb.id, kind: 'collection', name: kb.name, level: kb.level, desc: kb.desc, depth: 1, docs: [], kids: [], root: true, tone: kb.color, kb };
+    const nodes = new Map((D.folders || []).filter(f => f.kb === kb.id).map(f => [f.id, { id: f.id, kind: 'collection', name: f.name, level: f.level, desc: f.desc, order: f.order, parent: f.parent, docs: [], kids: [], kb }]));
     nodes.forEach(n => (nodes.get(n.parent) || (n.parent ? null : root))?.kids.push(n));
     const reach = new Set();
     (function walk(n, depth) { n.depth = depth; n.kids.forEach(k => { if (reach.has(k.id)) return; reach.add(k.id); walk(k, depth + 1); }); })(root, 1);
@@ -71,14 +76,55 @@
     })(root);
     return root;
   }
-  /** Every collection the caller can see, in the workspace's order: readable ones as branches, locked ones as closed territories. */
-  function buildMap() {
-    const pool = sharedPool(), byKb = new Map();
-    pool.forEach(d => (byKb.get(d.kb) || byKb.set(d.kb, []).get(d.kb)).push(d));
-    const roots = D.kbs.filter(k => !k.personal && !k.archived && kbRole(k) !== null);
-    const branches = roots.filter(canReadKb).map(kb => branch(kb, byKb.get(kb.id) || [])).filter(b => b.count);
-    return { pool, branches, locked: roots.filter(k => !canReadKb(k)) };
+  /** A classification scheme as territories, in the same shape as branch(): each top concept holding documents, with the
+      published narrower concepts holding documents under it (a concept with several broader ones sits under its first,
+      the conceptPath convention; the others are `also`). A concept's documents are its accepted labels except those that
+      show under one of its drawn narrower concepts; a document labelled twice in one subtree counts once. Documents with
+      no accepted label in the scheme form a last, neutral Not classified territory. */
+  function conceptBranches(scheme, docs) {
+    const live = conceptsOf(scheme.id).filter(c => conceptState(c) === 'published'), ids = new Set(live.map(c => c.id));
+    const up = c => (c.broader || []).find(b => ids.has(b));
+    const nodes = new Map(live.map((c, i) => [c.id, { id: c.id, kind: 'concept', name: conceptName(c.id), desc: c.definition || '', order: i, scheme,
+      also: (c.broader || []).filter(b => ids.has(b) && b !== up(c)), docs: [], kids: [] }]));
+    const none = [], tops = [];
+    docs.forEach(d => { const on = new Set(resConcepts(d).filter(id => nodes.has(id))); if (on.size) on.forEach(id => nodes.get(id).docs.push(d)); else none.push(d); });
+    live.forEach(c => (up(c) ? nodes.get(up(c)).kids : tops).push(nodes.get(c.id)));
+    /** Returns the distinct documents of n's subtree. */
+    function finish(n, depth) {
+      const below = new Set();
+      n.depth = depth;
+      n.kids = n.kids.filter(k => { finish(k, depth + 1).forEach(id => below.add(id)); return k.count; }).sort(nodeOrder);
+      n.docs = n.docs.filter(d => !below.has(d.id)).sort(docOrder);
+      n.docs.forEach(d => below.add(d.id));
+      n.count = below.size;
+      return below;
+    }
+    tops.forEach(n => { finish(n, 1); Object.assign(n, { root: true, tone: conceptLook(n.id).color }); });
+    const rest = { id: 'none:' + scheme.id, kind: 'unclassified', name: 'Not classified', desc: '', depth: 1, root: true, tone: '', scheme, docs: none.sort(docOrder), kids: [], count: none.length };
+    return [...tops.filter(n => n.count), ...(none.length ? [rest] : [])];
   }
+  /** The lens: the workspace's choice when it still exists, else the first classification scheme with a published concept
+      (Browse's default lens), else Collections. */
+  const COLLECTIONS = 'collections';
+  function lensOf(u = st()) {
+    const v = (u.lens ??= {})[S.ws];
+    if (v === COLLECTIONS || classSchemes().some(s => s.id === v)) return v;
+    return classSchemes().find(s => conceptsOf(s.id).some(c => conceptState(c) === 'published'))?.id || COLLECTIONS;
+  }
+  /** The tree of a lens over every document the caller can read (published, in a readable collection). Collections: readable
+      ones as branches, locked ones as closed territories, in the workspace's order. */
+  function buildMap(lens) {
+    const pool = sharedPool(), roots = D.kbs.filter(k => !k.personal && !k.archived && kbRole(k) !== null), readable = roots.filter(canReadKb);
+    const open = new Set(readable.map(k => k.id)), docs = pool.filter(d => open.has(d.kb)), scheme = schemeById(lens);
+    if (scheme) return { pool, docs, scheme, branches: conceptBranches(scheme, docs), locked: [] };
+    const byKb = new Map();
+    docs.forEach(d => (byKb.get(d.kb) || byKb.set(d.kb, []).get(d.kb)).push(d));
+    return { pool, docs, scheme: null, branches: readable.map(kb => branch(kb, byKb.get(kb.id) || [])).filter(b => b.count), locked: roots.filter(k => !canReadKb(k)) };
+  }
+  /** The distinct documents of a subtree. */
+  const docIds = n => { const s = new Set(); walkAll(n, x => x.docs.forEach(d => s.add(d.id))); return s; };
+  /** How many distinct documents a set of branches holds. */
+  const docTotal = branches => { const s = new Set(); branches.forEach(b => docIds(b).forEach(id => s.add(id))); return s.size; };
   const deepest = n => Math.max(n.depth, ...n.kids.map(deepest));
   const walkAll = (n, fn) => { fn(n); n.kids.forEach(k => walkAll(k, fn)); };
 
@@ -108,26 +154,29 @@
     return out + esc(s.slice(at));
   }
   /** The tree narrowed to a query: a container whose name matches keeps everything under it; otherwise only matching documents
-      and the containers that lead to them. */
+      and the containers that lead to them (a matched document shows under each of its concepts). Not classified is no name. */
   function narrow(n, words) {
-    if (wordHits(n.name, words)) return n;
+    if (n.kind !== 'unclassified' && wordHits(n.name, words)) return n;
     const docs = n.docs.filter(d => wordHits(docTitle(d), words)), kids = n.kids.map(k => narrow(k, words)).filter(Boolean);
     if (!docs.length && !kids.length) return null;
-    return { ...n, docs, kids, count: docs.length + kids.reduce((a, k) => a + k.count, 0) };
+    const out = { ...n, docs, kids };
+    out.count = docIds(out).size;
+    return out;
   }
 
   /* ═══════════════ Layout: a tidy left-to-right tree ═══════════════ */
   /** A box is folded when the person folded it, else from FOLD_DEPTH down (unless Expand all). Search opens everything. */
   const isFolded = (n, u, searching) => !searching && (u.collapsed[n.id] ?? (!u.all && n.depth >= FOLD_DEPTH));
   const clusterH = rows => 40 + rows * G.row + 34;
-  /** The drawable tree under a container: its documents first (one by one, or a cluster), then its folders. */
+  /** The drawable tree under a container: its documents first (one by one, or a cluster), then its folders. A document's box
+      is keyed by its place too, as a classification lens can draw it under several concepts. */
   function visual(n, u, words, tone) {
     const searching = words.length > 0, open = !isFolded(n, u, searching);
     const v = { id: n.id, kind: n.root ? 'root' : 'org', n, tone, w: G.org[0], h: G.org[1], open, kids: [], hidden: 0 };
     const docs = u.docs || searching ? n.docs : [];
     v.hasKids = docs.length > 0 || n.kids.length > 0;
     if (!open) { v.hidden = (docs.length ? 1 : 0) + n.kids.length; return v; }
-    if (docs.length && (searching || docs.length < CLUSTER_AT)) docs.forEach(d => v.kids.push({ id: 'd:' + d.id, kind: 'doc', d, tone, w: G.doc[0], h: G.doc[1], kids: [] }));
+    if (docs.length && (searching || docs.length < CLUSTER_AT)) docs.forEach(d => v.kids.push({ id: `d:${n.id}/${d.id}`, kind: 'doc', d, tone, w: G.doc[0], h: G.doc[1], kids: [] }));
     else if (docs.length) {
       const all = !!(u.more[n.id] || u.all), rows = all ? docs.length : CLUSTER_SHOW;
       v.kids.push({ id: 'c:' + n.id, kind: 'cluster', owner: n.id, docs, all, tone, w: G.clusterW, h: clusterH(rows), kids: [] });
@@ -152,10 +201,10 @@
   const bounds = (v, b = { x2: 0, y2: 0 }) => { b.x2 = Math.max(b.x2, v.x + v.w); b.y2 = Math.max(b.y2, v.y + v.h); v.kids.forEach(k => bounds(k, b)); return b; };
   const move = (v, dx, dy) => { v.x += dx; v.y += dy; v.kids.forEach(k => move(k, dx, dy)); };
   /** Lanes: territories fill columns in order (1st, 2nd … then back to the first), as many as make the atlas about as wide as
-      the canvas — so a workspace with many collections spreads sideways instead of growing one long column. The count is kept
-      per workspace, so opening and folding never moves a territory to another lane. */
-  function laneCount(items, aspect, u) {
-    const key = [S.ws, aspect >= 1.3 ? 'wide' : aspect >= 0.8 ? 'square' : 'tall', u.q.trim() ? 'q' : ''].join(':');
+      the canvas — so a workspace with many territories spreads sideways instead of growing one long column. The count is kept
+      per workspace and lens, so opening and folding never moves a territory to another lane. */
+  function laneCount(items, aspect, u, lens) {
+    const key = [S.ws, lens, aspect >= 1.3 ? 'wide' : aspect >= 0.8 ? 'square' : 'tall', u.q.trim() ? 'q' : ''].join(':');
     u.lanes ??= {};
     if (u.lanes[key] && u.lanes[key] <= items.length) return u.lanes[key];
     let best = 1, score = Infinity;
@@ -168,18 +217,18 @@
     }
     return (u.lanes[key] = best);
   }
-  /** The whole atlas: the workspace node at the top left; one territory per root collection, in lanes under it. */
-  function layout(branches, locked, u, words, aspect) {
+  /** The whole atlas: the workspace node at the top left; one territory per branch (then the locked collections), in lanes under it. */
+  function layout(branches, locked, u, words, aspect, lens) {
     const ws = { id: 'ws', kind: 'ws', w: G.ws[0], h: G.ws[1], x: G.pad, y: G.pad, kids: [] };
     const items = [
-      ...branches.map(b => ({ v: visual(b, u, words, b.kb.color), kb: b.kb, locked: false })),
+      ...branches.map(b => ({ v: visual(b, u, words, b.tone), b, locked: false })),
       ...locked.map(kb => ({ v: { id: kb.id, kind: 'locked', kb, tone: '', w: G.org[0], h: G.org[1], kids: [] }, kb, locked: true })),
     ];
     items.forEach(t => {
       const h = place(t.v, G.band.padX, G.band.top), b = bounds(t.v);
       t.w = b.x2 + G.band.padX; t.h = Math.max(h, b.y2 - G.band.top) + G.band.top + G.band.bottom;
     });
-    const n = items.length ? laneCount(items, aspect, u) : 1, top = ws.y + ws.h + G.lane.top;
+    const n = items.length ? laneCount(items, aspect, u, lens) : 1, top = ws.y + ws.h + G.lane.top;
     // Each lane has a spine in its left gutter; the first lane's spine drops straight from the workspace node.
     let x = ws.x + 20 + G.lane.gutter, H = 0;
     for (let l = 0; l < n; l++) {
@@ -218,7 +267,19 @@
   }
 
   /* ═══════════════ Nodes ═══════════════ */
-  const toneStyle = tone => (HEX.test(tone || '') ? `--tone:${tone};` : '');
+  const toneStyle = tone => (TONE.test(tone || '') ? `--tone:${tone};` : '');
+  /** What a box says it is: its icon and small type line. A collection or folder names its level; a top concept shows its
+      scheme's name and a narrower one none (the title gets the room); Not classified is neutral. `own`: the type line is
+      workspace content (a scheme name), never translated. */
+  function face(n) {
+    if (n.kind === 'concept') return { icon: conceptLook(n.id).icon, type: n.root ? n.scheme.name : '', own: true };
+    if (n.kind === 'unclassified') return { icon: 'circle-dashed', type: n.scheme.name, own: true };
+    const label = levelOf(n, n.depth);
+    return { icon: levelIcon(label, n.depth), type: label, own: false };
+  }
+  /** Names are content (translate="no"), except Not classified, which is interface copy. */
+  const named = n => (n.kind === 'unclassified' ? '' : ' translate="no"');
+  const typeLine = (f, tag = 'span') => (f.type ? `<${tag} class="an__type"${f.own ? ' translate="no"' : ''}>${esc(f.type)}</${tag}>` : '');
   const box = v => `left:${v.x}px;top:${v.y}px;width:${v.w}px;height:${v.h}px;`;
   /** Marks that help choose a document: verified or due for review, new. */
   function docMarks(d) {
@@ -245,7 +306,7 @@
     }
     if (v.kind === 'doc') {
       const d = v.d;
-      return `<a class="${cls('an--doc')}" style="${box(v)}${toneStyle(v.tone)}" href="#/doc/${esc(d.id)}" data-act="doc-preview" data-id="${esc(d.id)}"${anc}>
+      return `<a class="${cls('an--doc')}" style="${box(v)}${toneStyle(v.tone)}" href="#/doc/${esc(d.id)}" data-act="doc-preview" data-id="${esc(d.id)}" data-node="${esc(v.id)}"${anc}>
         ${fileIcon(d.type, 'sm')}<span class="an__text"><span class="an__title" translate="no"${docTip(d)}>${markWords(docTitle(d), words)}</span><span class="an__meta">${docMeta(d)}</span></span>${docMarks(d)}</a>`;
     }
     if (v.kind === 'cluster') {
@@ -261,12 +322,12 @@
         <button type="button" class="an__main" data-act="atlas-select" data-id="${esc(v.id)}" aria-pressed="${u.sel === v.id}">
           <span class="an__icon">${ic('lock')}</span><span class="an__text"><span class="an__type">Restricted</span><span class="an__title" translate="no">${esc(kb.name)}</span></span></button></div>`;
     }
-    const n = v.n, label = levelOf(n, n.depth);
+    const n = v.n, f = face(n);
     const handle = v.hasKids ? `<button type="button" class="an__handle" data-act="atlas-toggle" data-id="${esc(v.id)}" aria-expanded="${v.open}" aria-label="${esc(`${v.open ? 'Collapse' : 'Expand'} ${n.name}`)}" data-tip="${v.open ? 'Collapse' : 'Expand'}">${v.open ? ic('minus', 'i-xs') : `<span class="num">${v.hidden}</span>`}</button>` : '';
-    return `<div class="${cls(cx('an--org', v.kind === 'root' && 'an--root'))}" style="${box(v)}${toneStyle(v.tone)}" data-id="${esc(v.id)}"${anc}>
+    return `<div class="${cls(cx('an--org', v.kind === 'root' && 'an--root', n.kind === 'unclassified' && 'an--plain'))}" style="${box(v)}${toneStyle(v.tone)}" data-id="${esc(v.id)}"${anc}>
       <button type="button" class="an__main" id="an-${esc(v.id)}" data-act="atlas-select" data-id="${esc(v.id)}" aria-pressed="${u.sel === v.id}">
-        <span class="an__icon">${ic(levelIcon(label, n.depth))}</span>
-        <span class="an__text"><span class="an__type">${esc(label)}</span><span class="an__title" translate="no">${markWords(n.name, words)}</span></span>
+        <span class="an__icon">${ic(f.icon)}</span>
+        <span class="an__text">${typeLine(f)}<span class="an__title"${named(n)}>${n.kind === 'unclassified' ? esc(n.name) : markWords(n.name, words)}</span></span>
         <span class="an__count num" data-tip="${esc(plural(n.count, 'document'))}">${fmtNum(n.count)}</span></button>${handle}</div>`;
   }
   /** Width ÷ height of the canvas (before it exists: estimated from the frame), for choosing the number of lanes. */
@@ -276,12 +337,21 @@
     const f = $('#frame'), w = f?.clientWidth || innerWidth, h = f?.clientHeight || innerHeight;
     return Math.max(0.5, (w - (w >= 1024 ? 280 : 32)) / Math.max(320, h - 190));
   }
-  /** Territory band: tint, the collection's mark and what it holds, and a way into Knowledge. */
+  /** Territory band: tint, the territory's mark and what it holds, and a way into Knowledge (a collection's documents, or Browse
+      filtered to the top concept). Not classified is neutral: no colour, no way in. */
   function bandHtml(t, related) {
-    const kb = t.kb, dim = related && !related.has(t.v.id);
-    return `<section class="${cx('atlas-band', t.locked && 'atlas-band--locked', dim && 'is-dim')}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;${toneStyle(kb.color)}" aria-label="${esc(kb.name)}">
-      <header class="atlas-band__head">${X.kbMark(kb, 20, t.locked)}<span class="atlas-band__name" translate="no">${esc(kb.name)}</span><span class="atlas-band__desc" translate="no">${esc(t.locked ? 'Restricted. Ask its owners for access.' : kb.desc || '')}</span>
-      ${t.locked ? '' : `<a class="atlas-band__open" href="#${esc(kbHref(kb))}">Open in Knowledge${ic('arrow-right', 'i-xs')}</a>`}</header></section>`;
+    const b = t.b, dim = related && !related.has(t.v.id);
+    const text = (name, desc, own = ' translate="no"') => `<span class="atlas-band__name"${own}>${esc(name)}</span><span class="atlas-band__desc"${own}>${esc(desc)}</span>`;
+    const open = href => `<a class="atlas-band__open" href="#${esc(href)}">Open in Knowledge${ic('arrow-right', 'i-xs')}</a>`;
+    const band = (cls, tone, name, head) => `<section class="${cx('atlas-band', cls, dim && 'is-dim')}" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px;${toneStyle(tone)}" aria-label="${esc(name)}">
+      <header class="atlas-band__head">${head}</header></section>`;
+    if (t.locked) return band('atlas-band--locked', '', t.kb.name, `${X.kbMark(t.kb, 20, true)}<span class="atlas-band__name" translate="no">${esc(t.kb.name)}</span><span class="atlas-band__desc">Restricted. Ask its owners for access.</span>`);
+    if (b.kind === 'unclassified') return band('atlas-band--plain', '', b.name, `<span class="kb-mark kb-mark--muted" style="--kb-mark:20px" aria-hidden="true">${ic('circle-dashed', 'i-xs')}</span>${text(b.name, '', '')}`);
+    if (b.kind === 'concept') {
+      const l = conceptLook(b.id), fill = TONE.test(l.color) ? `background:${l.color}` : '';
+      return band('', b.tone, b.name, `<span class="kb-mark" style="--kb-mark:20px;${fill}" aria-hidden="true">${ic(l.icon, 'i-xs')}</span>${text(b.name, b.desc)}${open(conceptHref(b.id))}`);
+    }
+    return band('', b.tone, b.kb.name, `${X.kbMark(b.kb, 20)}${text(b.kb.name, b.kb.desc || '')}${open(kbHref(b.kb))}`);
   }
 
   /* ═══════════════ Inspector: the selected node, without leaving the map ═══════════════ */
@@ -295,28 +365,36 @@
         <p class="atlas-inspector__desc">Only its members can see what’s inside. Ask its owners for access.</p>
         <div class="atlas-inspector__actions">${asked ? chip('Access requested', { icon: 'clock', size: 'sm' }) : btn('Request access', { v: 'primary', size: 'sm', act: 'kb-request', data: { kb: kb.id } })}</div></aside>`;
     }
-    const n = v.n, label = levelOf(n, n.depth), path = (v.anc || []).filter(id => id !== 'ws').map(id => all.get(id)?.n?.name).filter(Boolean);
-    const docs = n.docs.slice(0, 5);
-    // One way on: open it in Knowledge. Folding stays on the box's own handle; centring is a quiet icon by Close.
+    const n = v.n, f = face(n), path = (v.anc || []).filter(id => id !== 'ws').map(id => all.get(id)?.n?.name).filter(Boolean);
+    const docs = n.docs.slice(0, 5), sub = n.kind === 'collection' ? 'folder' : 'narrower concept';
+    const also = n.also?.length ? `<p class="atlas-inspector__desc"><span>Also under</span>: <span translate="no">${n.also.map(conceptName).map(esc).join(', ')}</span></p>` : '';
+    // One way on: open it in Knowledge (Not classified has none). Folding stays on the box's own handle; centring is a quiet
+    // icon by Close.
+    const actions = n.kind === 'collection' ? [
+      btn('Open in Knowledge', { v: 'secondary', size: 'sm', iconRight: 'arrow-right', href: kbHref(n.kb) }),
+      canEditKb(n.kb) && linkBtn('Edit in Studio', { href: kbContentsHref(n.kb, n.root ? '' : n.id), icon: 'pencil', size: 'sm' }),
+    ] : n.kind === 'concept' ? [
+      btn('Open in Knowledge', { v: 'secondary', size: 'sm', iconRight: 'arrow-right', href: conceptHref(n.id) }),
+      canManageTaxonomy() && linkBtn('Edit in Studio', { href: taxonomyHref(n.scheme.id, { node: n.id }), icon: 'pencil', size: 'sm' }),
+    ] : [];
     const focus = iconBtn('target', 'Focus', { size: 'sm', act: 'atlas-focus', data: { id: v.id } });
     return `<aside class="atlas-inspector" style="${toneStyle(v.tone)}" aria-label="Details">
-      <div class="atlas-inspector__head"><span class="an__icon">${ic(levelIcon(label, n.depth))}</span><div class="grow"><div class="an__type">${esc(label)}</div><h2 class="atlas-inspector__title" translate="no">${esc(n.name)}</h2></div>${focus}${close}</div>
+      <div class="atlas-inspector__head"><span class="an__icon">${ic(f.icon)}</span><div class="grow">${typeLine(f, 'div')}<h2 class="atlas-inspector__title"${named(n)}>${esc(n.name)}</h2></div>${focus}${close}</div>
       ${path.length ? `<p class="atlas-inspector__path" translate="no">${path.map(esc).join(' › ')}</p>` : ''}
-      <p class="atlas-inspector__stats num">${esc(plural(n.count, 'document'))}${n.kids.length ? ` · ${esc(plural(n.kids.length, 'folder'))}` : ''}</p>
-      ${n.desc ? `<p class="atlas-inspector__desc" translate="no">${esc(n.desc)}</p>` : ''}
+      <p class="atlas-inspector__stats num">${esc(plural(n.count, 'document'))}${n.kids.length ? ` · ${esc(plural(n.kids.length, sub))}` : ''}</p>
+      ${n.desc ? `<p class="atlas-inspector__desc" translate="no">${esc(n.desc)}</p>` : ''}${also}
       ${docs.length ? `<div class="atlas-inspector__sec"><div class="atlas-inspector__label">${n.docs.length > docs.length ? `Here · ${esc(plural(n.docs.length, 'document'))}` : 'Here'}</div>${docs.map(d => docRow(d, [])).join('')}</div>` : ''}
-      <div class="atlas-inspector__actions">
-        ${btn('Open in Knowledge', { v: 'secondary', size: 'sm', iconRight: 'arrow-right', href: kbHref(n.kb) })}
-        ${canEditKb(n.kb) ? linkBtn('Edit in Studio', { href: kbContentsHref(n.kb, n.root ? '' : n.id), icon: 'pencil', size: 'sm' }) : ''}
-      </div></aside>`;
+      ${actions.some(Boolean) ? `<div class="atlas-inspector__actions">${actions.filter(Boolean).join('')}</div>` : ''}</aside>`;
   }
 
   /* ═══════════════ Canvas chrome ═══════════════ */
-  function toolbar(u, total, shown) {
+  /** The lens menu button shows the current lens; the menu (MENUS['atlas-lens']) lists the others. */
+  function toolbar(u, lens, total, shown) {
     const q = u.q.trim();
     return `<div class="atlas-toolbar" role="toolbar" aria-label="Map tools">
       ${searchField({ uiKey: 'home', placeholder: 'Find in the map', size: 'sm', cls: 'atlas-toolbar__search', enter: 'atlas-find' })}
       <span class="atlas-toolbar__count num" aria-live="polite">${q ? (shown ? `${plural(shown, 'document')} match` : '') : plural(total, 'document')}</span>
+      ${btn(lens === COLLECTIONS ? 'Collections' : schemeName(lens), { size: 'sm', v: 'ghost', iconRight: 'chevron-down', menu: 'atlas-lens', tip: 'View by', aria: lens === COLLECTIONS ? '' : 'translate="no"' })}
       <span class="atlas-toolbar__sep" aria-hidden="true"></span>
       ${iconBtn('list-tree', u.docs ? 'Hide documents' : 'Show documents', { size: 'sm', act: 'atlas-docs', aria: `aria-pressed="${!u.docs}"` })}
       ${iconBtn('chevrons', 'Expand all', { size: 'sm', act: 'atlas-expand' })}
@@ -332,16 +410,24 @@
     ${iconBtn('maximize', 'Fit to view (1)', { size: 'sm', act: 'atlas-fit' })}
     ${iconBtn('refresh', 'Reset the map', { size: 'sm', act: 'atlas-reset' })}
   </div>`;
-  /** The workspace's levels as a path (Faculty › Academic department › … › Document) and what the marks mean. */
-  function legend(branches) {
-    const depth = Math.max(1, ...branches.map(deepest)), lv = mapLevels(), path = lv.slice(0, Math.min(depth, lv.length));
+  /** What the map shows and what the marks mean. Collections: the workspace's levels as a path (Faculty › Academic department ›
+      … › Document). A classification lens: what a territory is, and that a document may show more than once. */
+  function legend(map) {
+    const marks = `<span class="atlas-legend__marks"><span>${ic('shield-check', 'i-xs an-ok')}Verified</span><span><span class="an-new">New</span>${esc(`Changed in the last ${NEW_DAYS} days`)}</span></span>`;
+    const s = map.scheme;
+    if (s) return `<div class="atlas-legend">
+      <span class="atlas-legend__lens">${ic(schemeIcon(s.id), 'i-xs')}<span>${esc(`Each coloured territory is a top concept of ${s.name}.`)}</span></span>
+      ${s.maxLabels == null || s.maxLabels > 1 ? '<span class="atlas-legend__also">A document filed under several concepts appears under each.</span>' : ''}
+      ${marks}
+    </div>`;
+    const depth = Math.max(1, ...map.branches.map(deepest)), lv = mapLevels(), path = lv.slice(0, Math.min(depth, lv.length));
     const also = new Set();
-    branches.forEach(b => walkAll(b, n => { const l = levelOf(n, n.depth); if (!path.includes(l)) also.add(l); }));
+    map.branches.forEach(b => walkAll(b, n => { const l = levelOf(n, n.depth); if (!path.includes(l)) also.add(l); }));
     const step = l => `<li class="atlas-level">${ic(levelIcon(l, path.indexOf(l) + 1), 'i-xs')}<span>${esc(l)}</span></li>`;
     return `<div class="atlas-legend">
       <ol class="atlas-levels" aria-label="Levels of this workspace">${path.map(step).join('')}<li class="atlas-level atlas-level--leaf">${ic('file', 'i-xs')}<span>Document</span></li></ol>
       ${also.size ? `<span class="atlas-legend__also">Also: ${[...also].map(esc).join(' · ')}</span>` : ''}
-      <span class="atlas-legend__marks"><span>${ic('shield-check', 'i-xs an-ok')}Verified</span><span><span class="an-new">New</span>${esc(`Changed in the last ${NEW_DAYS} days`)}</span></span>
+      ${marks}
     </div>`;
   }
 
@@ -369,15 +455,20 @@
   let last = null;   // the last drawn layout, for actions (focus, fit, go to)
 
   P.atlas = () => {
-    const ws = curWs(), u = st(), state = S.navLoading ? 'loading' : S.pageState;
-    const map = state === 'live' ? buildMap() : { pool: [], branches: [], locked: [] };
-    const total = map.branches.reduce((a, b) => a + b.count, 0);
-    const depth = map.branches.length ? Math.max(...map.branches.map(deepest)) + 1 : 0;
-    const fresh = map.pool.filter(d => NOW - d.updated < 30 * DAY).length;
-    const meta = total ? `<span>${plural(total, 'document')} you can read</span><span class="res-dot" aria-hidden="true">·</span><span>${plural(map.branches.length + map.locked.length, 'collection')}</span><span class="res-dot" aria-hidden="true">·</span><span>${plural(depth, 'level')}</span>${fresh ? `<span class="res-dot" aria-hidden="true">·</span><span>${fresh} updated in the last 30 days</span>` : ''}` : '';
+    const ws = curWs(), u = st(), lens = lensOf(u), state = S.navLoading ? 'loading' : S.pageState;
+    const map = state === 'live' ? buildMap(lens) : { pool: [], docs: [], scheme: null, branches: [], locked: [] };
+    const total = map.docs.length, fresh = map.pool.filter(d => NOW - d.updated < 30 * DAY).length;
+    const none = map.branches.find(b => b.kind === 'unclassified')?.count || 0;
+    const facts = !total ? [] : map.scheme
+      ? [`${plural(total, 'document')} you can read`, plural(map.branches.length - (none ? 1 : 0), 'top concept'), none && `${fmtNum(none)} not classified`]
+      : [`${plural(total, 'document')} you can read`, plural(map.branches.length + map.locked.length, 'collection'), plural(Math.max(...map.branches.map(deepest)) + 1, 'level')];
+    if (total && fresh) facts.push(`${fresh} updated in the last 30 days`);
+    const meta = facts.filter(Boolean).map(f => `<span>${esc(f)}</span>`).join('<span class="res-dot" aria-hidden="true">·</span>');
+    // Editing what the map draws: the scheme in Studio › Classification, or the collections.
+    const edit = map.scheme ? canManageTaxonomy() && taxonomyHref(map.scheme.id) : can('knowledge.manage') && studioHref('collections');
     const head = pageHeader({
       title: 'Knowledge map', lead: wsMark(ws, 40), desc: meta,
-      actions: [can('tenant.manage') && iconBtn('image', 'Map background', { act: 'map-bg', size: 'sm' }), can('knowledge.manage') && btn('Edit structure', { href: studioHref('collections'), icon: 'pencil', size: 'sm' })].filter(Boolean).join(''),
+      actions: [can('tenant.manage') && iconBtn('image', 'Map background', { act: 'map-bg', size: 'sm' }), edit && btn('Edit structure', { href: edit, icon: 'pencil', size: 'sm' })].filter(Boolean).join(''),
     });
     const body = gate({
       loading: loadingBody,
@@ -387,8 +478,8 @@
         if (!map.branches.length && !map.locked.length) return emptyBody();
         const words = queryWords(u.q), q = u.q.trim();
         const shown = words.length ? map.branches.map(b => narrow(b, words)).filter(Boolean) : map.branches;
-        const matched = shown.reduce((a, b) => a + b.count, 0);
-        const L = layout(shown, words.length ? [] : map.locked, u, words, canvasAspect()), all = indexOf(L);
+        const matched = docTotal(shown);
+        const L = layout(shown, words.length ? [] : map.locked, u, words, canvasAspect(), lens), all = indexOf(L);
         if (u.sel && !all.has(u.sel)) u.sel = '';
         const sel = u.sel ? all.get(u.sel) : null, related = relatedTo(sel);
         last = { L, all };
@@ -396,7 +487,8 @@
         // Each connector takes its child's territory colour (the workspace's own connectors included).
         const edges = [...all.values()].filter(v => v.kids.length).flatMap(p => p.kids.map(c => `<path class="${cx('ae', related && (related.has(c.id) && related.has(p.id) ? 'is-related' : 'is-dim'))}" style="${toneStyle(c.tone)}" data-to="${esc(c.id)}" d="${edgePath(p, c)}"/>`)).join('');
         const view = viewOf(u);
-        const nothing = q && !shown.length ? `<div class="atlas-nomatch">${emptyState({ icon: 'search', title: `Nothing in the map matches “${q}”`, desc: 'The map searches titles and folder names. Knowledge also searches inside documents.', compact: true, actions: btn('Search in Knowledge', { href: catalogHref({ q }), icon: 'search', size: 'sm' }) })}</div>` : '';
+        const hint = map.scheme ? 'The map searches titles and concept names. Knowledge also searches inside documents.' : 'The map searches titles and folder names. Knowledge also searches inside documents.';
+        const nothing = q && !shown.length ? `<div class="atlas-nomatch">${emptyState({ icon: 'search', title: `Nothing in the map matches “${q}”`, desc: hint, compact: true, actions: btn('Search in Knowledge', { href: catalogHref({ q }), icon: 'search', size: 'sm' }) })}</div>` : '';
         const bg = ws.mapBg;
         return `<div class="${cx('atlas', related && 'has-sel', zoomClass(view.k), bg && 'has-bg')}" style="--k:${view.k}">
           ${bg ? backdrop(bg, bg.strength) : ''}
@@ -407,7 +499,7 @@
               ${[...all.values()].map(v => nodeHtml(v, ctx)).join('')}
             </div>
           </div>
-          ${toolbar(u, total, matched)}${zoomBar(view.k)}${legend(map.branches)}${inspector(sel, all)}${nothing}
+          ${toolbar(u, lens, total, matched)}${zoomBar(view.k)}${legend(map)}${inspector(sel, all)}${nothing}
         </div>`;
       },
     });
@@ -528,7 +620,7 @@
   /* Hovering a node lights its path back to the workspace. */
   document.addEventListener('mouseover', e => {
     const n = e.target.closest?.('.atlas .an'); if (!n || n.contains(e.relatedTarget)) return;
-    const ids = [...(n.dataset.anc || '').split(' '), n.classList.contains('an--doc') ? 'd:' + n.dataset.id : n.dataset.id].filter(Boolean);
+    const ids = [...(n.dataset.anc || '').split(' '), n.dataset.node || n.dataset.id].filter(Boolean);
     $$('.atlas .ae.is-hot').forEach(p => p.classList.remove('is-hot'));
     ids.forEach(id => $(`.atlas .ae[data-to="${CSS.escape(id)}"]`)?.classList.add('is-hot'));
   });
@@ -557,11 +649,24 @@
   A['atlas-focus'] = el => focusNode(el.dataset.id);
   /** Enter in Find: bring the first match into view. */
   A['atlas-find'] = () => {
-    const hit = [...(last?.all.values() || [])].find(v => v.kind === 'doc' || (v.kind === 'org' && wordHits(v.n.name, queryWords(st().q))));
+    const words = queryWords(st().q);
+    const hit = [...(last?.all.values() || [])].find(v => v.kind === 'doc' || ((v.kind === 'org' || v.kind === 'root') && v.n.kind !== 'unclassified' && wordHits(v.n.name, words)));
     if (hit) focusNode(hit.id);
   };
   // Go to clears the selection: a selected box elsewhere would leave the territory you went to dimmed.
-  MENUS['atlas-goto'] = () => (last?.L.terr || []).map(t => ({ label: t.kb.name, icon: t.locked ? 'lock' : 'building', run: () => { st().collapsed[t.kb.id] = false; st().sel = ''; refresh(); fitTo({ x: t.x, y: t.y, w: t.w, h: t.h }, 1); applyView(true); } }));
+  const terrIcon = t => (t.locked ? 'lock' : t.b.kind === 'concept' ? conceptLook(t.b.id).icon : t.b.kind === 'unclassified' ? 'circle-dashed' : 'building');
+  MENUS['atlas-goto'] = () => (last?.L.terr || []).map(t => ({ label: t.locked ? t.kb.name : t.b.name, icon: terrIcon(t), run: () => { st().collapsed[t.v.id] = false; st().sel = ''; refresh(); fitTo({ x: t.x, y: t.y, w: t.w, h: t.h }, 1); applyView(true); } }));
+  /** View by: every classification scheme in tab order, then Collections. Switching clears the selection, keeps the search and
+      the folding (node ids never collide across lenses) and fits the new map. */
+  MENUS['atlas-lens'] = () => {
+    const cur = lensOf(), pick = id => () => { const u = st(); u.lens[S.ws] = id; u.sel = ''; refresh(); fitTo(); applyView(true); };
+    return [
+      // A scheme's name is content: never translated (html keeps it out of the label translation).
+      ...classSchemes().map(s => ({ label: s.name, html: `${ic(schemeIcon(s.id))}<span class="grow truncate" translate="no">${esc(s.name)}</span>`, checked: cur === s.id, run: pick(s.id) })),
+      { sep: true },
+      { label: 'Collections', icon: 'library', checked: cur === COLLECTIONS, run: pick(COLLECTIONS) },
+    ];
+  };
 
   /* ═══════════════ Map background (workspace admins) ═══════════════ */
   /** Strength 0–100: how much of the image shows through its wash (0 = a faint tint, 100 = clearly visible). */
