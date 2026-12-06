@@ -495,9 +495,18 @@ function userHtml(m) {
   if (u.edit === m.id) return `<div class="chat-msg chat-msg--user" id="msg-${m.id}"><div class="chat-edit">${filesRow}${textarea({ id: 'chat-edit-in', bind: 'chat.editText', value: u.editText, rows: 3, attrs: 'data-enter="chat-edit-save" aria-label="Edit your message"' })}<div class="row gap-8"><span class="grow t-xs muted">The answer below will be replaced.</span>${btn('Cancel', { v: 'ghost', size: 'sm', act: 'chat-edit-cancel' })}${btn('Send', { v: 'primary', size: 'sm', icon: 'arrow-up', act: 'chat-edit-save' })}</div></div></div>`;
   return `<div class="chat-msg chat-msg--user" id="msg-${m.id}"><div class="chat-user">${filesRow}<div class="chat-bubble">${esc(m.text)}</div><div class="chat-user__actions">${iconBtn('copy', 'Copy', { size: 'sm', act: 'copy', data: { text: m.text, msg: 'Copied' } })}${iconBtn('pencil', 'Edit', { size: 'sm', act: 'chat-edit', data: { msg: m.id } })}</div></div></div>`;
 }
-const STEP_IC = { search: 'search', read: 'file-text', prepare: 'server', code: 'terminal', export: 'file', edit: 'pencil' };
-/** What a running step says (its stored label is the past tense shown once it finished). */
-const LIVE_LABEL = { search: 'Searching your knowledge', read: 'Reading a document', code: 'Running code', prepare: 'Preparing a file', export: 'Saving a file' };
+const STEP_IC = { search: 'search', read: 'file-text', view: 'eye', skill: 'book', prepare: 'server', code: 'terminal', export: 'file', edit: 'pencil' };
+/** What a running step says (its stored label is the past tense shown once it finished). A skill is an instruction file
+    the assistant reads before file work: the row never names it or its path. */
+const LIVE_LABEL = { search: 'Searching your knowledge', read: 'Reading a document', view: 'Viewing a file', skill: 'Reading the instructions', code: 'Running code', prepare: 'Preparing a file', export: 'Saving a file' };
+/** A limit the turn ran into (`runtime_limit`), by its kind: one quiet row where it happened. An unknown kind shows nothing. */
+const LIMIT_NOTE = {
+  steps: 'Stopped: reached the step limit',
+  tool_calls: 'Stopped: reached the action limit',
+  deadline: 'Stopped: the time allowed ran out',
+  command_timeout: 'A command ran too long',
+  resources: 'A command was stopped: out of resources',
+};
 const THINK = '<span class="chat-think" aria-hidden="true"><i></i><i></i></span>';
 const CARET = '<span class="chat-caret" aria-hidden="true"></span>';
 /** Documents a search shows before "Show more" while the answer is still being found. */
@@ -509,12 +518,14 @@ function liveLabel(s) {
 }
 /** The folded flow in one line: what was done, never how many. */
 function stepsSummary(m) {
-  const steps = (m.work || []).filter(s => !s.live && s.k !== 'note'); const parts = [];
+  const steps = (m.work || []).filter(s => !s.live && s.k !== 'note' && s.k !== 'limit'); const parts = [];
   const search = steps.find(s => s.k === 'search'); if (search) parts.push(clean(search.label));
   const reads = steps.filter(s => s.k === 'read');
   if (reads.length) parts.push(reads.length === 1 && reads[0].doc ? `Read ${stemName(docById(reads[0].doc)?.name)}` : 'Read the closest matches');
+  if (steps.some(s => s.k === 'skill')) parts.push('Read the instructions');
   const runs = steps.flatMap(s => s.runs || []);
   if (runs.length) parts.push(runs.some(r => r.exit) ? 'Code hit an error' : 'Ran code');
+  if (steps.some(s => s.k === 'view')) parts.push('Viewed a file');
   const arts = m.artifacts || [];
   if (arts.length) parts.push(arts.some(r => r.rev <= 1) ? 'Created a file' : 'Updated a file');
   if (!parts.length && steps[0]) parts.push(clean(steps[0].label));
@@ -575,6 +586,8 @@ function actionRow(m, s, si) {
   const detail = s.k === 'search' && s.q ? `“${esc(s.q)}”` : s.d ? esc(s.d) : '';
   return `<div class="${cx('chat-flow__item is-work chat-step', s.bad && 'is-bad')}">${ic(STEP_IC[s.k] || 'check', 'i-sm')}<div class="grow"><span>${label}</span>${detail ? ` <span class="muted">· ${detail}</span>` : ''}${s.k === 'search' ? foundHtml(m, s, si) : ''}${runs}</div></div>`;
 }
+/** A limit the turn ran into: a quiet row on the rail, at the point it happened. */
+const limitRow = s => `<div class="chat-flow__item is-work chat-step">${ic('info', 'i-sm')}<div class="grow"><span class="muted">${esc(LIMIT_NOTE[s.limit])}</span></div></div>`;
 /** Text the assistant writes, in place. While it is being written it reads like the answer (nothing tells yet whether
     an action follows); once its action starts it settles into a quiet note on the rail — a change of style, never of
     place. */
@@ -606,7 +619,8 @@ function flowHtml(m, ctx) {
     if (s.k === 'note') {
       const writing = s.live && streaming;
       items.push(textItem(`<div class="${cx('chat-answer', !writing && 'chat-answer--note')}"><p translate="no">${esc(s.text)}${writing ? CARET : ''}</p></div>`, { note: !writing, folded: hide }));
-    } else if (show && !hide) items.push(actionRow(m, s, si));
+    } else if (s.k === 'limit') { if (show && !hide && LIMIT_NOTE[s.limit]) items.push(limitRow(s)); }
+    else if (show && !hide) items.push(actionRow(m, s, si));
     else if (!show && s.live && streaming) items.push(`<div class="chat-flow__item chat-steps__live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(liveLabel(s)))}</span></div>`);
   });
   const writing = streaming && m.phase === 'write';
@@ -835,6 +849,7 @@ async function stream(conv, am, fail) {
   await sleep(450);
   for (const st of plan.work) {
     if (!alive()) return end(r, am, 'stopped');
+    if (st.k === 'limit') { am.work.push({ ...st, at: Date.now() }); paint(am); continue; }
     if (st.k === 'note') {
       // A note streams like the answer, word by word.
       const step = { ...st, text: '', live: true, at: Date.now() }; am.work.push(step);
