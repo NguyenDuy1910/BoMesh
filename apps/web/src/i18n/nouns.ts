@@ -63,6 +63,8 @@ export const VI_NOUNS: Record<string, string> = {
 "synced file": "tệp đã đồng bộ",
 "time": "lần",
 "concept": "khái niệm",
+"top concept": "mục lớn",
+"narrower concept": "khái niệm con",
 "try": "lần thử",
 "unanswered question": "câu hỏi chưa trả lời",
 "word": "từ",

@@ -30,7 +30,6 @@ import { useWhoCanSeeAt } from "../../components/ResourceDetails";
 import { conceptOrder, fold } from "../../model";
 import { knowledgeKeys, useKnowledgeModel, useMemberNames } from "../../queries";
 import { conceptLabel } from "../../taxonomy";
-import { LEVELS, levelOf } from "../../map/layout";
 import { useFolderOperations } from "../operations";
 import { collectionHref, folderPath, folderSubtree, hasOwnAccess, isOwner, sharesOf, whereLabel, type FolderIndex, type Item } from "../model";
 import { useBasePolicy, useFolders } from "../queries";
@@ -182,8 +181,7 @@ const DOCS_PAGE = 50;
 
 /** Preview `contentsMain`: the open folder (or the top level) with its folders and documents (one server page at a time); search looks through the whole collection. */
 function ContentsMain({ collection, index, folder, onOpen }: { collection: Item; index: FolderIndex; folder: Item | null; onOpen: (folder: string | null) => void }) {
-  const { id: ws, workspace } = useWorkspace();
-  const levels = LEVELS[workspace.template === "CAMPUS" ? "CAMPUS" : "ENTERPRISE"];
+  const { id: ws } = useWorkspace();
   const router = useRouter();
   const ops = useFolderOperations();
   const { ctx, taxonomy } = useKnowledgeModel();
@@ -252,7 +250,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
         if (r.kind === "folder") {
           // Preview `fRow`: where it is (when searching) or its kind, then how much it holds; its Status cell stays empty.
           const sub = [
-            needle ? where(r.item.parentItem) : levelOf(levels, folderPath(index, r.item.name).length),
+            needle ? where(r.item.parentItem) : "Thư mục",
             plural(r.item.collection?.documentCount ?? 0, "document"),
             hasOwnAccess(r.item) ? "Quyền truy cập riêng" : "",
           ]

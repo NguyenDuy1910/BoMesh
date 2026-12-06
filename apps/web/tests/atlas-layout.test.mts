@@ -3,9 +3,13 @@ import test from "node:test";
 
 import {
   buildCollectionTree,
+  buildConceptTree,
   CLUSTER_SHOW,
   layoutAtlas,
+  unclassifiedName,
+  type AtlasCollection,
   type CollectionInput,
+  type ConceptInput,
   type LayoutOptions,
 } from "../src/modules/knowledge/map/layout.ts";
 import { narrowTree } from "../src/modules/knowledge/map/match.ts";
@@ -101,7 +105,7 @@ test("search draws only matched documents, one by one, under every container on 
     ["a"],
   );
   const L = layoutAtlas(shown, [], opts({ matches }));
-  assert.ok(L.byId.has("d:doc-7") && L.byId.has("d:doc-9"));
+  assert.ok(L.byId.has("d:a1:doc-7") && L.byId.has("d:a1:doc-9"));
   assert.ok(![...L.byId.keys()].some((id) => id.startsWith("c:")));
 });
 
@@ -110,6 +114,93 @@ test("search keeps every document under a collection whose name matches", () => 
   const shown = roots.map((r) => narrowTree(r, ["a1"], new Map())).filter((r) => r !== null);
   const L = layoutAtlas(shown, [], opts({ matches: new Map() }));
   assert.ok(L.byId.has("c:a1"), "a1's 20 documents stay as a cluster");
+});
+
+const SCHEME = "workspaces/w/conceptSchemes/domain";
+const k = (id: string, broader: string[] = [], extra: Partial<ConceptInput> = {}): ConceptInput => ({
+  name: `${SCHEME}/concepts/${id}`,
+  displayName: id,
+  broader: broader.map((b) => `${SCHEME}/concepts/${b}`),
+  color: `#${id}`,
+  ...extra,
+});
+const counts = (o: Record<string, number>) => new Map(Object.entries(o).map(([id, n]) => [`${SCHEME}/concepts/${id}`, n]));
+const none = { name: unclassifiedName(SCHEME), count: 0 };
+const find = (list: readonly AtlasCollection[], id: string): AtlasCollection | undefined => {
+  for (const c of list) {
+    if (c.name === `${SCHEME}/concepts/${id}`) return c;
+    const hit = find(c.kids, id);
+    if (hit) return hit;
+  }
+  return undefined;
+};
+
+test("a concept under several broader ones is drawn once, under its first, and names the others", () => {
+  const roots = buildConceptTree([k("it"), k("eng"), k("ai", ["eng", "it"])], counts({ it: 5, eng: 4, ai: 3 }), none);
+  assert.deepEqual(
+    roots.map((r) => r.displayName),
+    ["it", "eng"],
+  );
+  assert.deepEqual(find(roots, "eng")?.kids.map((c) => c.displayName), ["ai"]);
+  assert.deepEqual(find(roots, "it")?.kids, []);
+  assert.deepEqual(find(roots, "ai")?.alsoUnder, ["it"]);
+  // Its documents show at it, so neither broader concept draws them again.
+  assert.equal(find(roots, "it")?.direct, 2);
+  assert.equal(find(roots, "eng")?.direct, 1);
+});
+
+test("concepts holding no document are not drawn", () => {
+  const roots = buildConceptTree([k("it"), k("law"), k("web", ["it"]), k("ml", ["it"])], counts({ it: 3, web: 3, law: 0 }), none);
+  assert.deepEqual(
+    roots.map((r) => r.displayName),
+    ["it"],
+  );
+  assert.deepEqual(find(roots, "it")?.kids.map((c) => c.displayName), ["web"]);
+});
+
+test("a leaf holds its count; a parent estimates what its narrower concepts don't hold until the real number is known", () => {
+  const concepts = [k("it"), k("web", ["it"]), k("ml", ["it"])];
+  const n = counts({ it: 10, web: 4, ml: 3 });
+  const roots = buildConceptTree(concepts, n, none);
+  assert.equal(find(roots, "web")?.direct, 4);
+  assert.equal(find(roots, "ml")?.direct, 3);
+  assert.equal(find(roots, "it")?.direct, 3);
+  assert.equal(find(roots, "it")?.count, 10);
+  // One document labelled both web and ml counts once under it: the estimate never goes below zero.
+  assert.equal(find(buildConceptTree(concepts, counts({ it: 6, web: 4, ml: 3 }), none), "it")?.direct, 0);
+  const real = buildConceptTree(concepts, n, none, { [`${SCHEME}/concepts/it`]: 5 });
+  assert.equal(find(real, "it")?.direct, 5);
+});
+
+test("Not classified is a last, neutral territory, drawn only when it holds documents", () => {
+  const concepts = [k("it"), k("law")];
+  const n = counts({ it: 2, law: 1 });
+  assert.ok(!buildConceptTree(concepts, n, none).some((r) => r.kind === "unclassified"));
+  const roots = buildConceptTree(concepts, n, { name: unclassifiedName(SCHEME), count: 7 });
+  const last = roots.at(-1);
+  assert.equal(last?.kind, "unclassified");
+  assert.equal(last?.count, 7);
+  assert.equal(last?.direct, 7);
+  assert.equal(last?.tone, "");
+});
+
+test("a territory takes its top concept's colour, all the way down", () => {
+  const roots = buildConceptTree([k("it", [], { color: "#1d4ed8" }), k("web", ["it"], { color: "#ff0000" }), k("css", ["web"], { color: "#00ff00" })], counts({ it: 3, web: 3, css: 2 }), none);
+  assert.equal(roots[0]?.tone, "#1d4ed8");
+  assert.equal(find(roots, "web")?.tone, "#1d4ed8");
+  assert.equal(find(roots, "css")?.tone, "#1d4ed8");
+});
+
+test("search draws a document under each concept it is filed under", () => {
+  const roots = buildConceptTree([k("it"), k("law")], counts({ it: 8, law: 6 }), none);
+  const doc = "workspaces/w/items/d1";
+  const matches = new Map([
+    [`${SCHEME}/concepts/it`, [doc]],
+    [`${SCHEME}/concepts/law`, [doc]],
+  ]);
+  const shown = roots.map((r) => narrowTree(r, ["zzz"], matches)).filter((r) => r !== null);
+  const L = layoutAtlas(shown, [], opts({ matches }));
+  assert.equal(L.nodes.filter((v) => v.docName === doc).length, 2);
 });
 
 test("lanes spread many territories sideways on a wide canvas", () => {

@@ -6,7 +6,7 @@ import NextLink from "next/link";
 import { Fragment, useCallback, useState } from "react";
 
 import { IconButton, Page, PageHeader, WorkspaceMark } from "@/components/ui";
-import { plural } from "@/lib/format";
+import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { studioHref } from "@/modules/curation";
@@ -18,8 +18,8 @@ import { useFreshCount } from "./queries";
 
 /**
  * /knowledge/map — Knowledge › Map (preview `features/atlas.js` `P.atlas`, docs/KNOWLEDGE_MAP.md): the workspace's mark and
- * what the map holds, then one canvas with every collection, folder and document the caller can read, drawn the way the
- * organisation keeps them. Opened from Browse's header.
+ * what the map holds, then one canvas with every document the caller can read, drawn by a lens: a classification scheme's
+ * concepts, or the collections and folders the organisation keeps them in. Opened from Browse's header.
  */
 export function MapPage() {
   const msg = useMessages();
@@ -31,8 +31,9 @@ export function MapPage() {
   const meta = stats?.documents
     ? [
         `${plural(stats.documents, "document")} bạn có thể đọc`,
-        plural(stats.collections, "collection"),
-        plural(stats.levels, "level"),
+        ...(stats.kind === "concepts"
+          ? [plural(stats.tops, "top concept"), ...(stats.unclassified ? [`${fmtNum(stats.unclassified)} chưa phân loại`] : [])]
+          : [plural(stats.collections, "collection"), plural(stats.levels, "level")]),
         ...(fresh ? [`${fresh} được cập nhật trong 30 ngày qua`] : []),
       ]
     : [];

@@ -1,50 +1,30 @@
 "use client";
 
 import clsx from "clsx";
-import {
-  Briefcase,
-  Building2,
-  ClipboardList,
-  Clock,
-  Files,
-  Folder,
-  GraduationCap,
-  Landmark,
-  Layers,
-  Library,
-  Lock,
-  Minus,
-  Network,
-  ShieldCheck,
-  type LucideIcon,
-} from "lucide-react";
-import { createContext, memo, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
+import { CircleDashed, Clock, Files, Folder, Library, Lock, Minus, ShieldCheck, type LucideIcon } from "lucide-react";
+import { createContext, memo, useContext, useEffect, useState, type CSSProperties } from "react";
 
 import { FileIcon, WorkspaceMark } from "@/components/ui";
 import { fmtNum, plural, rel } from "@/lib/format";
 import { useRequireMember } from "@/modules/auth/gate";
 
+import { conceptIcon } from "../conceptIcon";
 import type { Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
-import { CLUSTER_SHOW, type AtlasNode } from "./layout";
+import { CLUSTER_SHOW, type AtlasCollection, type AtlasNode } from "./layout";
 import { splitMatches } from "./match";
 import { useContainerDocs } from "./queries";
 
-/** What each level is: one icon per kind (identity), whatever territory it sits in (accent). Keys are the labels in `LEVELS`. */
-const LEVEL_ICON: Record<string, LucideIcon> = {
-  Khoa: Building2,
-  "Bộ môn": Network,
-  "Nhóm ngành": Layers,
-  "Chuyên ngành": GraduationCap,
-  "Phòng hành chính": Briefcase,
-  "Biểu mẫu": ClipboardList,
-  "Khu vực": Library,
-  Phần: Layers,
-  "Mục con": Network,
-  "Thư mục": Folder,
-};
-const DEPTH_ICON: LucideIcon[] = [Landmark, Building2, Network, Layers, Folder];
-export const levelIcon = (label: string, depth: number) => LEVEL_ICON[label] ?? DEPTH_ICON[Math.min(depth, DEPTH_ICON.length - 1)];
+/**
+ * What a container box shows besides its name: its icon and the small type line ("" = none). Collections: Kho tài liệu
+ * for a root, Thư mục below (the contract has no level vocabulary). Concepts: their own icon (else the nearest broader
+ * one's); the scheme's name (`scheme`) on top concepts only, never a guessed level word.
+ */
+export function containerLook(c: AtlasCollection, scheme: string): { Icon: LucideIcon; type: string } {
+  if (c.kind === "collection") return c.depth === 1 ? { Icon: Library, type: "Kho tài liệu" } : { Icon: Folder, type: "Thư mục" };
+  if (c.kind === "unclassified") return { Icon: CircleDashed, type: "" };
+  return { Icon: conceptIcon(c.icon), type: c.depth === 1 ? scheme : "" };
+}
 
 const NEW_DAYS = 14;
 const DAY = 86_400_000;
@@ -135,24 +115,28 @@ export const WorkspaceNode = memo(function WorkspaceNode({ node, dim, name, logo
 });
 
 export interface OrgNodeProps extends ShellProps {
-  label: string;
+  /** The lens scheme's name (the type line of a top concept); "" for the Collections lens. */
+  scheme: string;
   selected: boolean;
   words: readonly string[];
   onSelect: (id: string) => void;
   onToggle: (id: string) => void;
 }
 
-/** A collection or folder: the whole box selects; the handle on its right edge folds it. */
-export const OrgNode = memo(function OrgNode({ node, dim, label, selected, words, onSelect, onToggle }: OrgNodeProps) {
+/** A container (collection, folder, concept, Not classified): the whole box selects; the handle on its right edge folds it. */
+export const OrgNode = memo(function OrgNode({ node, dim, scheme, selected, words, onSelect, onToggle }: OrgNodeProps) {
   const c = node.coll!;
   const locked = node.kind === "locked";
-  const Icon = locked ? Lock : levelIcon(label, c.depth);
+  const look = containerLook(c, scheme);
+  const Icon = locked ? Lock : look.Icon;
+  const type = locked ? "Hạn chế" : look.type;
   return (
     <div
       className={clsx(
         "an an--org",
         node.kind === "root" && "an--root",
         locked && "an--locked",
+        c.kind === "unclassified" && "an--plain",
         dim && "is-dim",
         !dim && selected && "is-sel",
       )}
@@ -165,7 +149,11 @@ export const OrgNode = memo(function OrgNode({ node, dim, label, selected, words
           <Icon className="i" aria-hidden />
         </span>
         <span className="an__text">
-          <span className="an__type">{locked ? "Hạn chế" : label}</span>
+          {type ? (
+            <span className="an__type" translate="no">
+              {type}
+            </span>
+          ) : null}
           <span className="an__title" translate="no">
             <Marked text={c.displayName} words={words} />
           </span>
@@ -192,38 +180,52 @@ export const OrgNode = memo(function OrgNode({ node, dim, label, selected, words
   );
 });
 
-/* ═══════════════ Documents: loaded per container once its boxes come near the view ═══════════════ */
+/** A concept territory's mark (preview band header): its icon on its colour; Not classified's is muted. */
+export function ConceptMark({ c }: { c: AtlasCollection }) {
+  const { Icon } = containerLook(c, "");
+  const plain = c.kind === "unclassified";
+  return (
+    <span className={clsx("kb-mark", plain && "kb-mark--muted")} style={{ "--kb-mark": "20px", ...(plain ? {} : { background: c.tone }) } as CSSProperties} aria-hidden>
+      <Icon className="i i-xs" />
+    </span>
+  );
+}
 
-/** Calls back once when an element comes within 600 px of the canvas (IntersectionObserver rooted at the viewport). */
+/* ═══════════════ Documents: loaded per container while its boxes are near the view ═══════════════ */
+
+/** Whether an element is within 600 px of the canvas (IntersectionObserver rooted at the viewport), kept up to date. */
 export const NearViewContext = createContext<HTMLElement | null>(null);
-function useNearView<T extends Element>(): [React.RefObject<T | null>, boolean] {
-  const ref = useRef<T | null>(null);
+function useNearView<T extends Element>(): [(el: T | null) => void, boolean] {
+  // The element as state: a group switching between boxes and a cluster swaps its sentinel, which is observed afresh.
+  const [el, ref] = useState<T | null>(null);
   const root = useContext(NearViewContext);
   const [near, setNear] = useState(false);
   useEffect(() => {
-    const el = ref.current;
-    if (!el || near) return;
-    const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setNear(true), { root, rootMargin: "600px" });
+    if (!el) return;
+    const io = new IntersectionObserver((entries) => setNear(entries.at(-1)?.isIntersecting ?? false), { root, rootMargin: "600px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [root, near]);
+  }, [el, root]);
   return [ref, near];
 }
 
 export interface DocGroupProps {
   /** The container's document boxes (one by one) or its cluster, laid out. */
   nodes: readonly AtlasNode[];
-  container: string;
-  root: string;
+  container: AtlasCollection;
+  /** The root collection (Collections lens), so a locked document can offer Request access. */
+  root?: string;
   tone: string;
   dim: boolean;
+  /** Far zoom: documents are bars and counts, so nothing loads (Fit on a large map would request every container). */
+  far: boolean;
   onMore: (container: string) => void;
 }
 
-/** One container's documents: individual boxes or a cluster, filled in when they come near the view. */
-export const DocGroup = memo(function DocGroup({ nodes, container, root, tone, dim, onMore }: DocGroupProps) {
+/** One container's documents: individual boxes or a cluster, filled in while they are near the view at a zoom that shows titles. */
+export const DocGroup = memo(function DocGroup({ nodes, container, root, tone, dim, far, onMore }: DocGroupProps) {
   const [ref, near] = useNearView<HTMLDivElement>();
-  const { docs, isError } = useContainerDocs(container, near);
+  const { docs, isError } = useContainerDocs(container, near && !far);
   const openDoc = useOpenDoc();
   const cluster = nodes[0]?.kind === "cluster" ? nodes[0] : null;
   if (cluster) {
@@ -252,7 +254,7 @@ export const DocGroup = memo(function DocGroup({ nodes, container, root, tone, d
               ))}
           {isError ? <span className="an-row an-row--note">Không tải được các tài liệu này.</span> : null}
         </div>
-        <button type="button" className="an-cluster__more" aria-expanded={!!cluster.all} onClick={() => onMore(container)}>
+        <button type="button" className="an-cluster__more" aria-expanded={!!cluster.all} onClick={() => onMore(container.name)}>
           {cluster.all ? "Thu gọn" : `+${rest} nữa`}
         </button>
       </div>
@@ -304,7 +306,7 @@ export const SearchDoc = memo(function SearchDoc({
   node: AtlasNode;
   r: Resource;
   words: readonly string[];
-  root: string;
+  root?: string;
   dim: boolean;
 }) {
   const openDoc = useOpenDoc();

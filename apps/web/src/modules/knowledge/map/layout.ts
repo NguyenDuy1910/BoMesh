@@ -1,10 +1,12 @@
 /**
- * Knowledge Atlas layout (preview `features/atlas.js` › Layout): a tidy left-to-right tree per root collection, territories
+ * Knowledge Atlas layout (preview `features/atlas.js` › Layout): a tidy left-to-right tree per territory, territories
  * packed into lanes under the workspace node, rounded orthogonal connectors. Pure and dependency-free so it is unit-tested
  * and benchmarked (`tests/atlas-layout.test.mts`); a few thousand nodes lay out in a few milliseconds.
  *
- * Box sizes depend only on counts the collection list already carries (`collection.documentCount`), never on document
- * titles, so documents load lazily per container without moving anything.
+ * One engine for every lens: the Collections lens draws the collection tree, a classification lens draws the scheme's
+ * concepts (`buildConceptTree`); both are trees of `AtlasCollection` containers. Box sizes depend only on counts the
+ * structure reads carry (`collection.documentCount`, the scheme's concept facet), never on document titles, so documents
+ * load lazily per container without moving anything.
  */
 
 /** World geometry in px at 100 % (preview `G`). */
@@ -30,21 +32,32 @@ export const CLUSTER_MAX = 50;
 export const FOLD_DEPTH = 3;
 export const clusterHeight = (rows: number) => 40 + rows * G.row + 34;
 
-/** One collection of the workspace's tree (readable ones; locked roots carry no counts or children). */
+/** What a container is: a collection or folder, a concept of the lens scheme, or the scheme's Not classified documents. */
+export type ContainerKind = "collection" | "concept" | "unclassified";
+
+/** One container of the atlas (readable ones; locked roots carry no counts or children). */
 export interface AtlasCollection {
-  /** Full resource name (`workspaces/{w}/items/{i}`). */
+  kind: ContainerKind;
+  /** Full resource name: the collection item (`workspaces/{w}/items/{i}`), the concept, or `unclassifiedName(scheme)`. */
   name: string;
   displayName: string;
+  /** The collection's description or the concept's definition. */
   description: string;
-  /** Root's territory colour (inherited by its subtree). */
+  /** Root's territory colour (inherited by its subtree); "" = neutral. */
   tone: string;
   depth: number;
   locked: boolean;
-  /** Published readable documents in the subtree (`collection.documentCount`). */
+  /** Published readable documents in the subtree, each once. */
   count: number;
-  /** Documents directly in this collection (count minus its sub-collections' counts). */
+  /** Documents drawn in this container (count minus what its sub-containers draw). */
   direct: number;
   kids: AtlasCollection[];
+  /** Concepts: icon name (`conceptIcon`), resolved by the caller. */
+  icon?: string;
+  /** Concepts: the names (labels) of the other drawn broader concepts it also sits under (drawn once, under its first). */
+  alsoUnder?: string[];
+  /** Concepts: every drawn narrower concept (full names), wherever drawn; their documents show there, not here. */
+  narrower?: string[];
 }
 
 export interface CollectionInput {
@@ -91,6 +104,7 @@ export function buildCollectionTree(items: readonly CollectionInput[]): {
       live.reduce((a, k) => a + k.count, 0),
     );
     return {
+      kind: "collection",
       name: i.name,
       displayName: i.displayName || "Kho tài liệu chưa đặt tên",
       description: i.description ?? "",
@@ -109,6 +123,86 @@ export function buildCollectionTree(items: readonly CollectionInput[]): {
   };
 }
 
+/** One published concept of the lens scheme, in the scheme's concept order. */
+export interface ConceptInput {
+  /** Full concept name. */
+  name: string;
+  displayName: string;
+  definition?: string;
+  /** Broader concept names; the first drawn one is where it is drawn. */
+  broader?: readonly string[];
+  /** Icon name (`conceptLook(…).icon`). */
+  icon?: string;
+  /** Its top concept's colour (`conceptLook(…).color`); the territory takes its top concept's. */
+  color: string;
+}
+
+/** The Not classified container of a scheme (no concept or item name ever looks like it). */
+export const unclassifiedName = (scheme: string) => `${scheme}/unclassified`;
+
+/**
+ * A classification lens as territories (preview `atlasConceptTree`): the scheme's top concepts holding documents, each with
+ * its narrower concepts, in the scheme's concept order, then Not classified when it holds any document. `counts`: concept
+ * name → documents under it or anything narrower, each once (the scheme's concept facet). Concepts with no document are
+ * dropped; a concept under several broader ones is drawn once, under its first drawn broader. A concept's own documents
+ * are those not filed under any drawn narrower concept: a leaf's count exactly, else `count − Σ narrower counts` as an
+ * estimate until its documents load and `real` (container name → documents it holds) records the actual number.
+ */
+export function buildConceptTree(
+  concepts: readonly ConceptInput[],
+  counts: ReadonlyMap<string, number>,
+  unclassified: { name: string; count: number },
+  real: Readonly<Record<string, number>> = {},
+): AtlasCollection[] {
+  const drawn = new Map(concepts.filter((c) => (counts.get(c.name) ?? 0) > 0).map((c) => [c.name, c]));
+  const placed = new Map<string, ConceptInput[]>();
+  const narrower = new Map<string, string[]>();
+  const parentOf = (c: ConceptInput) => c.broader?.find((b) => drawn.has(b)) ?? "";
+  for (const c of drawn.values()) {
+    const p = parentOf(c);
+    (placed.get(p) ?? placed.set(p, []).get(p)!).push(c);
+    for (const b of new Set(c.broader ?? [])) if (drawn.has(b)) (narrower.get(b) ?? narrower.set(b, []).get(b)!).push(c.name);
+  }
+  const seen = new Set<string>();
+  const make = (c: ConceptInput, depth: number, tone: string): AtlasCollection => {
+    seen.add(c.name);
+    const kids = depth < 12 ? (placed.get(c.name) ?? []).filter((k) => !seen.has(k.name)).map((k) => make(k, depth + 1, tone)) : [];
+    const below = narrower.get(c.name) ?? [];
+    const count = counts.get(c.name) ?? 0;
+    const parent = parentOf(c);
+    return {
+      kind: "concept",
+      name: c.name,
+      displayName: c.displayName,
+      description: c.definition ?? "",
+      tone,
+      depth,
+      locked: false,
+      count,
+      direct: real[c.name] ?? Math.max(0, count - below.reduce((a, n) => a + (counts.get(n) ?? 0), 0)),
+      kids,
+      icon: c.icon,
+      alsoUnder: [...new Set(c.broader ?? [])].filter((b) => b !== parent && drawn.has(b)).map((b) => drawn.get(b)!.displayName),
+      narrower: below,
+    };
+  };
+  const roots = (placed.get("") ?? []).map((c) => make(c, 1, c.color));
+  if (unclassified.count > 0)
+    roots.push({
+      kind: "unclassified",
+      name: unclassified.name,
+      displayName: "Chưa phân loại",
+      description: "",
+      tone: "",
+      depth: 1,
+      locked: false,
+      count: unclassified.count,
+      direct: real[unclassified.name] ?? unclassified.count,
+      kids: [],
+    });
+  return roots;
+}
+
 /** What a drawn box is. */
 export type NodeKind = "ws" | "root" | "org" | "locked" | "doc" | "cluster";
 
@@ -123,9 +217,9 @@ export interface AtlasNode {
   /** Ids of the drawn ancestors, workspace first. */
   anc: string[];
   kids: AtlasNode[];
-  /** Collection boxes: the collection; doc/cluster: the container. */
+  /** Container boxes: the container (collection, concept, Not classified); doc/cluster: the container holding them. */
   coll?: AtlasCollection;
-  /** Collection boxes: open, has something to open, how many groups are hidden while folded. */
+  /** Container boxes: open, has something to open, how many groups are hidden while folded. */
   open?: boolean;
   hasKids?: boolean;
   hidden?: number;
@@ -162,7 +256,7 @@ export interface AtlasLayout {
 }
 
 export interface LayoutOptions {
-  /** Explicit fold state per collection name; absent = default (FOLD_DEPTH). */
+  /** Explicit fold state per container name; absent = default (FOLD_DEPTH). */
   collapsed: Readonly<Record<string, boolean>>;
   /** Expand all: nothing folds by default, clusters show everything. */
   expandAll: boolean;
@@ -197,7 +291,7 @@ function visual(c: AtlasCollection, o: LayoutOptions): AtlasNode {
     hidden: 0,
   };
   const matched = o.matches?.get(c.name);
-  // Searching: matched documents one by one; a container under a name-matched collection keeps all its documents (search
+  // Searching: matched documents one by one; a container under a name-matched container keeps all its documents (search
   // narrowing leaves `direct` at 0 everywhere else).
   const docs = matched ? matched.length : o.matches || o.showDocs ? c.direct : 0;
   v.hasKids = docs > 0 || c.kids.length > 0;
@@ -230,7 +324,8 @@ function visual(c: AtlasCollection, o: LayoutOptions): AtlasNode {
   return v;
 }
 const docNode = (c: AtlasCollection, index: number, docName?: string): AtlasNode => ({
-  id: docName ? `d:${docName}` : `d:${c.name}:${index}`,
+  // A matched document may sit under several containers (one per concept it is filed under).
+  id: docName ? `d:${c.name}:${docName}` : `d:${c.name}:${index}`,
   kind: "doc",
   x: 0,
   y: 0,
@@ -309,7 +404,7 @@ export function chooseLanes(sizes: readonly { w: number; h: number }[], aspect: 
   return best;
 }
 
-/** The whole atlas: the workspace node at the top left; one territory per root collection, in lanes under it. */
+/** The whole atlas: the workspace node at the top left; one territory per root container, in lanes under it. */
 export function layoutAtlas(roots: readonly AtlasCollection[], locked: readonly AtlasCollection[], o: LayoutOptions): AtlasLayout {
   const ws: AtlasNode = {
     id: "ws",
@@ -457,10 +552,3 @@ export function relatedTo(v: AtlasNode | undefined): Set<string> | null {
   })(v);
   return set;
 }
-
-/** The workspace's level names by depth (preview `TEMPLATES[t].levels`; the API stores the template, not a vocabulary yet). */
-export const LEVELS = {
-  CAMPUS: ["Khoa", "Bộ môn", "Nhóm ngành", "Chuyên ngành"],
-  ENTERPRISE: ["Khu vực", "Phần", "Mục con", "Thư mục"],
-} as const;
-export const levelOf = (levels: readonly string[], depth: number) => levels[Math.min(depth, levels.length) - 1] ?? "Thư mục";
