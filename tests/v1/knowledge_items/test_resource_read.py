@@ -14,7 +14,8 @@ import docx
 import pytest
 from docling_core.types.doc import DocItemLabel, DoclingDocument, ImageRef, Size
 
-from bomesh.agent import ResourceRef
+from bomesh.agent import COLLECTION_MIME_TYPE, ResourceRef
+from bomesh.errors import PermissionDenied
 from bomesh.document_structure import StructureManifest
 from bomesh.iam.authorizer import Authorizer, Principal, WorkspaceAccess
 from bomesh.runtime import AppRuntime
@@ -102,3 +103,34 @@ async def test_an_unprocessed_document_is_parsed_once_without_conversion(
     assert len(calls) == 1 and calls[0]["convert"] is False
     revision = (await knowledge.row(document_id)).current_revision
     assert revision is not None and StructureManifest.parse(revision.exports) is not None
+
+
+def _collection(item_id: UUID) -> ResourceRef:
+    return ResourceRef(id=str(item_id), name="collection", mime_type=COLLECTION_MIME_TYPE)
+
+
+async def test_a_collection_lists_its_readable_published_entries_in_pages(
+    world: World, knowledge: Knowledge, runtime: AppRuntime
+) -> None:
+    admin = await world.make_user()
+    workspace = await world.make_workspace(admin)
+    reader = await world.add_member(workspace)
+    root = await world.make_collection(workspace, item_name="Course plans", grants={reader: "roles/collectionViewer"})
+    folder = await world.make_collection(workspace, root, item_name="Archive")
+    plans = [await world.make_document(root, item_name=f"Plan {letter}") for letter in "BCA"]
+    await world.make_document(root, item_name="Draft plan", published=False)
+    hidden = await world.make_collection(workspace, item_name="Restricted")
+    resolver = _resolver(runtime, knowledge, reader, workspace)
+
+    first = await resolver.list(_collection(root.id), offset=1, limit=3)
+    rest = await resolver.list(_collection(root.id), offset=4, limit=3)
+
+    # Sub-collections first, then published documents by name; the draft is never listed.
+    assert first.total == rest.total == 4
+    assert [entry.name for entry in first.entries] == ["Archive", "Plan A", "Plan B"]
+    assert first.entries[0].id == str(folder.id) and first.entries[0].is_collection
+    assert [entry.name for entry in rest.entries] == ["Plan C"]
+    assert {entry.id for entry in (*first.entries, *rest.entries)} - {str(folder.id)} == {str(p.id) for p in plans}
+    # A collection the caller cannot read is refused like any unreadable item.
+    with pytest.raises(PermissionDenied):
+        await resolver.list(_collection(hidden.id), offset=1, limit=10)

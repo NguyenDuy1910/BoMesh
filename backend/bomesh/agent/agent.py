@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
+from typing import TYPE_CHECKING
 from time import perf_counter
 from uuid import uuid4
 
@@ -28,9 +29,13 @@ from bomesh.agent.protocol import (
     ResponseError,
     ResponseFailedEvent,
 )
+from bomesh.agent.hooks import TurnHook, default_finish_hooks
 from bomesh.agent.tools import ToolRegistry
 from bomesh.agent.turn import run_turn
 from bomesh.observability import NoopTracer, TraceSerializer, Tracer
+
+if TYPE_CHECKING:
+    from bomesh.agent.skills import SkillRegistry
 
 _log = logging.getLogger(__name__)
 
@@ -46,12 +51,19 @@ class Agent:
         configuration: SessionConfiguration | None = None,
         tracer: Tracer | None = None,
         resource_resolver: ResourceResolver | None = None,
+        skills: SkillRegistry | None = None,
+        hooks: Sequence[TurnHook] | None = None,
     ) -> None:
+        """``skills`` are offered to sandbox sessions; ``hooks`` (default: the
+        built-in pre-finish hooks) check a final answer before the turn ends."""
+
         self._model = model
         self._tools = tools
         self.configuration = configuration or SessionConfiguration()
         self._tracer = tracer or NoopTracer()
         self._resource_resolver = resource_resolver
+        self._skills = skills
+        self._hooks = tuple(default_finish_hooks() if hooks is None else hooks)
 
     @property
     def model(self) -> object:
@@ -78,8 +90,10 @@ class Agent:
                 resource_resolver=resource_resolver,
                 sandbox_runtime=sandbox_runtime,
                 tracer=self._tracer,
+                skills=self._skills,
+                hooks=self._hooks,
             ),
-            ContextManager(configuration=self.configuration),
+            ContextManager(configuration=self.configuration, skills=self._skills),
         )
 
     async def run(

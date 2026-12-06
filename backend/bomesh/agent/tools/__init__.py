@@ -37,6 +37,9 @@ class ToolSpec:
     # declares its own here. The orchestrator uses it in place of that budget,
     # so a slow tool is not cancelled before it can report its own outcome.
     timeout_seconds: float | None = None
+    # Exempt from the duplicate-call guard: re-running an identical call is
+    # legitimate (verification re-runs the same command after a fix).
+    repeatable: bool = False
 
 
 @dataclass(frozen=True, slots=True)

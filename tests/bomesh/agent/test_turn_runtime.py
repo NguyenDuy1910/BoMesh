@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import sys
 from dataclasses import fields
 from datetime import UTC, datetime
@@ -19,6 +20,7 @@ sys.path.insert(0, str(_TESTS_ROOT.parent / "backend"))
 from native_responses import ScriptedResponsesTransport, completed, created, function_call, message
 
 from bomesh.agent import (
+    FILE_WORK_LIMITS,
     ContextManager,
     ConversationState,
     AttachmentInput,
@@ -30,9 +32,12 @@ from bomesh.agent import (
     Session,
     SessionConfiguration,
     SessionServices,
+    ShellCommandResult,
+    ShellRun,
     TextInput,
     TurnContext,
     TurnEnvironmentSnapshot,
+    TurnLimits,
     UserTurn,
 )
 from bomesh.agent.models import AgentContext, ConversationMessage, ToolOutput
@@ -51,10 +56,14 @@ from bomesh.agent.tools import (
     ToolRegistry,
     ToolSpec,
 )
+from bomesh.agent.tools.export_sandbox_file import ExportSandboxFile
 from bomesh.agent.tools.read_resource import ReadResource
 from bomesh.agent.tools.run_shell import RunShell
+from bomesh.agent.transports import RESPONSES_PROVIDERS
 from bomesh.agent.turn import run_turn
 from bomesh.knowledge import DocumentFacts, Evidence
+
+_READ_FILE_1 = '{"resource_id":"file-1","offset":null,"limit":null,"pages":null}'
 
 
 class Lookup(ToolExecutor):
@@ -252,7 +261,7 @@ async def test_generic_resource_is_read_only_after_the_model_calls_a_tool() -> N
                     output_index=0,
                     call_id="call_1",
                     name="read_resource",
-                    argument_deltas=['{"resource_id":"file-1"}'],
+                    argument_deltas=[_READ_FILE_1],
                 ),
                 *completed("resp_a"),
             ],
@@ -415,7 +424,7 @@ async def test_step_context_is_immutable_and_model_input_is_materialized_per_ste
                     output_index=0,
                     call_id="call_1",
                     name="read_resource",
-                    argument_deltas=['{"resource_id":"file-1"}'],
+                    argument_deltas=[_READ_FILE_1],
                 ),
                 *completed("resp_a"),
             ],
@@ -451,6 +460,7 @@ async def test_step_context_is_immutable_and_model_input_is_materialized_per_ste
         "tool_names",
         "workspace_instructions",
         "tools_enabled",
+        "limit",
     )
     assert first.turn_id == turn.id
     assert first.step_index == 1
@@ -567,7 +577,8 @@ async def test_sandbox_guidance_is_static_and_run_shell_needs_a_sandbox() -> Non
 
     assert plain.tool_names == ("knowledge_search",)
     assert plain.sandbox_guidance is None
-    assert "<sandbox>" not in without.build_model_input(plain).instructions
+    # The prompt's own <sandbox> guidance is static; the runtime's facts come only with a sandbox.
+    assert "Commands run in /home/sandbox." not in without.build_model_input(plain).instructions
     assert set(first.tool_names) == {"knowledge_search", "run_shell"}
     instructions = with_sandbox.build_model_input(first).instructions
     assert "<sandbox>Commands run in /home/sandbox.</sandbox>" in instructions
@@ -718,3 +729,276 @@ async def test_hidden_tool_call_is_rejected_by_the_originating_step_router() -> 
     assert lookup.invocations == []
     assert batch.executed_call_count == 0
     assert batch.output_items[0].output == "Tool error: Tool is not exposed for this sampling step."
+
+
+class Workspace:
+    """A bound request workspace: scripted shell runs, written files, exports."""
+
+    guidance = "Commands run in /home/sandbox/work."
+
+    def __init__(self, *, bound: bool = True, runs: tuple[ShellRun, ...] = ()) -> None:
+        self.bound = bound
+        self.runs = list(runs)
+        self.written: dict[str, bytes] = {}
+        self.exports: list[str] = []
+        self.artifacts: tuple[SandboxArtifact, ...] = ()
+
+    async def run_commands(self, commands: tuple[str, ...], *, timeout_seconds: int | None) -> ShellRun:
+        return self.runs.pop(0)
+
+    async def write_file(self, path: str, content: bytes) -> str:
+        self.written[path] = content
+        return path
+
+    async def read_file(self, path: str, *, max_bytes: int) -> bytes:
+        return b"clean"
+
+    async def promote_file(self, file_name: str, *, summary: str, source_ids: tuple[str, ...]) -> SandboxArtifact:
+        self.exports.append(file_name)
+        artifact = SandboxArtifact(
+            id=str(UUID(int=len(self.exports))), title=file_name, name=file_name.rsplit("/", 1)[-1],
+            mime_type="text/plain", revision=1, size_bytes=5, updated_at=None,
+        )
+        self.artifacts = (*self.artifacts, artifact)
+        return artifact
+
+
+def _workspace_session(
+    transport: ScriptedResponsesTransport,
+    registry: ToolRegistry,
+    workspace: Workspace,
+    configuration: SessionConfiguration | None = None,
+) -> RecordingSession:
+    configuration = configuration or SessionConfiguration(max_model_turns=3, max_tool_rounds=2)
+    return RecordingSession(
+        configuration,
+        SessionServices(model=transport, tool_registry=registry, sandbox_runtime=workspace),
+        ContextManager(configuration=configuration),
+    )
+
+
+class Verbose(Lookup):
+    """A tool whose result is far longer than one observation may be."""
+
+    def __init__(self, *, name: str = "knowledge_search", repeatable: bool = False) -> None:
+        super().__init__()
+        self._name = name
+        self._repeatable = repeatable
+
+    def spec(self) -> ToolSpec:
+        return ToolSpec(
+            name=self._name,
+            description="Produce output.",
+            input_schema={"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"], "additionalProperties": False},
+            repeatable=self._repeatable,
+        )
+
+    async def handle(self, invocation: ToolInvocation) -> ToolOutput:
+        self.invocations.append(invocation)
+        return ToolOutput(content="\n".join(f"line {index}" for index in range(500)))
+
+
+async def _execute(session: Session, turn: TurnContext, *calls: FunctionCallItem, max_output_characters: int = 1_000):  # type: ignore[no-untyped-def]
+    step = await session.capture_step_context(turn)
+    return await ToolOrchestrator(timeout_seconds=1, max_output_characters=max_output_characters).execute(
+        calls,
+        session=session,
+        turn=turn,
+        step_context=step,
+        tool_router=session.tool_router(step),
+        resources=step.resources,
+        remaining_calls=len(calls),
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("bound", [True, False])
+async def test_a_long_result_is_cut_and_spilled_into_a_bound_sandbox(bound: bool) -> None:
+    registry = ToolRegistry()
+    registry.register(Verbose())
+    workspace = Workspace(bound=bound)
+    session = _workspace_session(ScriptedResponsesTransport([]), registry, workspace)
+    call = FunctionCallItem(call_id="call_1", name="knowledge_search", arguments='{"query":"all"}')
+
+    batch = await _execute(session, _turn(_context()), call)
+
+    output = batch.output_items[0].output
+    head, notice = output.rsplit("\n", 1)
+    omitted = 500 - len(head.splitlines())
+    assert len(output) <= 1_000
+    assert head.endswith(f"line {499 - omitted}")
+    if bound:
+        assert notice == f"[output truncated: {omitted} more lines; full output in ~/work/.tool-output/call_1.txt]"
+        assert workspace.written["~/work/.tool-output/call_1.txt"].decode() == "\n".join(f"line {index}" for index in range(500))
+    else:
+        assert notice == f"[output truncated: {omitted} more lines; the rest was omitted]"
+        assert workspace.written == {}
+
+
+@pytest.mark.asyncio
+async def test_repeatable_tools_are_exempt_from_the_duplicate_call_guard() -> None:
+    once, again = Verbose(name="search"), Verbose(name="check", repeatable=True)
+    registry = ToolRegistry()
+    registry.register(once)
+    registry.register(again)
+    session = _workspace_session(ScriptedResponsesTransport([]), registry, Workspace())
+    turn = _turn(_context(allowed=None))
+    calls = (
+        FunctionCallItem(call_id="call_1", name="search", arguments='{"query":"q"}'),
+        FunctionCallItem(call_id="call_2", name="check", arguments='{"query":"q"}'),
+    )
+
+    await _execute(session, turn, *calls, max_output_characters=50_000)
+    repeated = await _execute(session, turn, *calls, max_output_characters=50_000)
+
+    assert (len(once.invocations), len(again.invocations)) == (1, 2)
+    assert repeated.output_items[0].output == "Tool error: This exact tool request was already executed in this run."
+    assert repeated.executed_call_count == 1
+
+
+def _shell_call(call_id: str, *commands: str) -> list[Any]:
+    return function_call(
+        item_id=f"fc_{call_id}", output_index=0, call_id=call_id, name="run_shell",
+        argument_deltas=[json.dumps({"commands": list(commands), "timeout_seconds": None})],
+    )
+
+
+def _result(command: str, *, exit_code: int | None = 0) -> ShellCommandResult:
+    return ShellCommandResult(command=command, stdout="", stderr="", exit_code=exit_code, timed_out=exit_code is None)
+
+
+@pytest.mark.asyncio
+async def test_run_shell_records_writes_checks_skills_and_sandbox_limits_once() -> None:
+    commands = (
+        "python build.py",
+        "soffice --headless --convert-to pdf --outdir ~/work ../outputs/report.xlsx",
+        "cat /skills/xlsx/SKILL.md",
+        "sleep 999",
+        "python huge.py",
+    )
+    transport = ScriptedResponsesTransport([
+        [*created("resp_a"), *_shell_call("call_1", *commands), *completed("resp_a")],
+        [*created("resp_b"), *_shell_call("call_2", "sleep 1000"), *completed("resp_b")],
+        [*created("resp_c"), *message(item_id="msg_1", output_index=0, deltas=["Done."], phase="final_answer"), *completed("resp_c")],
+    ])
+    workspace = Workspace(runs=(
+        ShellRun(
+            results=(_result(commands[0]), _result(commands[1]), _result(commands[2]), _result(commands[3], exit_code=None), _result(commands[4], exit_code=137)),
+            changed_files=("outputs/report.xlsx", "work/report.pdf"),
+        ),
+        ShellRun(results=(_result("sleep 1000", exit_code=None),)),
+    ))
+    registry = ToolRegistry()
+    registry.register(RunShell(max_timeout_seconds=60, max_result_characters=12_000))
+    session = _workspace_session(
+        transport, registry, workspace, SessionConfiguration(max_model_turns=4, max_tool_rounds=3)
+    )
+    turn = _turn(_context(allowed=None))
+
+    events = [event async for event in run_turn(session, turn)]
+
+    assert turn.files.written_under("~/outputs") == ("~/outputs/report.xlsx",)
+    # Rendering produced a page; only reading it back would verify the file.
+    assert not turn.files.verified_since_write("~/outputs/report.xlsx")
+    assert turn.skills_read == ["xlsx"]
+    assert [event.data for event in events if event.type == "tool_progress"] == [{"skill": "xlsx"}]
+    assert [event.limit for event in events if event.type == "runtime_limit"] == ["command_timeout", "resources"]
+    assert events[-1].type == "response.completed"
+
+
+@pytest.mark.asyncio
+async def test_a_spent_budget_still_presents_the_outputs_and_answers() -> None:
+    transport = ScriptedResponsesTransport([
+        [*created("resp_a"), *_shell_call("call_1", "python build.py"), *completed("resp_a")],
+        [
+            *created("resp_b"),
+            *_shell_call("call_2", "python more.py"),
+            *function_call(item_id="fc_3", output_index=1, call_id="call_3", name="export_sandbox_file", argument_deltas=['{"file_name":"~/outputs/r.txt"}']),
+            *completed("resp_b"),
+        ],
+        [*created("resp_c"), *message(item_id="msg_1", output_index=0, deltas=["Saved r.txt; the chart is unfinished."], phase="final_answer"), *completed("resp_c")],
+    ])
+    workspace = Workspace(runs=(ShellRun(results=(_result("python build.py"),), changed_files=("outputs/r.txt",)),))
+    registry = ToolRegistry()
+    registry.register(RunShell(max_timeout_seconds=60, max_result_characters=12_000))
+    registry.register(ExportSandboxFile(checks=()))
+    session = _workspace_session(
+        transport, registry, workspace, SessionConfiguration(max_model_turns=3, max_tool_rounds=1)
+    )
+
+    events = [event async for event in run_turn(session, _turn(_context(allowed=None)))]
+
+    limits = [event for event in events if event.type == "runtime_limit"]
+    assert [event.limit for event in limits] == ["steps"]
+    wrap_up = transport.requests[1]
+    assert wrap_up["tool_choice"] == "auto"
+    assert "Present the valid output files you already have with export_sandbox_file" in wrap_up["input"][-1]["content"]
+    refused, saved = [item["output"] for item in transport.requests[2]["input"][-2:]]
+    assert refused == "Tool error: Tool is not exposed for this sampling step."
+    assert saved.startswith("Saved r.txt as a conversation artifact")
+    assert workspace.exports == ["~/outputs/r.txt"]
+    assert events[-1].type == "response.completed"
+
+
+@pytest.mark.asyncio
+async def test_a_turn_past_its_deadline_answers_without_tools() -> None:
+    transport = ScriptedResponsesTransport([
+        [*created("resp_a"), *function_call(item_id="fc_1", output_index=0, call_id="call_1", name="knowledge_search", argument_deltas=['{"query":"leave"}']), *completed("resp_a")],
+        [*created("resp_b"), *message(item_id="msg_1", output_index=0, deltas=["Partly done."], phase="final_answer"), *completed("resp_b")],
+    ])
+    registry = ToolRegistry()
+    registry.register(SlowTool(declared=5.0))
+    configuration = SessionConfiguration(max_model_turns=3, max_tool_rounds=2, max_turn_seconds=0.05)
+    session = _workspace_session(transport, registry, Workspace(), configuration)
+
+    events = [event async for event in run_turn(session, _turn(_context()))]
+
+    assert [(event.limit, event.message) for event in events if event.type == "runtime_limit"] == [
+        ("deadline", "The turn reached its time limit (0.05 seconds).")
+    ]
+    assert transport.requests[1]["tool_choice"] == "none"
+    assert "Answer now with what you have" in transport.requests[1]["input"][-1]["content"]
+    assert events[-1].type == "response.completed"
+
+
+def test_a_file_work_turn_gets_the_file_work_budget() -> None:
+    configuration = SessionConfiguration()
+
+    assert configuration.limits(file_work=True) == FILE_WORK_LIMITS == TurnLimits(
+        max_model_turns=40, max_tool_rounds=36, max_tool_calls=60, max_turn_seconds=600.0
+    )
+    assert configuration.limits(file_work=False) == TurnLimits(
+        max_model_turns=12, max_tool_rounds=8, max_tool_calls=6, max_turn_seconds=None
+    )
+
+
+class PageImage(Lookup):
+    async def handle(self, invocation: ToolInvocation) -> ToolOutput:
+        return ToolOutput(
+            content="Page 1 of ~/work/r.pdf",
+            model_content=(InputImage(image_url="data:image/png;base64,iVBORw0KGgo="),),
+        )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider", sorted(RESPONSES_PROVIDERS))
+async def test_image_results_reach_every_provider_as_one_user_message(provider: str) -> None:
+    transport = ScriptedResponsesTransport(
+        [
+            [*created("resp_a"), *function_call(item_id="fc_1", output_index=0, call_id="call_1", name="knowledge_search", argument_deltas=['{"query":"page"}']), *completed("resp_a")],
+            [*created("resp_b"), *message(item_id="msg_1", output_index=0, deltas=["It shows a chart."], phase="final_answer"), *completed("resp_b")],
+        ],
+        provider=provider,
+    )
+    registry = ToolRegistry()
+    registry.register(PageImage())
+
+    _ = [event async for event in run_turn(_session(transport, registry), _turn(_context()))]
+
+    output, image = transport.requests[1]["input"][-2:]
+    assert (output["type"], output["output"]) == ("function_call_output", "Page 1 of ~/work/r.pdf")
+    assert image == {
+        "type": "message",
+        "role": "user",
+        "content": [{"type": "input_image", "detail": "auto", "image_url": "data:image/png;base64,iVBORw0KGgo="}],
+    }

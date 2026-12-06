@@ -264,7 +264,27 @@ class ToolCompletedEvent(ToolStartedEvent):
     sources: list[ToolSource] = Field(default_factory=list)
 
 
-RuntimeActivityEvent: TypeAlias = ToolStartedEvent | ToolProgressEvent | ToolCompletedEvent
+type RuntimeLimitKind = Literal["steps", "tool_calls", "deadline", "command_timeout", "resources"]
+"""Which runtime budget a turn ran into."""
+
+
+class RuntimeLimitEvent(StreamEventBase):
+    """The turn ran into a runtime budget; sent at most once per kind per turn.
+
+    ``steps``, ``tool_calls`` and ``deadline`` are the turn's own budgets (the
+    turn then wraps up); ``command_timeout`` is a shell command that timed out
+    and ``resources`` one killed without timing out (exit 137). ``message`` is
+    English for the model and operators; clients word ``limit`` themselves.
+    """
+
+    type: Literal["runtime_limit"] = "runtime_limit"
+    limit: RuntimeLimitKind
+    message: str = Field(min_length=1)
+
+
+RuntimeActivityEvent: TypeAlias = (
+    ToolStartedEvent | ToolProgressEvent | ToolCompletedEvent | RuntimeLimitEvent
+)
 """Transient runtime execution facts; never model context."""
 
 
@@ -342,6 +362,8 @@ __all__ = [
     "ResponseStreamEvent",
     "ResponseStreamEventAdapter",
     "RuntimeActivityEvent",
+    "RuntimeLimitEvent",
+    "RuntimeLimitKind",
     "StreamEventBase",
     "SummaryEventBase",
     "ToolCompletedEvent",

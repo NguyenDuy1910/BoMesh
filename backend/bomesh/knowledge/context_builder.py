@@ -113,6 +113,10 @@ class EvidenceContextBuilder:
             f"Document ID: {item.item_id}",
             f"Source reference: {item.id}",
         ]
+        facts = item.document
+        if facts is not None and facts.collection_id:
+            # The folder holding it: a resource listing every document there.
+            lines.append(f"Collection: {facts.collection_title or 'Untitled'} (ID: {facts.collection_id})")
         if item.group:
             lines.append(f"Reading: {item.group}")
         if item.section_path:

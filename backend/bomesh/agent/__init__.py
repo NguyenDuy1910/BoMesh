@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import posixpath
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
 from uuid import uuid4
 
-from bomesh.agent.execution import ShellCommandResult, ShellRun
+from bomesh.agent.execution import SANDBOX_HOME, SKILLS_ROOT, ShellCommandResult, ShellRun
 from bomesh.agent.models import (
     AgentContext,
     CitationReferences,
@@ -23,12 +25,16 @@ from bomesh.agent.protocol import (
     ReasoningEffort,
     Tool,
     RuntimeActivityEvent,
+    RuntimeLimitKind,
     ResponseStreamEvent,
 )
 
 
 ModelContent: TypeAlias = InputText | InputImage
 """Concrete, provider-neutral content the runtime sends to a model."""
+
+#: The media type of a collection resource: its content is the list of what it holds.
+COLLECTION_MIME_TYPE = "application/vnd.bomesh.collection"
 
 
 @dataclass(frozen=True, slots=True)
@@ -59,6 +65,25 @@ class ResourceRef:
     @property
     def is_image(self) -> bool:
         return self.mime_type.casefold().startswith("image/")
+
+    @property
+    def is_collection(self) -> bool:
+        return self.mime_type == COLLECTION_MIME_TYPE
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceListing:
+    """One page of what a collection holds: its readable documents and sub-collections."""
+
+    entries: tuple[ResourceRef, ...]
+    #: Every readable entry of the collection, across pages.
+    total: int
+    #: 1-based position of the first entry of this page.
+    offset: int = 1
+
+    def __post_init__(self) -> None:
+        if self.total < len(self.entries) or self.offset < 1:
+            raise ValueError("resource listing bounds are invalid")
 
 
 @dataclass(frozen=True, slots=True)
@@ -195,6 +220,10 @@ class ResourceResolver(Protocol):
 
     async def materialize(self, resource: ResourceRef) -> tuple[ModelContent, ...]: ...
 
+    async def list(self, resource: ResourceRef, *, offset: int, limit: int) -> ResourceListing:
+        """A collection's readable published documents and sub-collections, by name."""
+        ...
+
 
 class SandboxRuntime(Protocol):
     """Request-scoped sandbox actions available to the generic agent loop."""
@@ -223,9 +252,33 @@ class SandboxRuntime(Protocol):
         """Files exported in this request, newest revision of each, in order."""
         ...
 
+    @property
+    def bound(self) -> bool:
+        """A container is attached to this request already (no claim needed)."""
+        ...
+
+    async def read_file(self, path: str, *, max_bytes: int) -> bytes:
+        """Bytes of a home path or ``/skills/...``; ``ArtifactValidationError`` when unreadable."""
+        ...
+
+    async def write_file(self, path: str, content: bytes) -> str:
+        """Write a home file (never ``inputs/`` or ``/skills``); returns its ``~/…`` path."""
+        ...
+
+    async def render_pdf_pages(
+        self, path: str, *, first: int, last: int
+    ) -> tuple[tuple[int, bytes], ...]:
+        """PNG bytes per 1-based page, rendered in the sandbox (at most 4 pages)."""
+        ...
+
 
 if TYPE_CHECKING:
+    from bomesh.agent.hooks import TurnHook
+    from bomesh.agent.skills import SkillRegistry
     from bomesh.observability import Tracer
+
+#: The "present" action: the one tool a turn keeps once its budget is spent.
+PRESENT_TOOL_NAME = "export_sandbox_file"
 
 
 class AgentExecutionError(RuntimeError):
@@ -236,31 +289,17 @@ AgentStreamEvent: TypeAlias = ResponseStreamEvent | RuntimeActivityEvent
 
 
 @dataclass(frozen=True, slots=True)
-class SessionConfiguration:
-    """Static configuration shared by every turn in one runtime session."""
+class TurnLimits:
+    """The step, tool-call and wall-clock budget of one turn.
 
-    model: str | None = None
-    temperature: float | None = None
-    max_tokens: int | None = None
-    max_model_turns: int = 12
-    max_tool_rounds: int = 8
-    max_tool_calls: int = 6
-    max_history_messages: int = 24
-    max_history_characters: int = 24_000
-    # Fits a knowledge_search result (BOMESH_RETRIEVAL_CONTEXT_CHARACTERS, default 16,000).
-    max_tool_result_characters: int = 16_000
-    # Observations kept in one turn's input before the oldest are evicted;
-    # generous so the request prefix stays append-only within a turn.
-    max_tool_context_characters: int = 60_000
-    max_user_message_characters: int = 4_000
-    # ``None`` omits ``reasoning`` from the request; ``none`` turns it off.
-    reasoning_effort: ReasoningEffort | None = "none"
-    # Wraps each tool execution, so it must stay above a tool's own budget
-    # (knowledge_search allows 25s) or the executor cancels before the tool can
-    # report its own timeout outcome.
-    tool_timeout_seconds: float = 30.0
-    max_sampling_retries: int = 2
-    sampling_retry_base_delay_seconds: float = 0.5
+    Once any of them is spent the loop keeps only the present action
+    (``export_sandbox_file``) and asks the model to wrap up.
+    """
+
+    max_model_turns: int
+    max_tool_rounds: int
+    max_tool_calls: int
+    max_turn_seconds: float | None = None
 
     def __post_init__(self) -> None:
         if self.max_model_turns < 1:
@@ -271,6 +310,58 @@ class SessionConfiguration:
             raise ValueError("max_tool_rounds must be lower than max_model_turns")
         if self.max_tool_calls < 1:
             raise ValueError("max_tool_calls must be at least one")
+        if self.max_turn_seconds is not None and self.max_turn_seconds <= 0:
+            raise ValueError("max_turn_seconds must be greater than zero")
+
+
+#: The budget of a turn that works on files (the turn has file work enabled).
+FILE_WORK_LIMITS = TurnLimits(
+    max_model_turns=40, max_tool_rounds=36, max_tool_calls=60, max_turn_seconds=600.0
+)
+
+
+@dataclass(frozen=True, slots=True)
+class SessionConfiguration:
+    """Static configuration shared by every turn in one runtime session.
+
+    ``max_model_turns``, ``max_tool_rounds``, ``max_tool_calls`` and
+    ``max_turn_seconds`` budget a chat turn; ``file_work_limits`` budget a turn
+    with file work enabled (:meth:`limits`).
+    """
+
+    model: str | None = None
+    temperature: float | None = None
+    max_tokens: int | None = None
+    max_model_turns: int = 12
+    max_tool_rounds: int = 8
+    max_tool_calls: int = 6
+    max_turn_seconds: float | None = None
+    file_work_limits: TurnLimits = FILE_WORK_LIMITS
+    max_history_messages: int = 24
+    max_history_characters: int = 24_000
+    # Fits a knowledge_search result (BOMESH_RETRIEVAL_CONTEXT_CHARACTERS) and a
+    # run_shell result (BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS); longer results are
+    # cut, their full text spilled into the sandbox when one is bound.
+    max_tool_result_characters: int = 24_000
+    # Observations kept in one turn's input before older ones are elided, then
+    # evicted; generous so the request prefix stays append-only within a turn.
+    max_tool_context_characters: int = 60_000
+    max_user_message_characters: int = 4_000
+    # Budget of the static <skills> index (estimated at four characters a token).
+    skills_index_max_tokens: int = 1_200
+    # Base of the reader-facing document links in ~/sources.json (``/doc/{id}``).
+    web_base_url: str = "http://localhost:3000"
+    # ``None`` omits ``reasoning`` from the request; ``none`` turns it off.
+    reasoning_effort: ReasoningEffort | None = "none"
+    # Wraps each tool execution, so it must stay above a tool's own budget
+    # (knowledge_search allows 25s) or the executor cancels before the tool can
+    # report its own timeout outcome.
+    tool_timeout_seconds: float = 30.0
+    max_sampling_retries: int = 2
+    sampling_retry_base_delay_seconds: float = 0.5
+
+    def __post_init__(self) -> None:
+        self.limits(file_work=False)  # validates the chat budget
         if (
             min(
                 self.max_history_messages,
@@ -278,10 +369,13 @@ class SessionConfiguration:
                 self.max_tool_result_characters,
                 self.max_tool_context_characters,
                 self.max_user_message_characters,
+                self.skills_index_max_tokens,
             )
             < 1
         ):
             raise ValueError("agent context limits must be at least one")
+        if not self.web_base_url.strip():
+            raise ValueError("web_base_url must not be blank")
         if self.tool_timeout_seconds <= 0:
             raise ValueError("tool timeout must be greater than zero")
         if self.max_tokens is not None and self.max_tokens < 1:
@@ -291,6 +385,18 @@ class SessionConfiguration:
         if self.sampling_retry_base_delay_seconds <= 0:
             raise ValueError("sampling_retry_base_delay_seconds must be greater than zero")
 
+    def limits(self, *, file_work: bool) -> TurnLimits:
+        """The budget of one turn: file work gets the larger one."""
+
+        if file_work:
+            return self.file_work_limits
+        return TurnLimits(
+            max_model_turns=self.max_model_turns,
+            max_tool_rounds=self.max_tool_rounds,
+            max_tool_calls=self.max_tool_calls,
+            max_turn_seconds=self.max_turn_seconds,
+        )
+
 
 @dataclass(slots=True)
 class ConversationState:
@@ -298,6 +404,9 @@ class ConversationState:
 
     items: tuple[Item, ...] = ()
     initial_item_count: int = 0
+    # Replacement of an elided item, by its index in ``items``: once elided an
+    # item stays elided, so the request prefix changes only when more must go.
+    elided: dict[int, Item] = field(default_factory=dict)
 
     @property
     def initialized(self) -> bool:
@@ -330,6 +439,9 @@ class SessionServices:
     resource_resolver: ResourceResolver | None = None
     sandbox_runtime: SandboxRuntime | None = None
     tracer: Tracer | None = None
+    skills: SkillRegistry | None = None
+    # Pre-finish hooks, asked in order when the model returns a final answer.
+    hooks: tuple[TurnHook, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -345,6 +457,98 @@ class ResolvedStepSettings:
     # provider prompt cache.
     prompt_cache_key: str | None = None
     provider_options: dict[str, Any] = field(default_factory=dict)
+
+
+def sandbox_path(path: str) -> str:
+    """A sandbox path as ``~/…`` (home-relative) or ``/skills/…``.
+
+    ``x``, ``~/x`` and ``/home/sandbox/x`` name the same home file. This only
+    normalizes for bookkeeping; the sandbox validates every path it is given.
+    """
+
+    value = path.strip()
+    if value == SKILLS_ROOT or value.startswith(f"{SKILLS_ROOT}/"):
+        return posixpath.normpath(value)
+    if value == SANDBOX_HOME or value.startswith(f"{SANDBOX_HOME}/"):
+        value = value[len(SANDBOX_HOME) :]
+    elif value.startswith("~"):
+        value = value[1:]
+    normalized = posixpath.normpath(f"/{value.lstrip('/')}")
+    return "~" if normalized == "/" else f"~{normalized}"
+
+
+#: Renditions a reader looks at to verify a file: page images and PDFs.
+_RENDITION_SUFFIXES = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf"})
+
+
+@dataclass(slots=True)
+class FileActivity:
+    """What the turn wrote, looked at and checked, on one monotonic sequence.
+
+    Paths are normalized with :func:`sandbox_path`. A file counts as verified
+    when, after its last write, the turn read it back or read a page rendered
+    from it (an image or PDF with the same name stem, or in a folder named after
+    it). Scripted checks are recorded too, but only reading the result back
+    verifies it: a script cannot see a column that is too narrow to read.
+    """
+
+    sequence: int = 0
+    _writes: dict[str, int] = field(default_factory=dict)
+    _views: dict[str, int] = field(default_factory=dict)
+    _checks: dict[str, int] = field(default_factory=dict)
+
+    def record_write(self, path: str) -> None:
+        self._writes[sandbox_path(path)] = self._next()
+
+    def record_view(self, path: str) -> None:
+        self._views[sandbox_path(path)] = self._next()
+
+    def record_check(self, path: str) -> None:
+        self._checks[sandbox_path(path)] = self._next()
+
+    def last_write(self, path: str) -> int | None:
+        return self._writes.get(sandbox_path(path))
+
+    def verified_since_write(self, path: str) -> bool:
+        target = sandbox_path(path)
+        written = self._writes.get(target, 0)
+        stem = _stem(target)
+        for candidate, sequence in self._views.items():
+            if sequence <= written:
+                continue
+            if candidate == target or (
+                posixpath.splitext(candidate)[1].lower() in _RENDITION_SUFFIXES
+                and (
+                    _rendered_from(_stem(candidate), stem)
+                    # A renderer's page in a folder named after the file (render/<stem>/page-1.png).
+                    or posixpath.basename(posixpath.dirname(candidate)).casefold() == stem
+                )
+            ):
+                return True
+        return False
+
+    def written_under(self, prefix: str) -> tuple[str, ...]:
+        """Files written this turn below ``prefix``, in first-write order."""
+
+        root = sandbox_path(prefix).rstrip("/") + "/"
+        return tuple(path for path in self._writes if path.startswith(root))
+
+    def _next(self) -> int:
+        self.sequence += 1
+        return self.sequence
+
+
+def _stem(path: str) -> str:
+    return posixpath.splitext(posixpath.basename(path))[0].casefold()
+
+
+def _rendered_from(candidate: str, stem: str) -> bool:
+    """``report-1`` or ``report.page2`` renders ``report``; ``reports`` does not."""
+
+    return bool(stem) and (
+        candidate == stem
+        or (candidate.startswith(stem) and candidate[len(stem)] in "-_. ")
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -379,6 +583,85 @@ class TurnContext:
     references: CitationReferences = field(default_factory=CitationReferences)
     # (artifact id, revision) already attached to an answer in this turn.
     presented_artifacts: set[tuple[str, int]] = field(default_factory=set)
+    # Skills whose SKILL.md the model read this turn, in first-read order.
+    skills_read: list[str] = field(default_factory=list)
+    files: FileActivity = field(default_factory=FileActivity)
+    # Corrective developer messages (pre-present refusals and pre-finish
+    # hooks) recorded this turn; capped by ``hooks.MAX_NUDGES_PER_TURN``.
+    nudges: int = 0
+    # How many evidence entries ``~/sources.json`` held when last written.
+    sources_written: int = 0
+    # ``time.monotonic()`` after which the turn wraps up; ``None``: no deadline.
+    deadline: float | None = None
+    # The budget that ran out first, and the step and call count at that moment.
+    limit: RuntimeLimitKind | None = None
+    limit_step: int = 0
+    limit_calls: int = 0
+    # Every limit kind already reported to the client (once per kind per turn).
+    limits_reported: set[str] = field(default_factory=set)
+    # Path of each file exported this turn -> ``files.sequence`` at export.
+    exported_files: dict[str, int] = field(default_factory=dict)
+    # Paths whose export a pre-present check refused once already.
+    refused_exports: set[str] = field(default_factory=set)
+    # Resources discovered this turn (found by search or listed in a collection).
+    found_resource_ids: set[str] = field(default_factory=set)
+
+    def add_resources(self, resources: Iterable[ResourceRef]) -> None:
+        """Make discovered resources available to this turn's resource tools.
+
+        One resource concept: a found document, its collection or a listed entry
+        can be read, inspected, listed or copied into the sandbox like an
+        attachment. Nothing is granted: every resource tool re-checks access.
+        """
+
+        known = {resource.id for resource in self.resources}
+        added: list[ResourceRef] = []
+        for resource in resources:
+            self.found_resource_ids.add(resource.id)
+            if resource.id not in known:
+                known.add(resource.id)
+                added.append(resource)
+        if added:
+            self.resources = (*self.resources, *added)
+
+    def add_found_resources(self, evidence: Iterable[Evidence]) -> None:
+        """Every document retrieval returned, and the collection it lives in."""
+
+        found: list[ResourceRef] = []
+        for source in evidence:
+            facts = source.document
+            found.append(
+                ResourceRef(
+                    id=str(source.item_id),
+                    name=(facts.file_name if facts and facts.file_name else source.title) or str(source.item_id),
+                    mime_type=(facts.mime_type if facts and facts.mime_type else "application/octet-stream"),
+                )
+            )
+            if facts and facts.collection_id:
+                found.append(
+                    ResourceRef(
+                        id=facts.collection_id,
+                        name=facts.collection_title or facts.collection_id,
+                        mime_type=COLLECTION_MIME_TYPE,
+                    )
+                )
+        self.add_resources(found)
+
+    def record_skill(self, name: str) -> bool:
+        """Note that a skill's body was read; True the first time this turn."""
+
+        if name in self.skills_read:
+            return False
+        self.skills_read.append(name)
+        return True
+
+    def first_report(self, limit: RuntimeLimitKind) -> bool:
+        """True the first time ``limit`` is reported this turn."""
+
+        if limit in self.limits_reported:
+            return False
+        self.limits_reported.add(limit)
+        return True
 
 
 @dataclass(frozen=True, slots=True)
@@ -397,6 +680,8 @@ class StepContext:
     # False once a turn's tool limits are reached: the tools stay declared
     # (stable request prefix) but the model is told not to call them.
     tools_enabled: bool = True
+    # The spent budget, once one is: only the present action still executes.
+    limit: RuntimeLimitKind | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -449,8 +734,12 @@ __all__ = [
     "Agent",
     "AgentExecutionError",
     "AgentStreamEvent",
+    "COLLECTION_MIME_TYPE",
     "ConversationState",
     "ContextManager",
+    "FILE_WORK_LIMITS",
+    "FileActivity",
+    "PRESENT_TOOL_NAME",
     "ShellCommandResult",
     "ShellRun",
     "AttachmentInput",
@@ -459,6 +748,7 @@ __all__ = [
     "ModelContent",
     "ModelInput",
     "ResourceInput",
+    "ResourceListing",
     "ResourceRef",
     "ResourceResolver",
     "SandboxArtifact",
@@ -471,8 +761,10 @@ __all__ = [
     "StepContext",
     "TurnContext",
     "TurnEnvironmentSnapshot",
+    "TurnLimits",
     "TextInput",
     "UserInput",
     "UserTurn",
     "duration_ms",
+    "sandbox_path",
 ]

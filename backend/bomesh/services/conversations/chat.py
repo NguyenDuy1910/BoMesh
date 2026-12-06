@@ -68,14 +68,7 @@ from bomesh.services.conversations.turn_store import (
     GenerationState,
 )
 
-_RESOURCE_TOOL_NAMES = frozenset(
-    {
-        "inspect_resource",
-        "read_resource",
-        "materialize_resource",
-        "materialize_sandbox_resource",
-    }
-)
+#: Tools that work in the conversation's sandbox: offered only with file work.
 _SANDBOX_TOOL_NAMES = frozenset(
     {"run_shell", "materialize_sandbox_resource", "export_sandbox_file"}
 )
@@ -162,7 +155,6 @@ class ChatService:
             self._conversations.artifact_resource(turn.edit_artifact_id),
         )
         request_id = uuid4().hex
-        has_resources = bool(attachments or referenced or editing)
         context = AgentContext(
             user_id=str(access.user_id),
             tenant_id=str(access.workspace_id),
@@ -171,11 +163,10 @@ class ChatService:
             conversation_id=str(turn.conversation_id),
             request_id=request_id,
             history=history,
-            allowed_tool_names=self._tool_names(
-                resources_available=has_resources, file_work=turn.file_work
-            ),
+            allowed_tool_names=self._tool_names(file_work=turn.file_work),
             resources=referenced,
             workspace_instructions=turn.workspace_instructions,
+            file_work=turn.file_work,
         )
         question = await self._conversations.start_turn(
             turn.conversation_id,
@@ -190,11 +181,9 @@ class ChatService:
             if self._sandbox_runtime is not None and turn.file_work
             else None
         )
-        resolver = (
-            self._resource_resolver(access)
-            if self._resource_resolver is not None and has_resources
-            else None
-        )
+        # Built for every turn: documents a search finds are resources too. It only
+        # stores the caller's access; each read is access-checked when it happens.
+        resolver = self._resource_resolver(access) if self._resource_resolver is not None else None
         events = self._agent.run(
             _user_turn(turn.text, attachments, editing=editing),
             context,
@@ -248,18 +237,18 @@ class ChatService:
             artifact_ids=_artifact_ids(sandbox),
         )
 
-    def _tool_names(self, *, resources_available: bool, file_work: bool) -> tuple[str, ...]:
+    def _tool_names(self, *, file_work: bool) -> tuple[str, ...]:
         """The registered chat tools this turn may use.
 
-        Resource tools need a resource; the sandbox tools need the
-        workspace's file-work capability.
+        Resource tools are always offered: any turn can find documents (one
+        resource concept), and every read re-checks access. The sandbox tools
+        need the workspace's file-work capability.
         """
 
         return tuple(
             name
             for name, _ in self._agent.tools.executors()
-            if (resources_available or name not in _RESOURCE_TOOL_NAMES)
-            and (file_work or name not in _SANDBOX_TOOL_NAMES)
+            if file_work or name not in _SANDBOX_TOOL_NAMES
         )
 
 

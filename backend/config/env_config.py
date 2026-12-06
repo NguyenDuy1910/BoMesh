@@ -574,6 +574,19 @@ class AgentRuntimeConfig:
     #: evicted; large enough that several searches stay visible and the
     #: request prefix stays append-only within a turn.
     max_tool_context_characters: int = 60_000
+    #: One tool result in the model input; a longer one is cut (its full text
+    #: spilled into the sandbox when one is bound).
+    max_tool_result_characters: int = 24_000
+    #: Budget of a turn with file work enabled (``TurnLimits``): steps, tool
+    #: rounds, tool calls and wall-clock seconds before the turn wraps up.
+    file_work_max_model_turns: int = 40
+    file_work_max_tool_rounds: int = 36
+    file_work_max_tool_calls: int = 60
+    file_work_max_turn_seconds: float = 600.0
+    #: Budget of the static skills index in the instructions (about 4 chars a token).
+    skills_index_max_tokens: int = 1_200
+    #: The web client's origin; ``~/sources.json`` links documents as ``{url}/doc/{id}``.
+    web_base_url: str = "http://localhost:3000"
     #: ``reasoning.effort`` sent on every agent request; ``None`` omits it.
     reasoning_effort: ReasoningEffort | None = "none"
 
@@ -605,6 +618,25 @@ class AgentRuntimeConfig:
             max_tool_context_characters=integer(
                 "BOMESH_AGENT_MAX_TOOL_CONTEXT_CHARACTERS", default=60_000
             ),
+            max_tool_result_characters=integer(
+                "BOMESH_AGENT_MAX_TOOL_RESULT_CHARACTERS", default=24_000
+            ),
+            file_work_max_model_turns=integer(
+                "BOMESH_AGENT_FILE_WORK_MAX_MODEL_TURNS", default=40
+            ),
+            file_work_max_tool_rounds=integer(
+                "BOMESH_AGENT_FILE_WORK_MAX_TOOL_ROUNDS", default=36
+            ),
+            file_work_max_tool_calls=integer(
+                "BOMESH_AGENT_FILE_WORK_MAX_TOOL_CALLS", default=60
+            ),
+            file_work_max_turn_seconds=number(
+                "BOMESH_AGENT_FILE_WORK_MAX_TURN_SECONDS", default=600.0
+            ),
+            skills_index_max_tokens=integer(
+                "BOMESH_AGENT_SKILLS_INDEX_MAX_TOKENS", default=1_200
+            ),
+            web_base_url=text("BOMESH_WEB_BASE_URL", "http://localhost:3000").rstrip("/"),
             reasoning_effort=_reasoning_effort("BOMESH_AGENT_REASONING_EFFORT"),
         )
 
@@ -693,11 +725,13 @@ class SandboxConfig:
     memory: str = "1g"
     cpus: float = 1.0
     pids_limit: int = 256
-    #: Default and upper bound for one command's wall-clock time.
-    command_timeout_seconds: int = 60
+    #: Default and upper bound for one command's wall-clock time (LibreOffice
+    #: needs a while on a cold start).
+    command_timeout_seconds: int = 120
     #: Budget for one ``run_shell`` observation (stdout and stderr of every
-    #: command together); it stays below the agent's per-tool result cap.
-    max_output_characters: int = 8_000
+    #: command together); it stays below the agent's per-tool result cap. Cut
+    #: output is kept in full in a spill file the result names.
+    max_output_characters: int = 20_000
 
     def __post_init__(self) -> None:
         if not self.image.strip() or not self.memory.strip():
@@ -724,10 +758,10 @@ class SandboxConfig:
             cpus=number("BOMESH_SANDBOX_CPUS", default=1.0),
             pids_limit=integer("BOMESH_SANDBOX_PIDS_LIMIT", default=256),
             command_timeout_seconds=integer(
-                "BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS", default=60
+                "BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS", default=120
             ),
             max_output_characters=integer(
-                "BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS", default=8_000
+                "BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS", default=20_000
             ),
         )
 
