@@ -14,10 +14,13 @@ class MaterializeSandboxResource(Tool):
         return ToolSpec(
             name="materialize_sandbox_resource",
             description=(
-                "Copy an available file into the sandbox home directory (~) so "
-                "run_shell commands can use it. Call it before shell work that "
-                "needs the file, then use the exact path it returns. It does not "
-                "read the file into the chat."
+                "Copy an available document into the sandbox, read-only under "
+                "~/inputs/, so code can process it. resource_id is an attachment's "
+                "or referenced file's id, or the Document ID of a document a search "
+                "returned (also `resource_id` in ~/sources.json). Call it before "
+                "work that needs the file, then use the exact path it returns "
+                "(edit a copy, never the input). It does not read the file into "
+                "the chat."
             ),
             input_schema={
                 "type": "object",
@@ -27,6 +30,7 @@ class MaterializeSandboxResource(Tool):
             },
             activity_label="Prepare workspace file",
             requires_sandbox=True,
+            repeatable=True,
         )
 
     async def handle(self, invocation: ToolInvocation) -> ToolResult:

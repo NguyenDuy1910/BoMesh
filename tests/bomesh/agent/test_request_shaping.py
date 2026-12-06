@@ -179,16 +179,9 @@ async def test_instructions_and_tools_are_byte_identical_across_steps_and_turns(
         assert "include" not in request
 
 
-@pytest.mark.asyncio
-async def test_tool_limit_keeps_the_tool_array_and_refuses_further_calls() -> None:
-    transport = ScriptedResponsesTransport(
-        [
-            _search_then_answer(1)[0],
-            # The model ignores tool_choice "none" and calls again.
-            _search_then_answer(2)[0],
-        ]
-    )
-    lookup = Lookup()
+def _limited_session(
+    transport: ScriptedResponsesTransport, lookup: Lookup
+) -> tuple[Session, TurnContext]:
     registry = ToolRegistry()
     registry.register(lookup)
     configuration = SessionConfiguration(max_model_turns=3, max_tool_rounds=1)
@@ -206,16 +199,55 @@ async def test_tool_limit_keeps_the_tool_array_and_refuses_further_calls() -> No
         initial_settings=settings,
         current_settings=settings,
     )
+    return session, turn
 
-    with pytest.raises(AgentExecutionError, match="after the safety limit"):
-        _ = [event async for event in run_turn(session, turn)]
 
-    first, second = transport.requests
+@pytest.mark.asyncio
+async def test_tool_limit_keeps_the_tool_array_and_refuses_further_calls() -> None:
+    """A spent budget wraps the turn up: the call is refused and the model still answers."""
+
+    transport = ScriptedResponsesTransport(
+        [
+            _search_then_answer(1)[0],
+            # The model ignores tool_choice "none" and calls again.
+            _search_then_answer(2)[0],
+            _search_then_answer(3)[1],
+        ]
+    )
+    lookup = Lookup()
+    session, turn = _limited_session(transport, lookup)
+
+    events = [event async for event in run_turn(session, turn)]
+
+    first, second, third = transport.requests
     assert first["tool_choice"] == "auto"
-    assert second["tool_choice"] == "none"
+    assert second["tool_choice"] == third["tool_choice"] == "none"
     assert second["tools"] == first["tools"]
     assert second["instructions"] == first["instructions"]
     assert len(lookup.invocations) == 1
+    note = second["input"][-1]
+    assert note["role"] == "developer" and "Runtime limit reached" in note["content"]
+    refused = third["input"][-1]
+    assert refused["output"] == "Tool error: Tool is not exposed for this sampling step."
+    limits = [event for event in events if event.type == "runtime_limit"]
+    assert [(event.limit, event.message) for event in limits] == [
+        ("steps", "The turn used its step budget (model steps: 3, tool rounds: 1).")
+    ]
+    assert events[-1].type == "response.completed"
+
+
+@pytest.mark.asyncio
+async def test_a_turn_that_never_answers_stops_hard_after_wrapping_up() -> None:
+    transport = ScriptedResponsesTransport(
+        [_search_then_answer(index)[0] for index in range(1, 6)]
+    )
+    session, turn = _limited_session(transport, Lookup())
+
+    with pytest.raises(AgentExecutionError, match="did not answer"):
+        _ = [event async for event in run_turn(session, turn)]
+
+    # One normal step, then the limit step and two wrap-up steps.
+    assert len(transport.requests) == 4
 
 
 @pytest.mark.asyncio

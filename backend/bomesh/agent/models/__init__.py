@@ -45,6 +45,8 @@ class AgentContext:
     resources: tuple["ResourceRef", ...] = ()
     workspace_instructions: str = ""
     model_extra_body: Mapping[str, Any] | None = None
+    #: The turn may work on files (the sandbox tools); it gets the file-work budget.
+    file_work: bool = False
 
 
 @dataclass(slots=True)

@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
+import re
 from collections.abc import Sequence
 from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
-from bomesh.agent import ResourceRef, duration_ms
+from bomesh.agent import ResourceRef, SandboxRuntime, duration_ms
+from bomesh.agent.execution import TOOL_OUTPUT_DIR
 from bomesh.agent.models import ToolObservation, ToolResult
 from bomesh.agent.protocol import FunctionCallOutputItem, ToolCall
 from bomesh.agent.tools import (
@@ -24,9 +27,13 @@ if TYPE_CHECKING:
     from bomesh.agent import Session, StepContext, TurnContext
     from bomesh.agent.tools.core.router import ToolRouter
 
+_log = logging.getLogger(__name__)
+
 _UNEXECUTED_OUTCOMES = frozenset(
     {"duplicate_call", "invalid_arguments", "tool_call_limit", "tool_not_exposed", "unknown_tool"}
 )
+#: Room kept at the end of a cut result for the truncation notice.
+_NOTICE_RESERVE = 160
 
 
 class ToolOrchestrator:
@@ -75,7 +82,7 @@ class ToolOrchestrator:
                 observations[index] = _error_observation(call, f"Invalid arguments for tool: {call.name}", "invalid_arguments")
                 continue
             signature = _tool_signature(call.name, arguments)
-            if signature in turn.executed_tool_signatures:
+            if signature in turn.executed_tool_signatures and not executor.spec().repeatable:
                 observations[index] = _error_observation(call, "This exact tool request was already executed in this run.", "duplicate_call")
                 continue
             if len(pending) >= remaining_calls:
@@ -116,6 +123,7 @@ class ToolOrchestrator:
                     and (existing.relevance_score is None or source.relevance_score > existing.relevance_score)
                 ):
                     turn.evidence[source.id] = source
+            turn.add_found_resources(observation.output.evidence)
             # Trace start: bind each completed tool result to its next-step observation.
             with self._tracer.span(
                 "observation",
@@ -142,7 +150,10 @@ class ToolOrchestrator:
                 )
             # Trace end: this observation is ready for the next context.build span.
         return ToolExecutionBatch(
-            output_items=tuple(_output_item(item, self._max_output_characters) for item in completed),
+            output_items=tuple([
+                await _output_item(item, self._max_output_characters, sandbox=session.sandbox)
+                for item in completed
+            ]),
             model_content=tuple(
                 content
                 for observation in completed
@@ -246,11 +257,43 @@ def _error_observation(call: ToolCall, error: str, outcome: str) -> ToolObservat
     return ToolObservation(call=call, result=ToolResult(content="", error=error, metadata={"outcome": outcome, "result_count": 0}), duration_ms=0)
 
 
-def _output_item(observation: ToolObservation, max_characters: int) -> FunctionCallOutputItem:
+async def _output_item(
+    observation: ToolObservation, max_characters: int, *, sandbox: SandboxRuntime | None
+) -> FunctionCallOutputItem:
     content = f"Tool error: {observation.output.error}" if observation.output.error else observation.output.content or "Tool completed without a textual result."
     if len(content) > max_characters:
-        content = f"{content[: max(1, max_characters - 1)].rstrip()}…"
+        content = await _truncated(content, max_characters, call_id=observation.call.call_id, sandbox=sandbox)
     return FunctionCallOutputItem(id=f"tool-output:{observation.call.call_id}", call_id=observation.call.call_id, output=content, status="completed")
+
+
+async def _truncated(
+    content: str, max_characters: int, *, call_id: str, sandbox: SandboxRuntime | None
+) -> str:
+    """Cut ``content`` at a line end within the budget and say what was left out.
+
+    With a bound sandbox the full text goes to ``~/work/.tool-output/<call_id>.txt``
+    (never claiming a container just for this), so the model can page through it.
+    """
+
+    head = content[: max(1, max_characters - _NOTICE_RESERVE)]
+    line_end = head.rfind("\n")
+    if line_end > len(head) // 2:
+        head = head[:line_end]
+    omitted = len(content[len(head) :].lstrip("\n").splitlines())
+    spill = await _spill(content, call_id=call_id, sandbox=sandbox)
+    where = f"full output in {spill}" if spill else "the rest was omitted"
+    return f"{head.rstrip()}\n[output truncated: {omitted} more lines; {where}]"
+
+
+async def _spill(content: str, *, call_id: str, sandbox: SandboxRuntime | None) -> str | None:
+    if sandbox is None or not sandbox.bound:
+        return None
+    name = re.sub(r"[^A-Za-z0-9_.-]", "_", call_id).strip(".") or "output"
+    try:
+        return await sandbox.write_file(f"~/{TOOL_OUTPUT_DIR}/{name}.txt", content.encode("utf-8"))
+    except Exception as exc:  # noqa: BLE001 - a spill is best-effort; the cut result stands
+        _log.warning("tool_output_spill_failed call_id=%s error=%s", call_id, type(exc).__name__)
+        return None
 
 
 __all__ = ["ToolOrchestrator"]

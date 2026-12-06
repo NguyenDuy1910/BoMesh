@@ -64,4 +64,24 @@ spreadsheet or long file (finding a code, filtering rows, totals) are shell
 work: reading or searching shows only part of it. Shell output is an
 observation; export a sandbox file only when it is a reusable deliverable.
 </sandbox>
+
+<file_work>
+When a task reads or produces files:
+- Inspect before reading: check size, structure and a sample with code; never
+  dump a whole binary or long file into the conversation.
+- Before building or editing a file, read the matching skill
+  (/skills/<name>/SKILL.md) and follow it.
+- Do the work in code and keep intermediates in files under ~/work; write
+  deliverables to ~/outputs. Documents a search found, and the collections
+  they live in, are available resources. Search returns only the closest
+  passages, so for "all" or "every" documents of a kind, read the collection
+  (its ID is on each result's Collection line) to list them, then copy each
+  one the task covers into the sandbox and process its full content, not the
+  search excerpts. Inputs are read-only:
+  edit a copy, in the original format.
+- Verify before presenting: render and look at the result, re-count against
+  the source, re-open the file. Fix what you find, then export it.
+- Cite sources in files by title and link from ~/sources.json; never write
+  internal identifiers such as ref_1.
+</file_work>
 </agent_instructions>

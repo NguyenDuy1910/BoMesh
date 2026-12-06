@@ -399,3 +399,30 @@ def test_incomplete_response_carries_its_reason() -> None:
 
     assert response.incomplete_details is not None
     assert response.incomplete_details.reason == "max_output_tokens"
+
+
+def test_a_runtime_limit_is_runtime_activity_sent_like_tool_started() -> None:
+    from typing import get_args
+
+    from api.dto.conversations import sse_frame
+    from bomesh.agent.protocol import (
+        RuntimeActivityEvent,
+        RuntimeLimitEvent,
+        ToolStartedEvent,
+    )
+
+    event = RuntimeLimitEvent(
+        sequence_number=7, limit="command_timeout", message="A shell command ran past its time limit and was stopped."
+    )
+
+    assert RuntimeLimitEvent in get_args(RuntimeActivityEvent)
+    assert ToolStartedEvent in get_args(RuntimeActivityEvent)
+    assert sse_frame(event) == (
+        "id: 7\nevent: runtime_limit\n"
+        'data: {"sequence_number":7,"type":"runtime_limit","limit":"command_timeout",'
+        '"message":"A shell command ran past its time limit and was stopped."}\n\n'
+    )
+    with pytest.raises(ValidationError):
+        RuntimeLimitEvent(limit="memory", message="x")  # type: ignore[arg-type]
+    with pytest.raises(ValidationError):
+        RuntimeLimitEvent(limit="steps", message="")
