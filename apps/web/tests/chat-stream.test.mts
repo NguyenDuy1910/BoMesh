@@ -93,8 +93,8 @@ test("created names the assistant message; deltas build the answer", () => {
   assert.equal(turn.status, "streaming");
 });
 
-/** The flow as `[id, kind, words or label, note/live]` rows. */
-const rows = (turn: Turn) => turn.flow.map((e) => (e.kind === "text" ? [e.id, "text", e.text, e.note] : [e.id, e.step.kind, e.step.label, e.step.live]));
+/** The flow as `[id, kind, words or label, note/live]` rows (a limit: `[id, "limit", label]`). */
+const rows = (turn: Turn) => turn.flow.map((e) => (e.kind === "text" ? [e.id, "text", e.text, e.note] : e.kind === "limit" ? [e.id, "limit", e.label] : [e.id, e.step.kind, e.step.label, e.step.live]));
 
 test("text written before a tool call becomes a note in place; the answer is what follows the last call", () => {
   const turn = run([
@@ -161,6 +161,74 @@ test("the flow only grows: no entry ever changes its id or moves", () => {
     assert.deepEqual(turn.flow.map((e) => e.id).slice(0, before.length), before, `after ${event.type}`);
   }
   assert.deepEqual(turn.flow.map((e) => e.id), ["text-0", "step-c1", "text-3", "step-c2", "text-6"]);
+});
+
+test("a resource read says what it reads by its resource_id: instructions, a sandbox file or a document; a limit is one note where it happened", () => {
+  const reading = run([
+    { type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c1", name: "read_resource", arguments: "" } },
+    { type: "response.function_call_arguments.delta", output_index: 0, delta: '{"resource_id":"/skills/xlsx/SKI' },
+    { type: "tool_started", call_id: "c1", tool_name: "read_resource" },
+  ]);
+  assert.deepEqual(rows(reading), [["step-c1", "read", "Đang đọc tài liệu", true]], "a resource_id still being written reads as today");
+
+  const skillRead = run([{ type: "response.function_call_arguments.delta", output_index: 0, delta: 'LL.md","offset":null' }], reading);
+  assert.deepEqual(rows(skillRead), [["step-c1", "skill", "Đang đọc hướng dẫn", true]]);
+  const skill = (skillRead.flow[0] as Extract<FlowEntry, { kind: "step" }>).step;
+  assert.equal(skill.query, undefined, "a skill read names no path or skill");
+  assert.equal(skill.detail, undefined);
+
+  const turn = run([
+    { type: "response.function_call_arguments.done", output_index: 0, arguments: '{"resource_id":"/skills/xlsx/SKILL.md","offset":null,"limit":null,"pages":null}' },
+    { type: "tool_completed", call_id: "c1", tool_name: "read_resource", status: "completed" },
+    { type: "response.output_item.done", output_index: 1, item: { type: "function_call_output", call_id: "c1", output: "…" } },
+    { type: "response.output_item.added", output_index: 2, item: { type: "function_call", call_id: "c2", name: "read_resource", arguments: '{"resource_id":"~/outputs/report.xlsx","offset":null,"limit":null,"pages":null}' } },
+    { type: "response.output_item.done", output_index: 3, item: { type: "function_call_output", call_id: "c2", output: "…" } },
+    { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c3", name: "inspect_resource", arguments: '{"resource_id":"/home/sandbox/work/chart.png"}' } },
+    { type: "response.output_item.done", output_index: 5, item: { type: "function_call_output", call_id: "c3", output: "…" } },
+    { type: "response.output_item.added", output_index: 6, item: { type: "function_call", call_id: "c4", name: "read_resource", arguments: '{"resource_id":"9b2f6c1e-4a7d-4c1b-8e2a-3f5d6c7b8a90","offset":null,"limit":null,"pages":null}' } },
+    { type: "response.output_item.done", output_index: 7, item: { type: "function_call_output", call_id: "c4", output: "…" } },
+    { type: "runtime_limit", limit: "tool_calls", message: "Tool call budget exhausted." },
+    { type: "runtime_limit", limit: "quota", message: "Not a limit the client knows." },
+    { type: "response.output_item.added", output_index: 8, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Here is what is done." }] } },
+    { type: "response.completed", response: {} },
+  ], skillRead);
+  assert.deepEqual(rows(turn), [
+    ["step-c1", "skill", "Đã đọc hướng dẫn", false],
+    ["step-c2", "view", "Đã xem tệp", false],
+    ["step-c3", "view", "Đã xem tệp", false],
+    ["step-c4", "read", "Đã đọc tài liệu", false],
+    ["limit-0", "limit", "Đã dừng vì đạt giới hạn số thao tác"],
+    ["text-8", "text", "Here is what is done.", false],
+  ]);
+  assert.equal(turn.text, "Here is what is done.");
+});
+
+test("each limit kind has its wording; an unknown one shows nothing; text before a limit is a note", () => {
+  const events: StreamEvent[] = [
+    { type: "response.output_item.added", output_index: 0, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Working on it." }] } },
+    { type: "runtime_limit", limit: "deadline", message: "Turn deadline reached." },
+    { type: "runtime_limit", limit: "unknown_limit", message: "?" },
+    { type: "runtime_limit", limit: "steps", message: "Step budget exhausted." },
+    { type: "runtime_limit", limit: "command_timeout", message: "A command timed out." },
+    { type: "runtime_limit", limit: "resources", message: "A command was killed (exit 137)." },
+    { type: "response.output_item.added", output_index: 1, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Done so far." }] } },
+  ];
+  let turn = emptyTurn(0);
+  for (const event of events) {
+    const before = turn.flow.map((e) => e.id);
+    turn = reduceTurn(turn, event, 1000);
+    assert.deepEqual(turn.flow.map((e) => e.id).slice(0, before.length), before, `after ${event.type}`);
+  }
+  assert.deepEqual(rows(turn), [
+    ["text-0", "text", "Working on it.", true],
+    ["limit-0", "limit", "Đã dừng vì hết thời gian cho phép"],
+    ["limit-1", "limit", "Đã dừng vì đạt giới hạn số bước"],
+    ["limit-2", "limit", "Một lệnh chạy quá thời gian"],
+    ["limit-3", "limit", "Một lệnh bị dừng vì hết tài nguyên"],
+    ["text-1", "text", "Done so far.", false],
+  ]);
+  assert.equal(turn.text, "Done so far.");
+  assert.equal(reduceTurn(emptyTurn(0), { type: "runtime_limit", limit: "unknown_limit" }).flow.length, 0);
 });
 
 test("text marked commentary is a note from its first word", () => {

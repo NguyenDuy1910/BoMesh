@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, ChevronDown, ChevronRight, File, FileText, Search, Server, Terminal, type LucideIcon } from "lucide-react";
+import { BookOpen, Check, ChevronDown, ChevronRight, Eye, File, FileText, Info, Search, Server, Terminal, type LucideIcon } from "lucide-react";
 import { memo, useState, type ReactNode } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
@@ -13,7 +13,7 @@ import type { AnswerState } from "../thread";
 import type { AnswerSource, FlowEntry, FoundSource, StepKind, WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
-const STEP_ICON: Record<StepKind, LucideIcon> = { search: Search, read: FileText, prepare: Server, code: Terminal, export: File, tool: Check };
+const STEP_ICON: Record<StepKind, LucideIcon> = { search: Search, read: FileText, view: Eye, skill: BookOpen, prepare: Server, code: Terminal, export: File, tool: Check };
 
 /** Documents a search shows before "Show more" while the answer is still being found. */
 const FOUND_SHOWN = 3;
@@ -172,6 +172,19 @@ function ActionRow({ step: s, folded, cited, answered, onOpenSource }: { step: W
   );
 }
 
+/** A limit the turn ran into (preview `limitRow`): a quiet row on the rail, where it happened. */
+function LimitNote({ label, fresh, folded }: { label: string; fresh: boolean; folded: boolean }) {
+  const [entering] = useState(fresh);
+  return (
+    <div className={clsx("chat-flow__item is-work chat-step", entering && "is-fresh", folded && "is-folded")}>
+      <Info className="i i-sm" aria-hidden />
+      <div className="grow">
+        <span className="muted">{label}</span>
+      </div>
+    </div>
+  );
+}
+
 interface FlowTextProps {
   text: string;
   /** Commentary: a quiet note on the rail. Until an action follows it, text being written reads like the answer. */
@@ -259,8 +272,10 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, ci
     if (e.kind === "text") {
       const isAnswer = e.id === answerId;
       items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} folded={folded} sources={sources} activeN={activeCite} onCite={onCite} />);
-    } else if (show) {
+    } else if (show && e.kind === "step") {
       items.push(<ActionRow key={e.id} step={e.step} folded={folded} cited={cited} answered={answered} onOpenSource={onOpenSource} />);
+    } else if (show && e.kind === "limit") {
+      items.push(<LimitNote key={e.id} label={e.label} fresh={streaming} folded={folded} />);
     }
   }
   if (streaming && !writing && !(show && liveStep)) {
