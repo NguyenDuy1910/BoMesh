@@ -132,13 +132,17 @@ input          recent history (plain recency window)
   within `BOMESH_MAX_HISTORY_CHARACTERS` are replayed in order. No lexical
   filtering: follow-ups ("what about it?") and mixed Vietnamese/English keep
   their context, and earlier turns stay a stable prefix.
-- **Stable tools.** Reaching `max_tool_rounds` or `max_tool_calls` keeps the
-  same `tools` array and sends `tool_choice: "none"`; the runtime still refuses
-  any call made past the limit. The surface changes only when a conversation
-  gains its first resource (resource tools are hidden without resources).
-- **Append-only tool context.** Tool observations stay in the input until
+- **Stable tools.** Spending a turn's budget keeps the same `tools` array; the
+  runtime refuses every call made past it except the present action during the
+  wrap-up (see "Budgets"), and the last wrap-up step sends `tool_choice:
+  "none"`. The resource tools are offered on every turn (a search can find
+  documents in any turn, and they are resources like attachments); the sandbox
+  tools whenever the workspace has file work, so the surface is constant per
+  conversation.
+- **Tool context.** Tool observations stay in the input until
   `BOMESH_AGENT_MAX_TOOL_CONTEXT_CHARACTERS` (default 60 000) is exceeded;
-  only then are the oldest interactions evicted.
+  then old images and large outputs are elided before whole interactions are
+  evicted (see "Context" under Sandbox file work).
 - **Cache routing.** Every agent request sends `prompt_cache_key` =
   conversation id (native Responses field); the OpenRouter transport also sends
   `session_id` = the same value for sticky provider routing.
@@ -289,36 +293,72 @@ authorized in one batched visibility check, not one per item.
 - `SearchItems` uses the same interpretation and ranking with a single query
   (`api_design.md` §Items, `interpretation`).
 
-## Sandbox shell work (`run_shell`, `materialize_sandbox_resource`, `export_sandbox_file`)
+## Sandbox file work (`run_shell`, `read_resource`, `inspect_resource`, `materialize_sandbox_resource`, `export_sandbox_file`)
 
 Exact work over a file (finding a code in a spreadsheet, filtering rows,
-totals, producing a file) is shell work: `read_resource` and search see only
-part of a long file. The shell is a BoMesh-owned Docker container, one per
+totals, producing a file) is shell work: reading a document's text and search
+see only part of a long file. The shell is a BoMesh-owned Docker container, one per
 conversation, recorded in `sandbox_sessions` (`provider = 'docker'`). It works
 the same with every model provider; no provider container or file API is used.
+Format knowledge lives in skills (see "Skills"), never in tools: the tools
+are generic and the same for every format.
 
-- **One function tool.** `run_shell` takes `commands` (1–5 strings) and
-  `timeout_seconds` (integer or null, at most
-  `BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS`, default 60). The orchestrator runs
-  each command in order with `docker exec … timeout <t> bash -lc <command>` as
-  the `sandbox` user in `/home/sandbox`. Its `function_call_output` is JSON:
+- **One resource concept.** A sandbox file is a resource like a document, and
+  so is every document a search returned in the turn and the collection it
+  lives in (nothing is granted: every read re-checks access): the
+  resource tools take `resource_id` = the id of an available resource or a
+  sandbox path (`~/…`, `/home/sandbox/…`, `/skills/…`). `read_resource`
+  (`resource_id`, nullable `offset`, `limit`, `pages`) returns a document's
+  bounded text; for a collection, its sub-collections and then its published
+  documents by name that pass the catalog visibility rule (`item_model.md` §6),
+  a page of `offset`/`limit` entries with ids and the total, every listed entry
+  becoming a resource of the turn (search returns only the closest passages;
+  listing is how "every document of a folder" is covered); a sandbox text
+  file's numbered lines (first 400 by default,
+  with the total), a directory listing (≤ 200 entries), an image (an image
+  document too) as image content (downscaled to a 1,568 px long edge), and PDF
+  pages rendered in the sandbox with `pdftoppm` (≤ 4 per call) as image
+  content; other binary files are refused with a hint to inspect them with
+  code. `inspect_resource` returns metadata only (a sandbox file's kind, size,
+  type, lines or pages). Image content travels as one user message after the
+  tool outputs, so every transport carries it. Files are created and changed
+  only by code (`run_shell`); there are no write or edit tools.
+- **File contract.** `~/inputs/` holds materialized resources, read-only for
+  the `sandbox` user (root-owned files 0444 in a 0555 directory): uploads are
+  never changed in place. Commands run in `~/work/` (scratch). Deliverables go
+  to `~/outputs/`; only `export_sandbox_file` makes an artifact, and it
+  accepts files under `~/outputs/` or `~/work/` (the artifact name is the
+  file's base name). `~/sources.json` lists the turn's sources (below).
+- **`run_shell`** takes `commands` (1–5 strings) and `timeout_seconds`
+  (integer or null, at most `BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS`, default
+  120). The orchestrator runs each command in order with one
+  `docker exec … timeout <t> bash -lc <command>` as the `sandbox` user in
+  `~/work`. Its `function_call_output` is JSON:
   `{"results": [{"exit_code", "timed_out", "stdout", "stderr"}…],
   "changed_files": [...]}`, `results` aligned with `commands` (the commands
   are not repeated), `changed_files` the home-relative regular files written
-  during the batch (hidden paths excluded, at most 50). stdout/stderr keep
-  their head and tail within `BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS` (default
-  8 000 per call, split across commands) with a `…[N bytes truncated]…`
-  marker; the JSON is shrunk further if it would exceed the per-tool result
-  cap, so it always stays valid JSON.
+  during the batch (hidden paths excluded, at most 50). stderr and exit codes
+  are verbatim. Each stream's full text is written to
+  `~/work/.tool-output/`; the result keeps its head and tail within
+  `BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS` (default 20 000 per call), and a cut
+  stream adds `stdout_full`/`stderr_full` (the spill path) and
+  `…_omitted_lines`, so the model can read the rest.
+- **Every tool result is capped** at `BOMESH_AGENT_MAX_TOOL_RESULT_CHARACTERS`
+  (default 24 000), cut at a line end; with a sandbox in use the full text is
+  written to `~/work/.tool-output/<call id>.txt` and the notice names it.
+  Sandbox tools may repeat an identical call in a turn (verification re-runs
+  the same command); other tools may not. Calls of one conversation never
+  interleave in its container.
 - **The model knows the runtime before its first command.** The sandbox's
-  guidance (home directory, Python 3.12 and the installed libraries, no
-  internet, files persist for the conversation, export with
-  `export_sandbox_file`, the command time limit) is placed in the
-  instructions as `<sandbox>`. It is constant, so the instruction prefix stays
-  cache-stable.
+  guidance (the file contract, the tools, Python 3.12 and the installed
+  libraries, LibreOffice and `pdftoppm`, no internet, files persist for the
+  conversation, the command time limit) is placed in the instructions as
+  `<sandbox>`, followed by the skills index as `<skills>`. Both are constant,
+  so the instruction prefix stays cache-stable.
 - **Image.** `deployment/sandbox/Dockerfile` (`python:3.12-slim` with pandas,
   numpy, openpyxl, xlsxwriter, matplotlib, python-docx, python-pptx, pypdf,
-  reportlab, pillow, tabulate; user `sandbox`, uid 1000). Build it with
+  reportlab, pillow, tabulate; LibreOffice calc/writer/impress, poppler-utils,
+  Noto and DejaVu fonts; user `sandbox`, uid 1000). Build it with
   `docker build -t bomesh-sandbox:latest deployment/sandbox`
   (`BOMESH_SANDBOX_IMAGE`).
 - **Isolation and limits.** Every container runs `sleep infinity` under
@@ -359,15 +399,16 @@ the same with every model provider; no provider container or file API is used.
   are not offered; chat works unchanged. All Docker calls run on the
   sandbox's own thread pool, never on the event loop.
 - **Preparing a file returns its shell path.** `materialize_sandbox_resource`
-  copies an authorized Item into the home directory (`put_archive`, owned by
-  the `sandbox` user) under its own file name (prefixed with the first 8
-  characters of its resource id only when another resource already uses that
-  name) and answers with `~/<name>`. A workbook (`.xlsx`, `.xlsm`) also
-  arrives as one CSV per non-empty sheet, every cell kept.
+  copies an authorized Item into `~/inputs/` (`put_archive`, read-only)
+  under its own file name (prefixed with the first 8 characters of its
+  resource id only when another resource already uses that name) and answers
+  with `~/inputs/<name>`. A workbook (`.xlsx`, `.xlsm`) also arrives as one
+  CSV per non-empty sheet beside it, every cell kept. A rebuilt container
+  gets the same files again, exported artifacts included, from the manifest.
 - **Export by home-relative path.** `export_sandbox_file` accepts `x`, `~/x`
-  or `/home/sandbox/x`; other absolute paths, `..` segments and control
-  characters are refused before any Docker call. The file is read with
-  `get_archive`, must be a regular file no larger than
+  or `/home/sandbox/x` under `~/outputs/` or `~/work/`; other absolute paths,
+  `..` segments and control characters are refused before any Docker call.
+  The file is read with `get_archive`, must be a regular file no larger than
   `BOMESH_ARTIFACT_MAX_CONTENT_BYTES`, and is recorded through
   `ArtifactService.record_generated` as an Artifact (`kind: FILE`,
   `workspaces/{w}/artifacts/{a}`, linked to the conversation); its artifact
@@ -375,6 +416,47 @@ the same with every model provider; no provider container or file API is used.
   `sourceItems` are the documents retrieval returned in the turn, the turn's
   attachments and every resource materialized into the sandbox (the ones
   the caller can read); a SPACE audience is then checked against them.
+- **Checked before it is presented.** Export first runs generic present
+  checks: the file opens (the `verify` script of the skill that declares the
+  file's extension, when there is one), it holds no internal identifier
+  (`ref_N`, `[[cite:`, `workspaces/{w}/items/` in text files, the XML parts of
+  OOXML/ODF zips, or PDF text), and the turn read it back after its last
+  write (the file itself, or a page rendered from it: same name stem, or in a
+  folder named after it; running a renderer or a check script alone does not
+  count). A failing check refuses the export once with what to fix; when
+  the turn's nudges are used up the file is exported and the result carries
+  the warning.
+- **Sources in files.** Whenever the turn has evidence `~/sources.json` does
+  not hold yet, the runtime writes it before a tool round that uses the
+  sandbox (so its first command finds it) and after every round while a
+  container is in use (a search alone never claims one):
+  `{"sources": [{"id": "ref_N", "resource_id", "title", "file_name",
+  "collection_id", "collection", "location", "page", "url"}]}` with `url` =
+  `BOMESH_WEB_BASE_URL/doc/{item}`, `resource_id` the document's id (to copy
+  it into the sandbox) and `collection_id` its collection's (to list it).
+  Files cite documents by title and that link, never by `ref_N`; in-chat
+  citations are unchanged.
+- **Finish checks.** When the model answers, generic finish hooks may send it
+  back once more with one developer note: files written under `~/outputs/`
+  this turn were never exported, or exported outputs were never verified. At
+  most 2 nudges a turn (present and finish checks together). The answer text
+  that preceded the nudge becomes a note in the client's flow, like any text
+  followed by an action.
+- **Budgets.** A turn with file work uses its own limits:
+  `BOMESH_AGENT_FILE_WORK_MAX_MODEL_TURNS` (40), `…_MAX_TOOL_ROUNDS` (36),
+  `…_MAX_TOOL_CALLS` (60) and `…_MAX_TURN_SECONDS` (600); a chat turn keeps the
+  general limits. When a budget is spent the runtime emits `runtime_limit`
+  (`steps`, `tool_calls` or `deadline`), adds a developer note, executes only
+  `export_sandbox_file` (a few calls), and the last wrap-up step has no tools:
+  the turn presents the valid outputs it has and answers with what is
+  unfinished instead of failing. A command that times out or is killed for
+  resources emits `runtime_limit` `command_timeout` / `resources` once a turn.
+  The client shows a quiet note by `limit`; it is not stored.
+- **Context.** Within a turn, old images are elided first, then old large
+  tool outputs (their first line and the spill path are kept); the three
+  latest results and every skill read in the turn stay whole; only then are
+  whole old interactions dropped. Elision steps down to 60 % of
+  `max_tool_context_characters` so the cached prefix changes rarely.
 - **Editing a file is a turn.** A conversation keeps one artifact per file
   name, so exporting a file under a name it already holds is that artifact's
   next revision. Asking for changes to a file in chat — whatever its format,
@@ -433,6 +515,31 @@ the same with every model provider; no provider container or file API is used.
 - **Exported files are cards, not links.** The export result tells the model
   the user already sees a download card, so the answer names the file
   instead of inventing a path.
+
+## Skills
+
+A skill is a folder in the open Agent Skills layout: `SKILL.md` (YAML
+frontmatter `name` (kebab-case, the folder's name), `description` (when to use
+it), optional `version`, `tags` and `metadata` (`file_extensions`, `verify`)
+plus the instructions), and optional `scripts/`, `reference/`, `assets/`.
+Built-in skills (`backend/bomesh/agent/skills/builtin/`: `xlsx`, `docx`,
+`pptx`, `pdf`, `data-analysis`) teach cheap inspection, the libraries to use,
+a quality checklist and a verification recipe (render with LibreOffice, look
+at the pages, recount, re-open), with mechanical helpers in `scripts/`.
+
+- **Sources and precedence.** A `SkillRegistry` merges `SkillSource`s (user,
+  then organization, then built-in; the first wins a name clash), validates
+  every skill on load (a malformed one is logged and skipped) and caches.
+- **Progressive disclosure.** Only `name` and `description` of every skill
+  reach the model, as the static `<skills>` index (budget
+  `BOMESH_AGENT_SKILLS_INDEX_MAX_TOKENS`, default 1200; lines beyond it are
+  dropped with a warning). Every skill is copied read-only to
+  `/skills/<name>/` when a container is bound, and the model loads one by
+  reading `/skills/<name>/SKILL.md` with `read_resource` (or the shell). No
+  skill tool exists.
+- **Observed.** The first read of a skill in a turn is recorded on the turn
+  and reported as tool progress `{"skill": name}`; the client shows "Read the
+  instructions" without the name.
 
 ## Web conversation client
 
