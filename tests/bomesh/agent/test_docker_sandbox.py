@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import re
 import sys
 import tarfile
 import time
@@ -43,7 +44,6 @@ from bomesh.services.agent_runtime.sandbox_workspace import (
 from bomesh.services.artifacts.artifact_store import GeneratedArtifact, WorkspaceSource
 from config import SandboxConfig
 
-
 # -- In-memory Docker -----------------------------------------------------------
 
 
@@ -54,7 +54,10 @@ class FakeContainer:
         self.name = name
         self.labels = labels
         self.status = "running"
+        # Home-relative keys below /home/sandbox, absolute ones elsewhere.
         self.files: dict[str, bytes] = {}
+        # (uid, mode) of every copied file and directory, by the same keys.
+        self.owners: dict[str, tuple[int, int]] = {}
 
     def rename(self, name: str) -> None:
         self.name = name
@@ -87,6 +90,11 @@ class FakeContainers:
         return list(self._client.containers_by_id.values())
 
 
+def _key(path: str) -> str:
+    normalized = path.rstrip("/") or "/"
+    return normalized.removeprefix("/home/sandbox/")
+
+
 class FakeApi:
     """The low-level exec/archive calls ``DockerSandbox`` makes."""
 
@@ -94,6 +102,8 @@ class FakeApi:
         self._client = client
         self._execs: dict[str, tuple[str, list[str]]] = {}
         self._exit: dict[str, int] = {}
+        self.exec_kwargs: list[dict[str, Any]] = []
+        self.argvs: list[list[str]] = []
 
     def _container(self, container_id: str) -> FakeContainer:
         container = self._client.containers_by_id.get(container_id)
@@ -101,40 +111,71 @@ class FakeApi:
             raise NotFound("gone")
         return container
 
-    def exec_create(self, container_id: str, argv: list[str], **_: Any) -> dict[str, str]:
+    def exec_create(self, container_id: str, argv: list[str], **kwargs: Any) -> dict[str, str]:
         self._container(container_id)
         exec_id = uuid4().hex
         self._execs[exec_id] = (container_id, argv)
+        self.exec_kwargs.append(kwargs)
+        self.argvs.append(argv)
         return {"Id": exec_id}
 
     def exec_start(self, exec_id: str, stream: bool = False, demux: bool = False) -> Any:
         container_id, argv = self._execs[exec_id]
         if argv[0] == "find":
             return b"report.csv\n"
+        if argv[3] == "bomesh-render":
+            return self._render(exec_id, argv)
+        # bash -c <script> bomesh-run mark timeout out err out-limit err-limit command
         command = argv[-1]
         self._client.commands.append((container_id, command))
+        self._client.events.append(("start", command))
         stdout, stderr, exit_code, delay = self._client.script.get(command, (b"", b"", 0, 0.0))
         if delay:
             time.sleep(delay)
+        self._client.events.append(("end", command))
+        container = self._container(container_id)
+        # The script keeps a spill file only when the stream exceeds its limit.
+        for data, path, limit in ((stdout, argv[6], argv[8]), (stderr, argv[7], argv[9])):
+            if len(data) > int(limit):
+                container.files[_key(path)] = data
         self._exit[exec_id] = exit_code
         return iter([(stdout, None), (None, stderr)])
+
+    def _render(self, exec_id: str, argv: list[str]) -> Any:
+        path, first, last = argv[5], int(argv[6]), int(argv[7])
+        self._client.rendered.append((path, first, last))
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w") as archive:
+            for page in range(first, last + 1):
+                data = self._client.pdf_pages.get(page)
+                if data is None:
+                    continue
+                info = tarfile.TarInfo(name=f"./page-{page:02d}.png")
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        self._exit[exec_id] = 0
+        return iter([(buffer.getvalue(), None)])
 
     def exec_inspect(self, exec_id: str) -> dict[str, int]:
         return {"ExitCode": self._exit[exec_id]}
 
     def put_archive(self, container_id: str, path: str, data: bytes) -> bool:
         container = self._container(container_id)
+        self._client.archives.append(path)
         with tarfile.open(fileobj=io.BytesIO(data)) as archive:
             for member in archive.getmembers():
+                key = _key(f"{path.rstrip('/')}/{member.name}")
+                container.owners[key] = (member.uid, member.mode)
+                if member.isdir():
+                    continue
                 extracted = archive.extractfile(member)
                 assert extracted is not None
-                assert (member.uid, member.mode) == (1000, 0o644)
-                container.files[member.name] = extracted.read()
+                container.files[key] = extracted.read()
         return True
 
     def get_archive(self, container_id: str, path: str) -> tuple[Any, dict[str, int]]:
         container = self._container(container_id)
-        name = path.removeprefix("/home/sandbox/")
+        name = _key(path)
         if name not in container.files:
             raise NotFound("no such file")
         data = container.files[name]
@@ -156,7 +197,11 @@ class FakeDocker:
         self.run_kwargs: list[dict[str, Any]] = []
         self.removed: list[str] = []
         self.commands: list[tuple[str, str]] = []
+        self.events: list[tuple[str, str]] = []
+        self.archives: list[str] = []
         self.script: dict[str, tuple[bytes, bytes, int, float]] = {}
+        self.pdf_pages: dict[int, bytes] = {}
+        self.rendered: list[tuple[str, int, int]] = []
         self.containers = FakeContainers(self)
         self.api = FakeApi(self)
         self.images = type("Images", (), {"get": staticmethod(lambda image: image)})()
@@ -309,6 +354,12 @@ async def _pool_filled(docker: FakeDocker, size: int) -> None:
     raise AssertionError("warm pool was not replenished")
 
 
+_SKILLS = (
+    ("xlsx/SKILL.md", b"---\nname: xlsx\ndescription: Workbooks\n---\nBody\n"),
+    ("xlsx/scripts/verify.py", b"print('ok')\n"),
+)
+
+
 def _workspace(
     sandbox: DockerSandbox,
     sessions: FakeSessions,
@@ -322,6 +373,7 @@ def _workspace(
         sessions=sessions,  # type: ignore[arg-type]
         artifacts=artifacts or FakeArtifacts(),  # type: ignore[arg-type]
         max_export_bytes=1024,
+        skills=lambda: _SKILLS,
     )
 
 
@@ -403,14 +455,28 @@ async def test_containers_are_isolated_and_resource_limited() -> None:
         await sandbox.aclose()
 
 
+def _workbook() -> bytes:
+    from openpyxl import Workbook
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["month", "total"])
+    sheet.append(["Jan", 10])
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
 @pytest.mark.asyncio
 async def test_a_lost_container_is_rebuilt_from_the_durable_manifest() -> None:
     docker, sessions = FakeDocker(), FakeSessions()
     revenue_id = str(UUID(int=33))
+    workbook = _workbook()
     artifacts = FakeArtifacts({
         revenue_id: WorkspaceSource(
-            document_id=revenue_id, title="Revenue", file_name="revenue.csv",
-            mime_type="text/csv", data=b"month,total\nJan,10\n",
+            document_id=revenue_id, title="Revenue", file_name="revenue.xlsx",
+            mime_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            data=workbook,
         ),
     })
     sandbox = await _started(docker, sessions)
@@ -418,19 +484,74 @@ async def test_a_lost_container_is_rebuilt_from_the_durable_manifest() -> None:
     try:
         workspace = _workspace(sandbox, sessions, conversation, artifacts)
         materialized = await workspace.materialize_resource(
-            ResourceRef(id=revenue_id, name="revenue.csv", mime_type="text/csv")
+            ResourceRef(id=revenue_id, name="revenue.xlsx", mime_type="application/xlsx")
         )
         old = sessions.active_rows[conversation].container_id
         docker.containers.get(old).remove(force=True)
 
         await _workspace(sandbox, sessions, conversation, artifacts).run_commands(
-            ("cat revenue.csv",), timeout_seconds=None
+            ("cat ~/inputs/revenue.csv",), timeout_seconds=None
         )
 
         new = sessions.active_rows[conversation].container_id
-        assert materialized.paths == ("~/revenue.csv",)
+        # The original and its per-sheet CSV sit side by side in ~/inputs.
+        assert materialized.paths == ("~/inputs/revenue.xlsx", "~/inputs/revenue.csv")
         assert new != old
-        assert docker.containers.get(new).files == {"revenue.csv": b"month,total\nJan,10\n"}
+        rebuilt = docker.containers.get(new)
+        assert rebuilt.files == {
+            "inputs/revenue.xlsx": workbook,
+            "inputs/revenue.csv": b"month,total\nJan,10\n",
+            # The skills come back with every newly bound container.
+            "/skills/xlsx/SKILL.md": _SKILLS[0][1],
+            "/skills/xlsx/scripts/verify.py": _SKILLS[1][1],
+        }
+        # Inputs are root-owned and read-only for the sandbox user.
+        assert rebuilt.owners["inputs"] == (0, 0o555)
+        assert rebuilt.owners["inputs/revenue.xlsx"] == (0, 0o444)
+        assert rebuilt.owners["inputs/revenue.csv"] == (0, 0o444)
+        assert sessions.active_rows[conversation].materialized_files == (
+            SandboxMaterializedFile(path="inputs/revenue.xlsx", resource_id=revenue_id),
+            SandboxMaterializedFile(path="inputs/revenue.csv", resource_id=revenue_id),
+        )
+    finally:
+        await sandbox.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_bound_container_gets_the_file_layout_and_read_only_skills() -> None:
+    docker, sessions = FakeDocker(), FakeSessions()
+    sandbox = await _started(docker, sessions)
+    conversation = uuid4()
+    try:
+        workspace = _workspace(sandbox, sessions, conversation)
+        assert workspace.bound is False
+        await workspace.run_commands(("true",), timeout_seconds=None)
+        assert workspace.bound is True
+        container = docker.containers.get(sessions.active_rows[conversation].container_id)
+
+        assert {key: container.owners[key] for key in (
+            "inputs", "work", "work/.tool-output", "outputs",
+            "/skills", "/skills/xlsx", "/skills/xlsx/scripts",
+            "/skills/xlsx/SKILL.md", "/skills/xlsx/scripts/verify.py",
+        )} == {
+            "inputs": (0, 0o555),
+            "work": (1000, 0o755),
+            "work/.tool-output": (1000, 0o755),
+            "outputs": (1000, 0o755),
+            "/skills": (0, 0o555),
+            "/skills/xlsx": (0, 0o555),
+            "/skills/xlsx/scripts": (0, 0o555),
+            "/skills/xlsx/SKILL.md": (0, 0o444),
+            "/skills/xlsx/scripts/verify.py": (0, 0o555),
+        }
+        # Layout and skills arrive in one archive copy, before the command.
+        assert docker.archives == ["/"]
+
+        # A later request reuses the container without laying it out again.
+        await _workspace(sandbox, sessions, conversation).run_commands(
+            ("true",), timeout_seconds=None
+        )
+        assert docker.archives == ["/"]
     finally:
         await sandbox.aclose()
 
@@ -499,13 +620,14 @@ async def test_a_command_past_its_timeout_reports_timed_out() -> None:
 
 
 @pytest.mark.asyncio
-async def test_long_output_keeps_its_head_and_tail_within_the_budget() -> None:
+async def test_long_output_keeps_head_and_tail_and_names_the_spill_file() -> None:
     docker, sessions = FakeDocker(), FakeSessions()
-    noisy = b"START" + b"x" * 50_000 + b"END"
+    noisy = b"START\n" + b"line\n" * 10_000 + b"END"
     docker.script["python3 noisy.py"] = (noisy, b"Traceback\nValueError: bad\n", 1, 0.0)
     sandbox = await _started(docker, sessions, max_output_characters=2_000)
+    conversation = uuid4()
     try:
-        run = await _workspace(sandbox, sessions, uuid4()).run_commands(
+        run = await _workspace(sandbox, sessions, conversation).run_commands(
             ("python3 noisy.py",), timeout_seconds=None
         )
 
@@ -516,6 +638,80 @@ async def test_long_output_keeps_its_head_and_tail_within_the_budget() -> None:
         assert len(result.stdout) < 1_100
         assert result.stderr == "Traceback\nValueError: bad\n"
         assert result.exit_code == 1
+        # The cut stream names its full copy and how many lines were left out.
+        assert result.stdout_path is not None
+        assert re.fullmatch(r"~/work/\.tool-output/[0-9a-f]{8}-0\.out", result.stdout_path)
+        assert result.stdout_omitted_lines == 10_001 - 79 - 120
+        assert (result.stderr_path, result.stderr_omitted_lines) == (None, 0)
+        container = docker.containers.get(sessions.active_rows[conversation].container_id)
+        assert container.files[result.stdout_path.removeprefix("~/")] == noisy
+        payload = result.payload()
+        assert payload["stdout_full"] == result.stdout_path
+        assert payload["stdout_omitted_lines"] == result.stdout_omitted_lines
+        assert "stderr_full" not in payload and "stderr_omitted_lines" not in payload
+    finally:
+        await sandbox.aclose()
+
+
+@pytest.mark.asyncio
+async def test_commands_run_in_work_with_one_exec_each() -> None:
+    docker, sessions = FakeDocker(), FakeSessions()
+    sandbox = await _started(docker, sessions)
+    try:
+        await _workspace(sandbox, sessions, uuid4()).run_commands(
+            ("pwd", "ls"), timeout_seconds=7
+        )
+
+        runs = [argv for argv in docker.api.argvs if argv[0] != "find"]
+        assert [argv[-1] for argv in runs] == ["pwd", "ls"]
+        for index, argv in enumerate(runs):
+            assert argv[:2] == ["bash", "-c"]
+            assert "cd /home/sandbox/work" in argv[2]
+            # Only the first command stamps the batch start for changed files.
+            assert argv[4:6] == ["1" if index == 0 else "0", "7"]
+            assert argv[6].startswith("/home/sandbox/work/.tool-output/")
+            assert argv[6].endswith(f"-{index}.out")
+            assert argv[7] == argv[6].removesuffix(".out") + ".err"
+        assert all(kwargs["user"] == "sandbox" for kwargs in docker.api.exec_kwargs)
+        # changed_files ignores hidden paths, the spill directory included.
+        find = next(argv for argv in docker.api.argvs if argv[0] == "find")
+        assert find[find.index("-not") + 1 : find.index("-not") + 3] == ["-path", "*/.*"]
+    finally:
+        await sandbox.aclose()
+
+
+@pytest.mark.asyncio
+async def test_a_kill_before_the_deadline_is_not_a_timeout() -> None:
+    docker, sessions = FakeDocker(), FakeSessions()
+    docker.script["python3 big.py"] = (b"", b"Killed\n", 137, 0.0)
+    sandbox = await _started(docker, sessions)
+    try:
+        run = await _workspace(sandbox, sessions, uuid4()).run_commands(
+            ("python3 big.py",), timeout_seconds=30
+        )
+
+        assert (run.results[0].timed_out, run.results[0].exit_code) == (False, 137)
+    finally:
+        await sandbox.aclose()
+
+
+@pytest.mark.asyncio
+async def test_concurrent_calls_on_one_workspace_never_interleave() -> None:
+    docker, sessions = FakeDocker(), FakeSessions()
+    docker.script["first"] = (b"", b"", 0, 0.2)
+    docker.script["second"] = (b"", b"", 0, 0.0)
+    sandbox = await _started(docker, sessions)
+    try:
+        workspace = _workspace(sandbox, sessions, uuid4())
+        await asyncio.gather(
+            workspace.run_commands(("first",), timeout_seconds=None),
+            workspace.run_commands(("second",), timeout_seconds=None),
+        )
+
+        assert docker.events == [
+            ("start", "first"), ("end", "first"), ("start", "second"), ("end", "second"),
+        ]
+        assert len(docker.claimed()) == 1
     finally:
         await sandbox.aclose()
 
@@ -556,8 +752,75 @@ def test_home_relative_spellings_name_the_same_file() -> None:
     assert sandbox_path(" out/report.csv ") == "out/report.csv"
 
 
+def test_skills_paths_are_accepted_only_for_reads() -> None:
+    assert sandbox_path("/skills/xlsx/SKILL.md", allow_skills=True) == "/skills/xlsx/SKILL.md"
+    with pytest.raises(ArtifactValidationError):
+        sandbox_path("/skills/xlsx/SKILL.md")
+    for path in ("/skills/../etc/passwd", "/skillsx/a", "/etc/passwd"):
+        with pytest.raises(ArtifactValidationError):
+            sandbox_path(path, allow_skills=True)
+
+
 @pytest.mark.asyncio
-async def test_export_reads_a_home_file_and_rejects_oversized_or_missing_ones() -> None:
+async def test_read_and_write_files_respect_the_read_only_areas() -> None:
+    docker, sessions = FakeDocker(), FakeSessions()
+    sandbox = await _started(docker, sessions)
+    conversation = uuid4()
+    try:
+        workspace = _workspace(sandbox, sessions, conversation)
+        written = await workspace.write_file("~/work/notes/plan.md", b"# Plan\n")
+        container = docker.containers.get(sessions.active_rows[conversation].container_id)
+
+        assert written == "~/work/notes/plan.md"
+        assert container.files["work/notes/plan.md"] == b"# Plan\n"
+        assert container.owners["work/notes"] == (1000, 0o755)
+        assert container.owners["work/notes/plan.md"] == (1000, 0o644)
+        assert await workspace.read_file("work/notes/plan.md", max_bytes=100) == b"# Plan\n"
+        assert await workspace.read_file("/skills/xlsx/SKILL.md", max_bytes=1_000) == (
+            _SKILLS[0][1]
+        )
+        with pytest.raises(ArtifactValidationError, match="byte limit"):
+            await workspace.read_file("~/work/notes/plan.md", max_bytes=3)
+        with pytest.raises(ArtifactValidationError, match="does not exist"):
+            await workspace.read_file("/skills/pdf/SKILL.md", max_bytes=1_000)
+        for refused in ("~/inputs/revenue.csv", "inputs", "/skills/xlsx/SKILL.md"):
+            with pytest.raises(ArtifactValidationError, match="read-only"):
+                await workspace.write_file(refused, b"x")
+        with pytest.raises(ArtifactValidationError):
+            await workspace.write_file("/etc/passwd", b"x")
+        assert container.files["/skills/xlsx/SKILL.md"] == _SKILLS[0][1]
+    finally:
+        await sandbox.aclose()
+
+
+@pytest.mark.asyncio
+async def test_pdf_pages_render_in_the_sandbox_four_at_most() -> None:
+    docker, sessions = FakeDocker(), FakeSessions()
+    docker.pdf_pages = {page: f"png {page}".encode() for page in range(1, 7)}
+    docker.pdf_pages[7] = b"x" * (4 * 1024 * 1024 + 1)
+    sandbox = await _started(docker, sessions)
+    try:
+        workspace = _workspace(sandbox, sessions, uuid4())
+
+        pages = await workspace.render_pdf_pages("~/inputs/report.pdf", first=2, last=5)
+
+        assert pages == tuple((page, f"png {page}".encode()) for page in range(2, 6))
+        assert docker.rendered == [("/home/sandbox/inputs/report.pdf", 2, 5)]
+        render = next(argv for argv in docker.api.argvs if argv[3] == "bomesh-render")
+        assert "pdftoppm -r 110 -png" in render[2]
+        with pytest.raises(ArtifactValidationError, match="at most 4 pages"):
+            await workspace.render_pdf_pages("~/inputs/report.pdf", first=1, last=5)
+        with pytest.raises(ArtifactValidationError):
+            await workspace.render_pdf_pages("~/inputs/report.pdf", first=0, last=1)
+        with pytest.raises(ArtifactValidationError, match="larger than"):
+            await workspace.render_pdf_pages("~/inputs/report.pdf", first=7, last=7)
+        assert len(docker.rendered) == 2
+    finally:
+        await sandbox.aclose()
+
+
+@pytest.mark.asyncio
+async def test_export_reads_an_output_file_and_rejects_other_or_bad_ones() -> None:
     docker, sessions = FakeDocker(), FakeSessions()
     artifacts = FakeArtifacts()
     sandbox = await _started(docker, sessions)
@@ -565,26 +828,37 @@ async def test_export_reads_a_home_file_and_rejects_oversized_or_missing_ones() 
     try:
         workspace = _workspace(sandbox, sessions, conversation, artifacts)
         with pytest.raises(ArtifactValidationError, match="no files yet"):
-            await workspace.promote_file("report.csv", summary="Saved", source_ids=())
+            await workspace.promote_file("outputs/report.csv", summary="Saved", source_ids=())
         await workspace.run_commands(("true",), timeout_seconds=None)
         container = docker.containers.get(sessions.active_rows[conversation].container_id)
-        container.files["out/report.csv"] = b"month,total\n"
-        container.files["big.bin"] = b"0" * 2_048
+        container.files["outputs/report.csv"] = b"month,total\n"
+        container.files["outputs/big.bin"] = b"0" * 2_048
+        container.files["work/draft.csv"] = b"draft\n"
+        container.files["report.csv"] = b"month,total\n"
 
         source = uuid4()
         exported = await workspace.promote_file(
-            "~/out/report.csv", summary="Saved", source_ids=(str(source), "ref_9", str(source))
+            "~/outputs/report.csv",
+            summary="Saved",
+            source_ids=(str(source), "ref_9", str(source)),
         )
 
         assert artifacts.generated[0]["data"] == b"month,total\n"
+        # The artifact keeps the base name, so a re-export is a new revision.
+        assert artifacts.generated[0]["file_name"] == "report.csv"
         # The documents the turn read become the file's sources (non-ids dropped).
         assert artifacts.generated[0]["source_ids"] == (source,)
         assert exported.name == "report.csv"
         assert workspace.artifacts == (exported,)
-        with pytest.raises(ArtifactValidationError, match="export limit"):
-            await workspace.promote_file("big.bin", summary="Saved", source_ids=())
+        draft = await workspace.promote_file("work/draft.csv", summary="Draft", source_ids=())
+        assert draft.name == "draft.csv"
+        for outside in ("report.csv", "~/inputs/revenue.csv"):
+            with pytest.raises(ArtifactValidationError, match="from ~/outputs/"):
+                await workspace.promote_file(outside, summary="Saved", source_ids=())
+        with pytest.raises(ArtifactValidationError, match="byte limit"):
+            await workspace.promote_file("outputs/big.bin", summary="Saved", source_ids=())
         with pytest.raises(ArtifactValidationError, match="does not exist"):
-            await workspace.promote_file("missing.csv", summary="Saved", source_ids=())
+            await workspace.promote_file("outputs/missing.csv", summary="Saved", source_ids=())
     finally:
         await sandbox.aclose()
 
@@ -619,37 +893,65 @@ async def test_real_docker_claim_run_python_and_export() -> None:
     try:
         assert sandbox.available
         for _ in range(300):
-            if sandbox._warm:  # noqa: SLF001 - wait for the warm container
+            if sandbox._warm:
                 break
             await asyncio.sleep(0.1)
         workspace = _workspace(sandbox, sessions, conversation, artifacts)
-        workspace._max_export_bytes = 1_000_000  # noqa: SLF001
+        workspace._max_export_bytes = 1_000_000
 
         started = time.monotonic()
         run = await workspace.run_commands(
             (
-                "python3 -c \"import pandas as pd; pd.DataFrame({'a': [1, 2]})"
-                ".to_csv('out.csv', index=False); print('ok')\"",
-                "python3 -c \"import urllib.request; urllib.request.urlopen("
-                "'https://example.com', timeout=2)\" 2>/dev/null || echo offline",
+                (
+                    "python3 -c \"import pandas as pd; pd.DataFrame({'a': [1, 2]})"
+                    ".to_csv('out.csv', index=False); print('ok')\""
+                ),
+                (
+                    "python3 -c \"import urllib.request; urllib.request.urlopen("
+                    "'https://example.com', timeout=2)\" 2>/dev/null || echo offline"
+                ),
                 "whoami",
             ),
             timeout_seconds=30,
         )
         first_call_seconds = time.monotonic() - started
-        exported = await workspace.promote_file("out.csv", summary="Saved", source_ids=())
+        exported = await workspace.promote_file("work/out.csv", summary="Saved", source_ids=())
         again = await _workspace(sandbox, sessions, conversation, artifacts).run_commands(
             ("cat out.csv",), timeout_seconds=None
         )
+        layout = await workspace.run_commands(
+            (
+                "pwd",
+                "touch ~/inputs/x 2>/dev/null || echo denied",
+                "cat /skills/xlsx/SKILL.md",
+                "seq 1 100000",
+            ),
+            timeout_seconds=None,
+        )
+        written = await workspace.write_file("outputs/notes/a.txt", b"hello\n")
 
         assert run.results[0].stdout.strip() == "ok", run.results[0].stderr
         assert "offline" in run.results[1].stdout
         assert run.results[2].stdout.strip() == "sandbox"
-        assert "out.csv" in run.changed_files
+        assert "work/out.csv" in run.changed_files
         assert artifacts.generated[0]["data"] == b"a\n1\n2\n"
         assert exported.name == "out.csv"
         # The same conversation's container still has the file on a new request.
         assert again.results[0].stdout == "a\n1\n2\n"
+        assert [result.stdout for result in layout.results[:3]] == [
+            "/home/sandbox/work\n", "denied\n", _SKILLS[0][1].decode(),
+        ], [result.stderr for result in layout.results]
+        spill = layout.results[3].stdout_path
+        assert spill is not None and layout.results[3].stdout_omitted_lines > 90_000
+        full = await workspace.read_file(spill, max_bytes=1_000_000)
+        assert full == "".join(f"{n}\n" for n in range(1, 100_001)).encode()
+        # Spill files never count as changed files.
+        assert not any(".tool-output" in path for path in layout.changed_files)
+        assert written == "~/outputs/notes/a.txt"
+        assert await workspace.read_file(written, max_bytes=100) == b"hello\n"
+        assert await workspace.read_file("/skills/xlsx/SKILL.md", max_bytes=1_000) == (
+            _SKILLS[0][1]
+        )
         # A warm claim keeps the first call well under a container start.
         assert first_call_seconds < 10
     finally:
