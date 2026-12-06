@@ -1,4 +1,4 @@
-"""Inspect metadata for one resource available to the current agent turn."""
+"""Inspect metadata for one resource: an available Item or a sandbox file."""
 
 from __future__ import annotations
 
@@ -6,7 +6,9 @@ import json
 
 from bomesh.agent.models import ToolResult
 from bomesh.agent.tools import Tool, ToolInvocation, ToolSpec
+from bomesh.agent.tools.sandbox_files import inspect_sandbox_file, resource_sandbox_path
 from bomesh.observability import TraceSerializer
+from bomesh.services import ArtifactValidationError
 
 
 class InspectResource(Tool):
@@ -16,9 +18,12 @@ class InspectResource(Tool):
         return ToolSpec(
             name="inspect_resource",
             description=(
-                "Inspect an available resource's safe metadata without reading its "
-                "contents. Use it to identify a resource or decide whether a content "
-                "read is needed. Returns metadata only."
+                "Inspect a resource's metadata without reading its contents. "
+                "resource_id is either an available resource id or a sandbox path "
+                "(~/…, /home/sandbox/…, /skills/<skill>/…). For a sandbox path it "
+                "returns kind, size, a MIME type guess and, when they apply, the line "
+                "count of text, the page count of a PDF, image dimensions or the "
+                "number of directory entries. Use it to decide how to read a resource."
             ),
             input_schema={
                 "type": "object",
@@ -26,14 +31,28 @@ class InspectResource(Tool):
                 "required": ["resource_id"],
                 "additionalProperties": False,
             },
+            repeatable=True,
         )
 
     async def handle(self, invocation: ToolInvocation) -> ToolResult:
         resource_id = str(invocation.payload.arguments["resource_id"])
         resource = invocation.resource(resource_id)
-        resolver = invocation.resource_resolver
         if resource is None:
-            return ToolResult(content="", error="Resource is not available in this turn.", metadata={"outcome": "not_found", "result_count": 0})
+            try:
+                path = resource_sandbox_path(resource_id)
+            except ArtifactValidationError as exc:
+                return ToolResult(content="", error=str(exc), metadata={"outcome": "invalid_input", "result_count": 0})
+            if path is None:
+                return ToolResult(
+                    content="",
+                    error=(
+                        "Resource is not available in this turn. Pass an available resource "
+                        "id or a sandbox path such as ~/work/data.csv."
+                    ),
+                    metadata={"outcome": "not_found", "result_count": 0},
+                )
+            return await inspect_sandbox_file(invocation, path)
+        resolver = invocation.resource_resolver
         if resolver is None:
             return ToolResult(content="", error="Resource inspection is unavailable.", metadata={"outcome": "unavailable", "result_count": 0})
         # Trace start: inspect resource metadata within the originating tool call.
