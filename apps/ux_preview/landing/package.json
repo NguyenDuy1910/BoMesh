@@ -1,0 +1,13 @@
+{
+  "name": "bomesh-landing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "BoMesh enterprise landing page (static HTML, Sass, vanilla JS).",
+  "scripts": {
+    "dev": "sass --watch --style=expanded --embed-source-map src/scss/main.scss assets/css/main.css",
+    "build": "sass --style=compressed --no-source-map src/scss/main.scss assets/css/main.css"
+  },
+  "devDependencies": {
+    "sass": "^1.109.0"
+  }
+}

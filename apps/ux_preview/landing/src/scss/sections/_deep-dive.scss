@@ -1,0 +1,173 @@
+@use '../abstracts' as *;
+
+.deep-dive {
+  display: grid;
+  gap: clamp(space(16), 3rem + 5vw, space(32));
+
+  &__item {
+    display: grid;
+    align-items: center;
+    gap: space(10);
+
+    @include respond(lg) {
+      grid-template-columns: 0.85fr 1.15fr;
+      gap: space(16);
+
+      &--reverse {
+        grid-template-columns: 1.15fr 0.85fr;
+
+        .deep-dive__visual {
+          order: -1;
+        }
+      }
+
+      // Text on top (copy left, bullets right), screenshot full width below,
+      // so dense screens stay legible.
+      &--wide {
+        grid-template-columns: 1fr;
+        gap: space(10);
+
+        .deep-dive__content {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          column-gap: space(16);
+          align-items: end;
+        }
+
+        .deep-dive__content > :not(.check-list) {
+          grid-column: 1;
+        }
+
+        .deep-dive__content > .check-list {
+          grid-column: 2;
+          grid-row: 1 / span 3;
+          margin-bottom: space(6);
+        }
+
+        .deep-dive__eyebrow {
+          justify-self: start;
+        }
+
+        .frame--inset {
+          width: 34%;
+        }
+      }
+    }
+  }
+
+  &__eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: space(2);
+    margin-bottom: space(4);
+    padding: space(1) space(3);
+    border-radius: radius('pill');
+    background: color('primary-tint');
+    color: color('primary');
+    @include type('small');
+    font-weight: weight('semibold');
+  }
+
+  &__title {
+    @include type('h3');
+    font-size: clamp(1.5rem, 1.2rem + 1.1vw, 2.125rem);
+    letter-spacing: -0.02em;
+  }
+
+  &__text {
+    margin-top: space(4);
+    margin-bottom: space(6);
+    color: color('text-muted');
+    @include type('lead');
+    font-size: 1.0625rem;
+  }
+
+  // Screenshot stage: tinted backdrop with the frame floating on it.
+  &__visual {
+    position: relative;
+    padding: clamp(space(5), 1rem + 2.5vw, space(12));
+    border-radius: radius('xl');
+    background:
+      radial-gradient(80% 80% at 20% 10%, color('primary-soft', 0.9), transparent 70%),
+      radial-gradient(60% 60% at 100% 100%, color('accent-soft', 0.5), transparent 70%),
+      color('primary-tint');
+
+    &--panel {
+      display: grid;
+      place-items: center;
+      min-height: 22rem;
+    }
+
+    &--stack {
+      padding-bottom: clamp(space(12), 2rem + 4vw, space(20));
+    }
+  }
+}
+
+// --- Illustration: two users, different access -------------------------------
+.mock-access {
+  display: grid;
+  gap: space(4);
+  width: 100%;
+  max-width: 28rem;
+
+  &__user {
+    padding: space(4) space(5);
+    @include mock-panel;
+  }
+
+  &__name {
+    display: flex;
+    align-items: center;
+    gap: space(3);
+    margin-bottom: space(3);
+    @include type('small');
+    font-weight: weight('semibold');
+  }
+
+  &__avatar {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    background: color('primary-soft');
+    color: color('primary-strong');
+    @include type('caption');
+    font-weight: weight('bold');
+
+    &--alt {
+      background: color('accent-soft');
+      color: color('accent-strong');
+    }
+  }
+
+  &__docs {
+    display: grid;
+    gap: space(2);
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: space(2);
+      padding: space(2) space(3);
+      border-radius: radius('sm');
+      background: color('bg-subtle');
+      @include type('small');
+    }
+
+    .icon {
+      color: color('primary');
+    }
+  }
+
+  &__hidden {
+    border: 1px dashed color('border-strong');
+    background: transparent !important;
+    color: color('text-subtle');
+
+    .icon {
+      color: color('text-subtle') !important;
+    }
+  }
+}

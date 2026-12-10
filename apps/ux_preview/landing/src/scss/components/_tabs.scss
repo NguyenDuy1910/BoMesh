@@ -1,0 +1,70 @@
+@use '../abstracts' as *;
+
+.tabs {
+  &__list {
+    display: grid;
+    gap: space(1);
+    margin-bottom: space(8);
+    padding: space(1);
+    border: 1px solid color('border');
+    border-radius: radius('lg');
+    background: color('bg-subtle');
+
+    @include respond(md) {
+      display: inline-flex;
+      gap: space(2);
+      border-radius: radius('pill');
+    }
+  }
+
+  &__tab {
+    display: inline-flex;
+    flex: 1 0 auto;
+    align-items: center;
+    justify-content: center;
+    gap: space(2);
+    min-height: 2.75rem;
+    padding: space(2) space(4);
+    border-radius: radius('md');
+    color: color('text-muted');
+    @include type('small');
+    font-weight: weight('semibold');
+    white-space: nowrap;
+    @include transition(background-color, color, box-shadow);
+
+    @include respond(md) {
+      border-radius: radius('pill');
+    }
+
+    &:hover {
+      color: color('text');
+    }
+
+    &[aria-selected='true'] {
+      background: color('surface');
+      color: color('primary');
+      box-shadow: shadow('sm');
+    }
+  }
+
+  &__panel {
+    border-radius: radius('lg');
+
+    &:focus-visible {
+      @include focus-ring;
+    }
+
+    @include motion-safe {
+      &:not([hidden]) {
+        animation: tab-in duration('slow') ease('emphasized');
+      }
+    }
+  }
+}
+
+@keyframes tab-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

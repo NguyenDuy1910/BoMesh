@@ -1,0 +1,61 @@
+@use '../abstracts' as *;
+
+.form-field {
+  display: grid;
+  gap: space(2);
+
+  &--full {
+    grid-column: 1 / -1;
+  }
+
+  &__label {
+    color: color('text');
+    @include type('small');
+    font-weight: weight('semibold');
+  }
+
+  &__control {
+    width: 100%;
+    min-height: 2.875rem;
+    padding: space(3) space(4);
+    border: 1px solid color('border-strong');
+    border-radius: radius('md');
+    background: color('surface');
+    color: color('text');
+    @include transition(border-color, box-shadow);
+
+    &:hover {
+      border-color: color('text-subtle');
+    }
+
+    &:focus {
+      outline: none;
+      border-color: color('primary');
+      box-shadow: 0 0 0 3px color('primary', 0.25);
+    }
+
+    &[aria-invalid='true'] {
+      border-color: color('danger');
+    }
+  }
+
+  textarea.form-field__control {
+    resize: vertical;
+    min-height: 7rem;
+  }
+
+  &__hint {
+    color: color('text-subtle');
+    @include type('caption');
+    font-weight: weight('regular');
+  }
+
+  &__error {
+    color: color('danger');
+    @include type('caption');
+
+    &:empty {
+      display: none;
+    }
+  }
+}

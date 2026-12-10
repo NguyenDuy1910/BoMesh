@@ -1,0 +1,57 @@
+@use '../abstracts' as *;
+
+.accordion {
+  border-top: 1px solid color('border');
+
+  &__item {
+    border-bottom: 1px solid color('border');
+  }
+
+  &__heading {
+    @include type('h4');
+  }
+
+  &__trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: space(4);
+    width: 100%;
+    padding-block: space(5);
+    text-align: left;
+    font-weight: weight('semibold');
+    @include transition(color);
+
+    &:hover {
+      color: color('primary');
+    }
+
+    &[aria-expanded='true'] .accordion__icon {
+      transform: rotate(180deg);
+    }
+  }
+
+  &__icon {
+    color: color('text-subtle');
+    @include transition(transform);
+  }
+
+  &__panel {
+    padding-bottom: space(6);
+    padding-right: space(10);
+    color: color('text-muted');
+
+    @include motion-safe {
+      &:not([hidden]) {
+        animation: accordion-in duration('base') ease('standard');
+      }
+    }
+  }
+}
+
+@keyframes accordion-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
