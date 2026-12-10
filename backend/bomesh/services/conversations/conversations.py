@@ -9,8 +9,7 @@ for (``readable_conversation``).
 from __future__ import annotations
 
 from collections.abc import (
-    AsyncIterator,
-    Awaitable,
+    AsyncGenerator,
     Callable,
     Iterable,
     Mapping,
@@ -262,13 +261,15 @@ class ConversationResourceService:
         message: str,
         attachments: Sequence[str],
         replace_from_message: str | None,
-        is_disconnected: Callable[[], Awaitable[bool]],
         edit_artifact: str | None = None,
-    ) -> AsyncIterator[AgentStreamEvent]:
+        client_message_id: UUID | None = None,
+    ) -> AsyncGenerator[AgentStreamEvent, None]:
         """Authorize one turn, store the user message and return the reply's event stream.
 
         Errors are raised before the stream starts; once it runs, failures
-        are reported in the stream (``response.failed``).
+        are reported in the stream (``response.failed``). ``client_message_id``
+        becomes the stored user message's ID; an ID already used is
+        ``ALREADY_EXISTS``, so a resent request never starts a second turn.
         """
         await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.converse", write=True
@@ -278,6 +279,10 @@ class ConversationResourceService:
             raise InvalidArgument.for_field("message", "message must not be blank.")
         async with transaction_scope(self._sessions) as session:
             row = require_live(await load_conversation(session, ctx, workspace_id, code))
+            if client_message_id is not None and await session.get(Message, client_message_id):
+                raise AlreadyExists(
+                    f"Resource '{message_name(workspace_id, code, client_message_id)}' already exists."
+                )
             replace_from = (
                 await _replaceable(session, row, replace_from_message)
                 if replace_from_message
@@ -293,9 +298,11 @@ class ConversationResourceService:
             assistant = await assistant_settings(session, workspace_id)
         if edit_artifact_id is not None and not assistant.file_work:
             raise FailedPrecondition("File work is turned off for this workspace, so files cannot be changed.")
+        question_id = client_message_id or uuid4()
         message_id = uuid4()
         turn = TurnRequest(
             conversation_id=row.id,
+            question_id=question_id,
             message_id=message_id,
             text=text,
             attachment_ids=attachment_ids,
@@ -310,11 +317,10 @@ class ConversationResourceService:
             metadata={
                 "conversation": conversation_name(workspace_id, code),
                 "message": message_name(workspace_id, code, message_id),
+                "question": message_name(workspace_id, code, question_id),
             },
         )
-        return await self._chat().stream_turn(
-            ctx.in_workspace(workspace_id), turn, is_disconnected=is_disconnected
-        )
+        return await self._chat().stream_turn(ctx.in_workspace(workspace_id), turn)
 
 
 # -- Loading ---------------------------------------------------------------------

@@ -382,7 +382,11 @@ function md(text, ctx) {
     if (!l.trim()) { i++; continue; }
     if (isBul(l)) { let li = ''; while (i < L.length && isBul(L[i])) li += `<li>${inline(L[i++].replace(/^\s*[-*] /, ''), ctx)}</li>`; h += `<ul>${li}</ul>`; continue; }
     if (isTbl(l)) {
-      const rows = []; while (i < L.length && isTbl(L[i])) { const r = L[i++]; if (!/^\s*\|[\s|:\-\u2063]+\|?\s*$/.test(r)) rows.push(r.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim())); }
+      // A table shows from its delimiter row on: while the header is still alone at the end of the text being
+      // written, nothing shows (never raw `|` text).
+      const first = i, rows = []; let delimited = false;
+      while (i < L.length && isTbl(L[i])) { const r = L[i++]; if (/^\s*\|[\s|:\-\u2063]+\|?\s*$/.test(r) && /-/.test(r)) delimited = true; else rows.push(r.trim().replace(/^\||\|$/g, '').split('|').map(x => x.trim())); }
+      if (!delimited && i >= L.length && text.includes('\u2063')) { h += L.slice(first).join('').includes('\u2063') ? '\u2063' : ''; continue; }
       h += `<div class="chat-table"><table>${rows.map((r, ri) => `<tr>${r.map(c => ri ? `<td>${inline(c, ctx)}</td>` : `<th>${inline(c, ctx)}</th>`).join('')}</tr>`).join('')}</table></div>`; continue;
     }
     if (/^#{1,4} /.test(l)) { h += `<h4>${inline(l.replace(/^#+ /, ''), ctx)}</h4>`; i++; continue; }
@@ -491,9 +495,18 @@ function userHtml(m) {
   if (u.edit === m.id) return `<div class="chat-msg chat-msg--user" id="msg-${m.id}"><div class="chat-edit">${filesRow}${textarea({ id: 'chat-edit-in', bind: 'chat.editText', value: u.editText, rows: 3, attrs: 'data-enter="chat-edit-save" aria-label="Edit your message"' })}<div class="row gap-8"><span class="grow t-xs muted">The answer below will be replaced.</span>${btn('Cancel', { v: 'ghost', size: 'sm', act: 'chat-edit-cancel' })}${btn('Send', { v: 'primary', size: 'sm', icon: 'arrow-up', act: 'chat-edit-save' })}</div></div></div>`;
   return `<div class="chat-msg chat-msg--user" id="msg-${m.id}"><div class="chat-user">${filesRow}<div class="chat-bubble">${esc(m.text)}</div><div class="chat-user__actions">${iconBtn('copy', 'Copy', { size: 'sm', act: 'copy', data: { text: m.text, msg: 'Copied' } })}${iconBtn('pencil', 'Edit', { size: 'sm', act: 'chat-edit', data: { msg: m.id } })}</div></div></div>`;
 }
-const STEP_IC = { search: 'search', read: 'file-text', prepare: 'server', code: 'terminal', export: 'file', edit: 'pencil' };
-/** What a running step says (its stored label is the past tense shown once it finished). */
-const LIVE_LABEL = { search: 'Searching your knowledge', read: 'Reading a document', code: 'Running code', prepare: 'Preparing a file', export: 'Saving a file' };
+const STEP_IC = { search: 'search', read: 'file-text', view: 'eye', skill: 'book', prepare: 'server', code: 'terminal', export: 'file', edit: 'pencil' };
+/** What a running step says (its stored label is the past tense shown once it finished). A skill is an instruction file
+    the assistant reads before file work: the row never names it or its path. */
+const LIVE_LABEL = { search: 'Searching your knowledge', read: 'Reading a document', view: 'Viewing a file', skill: 'Reading the instructions', code: 'Running code', prepare: 'Preparing a file', export: 'Saving a file' };
+/** A limit the turn ran into (`runtime_limit`), by its kind: one quiet row where it happened. An unknown kind shows nothing. */
+const LIMIT_NOTE = {
+  steps: 'Stopped: reached the step limit',
+  tool_calls: 'Stopped: reached the action limit',
+  deadline: 'Stopped: the time allowed ran out',
+  command_timeout: 'A command ran too long',
+  resources: 'A command was stopped: out of resources',
+};
 const THINK = '<span class="chat-think" aria-hidden="true"><i></i><i></i></span>';
 const CARET = '<span class="chat-caret" aria-hidden="true"></span>';
 /** Documents a search shows before "Show more" while the answer is still being found. */
@@ -505,12 +518,14 @@ function liveLabel(s) {
 }
 /** The folded flow in one line: what was done, never how many. */
 function stepsSummary(m) {
-  const steps = (m.work || []).filter(s => !s.live && s.k !== 'note'); const parts = [];
+  const steps = (m.work || []).filter(s => !s.live && s.k !== 'note' && s.k !== 'limit'); const parts = [];
   const search = steps.find(s => s.k === 'search'); if (search) parts.push(clean(search.label));
   const reads = steps.filter(s => s.k === 'read');
   if (reads.length) parts.push(reads.length === 1 && reads[0].doc ? `Read ${stemName(docById(reads[0].doc)?.name)}` : 'Read the closest matches');
+  if (steps.some(s => s.k === 'skill')) parts.push('Read the instructions');
   const runs = steps.flatMap(s => s.runs || []);
   if (runs.length) parts.push(runs.some(r => r.exit) ? 'Code hit an error' : 'Ran code');
+  if (steps.some(s => s.k === 'view')) parts.push('Viewed a file');
   const arts = m.artifacts || [];
   if (arts.length) parts.push(arts.some(r => r.rev <= 1) ? 'Created a file' : 'Updated a file');
   if (!parts.length && steps[0]) parts.push(clean(steps[0].label));
@@ -552,8 +567,12 @@ function foundHtml(m, s, si) {
     : (all ? 'Hide the documents found' : 'Show the documents found');
   return list(all ? [...used, ...unused] : used) + toggle(label);
 }
-/** One action of the flow: icon, what it did, and what it found or ran. */
+/** One action of the flow, on the rail where it happened: while it runs, what it does now (and what it looks for); once
+    done, what it did, then what it found or ran below it. */
 function actionRow(m, s, si) {
+  if (s.live) {
+    return `<div class="chat-flow__item is-work chat-step is-live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(liveLabel(s)))}</span>${s.k === 'search' && s.q ? `<span class="chat-steps__q truncate" translate="no">“${esc(s.q)}”</span>` : ''}</div>`;
+  }
   const u = cui();
   const runs = (s.runs || []).map((r, ri) => {
     const key = `${m.id}:run:${si}:${ri}`, show = !!u.open[key];
@@ -565,41 +584,53 @@ function actionRow(m, s, si) {
     ? `Read <button type="button" class="chat-doc-link" data-act="doc-preview" data-id="${read.id}" translate="no">${esc(stemName(read.name))}</button>`
     : esc(clean(s.label));
   const detail = s.k === 'search' && s.q ? `“${esc(s.q)}”` : s.d ? esc(s.d) : '';
-  return `<li class="${cx('chat-step', s.bad && 'is-bad')}">${ic(STEP_IC[s.k] || 'check', 'i-sm')}<div class="grow"><span>${label}</span>${detail ? ` <span class="muted">· ${detail}</span>` : ''}${s.k === 'search' ? foundHtml(m, s, si) : ''}${runs}</div></li>`;
+  return `<div class="${cx('chat-flow__item is-work chat-step', s.bad && 'is-bad')}">${ic(STEP_IC[s.k] || 'check', 'i-sm')}<div class="grow"><span>${label}</span>${detail ? ` <span class="muted">· ${detail}</span>` : ''}${s.k === 'search' ? foundHtml(m, s, si) : ''}${runs}</div></div>`;
 }
-/** The flow in order — notes, finished actions with what they found — and, while working, the live row last. */
-function stepsList(m, live = null) {
-  const rows = (m.work || []).map((s, si) => {
-    if (s.k === 'note') {
-      const f = appear(s.at);
-      return `<li class="chat-step chat-step--note${f.cls}"${f.style}><p translate="no">${esc(s.text)}${s.live ? CARET : ''}</p></li>`;
-    }
-    return s.live ? '' : actionRow(m, s, si);
-  }).join('');
-  const liveRow = live ? `<li class="chat-step is-live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(live.label)}</span>${live.q ? `<span class="chat-steps__q truncate" translate="no">“${esc(live.q)}”</span>` : ''}</li>` : '';
-  return `<ol class="chat-steps__list" aria-label="How the answer is being found">${rows}${liveRow}</ol>`;
+/** A limit the turn ran into: a quiet row on the rail, at the point it happened. */
+const limitRow = s => `<div class="chat-flow__item is-work chat-step">${ic('info', 'i-sm')}<div class="grow"><span class="muted">${esc(LIMIT_NOTE[s.limit])}</span></div></div>`;
+/** Text the assistant writes, in place. While it is being written it reads like the answer (nothing tells yet whether
+    an action follows); once its action starts it settles into a quiet note on the rail — a change of style, never of
+    place. */
+function textItem(html, { note, folded = false }) {
+  return `<div class="${cx('chat-flow__item chat-flow__text', note && 'is-work is-note', folded && 'is-folded')}">${html}</div>`;
 }
 /**
- * How the answer is found, as one flow above it: the assistant says what it will do (a note), does it (a search shows
- * the documents it found as cards, a read names the document), says what it found and what comes next, and then
- * answers. The live row last names the action that runs right now or says "Thinking" (never a search that isn't
- * happening); a note being written needs none. The flow folds into one summary line as the answer starts to appear,
- * so the answer takes its place before anyone reads it (no jump when it finishes); opened again, a search shows only
- * the documents the answer cites. With "Show how answers were found" off, only the live line shows.
+ * The turn as it happens, in order on one column (conversation_loop.md "Clients see what ran"): what the assistant
+ * says (notes), what it does (actions on the rail, each found document under its search), then the answer, written
+ * below them. Nothing that is on screen moves while the turn works: new output only appends, and text that turns out
+ * to be a note only changes style. The row last names what runs now or says "Thinking" (never a search that isn't
+ * happening); text being written needs none. Once the answer is complete everything before it folds, once, into the
+ * summary line, which opens it again; a search then lists only the documents the answer cites. An answer that stops
+ * short keeps its flow open: what was found is all there is. With "Show how answers were found" off, the notes and the
+ * live line show while it works and fold away with nothing to open.
  */
-function stepsHtml(m) {
-  const work = m.work || [], streaming = m.state === 'streaming';
-  const cur = [...work].reverse().find(s => s.live);
-  const live = streaming && m.phase === 'work' && cur?.k !== 'note'
-    ? (cur ? { label: clean(liveLabel(cur)), q: cur.k === 'search' ? cur.q : '' } : { label: 'Thinking' })
-    : null;
-  const liveLine = live ? `<span class="chat-steps__live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(live.label)}</span></span>` : '';
-  const shown = work.some(s => !s.live || s.k === 'note');
-  if (!prefShowSteps() || (streaming && !shown)) return liveLine ? `<div class="chat-steps">${liveLine}</div>` : '';
-  if (streaming && !(m.phase === 'write' && m.text)) return `<div class="chat-steps">${stepsList(m, live)}</div>`;
-  if (!work.length) return '';
-  const open = !!cui().open[m.id];
-  return `<div class="chat-steps"><button type="button" class="chat-steps__toggle" data-act="chat-steps" data-msg="${m.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate">${esc(stepsSummary(m) || 'How this answer was found')}</span></button>${open ? stepsList(m) : ''}</div>`;
+function flowHtml(m, ctx) {
+  const work = m.work || [], streaming = m.state === 'streaming', show = prefShowSteps();
+  const done = (m.state || 'done') === 'done';
+  const folded = done && !cui().open[m.id];
+  const items = [];
+  if (done && work.length && show) {
+    const open = !!cui().open[m.id];
+    const f = appear(m.foldedAt);
+    items.push(`<div class="chat-flow__item chat-steps${f.cls}"${f.style}><button type="button" class="chat-steps__toggle" data-act="chat-steps" data-msg="${m.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate">${esc(stepsSummary(m) || 'How this answer was found')}</span></button></div>`);
+  }
+  work.forEach((s, si) => {
+    const hide = done && (folded || !show);
+    if (s.k === 'note') {
+      const writing = s.live && streaming;
+      items.push(textItem(`<div class="${cx('chat-answer', !writing && 'chat-answer--note')}"><p translate="no">${esc(s.text)}${writing ? CARET : ''}</p></div>`, { note: !writing, folded: hide }));
+    } else if (s.k === 'limit') { if (show && !hide && LIMIT_NOTE[s.limit]) items.push(limitRow(s)); }
+    else if (show && !hide) items.push(actionRow(m, s, si));
+    else if (!show && s.live && streaming) items.push(`<div class="chat-flow__item chat-steps__live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(liveLabel(s)))}</span></div>`);
+  });
+  const writing = streaming && m.phase === 'write';
+  const busy = work.some(s => s.live);
+  if (streaming && !writing && !busy) {
+    items.push(`<div class="${cx('chat-flow__item', show ? 'is-work chat-step is-live' : 'chat-steps__live')}" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">Thinking</span></div>`);
+  }
+  const txt = (m.text || '') + (writing ? '\u2063' : '');
+  if (txt) items.push(textItem(`<div class="chat-answer">${md(txt, ctx)}</div>`, { note: false }));
+  return items.length ? `<div class="chat-flow">${items.join('')}</div>` : '';
 }
 A['chat-docs-more'] = el => { const u = cui(); u.open[el.dataset.k] = !u.open[el.dataset.k]; const { m } = findMsg(el.dataset.msg); m ? paint(m) : refresh(); };
 /* Next steps an answer suggests: actions, not documents — their own labelled row of secondary buttons, apart from the quiet source chips. */
@@ -635,11 +666,15 @@ function aiInner(conv, m) {
     const kb = kbById(docById(all[0].item)?.kb); const locked = kbRole(kb) === 'none';
     return alertBox('default', 'This answer uses knowledge you can’t access', locked ? `It comes from ${esc(kb.name)}. Request access to see it.` : 'Ask a workspace admin if you need it, or ask again to search only what you can access.', locked ? btn('Request access', { v: 'secondary', size: 'sm', act: 'chat-request', data: { kb: kb.id } }) : btn('Ask again with what I can access', { v: 'secondary', size: 'sm', icon: 'retry', act: 'chat-unscope', data: { msg: m.id } }), { icon: 'lock' });
   }
-  let h = ((m.state || 'done') === 'done' ? freshnessHtml(conv, m) : '') + stepsHtml(m);
   const ctx = { cite: n => { if (!visN.has(n)) return ''; const c = vis.find(x => x.n === n); return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}" aria-label="${esc(citeLabel(c))}">${n}</button>`; } };
-  const txt = (m.text || '') + (m.state === 'streaming' && m.phase === 'write' ? '\u2063' : '');
-  if (txt) h += `<div class="chat-answer">${md(txt, ctx)}</div>`;
-  if (m.state === 'stopped') h += `<div class="chat-stopped">${ic('stop', 'i-xs')}<span>Stopped</span>${btn('Retry', { v: 'ghost', size: 'sm', icon: 'retry', act: 'chat-retry', data: { msg: m.id } })}</div>`;
+  let h = ((m.state || 'done') === 'done' ? freshnessHtml(conv, m) : '') + flowHtml(m, ctx);
+  if (m.state === 'stopped') {
+    // Quiet status, then one action: Continue picks up from what was written (the assistant reads it); Retry, secondary,
+    // writes the answer again from the start. Continue is offered on the latest answer only, when it has text.
+    const latest = conv.messages[conv.messages.length - 1] === m && !run;
+    const go = latest && m.text ? btn('Continue', { v: 'secondary', size: 'sm', icon: 'play', act: 'chat-continue', data: { msg: m.id } }) : '';
+    h += `<div class="chat-stopped"><span>Stopped</span>${go}${go ? iconBtn('retry', 'Retry', { size: 'sm', act: 'chat-retry', data: { msg: m.id } }) : btn('Retry', { v: 'ghost', size: 'sm', icon: 'retry', act: 'chat-retry', data: { msg: m.id } })}</div>`;
+  }
   if (m.state === 'error') {
     const fileWork = (m.work || []).some(s => s.bad);
     h += `<div class="mt-12">${alertBox('danger', fileWork ? 'The file work stopped before it finished' : 'The answer stopped before it finished', fileWork ? 'Nothing was saved. Retry to run it again.' : 'Retry to get the full answer.', btn('Retry', { size: 'sm', icon: 'retry', act: 'chat-retry', data: { msg: m.id } }))}</div>`;
@@ -806,7 +841,7 @@ async function stream(conv, am, fail) {
   const refreshed = am.refreshing || null; delete am.refreshing;
   delete am.activity; delete am.artifact;
   Object.assign(am, { text: '', citations: [], work: [], artifacts: [], noResults: null, partial: false, next: null, lowConf: false, feedback: null, reason: null, state: 'streaming', phase: 'work', refreshed });
-  // The flow shows open while the answer is found and folds as it starts to appear (an earlier opening is forgotten).
+  // The flow shows open while the turn works and folds once the answer is complete (an earlier opening is forgotten).
   delete cui().open[am.id];
   refresh();
   const alive = () => D.convs.includes(conv) && !r.stop;
@@ -814,6 +849,7 @@ async function stream(conv, am, fail) {
   await sleep(450);
   for (const st of plan.work) {
     if (!alive()) return end(r, am, 'stopped');
+    if (st.k === 'limit') { am.work.push({ ...st, at: Date.now() }); paint(am); continue; }
     if (st.k === 'note') {
       // A note streams like the answer, word by word.
       const step = { ...st, text: '', live: true, at: Date.now() }; am.work.push(step);
@@ -859,8 +895,10 @@ async function stream(conv, am, fail) {
 }
 function end(r, am, st) {
   am.state = st; am.phase = null; (am.work || []).forEach(s => (s.live = false)); if (run === r) run = null;
-  // An answer that stopped short leaves its flow open: what was found is all there is to go on.
-  if (st !== 'done' && prefShowSteps()) cui().open[am.id] = true;
+  // A complete answer folds what came before it, once; one that stopped short leaves its flow open: what was found is
+  // all there is to go on.
+  if (st === 'done') am.foldedAt = Date.now();
+  else if (prefShowSteps()) cui().open[am.id] = true;
   refresh();
 }
 /** Add a user turn to a conversation and stream the answer. edit: the id of an open file the question asks to change. */
@@ -911,6 +949,8 @@ function retry(msgId, mod) {
   m.mod = mod; turn = pin = true; stream(conv, m, S.pageState === 'error');
 }
 A['chat-retry'] = el => retry(el.dataset.msg, null);
+/** Continue a stopped answer: a new turn "Continue"; the assistant reads what was written (it stays in the history). */
+A['chat-continue'] = el => { const { conv, m } = findMsg(el.dataset.msg); if (conv && m && !run) ask(conv, 'Continue'); };
 A['chat-unscope'] = el => { const { conv } = findMsg(el.dataset.msg); if (!conv || run) return; conv.scope = []; conv.space = null; retry(el.dataset.msg, null); };
 
 /* ═══════════════ Living answers ═══════════════

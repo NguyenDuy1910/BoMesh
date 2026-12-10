@@ -4,7 +4,8 @@ import createClient, { type Middleware } from "openapi-fetch";
 
 import type { components, paths } from "@/lib/api/schema";
 import { getApiUrl } from "@/lib/api/config";
-import { serverText } from "@/lib/i18n";
+import { BY_REASON, BY_STATUS, UNKNOWN_ERROR, type DescribedError } from "@/lib/errors";
+import { tr } from "@/lib/i18n";
 import { getExpiredSession, handleUnauthenticated, sessionToken } from "@/lib/session";
 
 /**
@@ -81,6 +82,21 @@ export function toApiError(status: number, payload: unknown): ApiError {
     info?.metadata ?? {},
     badRequest?.fieldViolations ?? [],
   );
+}
+
+/** google.rpc.Code numbers by name (an Operation's `error`, a stream's `response.failed`). */
+const CODE_NAMES = ["OK", "CANCELLED", "UNKNOWN", "INVALID_ARGUMENT", "DEADLINE_EXCEEDED", "NOT_FOUND", "ALREADY_EXISTS", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "FAILED_PRECONDITION", "ABORTED", "OUT_OF_RANGE", "UNIMPLEMENTED", "INTERNAL", "UNAVAILABLE", "DATA_LOSS", "UNAUTHENTICATED"];
+const HTTP_BY_CODE: Record<string, number> = { INVALID_ARGUMENT: 400, FAILED_PRECONDITION: 400, OUT_OF_RANGE: 400, UNAUTHENTICATED: 401, PERMISSION_DENIED: 403, NOT_FOUND: 404, ALREADY_EXISTS: 409, ABORTED: 409, RESOURCE_EXHAUSTED: 429, UNAVAILABLE: 503, DEADLINE_EXCEEDED: 504 };
+
+/** A google.rpc.Status carried inside a response (an Operation's `error`) as the ApiError a request would have thrown. */
+export function statusError(status: { code?: number; message?: string; details?: unknown[] }): ApiError {
+  const code = CODE_NAMES[status.code ?? 2] ?? "UNKNOWN";
+  return toApiError(HTTP_BY_CODE[code] ?? 500, { error: { message: status.message, status: code, details: status.details } });
+}
+
+/** A field violation's description in Vietnamese when the dictionary has it, else a plain "check this field". */
+export function fieldMessage(description: string): string {
+  return tr(description) ?? "Giá trị này chưa hợp lệ. Hãy kiểm tra lại.";
 }
 
 /** Public methods (`security: []`) keep working while the session is expired: they are how a person signs in again. */
@@ -175,16 +191,35 @@ export function apiUrl(path: string): string {
   return `${baseUrl()}${path}`;
 }
 
+/** Statuses whose server message may say exactly what to fix: shown when the dictionary has it in Vietnamese. */
+const SPECIFIC = new Set(["INVALID_ARGUMENT", "ALREADY_EXISTS", "FAILED_PRECONDITION"]);
+/** Statuses that blame what the person entered: a page that failed to load had no input, so it reads as unknown. */
+const INPUT = new Set(["INVALID_ARGUMENT", "OUT_OF_RANGE"]);
+
+/**
+ * What a failure says to the person and what to offer (`lib/errors.ts`): by its reason, else a Vietnamese sentence the
+ * dictionary has for the server's message of a client mistake, else its status family. Never the raw server message.
+ * `load`: the failure of a read nobody typed anything for (an error state), never "check what you entered".
+ */
+export function describeError(error: unknown, { load = false }: { load?: boolean } = {}): DescribedError {
+  if (error instanceof ApiUnreachableError) return BY_STATUS.UNAVAILABLE!;
+  if (error instanceof ApiError) {
+    const known = error.reason ? BY_REASON[error.reason] : undefined;
+    if (known) return known;
+    const translated = SPECIFIC.has(error.code) && !load ? tr(error.message) : null;
+    if (translated) return { message: translated, action: "none" };
+    if (process.env.NODE_ENV !== "production") console.warn("[errors] not in the catalog:", error.code, error.reason ?? "(no reason)", error.message);
+    if (load && INPUT.has(error.code)) return UNKNOWN_ERROR;
+    return BY_STATUS[error.code] ?? (error.status >= 500 ? UNKNOWN_ERROR : { ...UNKNOWN_ERROR, action: "none" });
+  }
+  // Errors the app throws itself carry a message written for the person (Vietnamese, or English the dictionary knows).
+  if (error instanceof Error && error.message) return { message: tr(error.message) ?? error.message, action: "retry" };
+  return UNKNOWN_ERROR;
+}
+
 /** Plain-language message for any thrown value, for error states and toasts. */
 export function errorMessage(error: unknown): string {
-  // A stale `etag` (api_design.md errors: ABORTED / ETAG_MISMATCH): someone else changed it first.
-  if (error instanceof ApiError && error.reason === "ETAG_MISMATCH") return "Nội dung này đã thay đổi kể từ khi bạn mở. Hãy tải lại trang rồi thử lại.";
-  // The value gate (api_design.md: PublishItem / ApproveContribution): a flagged document needs an acknowledgement.
-  if (error instanceof ApiError && error.reason === "ASSESSMENT_REVIEW_REQUIRED") return "Tài liệu có cảnh báo: hãy xác nhận kèm ghi chú trước khi công bố.";
-  // The server writes its messages in English: shown in Vietnamese when the dictionary knows them.
-  if (error instanceof ApiError || error instanceof ApiUnreachableError) return serverText(error.message);
-  if (error instanceof Error && error.message) return serverText(error.message);
-  return "Đã xảy ra lỗi. Hãy thử lại.";
+  return describeError(error).message;
 }
 
 /**

@@ -5,7 +5,7 @@
  * `waitForOperation` polls until done.
  */
 
-import { api, ApiError, call, listAll, resourceId, type Schema } from "@/lib/api/client";
+import { api, ApiError, call, listAll, resourceId, statusError, type Schema } from "@/lib/api/client";
 
 import { DAY, lastSegment, mergeAuditPage, PLATFORM_WORKSPACE_ACTIONS, POLICY_MASK, type AuditCursor } from "./model";
 
@@ -41,10 +41,7 @@ export async function waitForOperation<T>(operation: Operation, { interval = 800
     await sleep(interval);
     op = await call(api.GET("/api/v1/operations/{operation}", { params: { path: { operation: resourceId(op.name) } } }));
   }
-  if (op.error) {
-    const reason = op.error.details?.find((d) => d.reason)?.reason;
-    throw new ApiError(op.error.message ?? "Đã xảy ra lỗi. Hãy thử lại.", 400, "FAILED_PRECONDITION", reason);
-  }
+  if (op.error) throw statusError(op.error);
   return op.response as T;
 }
 

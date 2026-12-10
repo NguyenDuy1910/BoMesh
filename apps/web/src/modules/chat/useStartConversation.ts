@@ -4,14 +4,15 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 
-import { errorMessage, resourceId } from "@/lib/api/client";
+import { errorMessage } from "@/lib/api/client";
 import { useWorkspace } from "@/lib/workspace";
 import { toast } from "@/components/ui/Toast";
 import { attachConversationToProject } from "@/modules/projects";
 
-import { chatKeys, createConversation, type ConversationScope } from "./api";
+import { chatKeys, createConversation, invalidateConversationLists, newConversationId, trackCreation, type Conversation, type ConversationScope } from "./api";
 import { makeTitle } from "./citations";
-import { sendTurn, stopTurn, streamingConversation, type SentFile } from "./runtime";
+import { setDraft } from "./components/Composer";
+import { discardTurn, sendTurn, stopTurn, streamingConversation, type SentFile } from "./runtime";
 
 export interface StartConversation {
   question: string;
@@ -26,9 +27,11 @@ export interface StartConversation {
 }
 
 /**
- * Start a conversation (preview `start()`): CreateConversation with the scope and
- * a title from the question, file it in a project, open the thread and stream
- * the first answer. Resolves false when nothing was started.
+ * Start a conversation (preview `start()`): the thread opens at once on a conversation ID chosen here, with the
+ * question on screen, while CreateConversation (with the scope and a title from the question) and filing it in a
+ * project run; the turn is sent once they settle (conversation_loop.md "One identity from send to stored"). If the
+ * conversation can't be created the question goes back to New chat's composer. Resolves false when nothing was
+ * started.
  */
 export function useStartConversation() {
   const { id: workspace } = useWorkspace();
@@ -46,27 +49,36 @@ export function useStartConversation() {
         }
         stopTurn(running);
       }
+      const clean: ConversationScope = {
+        ...(scope.collections?.length ? { collections: scope.collections } : {}),
+        ...(scope.spaces?.length ? { spaces: scope.spaces } : {}),
+      };
+      const id = newConversationId();
+      const displayName = makeTitle(question);
+      const placeholder: Conversation = { name: `workspaces/${workspace}/conversations/${id}`, displayName, scope: clean };
+      queryClient.setQueryData(chatKeys.conversation(workspace, id), placeholder);
+      queryClient.setQueryData(chatKeys.messages(workspace, id), []);
       setPending(true);
-      try {
-        const clean: ConversationScope = {
-          ...(scope.collections?.length ? { collections: scope.collections } : {}),
-          ...(scope.spaces?.length ? { spaces: scope.spaces } : {}),
-        };
-        const conversation = await createConversation(workspace, { displayName: makeTitle(question), scope: clean });
-        const id = resourceId(conversation.name);
+      const created = (async () => {
+        const conversation = await createConversation(workspace, { displayName, scope: clean }, id);
         queryClient.setQueryData(chatKeys.conversation(workspace, id), conversation);
-        queryClient.setQueryData(chatKeys.messages(workspace, id), []);
         if (project) await attachConversationToProject(workspace, conversation.name ?? id, project).catch(() => undefined);
-        void queryClient.invalidateQueries({ queryKey: chatKeys.conversations(workspace) });
-        sendTurn(queryClient, { workspace, conversation: id, message: question, attachments, files });
-        router.push(`/chat/${id}`);
-        return true;
-      } catch (error) {
-        toast(errorMessage(error), { tone: "danger" });
-        return false;
-      } finally {
-        setPending(false);
-      }
+        void invalidateConversationLists(queryClient, workspace);
+      })();
+      trackCreation(id, created);
+      sendTurn(queryClient, { workspace, conversation: id, message: question, attachments, files, before: created });
+      router.push(`/chat/${id}`);
+      created
+        .catch((error: unknown) => {
+          discardTurn(id);
+          queryClient.removeQueries({ queryKey: chatKeys.conversation(workspace, id) });
+          queryClient.removeQueries({ queryKey: chatKeys.messages(workspace, id) });
+          setDraft("new", question);
+          router.replace("/chat");
+          toast(errorMessage(error), { tone: "danger" });
+        })
+        .finally(() => setPending(false));
+      return true;
     },
     [workspace, queryClient, router],
   );

@@ -1,0 +1,387 @@
+"use client";
+
+/**
+ * Markdown blocks of an answer: one parsed document (`MarkdownBlock`), or an answer cut into the pieces it is written
+ * in (`Segments`, `streaming-markdown.ts`). A piece is parsed when it changes and never again once finished: a block,
+ * one item of a list, one cell of a table. The rendered pieces are the same DOM the whole text renders to in one
+ * parse (`tests/streaming-markdown.test.mts` holds them to it).
+ *
+ * Parsing is react-markdown's pipeline (remark → rehype → React elements, its URL policy, raw HTML as text) on frozen
+ * processors built once per plugin set: react-markdown builds a new one on every render, which costs more than
+ * parsing a list item or a table cell. Elements are made with `createElement` (no JSX) so the renderer runs under
+ * `node --test`.
+ */
+
+import { createContext, createElement as h, Fragment, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { jsx, jsxs } from "react/jsx-runtime";
+import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
+import { fromHtmlIsomorphic } from "hast-util-from-html-isomorphic";
+import { urlAttributes } from "html-url-attributes";
+import katex from "katex";
+import Link from "next/link";
+import { defaultUrlTransform } from "react-markdown";
+import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
+import remarkParse from "remark-parse";
+import remarkRehype from "remark-rehype";
+import remend, { type RemendOptions } from "remend";
+import { unified, type PluggableList } from "unified";
+
+import { locationLabel } from "../knowledge/content/reference.ts";
+import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
+import { openMathAsCode, rehypeCaret, tableCells, type Segment } from "./streaming-markdown.ts";
+import type { AnswerSource } from "./turn.ts";
+
+/* ═══════════════ Citations ═══════════════ */
+
+export interface CitationRendering {
+  lookup: ReadonlyMap<number, AnswerSource>;
+  activeN?: number | null;
+  onCite?: (n: number) => void;
+}
+
+export const CitationContext = createContext<CitationRendering>({ lookup: new Map() });
+
+/** An inline evidence marker (preview `.cite`): opens the shared preview at the cited blocks; `pressed` marks the
+ *  source shown there. Only a number the answer cites becomes one; a source the reader can't open renders nothing. */
+function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElement>) {
+  const { lookup, activeN, onCite } = useContext(CitationContext);
+  const raw = (properties as Record<string, unknown>)[CITATION_NUMBER_PROP];
+  const n = typeof raw === "string" ? Number(raw) : Number.NaN;
+  const source = Number.isFinite(n) ? lookup.get(n) : undefined;
+  // Never a citation of this answer: keep the reader's text.
+  if (!source) return h(Fragment, null, children);
+  if (!source.available) return null;
+  const where = locationLabel(source.references[0]);
+  const label = `Nguồn ${n}: ${source.title || "Tài liệu"}${where ? `, ${where}` : ""}`;
+  return h("button", { type: "button", className: "cite", "aria-pressed": activeN === source.n, "aria-label": label, onClick: () => onCite?.(n) }, n);
+}
+
+/* ═══════════════ Math ═══════════════ */
+
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+/** Rendered formulas by `(display, TeX)`, oldest first: a formula re-parsed in the piece being written, or the same
+ *  formula in another answer, is copied instead of typeset again. Bounded so a long session never grows it. */
+const formulas = new Map<string, HastNode[]>();
+const MAX_FORMULAS = 500;
+
+function textOf(node: HastNode): string {
+  return node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join("");
+}
+
+/**
+ * A formula as KaTeX markup; one KaTeX cannot read stays its TeX, in a quiet code span (`.math-error`). KaTeX's own
+ * error rendering is not used: it is red, and it prints "undefined" for any expression containing î, ï, í or ì
+ * (KaTeX 0.17 `SymbolNode` maps the whole expression through its single-letter `iCombinations` table), which every
+ * Vietnamese sentence swallowed by a broken formula ("trình", "tính") does.
+ */
+function typeset(tex: string, displayMode: boolean): HastNode[] {
+  const key = `${displayMode ? "D" : "I"}\u0000${tex}`;
+  let nodes = formulas.get(key);
+  if (!nodes) {
+    try {
+      const html = katex.renderToString(tex, { displayMode, throwOnError: true, strict: "ignore" });
+      nodes = fromHtmlIsomorphic(html, { fragment: true }).children as HastNode[];
+    } catch {
+      const className = displayMode ? ["math-error", "math-error--display"] : ["math-error"];
+      nodes = [{ type: "element", tagName: "code", properties: { className }, children: [{ type: "text", value: tex }] }];
+    }
+    formulas.set(key, nodes);
+    if (formulas.size > MAX_FORMULAS) formulas.delete(formulas.keys().next().value!);
+  }
+  // Later plugins change the tree and React reads it: every use gets its own copy.
+  return structuredClone(nodes);
+}
+
+function classes(node: HastNode): readonly unknown[] {
+  const value = node.properties?.className;
+  return Array.isArray(value) ? value : [];
+}
+
+function typesetMath(parent: HastNode): void {
+  const children = parent.children;
+  if (!children) return;
+  for (let index = 0; index < children.length; index += 1) {
+    const child = children[index]!;
+    if (child.type !== "element") continue;
+    // A ` ```math ` fence: the whole `<pre>` is display math.
+    const fenced = child.tagName === "pre" && child.children?.length === 1 && classes(child.children[0]!).includes("language-math");
+    const own = classes(child);
+    if (fenced || own.includes("math-inline") || own.includes("math-display") || own.includes("language-math")) {
+      const tex = textOf(child).trim();
+      // An empty formula (`$$ $$`, a fence with nothing in it) shows nothing.
+      const nodes = tex ? typeset(tex, fenced || own.includes("math-display")) : [];
+      children.splice(index, 1, ...nodes);
+      index += nodes.length - 1;
+      continue;
+    }
+    typesetMath(child);
+  }
+}
+
+/** remark-math's `math-inline`/`math-display` (and ` ```math ` fences) as KaTeX markup, like rehype-katex, cached. */
+function rehypeKatexCached() {
+  return (tree: HastNode) => typesetMath(tree);
+}
+
+/* ═══════════════ Elements ═══════════════ */
+
+function Heading({ children }: HTMLAttributes<HTMLHeadingElement>) {
+  return h("h4", null, children);
+}
+
+/** A table scrolls on its own line (`.chat-table`). */
+function TableFrame({ children }: { children?: ReactNode }) {
+  return h("div", { className: "chat-table" }, children);
+}
+
+/* react-markdown passes its `node`; keep it off the DOM. */
+function Table({ children, node: _node, ...props }: HTMLAttributes<HTMLTableElement> & { node?: unknown }) {
+  return h(TableFrame, null, h("table", props, children));
+}
+
+/** Links inside the app stay in the app; external ones open a new tab; sandbox paths keep only their label. */
+function Anchor({ children, href }: AnchorHTMLAttributes<HTMLAnchorElement> & { children?: ReactNode }) {
+  if (!href || /^(sandbox|file|attachment):/i.test(href)) return h(Fragment, null, children);
+  if (href.startsWith("/")) return h(Link, { className: "chat-link", href }, children);
+  return h("a", { className: "chat-link", href, target: "_blank", rel: "noopener noreferrer" }, children);
+}
+
+function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement> & { node?: unknown }) {
+  return h("pre", { className: "chat-code", ...props }, children);
+}
+
+const COMPONENTS: Components = { h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation };
+
+/* ═══════════════ Parsing ═══════════════ */
+
+const elements = (node: HastNode | undefined, tag: string) => (node?.children ?? []).filter((c) => c.type === "element" && c.tagName === tag);
+
+/**
+ * Rehype plugins that keep the part a piece contributes to its list or table: an item's `<li>` (dropping the sentinel
+ * item a loose item is parsed with), a cell's content.
+ */
+function rehypeListItem(options: { sentinel: boolean }) {
+  return (tree: HastNode) => {
+    const list = (tree.children ?? []).find((c) => c.type === "element" && (c.tagName === "ul" || c.tagName === "ol"));
+    const items = elements(list, "li");
+    tree.children = options.sentinel ? items.slice(0, -1) : items;
+  };
+}
+function rehypeTableCell(options: { tag: "th" | "td" }) {
+  return (tree: HastNode) => {
+    const table = elements(tree, "table")[0];
+    const row = elements(elements(table, options.tag === "th" ? "thead" : "tbody")[0], "tr")[0];
+    tree.children = elements(row, options.tag)[0]?.children ?? [];
+  };
+}
+
+const REMARK: PluggableList = [remarkGfm, remarkMath];
+const REHYPE: PluggableList = [rehypeKatexCached, rehypeCitationMarkers];
+const CARET: PluggableList = [...REHYPE, rehypeCaret];
+/** Every plugin set a piece is parsed with; one frozen processor each. */
+const PLUGINS = {
+  block: REHYPE,
+  blockCaret: CARET,
+  item: [[rehypeListItem, { sentinel: false }], ...REHYPE],
+  itemCaret: [[rehypeListItem, { sentinel: false }], ...CARET],
+  looseItem: [[rehypeListItem, { sentinel: true }], ...REHYPE],
+  looseItemCaret: [[rehypeListItem, { sentinel: true }], ...CARET],
+  th: [[rehypeTableCell, { tag: "th" }], ...REHYPE],
+  td: [[rehypeTableCell, { tag: "td" }], ...REHYPE],
+  tdCaret: [[rehypeTableCell, { tag: "td" }], ...CARET],
+} satisfies Record<string, PluggableList>;
+type PluginSet = keyof typeof PLUGINS;
+
+const processors = new Map<PluginSet, ReturnType<typeof processorOf>>();
+function processorOf(set: PluginSet) {
+  // As react-markdown: HTML passes through remark-rehype as `raw` nodes, shown below as text.
+  return unified().use(remarkParse).use(REMARK).use(remarkRehype, { allowDangerousHtml: true }).use(PLUGINS[set]).freeze();
+}
+
+/** react-markdown's post-processing: raw HTML becomes text, URLs go through its safe transform. */
+function sanitize(node: HastNode) {
+  const children = node.children;
+  if (!children) return;
+  children.forEach((child, index) => {
+    if (child.type === "raw") children[index] = { type: "text", value: child.value };
+    else if (child.type === "element") {
+      for (const key of Object.keys(urlAttributes)) {
+        const tags = urlAttributes[key];
+        if (child.properties && Object.hasOwn(child.properties, key) && (tags === null || tags!.includes(child.tagName!))) {
+          child.properties[key] = defaultUrlTransform(String(child.properties[key] || ""));
+        }
+      }
+      sanitize(child);
+    }
+  });
+}
+
+/** `source` parsed into React elements with one of the plugin sets. */
+function markdown(source: string, set: PluginSet): ReactNode {
+  let processor = processors.get(set);
+  if (!processor) processors.set(set, (processor = processorOf(set)));
+  const tree = processor.runSync(processor.parse(source)) as unknown as HastNode;
+  sanitize(tree);
+  return toJsxRuntime(tree as never, { Fragment, components: COMPONENTS, ignoreInvalidStyle: true, jsx, jsxs, passKeys: true, passNode: true });
+}
+// Only the piece being written can hold half-written syntax; `text-only` keeps a partial link as text.
+const TAIL_REMEND: RemendOptions = { linkMode: "text-only" };
+
+/** `\[…\]` / `\(…\)` → `$$…$$` / `$…$`, and a line that is one `$$…$$` formula → a display block, outside code fences. */
+export function normalizeMarkdownMath(content: string): string {
+  if (!content || (content.match(/^```/gm)?.length ?? 0) % 2 === 1) return content;
+  const fence = /(^|\n)(```+|~~~+)[^\n]*\n[\s\S]*?\n\2[^\n]*(?=\n|$)/g;
+  let out = "";
+  let at = 0;
+  for (const match of content.matchAll(fence)) {
+    const index = match.index ?? 0;
+    out += mathText(content.slice(at, index)) + match[0];
+    at = index + match[0].length;
+  }
+  return out + mathText(content.slice(at));
+}
+
+/** A line holding only `$$…$$` (indented or not): remark-math reads it as inline math, so it becomes a block. */
+const DISPLAY_LINE = /^([ \t]*)\$\$((?:(?!\$\$)[^\n])+)\$\$[ \t]*$/gm;
+
+function mathText(content: string): string {
+  return (
+    content
+      .replace(/\\\[/g, () => "$$")
+      .replace(/\\\]/g, () => "$$")
+      .replace(/\\\(/g, () => "$")
+      .replace(/\\\)/g, () => "$")
+      // Every line keeps the formula's indentation: inside a list item the block stays in the item; at column 0 it
+      // would end the list and leave its closing `$$` to open a block that swallows the next item.
+      .replace(DISPLAY_LINE, (line, indent: string, expression: string) => (expression.trim() ? `${indent}$$\n${indent}${expression.trim()}\n${indent}$$` : line))
+  );
+}
+
+/** What a piece is parsed from: finished, its math normalized; being written, also its open math shown as TeX code
+ *  and the rest of its unfinished syntax closed. */
+function prepared(content: string, partial: boolean): string {
+  const source = normalizeMarkdownMath(content);
+  return partial ? remend(openMathAsCode(source), TAIL_REMEND) : source;
+}
+
+/** A piece being written that is this long is parsed at most this often (ms); shorter ones on every new word. */
+const LONG_PIECE = 1500;
+const LONG_PIECE_EVERY = 100;
+
+/** `source`, but for a long piece being written at most every {@link LONG_PIECE_EVERY} ms, as a transition. */
+function useParsedSource(source: string, partial: boolean): string {
+  const throttle = partial && source.length > LONG_PIECE;
+  const [shown, setShown] = useState(source);
+  const last = useRef(0);
+  useEffect(() => {
+    if (!throttle) return;
+    const commit = () => {
+      last.current = performance.now();
+      startTransition(() => setShown(source));
+    };
+    const wait = LONG_PIECE_EVERY - (performance.now() - last.current);
+    if (wait <= 0) {
+      commit();
+      return;
+    }
+    const timer = setTimeout(commit, wait);
+    return () => clearTimeout(timer);
+  }, [source, throttle]);
+  return throttle ? shown : source;
+}
+
+interface PieceProps {
+  /** Still being written: unfinished syntax is closed before it is parsed. */
+  partial?: boolean;
+  /** The writing caret goes at its end. */
+  caret?: boolean;
+}
+
+/** One markdown document or block. */
+export const MarkdownBlock = memo(function MarkdownBlock({ content, partial = false, caret = false }: PieceProps & { content: string }) {
+  const source = useMemo(() => prepared(content, partial), [content, partial]);
+  const parsed = useParsedSource(source, partial);
+  return useMemo(() => (parsed || caret ? markdown(parsed, caret ? "blockCaret" : "block") : null), [parsed, caret]);
+});
+
+/** A marker line's own kind, for the sentinel item that keeps a loose item's text in paragraphs. */
+function sentinelOf(item: string): string {
+  const marker = /^ {0,3}(?:([-*+])|\d{1,9}([.)]))/.exec(item);
+  return marker?.[1] ? `${marker[1]} \u2060` : `1${marker?.[2] ?? "."} \u2060`;
+}
+
+/** One item of a list: its `<li>`, parsed alone (with a sentinel sibling when the list is loose). */
+const ListItem = memo(function ListItem({ source, loose, partial = false, caret = false }: PieceProps & { source: string; loose: boolean }) {
+  return useMemo(() => {
+    const own = prepared(source, partial);
+    const text = loose ? `${own.replace(/\s*$/, "")}\n\n${sentinelOf(source)}` : own;
+    return markdown(text, loose ? (caret ? "looseItemCaret" : "looseItem") : caret ? "itemCaret" : "item");
+  }, [source, loose, partial, caret]);
+});
+
+type Align = "left" | "right" | "center" | null;
+
+/** One cell of a table, parsed alone as the only cell of a table (so its text means what it means in a cell). */
+const TableCell = memo(function TableCell({ tag, text, align, partial = false, caret = false }: PieceProps & { tag: "th" | "td"; text: string; align: Align }) {
+  const content = useMemo(() => {
+    const cell = prepared(text, partial).replace(/\n/g, " ");
+    return markdown(tag === "th" ? `|${cell}|\n|-|` : `|x|\n|-|\n|${cell}|`, tag === "th" ? "th" : caret ? "tdCaret" : "td");
+  }, [tag, text, partial, caret]);
+  return h(tag, align ? { style: { textAlign: align } } : null, content);
+});
+
+/** A table row as its cells, as many as the header has: only a cell that changed re-parses (in the row being
+ *  written, its last one). */
+const TableRow = memo(function TableRow({ tag, row, aligns, partial = false, caret = false }: PieceProps & { tag: "th" | "td"; row: string; aligns: readonly Align[] }) {
+  const cells = tableCells(row, aligns.length);
+  const writing = partial ? Math.max(0, tableCells(row).length - 1) : -1;
+  return h("tr", null, cells.map((text, k) => h(TableCell, { key: k, tag, text, align: aligns[k] ?? null, partial: k === writing, caret: caret && k === writing })));
+});
+
+/** Each column's alignment, from the delimiter row (`:--` left, `--:` right, `:-:` center). */
+function alignsOf(delimiter: string): Align[] {
+  return tableCells(delimiter).map((cell) => {
+    const c = cell.trim();
+    return c.startsWith(":") && c.endsWith(":") ? "center" : c.endsWith(":") ? "right" : c.startsWith(":") ? "left" : null;
+  });
+}
+
+/**
+ * An answer as the pieces it is written in. Every piece is keyed by its place, so a piece that grows or finishes is
+ * the same element: only the piece being written (`open`: the last one, and of a list its last item, of a table the
+ * last cell of its last row) re-parses. A table shows from its first complete header and delimiter rows, never as
+ * raw `|` text.
+ */
+export function Segments({ segments, open }: { segments: readonly Segment[]; open: boolean }) {
+  return segments.map((segment, i) => {
+    const writing = open && i === segments.length - 1;
+    if (segment.kind === "md") return h(MarkdownBlock, { key: i, content: segment.source, partial: writing, caret: writing });
+    if (segment.kind === "list") {
+      const items = segment.items.map((item, j) => {
+        const last = writing && j === segment.items.length - 1;
+        return h(ListItem, { key: j, source: item, loose: segment.loose, partial: last, caret: last });
+      });
+      const className = segment.task ? "contains-task-list" : undefined;
+      return segment.ordered ? h("ol", { key: i, start: segment.start !== 1 ? segment.start : undefined, className }, items) : h("ul", { key: i, className }, items);
+    }
+    if (!segment.delimiter) return null;
+    return h(TableSegment, { key: i, header: segment.header, delimiter: segment.delimiter, rows: segment.rows, writing });
+  });
+}
+
+function TableSegment({ header, delimiter, rows, writing }: { header: string; delimiter: string; rows: readonly string[]; writing: boolean }) {
+  const aligns = useMemo(() => alignsOf(delimiter), [delimiter]);
+  const body = rows.map((row, j) => {
+    const last = writing && j === rows.length - 1;
+    return h(TableRow, { key: j, tag: "td", row, aligns, partial: last, caret: last });
+  });
+  return h(TableFrame, null, h("table", null, h("thead", null, h(TableRow, { tag: "th", row: header, aligns })), body.length ? h("tbody", null, body) : null));
+}

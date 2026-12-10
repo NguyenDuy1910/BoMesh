@@ -5,10 +5,11 @@
  * resource names.
  */
 
+import type { QueryClient } from "@tanstack/react-query";
+
 import { api, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
 
 import { SseDecoder, parseFrame, type SseFrame } from "./sse.ts";
-import { StreamEventDeduplicator } from "./stream-deduplicator.ts";
 import { emptyTurn, endTurn, isTerminalEvent, reduceTurn, type StreamEvent, type Turn } from "./turn.ts";
 
 export type Conversation = Schema<"Conversation">;
@@ -24,6 +25,12 @@ export const chatKeys = {
   messages: (ws: string, id: string) => [ws, "conversations", "messages", id] as const,
   assistant: (ws: string) => [ws, "assistant"] as const,
 };
+
+/** Refresh the conversation lists (sidebar, Projects, search) after a turn or a new chat, never a thread's own
+ *  conversation or messages: those are written from the stream, and a read of them is not needed to show it. */
+export function invalidateConversationLists(queryClient: QueryClient, ws: string) {
+  return queryClient.invalidateQueries({ queryKey: chatKeys.conversations(ws), predicate: (q) => q.queryKey[2] !== "one" && q.queryKey[2] !== "messages", refetchType: "active" });
+}
 
 export function getAssistant(workspace: string): Promise<Assistant> {
   return call(api.GET("/api/v1/workspaces/{workspace}/assistant", { params: { path: { workspace } } }));
@@ -45,16 +52,37 @@ export async function listMemberCandidates(workspace: string, q: string): Promis
 
 /* ═══════════════ Conversations ═══════════════ */
 
-export function createConversation(workspace: string, body: { displayName?: string; scope?: ConversationScope }): Promise<Conversation> {
+/** A conversation ID chosen by the client (`conversationId`, AIP-133), shaped like the server's own. */
+export function newConversationId(): string {
+  return `r${crypto.randomUUID().replaceAll("-", "")}`;
+}
+
+/** Conversations being created right now, by ID: reads of one wait for its creation (a new chat opens before it exists). */
+const creating = new Map<string, Promise<unknown>>();
+
+/** `id` is being created by `creation`; reads of it wait until it settles, either way. */
+export function trackCreation(id: string, creation: Promise<unknown>) {
+  const settled = creation.then(
+    () => undefined,
+    () => undefined,
+  );
+  creating.set(id, settled);
+  void settled.then(() => {
+    if (creating.get(id) === settled) creating.delete(id);
+  });
+}
+
+export function createConversation(workspace: string, body: { displayName?: string; scope?: ConversationScope }, conversationId?: string): Promise<Conversation> {
   return call(
     api.POST("/api/v1/workspaces/{workspace}/conversations", {
-      params: { path: { workspace }, query: { requestId: requestId() } },
+      params: { path: { workspace }, query: { requestId: requestId(), ...(conversationId ? { conversationId } : {}) } },
       body,
     }),
   );
 }
 
-export function getConversation(workspace: string, conversation: string): Promise<Conversation> {
+export async function getConversation(workspace: string, conversation: string): Promise<Conversation> {
+  await creating.get(conversation);
   return call(api.GET("/api/v1/workspaces/{workspace}/conversations/{conversation}", { params: { path: { workspace, conversation } } }));
 }
 
@@ -67,19 +95,6 @@ export function updateConversation(workspace: string, conversation: string, patc
   );
 }
 
-export function deleteConversation(workspace: string, conversation: string): Promise<Conversation> {
-  return call(api.DELETE("/api/v1/workspaces/{workspace}/conversations/{conversation}", { params: { path: { workspace, conversation } } }));
-}
-
-export function undeleteConversation(workspace: string, conversation: string): Promise<Conversation> {
-  return call(
-    api.POST("/api/v1/workspaces/{workspace}/conversations/{conversation}:undelete", {
-      params: { path: { workspace, conversation } },
-      body: {},
-    }),
-  );
-}
-
 /* ═══════════════ Messages ═══════════════ */
 
 /** How many messages a thread shows: the newest page (100 turns); the thread has no control to load older ones. */
@@ -87,6 +102,7 @@ const THREAD_MESSAGES = 200;
 
 /** The conversation's newest {@link THREAD_MESSAGES} messages (one ListMessages page), in conversation order. */
 export async function listMessages(workspace: string, conversation: string): Promise<Message[]> {
+  await creating.get(conversation);
   const page = await call(
     api.GET("/api/v1/workspaces/{workspace}/conversations/{conversation}/messages", {
       params: { path: { workspace, conversation }, query: { pageSize: THREAD_MESSAGES, orderBy: "createTime desc" } },
@@ -119,6 +135,8 @@ export interface ConverseRequest {
   replaceFromMessage?: string;
   /** An artifact of this conversation the message asks to change: the assistant writes its next version. */
   editArtifact?: string;
+  /** The question's ID, chosen here: the stored user message keeps it (and a resent turn is refused). */
+  clientMessageId?: string;
 }
 
 export interface ConverseOptions {
@@ -126,6 +144,12 @@ export interface ConverseOptions {
   /** The folded turn after every event. */
   onTurn?: (turn: Turn) => void;
 }
+
+/** The server sends a comment frame after 15 s without an event (conversation_loop.md): this long without a byte
+ *  means the connection is gone even if it was never closed (a sleeping laptop, a dropped network). */
+const STALL_MS = 45_000;
+
+const CUT_SHORT = "Kết nối bị đóng trước khi câu trả lời hoàn tất.";
 
 /**
  * Send one turn and stream the reply. Resolves with the settled turn: aborting
@@ -146,19 +170,24 @@ export async function converse(workspace: string, conversation: string, request:
 
   const reader = response.body.getReader();
   const decoder = new SseDecoder();
-  const dedup = new StreamEventDeduplicator();
   const apply = (frames: SseFrame[]) => {
     for (const frame of frames) {
-      const event = parseFrame<StreamEvent & { sequence_number?: number }>(frame);
-      if (!event || !dedup.shouldAccept(event)) continue;
+      const event = parseFrame<StreamEvent>(frame);
+      if (!event) continue;
       turn = reduceTurn(turn, event);
       if (isTerminalEvent(event)) break;
     }
     onTurn?.(turn);
   };
+  // A stalled connection is cancelled: the pending read then ends and the turn settles as cut short.
+  let lastByte = Date.now();
+  const watchdog = setInterval(() => {
+    if (Date.now() - lastByte > STALL_MS) void reader.cancel().catch(() => undefined);
+  }, STALL_MS / 3);
   try {
     for (;;) {
       const { done, value } = await reader.read();
+      lastByte = Date.now();
       if (done) {
         apply(decoder.end());
         break;
@@ -170,14 +199,14 @@ export async function converse(workspace: string, conversation: string, request:
       }
     }
   } catch (error) {
-    turn = signal?.aborted
-      ? endTurn(turn, "interrupted")
-      : endTurn(turn, "failed", error instanceof Error && error.message ? error.message : "Kết nối bị đóng trước khi câu trả lời hoàn tất.");
+    turn = signal?.aborted ? endTurn(turn, "interrupted") : endTurn(turn, "failed", error instanceof Error && error.message ? error.message : CUT_SHORT);
     onTurn?.(turn);
     return turn;
+  } finally {
+    clearInterval(watchdog);
   }
   if (turn.status === "streaming") {
-    turn = endTurn(turn, signal?.aborted ? "interrupted" : "failed", signal?.aborted ? undefined : "Kết nối bị đóng trước khi câu trả lời hoàn tất.");
+    turn = endTurn(turn, signal?.aborted ? "interrupted" : "failed", signal?.aborted ? undefined : CUT_SHORT);
     onTurn?.(turn);
   }
   return turn;

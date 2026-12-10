@@ -6,8 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { LinkButton, toast } from "@/components/ui";
-import { ApiError, errorMessage } from "@/lib/api/client";
-import { serverText } from "@/lib/i18n";
+import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
 import { resetPassword, sendPasswordReset } from "@/modules/auth/api";
 import { AuthLayout, AuthMark, PasswordInput, PasswordStrength } from "@/modules/auth/components/AuthLayout";
 import { gateState, returnToSignIn } from "@/modules/auth/gate";
@@ -136,7 +135,7 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError && e.reason === "RESET_TOKEN_INVALID") setInvalidToken(true);
-      else if (e instanceof ApiError && e.fieldViolations.length) setError(serverText(e.fieldViolations[0].description));
+      else if (e instanceof ApiError && e.fieldViolations.length) setError(fieldMessage(e.fieldViolations[0].description));
       else setFormError(errorMessage(e));
     }
   }

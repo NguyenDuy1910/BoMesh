@@ -52,6 +52,14 @@ _REJECTED_EMBEDDING_STATUSES = frozenset({400, 403, 404, 413, 422})
 #: Idle seconds an embedding connection stays open (httpx defaults to 5): a
 #: search a minute after the last one reuses it instead of a new TLS handshake.
 _EMBEDDING_KEEPALIVE_SECONDS = 60.0
+#: Every search embeds its queries on this client; httpx's default of 100
+#: connections would queue the concurrent searches of a busy process. Same
+#: ceiling as the OpenAI SDK's client the chat model streams on.
+_EMBEDDING_LIMITS = httpx.Limits(
+    max_connections=1000,
+    max_keepalive_connections=100,
+    keepalive_expiry=_EMBEDDING_KEEPALIVE_SECONDS,
+)
 
 
 class OpenRouterTransport:
@@ -98,9 +106,7 @@ class OpenRouterTransport:
         self._headers.update(attribution)
         self._attribution = attribution
         self._timeout = timeout
-        self._client = client or httpx.AsyncClient(
-            timeout=timeout, limits=httpx.Limits(keepalive_expiry=_EMBEDDING_KEEPALIVE_SECONDS)
-        )
+        self._client = client or httpx.AsyncClient(timeout=timeout, limits=_EMBEDDING_LIMITS)
         self._owns_client = client is None
         # Built on first model call: a transport created only for embeddings
         # should not open a second connection pool it never uses.

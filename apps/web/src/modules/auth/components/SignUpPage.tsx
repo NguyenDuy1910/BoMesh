@@ -6,8 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { LinkButton, toast } from "@/components/ui";
-import { ApiError, errorMessage } from "@/lib/api/client";
-import { serverText, useMessages } from "@/lib/i18n";
+import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { createAccount, emailInUse, signInWithGoogle } from "@/modules/auth/api";
 import { AuthLayout, PasswordInput, PasswordStrength } from "@/modules/auth/components/AuthLayout";
 import { GoogleSignInButton } from "@/modules/auth/components/GoogleSignInButton";
@@ -102,7 +102,7 @@ export function SignUpPage() {
         setErrors({ form: "Tên người dùng này đã có người sử dụng." });
       } else if (error instanceof ApiError && error.fieldViolations.some((v) => v.field.includes("password"))) {
         const violation = error.fieldViolations.find((v) => v.field.includes("password"))?.description;
-        setErrors({ pw: violation ? serverText(violation) : undefined });
+        setErrors({ pw: violation ? fieldMessage(violation) : undefined });
         focus("password");
       } else {
         setErrors({ form: errorMessage(error) });

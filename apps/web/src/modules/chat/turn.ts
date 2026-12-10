@@ -6,14 +6,18 @@
  * assistant message in `metadata.message`; every agent step adds output items
  * (`output_index` keeps counting across steps); one terminal event settles it
  * (`response.completed` · `response.incomplete` · `response.failed`).
- * The answer is the assistant text written after the last tool call. Text a
- * step wrote before calling a tool (or marked `phase: commentary`) is the
- * model saying what it does next: it becomes a note in the work flow, in order
- * with the tool steps (the server stores only the answer). Citations arrive as
- * `bomesh:document_citation` annotations bracketing the reader-facing `[n]`
- * already in the text; files the turn saved as `bomesh:artifact` annotations
- * or `artifact` tool progress. Tool activity becomes the work steps; a search
- * step carries what it found (`tool_completed.sources`).
+ * Everything the turn writes and runs is one flow in output order: assistant
+ * text and tool steps, each entry updated in place under one id. The answer is
+ * the assistant text written after the last tool call. Text a step wrote
+ * before calling a tool (or marked `phase: commentary`) is the model saying
+ * what it does next: the same entry becomes a note (the server stores only the
+ * answer). Citations arrive as `bomesh:document_citation` annotations
+ * bracketing the reader-facing `[n]` already in the text; files the turn saved
+ * as `bomesh:artifact` annotations or `artifact` tool progress. A search step
+ * names its query as its arguments stream and carries what it found
+ * (`tool_completed.sources`). A `runtime_limit` the turn ran into is one quiet
+ * entry where it happened (live only: the stored message doesn't keep it);
+ * like a call, it turns the text before it into a note.
  *
  * Pure and dependency-free so it runs under `node --test`.
  */
@@ -83,6 +87,8 @@ export type StreamEvent =
   | { type: "tool_started"; call_id: string; tool_name: string }
   | { type: "tool_progress"; call_id: string; tool_name: string; data?: Record<string, unknown> }
   | { type: "tool_completed"; call_id: string; tool_name: string; status: "completed" | "failed" | "timeout" | "skipped"; sources?: FoundSource[] }
+  /** The turn ran into a limit; `message` is model/ops facing, the client words it by `limit`. */
+  | { type: "runtime_limit"; limit: string; message?: string }
   | { type: "error"; error: { message?: string; code?: string } };
 
 /* ═══════════════ Client model ═══════════════ */
@@ -112,7 +118,11 @@ export interface ShellRun {
   timedOut?: boolean;
 }
 
-export type StepKind = "note" | "search" | "read" | "prepare" | "code" | "export" | "tool";
+export type StepKind = "search" | "read" | "view" | "skill" | "prepare" | "code" | "export" | "tool";
+
+/** What a `runtime_limit` event names: the turn's steps, tool calls or time ran out, or one command timed out or ran out
+ *  of resources. */
+export type RuntimeLimit = "steps" | "tool_calls" | "deadline" | "command_timeout" | "resources";
 
 /** A document a tool found (`tool_completed.sources`): readable by the caller. The card shows what it is, where it
  *  lives, how fresh, and its best match (quote and location); opening it shows the Original with that match marked. */
@@ -130,9 +140,7 @@ export interface WorkStep {
   tool: string;
   kind: StepKind;
   label: string;
-  /** A note's words (`kind: note`). */
-  text?: string;
-  /** What a search looked for (its first query). */
+  /** What a search looks for (its first query), as soon as its arguments parse. */
   query?: string;
   detail?: string;
   live: boolean;
@@ -141,6 +149,17 @@ export interface WorkStep {
   /** What the step found, as soon as it finished (a search's documents). */
   sources?: FoundSource[];
 }
+
+/**
+ * One entry of the turn's flow, in output order (conversation_loop.md "Clients see what ran"): text the assistant
+ * wrote, or an action it ran. An entry keeps its `id` for the whole turn, so the screen updates it in place.
+ */
+export type FlowEntry =
+  /** Consecutive assistant text items. `note`: commentary (marked so, or an action follows it), never the answer. */
+  | { kind: "text"; id: string; text: string; note: boolean; live: boolean }
+  | { kind: "step"; id: string; step: WorkStep }
+  /** A limit the turn ran into, after what was written and run before it. */
+  | { kind: "limit"; id: string; limit: RuntimeLimit; label: string };
 
 export type TurnStatus = "streaming" | "completed" | "interrupted" | "failed";
 
@@ -153,16 +172,21 @@ export interface Turn {
   reason?: string;
   /** The answer, with `[n]` markers. */
   text: string;
+  /** The answer's annotations (citations, artifacts), in arrival order: what its stored copy is built from. */
+  annotations: WireAnnotation[];
   sources: AnswerSource[];
   /** Artifact names (`workspaces/{w}/artifacts/{a}`) the turn saved. */
   artifacts: string[];
-  steps: WorkStep[];
+  /** Everything the turn wrote and ran, in output order (see {@link FlowEntry}). */
+  flow: FlowEntry[];
   startedAt: number;
   finishedAt?: number;
   /** @internal folded output items by `output_index`. */
   items: Record<number, FoldedItem>;
   /** @internal runtime tool facts by call id. */
   tools: Record<string, ToolFact>;
+  /** @internal limits the turn ran into, each after the output items seen before it (`after`: their last index). */
+  limits: LimitFact[];
 }
 
 interface FoldedPart {
@@ -189,8 +213,13 @@ interface ToolFact {
   sources?: FoundSource[];
 }
 
+interface LimitFact {
+  limit: RuntimeLimit;
+  after: number;
+}
+
 export function emptyTurn(startedAt = Date.now()): Turn {
-  return { status: "streaming", text: "", sources: [], artifacts: [], steps: [], startedAt, items: {}, tools: {} };
+  return { status: "streaming", text: "", annotations: [], sources: [], artifacts: [], flow: [], startedAt, items: {}, tools: {}, limits: [] };
 }
 
 const TERMINAL = new Set(["response.completed", "response.incomplete", "response.failed", "error"]);
@@ -254,6 +283,12 @@ export function reduceTurn(turn: Turn, event: StreamEvent, now = Date.now()): Tu
       const e = event;
       return derive({ ...turn, tools: { ...turn.tools, [e.call_id]: { tool: e.tool_name, state: e.status, ...(e.sources?.length ? { sources: e.sources } : {}) } } });
     }
+    case "runtime_limit": {
+      const e = event;
+      if (!isRuntimeLimit(e.limit)) return turn;
+      const after = Math.max(-1, ...Object.keys(turn.items).map(Number));
+      return derive({ ...turn, limits: [...turn.limits, { limit: e.limit, after }] });
+    }
     case "response.completed":
       return settle(derive(turn), "completed", now);
     case "response.incomplete":
@@ -279,8 +314,8 @@ export function endTurn(turn: Turn, status: Exclude<TurnStatus, "streaming" | "c
 }
 
 function settle(turn: Turn, status: TurnStatus, now: number, error?: string, reason?: string): Turn {
-  const steps = turn.steps.map((s) => (s.live ? { ...s, live: false } : s));
-  return { ...turn, status, error, reason, steps, finishedAt: now };
+  const flow = turn.flow.map((e): FlowEntry => (e.kind === "step" ? (e.step.live ? { ...e, step: { ...e.step, live: false } } : e) : e.kind === "text" && e.live ? { ...e, live: false } : e));
+  return { ...turn, status, error, reason, flow, finishedAt: now };
 }
 
 function foldItem(previous: FoldedItem | undefined, item: WireItem, done: boolean): FoldedItem {
@@ -326,11 +361,11 @@ function mergeAnnotations(current: WireAnnotation[], next: WireAnnotation[]): Wi
   return out;
 }
 
-/** Recompute the answer text, sources, artifacts and steps from the folded items. */
+/** Recompute the answer text, sources, artifacts and flow from the folded items. */
 function derive(turn: Turn): Turn {
   const indexes = Object.keys(turn.items).map(Number).sort((a, b) => a - b);
-  const lastCall = lastCallIndex(turn, indexes);
-  const answerItems = indexes.filter((i) => i > lastCall).map((i) => turn.items[i]!).filter((it) => isAssistantText(it) && it.phase !== "commentary");
+  const lastAction = lastActionIndex(turn, indexes);
+  const answerItems = indexes.filter((i) => i > lastAction).map((i) => turn.items[i]!).filter((it) => isAssistantText(it) && it.phase !== "commentary");
   const text = answerItems.flatMap((it) => it.parts.map((p) => p.text)).join("");
   const annotations = answerItems.flatMap((it) => it.parts.flatMap((p) => p.annotations));
   const sources = sourcesFromAnnotations(annotations);
@@ -338,12 +373,14 @@ function derive(turn: Turn): Turn {
   for (const it of indexes.map((i) => turn.items[i]!)) {
     for (const p of it.parts) for (const a of p.annotations) if (a.type === "bomesh:artifact" && a.artifact?.id) artifacts = addArtifact(artifacts, artifactName(turn.message, a.artifact.id));
   }
-  return { ...turn, text, sources, artifacts, steps: stepsOf(turn, indexes, lastCall) };
+  return { ...turn, text, annotations, sources, artifacts, flow: flowOf(turn, indexes, lastAction) };
 }
 
-function lastCallIndex(turn: Turn, indexes: number[]): number {
-  let last = -1;
-  for (const i of indexes) if (turn.items[i]!.type === "function_call") last = i;
+/** The last output index an action covers: a call, or the items before a limit the turn ran into. Text up to it is a
+ *  note; the text after it is the answer. */
+function lastActionIndex(turn: Turn, indexes: number[]): number {
+  let last = turn.limits.at(-1)?.after ?? -1;
+  for (const i of indexes) if (turn.items[i]!.type === "function_call" && i > last) last = i;
   return last;
 }
 
@@ -385,54 +422,89 @@ const TOOL_KIND: Record<string, StepKind> = {
   knowledge_search: "search",
   read_resource: "read",
   inspect_resource: "read",
-  materialize_resource: "prepare",
   materialize_sandbox_resource: "prepare",
   run_shell: "code",
   export_sandbox_file: "export",
 };
 
 const LABELS: Record<StepKind, [live: string, done: string]> = {
-  note: ["", ""],
   search: ["Đang tìm trong tài liệu", "Đã tìm trong tài liệu"],
   read: ["Đang đọc tài liệu", "Đã đọc tài liệu"],
+  view: ["Đang xem tệp", "Đã xem tệp"],
+  skill: ["Đang đọc hướng dẫn", "Đã đọc hướng dẫn"],
   prepare: ["Đang chuẩn bị tệp", "Đã chuẩn bị tệp"],
   code: ["Đang chạy mã", "Đã chạy mã"],
   export: ["Đang lưu tệp", "Đã lưu tệp"],
   tool: ["Đang xử lý", "Đã dùng công cụ"],
 };
 
-/** The flow in output order: notes (text before the last tool call, or commentary) and tool steps. */
-function stepsOf(turn: Turn, indexes: number[], lastCall: number): WorkStep[] {
+const LIMIT_LABELS: Record<RuntimeLimit, string> = {
+  steps: "Đã dừng vì đạt giới hạn số bước",
+  tool_calls: "Đã dừng vì đạt giới hạn số thao tác",
+  deadline: "Đã dừng vì hết thời gian cho phép",
+  command_timeout: "Một lệnh chạy quá thời gian",
+  resources: "Một lệnh bị dừng vì hết tài nguyên",
+};
+
+const isRuntimeLimit = (limit: unknown): limit is RuntimeLimit => typeof limit === "string" && Object.hasOwn(LIMIT_LABELS, limit);
+
+/**
+ * The flow in output order: assistant text (consecutive items as one entry, keyed by the first one's index), tool
+ * steps, and the limits the turn ran into, each after the items seen before it. Text is a note when it is marked
+ * commentary or a call or limit follows it; the text after the last of them is the answer being written. Entries only
+ * ever append or change in place: an entry's id never changes.
+ */
+function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] {
   const streaming = turn.status === "streaming";
   const outputs = new Map<string, string>();
   for (const i of indexes) {
     const it = turn.items[i]!;
     if (it.type === "function_call_output" && it.callId) outputs.set(it.callId, it.output ?? "");
   }
-  const steps: WorkStep[] = [];
+  const flow: FlowEntry[] = [];
   const seen = new Set<string>();
-  const final = indexes.at(-1);
+  let open: Extract<FlowEntry, { kind: "text" }> | null = null;
+  let limit = 0;
+  const limitsBefore = (index: number) => {
+    for (; limit < turn.limits.length && turn.limits[limit]!.after < index; limit++) {
+      const fact = turn.limits[limit]!;
+      flow.push({ kind: "limit", id: `limit-${limit}`, limit: fact.limit, label: LIMIT_LABELS[fact.limit] });
+      open = null;
+    }
+  };
   for (const i of indexes) {
+    limitsBefore(i);
     const it = turn.items[i]!;
-    if (isAssistantText(it) && (i < lastCall || it.phase === "commentary")) {
-      const text = it.parts.map((p) => p.text).join("").trim();
-      if (text) steps.push({ id: `note-${i}`, tool: "", kind: "note", label: "", text, live: streaming && !it.done && i === final });
+    if (isAssistantText(it)) {
+      const words = it.parts.map((p) => p.text).join("");
+      const note = i <= lastAction || it.phase === "commentary";
+      const live = streaming && !it.done;
+      if (open) {
+        open.text += words;
+        open.note ||= note;
+        open.live ||= live;
+      } else {
+        open = { kind: "text", id: `text-${i}`, text: words, note, live };
+        flow.push(open);
+      }
       continue;
     }
     if (it.type !== "function_call") continue;
+    open = null;
     const id = it.callId ?? `call-${i}`;
     seen.add(id);
-    steps.push(step(id, it.name ?? turn.tools[id]?.tool ?? "tool", turn.tools[id], outputs.get(id), it.arguments, streaming));
+    flow.push({ kind: "step", id: `step-${id}`, step: step(id, it.name ?? turn.tools[id]?.tool ?? "tool", turn.tools[id], outputs.get(id), it.arguments, streaming) });
   }
+  limitsBefore(Infinity);
   // Runtime facts for calls whose item hasn't arrived yet.
   for (const [id, fact] of Object.entries(turn.tools)) {
-    if (!seen.has(id)) steps.push(step(id, fact.tool, fact, outputs.get(id), undefined, streaming));
+    if (!seen.has(id)) flow.push({ kind: "step", id: `step-${id}`, step: step(id, fact.tool, fact, outputs.get(id), undefined, streaming) });
   }
-  return steps;
+  return flow.filter((e) => e.kind !== "text" || e.text.trim());
 }
 
 function step(id: string, tool: string, fact: ToolFact | undefined, output: string | undefined, args: string | undefined, streaming: boolean): WorkStep {
-  const kind = TOOL_KIND[tool] ?? "tool";
+  const kind = TOOL_KIND[tool] === "read" ? resourceKind(args) : TOOL_KIND[tool] ?? "tool";
   const live = streaming && output === undefined && (!fact || fact.state === "active");
   const bad = fact?.state === "failed" || fact?.state === "timeout";
   const [liveLabel, doneLabel] = LABELS[kind];
@@ -450,13 +522,25 @@ function step(id: string, tool: string, fact: ToolFact | undefined, output: stri
   return s;
 }
 
-/** The first query of a `knowledge_search` call (`{queries: [...]}`), once its arguments parse. */
+/** What a `read_resource` / `inspect_resource` call reads, once its `resource_id` is written out: a skill's
+ *  instructions (`/skills/…`; neither the path nor the skill's name shows), a sandbox file (a path), else a document. */
+function resourceKind(args: string | undefined): StepKind {
+  const id = streamedString(args && /"resource_id"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(args)?.[1]) ?? "";
+  if (id.startsWith("/skills/")) return "skill";
+  return id.includes("/") ? "view" : "read";
+}
+
+/** The first query of a `knowledge_search` call (`{queries: [...]}`), as far as its arguments have streamed: the live
+ *  row names what is searched while the model is still writing the call. */
 function searchQuery(args: string | undefined): string | undefined {
-  if (!args) return undefined;
+  return streamedString(args && /"quer(?:ies|y)"\s*:\s*\[?\s*"((?:[^"\\]|\\.)*)/.exec(args)?.[1])?.trim() || undefined;
+}
+
+/** A JSON string's streamed contents, decoded; a cut escape (`\`, `\u00`) waits for the rest of it. */
+function streamedString(written: string | undefined): string | undefined {
+  if (!written) return undefined;
   try {
-    const parsed = JSON.parse(args) as { queries?: unknown; query?: unknown };
-    const first = Array.isArray(parsed.queries) ? parsed.queries[0] : parsed.query;
-    return typeof first === "string" && first.trim() ? first.trim() : undefined;
+    return JSON.parse(`"${written.replace(/\\(u[0-9a-fA-F]{0,3})?$/, "")}"`) as string;
   } catch {
     return undefined;
   }

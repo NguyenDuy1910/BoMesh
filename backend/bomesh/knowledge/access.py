@@ -95,6 +95,7 @@ async def _facts(
             ItemRevision.file_name,
             Item.updated_at,
             parent.item_name,
+            parent.id,
         )
         .outerjoin(ItemRevision, ItemRevision.id == Item.current_revision_id)
         .outerjoin(parent, parent.id == Item.parent_item_id)
@@ -106,8 +107,9 @@ async def _facts(
             file_name=file_name,
             updated_at=updated_at,
             collection_title=collection_title,
+            collection_id=str(collection_id) if collection_id is not None else None,
         )
-        for item_id, mime_type, file_name, updated_at, collection_title in (
+        for item_id, mime_type, file_name, updated_at, collection_title, collection_id in (
             await session.execute(statement)
         ).all()
     }

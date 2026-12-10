@@ -1,0 +1,285 @@
+@use '../abstracts' as *;
+
+.hero {
+  position: relative;
+  overflow: hidden;
+  padding-top: calc(#{$navbar-height} + clamp(3rem, 1.5rem + 5vw, 5.5rem));
+  padding-bottom: section-space('compact');
+  background:
+    radial-gradient(60% 50% at 50% 0%, color('primary-soft', 0.75), transparent 70%),
+    radial-gradient(35% 35% at 100% 35%, color('accent-soft', 0.35), transparent 70%),
+    radial-gradient(35% 35% at 0% 60%, color('primary-soft', 0.45), transparent 70%),
+    color('bg');
+
+  // Faint dotted grid
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(color('primary', 0.12) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: radial-gradient(70% 60% at 50% 30%, #000 30%, transparent);
+    -webkit-mask-image: radial-gradient(70% 60% at 50% 30%, #000 30%, transparent);
+    pointer-events: none;
+  }
+
+  // Bottom fade into the next section
+  &::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0;
+    height: 30%;
+    background: linear-gradient(to bottom, transparent, color('bg'));
+    pointer-events: none;
+  }
+
+  &__mesh {
+    position: absolute;
+    inset: 4rem 0 auto;
+    width: 100%;
+    height: 34rem;
+    opacity: 0.55;
+    pointer-events: none;
+    mask-image: linear-gradient(to bottom, #000 40%, transparent);
+    -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  }
+
+  &__mesh-edges path {
+    fill: none;
+    stroke: palette('indigo', 200);
+    stroke-width: 1.25;
+  }
+
+  &__mesh-flow path {
+    fill: none;
+    stroke: palette('indigo', 400);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 9;
+  }
+
+  &__mesh-nodes circle {
+    fill: color('surface');
+    stroke: palette('indigo', 300);
+    stroke-width: 1.5;
+  }
+
+  @include motion-safe {
+    &__mesh-flow path {
+      animation: mesh-flow 3s linear infinite;
+    }
+  }
+
+  &__inner {
+    position: relative;
+    z-index: z('base');
+  }
+
+  &__content {
+    max-width: 64rem;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  &__badge {
+    display: inline-flex;
+    align-items: center;
+    gap: space(2);
+    margin-bottom: space(6);
+    padding: space(1) space(4) space(1) space(3);
+    border: 1px solid color('primary-soft');
+    border-radius: radius('pill');
+    background: color('surface', 0.8);
+    box-shadow: shadow('xs');
+    color: color('primary-strong');
+    @include type('small');
+    font-weight: weight('semibold');
+
+    .icon {
+      color: color('primary');
+    }
+  }
+
+  &__title {
+    @include type('display');
+    color: color('text');
+
+    span {
+      display: block;
+    }
+  }
+
+  &__title-accent {
+    background: linear-gradient(100deg, color('primary') 10%, palette('indigo', 500) 45%, color('accent-strong') 95%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  &__lead {
+    max-width: 40rem;
+    margin: space(6) auto 0;
+    color: color('text-muted');
+    @include type('lead');
+  }
+
+  &__actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: space(3);
+    margin-top: space(8);
+
+    @include respond-below(sm) {
+      .btn {
+        width: 100%;
+      }
+    }
+  }
+
+  &__try {
+    display: inline-flex;
+    align-items: center;
+    gap: space(2);
+    margin-top: space(5);
+    color: color('primary');
+    @include type('small');
+    font-weight: weight('semibold');
+    text-decoration: underline;
+    text-decoration-color: color('primary-soft');
+    text-underline-offset: 4px;
+    @include transition(text-decoration-color);
+
+    &:hover {
+      text-decoration-color: currentColor;
+    }
+  }
+
+  &__meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: space(3) space(6);
+    margin-top: space(6);
+    color: color('text-muted');
+    @include type('small');
+
+    li {
+      display: inline-flex;
+      align-items: center;
+      gap: space(2);
+    }
+
+    .icon {
+      color: color('success');
+    }
+  }
+
+  &__showcase {
+    position: relative;
+    max-width: 68rem;
+    margin: clamp(space(12), 2rem + 4vw, space(20)) auto 0;
+
+    // Soft glow behind the window
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 8% 6% -4%;
+      z-index: -1;
+      border-radius: radius('xl');
+      background: linear-gradient(120deg, palette('indigo', 400, 0.55), palette('cyan', 400, 0.4));
+      filter: blur(60px);
+    }
+
+    @include respond(lg) {
+      perspective: 2400px;
+
+      .frame--hero {
+        transform: rotateX(6deg);
+        transform-origin: center top;
+        @include transition(transform);
+      }
+
+      &:hover .frame--hero {
+        transform: rotateX(0deg);
+      }
+    }
+
+    .callout--source {
+      top: 18%;
+      left: -3%;
+    }
+
+    .callout--access {
+      right: -3%;
+      bottom: 16%;
+      animation-delay: -3.5s;
+    }
+
+    @include respond-below(md) {
+      .callout {
+        display: none;
+      }
+    }
+  }
+
+  &__caption {
+    position: relative;
+    z-index: z('raised');
+    margin-top: space(6);
+    color: color('text-subtle');
+    text-align: center;
+    @include type('caption');
+    font-weight: weight('regular');
+  }
+}
+
+@keyframes mesh-flow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+// --- Strip of supported sources and formats ---------------------------------
+.strip {
+  padding-block: space(8);
+  border-block: 1px solid color('border');
+  background: color('bg-subtle');
+
+  &__inner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: space(4);
+
+    @include respond(lg) {
+      flex-direction: row;
+      justify-content: space-between;
+    }
+  }
+
+  &__title {
+    color: color('text-subtle');
+    @include type('small');
+    font-weight: weight('semibold');
+  }
+
+  &__list {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: space(3) space(8);
+    color: color('text-muted');
+    @include type('body');
+    font-weight: weight('semibold');
+
+    li {
+      display: inline-flex;
+      align-items: center;
+      gap: space(2);
+    }
+
+    .icon {
+      color: color('primary');
+    }
+  }
+}

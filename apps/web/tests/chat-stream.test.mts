@@ -2,22 +2,35 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseFrame, SseDecoder } from "../src/modules/chat/sse.ts";
-import { emptyTurn, endTurn, reduceTurn, shellRuns, sourcesFromAnnotations, type StreamEvent, type Turn, type WireAnnotation } from "../src/modules/chat/turn.ts";
+import { emptyTurn, endTurn, reduceTurn, shellRuns, sourcesFromAnnotations, type FlowEntry, type StreamEvent, type Turn, type WireAnnotation } from "../src/modules/chat/turn.ts";
 
 // --- SSE framing ----------------------------------------------------------
 
-test("frames split across chunks, lines and CRLF come out whole", () => {
+test("frames split across chunks, lines and CRLF come out whole; ids and heartbeats are read", () => {
   const decoder = new SseDecoder();
   const out = [
-    ...decoder.push("event: response.output_text.delta\r\nda"),
+    ...decoder.push("id: 7\nevent: response.output_text.delta\r\nda"),
     ...decoder.push('ta: {"delta":"Hel'),
     ...decoder.push('lo"}\r'),
-    ...decoder.push("\n\r\n: keep-alive\n\nevent: response.completed\ndata: {}\n\n"),
+    ...decoder.push("\n\r\n: ping\n\nevent: response.completed\ndata: {}\n\n"),
   ];
   assert.deepEqual(out, [
-    { event: "response.output_text.delta", data: '{"delta":"Hello"}' },
-    { event: "response.completed", data: "{}" },
+    { event: "response.output_text.delta", data: '{"delta":"Hello"}', id: "7" },
+    { event: "response.completed", data: "{}", id: "7" },
   ]);
+});
+
+test("a frame arriving in many small chunks is scanned once, not once per chunk", () => {
+  // 64k of data in 1-byte pushes: the whole frame must not be re-scanned on every push.
+  const payload = `data: ${JSON.stringify({ output: "x".repeat(64 * 1024) })}\n\n`;
+  const decoder = new SseDecoder();
+  const started = performance.now();
+  let out: ReturnType<typeof decoder.push> = [];
+  for (const ch of payload) out = out.concat(decoder.push(ch));
+  const ms = performance.now() - started;
+  assert.equal(out.length, 1);
+  assert.equal(JSON.parse(out[0]!.data).output.length, 64 * 1024);
+  assert.ok(ms < 500, `${ms.toFixed(0)}ms for 64k single-byte pushes`);
 });
 
 test("a multi-byte character split between reads is decoded once", () => {
@@ -80,59 +93,166 @@ test("created names the assistant message; deltas build the answer", () => {
   assert.equal(turn.status, "streaming");
 });
 
-test("text written before a tool call is a note in the flow, in order; the answer is what follows the last call", () => {
+/** The flow as `[id, kind, words or label, note/live]` rows (a limit: `[id, "limit", label]`). */
+const rows = (turn: Turn) => turn.flow.map((e) => (e.kind === "text" ? [e.id, "text", e.text, e.note] : e.kind === "limit" ? [e.id, "limit", e.label] : [e.id, e.step.kind, e.step.label, e.step.live]));
+
+test("text written before a tool call becomes a note in place; the answer is what follows the last call", () => {
   const turn = run([
     { type: "response.output_item.added", output_index: 0, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "I’ll look through the HR policies." }] } },
     { type: "response.output_item.done", output_index: 0, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "I’ll look through the HR policies." }] } },
-    { type: "response.output_item.added", output_index: 1, item: { type: "function_call", call_id: "c1", name: "knowledge_search", arguments: '{"queries":["parental leave"]}' } },
+  ]);
+  // Nothing says yet whether an action follows: it is the answer being written.
+  assert.equal(turn.text, "I’ll look through the HR policies.");
+  assert.deepEqual(rows(turn), [["text-0", "text", "I’ll look through the HR policies.", false]]);
+
+  const searching = run([
+    { type: "response.output_item.added", output_index: 1, item: { type: "function_call", call_id: "c1", name: "knowledge_search", arguments: "" } },
+    { type: "response.function_call_arguments.delta", output_index: 1, delta: '{"queries":["parental le' },
     { type: "tool_started", call_id: "c1", tool_name: "knowledge_search" },
+  ], turn);
+  assert.equal(searching.text, "");
+  assert.deepEqual(rows(searching), [
+    ["text-0", "text", "I’ll look through the HR policies.", true],
+    ["step-c1", "search", "Đang tìm trong tài liệu", true],
   ]);
-  assert.equal(turn.text, "");
-  assert.deepEqual(turn.steps.map((s) => [s.kind, s.text ?? s.label, s.live]), [
-    ["note", "I’ll look through the HR policies.", false],
-    ["search", "Đang tìm trong tài liệu", true],
-  ]);
-  assert.equal(turn.steps[1]!.query, "parental leave");
+  assert.equal((searching.flow[1] as Extract<FlowEntry, { kind: "step" }>).step.query, "parental le", "the query shows as it is written");
 
   const done = run([
+    { type: "response.function_call_arguments.done", output_index: 1, arguments: '{"queries":["parental leave"]}' },
     { type: "tool_completed", call_id: "c1", tool_name: "knowledge_search", status: "completed" },
     { type: "response.output_item.done", output_index: 2, item: { type: "function_call_output", call_id: "c1", output: "…" } },
     { type: "response.output_item.added", output_index: 3, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "The policy covers it; I’ll read it." }] } },
     { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c2", name: "read_resource", arguments: "" } },
     { type: "response.output_item.done", output_index: 5, item: { type: "function_call_output", call_id: "c2", output: "…" } },
     { type: "response.output_text.delta", output_index: 6, content_index: 0, delta: "Answer" },
-  ], turn);
+  ], searching);
   assert.equal(done.text, "Answer");
   // Notes and actions interleave in output order; no counts or timings on any step.
-  assert.deepEqual(done.steps.map((s) => [s.kind, s.text ?? s.label, s.detail]), [
-    ["note", "I’ll look through the HR policies.", undefined],
-    ["search", "Đã tìm trong tài liệu", undefined],
-    ["note", "The policy covers it; I’ll read it.", undefined],
-    ["read", "Đã đọc tài liệu", undefined],
+  assert.deepEqual(rows(done), [
+    ["text-0", "text", "I’ll look through the HR policies.", true],
+    ["step-c1", "search", "Đã tìm trong tài liệu", false],
+    ["text-3", "text", "The policy covers it; I’ll read it.", true],
+    ["step-c2", "read", "Đã đọc tài liệu", false],
+    ["text-6", "text", "Answer", false],
   ]);
 });
 
-test("a note being written is live until its item is done", () => {
+test("the flow only grows: no entry ever changes its id or moves", () => {
+  const events: StreamEvent[] = [
+    { type: "response.output_item.added", output_index: 0, item: { type: "message", role: "assistant", content: [] } },
+    { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: "Looking " },
+    { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: "it up." },
+    { type: "response.output_item.added", output_index: 1, item: { type: "function_call", call_id: "c1", name: "knowledge_search", arguments: "" } },
+    { type: "tool_started", call_id: "c1", tool_name: "knowledge_search" },
+    { type: "tool_completed", call_id: "c1", tool_name: "knowledge_search", status: "completed" },
+    { type: "response.output_item.done", output_index: 2, item: { type: "function_call_output", call_id: "c1", output: "…" } },
+    { type: "response.output_item.added", output_index: 3, item: { type: "message", role: "assistant", content: [] } },
+    { type: "response.output_text.delta", output_index: 3, content_index: 0, delta: "Then " },
+    { type: "tool_started", call_id: "c2", tool_name: "run_shell" },
+    { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c2", name: "run_shell", arguments: "" } },
+    { type: "response.output_item.added", output_index: 6, item: { type: "message", role: "assistant", content: [] } },
+    { type: "response.output_text.delta", output_index: 6, content_index: 0, delta: "Done." },
+    { type: "response.completed", response: {} },
+  ];
+  let turn = emptyTurn(0);
+  for (const event of events) {
+    const before = turn.flow.map((e) => e.id);
+    turn = reduceTurn(turn, event, 1000);
+    assert.deepEqual(turn.flow.map((e) => e.id).slice(0, before.length), before, `after ${event.type}`);
+  }
+  assert.deepEqual(turn.flow.map((e) => e.id), ["text-0", "step-c1", "text-3", "step-c2", "text-6"]);
+});
+
+test("a resource read says what it reads by its resource_id: instructions, a sandbox file or a document; a limit is one note where it happened", () => {
+  const reading = run([
+    { type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c1", name: "read_resource", arguments: "" } },
+    { type: "response.function_call_arguments.delta", output_index: 0, delta: '{"resource_id":"/skills/xlsx/SKI' },
+    { type: "tool_started", call_id: "c1", tool_name: "read_resource" },
+  ]);
+  assert.deepEqual(rows(reading), [["step-c1", "read", "Đang đọc tài liệu", true]], "a resource_id still being written reads as today");
+
+  const skillRead = run([{ type: "response.function_call_arguments.delta", output_index: 0, delta: 'LL.md","offset":null' }], reading);
+  assert.deepEqual(rows(skillRead), [["step-c1", "skill", "Đang đọc hướng dẫn", true]]);
+  const skill = (skillRead.flow[0] as Extract<FlowEntry, { kind: "step" }>).step;
+  assert.equal(skill.query, undefined, "a skill read names no path or skill");
+  assert.equal(skill.detail, undefined);
+
+  const turn = run([
+    { type: "response.function_call_arguments.done", output_index: 0, arguments: '{"resource_id":"/skills/xlsx/SKILL.md","offset":null,"limit":null,"pages":null}' },
+    { type: "tool_completed", call_id: "c1", tool_name: "read_resource", status: "completed" },
+    { type: "response.output_item.done", output_index: 1, item: { type: "function_call_output", call_id: "c1", output: "…" } },
+    { type: "response.output_item.added", output_index: 2, item: { type: "function_call", call_id: "c2", name: "read_resource", arguments: '{"resource_id":"~/outputs/report.xlsx","offset":null,"limit":null,"pages":null}' } },
+    { type: "response.output_item.done", output_index: 3, item: { type: "function_call_output", call_id: "c2", output: "…" } },
+    { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c3", name: "inspect_resource", arguments: '{"resource_id":"/home/sandbox/work/chart.png"}' } },
+    { type: "response.output_item.done", output_index: 5, item: { type: "function_call_output", call_id: "c3", output: "…" } },
+    { type: "response.output_item.added", output_index: 6, item: { type: "function_call", call_id: "c4", name: "read_resource", arguments: '{"resource_id":"9b2f6c1e-4a7d-4c1b-8e2a-3f5d6c7b8a90","offset":null,"limit":null,"pages":null}' } },
+    { type: "response.output_item.done", output_index: 7, item: { type: "function_call_output", call_id: "c4", output: "…" } },
+    { type: "runtime_limit", limit: "tool_calls", message: "Tool call budget exhausted." },
+    { type: "runtime_limit", limit: "quota", message: "Not a limit the client knows." },
+    { type: "response.output_item.added", output_index: 8, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Here is what is done." }] } },
+    { type: "response.completed", response: {} },
+  ], skillRead);
+  assert.deepEqual(rows(turn), [
+    ["step-c1", "skill", "Đã đọc hướng dẫn", false],
+    ["step-c2", "view", "Đã xem tệp", false],
+    ["step-c3", "view", "Đã xem tệp", false],
+    ["step-c4", "read", "Đã đọc tài liệu", false],
+    ["limit-0", "limit", "Đã dừng vì đạt giới hạn số thao tác"],
+    ["text-8", "text", "Here is what is done.", false],
+  ]);
+  assert.equal(turn.text, "Here is what is done.");
+});
+
+test("each limit kind has its wording; an unknown one shows nothing; text before a limit is a note", () => {
+  const events: StreamEvent[] = [
+    { type: "response.output_item.added", output_index: 0, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Working on it." }] } },
+    { type: "runtime_limit", limit: "deadline", message: "Turn deadline reached." },
+    { type: "runtime_limit", limit: "unknown_limit", message: "?" },
+    { type: "runtime_limit", limit: "steps", message: "Step budget exhausted." },
+    { type: "runtime_limit", limit: "command_timeout", message: "A command timed out." },
+    { type: "runtime_limit", limit: "resources", message: "A command was killed (exit 137)." },
+    { type: "response.output_item.added", output_index: 1, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "Done so far." }] } },
+  ];
+  let turn = emptyTurn(0);
+  for (const event of events) {
+    const before = turn.flow.map((e) => e.id);
+    turn = reduceTurn(turn, event, 1000);
+    assert.deepEqual(turn.flow.map((e) => e.id).slice(0, before.length), before, `after ${event.type}`);
+  }
+  assert.deepEqual(rows(turn), [
+    ["text-0", "text", "Working on it.", true],
+    ["limit-0", "limit", "Đã dừng vì hết thời gian cho phép"],
+    ["limit-1", "limit", "Đã dừng vì đạt giới hạn số bước"],
+    ["limit-2", "limit", "Một lệnh chạy quá thời gian"],
+    ["limit-3", "limit", "Một lệnh bị dừng vì hết tài nguyên"],
+    ["text-1", "text", "Done so far.", false],
+  ]);
+  assert.equal(turn.text, "Done so far.");
+  assert.equal(reduceTurn(emptyTurn(0), { type: "runtime_limit", limit: "unknown_limit" }).flow.length, 0);
+});
+
+test("text marked commentary is a note from its first word", () => {
   const turn = run([
     { type: "response.output_item.added", output_index: 0, item: { type: "message", role: "assistant", phase: "commentary", content: [] } },
     { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: "Checking the handbook" },
   ]);
   assert.equal(turn.text, "", "commentary is never the answer");
-  assert.deepEqual(turn.steps.map((s) => [s.kind, s.live]), [["note", true]]);
+  assert.deepEqual(turn.flow.map((e) => e.kind === "text" && [e.note, e.live]), [[true, true]]);
 });
 
 test("a finished search shows what it found before the answer starts", () => {
   const found = [{ item: "workspaces/w1/items/doc-a", title: "Leave policy", mime_type: "application/pdf", collection: "HR", update_time: "2026-11-01T00:00:00Z", revision: "workspaces/w1/items/doc-a/revisions/2", structure_version: "0123456789abcdef", refs: ["texts/4"], quote: "Employees get 20 days.", location: "Annual leave", highlights: [{ pageNumber: 4, boxes: [] }] }];
+  const step = (turn: Turn) => (turn.flow[0] as Extract<FlowEntry, { kind: "step" }>).step;
   const turn = run([
     { type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c1", name: "knowledge_search", arguments: "" } },
     { type: "tool_started", call_id: "c1", tool_name: "knowledge_search" },
     { type: "tool_completed", call_id: "c1", tool_name: "knowledge_search", status: "completed", sources: found },
   ]);
   assert.equal(turn.text, "");
-  assert.deepEqual(turn.steps.map((s) => [s.live, s.sources]), [[false, found]]);
+  assert.deepEqual([step(turn).live, step(turn).sources], [false, found]);
 
   const live = run([{ type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c1", name: "knowledge_search", arguments: "" } }]);
-  assert.equal(live.steps[0]!.sources, undefined, "nothing is listed while the search runs");
+  assert.equal(step(live).sources, undefined, "nothing is listed while the search runs");
 });
 
 test("citation annotations group references under one number per document", () => {
@@ -224,7 +344,7 @@ test("stopping a live turn marks it interrupted and settles live steps", () => {
   const live = run([{ type: "tool_started", call_id: "c1", tool_name: "knowledge_search" }]);
   const stopped = endTurn(live, "interrupted", undefined, 5);
   assert.equal(stopped.status, "interrupted");
-  assert.equal(stopped.steps[0]!.live, false);
+  assert.equal((stopped.flow[0] as Extract<FlowEntry, { kind: "step" }>).step.live, false);
   // A settled turn is never reopened.
   assert.equal(endTurn(stopped, "failed"), stopped);
 });

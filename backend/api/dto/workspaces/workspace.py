@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from typing import Any, Literal
 
 from pydantic import Field
-from sqlalchemy import func
+from sqlalchemy import func, literal
 
 from api.aip import filtering
 from api.aip.fieldmask import MutableFields
@@ -132,6 +132,9 @@ WORKSPACE_FILTERS = FilterSchema(
             func.upper(Tenant.visibility),
             (visibility.upper() for visibility in TENANT_VISIBILITIES),
         ),
+        # The caller's own membership: not a column. It always holds in SQL; ``lists_memberships``
+        # reads it from the filter and ``WorkspaceService.list`` scopes the rows to it.
+        "membership": filtering.enum(literal("ACTIVE"), ("ACTIVE",)),
     }
 )
 
@@ -139,18 +142,39 @@ WORKSPACE_FILTERS = FilterSchema(
 def lists_public(filter: str | None) -> bool:
     """Whether ``filter`` has a top-level conjunct ``visibility = PUBLIC``: the public
     directory, which anyone may read, signed in or not (``WorkspaceService.list``)."""
-    return _public_conjunct(filtering.parse(filter))
+    return _top_level(filtering.parse(filter), "visibility", "PUBLIC")
 
 
-def _public_conjunct(node: filtering.Node | None) -> bool:
+def lists_memberships(filter: str | None) -> bool:
+    """Whether ``filter`` asks for the caller's own workspaces: ``membership = ACTIVE``,
+    a top-level conjunct (the only place it may appear), for platform callers too."""
+    node = filtering.parse(filter)
+    conjuncts = node.operands if isinstance(node, filtering.And) else (node,)
+    own = [c for c in conjuncts if _top_level(c, "membership", "ACTIVE")]
+    if any(_mentions(c, "membership") for c in conjuncts if c not in own):
+        raise InvalidArgument.for_field(
+            "filter", "membership may only be required with a top-level `membership = ACTIVE`."
+        )
+    return bool(own)
+
+
+def _top_level(node: filtering.Node | None, field: str, value: str) -> bool:
     if isinstance(node, filtering.And):
-        return any(_public_conjunct(operand) for operand in node.operands)
+        return any(_top_level(operand, field, value) for operand in node.operands)
     return (
         isinstance(node, filtering.Restriction)
-        and node.field == "visibility"
+        and node.field == field
         and node.operator is filtering.Operator.EQ
-        and node.value.text == "PUBLIC"
+        and node.value.text == value
     )
+
+
+def _mentions(node: filtering.Node | None, field: str) -> bool:
+    if isinstance(node, filtering.And | filtering.Or):
+        return any(_mentions(operand, field) for operand in node.operands)
+    if isinstance(node, filtering.Not):
+        return _mentions(node.operand, field)
+    return isinstance(node, filtering.Restriction) and node.field == field
 
 
 WORKSPACE_ORDER = OrderSchema(

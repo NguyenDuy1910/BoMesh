@@ -1,6 +1,6 @@
 "use client";
 
-import { Skeleton } from "@heroui/react";
+import { Button, Skeleton } from "@heroui/react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -122,6 +122,7 @@ function SessionBoundary({ platform, children }: { platform?: boolean; children:
 /** `(app)` layout body: session (or a visitor) → active workspace → workspace shell. */
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const href = useCurrentHref();
+  const router = useRouter();
   return (
     <SessionBoundary>
       <WorkspaceProvider
@@ -132,7 +133,16 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
             <main className="main">
               <div className="main__scroll">
                 <Page>
-                  <ErrorState error={error} title="Không mở được không gian làm việc này" onRetry={retry} />
+                  <ErrorState
+                    error={error}
+                    title="Không mở được không gian làm việc này"
+                    onRetry={retry}
+                    actions={
+                      <Button variant="secondary" onPress={() => router.push("/workspaces")}>
+                        Chọn không gian làm việc khác
+                      </Button>
+                    }
+                  />
                 </Page>
               </div>
             </main>

@@ -1,0 +1,116 @@
+@use 'sass:map';
+@use 'variables' as v;
+@use 'functions' as f;
+
+// Mobile-first breakpoint: @include respond(md) { … }
+@mixin respond($bp) {
+  @media (min-width: f.breakpoint($bp)) {
+    @content;
+  }
+}
+
+// Below a breakpoint: @include respond-below(md) { … }
+@mixin respond-below($bp) {
+  @media (max-width: (f.breakpoint($bp) - 0.02px)) {
+    @content;
+  }
+}
+
+// Typography level from $type-scale: @include type(h2);
+@mixin type($level) {
+  @if not map.has-key(v.$type-scale, $level) {
+    @error 'Unknown type level `#{$level}`.';
+  }
+  $t: map.get(v.$type-scale, $level);
+  font-size: map.get($t, size);
+  line-height: map.get($t, line-height);
+  font-weight: f.weight(map.get($t, weight));
+  letter-spacing: map.get($t, tracking);
+}
+
+// Animations only for people who have not asked for reduced motion.
+@mixin motion-safe {
+  @media (prefers-reduced-motion: no-preference) {
+    @content;
+  }
+}
+
+@mixin focus-ring($color: f.color('primary'), $offset: 3px) {
+  outline: 2px solid $color;
+  outline-offset: $offset;
+}
+
+@mixin visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@mixin transition($props...) {
+  transition-property: $props;
+  transition-duration: f.duration('base');
+  transition-timing-function: f.ease('standard');
+}
+
+// Light card surface shared by feature, problem, security and stat cards.
+@mixin card-surface($padding: f.space(6)) {
+  background: f.color('surface');
+  border: 1px solid f.color('border');
+  border-radius: f.radius('lg');
+  padding: $padding;
+  box-shadow: f.shadow('xs');
+}
+
+// Card that lifts on hover (pointer devices only).
+@mixin card-hover {
+  @include transition(transform, box-shadow, border-color);
+
+  @media (hover: hover) {
+    &:hover {
+      transform: translateY(-3px);
+      border-color: f.color('primary-soft');
+      box-shadow: f.shadow('md');
+    }
+  }
+}
+
+// Dark card surface for dark sections.
+@mixin card-surface-dark($padding: f.space(6)) {
+  background: f.color('dark-surface');
+  border: 1px solid f.color('dark-border');
+  border-radius: f.radius('lg');
+  padding: $padding;
+}
+
+// Mock UI panel used by illustrations (deep-dive, hero).
+@mixin mock-panel {
+  background: f.color('surface');
+  border: 1px solid f.color('border');
+  border-radius: f.radius('lg');
+  box-shadow: f.shadow('lg');
+}
+
+// Square icon tile.
+@mixin icon-tile($size: 2.75rem, $bg: f.color('primary-tint'), $fg: f.color('primary')) {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: $size;
+  height: $size;
+  border-radius: f.radius('md');
+  background: $bg;
+  color: $fg;
+}
+
+@mixin container($size: 'default') {
+  width: 100%;
+  max-width: f.container($size);
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 0.75rem + 2.5vw, 2.5rem);
+}

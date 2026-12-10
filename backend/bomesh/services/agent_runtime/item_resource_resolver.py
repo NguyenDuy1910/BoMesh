@@ -7,16 +7,22 @@ from typing import TYPE_CHECKING
 from uuid import UUID
 
 from docling_core.types.doc import DoclingDocument, ImageRefMode
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from bomesh.agent import ModelContent, ResourceRef
+from bomesh.agent import (
+    COLLECTION_MIME_TYPE,
+    ModelContent,
+    ResourceListing,
+    ResourceRef,
+)
 from bomesh.agent.protocol import InputImage
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Item, ItemRevision
 from bomesh.document_structure import StructureManifest, StructureRef
 from bomesh.iam import WorkspaceAccess
 from bomesh.services import DocumentNotFoundError, DocumentProcessingError
-from bomesh.services.knowledge_items.item_store import ItemService
+from bomesh.services.knowledge_items.item_store import ItemService, catalog_visibility
 from bomesh.services.knowledge_items.structure_store import StructureUnavailable
 
 if TYPE_CHECKING:
@@ -46,6 +52,8 @@ class ItemResourceResolver:
 
     async def inspect(self, resource: ResourceRef) -> dict[str, object]:
         item = await self._item(resource)
+        if item.item_kind == "collection":
+            return {"id": str(item.id), "name": item.item_name, "kind": "collection"}
         return {
             "id": str(item.id),
             "name": item.file_name or item.item_name,
@@ -54,6 +62,56 @@ class ItemResourceResolver:
             "kind": "image" if (item.mime_type or "").startswith("image/") else "file",
             "index_status": item.index_status,
         }
+
+    async def list(self, resource: ResourceRef, *, offset: int, limit: int) -> ResourceListing:
+        """A collection's sub-collections, then its published documents, by name.
+
+        The collection itself must be visible to the caller, and each entry passes
+        the catalog visibility rule (``item_model.md`` §6), the predicate every
+        list, search and count uses; unpublished drafts are never listed, as
+        retrieval never returns them.
+        """
+        if offset < 1 or limit < 1:
+            raise ValueError("listing offset and limit must be positive")
+        collection = await self._item(resource)
+        if collection.item_kind != "collection":
+            raise DocumentNotFoundError("resource is not a collection")
+        async with transaction_scope(self._sessions) as session:
+            visibility = await catalog_visibility(
+                session, self._access.authorizer, self._access.principal, self._access.workspace_id
+            )
+            scope = and_(
+                Item.parent_item_id == collection.id,
+                visibility.clause(),
+                or_(Item.item_kind == "collection", Item.is_published),
+            )
+            total = await session.scalar(
+                select(func.count()).select_from(select(Item.id).where(scope).subquery())
+            )
+            rows = (
+                await session.execute(
+                    select(Item.id, Item.item_kind, Item.item_name, ItemRevision.mime_type)
+                    .outerjoin(ItemRevision, ItemRevision.id == Item.current_revision_id)
+                    .where(scope)
+                    .order_by(Item.item_kind, Item.item_name, Item.id)
+                    .offset(offset - 1)
+                    .limit(limit)
+                )
+            ).all()
+        return ResourceListing(
+            entries=tuple(
+                ResourceRef(
+                    id=str(item_id),
+                    name=name or str(item_id),
+                    mime_type=COLLECTION_MIME_TYPE
+                    if kind == "collection"
+                    else (mime_type or "application/octet-stream"),
+                )
+                for item_id, kind, name, mime_type in rows
+            ),
+            total=int(total or 0),
+            offset=offset,
+        )
 
     async def read(self, resource: ResourceRef, *, max_characters: int) -> str:
         """The current revision's Structured Document as Markdown, clipped to the limit.

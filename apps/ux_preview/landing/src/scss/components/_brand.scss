@@ -1,0 +1,56 @@
+@use '../abstracts' as *;
+
+// Wordmark used until the final logo is supplied (see README › Placeholders).
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: space(2);
+  color: color('text');
+  font-weight: weight('bold');
+  font-size: 1.125rem;
+  letter-spacing: -0.02em;
+
+  &__mark {
+    display: inline-grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: radius('sm');
+    background: linear-gradient(135deg, color('primary'), color('accent-strong'));
+    color: color('on-primary');
+    font-size: 1rem;
+  }
+
+  &--on-dark {
+    color: color('dark-text');
+  }
+}
+
+.lang-switch {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid color('border');
+  border-radius: radius('pill');
+  background: color('bg-subtle');
+
+  &__option {
+    min-width: 2.5rem;
+    min-height: 2rem;
+    padding-inline: space(2);
+    border-radius: radius('pill');
+    color: color('text-muted');
+    @include type('caption');
+    font-weight: weight('semibold');
+    @include transition(background-color, color, box-shadow);
+
+    &:hover {
+      color: color('text');
+    }
+
+    &[aria-pressed='true'] {
+      background: color('surface');
+      color: color('primary');
+      box-shadow: shadow('xs');
+    }
+  }
+}

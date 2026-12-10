@@ -196,7 +196,7 @@ Everything else waits for the server: the control shows pending; the result appe
 | One field | Inline field error | Appears on submit (or on blur after the field was touched), clears as the person types, `aria-invalid`, focus moves to the first invalid field on submit |
 | A form or dialog submit | Section message at the top of the form/dialog | Dialog stays open, input kept, focus moves to the message; field errors also shown when the server returns `fieldViolations` |
 | An action on a visible row or card | Inline status on that object (e.g. "Couldn't move") + Try again | A toast only if the object is off-screen |
-| A region or page load | Error state replacing the region | Title + one-line reason + **Try again** (pending while retrying); keeps the rest of the page usable |
+| A region or page load | Error state replacing the region | Title + one-line reason + **Try again** (pending while retrying) only when trying again can help — not for no access or nothing there, where the way forward replaces it (e.g. *Choose another workspace*); keeps the rest of the page usable |
 | A background or off-screen action (upload, processing, export, a toast-initiated action) | **Persistent** danger toast keyed to the subject, with Try again or Open | Also reflected in the object's persistent status |
 | The whole app (offline, server unreachable, session expired) | Banner or the session dialog | One at a time; persists until resolved |
 
@@ -218,6 +218,11 @@ Everything else waits for the server: the control shows pending; the result appe
 | anything else | "Something went wrong. Try again." |
 
 The raw message is logged (console in development, telemetry if added) for diagnosis.
+
+- Each catalog entry also says whether trying again can help (`retry`, `reload`, none): an error state shows **Try again** only then.
+- A server message is shown only when the language catalog has it in Vietnamese and it explains a person's own input (a field, a duplicate, a precondition); never on a page load, where a failure blamed on input reads as *Something went wrong. Try again.* Field violations read the same way, else "This value isn't valid. Check it."
+- An Operation's `error` and a stream's `response.failed` status are described like the request that failed.
+- Implemented in the web client by `lib/errors.ts` (the catalog) and `describeError()` (`lib/api/client.ts`).
 
 ### 7.3 Retry
 

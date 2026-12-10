@@ -1,0 +1,271 @@
+// Design tokens. Every color, spacing, font, breakpoint, shadow and radius
+// used by the landing page is defined here and read through the functions
+// in `_functions.scss`; components never hard-code raw values.
+
+// ---------------------------------------------------------------------------
+// Palette (raw scales)
+// ---------------------------------------------------------------------------
+$palette: (
+  'indigo': (
+    50: #eef2ff,
+    100: #e0e7ff,
+    200: #c7d2fe,
+    300: #a5b4fc,
+    400: #818cf8,
+    500: #6366f1,
+    600: #4f46e5,
+    700: #4338ca,
+    800: #3730a3,
+    900: #312e81,
+    950: #1e1b4b,
+  ),
+  'cyan': (
+    200: #a5f3fc,
+    300: #67e8f9,
+    400: #22d3ee,
+    500: #06b6d4,
+    600: #0891b2,
+    700: #0e7490,
+  ),
+  'slate': (
+    0: #ffffff,
+    25: #fbfcfe,
+    50: #f8fafc,
+    100: #f1f5f9,
+    200: #e2e8f0,
+    300: #cbd5e1,
+    400: #94a3b8,
+    500: #64748b,
+    600: #475569,
+    700: #334155,
+    800: #1e293b,
+    900: #0f172a,
+    950: #0a0f1f,
+  ),
+  'emerald': (
+    50: #ecfdf5,
+    500: #10b981,
+    600: #059669,
+    700: #047857,
+  ),
+  'amber': (
+    50: #fffbeb,
+    300: #fcd34d,
+    500: #f59e0b,
+    800: #92400e,
+  ),
+  'rose': (
+    50: #fff1f2,
+    600: #e11d48,
+    700: #be123c,
+  ),
+);
+
+// ---------------------------------------------------------------------------
+// Semantic colors (what components use)
+// ---------------------------------------------------------------------------
+$colors: (
+  // Light surfaces
+  'bg': ('slate', 0),
+  'bg-subtle': ('slate', 50),
+  'bg-tint': ('indigo', 50),
+  'surface': ('slate', 0),
+  'border': ('slate', 200),
+  'border-strong': ('slate', 300),
+  'text': ('slate', 900),
+  'text-muted': ('slate', 600),
+  'text-subtle': ('slate', 500),
+
+  // Brand
+  'primary': ('indigo', 600),
+  'primary-hover': ('indigo', 700),
+  'primary-strong': ('indigo', 800),
+  'primary-soft': ('indigo', 100),
+  'primary-tint': ('indigo', 50),
+  'on-primary': ('slate', 0),
+  'accent': ('cyan', 500),
+  'accent-strong': ('cyan', 700),
+  'accent-soft': ('cyan', 200),
+
+  // Status
+  'success': ('emerald', 600),
+  'success-soft': ('emerald', 50),
+  'danger': ('rose', 700),
+  'danger-soft': ('rose', 50),
+  'placeholder-bg': ('amber', 50),
+  'placeholder-border': ('amber', 500),
+  'placeholder-text': ('amber', 800),
+  'placeholder-text-dark': ('amber', 300),
+
+  // Dark sections
+  'dark-bg': ('slate', 950),
+  'dark-surface': ('slate', 900),
+  'dark-surface-raised': ('slate', 800),
+  'dark-border': ('slate', 700),
+  'dark-text': ('slate', 50),
+  'dark-text-muted': ('slate', 400),
+  'dark-primary': ('indigo', 300),
+  'dark-accent': ('cyan', 300),
+);
+
+// ---------------------------------------------------------------------------
+// Typography
+// ---------------------------------------------------------------------------
+$font-families: (
+  'sans': ('Be Vietnam Pro', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif),
+  'mono': (ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace),
+);
+
+$font-weights: (
+  'regular': 400,
+  'medium': 500,
+  'semibold': 600,
+  'bold': 700,
+  'extrabold': 800,
+);
+
+// Each level: size (fluid where useful), line-height, weight, letter-spacing.
+$type-scale: (
+  'display': (
+    size: clamp(2.5rem, 1.5rem + 3.8vw, 4.5rem),
+    line-height: 1.04,
+    weight: 'extrabold',
+    tracking: -0.04em,
+  ),
+  'h2': (
+    size: clamp(1.875rem, 1.45rem + 1.8vw, 2.75rem),
+    line-height: 1.15,
+    weight: 'bold',
+    tracking: -0.025em,
+  ),
+  'h3': (
+    size: clamp(1.375rem, 1.2rem + 0.7vw, 1.75rem),
+    line-height: 1.25,
+    weight: 'semibold',
+    tracking: -0.015em,
+  ),
+  'h4': (
+    size: 1.125rem,
+    line-height: 1.4,
+    weight: 'semibold',
+    tracking: -0.01em,
+  ),
+  'lead': (
+    size: clamp(1.0625rem, 1rem + 0.35vw, 1.25rem),
+    line-height: 1.6,
+    weight: 'regular',
+    tracking: 0,
+  ),
+  'body': (
+    size: 1rem,
+    line-height: 1.65,
+    weight: 'regular',
+    tracking: 0,
+  ),
+  'small': (
+    size: 0.875rem,
+    line-height: 1.55,
+    weight: 'regular',
+    tracking: 0,
+  ),
+  'caption': (
+    size: 0.75rem,
+    line-height: 1.45,
+    weight: 'medium',
+    tracking: 0.01em,
+  ),
+  'eyebrow': (
+    size: 0.8125rem,
+    line-height: 1.4,
+    weight: 'semibold',
+    tracking: 0.08em,
+  ),
+);
+
+// ---------------------------------------------------------------------------
+// Spacing (rem scale, 1 = 0.25rem)
+// ---------------------------------------------------------------------------
+$spacing: (
+  0: 0,
+  1: 0.25rem,
+  2: 0.5rem,
+  3: 0.75rem,
+  4: 1rem,
+  5: 1.25rem,
+  6: 1.5rem,
+  8: 2rem,
+  10: 2.5rem,
+  12: 3rem,
+  14: 3.5rem,
+  16: 4rem,
+  20: 5rem,
+  24: 6rem,
+  32: 8rem,
+);
+
+// Fluid section rhythm
+$section-space: (
+  'default': clamp(4rem, 2.5rem + 6vw, 7.5rem),
+  'compact': clamp(3rem, 2rem + 4vw, 5rem),
+);
+
+// ---------------------------------------------------------------------------
+// Layout
+// ---------------------------------------------------------------------------
+$breakpoints: (
+  'sm': 576px,
+  'md': 768px,
+  'lg': 1024px,
+  'xl': 1280px,
+);
+
+$containers: (
+  'default': 1200px,
+  'narrow': 760px,
+  'wide': 1320px,
+);
+
+$navbar-height: 4.25rem;
+
+// ---------------------------------------------------------------------------
+// Shape and depth
+// ---------------------------------------------------------------------------
+$radii: (
+  'xs': 4px,
+  'sm': 8px,
+  'md': 12px,
+  'lg': 16px,
+  'xl': 24px,
+  'pill': 999px,
+);
+
+$shadows: (
+  'xs': (0 1px 2px rgba(15, 23, 42, 0.06)),
+  'sm': (0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 2px rgba(15, 23, 42, 0.04)),
+  'md': (0 8px 24px -8px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05)),
+  'lg': (0 24px 48px -16px rgba(30, 27, 75, 0.22), 0 4px 12px rgba(15, 23, 42, 0.06)),
+  'glow': (0 0 0 1px rgba(99, 102, 241, 0.25), 0 18px 48px -12px rgba(79, 70, 229, 0.45)),
+  'frame': (0 0 0 1px rgba(15, 23, 42, 0.06), 0 2px 4px rgba(15, 23, 42, 0.04), 0 32px 64px -24px rgba(30, 27, 75, 0.35)),
+  'frame-dark': (0 0 0 1px rgba(148, 163, 184, 0.14), 0 40px 80px -24px rgba(0, 0, 0, 0.6), 0 0 120px -20px rgba(99, 102, 241, 0.35)),
+);
+
+$z-layers: (
+  'base': 1,
+  'raised': 10,
+  'navbar': 100,
+  'skip-link': 1000,
+);
+
+// ---------------------------------------------------------------------------
+// Motion
+// ---------------------------------------------------------------------------
+$durations: (
+  'fast': 150ms,
+  'base': 250ms,
+  'slow': 600ms,
+);
+
+$easings: (
+  'standard': cubic-bezier(0.2, 0, 0, 1),
+  'emphasized': cubic-bezier(0.16, 1, 0.3, 1),
+);

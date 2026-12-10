@@ -1,6 +1,6 @@
 /* Knowledge › Map (modules/knowledge/map, /knowledge/map; preview styles/pages/atlas.css): the Knowledge Atlas. The workspace's
    identity block, then one canvas filling the rest of the page: territories (one per root
-   collection, faintly tinted in its colour), organisational nodes (icon = what
+   collection or top concept of the lens, faintly tinted in its colour), organisational nodes (icon = what
    it is, accent = whose it is), lighter document nodes and clusters, rounded
    orthogonal connectors, and floating chrome (tools, zoom, legend, inspector).
    Semantic zoom via .is-far / .is-near on .atlas; --k is the zoom.
@@ -65,12 +65,15 @@
 .ae.is-hot, .ae.is-related { stroke: color-mix(in oklab, var(--tone, var(--accent)) 85%, var(--foreground)); stroke-width: 2; }
 .ae.is-dim { opacity: 0.22; }
 
-/* Territories: a faint tint and hairline in the collection's colour; its description and a way into Knowledge on top. */
+/* Territories: a faint tint and hairline in the collection's or top concept's colour; its description and a way into Knowledge on top. */
 .atlas-band { position: absolute; border-radius: 26px; background: color-mix(in oklab, var(--tone, var(--muted)) 5%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone, var(--muted)) 16%, transparent); transition: opacity var(--dur); }
 .atlas-band--locked { background: transparent; box-shadow: none; outline: 1px dashed var(--border-secondary); outline-offset: -1px; }
+/* Not classified: neutral — the locked band's dashed hairline, on a readable surface. */
+.atlas-band--plain { background: color-mix(in oklab, var(--muted) 3%, var(--surface)); box-shadow: none; outline: 1px dashed var(--border-secondary); outline-offset: -1px; }
 .atlas-band.is-dim { opacity: 0.4; }
 /* Over a map background the canvas stops looking like a whiteboard: territories become a translucent tinted veil. */
 .atlas.has-bg .atlas-band:not(.atlas-band--locked) { background: color-mix(in oklab, color-mix(in oklab, var(--tone, var(--muted)) 8%, var(--surface)) 55%, transparent); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--tone, var(--muted)) 26%, transparent); }
+.atlas.has-bg .atlas-band--plain { box-shadow: none; }
 .atlas-band__head { position: absolute; left: 18px; right: 18px; top: 13px; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; line-height: 18px; color: var(--muted); }
 .atlas-band__head > .kb-mark { flex: none; }
 .atlas-band__desc { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -104,8 +107,9 @@
 .an--root { box-shadow: 0 0 0 1px color-mix(in oklab, var(--tone, var(--accent)) 30%, var(--card-border)), 0 6px 16px -10px color-mix(in oklab, var(--tone, var(--accent)) 45%, transparent); }
 .an--root .an__icon { background: var(--tone, var(--accent)); color: var(--white); }
 .an--root .an__title { font-size: 14px; line-height: 17px; }
-.an--locked .an__icon { background: var(--default); color: var(--muted); }
+.an--locked .an__icon, .an--plain .an__icon { background: var(--default); color: var(--muted); }
 .an--locked { background: transparent; box-shadow: 0 0 0 1px var(--border); }
+.an--plain { box-shadow: 0 0 0 1px var(--border); }
 /* The workspace node anchors the atlas. */
 .an--ws { gap: 10px; padding: 0 14px 0 12px; border-radius: 16px; box-shadow: 0 0 0 1px var(--card-border), 0 10px 28px -14px rgb(0 0 0 / 0.3); }
 .an--ws .ws-mark { flex: none; border-radius: 9px; }
@@ -169,6 +173,7 @@
 .atlas-level { position: relative; display: inline-flex; align-items: center; gap: 5px; color: var(--foreground); font-weight: 500; white-space: nowrap; }
 .atlas-level + .atlas-level::before { content: "›"; position: absolute; left: -12px; color: var(--muted); font-weight: 400; }
 .atlas-level--leaf { color: var(--muted); }
+.atlas-legend__lens { display: inline-flex; align-items: center; gap: 5px; color: var(--foreground); font-weight: 500; }
 .atlas-legend__marks { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .atlas-legend__marks > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 

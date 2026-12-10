@@ -189,8 +189,9 @@ function alertBox(tone, title, desc = '', actions = '', { soft = true, icon } = 
 function emptyState({ icon = 'inbox', title, desc = '', actions = '', tone = '', boxed = false, compact = false }) {
   return `<div class="${cx('empty-state', boxed && 'empty-state--boxed', compact && 'empty-state--compact')}" role="status"><div class="empty-state__icon ${tone ? 'empty-state__icon--' + tone : ''}">${ic(icon, 'i-lg')}</div><div class="empty-state__title">${esc(title)}</div>${desc ? `<div class="empty-state__description">${desc}</div>` : ''}${actions ? `<div class="empty-state__actions">${actions}</div>` : ''}</div>`;
 }
-function errorState({ title = 'This didn’t load', desc = 'Check your connection and try again. Nothing was lost.', boxed = true } = {}) {
-  return emptyState({ icon: 'alert-circle', tone: 'danger', title, desc: esc(desc), actions: btn('Try again', { icon: 'retry', act: 'retry-load' }), boxed });
+/** A load failure. `retry: false` when trying again can't help (no access, nothing there); `actions`: another way forward. */
+function errorState({ title = 'This didn’t load', desc = 'Check your connection and try again. Nothing was lost.', boxed = true, retry = true, actions = '' } = {}) {
+  return emptyState({ icon: 'alert-circle', tone: 'danger', title, desc: esc(desc), actions: (retry ? btn('Try again', { icon: 'retry', act: 'retry-load' }) : '') + actions, boxed });
 }
 function skelRows(n = 6) {
   return `<div class="table-root" aria-busy="true" aria-label="Loading"><div class="table__scroll" style="background:var(--surface);margin-top:36px">${Array.from({ length: n }, (_, i) => `<div class="row gap-12" style="padding:14px 16px;${i ? 'border-top:1px solid var(--separator)' : ''}"><span class="skeleton" style="width:32px;height:32px;border-radius:8px"></span><div class="grow stack gap-6"><span class="skeleton skeleton--line" style="width:${30 + (i * 17) % 35}%"></span><span class="skeleton skeleton--line" style="width:${18 + (i * 11) % 20}%;height:10px"></span></div><span class="skeleton skeleton--line hide-sm" style="width:72px"></span></div>`).join('')}</div></div>`;

@@ -21,9 +21,9 @@ from bomesh.agent.models import ConversationMessage
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Item, Message, MessageCitation, MessageItem
 from bomesh.document_structure import CitationTarget
-from bomesh.errors import FailedPrecondition, InvalidArgument
+from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument
 from bomesh.iam import ItemRef, WorkspaceAccess
-from bomesh.iam.visibility import is_visible
+from bomesh.iam.visibility import visible_items
 from bomesh.services.knowledge_items.item_store import ItemService
 
 GenerationState = Literal["completed", "interrupted", "failed"]
@@ -42,20 +42,25 @@ class ConversationService:
         conversation_id: UUID,
         *,
         access: WorkspaceAccess,
+        message_id: UUID,
         content: str,
         attachment_ids: Sequence[UUID],
         replace_from: UUID | None = None,
     ) -> Message:
-        """Store the user's message, replacing an earlier turn when asked.
+        """Store the user's message ``message_id``, replacing an earlier turn when asked.
 
         ``replace_from`` names an active user message of the conversation:
         under the conversation row lock it and every later message are
         superseded (kept, never deleted) before the new message is stored.
+        ``message_id`` already taken is ``ALREADY_EXISTS``: checked under the
+        same lock, so two sends of one client turn store it once.
         """
 
         text = content.strip()
         async with transaction_scope(self._session_factory) as session:
             conversation = await _locked_conversation(session, conversation_id, access)
+            if await session.get(Message, message_id) is not None:
+                raise AlreadyExists(f"Message {message_id} already exists.")
             now = datetime.now(UTC)
             if replace_from is not None:
                 start = await _replaceable_sequence(session, conversation.id, replace_from)
@@ -69,6 +74,7 @@ class ConversationService:
                     .values(superseded_at=now)
                 )
             message = Message(
+                id=message_id,
                 conversation_id=conversation.id,
                 role="user",
                 content=text,
@@ -167,16 +173,18 @@ class ConversationService:
         *,
         access: WorkspaceAccess,
     ) -> tuple[ResourceRef, ...]:
-        """Stable references for this turn's attachments (already authorized documents)."""
+        """Stable references for this turn's attachments (already authorized documents:
+        ``require_attachments``), in the order given, loaded in one query."""
 
+        ids = list(dict.fromkeys(resource_ids))
+        if not ids:
+            return ()
         async with transaction_scope(self._session_factory) as session:
-            items = ItemService(session)
-            return tuple(
-                [
-                    _resource_ref(await items.get_item(resource_id, access=access))
-                    for resource_id in dict.fromkeys(resource_ids)
-                ]
+            rows = await session.scalars(
+                select(Item).where(Item.id.in_(ids), Item.tenant_id == access.workspace_id)
             )
+            by_id = {item.id: item for item in rows}
+        return tuple(_resource_ref(by_id[item_id]) for item_id in ids if item_id in by_id)
 
     async def artifact_resource(self, artifact_id: UUID | None) -> ResourceRef | None:
         """The stable reference of an artifact a turn edits (already authorized: ``require_edit_artifact``)."""
@@ -196,11 +204,13 @@ class ConversationService:
     ) -> tuple[ConversationMessage, ...]:
         """Answered turns the agent may read, oldest first.
 
-        Only active messages count, so superseded attempts never return. A
-        question without an answer (stopped, failed, or still streaming) is
-        skipped, and the result always starts with a question.
-        ``before_message`` stops at the message a retry or edit is about to
-        replace.
+        Only active messages count, so superseded attempts never return. An
+        answer the user stopped stays, marked as cut short, so a follow-up
+        ("continue", or any question about it) reads what was already written.
+        A question without an answer (failed, still streaming, or stopped
+        before any text) is skipped, and the result always starts with a
+        question. ``before_message`` stops at the message a retry or edit is
+        about to replace.
         """
 
         if limit_messages < 1:
@@ -256,17 +266,15 @@ class ConversationService:
                 .limit(limit)
             )
             candidates = list(rows.scalars())
-        # Access is re-checked now: a permission revoked after the turn that
-        # referenced a document removes it from context.
-        return tuple(
-            [
-                _resource_ref(item)
-                for item in candidates
-                if await is_visible(
-                    access.authorizer, access.principal, ItemRef(access.workspace_id, item.id)
-                )
-            ]
+        # Access is re-checked now, for every candidate at once: a permission revoked after
+        # the turn that referenced a document removes it from context.
+        by_id = {item.id: item for item in candidates}
+        visible = await visible_items(
+            access.authorizer,
+            access.principal,
+            (ItemRef(access.workspace_id, item.id) for item in candidates),
         )
+        return tuple(_resource_ref(by_id[ref.item_id]) for ref in visible)
 
 
 async def _locked_conversation(
@@ -336,10 +344,14 @@ async def _next_sequence(session: AsyncSession, conversation_id: UUID) -> int:
     return int(current or 0) + 1
 
 
+#: Follows a stopped answer in the model's history: what it says was cut short, not finished.
+_STOPPED_NOTE = "[The user stopped this answer here, before it was finished.]"
+
+
 def _answered_turns(
     messages: Iterable[tuple[str, str, str]], limit: int
 ) -> tuple[ConversationMessage, ...]:
-    """Pair each completed answer with its question; drop questions left unanswered."""
+    """Pair each answer (completed, or stopped with text) with its question; drop questions left unanswered."""
 
     turns: list[ConversationMessage] = []
     question: str | None = None
@@ -347,9 +359,10 @@ def _answered_turns(
         if role == "user":
             # A later question replaces one that never got an answer.
             question = content
-        elif question is not None and state == "completed" and content:
+        elif question is not None and content and state in ("completed", "interrupted"):
+            answer = content if state == "completed" else f"{content.rstrip()}\n\n{_STOPPED_NOTE}"
             turns.append(ConversationMessage(role="user", content=question))
-            turns.append(ConversationMessage(role="assistant", content=content))
+            turns.append(ConversationMessage(role="assistant", content=answer))
             question = None
         else:
             question = None

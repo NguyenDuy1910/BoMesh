@@ -1,0 +1,76 @@
+@use 'sass:color';
+@use 'sass:map';
+@use 'sass:list';
+@use 'variables' as v;
+
+// Fails the build when a token is missing instead of emitting broken CSS.
+@function -token($map, $key, $kind) {
+  @if not map.has-key($map, $key) {
+    @error 'Unknown #{$kind} token `#{$key}`. Available: #{map.keys($map)}';
+  }
+  @return map.get($map, $key);
+}
+
+// Raw palette shade, e.g. palette('indigo', 600) or palette('indigo', 600, 0.3).
+@function palette($hue, $shade, $alpha: 1) {
+  $scale: -token(v.$palette, $hue, 'palette hue');
+  $value: -token($scale, $shade, 'palette shade (#{$hue})');
+  @if $alpha < 1 {
+    @return color.change($value, $alpha: $alpha);
+  }
+  @return $value;
+}
+
+// Semantic color, e.g. color('primary'). Optional alpha (0–1).
+@function color($name, $alpha: 1) {
+  $ref: -token(v.$colors, $name, 'color');
+  $value: palette(list.nth($ref, 1), list.nth($ref, 2));
+  @if $alpha < 1 {
+    @return color.change($value, $alpha: $alpha);
+  }
+  @return $value;
+}
+
+@function space($key) {
+  @return -token(v.$spacing, $key, 'spacing');
+}
+
+@function section-space($key: 'default') {
+  @return -token(v.$section-space, $key, 'section spacing');
+}
+
+@function radius($key) {
+  @return -token(v.$radii, $key, 'radius');
+}
+
+@function shadow($key) {
+  @return -token(v.$shadows, $key, 'shadow');
+}
+
+@function font($key) {
+  @return -token(v.$font-families, $key, 'font family');
+}
+
+@function weight($key) {
+  @return -token(v.$font-weights, $key, 'font weight');
+}
+
+@function z($key) {
+  @return -token(v.$z-layers, $key, 'z-index');
+}
+
+@function duration($key) {
+  @return -token(v.$durations, $key, 'duration');
+}
+
+@function ease($key) {
+  @return -token(v.$easings, $key, 'easing');
+}
+
+@function container($key: 'default') {
+  @return -token(v.$containers, $key, 'container');
+}
+
+@function breakpoint($key) {
+  @return -token(v.$breakpoints, $key, 'breakpoint');
+}

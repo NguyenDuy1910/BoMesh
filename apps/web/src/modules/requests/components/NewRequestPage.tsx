@@ -7,9 +7,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, Disclosure, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, NoMatches, Page, PageHeader, SearchInput, SkeletonRows, toast } from "@/components/ui";
-import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
+import { ApiError, errorMessage, fieldMessage, resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
-import { serverText, useMessages } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useItem } from "@/modules/knowledge/queries";
 import { SpaceMark, useSpace } from "@/modules/spaces";
@@ -291,7 +291,7 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
         onError: (err) => {
           if (err instanceof ApiError && err.fieldViolations.length) {
             const next: Record<string, string> = {};
-            for (const v of err.fieldViolations) if (v.field.startsWith("fields.")) next[v.field.slice(7)] = serverText(v.description);
+            for (const v of err.fieldViolations) if (v.field.startsWith("fields.")) next[v.field.slice(7)] = fieldMessage(v.description);
             if (Object.keys(next).length) return setErrs(next);
           }
           if (err instanceof ApiError && err.reason === "REQUEST_NOT_ELIGIBLE") setPhase("checking");
