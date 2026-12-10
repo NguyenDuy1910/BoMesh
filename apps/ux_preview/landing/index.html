@@ -1,0 +1,901 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="meta.title">BoMesh — Hỏi tài liệu công ty, nhận câu trả lời có nguồn</title>
+  <meta name="description" data-i18n-attr="content:meta.description" content="BoMesh giúp nhân viên hỏi đáp trên tài liệu nội bộ của doanh nghiệp. Mỗi câu trả lời đều chỉ rõ nguồn, và mỗi người chỉ thấy những gì mình được phép xem.">
+  <meta name="theme-color" content="#4f46e5">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="assets/css/main.css">
+  <script>document.documentElement.classList.add('js');</script>
+  <script src="src/js/i18n.js" defer></script>
+  <script src="src/js/main.js" defer></script>
+</head>
+<body>
+  <!-- Icon sprite (inline so the page also works from file://) -->
+  <svg class="u-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-quote" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 12a2 2 0 0 0 2-2V8H8"/><path d="M14 12a2 2 0 0 0 2-2V8h-2"/></symbol>
+      <symbol id="i-message" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-plug" viewBox="0 0 24 24"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+      <symbol id="i-badge" viewBox="0 0 24 24"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76Z"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+      <symbol id="i-clipboard" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+      <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.53 13.53 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="m2 2 20 20"/></symbol>
+      <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol>
+      <symbol id="i-building" viewBox="0 0 24 24"><path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z"/><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2"/><path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/><path d="M10 6h4"/><path d="M10 10h4"/><path d="M10 14h4"/><path d="M10 18h4"/></symbol>
+      <symbol id="i-bank" viewBox="0 0 24 24"><path d="M3 22h18"/><path d="M6 18v-7"/><path d="M10 18v-7"/><path d="M14 18v-7"/><path d="M18 18v-7"/><path d="m12 2 8 5H4Z"/></symbol>
+      <symbol id="i-graduation" viewBox="0 0 24 24"><path d="M21.42 10.92a1 1 0 0 0-.02-1.84L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.83l8.57 3.91a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol>
+      <symbol id="i-server" viewBox="0 0 24 24"><rect width="20" height="8" x="2" y="2" rx="2"/><rect width="20" height="8" x="2" y="14" rx="2"/><path d="M6 6h.01"/><path d="M6 18h.01"/></symbol>
+      <symbol id="i-key" viewBox="0 0 24 24"><path d="m15.5 7.5 2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4"/><path d="m21 2-9.6 9.6"/><circle cx="7.5" cy="15.5" r="5.5"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+      <symbol id="i-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+      <symbol id="i-map" viewBox="0 0 24 24"><path d="M14.1 6.3 9.9 4.2a2 2 0 0 0-1.8 0L3.6 6.4A1 1 0 0 0 3 7.3v12.1a1 1 0 0 0 1.4.9l3.7-1.9a2 2 0 0 1 1.8 0l4.2 2.1a2 2 0 0 0 1.8 0l4.5-2.2a1 1 0 0 0 .6-.9V5.3a1 1 0 0 0-1.4-.9l-3.7 1.9a2 2 0 0 1-1.8 0z"/><path d="M15 5.8v15"/><path d="M9 3.2v15"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="m19 15 .8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></symbol>
+      <symbol id="i-scan" viewBox="0 0 24 24"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="i-play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m10 8 6 4-6 4Z"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/></symbol>
+      <symbol id="i-tag" viewBox="0 0 24 24"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r="1"/></symbol>
+      <symbol id="i-mail" viewBox="0 0 24 24"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></symbol>
+      <symbol id="i-external" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip-link" href="#main" data-i18n="nav.skip">Chuyển đến nội dung chính</a>
+
+  <!-- ===================================================== Navbar -->
+  <header class="navbar" data-navbar>
+    <div class="navbar__inner container">
+      <!-- LOGO: replace .brand__mark with <img src="assets/images/logo.svg" alt="BoMesh"> when the logo is ready -->
+      <a class="brand" href="#top" aria-label="BoMesh">
+        <span class="brand__mark" aria-hidden="true">B</span>
+        <span class="brand__name">BoMesh</span>
+      </a>
+
+      <nav class="navbar__menu" id="primary-menu" aria-label="Menu chính" data-i18n-attr="aria-label:nav.label" data-menu>
+        <ul class="navbar__links" role="list">
+          <li><a class="navbar__link" href="#features" data-i18n="nav.features">Tính năng</a></li>
+          <li><a class="navbar__link" href="#solution" data-i18n="nav.solution">Giải pháp</a></li>
+          <li><a class="navbar__link" href="#how-it-works" data-i18n="nav.how">Cách hoạt động</a></li>
+          <li><a class="navbar__link" href="#try" data-i18n="nav.try">Dùng thử</a></li>
+          <li><a class="navbar__link" href="#contact" data-i18n="nav.contact">Liên hệ</a></li>
+        </ul>
+        <a class="btn btn--primary btn--block navbar__menu-cta" href="#contact" data-i18n="cta.demo">Đặt lịch demo</a>
+      </nav>
+
+      <div class="navbar__actions">
+        <div class="lang-switch" role="group" aria-label="Ngôn ngữ / Language">
+          <button class="lang-switch__option" type="button" data-lang="vi" aria-pressed="true" lang="vi">VI</button>
+          <button class="lang-switch__option" type="button" data-lang="en" aria-pressed="false" lang="en">EN</button>
+        </div>
+        <a class="btn btn--primary navbar__cta" href="#contact" data-i18n="cta.demo">Đặt lịch demo</a>
+        <button class="navbar__toggle" type="button" aria-expanded="false" aria-controls="primary-menu" data-menu-toggle>
+          <svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg>
+          <span class="u-visually-hidden" data-i18n="nav.menu">Mở menu</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <!-- ===================================================== Hero -->
+    <section class="hero" id="top" aria-labelledby="hero-title">
+      <svg class="hero__mesh" viewBox="0 0 1200 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false">
+        <g class="hero__mesh-edges">
+          <path d="M60 120 L220 60 L380 140 L540 70 L700 130 L860 60 L1020 120 L1160 70"/>
+          <path d="M40 300 L180 230 L340 320 L500 250 L660 330 L820 240 L980 320 L1140 250"/>
+          <path d="M60 120 L180 230 M220 60 L340 320 M380 140 L500 250 M540 70 L660 330 M700 130 L820 240 M860 60 L980 320 M1020 120 L1140 250"/>
+          <path d="M220 60 L180 230 M380 140 L340 320 M540 70 L500 250 M700 130 L660 330 M860 60 L820 240 M1020 120 L980 320 M1160 70 L1140 250"/>
+          <path d="M40 300 L120 470 L340 320 L420 480 L660 330 L760 470 L980 320 L1080 480 L1140 250"/>
+        </g>
+        <g class="hero__mesh-flow">
+          <path d="M380 140 L500 250 L660 330"/>
+          <path d="M860 60 L820 240 L660 330"/>
+          <path d="M180 230 L340 320 L500 250"/>
+        </g>
+        <g class="hero__mesh-nodes">
+          <circle cx="60" cy="120" r="4"/><circle cx="220" cy="60" r="5"/><circle cx="380" cy="140" r="6"/><circle cx="540" cy="70" r="4"/>
+          <circle cx="700" cy="130" r="5"/><circle cx="860" cy="60" r="6"/><circle cx="1020" cy="120" r="4"/><circle cx="1160" cy="70" r="5"/>
+          <circle cx="40" cy="300" r="4"/><circle cx="180" cy="230" r="6"/><circle cx="340" cy="320" r="5"/><circle cx="500" cy="250" r="7"/>
+          <circle cx="660" cy="330" r="8"/><circle cx="820" cy="240" r="6"/><circle cx="980" cy="320" r="5"/><circle cx="1140" cy="250" r="4"/>
+          <circle cx="120" cy="470" r="4"/><circle cx="420" cy="480" r="4"/><circle cx="760" cy="470" r="4"/><circle cx="1080" cy="480" r="4"/>
+        </g>
+      </svg>
+
+      <div class="hero__inner container">
+        <div class="hero__content">
+          <p class="hero__badge">
+            <svg class="icon icon--sm" aria-hidden="true"><use href="#i-sparkles"/></svg>
+            <span data-i18n="hero.badge">Trợ lý tri thức cho doanh nghiệp</span>
+          </p>
+          <h1 class="hero__title" id="hero-title">
+            <span data-i18n="hero.title1">Hỏi tài liệu công ty,</span>
+            <span class="hero__title-accent" data-i18n="hero.title2">nhận câu trả lời có nguồn</span>
+          </h1>
+          <p class="hero__lead" data-i18n="hero.lead">BoMesh đọc tài liệu nội bộ của doanh nghiệp và trả lời câu hỏi của nhân viên. Mỗi câu trả lời đều chỉ rõ lấy từ tài liệu nào, và mỗi người chỉ thấy những gì mình được phép xem.</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary btn--lg" href="#contact">
+              <svg class="icon btn__icon" aria-hidden="true"><use href="#i-calendar"/></svg>
+              <span data-i18n="cta.demo">Đặt lịch demo</span>
+            </a>
+            <a class="btn btn--secondary btn--lg" href="#how-it-works">
+              <svg class="icon btn__icon" aria-hidden="true"><use href="#i-play"/></svg>
+              <span data-i18n="cta.how">Xem cách hoạt động</span>
+            </a>
+          </div>
+          <a class="hero__try" href="#try">
+            <span data-i18n="hero.try">Hoặc tự trải nghiệm bản demo tương tác</span>
+            <svg class="icon icon--sm" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+          </a>
+          <ul class="hero__meta" role="list">
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="hero.meta1">Câu trả lời luôn kèm nguồn</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="hero.meta2">Đúng quyền xem của từng người</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="hero.meta3">Dùng ngay trên trình duyệt</span></li>
+          </ul>
+        </div>
+
+        <div class="hero__showcase">
+          <figure class="frame frame--hero">
+            <div class="frame__bar" aria-hidden="true"><span class="frame__dots"><i></i><i></i><i></i></span><span class="frame__title">BoMesh</span></div>
+            <picture>
+              <source media="(max-width: 575px)" srcset="assets/images/screens/chat-answer.webp" width="1492" height="1560">
+              <img class="frame__img" src="assets/images/screens/chat.webp" width="2880" height="1800" alt="Giao diện BoMesh: câu trả lời về một học phần, mỗi ý gắn số trích dẫn và danh sách tài liệu nguồn bên dưới." data-i18n-attr="alt:hero.shotAlt" fetchpriority="high">
+            </picture>
+          </figure>
+          <div class="callout callout--source" aria-hidden="true">
+            <span class="callout__icon"><svg class="icon icon--sm"><use href="#i-quote"/></svg></span>
+            <span><strong data-i18n="hero.callout1Title">Có nguồn</strong><span data-i18n="hero.callout1Text">Bấm số trích dẫn để mở tài liệu gốc</span></span>
+          </div>
+          <div class="callout callout--access" aria-hidden="true">
+            <span class="callout__icon callout__icon--accent"><svg class="icon icon--sm"><use href="#i-shield"/></svg></span>
+            <span><strong data-i18n="hero.callout2Title">Đúng quyền</strong><span data-i18n="hero.callout2Text">Chỉ dùng tài liệu bạn được xem</span></span>
+          </div>
+        </div>
+        <p class="hero__caption" data-i18n="hero.caption">Ảnh chụp từ BoMesh đang chạy, với kho tài liệu mẫu của một trường đại học.</p>
+      </div>
+    </section>
+
+    <!-- ===================================================== Trust strip -->
+    <section class="strip" aria-label="Làm việc với tài liệu bạn đang có" data-i18n-attr="aria-label:strip.label">
+      <div class="container strip__inner">
+        <p class="strip__title" data-i18n="strip.title">Làm việc với tài liệu bạn đang có</p>
+        <ul class="strip__list" role="list">
+          <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-layers"/></svg>Confluence</li>
+          <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-folder"/></svg>Google Drive</li>
+          <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-file"/></svg>PDF</li>
+          <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-file"/></svg>Word</li>
+          <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-file"/></svg>Excel</li>
+          <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-file"/></svg>PowerPoint</li>
+          <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-scan"/></svg><span data-i18n="strip.scan">Bản scan</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ===================================================== Problem -->
+    <section class="section" id="problem" aria-labelledby="problem-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="problem.eyebrow">Vấn đề</p>
+          <h2 class="section__title" id="problem-title" data-i18n="problem.title">Tri thức có sẵn, nhưng khó tìm và khó tin</h2>
+          <p class="section__lead" data-i18n="problem.lead">Doanh nghiệp nào cũng có hàng nghìn tài liệu quý giá. Vấn đề là nhân viên không tìm được đúng thứ họ cần, đúng lúc họ cần.</p>
+        </header>
+        <div class="problem-grid">
+          <article class="problem-card reveal">
+            <span class="problem-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span>
+            <h3 class="problem-card__title" data-i18n="problem.p1.title">Mất thời gian tìm kiếm</h3>
+            <p class="problem-card__text" data-i18n="problem.p1.text">Quy định, quy trình, biểu mẫu nằm rải rác ở nhiều nơi. Nhân viên phải hỏi đồng nghiệp hoặc lục tìm qua email và thư mục chung.</p>
+          </article>
+          <article class="problem-card reveal">
+            <span class="problem-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg></span>
+            <h3 class="problem-card__title" data-i18n="problem.p2.title">Câu trả lời không kiểm chứng được</h3>
+            <p class="problem-card__text" data-i18n="problem.p2.text">Chatbot thông thường trả lời rất trôi chảy nhưng không cho biết thông tin lấy từ đâu. Sai một chi tiết có thể dẫn tới một quyết định sai.</p>
+          </article>
+          <article class="problem-card reveal">
+            <span class="problem-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-eye-off"/></svg></span>
+            <h3 class="problem-card__title" data-i18n="problem.p3.title">Lo ngại lộ thông tin nội bộ</h3>
+            <p class="problem-card__text" data-i18n="problem.p3.text">Đưa tài liệu vào AI mà không kiểm soát quyền xem, thông tin mật có thể đến tay những người không được phép biết.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== Solution -->
+    <section class="section section--subtle" id="solution" aria-labelledby="solution-title">
+      <div class="container solution">
+        <div class="solution__intro reveal">
+          <p class="section__eyebrow" data-i18n="solution.eyebrow">Giải pháp</p>
+          <h2 class="section__title" id="solution-title" data-i18n="solution.title">Một trợ lý hiểu tài liệu của bạn, và biết giữ bí mật</h2>
+          <p class="section__lead" data-i18n="solution.lead">BoMesh trả lời dựa trên chính tài liệu của doanh nghiệp, không tự suy đoán. Bạn luôn biết câu trả lời đến từ đâu, và ai được xem những gì.</p>
+          <a class="btn btn--secondary" href="#how-it-works">
+            <span data-i18n="cta.how">Xem cách hoạt động</span>
+            <svg class="icon btn__icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+          </a>
+        </div>
+        <ol class="pillar-list" role="list">
+          <li class="pillar reveal">
+            <span class="pillar__icon"><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg></span>
+            <div>
+              <h3 class="pillar__title" data-i18n="solution.s1.title">Câu trả lời luôn kèm nguồn</h3>
+              <p class="pillar__text" data-i18n="solution.s1.text">Mỗi ý trong câu trả lời gắn với tài liệu gốc. Bấm vào là thấy ngay đoạn văn được trích dẫn.</p>
+            </div>
+          </li>
+          <li class="pillar reveal">
+            <span class="pillar__icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></span>
+            <div>
+              <h3 class="pillar__title" data-i18n="solution.s2.title">Đúng người, đúng tài liệu</h3>
+              <p class="pillar__text" data-i18n="solution.s2.text">Ai không được xem tài liệu nào thì trợ lý cũng không dùng tài liệu đó để trả lời họ.</p>
+            </div>
+          </li>
+          <li class="pillar reveal">
+            <span class="pillar__icon"><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg></span>
+            <div>
+              <h3 class="pillar__title" data-i18n="solution.s3.title">Tri thức được kiểm duyệt</h3>
+              <p class="pillar__text" data-i18n="solution.s3.text">Người phụ trách duyệt tài liệu trước khi trợ lý sử dụng. Mọi phiên bản và thay đổi đều được lưu lại.</p>
+            </div>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===================================================== Features (bento) -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="features.eyebrow">Tính năng</p>
+          <h2 class="section__title" id="features-title" data-i18n="features.title">Mọi thứ nhân viên cần để tìm đúng thông tin</h2>
+        </header>
+        <ul class="bento" role="list">
+          <li class="bento__card bento__card--wide bento__card--shot reveal">
+            <div class="bento__text">
+              <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-message"/></svg></span>
+              <h3 class="bento__title" data-i18n="features.f1.title">Hỏi bằng ngôn ngữ tự nhiên</h3>
+              <p class="bento__desc" data-i18n="features.f1.text">Đặt câu hỏi như đang hỏi một đồng nghiệp am hiểu. Trợ lý tổng hợp câu trả lời từ nhiều tài liệu cùng lúc.</p>
+            </div>
+            <div class="bento__shot">
+              <img src="assets/images/screens/chat-answer.webp" width="1492" height="1560" loading="lazy" alt="Câu trả lời của BoMesh chia thành các ý, mỗi ý có số trích dẫn." data-i18n-attr="alt:features.f1.alt">
+            </div>
+          </li>
+          <li class="bento__card reveal">
+            <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg></span>
+            <h3 class="bento__title" data-i18n="features.f2.title">Trích dẫn kiểm chứng được</h3>
+            <p class="bento__desc" data-i18n="features.f2.text">Mở đúng đoạn văn trong tài liệu gốc chỉ với một cú bấm.</p>
+          </li>
+          <li class="bento__card reveal">
+            <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-shield"/></svg></span>
+            <h3 class="bento__title" data-i18n="features.f3.title">Đúng quyền từng người</h3>
+            <p class="bento__desc" data-i18n="features.f3.text">Mỗi người chỉ nhận câu trả lời từ tài liệu mình được xem.</p>
+          </li>
+          <li class="bento__card reveal">
+            <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg></span>
+            <h3 class="bento__title" data-i18n="features.f4.title">Tìm kiếm thông minh</h3>
+            <p class="bento__desc" data-i18n="features.f4.text">Hiểu ý câu hỏi, kể cả khi bạn không nhớ chính xác tên tài liệu.</p>
+          </li>
+          <li class="bento__card reveal">
+            <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-scan"/></svg></span>
+            <h3 class="bento__title" data-i18n="features.f5.title">Đọc mọi loại tài liệu</h3>
+            <p class="bento__desc" data-i18n="features.f5.text">PDF, Word, Excel, PowerPoint, cả bản scan và file nén.</p>
+          </li>
+          <li class="bento__card bento__card--wide bento__card--shot bento__card--reverse reveal">
+            <div class="bento__text">
+              <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-map"/></svg></span>
+              <h3 class="bento__title" data-i18n="features.f6.title">Bản đồ tri thức</h3>
+              <p class="bento__desc" data-i18n="features.f6.text">Nhìn toàn cảnh kho tài liệu theo lĩnh vực và chủ đề. Tài liệu được tự động sắp xếp vào đúng chỗ.</p>
+            </div>
+            <div class="bento__shot">
+              <img src="assets/images/screens/map-detail.webp" width="2480" height="1640" loading="lazy" alt="Bản đồ tài liệu của BoMesh nhóm tài liệu theo lĩnh vực và chủ đề." data-i18n-attr="alt:features.f6.alt">
+            </div>
+          </li>
+          <li class="bento__card reveal">
+            <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg></span>
+            <h3 class="bento__title" data-i18n="features.f7.title">Duyệt trước khi công bố</h3>
+            <p class="bento__desc" data-i18n="features.f7.text">Nhân viên đóng góp tài liệu, người phụ trách duyệt rồi mới công bố.</p>
+          </li>
+          <li class="bento__card reveal">
+            <span class="bento__icon"><svg class="icon" aria-hidden="true"><use href="#i-tag"/></svg></span>
+            <h3 class="bento__title" data-i18n="features.f8.title">Phân loại tự động</h3>
+            <p class="bento__desc" data-i18n="features.f8.text">Mỗi tài liệu được gắn lĩnh vực, nghiệp vụ, loại tài liệu và đối tượng phù hợp.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ===================================================== Deep dive -->
+    <section class="section section--subtle" id="deep-dive" aria-labelledby="deep-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="deep.eyebrow">Trải nghiệm</p>
+          <h2 class="section__title" id="deep-title" data-i18n="deep.title">Đơn giản cho nhân viên, an tâm cho lãnh đạo</h2>
+        </header>
+
+        <div class="deep-dive">
+          <!-- 1. Verify -->
+          <article class="deep-dive__item reveal">
+            <div class="deep-dive__content">
+              <p class="deep-dive__eyebrow"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-quote"/></svg><span data-i18n="deep.d1.eyebrow">Kiểm chứng</span></p>
+              <h3 class="deep-dive__title" data-i18n="deep.d1.title">Bấm vào nguồn, thấy ngay đoạn được trích</h3>
+              <p class="deep-dive__text" data-i18n="deep.d1.text">Không cần tin mù quáng vào AI. Mỗi số trích dẫn mở tài liệu gốc và tô sáng đúng đoạn văn đã dùng để trả lời.</p>
+              <ul class="check-list" role="list">
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d1.b1">Đoạn được trích dẫn hiện nổi bật trong tài liệu</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d1.b2">Chuyển nhanh giữa các đoạn trích</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d1.b3">Hỏi tiếp ngay trên tài liệu đó</span></li>
+              </ul>
+            </div>
+            <figure class="deep-dive__visual">
+              <div class="frame">
+                <img class="frame__img" src="assets/images/screens/citation-panel.webp" width="1920" height="1588" loading="lazy" alt="Tài liệu gốc mở từ một trích dẫn, đoạn được trích dẫn được tô màu." data-i18n-attr="alt:deep.d1.alt">
+              </div>
+            </figure>
+          </article>
+
+          <!-- 2. Permissions -->
+          <article class="deep-dive__item deep-dive__item--reverse reveal">
+            <div class="deep-dive__content">
+              <p class="deep-dive__eyebrow"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-shield"/></svg><span data-i18n="deep.d2.eyebrow">Bảo mật</span></p>
+              <h3 class="deep-dive__title" data-i18n="deep.d2.title">Cùng một câu hỏi, mỗi người thấy đúng phần của mình</h3>
+              <p class="deep-dive__text" data-i18n="deep.d2.text">BoMesh tôn trọng quyền xem tài liệu của từng phòng ban. Tài liệu bạn không được xem sẽ không bao giờ xuất hiện trong câu trả lời dành cho bạn.</p>
+              <ul class="check-list" role="list">
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d2.b1">Phân quyền theo phòng ban, nhóm hoặc từng người</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d2.b2">Chia sẻ đường dẫn không làm lộ tài liệu</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d2.b3">Nhân viên có thể gửi yêu cầu xin quyền xem</span></li>
+              </ul>
+            </div>
+            <div class="deep-dive__visual deep-dive__visual--panel" role="img" aria-label="Minh họa: hai nhân viên hỏi cùng một câu, người không có quyền không thấy báo cáo ngân sách nội bộ." data-i18n-attr="aria-label:deep.d2.visual">
+              <div class="mock-access" aria-hidden="true">
+                <div class="mock-access__user">
+                  <p class="mock-access__name"><span class="mock-access__avatar">L</span><span data-i18n="deep.d2.userA">Lan · Phòng Tài chính</span></p>
+                  <ul class="mock-access__docs" role="list">
+                    <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="deep.d2.doc1">Chính sách chi tiêu</span></li>
+                    <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="deep.d2.doc2">Báo cáo ngân sách nội bộ</span></li>
+                  </ul>
+                </div>
+                <div class="mock-access__user">
+                  <p class="mock-access__name"><span class="mock-access__avatar mock-access__avatar--alt">M</span><span data-i18n="deep.d2.userB">Minh · Phòng Kỹ thuật</span></p>
+                  <ul class="mock-access__docs" role="list">
+                    <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-file"/></svg><span data-i18n="deep.d2.doc1">Chính sách chi tiêu</span></li>
+                    <li class="mock-access__hidden"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-lock"/></svg><span data-i18n="deep.d2.hidden">Không có quyền xem, không được dùng</span></li>
+                  </ul>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <!-- 3. Classification -->
+          <article class="deep-dive__item deep-dive__item--wide reveal">
+            <div class="deep-dive__content">
+              <p class="deep-dive__eyebrow"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-tag"/></svg><span data-i18n="deep.dc.eyebrow">Phân loại</span></p>
+              <h3 class="deep-dive__title" data-i18n="deep.dc.title">Tài liệu tự xếp vào đúng chỗ</h3>
+              <p class="deep-dive__text" data-i18n="deep.dc.text">Khi xử lý, BoMesh đọc nội dung và xếp mỗi tài liệu theo bộ phân loại của doanh nghiệp: lĩnh vực, nghiệp vụ, loại tài liệu, đối tượng sử dụng. Nhãn nào chưa đủ chắc chắn được đưa vào mục Gợi ý để người phụ trách chấp nhận chỉ với một cú bấm.</p>
+              <ul class="check-list" role="list">
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.dc.b1">Dùng bộ phân loại riêng, nhập nhanh từ file Excel</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.dc.b2">Đề xuất nhãn mới khi tài liệu chưa khớp nhãn nào</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.dc.b3">Chỉnh sửa của người duyệt được ghi nhận để cải thiện bộ phân loại</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.dc.b4">Nhân viên lọc tài liệu theo từng nhóm phân loại</span></li>
+              </ul>
+            </div>
+            <figure class="deep-dive__visual deep-dive__visual--stack">
+              <div class="frame">
+                <img class="frame__img" src="assets/images/screens/classify-suggestions.webp" width="2728" height="1800" loading="lazy" alt="Mục Gợi ý: các nhãn trợ lý đề xuất cho tài liệu, người phụ trách chấp nhận hoặc xem lại." data-i18n-attr="alt:deep.dc.alt">
+              </div>
+              <div class="frame frame--inset">
+                <img class="frame__img" src="assets/images/screens/taxonomy.webp" width="2728" height="1800" loading="lazy" alt="Bộ phân loại theo lĩnh vực, nghiệp vụ, loại tài liệu và đối tượng." data-i18n-attr="alt:deep.dc.altInset">
+              </div>
+            </figure>
+          </article>
+
+          <!-- 4. Governance -->
+          <article class="deep-dive__item deep-dive__item--reverse reveal">
+            <div class="deep-dive__content">
+              <p class="deep-dive__eyebrow"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-badge"/></svg><span data-i18n="deep.d3.eyebrow">Kiểm duyệt</span></p>
+              <h3 class="deep-dive__title" data-i18n="deep.d3.title">Bạn quyết định tài liệu nào trợ lý được dùng</h3>
+              <p class="deep-dive__text" data-i18n="deep.d3.text">Nhân viên gửi tài liệu, người phụ trách xem lại rồi mới công bố. Bảng quản lý cho thấy tình trạng từng tài liệu: đã xử lý chưa, đã công bố chưa, thuộc chủ đề nào.</p>
+              <ul class="check-list" role="list">
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d3.b1">Gửi cả thư mục chỉ với thao tác kéo thả</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d3.b2">Tự động gợi ý chủ đề cho từng tài liệu</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="deep.d3.b3">Tài liệu chỉ đến với cả nhóm sau khi được công bố</span></li>
+              </ul>
+            </div>
+            <figure class="deep-dive__visual deep-dive__visual--stack">
+              <div class="frame">
+                <img class="frame__img" src="assets/images/screens/studio-detail.webp" width="2680" height="1720" loading="lazy" alt="Bảng quản lý tài liệu với trạng thái xử lý, công bố và chủ đề của từng tài liệu." data-i18n-attr="alt:deep.d3.alt">
+              </div>
+              <div class="frame frame--inset">
+                <img class="frame__img" src="assets/images/screens/contribute.webp" width="1204" height="1016" loading="lazy" alt="Hộp thoại gửi tài liệu: kéo thả tệp hoặc thư mục, người duyệt xem trước khi công bố." data-i18n-attr="alt:deep.d3.altInset">
+              </div>
+            </figure>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== How it works -->
+    <section class="section section--dark" id="how-it-works" aria-labelledby="how-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="how.eyebrow">Cách hoạt động</p>
+          <h2 class="section__title" id="how-title" data-i18n="how.title">Bắt đầu chỉ với bốn bước</h2>
+          <p class="section__lead" data-i18n="how.lead">Không thay đổi cách đội ngũ đang làm việc. Tài liệu vẫn ở chỗ cũ, BoMesh giúp mọi người dùng chúng dễ hơn.</p>
+        </header>
+
+        <ol class="steps" role="list">
+          <li class="step reveal">
+            <span class="step__icon"><svg class="icon" aria-hidden="true"><use href="#i-plug"/></svg></span>
+            <span class="step__number">01</span>
+            <h3 class="step__title" data-i18n="how.s1.title">Kết nối tài liệu</h3>
+            <p class="step__text" data-i18n="how.s1.text">Kết nối Confluence, Google Drive hoặc tải tài liệu lên.</p>
+          </li>
+          <li class="step reveal">
+            <span class="step__icon"><svg class="icon" aria-hidden="true"><use href="#i-badge"/></svg></span>
+            <span class="step__number">02</span>
+            <h3 class="step__title" data-i18n="how.s2.title">Duyệt và công bố</h3>
+            <p class="step__text" data-i18n="how.s2.text">BoMesh tự đọc và phân loại. Người phụ trách chọn tài liệu nào được dùng.</p>
+          </li>
+          <li class="step reveal">
+            <span class="step__icon"><svg class="icon" aria-hidden="true"><use href="#i-message"/></svg></span>
+            <span class="step__number">03</span>
+            <h3 class="step__title" data-i18n="how.s3.title">Nhân viên đặt câu hỏi</h3>
+            <p class="step__text" data-i18n="how.s3.text">Hỏi bằng ngôn ngữ tự nhiên ngay trên trình duyệt, không cần cài đặt.</p>
+          </li>
+          <li class="step reveal">
+            <span class="step__icon"><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg></span>
+            <span class="step__number">04</span>
+            <h3 class="step__title" data-i18n="how.s4.title">Kiểm chứng tức thì</h3>
+            <p class="step__text" data-i18n="how.s4.text">Mỗi câu trả lời kèm nguồn. Bấm để xem đúng đoạn trong tài liệu gốc.</p>
+          </li>
+        </ol>
+
+        <figure class="showcase reveal">
+          <div class="frame frame--dark">
+            <div class="frame__bar" aria-hidden="true"><span class="frame__dots"><i></i><i></i><i></i></span><span class="frame__title" data-i18n="how.shotTitle">BoMesh · Tài liệu</span></div>
+            <img class="frame__img" src="assets/images/screens/knowledge.webp" width="2880" height="1800" loading="lazy" alt="Trang Tài liệu của BoMesh: duyệt theo lĩnh vực, nghiệp vụ, loại tài liệu và danh sách tài liệu mới cập nhật." data-i18n-attr="alt:how.shotAlt">
+          </div>
+          <figcaption class="showcase__caption" data-i18n="how.caption">Trang Tài liệu: nhân viên duyệt theo lĩnh vực, nghiệp vụ hoặc loại tài liệu, hoặc hỏi trợ lý ở bất cứ đâu.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ===================================================== Try the interactive demo -->
+    <section class="section try" id="try" aria-labelledby="try-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="try.eyebrow">Dùng thử</p>
+          <h2 class="section__title" id="try-title" data-i18n="try.title">Tự trải nghiệm BoMesh ngay tại đây</h2>
+          <p class="section__lead" data-i18n="try.lead">Bản demo tương tác mô phỏng giao diện BoMesh với dữ liệu mẫu: duyệt tài liệu, hỏi trợ lý, gửi và duyệt tài liệu. Không cần đăng ký hay cài đặt.</p>
+        </header>
+
+        <div class="try__stage reveal" data-preview>
+          <div class="frame frame--try">
+            <div class="frame__bar">
+              <span class="frame__dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="frame__title" data-i18n="try.frameTitle">BoMesh · Bản demo tương tác</span>
+              <a class="frame__action" href="../ux-preview.html#/knowledge" target="_blank" rel="noopener">
+                <span data-i18n="try.open">Mở toàn màn hình</span>
+                <svg class="icon icon--sm" aria-hidden="true"><use href="#i-external"/></svg>
+              </a>
+            </div>
+            <div class="try__viewport" data-preview-viewport>
+              <img class="try__poster" src="assets/images/screens/ux-preview.webp" width="2880" height="1800" loading="lazy" alt="Bản demo tương tác của BoMesh: trang Tài liệu của doanh nghiệp mẫu Northwind." data-i18n-attr="alt:try.posterAlt">
+              <div class="try__overlay">
+                <button class="btn btn--primary btn--lg" type="button" data-preview-load data-src="../ux-preview.html#/knowledge">
+                  <svg class="icon btn__icon" aria-hidden="true"><use href="#i-play"/></svg>
+                  <span data-i18n="try.start">Bắt đầu dùng thử</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <ul class="try__tips" role="list">
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-building"/></svg><span data-i18n="try.tip1">Chọn Northwind (doanh nghiệp), Finx (ngân hàng số) hoặc UTE (trường đại học) ở thanh điều khiển phía dưới bản demo.</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-users"/></svg><span data-i18n="try.tip2">Đổi vai trò để xem góc nhìn của nhân viên hoặc quản trị viên. Mật khẩu của mọi tài khoản mẫu: demo.</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-sparkles"/></svg><span data-i18n="try.tip3">Dữ liệu và câu trả lời trong bản demo được dựng sẵn để minh họa; ảnh chụp ở các phần trên lấy từ sản phẩm thật.</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== Use cases -->
+    <section class="section" id="use-cases" aria-labelledby="usecases-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="uc.eyebrow">Ứng dụng theo ngành</p>
+          <h2 class="section__title" id="usecases-title" data-i18n="uc.title">Phù hợp với nhiều loại tổ chức</h2>
+        </header>
+
+        <div class="tabs reveal" data-tabs>
+          <div class="tabs__list" role="tablist" aria-label="Ứng dụng theo ngành" data-i18n-attr="aria-label:uc.tablist">
+            <button class="tabs__tab" type="button" role="tab" id="tab-enterprise" aria-controls="panel-enterprise" aria-selected="true">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="#i-building"/></svg><span data-i18n="uc.t1.tab">Tập đoàn &amp; doanh nghiệp</span>
+            </button>
+            <button class="tabs__tab" type="button" role="tab" id="tab-finance" aria-controls="panel-finance" aria-selected="false" tabindex="-1">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="#i-bank"/></svg><span data-i18n="uc.t2.tab">Tài chính – Ngân hàng</span>
+            </button>
+            <button class="tabs__tab" type="button" role="tab" id="tab-education" aria-controls="panel-education" aria-selected="false" tabindex="-1">
+              <svg class="icon icon--sm" aria-hidden="true"><use href="#i-graduation"/></svg><span data-i18n="uc.t3.tab">Giáo dục – Đại học</span>
+            </button>
+          </div>
+
+          <div class="tabs__panel" role="tabpanel" id="panel-enterprise" aria-labelledby="tab-enterprise" tabindex="0">
+            <div class="use-case">
+              <div class="use-case__scenario">
+                <h3 class="use-case__title" data-i18n="uc.t1.title">Một nơi để hỏi về chính sách, quy trình, hướng dẫn</h3>
+                <p data-i18n="uc.t1.text">Nhân viên mới hỏi về chế độ nghỉ phép, quy trình mua sắm hay hướng dẫn sử dụng hệ thống, và nhận câu trả lời ngay từ tài liệu chính thức của công ty.</p>
+                <blockquote class="use-case__example">
+                  <span class="use-case__example-label" data-i18n="uc.exampleLabel">Câu hỏi ví dụ</span>
+                  <span data-i18n="uc.t1.example">“Quy trình onboarding cho nhân viên mới gồm những bước nào?”</span>
+                </blockquote>
+              </div>
+              <ul class="use-case__features check-list" role="list">
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t1.b1">Nhân viên tự tìm câu trả lời thay vì hỏi phòng Nhân sự, Hành chính</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t1.b2">Mỗi phòng ban chỉ thấy tài liệu của mình</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t1.b3">Nhân viên tự đóng góp tài liệu, trưởng bộ phận duyệt</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t1.b4">Mỗi công ty con có không gian riêng, dữ liệu tách biệt</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="tabs__panel" role="tabpanel" id="panel-finance" aria-labelledby="tab-finance" tabindex="0" hidden>
+            <div class="use-case">
+              <div class="use-case__scenario">
+                <h3 class="use-case__title" data-i18n="uc.t2.title">Trả lời nhất quán theo đúng quy định đang hiệu lực</h3>
+                <p data-i18n="uc.t2.text">Giao dịch viên và nhân viên vận hành tra cứu quy định, điều kiện sản phẩm, quy trình xử lý, và luôn có nguồn để đối chiếu khi cần.</p>
+                <blockquote class="use-case__example">
+                  <span class="use-case__example-label" data-i18n="uc.exampleLabel">Câu hỏi ví dụ</span>
+                  <span data-i18n="uc.t2.example">“Điều kiện miễn phí thường niên thẻ tín dụng hiện hành là gì?”</span>
+                </blockquote>
+              </div>
+              <ul class="use-case__features check-list" role="list">
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t2.b1">Tài liệu mật của từng khối không bị lộ sang khối khác</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t2.b2">Trích dẫn đúng phiên bản quy định đang dùng</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t2.b3">Nhật ký đầy đủ phục vụ kiểm tra nội bộ</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t2.b4">Xin quyền xem tài liệu qua quy trình phê duyệt</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="tabs__panel" role="tabpanel" id="panel-education" aria-labelledby="tab-education" tabindex="0" hidden>
+            <div class="use-case">
+              <div class="use-case__scenario">
+                <h3 class="use-case__title" data-i18n="uc.t3.title">Quy chế, đề cương, biểu mẫu, tra cứu trong vài cú bấm</h3>
+                <p data-i18n="uc.t3.text">Sinh viên và giảng viên hỏi về quy chế đào tạo, đề cương học phần hay thủ tục hành chính. Ảnh chụp trên trang này được lấy từ chính một kho tài liệu như vậy.</p>
+                <blockquote class="use-case__example">
+                  <span class="use-case__example-label" data-i18n="uc.exampleLabel">Câu hỏi ví dụ</span>
+                  <span data-i18n="uc.t3.example">“Học phần Kế hoạch kinh doanh đánh giá sinh viên như thế nào?”</span>
+                </blockquote>
+              </div>
+              <ul class="use-case__features check-list" role="list">
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t3.b1">Đọc được cả văn bản scan</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t3.b2">Sắp xếp theo khoa, ngành và chủ đề</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t3.b3">Mỗi khoa, phòng ban tự quản lý tài liệu của mình</span></li>
+                <li class="check-list__item"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="uc.t3.b4">Không gian cộng tác cho nhóm và lớp học</span></li>
+              </ul>
+            </div>
+          </div>
+        </div>
+        <p class="note reveal">
+          <span data-i18n="uc.note">Các kịch bản được xây dựng từ tính năng hiện có, chưa phải case study khách hàng.</span>
+          <span class="placeholder" data-i18n="ph.caseStudy">[CẦN CASE STUDY: khách hàng thí điểm, ngành, kết quả]</span>
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================================================== Security & control -->
+    <section class="section section--subtle" id="security" aria-labelledby="security-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="sec.eyebrow">An toàn &amp; kiểm soát</p>
+          <h2 class="section__title" id="security-title" data-i18n="sec.title">Tài liệu của bạn luôn trong tầm kiểm soát</h2>
+        </header>
+        <ul class="security-grid" role="list">
+          <li class="security-card reveal">
+            <span class="security-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-users"/></svg></span>
+            <h3 class="security-card__title" data-i18n="sec.c1.title">Phân quyền rõ ràng</h3>
+            <p class="security-card__text" data-i18n="sec.c1.text">Cấp quyền xem và quản lý theo phòng ban, nhóm hoặc từng người.</p>
+          </li>
+          <li class="security-card reveal">
+            <span class="security-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-building"/></svg></span>
+            <h3 class="security-card__title" data-i18n="sec.c2.title">Tách biệt giữa các đơn vị</h3>
+            <p class="security-card__text" data-i18n="sec.c2.text">Mỗi công ty con, mỗi đơn vị có không gian riêng, dữ liệu không lẫn vào nhau.</p>
+          </li>
+          <li class="security-card reveal">
+            <span class="security-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-clipboard"/></svg></span>
+            <h3 class="security-card__title" data-i18n="sec.c3.title">Nhật ký hoạt động</h3>
+            <p class="security-card__text" data-i18n="sec.c3.text">Biết ai đã làm gì, khi nào. Xuất ra bảng tính khi cần kiểm tra.</p>
+          </li>
+          <li class="security-card reveal">
+            <span class="security-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-key"/></svg></span>
+            <h3 class="security-card__title" data-i18n="sec.c4.title">Đăng nhập an toàn</h3>
+            <p class="security-card__text" data-i18n="sec.c4.text">Đăng nhập bằng tài khoản riêng hoặc tài khoản Google của công ty.</p>
+          </li>
+          <li class="security-card reveal">
+            <span class="security-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-lock"/></svg></span>
+            <h3 class="security-card__title" data-i18n="sec.c5.title">Thông tin kết nối được mã hóa</h3>
+            <p class="security-card__text" data-i18n="sec.c5.text">Mật khẩu kết nối tới Confluence, Google Drive được mã hóa khi lưu.</p>
+          </li>
+          <li class="security-card reveal">
+            <span class="security-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-history"/></svg></span>
+            <h3 class="security-card__title" data-i18n="sec.c6.title">Không mất dữ liệu cũ</h3>
+            <p class="security-card__text" data-i18n="sec.c6.text">Mọi phiên bản tài liệu được giữ lại; tài liệu bị xóa vẫn có thể khôi phục.</p>
+          </li>
+        </ul>
+
+        <div class="deploy-panel reveal">
+          <div class="deploy-panel__content">
+            <span class="deploy-panel__icon"><svg class="icon" aria-hidden="true"><use href="#i-server"/></svg></span>
+            <div>
+              <h3 class="deploy-panel__title" data-i18n="sec.deploy.title">Có thể triển khai trên hạ tầng của doanh nghiệp</h3>
+              <p class="deploy-panel__text" data-i18n="sec.deploy.text">Tài liệu gốc được lưu ở nơi doanh nghiệp lựa chọn. Đội ngũ BoMesh sẽ cùng bộ phận CNTT của bạn chọn cách triển khai phù hợp.</p>
+              <p class="placeholder placeholder--block" data-i18n="ph.deployModel">[CẦN XÁC NHẬN: các hình thức triển khai thương mại — SaaS, private cloud, on-premise]</p>
+            </div>
+          </div>
+          <ul class="deploy-panel__list" role="list">
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-globe"/></svg><span data-i18n="sec.deploy.l1">Nhân viên dùng qua trình duyệt, không cần cài đặt</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-folder"/></svg><span data-i18n="sec.deploy.l2">Tài liệu vẫn nằm ở hệ thống hiện có</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-shield"/></svg><span data-i18n="sec.deploy.l3">Quyền xem do doanh nghiệp quyết định</span></li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== Integrations -->
+    <section class="section" id="integrations" aria-labelledby="integrations-title">
+      <div class="container integrations">
+        <div class="integrations__intro reveal">
+          <p class="section__eyebrow" data-i18n="int.eyebrow">Tích hợp</p>
+          <h2 class="section__title" id="integrations-title" data-i18n="int.title">Dùng tài liệu ở nơi chúng đang nằm</h2>
+          <p class="section__lead" data-i18n="int.lead">Không cần chuyển dữ liệu thủ công. Kết nối nguồn có sẵn hoặc kéo thả tệp; thay đổi ở nguồn được đồng bộ về BoMesh.</p>
+          <ul class="integration-list" role="list">
+            <li class="integration">
+              <span class="integration__logo integration__logo--confluence" aria-hidden="true"><svg class="icon"><use href="#i-layers"/></svg></span>
+              <span><strong>Confluence</strong><span data-i18n="int.confluence">Trang wiki và tài liệu của các nhóm</span></span>
+            </li>
+            <li class="integration">
+              <span class="integration__logo integration__logo--drive" aria-hidden="true"><svg class="icon"><use href="#i-folder"/></svg></span>
+              <span><strong>Google Drive</strong><span data-i18n="int.drive">Thư mục và tệp dùng chung</span></span>
+            </li>
+            <li class="integration">
+              <span class="integration__logo" aria-hidden="true"><svg class="icon"><use href="#i-upload"/></svg></span>
+              <span><strong data-i18n="int.uploadTitle">Tải lên trực tiếp</strong><span data-i18n="int.upload">Kéo thả tệp, thư mục hoặc file ZIP</span></span>
+            </li>
+          </ul>
+          <p class="placeholder placeholder--block" data-i18n="ph.connectors">[CẦN XÁC NHẬN: lộ trình kết nối SharePoint, Notion, Slack]</p>
+        </div>
+        <figure class="integrations__visual reveal">
+          <div class="frame">
+            <img class="frame__img" src="assets/images/screens/contribute.webp" width="1204" height="1016" loading="lazy" alt="Hộp thoại gửi tài liệu của BoMesh, hỗ trợ PDF, Word, Excel, PowerPoint và file ZIP." data-i18n-attr="alt:int.alt">
+          </div>
+        </figure>
+      </div>
+    </section>
+
+    <!-- ===================================================== Results -->
+    <section class="section section--tint" id="results" aria-labelledby="results-title">
+      <div class="container">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="results.eyebrow">Kết quả</p>
+          <h2 class="section__title" id="results-title" data-i18n="results.title">Giá trị đo được sau triển khai</h2>
+        </header>
+        <ul class="stat-grid" role="list">
+          <li class="stat-card reveal">
+            <span class="stat-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-clock"/></svg></span>
+            <p class="stat-card__value"><span class="placeholder" data-i18n="ph.stat1">[CẦN SỐ LIỆU: % giảm thời gian tìm tài liệu]</span></p>
+            <p class="stat-card__label" data-i18n="results.l1">Thời gian nhân viên tìm thông tin</p>
+          </li>
+          <li class="stat-card reveal">
+            <span class="stat-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-quote"/></svg></span>
+            <p class="stat-card__value"><span class="placeholder" data-i18n="ph.stat2">[CẦN SỐ LIỆU: % câu trả lời có nguồn hợp lệ]</span></p>
+            <p class="stat-card__label" data-i18n="results.l2">Câu trả lời có nguồn kiểm chứng được</p>
+          </li>
+          <li class="stat-card reveal">
+            <span class="stat-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-file"/></svg></span>
+            <p class="stat-card__value"><span class="placeholder" data-i18n="ph.stat3">[CẦN SỐ LIỆU: số tài liệu trong một triển khai]</span></p>
+            <p class="stat-card__label" data-i18n="results.l3">Quy mô kho tài liệu được khai thác</p>
+          </li>
+          <li class="stat-card reveal">
+            <span class="stat-card__icon"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg></span>
+            <p class="stat-card__value"><span class="placeholder" data-i18n="ph.stat4">[CẦN SỐ LIỆU: số tuần triển khai thí điểm]</span></p>
+            <p class="stat-card__label" data-i18n="results.l4">Thời gian từ kết nối đến sử dụng</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ===================================================== FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-title">
+      <div class="container container--narrow">
+        <header class="section__header section__header--center reveal">
+          <p class="section__eyebrow" data-i18n="faq.eyebrow">Câu hỏi thường gặp</p>
+          <h2 class="section__title" id="faq-title" data-i18n="faq.title">Những điều doanh nghiệp thường hỏi</h2>
+        </header>
+        <div class="accordion reveal" data-accordion>
+          <div class="accordion__item">
+            <h3 class="accordion__heading">
+              <button class="accordion__trigger" type="button" id="faq-q1" aria-expanded="false" aria-controls="faq-a1">
+                <span data-i18n="faq.q1">Trợ lý có thể trả lời bằng tài liệu tôi không được xem không?</span>
+                <svg class="icon accordion__icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </button>
+            </h3>
+            <div class="accordion__panel" id="faq-a1" role="region" aria-labelledby="faq-q1" hidden>
+              <p data-i18n="faq.a1">Không. Trước khi tìm câu trả lời, BoMesh kiểm tra bạn được xem những tài liệu nào và chỉ dùng các tài liệu đó. Việc chia sẻ đường dẫn cũng không tự cấp quyền xem.</p>
+            </div>
+          </div>
+          <div class="accordion__item">
+            <h3 class="accordion__heading">
+              <button class="accordion__trigger" type="button" id="faq-q2" aria-expanded="false" aria-controls="faq-a2">
+                <span data-i18n="faq.q2">Làm sao tôi biết câu trả lời là đúng?</span>
+                <svg class="icon accordion__icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </button>
+            </h3>
+            <div class="accordion__panel" id="faq-a2" role="region" aria-labelledby="faq-q2" hidden>
+              <p data-i18n="faq.a2">Mỗi ý trong câu trả lời có số trích dẫn. Bấm vào để mở tài liệu gốc với đoạn văn được tô sáng, rồi tự đối chiếu.</p>
+            </div>
+          </div>
+          <div class="accordion__item">
+            <h3 class="accordion__heading">
+              <button class="accordion__trigger" type="button" id="faq-q3" aria-expanded="false" aria-controls="faq-a3">
+                <span data-i18n="faq.q3">Tài liệu của chúng tôi có bị dùng để huấn luyện AI không?</span>
+                <svg class="icon accordion__icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </button>
+            </h3>
+            <div class="accordion__panel" id="faq-a3" role="region" aria-labelledby="faq-q3" hidden>
+              <p data-i18n="faq.a3">BoMesh không dùng tài liệu của bạn để huấn luyện AI. Với mỗi câu hỏi, trợ lý chỉ gửi những đoạn liên quan tới dịch vụ AI mà doanh nghiệp đã chọn để soạn câu trả lời.</p>
+            </div>
+          </div>
+          <div class="accordion__item">
+            <h3 class="accordion__heading">
+              <button class="accordion__trigger" type="button" id="faq-q4" aria-expanded="false" aria-controls="faq-a4">
+                <span data-i18n="faq.q4">Cần chuẩn bị gì để bắt đầu?</span>
+                <svg class="icon accordion__icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </button>
+            </h3>
+            <div class="accordion__panel" id="faq-a4" role="region" aria-labelledby="faq-q4" hidden>
+              <p data-i18n="faq.a4">Chỉ cần tài liệu bạn đang có, trên Confluence, Google Drive hoặc trong máy tính. Nhân viên dùng BoMesh qua trình duyệt, không cần cài thêm phần mềm.</p>
+              <p class="placeholder placeholder--block" data-i18n="ph.rollout">[CẦN SỐ LIỆU: thời gian triển khai điển hình]</p>
+            </div>
+          </div>
+          <div class="accordion__item">
+            <h3 class="accordion__heading">
+              <button class="accordion__trigger" type="button" id="faq-q5" aria-expanded="false" aria-controls="faq-a5">
+                <span data-i18n="faq.q5">Dữ liệu được lưu ở đâu?</span>
+                <svg class="icon accordion__icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </button>
+            </h3>
+            <div class="accordion__panel" id="faq-a5" role="region" aria-labelledby="faq-q5" hidden>
+              <p data-i18n="faq.a5">BoMesh có thể chạy trên hạ tầng do doanh nghiệp lựa chọn, và tài liệu gốc được lưu tại đó. Đội ngũ BoMesh sẽ trao đổi chi tiết với bộ phận CNTT của bạn.</p>
+              <p class="placeholder placeholder--block" data-i18n="ph.deployModel">[CẦN XÁC NHẬN: các hình thức triển khai thương mại — SaaS, private cloud, on-premise]</p>
+            </div>
+          </div>
+          <div class="accordion__item">
+            <h3 class="accordion__heading">
+              <button class="accordion__trigger" type="button" id="faq-q6" aria-expanded="false" aria-controls="faq-a6">
+                <span data-i18n="faq.q6">Nhân viên có cần được đào tạo không?</span>
+                <svg class="icon accordion__icon" aria-hidden="true"><use href="#i-chevron-down"/></svg>
+              </button>
+            </h3>
+            <div class="accordion__panel" id="faq-a6" role="region" aria-labelledby="faq-q6" hidden>
+              <p data-i18n="faq.a6">Nếu biết gõ một câu hỏi là dùng được. Lần đầu vào, BoMesh có hướng dẫn nhanh từng bước để làm quen.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================== Contact -->
+    <section class="section section--dark contact" id="contact" aria-labelledby="contact-title">
+      <div class="container contact__grid">
+        <div class="contact__intro reveal">
+          <p class="section__eyebrow" data-i18n="contact.eyebrow">Liên hệ</p>
+          <h2 class="section__title" id="contact-title" data-i18n="contact.title">Xem BoMesh hoạt động với nhu cầu của bạn</h2>
+          <p class="section__lead" data-i18n="contact.lead">Để lại thông tin, đội ngũ BoMesh sẽ liên hệ để sắp xếp buổi demo phù hợp với doanh nghiệp của bạn.</p>
+          <ul class="contact__points" role="list">
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="contact.p1">Demo trực tiếp trên sản phẩm</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="contact.p2">Tư vấn cách áp dụng cho từng phòng ban</span></li>
+            <li><svg class="icon icon--sm" aria-hidden="true"><use href="#i-check"/></svg><span data-i18n="contact.p3">Giải đáp về bảo mật và triển khai</span></li>
+          </ul>
+          <ul class="contact__channels" role="list">
+            <li>
+              <a class="contact__channel" href="mailto:nguyendqduy@gmail.com">
+                <span class="contact__channel-icon"><svg class="icon" aria-hidden="true"><use href="#i-mail"/></svg></span>
+                <span><span class="contact__channel-label">Email</span>nguyendqduy@gmail.com</span>
+              </a>
+            </li>
+            <li>
+              <a class="contact__channel" href="tel:+84793584279">
+                <span class="contact__channel-icon"><svg class="icon" aria-hidden="true"><use href="#i-phone"/></svg></span>
+                <span><span class="contact__channel-label" data-i18n="contact.phone">Điện thoại</span>0793 584 279</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+
+        <!-- No endpoint: submitting opens the visitor's email app addressed to data-mailto.
+             Set data-endpoint to a URL that accepts a JSON POST to submit in the page instead. -->
+        <form class="contact-form reveal" data-contact-form data-endpoint="" data-mailto="nguyendqduy@gmail.com" novalidate>
+          <div class="form-field">
+            <label class="form-field__label" for="cf-name" data-i18n="form.name">Họ và tên</label>
+            <input class="form-field__control" id="cf-name" name="name" type="text" autocomplete="name" required aria-describedby="cf-name-error">
+            <p class="form-field__error" id="cf-name-error" data-error-for="cf-name"></p>
+          </div>
+          <div class="form-field">
+            <label class="form-field__label" for="cf-company" data-i18n="form.company">Công ty</label>
+            <input class="form-field__control" id="cf-company" name="company" type="text" autocomplete="organization" required aria-describedby="cf-company-error">
+            <p class="form-field__error" id="cf-company-error" data-error-for="cf-company"></p>
+          </div>
+          <div class="form-field">
+            <label class="form-field__label" for="cf-title" data-i18n="form.title">Chức vụ</label>
+            <input class="form-field__control" id="cf-title" name="title" type="text" autocomplete="organization-title" required aria-describedby="cf-title-error">
+            <p class="form-field__error" id="cf-title-error" data-error-for="cf-title"></p>
+          </div>
+          <div class="form-field">
+            <label class="form-field__label" for="cf-email" data-i18n="form.email">Email công việc</label>
+            <input class="form-field__control" id="cf-email" name="email" type="email" autocomplete="email" required aria-describedby="cf-email-error">
+            <p class="form-field__error" id="cf-email-error" data-error-for="cf-email"></p>
+          </div>
+          <div class="form-field form-field--full">
+            <label class="form-field__label" for="cf-need" data-i18n="form.need">Nhu cầu</label>
+            <textarea class="form-field__control" id="cf-need" name="need" rows="4" required aria-describedby="cf-need-hint cf-need-error"></textarea>
+            <p class="form-field__hint" id="cf-need-hint" data-i18n="form.needHint">Ví dụ: số lượng nhân viên, loại tài liệu, phòng ban muốn dùng trước.</p>
+            <p class="form-field__error" id="cf-need-error" data-error-for="cf-need"></p>
+          </div>
+          <div class="contact-form__footer form-field--full">
+            <button class="btn btn--primary btn--lg contact-form__submit" type="submit">
+              <span data-i18n="form.submit">Gửi yêu cầu demo</span>
+              <svg class="icon btn__icon" aria-hidden="true"><use href="#i-arrow-right"/></svg>
+            </button>
+            <p class="contact-form__status" role="status" aria-live="polite" data-form-status></p>
+          </div>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================== Footer -->
+  <footer class="footer">
+    <div class="container footer__inner">
+      <div class="footer__brand">
+        <a class="brand brand--on-dark" href="#top" aria-label="BoMesh">
+          <span class="brand__mark" aria-hidden="true">B</span>
+          <span class="brand__name">BoMesh</span>
+        </a>
+        <p class="footer__tagline" data-i18n="footer.tagline">Hỏi tài liệu công ty, nhận câu trả lời có nguồn.</p>
+      </div>
+      <nav class="footer__nav" aria-label="Chân trang" data-i18n-attr="aria-label:footer.navLabel">
+        <ul role="list">
+          <li><a href="#features" data-i18n="nav.features">Tính năng</a></li>
+          <li><a href="#solution" data-i18n="nav.solution">Giải pháp</a></li>
+          <li><a href="#how-it-works" data-i18n="nav.how">Cách hoạt động</a></li>
+          <li><a href="#security" data-i18n="footer.security">An toàn &amp; kiểm soát</a></li>
+          <li><a href="#faq" data-i18n="footer.faq">Câu hỏi thường gặp</a></li>
+          <li><a href="#try" data-i18n="nav.try">Dùng thử</a></li>
+          <li><a href="#contact" data-i18n="nav.contact">Liên hệ</a></li>
+        </ul>
+      </nav>
+      <div class="footer__contact">
+        <p class="footer__heading" data-i18n="footer.contact">Liên hệ</p>
+        <ul class="footer__channels" role="list">
+          <li><a href="mailto:nguyendqduy@gmail.com"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-mail"/></svg>nguyendqduy@gmail.com</a></li>
+          <li><a href="tel:+84793584279"><svg class="icon icon--sm" aria-hidden="true"><use href="#i-phone"/></svg>0793 584 279</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="container footer__bottom">
+      <p>© 2026 BoMesh. <span data-i18n="footer.rights">Bảo lưu mọi quyền.</span></p>
+      <p class="placeholder placeholder--on-dark" data-i18n="ph.legal">[CẦN THÔNG TIN: tên pháp nhân, chính sách bảo mật, điều khoản]</p>
+    </div>
+  </footer>
+</body>
+</html>

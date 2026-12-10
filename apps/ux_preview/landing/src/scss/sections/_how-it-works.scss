@@ -1,0 +1,82 @@
+@use '../abstracts' as *;
+
+.steps {
+  position: relative;
+  display: grid;
+  gap: space(4);
+  margin-bottom: clamp(space(12), 2rem + 4vw, space(20));
+
+  @include respond(sm) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  @include respond(lg) {
+    grid-template-columns: repeat(4, 1fr);
+    gap: space(5);
+
+    // Connector line behind the step icons
+    &::before {
+      content: '';
+      position: absolute;
+      top: calc(#{space(6)} + 1.5rem);
+      left: 12%;
+      right: 12%;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, palette('indigo', 400, 0.6), palette('cyan', 400, 0.6), transparent);
+    }
+  }
+}
+
+.step {
+  position: relative;
+  @include card-surface-dark(space(6));
+  background: color('dark-surface', 0.7);
+  backdrop-filter: blur(6px);
+  @include transition(border-color, transform);
+
+  @media (hover: hover) {
+    &:hover {
+      border-color: palette('indigo', 400, 0.6);
+      transform: translateY(-3px);
+    }
+  }
+
+  &__icon {
+    @include icon-tile(3rem, linear-gradient(135deg, color('primary'), color('accent-strong')), color('on-primary'));
+    position: relative;
+    margin-bottom: space(5);
+    box-shadow: 0 0 0 6px color('dark-surface'), shadow('glow');
+  }
+
+  &__number {
+    position: absolute;
+    top: space(6);
+    right: space(6);
+    color: palette('slate', 600);
+    font-size: 1.5rem;
+    font-weight: weight('bold');
+    letter-spacing: -0.02em;
+  }
+
+  &__title {
+    @include type('h4');
+  }
+
+  &__text {
+    margin-top: space(2);
+    color: color('dark-text-muted');
+    @include type('small');
+  }
+}
+
+.showcase {
+  max-width: 64rem;
+  margin-inline: auto;
+
+  &__caption {
+    margin-top: space(5);
+    color: color('dark-text-muted');
+    text-align: center;
+    @include type('small');
+  }
+}

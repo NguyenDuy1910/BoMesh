@@ -1,0 +1,109 @@
+@use '../abstracts' as *;
+
+.icon {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  &--sm {
+    width: 1rem;
+    height: 1rem;
+    stroke-width: 2;
+  }
+}
+
+// Visible marker for content the owner still has to supply.
+.placeholder {
+  display: inline-block;
+  padding: 0.125rem space(2);
+  border: 1px dashed color('placeholder-border');
+  border-radius: radius('xs');
+  background: color('placeholder-bg');
+  color: color('placeholder-text');
+  font-family: font('mono');
+  font-size: 0.8125rem;
+  font-weight: weight('medium');
+  line-height: 1.5;
+  letter-spacing: 0;
+
+  &--block {
+    display: block;
+    margin-top: space(3);
+  }
+
+  &--on-dark {
+    background: color('placeholder-border', 0.1);
+    color: color('placeholder-text-dark');
+  }
+}
+
+.section--dark .placeholder {
+  background: color('placeholder-border', 0.1);
+  color: color('placeholder-text-dark');
+}
+
+// Citation marker [n]
+.cite {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.25rem;
+  border-radius: radius('xs');
+  background: color('primary-soft');
+  color: color('primary-strong');
+  font-size: 0.6875rem;
+  font-weight: weight('bold');
+  line-height: 1;
+  vertical-align: 0.15em;
+}
+
+.chip-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: space(2);
+}
+
+.chip {
+  padding: space(1) space(3);
+  border: 1px solid color('border');
+  border-radius: radius('pill');
+  background: color('surface');
+  color: color('text');
+  @include type('small');
+  font-weight: weight('medium');
+}
+
+.check-list {
+  display: grid;
+  gap: space(3);
+
+  &__item {
+    display: flex;
+    align-items: flex-start;
+    gap: space(3);
+    color: color('text');
+
+    .icon {
+      margin-top: 0.3em;
+      color: color('success');
+    }
+  }
+}
+
+.note {
+  margin-top: space(8);
+  color: color('text-subtle');
+  @include type('small');
+
+  .placeholder {
+    display: block;
+    width: fit-content;
+    margin-top: space(2);
+  }
+}

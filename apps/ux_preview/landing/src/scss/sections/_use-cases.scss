@@ -1,0 +1,47 @@
+@use '../abstracts' as *;
+
+.use-case {
+  display: grid;
+  gap: space(8);
+  padding: clamp(space(6), 1rem + 2vw, space(10));
+  border: 1px solid color('border');
+  border-radius: radius('xl');
+  background: linear-gradient(160deg, color('surface') 40%, color('primary-tint'));
+
+  @include respond(lg) {
+    grid-template-columns: 1.2fr 1fr;
+    gap: space(12);
+  }
+
+  &__title {
+    margin-bottom: space(4);
+    @include type('h3');
+  }
+
+  &__scenario > p {
+    color: color('text-muted');
+  }
+
+  &__example {
+    display: grid;
+    gap: space(1);
+    margin-top: space(6);
+    padding: space(4) space(5);
+    border-left: 3px solid color('primary');
+    border-radius: 0 radius('md') radius('md') 0;
+    background: color('surface');
+    box-shadow: shadow('xs');
+    font-weight: weight('medium');
+  }
+
+  &__example-label {
+    color: color('primary');
+    @include type('caption');
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  &__features {
+    align-content: start;
+  }
+}

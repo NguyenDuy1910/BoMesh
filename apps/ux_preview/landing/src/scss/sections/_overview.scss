@@ -1,0 +1,199 @@
+@use '../abstracts' as *;
+
+// --- Problem -----------------------------------------------------------------
+.problem-grid {
+  display: grid;
+  gap: space(5);
+
+  @include respond(md) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.problem-card {
+  position: relative;
+  overflow: hidden;
+  @include card-surface(space(8));
+  @include card-hover;
+
+  // Warm accent line at the top
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: linear-gradient(90deg, color('danger'), palette('amber', 500));
+    opacity: 0.7;
+  }
+
+  &__icon {
+    @include icon-tile(3rem, color('danger-soft'), color('danger'));
+    margin-bottom: space(5);
+  }
+
+  &__title {
+    @include type('h4');
+    font-size: 1.1875rem;
+  }
+
+  &__text {
+    margin-top: space(3);
+    color: color('text-muted');
+  }
+}
+
+// --- Solution ----------------------------------------------------------------
+.solution {
+  display: grid;
+  gap: space(12);
+
+  @include respond(lg) {
+    grid-template-columns: 1fr 1.1fr;
+    align-items: center;
+    gap: space(16);
+  }
+
+  &__intro .btn {
+    margin-top: space(8);
+  }
+}
+
+.pillar-list {
+  display: grid;
+  gap: space(4);
+}
+
+.pillar {
+  display: flex;
+  gap: space(5);
+  @include card-surface(space(6));
+  @include card-hover;
+
+  &__icon {
+    @include icon-tile(3rem, linear-gradient(135deg, color('primary'), color('accent-strong')), color('on-primary'));
+    box-shadow: shadow('glow');
+  }
+
+  &__title {
+    @include type('h4');
+  }
+
+  &__text {
+    margin-top: space(2);
+    color: color('text-muted');
+  }
+}
+
+// --- Features bento ----------------------------------------------------------
+.bento {
+  display: grid;
+  gap: space(4);
+
+  @include respond(md) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  @include respond(lg) {
+    grid-template-columns: repeat(4, 1fr);
+    grid-auto-flow: dense;
+    gap: space(5);
+  }
+
+  &__card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    @include card-surface(space(6));
+    @include card-hover;
+
+    // Screenshot cards span two columns. The first also spans two rows
+    // beside four small cards; the reverse one sits on the right of the
+    // last two small cards, so the grid has no holes.
+    &--wide {
+      @include respond(md) {
+        grid-column: span 2;
+      }
+
+      @include respond(lg) {
+        grid-row: span 2;
+      }
+    }
+
+    &--reverse {
+      @include respond(lg) {
+        grid-column: 3 / span 2;
+        grid-row: span 1;
+      }
+    }
+
+    &--shot {
+      padding: 0;
+      background: linear-gradient(165deg, color('surface') 35%, color('primary-tint'));
+    }
+  }
+
+  &__text {
+    padding: space(6) space(6) 0;
+  }
+
+  &__icon {
+    @include icon-tile;
+    margin-bottom: space(4);
+  }
+
+  &__title {
+    @include type('h4');
+  }
+
+  &__desc {
+    margin-top: space(2);
+    color: color('text-muted');
+    @include type('small');
+  }
+
+  // Screenshot peeks in from the bottom-right edge of the card.
+  &__shot {
+    position: relative;
+    flex: 1;
+    min-height: 15rem;
+    margin: space(6) 0 0 space(6);
+
+    img {
+      position: absolute;
+      inset: 0 auto auto 0;
+      width: 100%;
+      min-width: 26rem;
+      height: auto;
+      border: 1px solid color('border');
+      border-radius: radius('md') 0 0 0;
+      box-shadow: shadow('lg');
+      @include transition(transform);
+    }
+  }
+
+  &__card--shot:hover &__shot img {
+    transform: translate(-4px, -4px);
+  }
+
+  // Side-by-side on desktop so the row stays as short as the small cards.
+  &__card--reverse {
+    @include respond(lg) {
+      flex-direction: row;
+
+      .bento__text {
+        flex: 0 0 44%;
+        padding-bottom: space(6);
+      }
+
+      .bento__shot {
+        min-height: 13rem;
+        margin: space(8) 0 0;
+      }
+    }
+  }
+
+  &__card--reverse &__shot img {
+    min-width: 30rem;
+  }
+}

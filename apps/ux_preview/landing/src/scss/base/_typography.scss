@@ -1,0 +1,43 @@
+@use '../abstracts' as *;
+
+h1,
+h2,
+h3,
+h4 {
+  color: inherit;
+  text-wrap: balance;
+}
+
+h1 {
+  @include type('display');
+}
+
+h2 {
+  @include type('h2');
+}
+
+h3 {
+  @include type('h3');
+}
+
+h4 {
+  @include type('h4');
+}
+
+p {
+  text-wrap: pretty;
+}
+
+strong {
+  font-weight: weight('semibold');
+}
+
+code,
+kbd {
+  font-family: font('mono');
+  font-size: 0.9em;
+}
+
+.u-visually-hidden {
+  @include visually-hidden;
+}

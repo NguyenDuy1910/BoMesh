@@ -1,0 +1,73 @@
+@use '../abstracts' as *;
+
+.footer {
+  padding-block: space(16) space(8);
+  background: color('dark-bg');
+  border-top: 1px solid color('dark-border');
+  color: color('dark-text-muted');
+  @include type('small');
+
+  &__inner {
+    display: grid;
+    gap: space(10);
+
+    @include respond(md) {
+      grid-template-columns: 1.4fr 1fr 1fr;
+    }
+  }
+
+  &__tagline {
+    max-width: 22rem;
+    margin-top: space(4);
+  }
+
+  &__nav ul {
+    display: grid;
+    gap: space(3);
+    list-style: none;
+    padding: 0;
+  }
+
+  &__nav a {
+    color: color('dark-text-muted');
+    @include transition(color);
+
+    &:hover {
+      color: color('dark-text');
+    }
+  }
+
+  &__heading {
+    margin-bottom: space(3);
+    color: color('dark-text');
+    font-weight: weight('semibold');
+  }
+
+  &__channels {
+    display: grid;
+    gap: space(3);
+
+    a {
+      display: inline-flex;
+      align-items: center;
+      gap: space(2);
+      color: color('dark-text-muted');
+      @include transition(color);
+
+      &:hover {
+        color: color('dark-text');
+      }
+    }
+  }
+
+  &__bottom {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: space(3);
+    margin-top: space(12);
+    padding-top: space(6);
+    border-top: 1px solid color('dark-border');
+  }
+}

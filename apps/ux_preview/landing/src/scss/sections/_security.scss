@@ -1,0 +1,161 @@
+@use '../abstracts' as *;
+
+// --- Security ----------------------------------------------------------------
+.security-grid {
+  display: grid;
+  gap: space(4);
+
+  @include respond(md) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  @include respond(lg) {
+    grid-template-columns: repeat(3, 1fr);
+    gap: space(5);
+  }
+}
+
+.security-card {
+  @include card-surface(space(6));
+  @include card-hover;
+
+  &__icon {
+    @include icon-tile;
+    margin-bottom: space(4);
+  }
+
+  &__title {
+    @include type('h4');
+  }
+
+  &__text {
+    margin-top: space(2);
+    color: color('text-muted');
+    @include type('small');
+  }
+}
+
+.deploy-panel {
+  display: grid;
+  gap: space(8);
+  margin-top: space(8);
+  padding: clamp(space(6), 1rem + 2vw, space(10));
+  border-radius: radius('xl');
+  background:
+    radial-gradient(60% 90% at 100% 0%, palette('indigo', 500, 0.35), transparent 70%),
+    color('dark-surface');
+  color: color('dark-text');
+
+  @include respond(lg) {
+    grid-template-columns: 1.3fr 1fr;
+    align-items: center;
+    gap: space(12);
+  }
+
+  &__content {
+    display: flex;
+    gap: space(5);
+
+    @include respond-below(sm) {
+      flex-direction: column;
+    }
+  }
+
+  &__icon {
+    @include icon-tile(3rem, palette('indigo', 500, 0.2), color('dark-primary'));
+  }
+
+  &__title {
+    @include type('h3');
+  }
+
+  &__text {
+    margin-top: space(3);
+    color: color('dark-text-muted');
+  }
+
+  .placeholder {
+    background: color('placeholder-border', 0.1);
+    color: color('placeholder-text-dark');
+  }
+
+  &__list {
+    display: grid;
+    gap: space(3);
+    list-style: none;
+    padding: 0;
+
+    li {
+      display: flex;
+      align-items: center;
+      gap: space(3);
+      padding: space(3) space(4);
+      border: 1px solid color('dark-border');
+      border-radius: radius('md');
+      background: color('dark-bg', 0.5);
+      @include type('small');
+    }
+
+    .icon {
+      color: color('dark-accent');
+    }
+  }
+}
+
+// --- Integrations ------------------------------------------------------------
+.integrations {
+  display: grid;
+  align-items: center;
+  gap: space(12);
+
+  @include respond(lg) {
+    grid-template-columns: 1fr 1fr;
+    gap: space(16);
+  }
+
+  &__visual {
+    padding: clamp(space(5), 1rem + 2.5vw, space(12));
+    border-radius: radius('xl');
+    background:
+      radial-gradient(70% 70% at 80% 10%, color('accent-soft', 0.6), transparent 70%),
+      radial-gradient(70% 70% at 10% 90%, color('primary-soft', 0.9), transparent 70%),
+      color('primary-tint');
+  }
+}
+
+.integration-list {
+  display: grid;
+  gap: space(3);
+  margin-top: space(8);
+}
+
+.integration {
+  display: flex;
+  align-items: center;
+  gap: space(4);
+  @include card-surface(space(4));
+  @include card-hover;
+  @include type('small');
+  color: color('text-muted');
+
+  strong {
+    display: block;
+    color: color('text');
+    @include type('body');
+    font-weight: weight('semibold');
+  }
+
+  &__logo {
+    @include icon-tile(2.75rem, color('bg-subtle'), color('text'));
+
+    &--confluence {
+      background: palette('indigo', 100);
+      color: palette('indigo', 700);
+    }
+
+    &--drive {
+      background: palette('emerald', 50);
+      color: palette('emerald', 700);
+    }
+  }
+}
