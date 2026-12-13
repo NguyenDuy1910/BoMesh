@@ -131,7 +131,9 @@ test("at every step what shows means what it says, stays, and is the start of th
         // for a bold or italic run shown before it closes after a long wait, whose text keeps its look as it grows.
         const line = prefix.slice(prefix.lastIndexOf("\n") + 1);
         const openEmphasis = (line.match(/\*\*/g) ?? []).length % 2 === 1 || (line.replace(/\*\*/g, "").match(/(?<=\S)\*|\*(?=\S)/g) ?? []).length % 2 === 1;
-        if (!openEmphasis) assert.equal(html(prefix, true), html(prefix, false), `${where}: shows half-written syntax`);
+        // Controls of an unfinished block stay locked while it is written: the one difference allowed.
+        const unlocked = (markup: string) => markup.replace(/ disabled=""| aria-disabled="true"/g, "");
+        if (!openEmphasis) assert.equal(unlocked(html(prefix, true)), html(prefix, false), `${where}: shows half-written syntax`);
         // I2: what shows is the start of the final answer, in place.
         assert.ok(finalText.startsWith(visible(html(prefix, true))), `${where}: changes what was shown`);
       }
