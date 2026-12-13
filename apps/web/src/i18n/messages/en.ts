@@ -53,9 +53,7 @@ export const en: Messages = {
 
   language: {
     label: "Language",
-    changed: ({ name }) => `Language changed to ${name}`,
     switchTo: ({ name }) => `Switch to ${name}`,
-    undo: "Undo",
   },
 
   nav: {

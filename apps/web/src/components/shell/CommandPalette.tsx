@@ -30,7 +30,7 @@ import { shellText } from "@/i18n/messages/shell";
 import { api, call, resourceId, type Schema } from "@/lib/api/client";
 import { useDebounced } from "@/lib/debounce";
 import { plural, rel } from "@/lib/format";
-import { activeLang, useMessages } from "@/lib/i18n";
+import { activeLang, setLanguage, useMessages } from "@/lib/i18n";
 import {
   activitySections,
   isComingSoon,
@@ -61,7 +61,6 @@ import { spacesListQuery } from "@/modules/spaces/queries";
 
 import { useNavBadges, useStudioSections } from "./badges";
 import { startNewChat } from "./newChat";
-import { chooseLanguage } from "./LanguagePicker";
 import { closeOverlay, openAppearance, useShellOverlays } from "./overlays";
 
 interface PaletteItem {
@@ -170,7 +169,7 @@ const languageActions = (msg: Messages): PaletteItem[] =>
     id: `lang:${lang}`,
     label: msg.language.switchTo({ name: LANG_NAMES[lang] }),
     icon: Globe,
-    run: () => chooseLanguage(lang),
+    run: () => setLanguage(lang),
   }));
 
 const toItems = (prefix: string, items: NavItem[], go: (href: string) => void, msg: Messages): PaletteItem[] =>

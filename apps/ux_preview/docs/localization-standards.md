@@ -214,7 +214,7 @@ English is written for English readers, with the same meaning as the Vietnamese 
 ## 12. Language switching
 
 - Default: **Vietnamese** for new devices, new accounts and signed-out pages. Where to switch: Preferences → Language (one segment per language), the account menu (*Language* with its current value, a submenu), the sign-in pages (a picker opposite the logo), the command palette (*Switch to English* / *Chuyển sang Tiếng Việt*); in the preview also the prototype bar. Each language is named in itself (*Tiếng Việt*, *English*). Persisted in the `bomesh.lang` cookie (so the server renders the right language), localStorage (other tabs follow) and the account's preferences (`languageCode`); the device choice wins when set, and a device without one adopts the account's.
-- Switching applies immediately to the whole interface with an Undo toast — the only toast where the action is to revert a preference.
+- Switching applies immediately to the whole interface; the change is its own feedback (no toast).
 - `<html lang>` follows the interface language (screen readers and hyphenation depend on it). Content blocks keep their own language; when known, set `lang` on content containers.
 - Nothing remounts: components re-render in the new language, so open state and unsaved input survive the switch.
 

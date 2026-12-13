@@ -7,7 +7,7 @@
                                         which are themselves localized when known)
    Text nodes plus placeholder / aria-label / title / data-tip / alt are
    covered. Numbers, dates, relative times and "N things" counters come from
-   util.js formatters (uiLocale, rel, plural). Switching (setLang) re-renders at once with an Undo toast.
+   util.js formatters (uiLocale, rel, plural). Switching (setLang) re-renders at once.
    Content is never translated: documents, answers, quotes, user input and
    workspace data (collection, concept and document names) stay in the
    language they were written in. Mark extra content with translate="no". */
@@ -118,12 +118,10 @@ new MutationObserver(muts => {
     label is defined, as the web catalog does (localization-standards §3), instead of by the shared dictionary. */
 const inLang = (en, vi) => (S.lang === 'vi' ? vi : en);
 function applyLang() { document.documentElement.lang = S.lang; }
-/** Switch the interface language: everything re-renders in it at once; the toast offers Undo. */
-function setLang(lang, { undo = true } = {}) {
+/** Switch the interface language: everything re-renders in it at once (the change is its own feedback). */
+function setLang(lang) {
   if (lang === S.lang || !UI_LANGS.some(([c]) => c === lang)) return;
-  const before = S.lang;
   S.lang = lang; applyLang(); persist();
   if (S.menu) closeMenu(false);
   render(); if (S.modal) refreshLayer(); renderProto();
-  if (undo) toast(`Language changed to ${langName(lang)}`, { action: { label: 'Undo', run: () => setLang(before, { undo: false }) } });
 }

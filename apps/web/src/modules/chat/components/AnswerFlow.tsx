@@ -11,7 +11,7 @@ import { rel } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 
-import { announce } from "../announce";
+import { announce } from "@/lib/announce";
 import type { AnswerState } from "../thread";
 import { notePlacement, stepLabel, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";

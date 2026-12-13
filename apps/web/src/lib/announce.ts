@@ -1,6 +1,7 @@
 /**
- * One polite live region for the chat: a message is said once to assistive technology (conversation_loop.md "Answer
- * reveal": the answer text is never read out piece by piece; how it ended is announced). Created on first use.
+ * One polite live region: a message is said once to assistive technology, with nothing on screen. Used for how a chat
+ * answer ended (conversation_loop.md "Answer reveal": the answer is never read out piece by piece) and for the plain
+ * confirmations that get no toast (feedback-design-system §1). Created on first use.
  */
 
 let region: HTMLElement | null = null;
