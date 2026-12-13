@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseFrame, SseDecoder } from "../src/modules/chat/sse.ts";
-import { emptyTurn, endTurn, reduceTurn, shellRuns, sourcesFromAnnotations, type FlowEntry, type StreamEvent, type Turn, type WireAnnotation } from "../src/modules/chat/turn.ts";
+import { emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, type FlowEntry, type StreamEvent, type Turn, type WireAnnotation } from "../src/modules/chat/turn.ts";
 
 // --- SSE framing ----------------------------------------------------------
 
@@ -93,8 +93,9 @@ test("created names the assistant message; deltas build the answer", () => {
   assert.equal(turn.status, "streaming");
 });
 
-/** The flow as `[id, kind, words or label, note/live]` rows (a limit: `[id, "limit", label]`). */
-const rows = (turn: Turn) => turn.flow.map((e) => (e.kind === "text" ? [e.id, "text", e.text, e.note] : e.kind === "limit" ? [e.id, "limit", e.label] : [e.id, e.step.kind, e.step.label, e.step.live]));
+/** The flow as `[id, kind, words or label, note/live]` rows (a limit: `[id, "limit", label]`); a step the reader never
+ *  sees reads `hidden` in place of its label. */
+const rows = (turn: Turn) => turn.flow.map((e) => (e.kind === "text" ? [e.id, "text", e.text, e.note] : e.kind === "limit" ? [e.id, "limit", e.label] : [e.id, e.step.kind, e.step.shown ? e.step.label : "hidden", e.step.live]));
 
 test("text written before a tool call becomes a note in place; the answer is what follows the last call", () => {
   const turn = run([
@@ -163,7 +164,7 @@ test("the flow only grows: no entry ever changes its id or moves", () => {
   assert.deepEqual(turn.flow.map((e) => e.id), ["text-0", "step-c1", "text-3", "step-c2", "text-6"]);
 });
 
-test("a resource read says what it reads by its resource_id: instructions, a sandbox file or a document; a limit is one note where it happened", () => {
+test("a resource read is shown only when it reads a document (instructions and sandbox files are work behind the answer); a limit is one note where it happened", () => {
   const reading = run([
     { type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c1", name: "read_resource", arguments: "" } },
     { type: "response.function_call_arguments.delta", output_index: 0, delta: '{"resource_id":"/skills/xlsx/SKI' },
@@ -172,7 +173,7 @@ test("a resource read says what it reads by its resource_id: instructions, a san
   assert.deepEqual(rows(reading), [["step-c1", "read", "Đang đọc tài liệu", true]], "a resource_id still being written reads as today");
 
   const skillRead = run([{ type: "response.function_call_arguments.delta", output_index: 0, delta: 'LL.md","offset":null' }], reading);
-  assert.deepEqual(rows(skillRead), [["step-c1", "skill", "Đang đọc hướng dẫn", true]]);
+  assert.deepEqual(rows(skillRead), [["step-c1", "skill", "hidden", true]]);
   const skill = (skillRead.flow[0] as Extract<FlowEntry, { kind: "step" }>).step;
   assert.equal(skill.query, undefined, "a skill read names no path or skill");
   assert.equal(skill.detail, undefined);
@@ -193,9 +194,9 @@ test("a resource read says what it reads by its resource_id: instructions, a san
     { type: "response.completed", response: {} },
   ], skillRead);
   assert.deepEqual(rows(turn), [
-    ["step-c1", "skill", "Đã đọc hướng dẫn", false],
-    ["step-c2", "view", "Đã xem tệp", false],
-    ["step-c3", "view", "Đã xem tệp", false],
+    ["step-c1", "skill", "hidden", false],
+    ["step-c2", "view", "hidden", false],
+    ["step-c3", "view", "hidden", false],
     ["step-c4", "read", "Đã đọc tài liệu", false],
     ["limit-0", "limit", "Đã dừng vì đạt giới hạn số thao tác"],
     ["text-8", "text", "Here is what is done.", false],
@@ -223,8 +224,8 @@ test("each limit kind has its wording; an unknown one shows nothing; text before
     ["text-0", "text", "Working on it.", true],
     ["limit-0", "limit", "Đã dừng vì hết thời gian cho phép"],
     ["limit-1", "limit", "Đã dừng vì đạt giới hạn số bước"],
-    ["limit-2", "limit", "Một lệnh chạy quá thời gian"],
-    ["limit-3", "limit", "Một lệnh bị dừng vì hết tài nguyên"],
+    ["limit-2", "limit", "Một bước xử lý chạy quá lâu nên đã dừng"],
+    ["limit-3", "limit", "Một bước xử lý bị dừng vì vượt quá mức cho phép"],
     ["text-1", "text", "Done so far.", false],
   ]);
   assert.equal(turn.text, "Done so far.");
@@ -349,10 +350,36 @@ test("stopping a live turn marks it interrupted and settles live steps", () => {
   assert.equal(endTurn(stopped, "failed"), stopped);
 });
 
-test("shell runs pair commands with results; non-JSON output is one failed run", () => {
-  assert.deepEqual(
-    shellRuns('{"commands":["ls","python a.py"]}', JSON.stringify({ results: [{ exit_code: 0, stdout: "a.py" }, { exit_code: 1, stderr: "Traceback" }] })),
-    [{ cmd: "ls", out: "a.py", exit: 0 }, { cmd: "python a.py", out: "Traceback", exit: 1 }],
-  );
-  assert.deepEqual(shellRuns('{"commands":["ls"]}', "sandbox unavailable"), [{ cmd: "ls", out: "sandbox unavailable", exit: 1 }]);
+test("code and sandbox work never shows, but a failed command still marks the turn's file work as failed", () => {
+  const shell = (output: string): StreamEvent[] => [
+    { type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c1", name: "run_shell", arguments: '{"commands":["python a.py"]}' } },
+    { type: "response.output_item.done", output_index: 1, item: { type: "function_call_output", call_id: "c1", output } },
+  ];
+  const step = (output: string) => run(shell(output)).flow.flatMap((e) => (e.kind === "step" ? [e.step] : []))[0]!;
+  const ok = step(JSON.stringify({ results: [{ exit_code: 0, stdout: "done" }] }));
+  assert.deepEqual([ok.kind, ok.shown, !!ok.bad], ["code", false, false]);
+  assert.equal(step(JSON.stringify({ results: [{ exit_code: 0 }, { exit_code: 1, stderr: "Traceback" }] })).bad, true);
+  assert.equal(step("sandbox unavailable").bad, true, "a tool error is a failure");
+  assert.equal(step(JSON.stringify({ results: [{ timed_out: true }] })).bad, true, "a timeout is a failure");
+});
+
+test("a commentary note never enters the flow before work the reader never sees, so nothing shown is taken back", () => {
+  const note = (index: number, text: string): StreamEvent[] => [
+    { type: "response.output_item.added", output_index: index, item: { type: "message", role: "assistant", phase: "commentary", content: [] } },
+    { type: "response.output_text.delta", output_index: index, content_index: 0, delta: text },
+    { type: "response.output_item.done", output_index: index, item: { type: "message", role: "assistant", phase: "commentary", content: [{ type: "output_text", text }] } },
+  ];
+  const call = (index: number, id: string, name: string): StreamEvent => ({ type: "response.output_item.added", output_index: index, item: { type: "function_call", call_id: id, name, arguments: "{}" } });
+  const placed = (turn: Turn) => Object.fromEntries(notePlacement(turn.flow, undefined, turn.status === "streaming"));
+
+  let turn = run(note(0, "Tôi sẽ tìm quy định học vụ."));
+  assert.deepEqual(placed(turn), { "text-0": "status" }, "it waits until what follows is known");
+  turn = run([call(1, "c1", "knowledge_search")], turn);
+  assert.deepEqual(placed(turn), { "text-0": "flow" }, "above a search it joins the flow");
+
+  turn = run([...note(2, "Tôi sẽ tạo bảng tính."), call(3, "c2", "run_shell")], turn);
+  assert.equal(placed(turn)["text-2"], "status", "above hidden work it is only the live row's words");
+  turn = run([{ type: "response.output_item.done", output_index: 4, item: { type: "function_call_output", call_id: "c2", output: JSON.stringify({ results: [{ exit_code: 0 }] }) } }], turn);
+  assert.equal(placed(turn)["text-2"], "gone", "and goes with that work");
+  assert.equal(placed(turn)["text-0"], "flow", "a note already in the flow stays");
 });

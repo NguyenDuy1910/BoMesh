@@ -195,12 +195,6 @@
 .is-fresh { animation: chat-in .32s cubic-bezier(.2, .7, .3, 1) both; }
 @keyframes chat-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .is-fresh { animation: none; } }
-.chat-run { margin-top: 6px; padding: 6px 10px; border-radius: var(--radius-lg); background: var(--surface-secondary); }
-.chat-run__head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.chat-run__head .link-button { font-size: 12px; }
-.chat-run__code, .chat-run__out { margin: 6px 0 2px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre; overflow-x: auto; color: var(--foreground); }
-.chat-run__out { color: var(--muted); }
-.chat-run__out.is-err { color: var(--danger-soft-foreground); }
 
 /* Hints, stopped, sources, next steps, actions */
 .chat-hint { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--muted); }
