@@ -4,30 +4,21 @@ import { Button, Dropdown, Header, Label } from "@heroui/react";
 import { Globe } from "lucide-react";
 
 import { Segmented } from "@/components/ui/Segmented";
-import { toast } from "@/components/ui/Toast";
 import { LANG_NAMES, LANGS, type Lang } from "@/i18n/messages";
-import { activeLang, setLanguage, textOf, useLang, useMessages } from "@/lib/i18n";
+import { setLanguage, useLang, useMessages } from "@/lib/i18n";
 
 /**
  * The interface language picker (localization-standards §12): Preferences, the account menu, the sign-in pages and
  * the command palette. Each language is named in itself, so a reader finds theirs whatever the interface shows.
+ * Choosing one switches at once; the whole interface changing is its own feedback.
  */
-
-/** Switch at once, with Undo (the one toast whose action reverts a preference). */
-export function chooseLanguage(next: Lang): void {
-  const before = activeLang();
-  if (next === before) return;
-  setLanguage(next);
-  const t = textOf().language;
-  toast(t.changed({ name: LANG_NAMES[next] }), { action: { label: t.undo, onPress: () => setLanguage(before) } });
-}
 
 const OPTIONS = LANGS.map((value) => ({ value, label: LANG_NAMES[value] }));
 
 /** One checked row per language, for a single-selection menu section. */
 const languageItems = () =>
   LANGS.map((value) => (
-    <Dropdown.Item key={value} id={value} textValue={LANG_NAMES[value]} onAction={() => chooseLanguage(value)}>
+    <Dropdown.Item key={value} id={value} textValue={LANG_NAMES[value]} onAction={() => setLanguage(value)}>
       <Label className="grow" translate="no" lang={value}>
         {LANG_NAMES[value]}
       </Label>
@@ -43,7 +34,7 @@ export function LanguageField() {
     <div className="field">
       <span className="label">{m.language.label}</span>
       <div translate="no">
-        <Segmented value={lang} options={OPTIONS} onChange={chooseLanguage} label={m.language.label} />
+        <Segmented value={lang} options={OPTIONS} onChange={(next) => setLanguage(next)} label={m.language.label} />
       </div>
     </div>
   );

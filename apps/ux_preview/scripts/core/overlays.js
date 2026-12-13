@@ -123,7 +123,17 @@ function toastRegion() {
 }
 function toastStart(t) { clearTimeout(t.timer); t.started = Date.now(); t.timer = setTimeout(() => dismissToast(t.id), t.left); }
 function toastStop(t) { clearTimeout(t.timer); if (t.started) t.left = Math.max(1500, t.left - (Date.now() - t.started)); t.started = 0; }
+/** Said once to assistive technology, without anything on screen (a polite live region, created on first use). */
+function srAnnounce(msg) {
+  let r = $('#sr-announce');
+  if (!r) { r = document.createElement('div'); r.id = 'sr-announce'; r.className = 'sr-only'; r.setAttribute('role', 'status'); r.setAttribute('aria-live', 'polite'); document.body.append(r); }
+  // Cleared first, so the same message said twice is announced twice.
+  r.textContent = ''; setTimeout(() => { r.textContent = msg; }, 50);
+}
+/** A toast only when it carries something to do (Undo, Open, Try again) or a problem (warning, danger). A plain
+    confirmation is the visible change itself: it is only announced to screen readers (feedback-design-system §1). */
 function toast(msg, o = {}) {
+  if (!o.action && !['warning', 'danger'].includes(o.tone)) { srAnnounce(msg); return ''; }
   const t = { id: 't' + (++_toastN), msg, tone: o.tone || 'success', action: o.action, left: o.duration || (o.action ? 8000 : 4000) };
   const region = toastRegion();
   while (S.toasts.length >= 3) dismissToast(S.toasts[0].id);

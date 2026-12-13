@@ -57,10 +57,8 @@ export const vi = {
   /** The interface language picker (Preferences, account menu, sign-in pages, command palette). */
   language: {
     label: "Ngôn ngữ",
-    changed: ({ name }: { name: string }) => `Đã chuyển ngôn ngữ sang ${name}`,
     /** Command palette: the other language, named in itself. */
     switchTo: ({ name }: { name: string }) => `Chuyển sang ${name}`,
-    undo: "Hoàn tác",
   },
 
   /** Sidebar, its groups, route titles, section labels and the shell's own controls (PL §2.1). */
