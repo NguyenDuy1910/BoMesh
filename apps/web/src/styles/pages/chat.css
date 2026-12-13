@@ -143,6 +143,9 @@
 .chat-callout--warning, .chat-callout--caution { border-left-color: var(--warning); background: var(--warning-soft); }
 .chat-callout__title { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
 .chat-callout p { margin: 0; }
+/* Fixed table columns (widths from the header, so later rows never move a column): long cells wrap. */
+.chat-table.is-fixed table { table-layout: fixed; }
+.chat-table.is-fixed th, .chat-table.is-fixed td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
 
 /* Work steps */
 .chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }
