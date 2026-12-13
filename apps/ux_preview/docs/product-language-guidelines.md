@@ -253,7 +253,7 @@ Feature-level names, moved here from DESIGN_SYSTEM.md (this file is now their on
 | Find vs answer | **Search documents** (→ Browse with `q`) · **Ask AI** (cited answer). Ask AI ranks first only for question-like text (`isQuestion`) |
 | Ask about one document | **Ask about this document** → Reader with the Ask panel (`/doc/:id?ask=1`); the Reader's own button is **Ask** |
 | Ask about several | **Ask about these** · **Ask AI** → new conversation |
-| Chat | Place **New chat** (`/chat`: the composer; the sidebar row is named for what it does); list **Recent** (the sidebar's conversations; never "All conversations" or a Recent page); object **Conversation**; menu **Delete conversation**; action **Update answer** (an answer whose sources changed) |
+| Chat | Place **New chat** (`/chat`: the composer; the sidebar row is named for what it does); list **Recent** (the sidebar's conversations, pinned first, then **Show more** · *Xem thêm*; never "All conversations" or a Recent page); object **Conversation**; menu **Pin** · **Unpin** (*Ghim* · *Bỏ ghim*: keeps it atop Recent), **Delete conversation**; action **Update answer** (an answer whose sources changed) |
 | Personal work | Sidebar group **Your work**: **Projects** · **Spaces** · **My contributions** (what you submitted; never a Knowledge section); conversations are the sidebar's **Recent** group |
 | Personal sections | Knowledge sub-rows **Saved** · **My files** (never "My library" as a place) |
 | Adding knowledge | **Contribute** (shared, goes to review) · **Upload** (My files only) · **Add documents** (a collection editor, published directly) |

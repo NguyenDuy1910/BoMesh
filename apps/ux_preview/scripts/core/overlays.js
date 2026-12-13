@@ -34,7 +34,7 @@ function renderLayer(fromRender) {
     h += `<div class="menu" role="menu" id="menu" data-anim="menu:${S.menu.key}" style="left:${S.menu.x}px;top:${S.menu.y}px">${S.menu.items.map((it, i) =>
       it.sep ? '<div class="menu-separator" role="separator"></div>'
         : it.section ? `<div class="menu-section">${esc(it.section)}</div>`
-          : `<button type="button" class="${cx('menu-item', it.danger && 'menu-item--danger')}" role="${it.checked != null ? 'menuitemradio' : 'menuitem'}" ${it.checked != null ? `aria-checked="${!!it.checked}"` : ''} data-mi="${i}" ${it.disabled ? 'disabled' : ''}>${it.html || ((it.icon ? ic(it.icon) : '') + `<span class="grow truncate">${esc(it.label)}</span>` + (it.meta ? `<span class="menu-item__meta">${esc(it.meta)}</span>` : ''))}${it.checked ? `<span class="menu-item__check">${ic('check')}</span>` : ''}</button>`).join('')}</div>`;
+          : `<button type="button" class="${cx('menu-item', it.danger && 'menu-item--danger', it.back && 'menu-item--back')}" role="${it.checked != null ? 'menuitemradio' : 'menuitem'}" ${it.checked != null ? `aria-checked="${!!it.checked}"` : ''} ${it.sub ? 'aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled' : ''}>${it.html || ((it.icon ? ic(it.icon) : '') + `<span class="grow truncate">${esc(it.label)}</span>` + (it.meta ? `<span class="menu-item__meta">${esc(it.meta)}</span>` : ''))}${it.checked ? `<span class="menu-item__check">${ic('check')}</span>` : ''}${it.sub ? `<span class="menu-item__trail">${ic('chevron-right')}</span>` : ''}</button>`).join('')}</div>`;
   }
   const layer = $('#layer');
   const before = new Set($$('[data-anim]', layer).map(e => e.dataset.anim));
@@ -209,6 +209,16 @@ function openMenu(trigger, items, key) {
   S.menu = { key: key || 'm', items, x: side ? r.right - fr.left + 8 : r.left - fr.left, y: side ? r.top - fr.top - 6 : r.bottom - fr.top + 4, anchorRight: r.right - fr.left, anchorTop: r.top - fr.top, side, trigger };
   trigger.setAttribute('aria-expanded', 'true');
   renderLayer(); requestAnimationFrame(() => $('#menu .menu-item:not([disabled])')?.focus());
+}
+/** A submenu (`sub`) opens in place: the menu shows its items under a Back row (`back`); Back, or ← inside it, returns.
+    Returns whether the item was a step rather than an action. */
+function menuStep(it) {
+  if (!S.menu) return false;
+  if (it?.sub) { S.menu.stack = [...(S.menu.stack || []), S.menu.items]; S.menu.items = [{ label: it.label, icon: 'chevron-left', back: true }, { sep: true }, ...it.sub]; }
+  else if (it?.back && S.menu.stack?.length) S.menu.items = S.menu.stack.pop();
+  else return false;
+  renderLayer(); requestAnimationFrame(() => $('#menu .menu-item:not([disabled])')?.focus());
+  return true;
 }
 function closeMenu(refocus) {
   let t = S.menu?.trigger; S.menu = null; renderLayer();

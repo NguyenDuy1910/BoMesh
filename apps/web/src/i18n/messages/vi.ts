@@ -116,6 +116,10 @@ export const vi = {
       sourceChanged: ({ name }: { name: string }) => `“${name}” đã thay đổi`,
       someSourceChanged: "Một nguồn đã thay đổi",
       sourcesChanged: ({ count }: { count: number }) => `${count} nguồn đã thay đổi`,
+      /** Recent row marks and its last row (preview `conversations.js` `recentRow`, `sidebarRows`). */
+      answering: "Đang trả lời",
+      pinned: "Đã ghim",
+      showMore: "Xem thêm",
       /** A visitor's footer row, where the account button sits (preview `sidebar()` signed out). */
       signIn: "Đăng nhập",
       signInHint: "Để hỏi AI và mở tài liệu",

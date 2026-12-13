@@ -229,7 +229,8 @@ D.convs = [
   { id: 'c5', title: 'Contractor onboarding steps', at: ago(3 * DAY), scope: [], messages: [] },
   { id: 'c6', title: 'QBR outline for Acme', at: ago(5 * DAY), scope: [], messages: [] },
   { id: 'c7', title: 'Remote work equipment stipend', at: ago(6 * DAY), scope: [], messages: [] },
-  { id: 'c8', title: 'Vendor security review checklist', at: ago(12 * DAY), scope: [], messages: [] },
+  // Pinned: stays at the top of Recent although it's the oldest.
+  { id: 'c8', title: 'Vendor security review checklist', at: ago(12 * DAY), scope: [], pinned: true, messages: [] },
   // Ben Walker's conversation, shared with Minh (features/shares.js): Minh reads it live and read-only.
   { id: 'c9', title: 'SSO setup steps for customers', at: ago(16 * DAY), scope: ['kb-product'], owner: 'u-ben', messages: [] },
 ];

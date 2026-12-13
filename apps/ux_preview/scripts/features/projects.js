@@ -165,12 +165,12 @@ function move(conv, pid) {
   const p = pid && byId(pid);
   toast(p ? `Moved to “${p.name}”` : 'Removed from the project', { action: { label: 'Undo', run: () => { if (before) conv.project = before; else delete conv.project; save(); } } });
 }
-/** Menu items to file a conversation: other projects, a new one, or out of its project (it stays in Recent). */
+/** Menu items to file a conversation: other projects, a new one, or out of its project (it stays in Recent). The conversation
+    menu shows them as its "Move to project" submenu. */
 function moveItems(conv) {
   if (!conv || !C().isMine(conv)) return [];
   const others = myProjects().filter(p => p.id !== conv.project);
   return [
-    { section: conv.project ? 'Move to another project' : 'Move to project' },
     ...others.slice(0, 8).map(p => ({ label: p.name, icon: 'folder', run: () => move(conv, p.id) })),
     { label: 'New project…', icon: 'folder-plus', run: () => openName({ conv: conv.id }) },
     conv.project && { label: 'Remove from project', icon: 'x', run: () => move(conv, null) },

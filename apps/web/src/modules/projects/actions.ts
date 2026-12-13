@@ -9,7 +9,7 @@ import { plural } from "@/lib/format";
 import type { Item } from "@/modules/knowledge/api";
 
 import { projectsAdapter } from "./adapter";
-import { conversationTitle, deleteConversation, undeleteConversation, updateConversation, type Conversation } from "./conversations";
+import { conversationTitle, deleteConversation, undeleteConversation, updateConversation, type Conversation, type ConversationPage } from "./conversations";
 import { conversationKeys, invalidateConversations, useProjectScope } from "./queries";
 import { closeProjectDialog } from "./store";
 import { MAX_PROJECT_REFERENCES, type Project } from "./types";
@@ -28,9 +28,11 @@ export function useProjectActions() {
   const ws = scope.workspace;
 
   const updateList = (update: (list: Conversation[]) => Conversation[]) => {
-    // `list` prefixes the filed-conversation batch reads (one per name set); `recent` is one exact key.
+    // `list` prefixes the filed-conversation batch reads (one per name set); `recent` the Recent pages (one per size).
     qc.setQueriesData<Conversation[]>({ queryKey: conversationKeys.list(ws) }, (list) => list && update(list));
-    qc.setQueryData<Conversation[]>(conversationKeys.recent(ws), (list) => list && update(list));
+    const page = (p: ConversationPage | undefined) => p && { ...p, conversations: update(p.conversations) };
+    qc.setQueriesData<ConversationPage>({ queryKey: conversationKeys.recent(ws) }, page);
+    qc.setQueryData<ConversationPage>(conversationKeys.pinned(ws), page);
   };
 
   async function setTitle(conversation: Conversation, displayName: string) {
@@ -45,6 +47,19 @@ export function useProjectActions() {
     const before = conversation.displayName ?? "";
     await setTitle(conversation, displayName);
     toast(`Đã đổi tên thành “${displayName}”`, { undo: () => void setTitle(conversation, before).catch(fail) });
+  }
+
+  /** Pin or unpin at once: a pinned conversation heads Recent however old it is. Unpinning is the undo, so the toast has none. */
+  async function setPinned(conversation: Conversation, pinned: boolean) {
+    const name = conversation.name ?? "";
+    try {
+      await updateConversation(ws, name, { pinned }, ["pinned"]);
+    } catch (error) {
+      return fail(error);
+    }
+    updateList((list) => list.map((c) => (c.name === name ? { ...c, pinned } : c)));
+    invalidateConversations(qc, ws);
+    toast(pinned ? "Đã ghim" : "Đã bỏ ghim");
   }
 
   /**
@@ -163,5 +178,5 @@ export function useProjectActions() {
     toast("Đã gỡ khỏi dự án", { undo: () => void projectsAdapter.update(scope, project.id, { references: before }).catch(fail) });
   }
 
-  return { renameConversation, removeConversation, moveConversation, createProject, renameProject, deleteProject, addReferences, removeReference };
+  return { renameConversation, setPinned, removeConversation, moveConversation, createProject, renameProject, deleteProject, addReferences, removeReference };
 }

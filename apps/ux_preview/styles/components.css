@@ -669,6 +669,8 @@ a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .menu-item--danger:hover { background: var(--danger-soft); }
 .menu-item__check { margin-left: auto; color: var(--accent-soft-foreground); }
 .menu-item__meta { margin-left: auto; font-size: 12px; color: var(--muted); }
+/* An in-place submenu's first row: Back to the menu, named after the item that opened it. */
+.menu-item--back { color: var(--muted); font-weight: 500; }
 .menu-section { padding: 8px 10px 4px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .menu-separator { height: 1px; background: var(--separator); margin: 6px 4px; }
 

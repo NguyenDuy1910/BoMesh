@@ -16,7 +16,7 @@ import { batchGetItems, itemName } from "@/modules/knowledge/api";
 import { useItemsByName, useRecentItems } from "@/modules/knowledge/queries";
 import { GettingStarted } from "@/modules/onboarding/components/GettingStarted";
 import { useOnboarding } from "@/modules/onboarding/model";
-import { conversationTitle, useRecentConversations, type Conversation } from "@/modules/projects";
+import { conversationTitle, usePinnedConversations, useRecentConversations, type Conversation } from "@/modules/projects";
 import { conversationTime } from "@/modules/projects/conversations";
 
 import type { ConversationScope } from "../api";
@@ -155,10 +155,11 @@ function JustRead() {
   );
 }
 
-/** Recent conversations (the sidebar's Recent list, one shared read) whose answers rely on documents that changed since. */
+/** Recent conversations (the sidebar's Recent list — pinned and recent, the same shared reads) whose answers rely on documents that changed since. */
 function ToReview() {
-  const conversations = useRecentConversations();
-  const stale = (conversations.data ?? []).filter((c) => c.outdatedSources?.length).sort((a, b) => conversationTime(b) - conversationTime(a));
+  const pinned = usePinnedConversations().data?.conversations ?? [];
+  const recent = useRecentConversations().data?.conversations ?? [];
+  const stale = [...pinned, ...recent].filter((c) => c.outdatedSources?.length).sort((a, b) => conversationTime(b) - conversationTime(a));
   if (!stale.length) return null;
   return (
     <section className="chat-review" aria-labelledby="chat-review-h">
