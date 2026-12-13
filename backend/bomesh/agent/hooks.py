@@ -78,7 +78,8 @@ class OutputsNotPresented:
         return (
             f"These files were written under ~/{OUTPUTS_DIR}/ in this turn but not "
             f"presented: {', '.join(pending)}. Export each finished deliverable with "
-            "export_sandbox_file (delete drafts you do not want to deliver), then answer."
+            "export_sandbox_file (delete drafts you do not want to deliver). "
+            f"{_ANSWER_AGAIN}"
         )
 
 
@@ -99,7 +100,7 @@ class UnverifiedOutputs:
         return (
             f"You presented {', '.join(unverified)} without reading the result back after "
             f"its last change. {_LOOK} Fix what is wrong and export it again if it "
-            "changed, then answer."
+            f"changed. {_ANSWER_AGAIN}"
         )
 
 
@@ -173,6 +174,12 @@ _LOOK = (
     "Verify it by reading it back with read_resource: render it to page images (the "
     "skill for its format has a render script) and read a page of each part, or read "
     "a text file itself. Running a check or render script alone does not count."
+)
+
+#: A finish nudge comes after an answer the reader will see only as a passing note: the next one must stand alone.
+_ANSWER_AGAIN = (
+    "Then write your complete answer again, as if for the first time: it replaces "
+    "the earlier one, so say what the file holds, not what you checked or fixed."
 )
 
 

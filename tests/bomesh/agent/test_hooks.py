@@ -169,13 +169,10 @@ async def test_a_final_answer_with_unpresented_outputs_is_sent_back_once_then_pr
     events = [event async for event in run_turn(session, turn)]
 
     assert len(transport.requests) == 4
-    assert _developer_notes(transport.requests[2]) == [
-        (
-            "These files were written under ~/outputs/ in this turn but not presented: "
-            "~/outputs/report.xlsx. Export each finished deliverable with export_sandbox_file "
-            "(delete drafts you do not want to deliver), then answer."
-        )
-    ]
+    [note] = _developer_notes(transport.requests[2])
+    # It names the file to present and asks for the whole answer again (the earlier one becomes a passing note).
+    assert "~/outputs/report.xlsx" in note and "export_sandbox_file" in note
+    assert "complete answer again" in note
     assert sandbox.exports == ["~/outputs/report.xlsx"]
     assert turn.nudges == 1
     assert events[-1].type == "response.completed"
