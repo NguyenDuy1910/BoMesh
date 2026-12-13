@@ -326,7 +326,10 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
       items.push(<LimitNote key={e.id} label={e.label} fresh={streaming} folded={folded} foldKey={foldKey} />);
     }
   }
-  if (streaming && !writing && !(show && liveStep?.shown)) {
+  // A finished answer is the turn's last word: while the server stores it (or checks it before `response.completed`)
+  // nothing more is being thought; a new step or text, if one comes, shows on its own.
+  const answerDone = !!answer && !answer.live;
+  if (streaming && !writing && !answerDone && !(show && liveStep?.shown)) {
     items.push(
       <div key="thinking" className={clsx("chat-flow__item", show ? "is-work chat-step is-live" : "chat-steps__live")} role="status" aria-live="polite">
         <Thinking />

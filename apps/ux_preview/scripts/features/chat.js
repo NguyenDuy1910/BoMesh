@@ -691,7 +691,8 @@ function flowHtml(m, ctx) {
   });
   const writing = streaming && m.phase === 'write';
   const busy = work.some(s => s.live && s.k !== 'note');
-  if (streaming && !writing && !busy) items.push(liveRow(said || 'Thinking'));
+  // A finished answer is the last word: nothing is being thought while the turn is stored.
+  if (streaming && !writing && !busy && !m.text) items.push(liveRow(said || 'Thinking'));
   if (revealNew()) { if (m.text || X.reveal.get(`${m.id}:a`, m.text || '')) items.push(textItem(revealHtml(`${m.id}:a`, m.text || '', ctx, 'chat-answer'), { note: false, k: `${m.id}:a` })); }
   else if (m.text || writing) items.push(textItem(`<div class="chat-answer">${writing ? currentHtml(m.text || '', ctx) : X.reveal.html(m.text, inlineOf(ctx))}</div>`, { note: false, k: `${m.id}:a` }));
   return items.length ? `<div class="chat-flow">${items.join('')}</div>` : '';
