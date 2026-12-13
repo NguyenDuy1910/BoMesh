@@ -22,6 +22,9 @@
     @error 'Unknown type level `#{$level}`.';
   }
   $t: map.get(v.$type-scale, $level);
+  @if map.has-key($t, family) {
+    font-family: f.font(map.get($t, family));
+  }
   font-size: map.get($t, size);
   line-height: map.get($t, line-height);
   font-weight: f.weight(map.get($t, weight));

@@ -45,13 +45,24 @@ src/scss/
   abstracts/                _variables (design token dạng Sass map), _functions, _mixins
   base/                     reset, typography
   layout/                   container, navbar, section, footer
-  components/               primitives (icon, chip, placeholder, cite, check-list),
-                            button, brand + lang-switch, frame (khung trình duyệt,
-                            callout), tabs, accordion, form
-  sections/                 hero (+ dải nguồn tài liệu), overview (vấn đề, giải pháp,
-                            bento tính năng), deep-dive, how-it-works, use-cases,
-                            security (+ tích hợp), conversion (kết quả, liên hệ)
+  components/               primitives (icon, check-list), button, brand + lang-switch,
+                            frame (khung trình duyệt, callout), accordion, form
+  sections/                 hero (+ dải nguồn tài liệu), overview (vấn đề → giải pháp),
+                            deep-dive (tính năng), how-it-works, try (bản demo),
+                            security, conversion (liên hệ)
 ```
+
+Trang chỉ giữ những phần người ra quyết định cần, theo thứ tự: Hero → Vấn đề
+(mỗi thẻ kèm cách BoMesh giải quyết) → Tính năng (4 mục có ảnh thật: kiểm
+chứng, bảo mật, phân loại, kiểm duyệt) → Cách hoạt động → Dùng thử → An toàn →
+Câu hỏi thường gặp → Liên hệ.
+
+### Font
+
+Inter cho nội dung, Inter Tight cho tiêu đề (cùng một họ chữ nên đồng bộ; cả
+hai hỗ trợ đầy đủ dấu tiếng Việt), tải từ Google Fonts trong `<head>`. Họ chữ
+khai báo ở `$font-families`; mỗi cấp chữ trong `$type-scale` tự chọn họ chữ
+qua khóa `family`.
 
 ### Design token và mixin
 
@@ -101,7 +112,7 @@ Tên class theo BEM (`block__element--modifier`). Module dùng `@use` /
 
 Chỉ đưa lên trang những gì có trong code hoặc trong `backend/docs_design`.
 Không bịa số liệu, logo khách hàng, testimonial hay chứng chỉ. Chỗ còn thiếu
-dữ liệu dùng `<span class="placeholder">[CẦN …]</span>`.
+dữ liệu thì để trống phần đó, không đặt chữ "[CẦN …]" lên trang.
 
 Viết cho người không chuyên kỹ thuật: nói lợi ích ("mỗi người chỉ thấy tài
 liệu mình được xem"), không nói cơ chế ("lọc trước trong chỉ mục vector").
@@ -124,14 +135,12 @@ lịch sử trò chuyện; độ phân giải 2x, định dạng WebP). Câu tr�
 | File | Nội dung | Dùng ở |
 | --- | --- | --- |
 | `chat.webp` | Câu trả lời có trích dẫn, toàn màn hình | Hero (desktop/tablet) |
-| `chat-answer.webp` | Cận cảnh câu trả lời | Hero (điện thoại), bento "Hỏi bằng ngôn ngữ tự nhiên" |
-| `citation-panel.webp` | Tài liệu gốc mở từ trích dẫn, đoạn trích được tô sáng | Đi sâu › Kiểm chứng |
-| `map-detail.webp` | Bản đồ tài liệu | Bento "Bản đồ tri thức" |
-| `studio-detail.webp` | Bảng quản lý tài liệu | Đi sâu › Kiểm duyệt |
-| `contribute.webp` | Hộp thoại gửi tài liệu | Đi sâu › Kiểm duyệt (ảnh chồng), Tích hợp |
-| `knowledge.webp` | Trang Tài liệu | Cách hoạt động |
-| `taxonomy.webp` | Bộ phân loại theo lĩnh vực, nghiệp vụ, loại tài liệu, đối tượng | Đi sâu › Phân loại (ảnh chồng) |
-| `classify-suggestions.webp` | Mục Gợi ý: nhãn trợ lý đề xuất, chấp nhận một cú bấm | Đi sâu › Phân loại |
+| `chat-answer.webp` | Cận cảnh câu trả lời | Hero (điện thoại) |
+| `citation-panel.webp` | Tài liệu gốc mở từ trích dẫn, đoạn trích được tô sáng | Tính năng › Kiểm chứng |
+| `studio-detail.webp` | Bảng quản lý tài liệu | Tính năng › Kiểm duyệt |
+| `contribute.webp` | Hộp thoại gửi tài liệu | Tính năng › Kiểm duyệt (ảnh chồng) |
+| `taxonomy.webp` | Bộ phân loại theo lĩnh vực, nghiệp vụ, loại tài liệu, đối tượng | Tính năng › Phân loại (ảnh chồng) |
+| `classify-suggestions.webp` | Mục Gợi ý: nhãn trợ lý đề xuất, chấp nhận một cú bấm | Tính năng › Phân loại |
 | `ux-preview.webp` | Prototype `ux-preview.html`, workspace mẫu Northwind (thanh điều khiển ẩn) | Ảnh chờ của section Dùng thử |
 
 Khi có workspace demo mang dữ liệu doanh nghiệp, chụp lại cùng khung hình
@@ -158,21 +167,13 @@ trong `index.html` là kích thước pixel thật của ảnh.
 | Console vận hành, health check, tracing | Phát hiện sớm sự cố xử lý và lập chỉ mục | Đội vận hành | `backend/bomesh/health.py`, `apps/web/src/app/p/` |
 | REST API theo Google AIP, có OpenAPI | Tích hợp vào hệ thống nội bộ theo hợp đồng rõ ràng | Kiến trúc sư, lập trình viên | `backend/docs_design/openapi.yaml` |
 
-## Placeholder cần bổ sung
+## Nội dung có thể bổ sung sau
 
-| Key (`data-i18n`) | Vị trí | Cần gì |
-| --- | --- | --- |
-| *(logo)* | Navbar, footer (`.brand__mark`) | File logo BoMesh (SVG) |
-| `ph.stat1` | Kết quả | % giảm thời gian tìm tài liệu |
-| `ph.stat2` | Kết quả | % câu trả lời có trích dẫn hợp lệ |
-| `ph.stat3` | Kết quả | Số tài liệu đã lập chỉ mục trong một triển khai |
-| `ph.stat4` | Kết quả | Số tuần triển khai thí điểm |
-| `ph.caseStudy` | Use case | Case study khách hàng thí điểm: ngành, kết quả |
-| `ph.deployModel` | An toàn › Triển khai; FAQ "Dữ liệu được lưu ở đâu?" | Các hình thức triển khai thương mại (SaaS, private cloud, on-premise) |
-| `ph.connectors` | Tích hợp | Lộ trình kết nối SharePoint, Notion, Slack |
-| `ph.rollout` | FAQ "Cần chuẩn bị gì để bắt đầu?" | Thời gian triển khai điển hình |
-| `ph.legal` | Footer | Tên pháp nhân, chính sách bảo mật, điều khoản |
-| *(ảnh)* | Toàn trang | Ảnh chụp từ workspace mang dữ liệu doanh nghiệp (hiện là dữ liệu trường đại học) |
+Trang hiện không hiển thị chỗ trống nào. Khi có dữ liệu thật, có thể thêm:
 
-Khi bổ sung, sửa bản tiếng Việt trong `index.html` và bản tiếng Anh trong
-`src/js/i18n.js`, rồi bỏ class `placeholder`.
+- Logo BoMesh (SVG): thay `.brand__mark` ở navbar và footer.
+- Số liệu kết quả sau triển khai, case study khách hàng thí điểm.
+- Hình thức triển khai thương mại (SaaS, private cloud, on-premise).
+- Lộ trình kết nối SharePoint, Notion, Slack.
+- Tên pháp nhân, chính sách bảo mật, điều khoản ở footer.
+- Ảnh chụp từ workspace mang dữ liệu doanh nghiệp (hiện là dữ liệu trường đại học).
