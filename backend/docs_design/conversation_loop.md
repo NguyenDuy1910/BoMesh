@@ -623,7 +623,12 @@ session, and no follow-up chips.
   `location` label and the `page` (only when the parsed bytes are the bytes
   the Original preview shows). A `[[cite:…]]` marker naming no issued
   reference is dropped; a bare `[[ref_N]]` naming an issued one (the model
-  sometimes drops `cite:`) is that citation, any other bracketed text is prose.
+  sometimes drops `cite:`) is that citation, and so is a marker closed with
+  one bracket (`[[cite:ref_N]` followed by text); any other bracketed text is
+  prose. The stream holds back only a run that can still close as a marker
+  (`[[` then reference characters, ≤ 64 characters): any other character
+  releases it at once, so rewriting markers never stalls the answer and then
+  bursts. A marker still open when the text ends is read as written.
 - **Stream and storage.** Each marker becomes a `bomesh:document_citation`
   annotation `{id, reference, number, item, title, revision,
   structure_version, refs, quote, location, page, original_url}`; the stored

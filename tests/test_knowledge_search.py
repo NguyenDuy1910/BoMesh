@@ -1195,6 +1195,57 @@ def test_an_issued_reference_without_its_cite_prefix_is_still_that_citation() ->
     assert cited == [["texts/3"]]
 
 
+def _projected_text(projection: CitationProjection, deltas: tuple[str, ...]) -> list[str]:
+    """What each delta lets through, in order (text and markers as the reader receives them)."""
+
+    out = []
+    for delta in deltas:
+        events = projection.project(
+            ResponseOutputTextDeltaEvent(item_id="msg", output_index=0, content_index=0, delta=delta)
+        )
+        out.append("".join(e.delta for e in events if isinstance(e, ResponseOutputTextDeltaEvent)))
+    return out
+
+
+def test_a_marker_closed_with_one_bracket_is_the_citation_and_holds_nothing_back() -> None:
+    """``[[cite:ref_1]`` then text (seen live) cites, and the text after it is not held for 256 characters."""
+
+    references = CitationReferences()
+    reference = references.reference(DOC_1, "chunk-1")
+    evidence = {reference: replace(_cited(DOC_1, "chunk-1", ("texts/3",)), id=reference)}
+    projection = CitationProjection(evidence, workspace_id="ws-1", references=references)
+
+    shown = _projected_text(projection, ("dùng chuẩn 802.1Q. [[cite:re", "f_1]", "\n\n### 1. Mô hình", " kết nối"))
+    done = projection.project(ResponseOutputTextDoneEvent(item_id="msg", output_index=0, content_index=0, text=""))
+
+    # Each delta's text goes out with that delta: only the open marker itself was ever held.
+    assert shown == ["dùng chuẩn 802.1Q. ", "", "[1]\n\n### 1. Mô hình", " kết nối"]
+    assert done[-1].text == "dùng chuẩn 802.1Q. [1]\n\n### 1. Mô hình kết nối"
+    assert projection.used_evidence_ids == {reference}
+
+
+def test_a_marker_still_open_when_the_text_ends_is_read_as_written() -> None:
+    references = CitationReferences()
+    reference = references.reference(DOC_1, "chunk-1")
+    evidence = {reference: replace(_cited(DOC_1, "chunk-1", ("texts/3",)), id=reference)}
+
+    assert _project(evidence, references, "Hết [[cite:ref_1")[0] == "Hết [1]"
+    assert _project(evidence, CitationReferences(), "Hết [[cite:ref_7]")[0] == "Hết "
+
+
+def test_a_bracketed_run_that_cannot_be_a_marker_is_shown_at_once() -> None:
+    """Prose or code between double brackets never waits for a closing ``]]``."""
+
+    references = CitationReferences()
+    reference = references.reference(DOC_1, "chunk-1")
+    evidence = {reference: replace(_cited(DOC_1, "chunk-1", ("texts/3",)), id=reference)}
+    projection = CitationProjection(evidence, workspace_id="ws-1", references=references)
+
+    shown = _projected_text(projection, ("m = [[1, 2], [3", ", 4]]", " see [[" + "x" * 80, " end"))
+
+    assert shown == ["m = [[1, 2], [3", ", 4]]", " see [[" + "x" * 80, " end"]
+
+
 # -- Context around matches ----------------------------------------------------------------------
 
 
