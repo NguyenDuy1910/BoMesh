@@ -504,19 +504,31 @@ function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] 
 export type NotePlacement = "flow" | "status" | "gone";
 
 /**
- * Each commentary note's place, decided by what follows it so nothing on screen is ever taken back: it waits (the live
- * row's words once complete) until the next entry is known; above a step the reader sees, or a limit or text, it joins
- * the flow; above work the reader never sees it stays the live row's words while that work runs, then is gone with it.
- * A turn that ended with a note last shows it in the flow. The answer (`answerId`) is never a note.
+ * Each commentary note's place, decided by what is around it so nothing on screen is ever taken back. Above a step the
+ * reader sees, or a limit or text, it joins the flow. A note that opens work the reader never sees is the live row's
+ * words for as long as that work runs (every hidden step and note after it), then is gone with it; a note written in
+ * the middle of such work (it follows a hidden step: the model talking to itself about files, errors, checks) never
+ * shows at all. Until what follows is known a note waits as the live row's words — unless it is in the middle of hidden
+ * work. A turn that ended with a note last shows it in the flow. The answer (`answerId`) is never a note.
  */
 export function notePlacement(entries: readonly FlowEntry[], answerId: string | undefined, streaming: boolean): Map<string, NotePlacement> {
   const placed = new Map<string, NotePlacement>();
+  const hidden = (e: FlowEntry | undefined) => e?.kind === "step" && !e.step.shown;
+  const isNote = (e: FlowEntry | undefined) => e?.kind === "text" && e.commentary && e.id !== answerId;
   entries.forEach((e, k) => {
-    if (e.kind !== "text" || !e.commentary || e.id === answerId) return;
+    if (!isNote(e)) return;
+    const inside = hidden(entries[k - 1]);
     const next = entries[k + 1];
-    if (!next) placed.set(e.id, streaming ? "status" : "flow");
-    else if (next.kind === "step" && !next.step.shown) placed.set(e.id, next.step.live ? "status" : "gone");
-    else placed.set(e.id, "flow");
+    if (next && !hidden(next)) return placed.set(e.id, "flow");
+    if (!next && !streaming) return placed.set(e.id, "flow");
+    if (inside) return placed.set(e.id, "gone");
+    // The hidden work it opens: every hidden step and note after it. It runs on while a step of it runs, or while the
+    // turn streams and nothing visible has come after it yet.
+    let j = k + 1;
+    while (j < entries.length && (hidden(entries[j]) || isNote(entries[j]))) j += 1;
+    const run = entries.slice(k + 1, j);
+    const open = run.some((r) => r.kind === "step" && r.step.live) || (streaming && j === entries.length);
+    placed.set(e.id, open ? "status" : "gone");
   });
   return placed;
 }
