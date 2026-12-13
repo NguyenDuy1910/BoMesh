@@ -59,7 +59,7 @@ function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElemen
 
 /* ═══════════════ Math ═══════════════ */
 
-interface HastNode {
+export interface HastNode {
   type: string;
   tagName?: string;
   value?: string;
@@ -238,7 +238,7 @@ const PLUGINS = {
   td: [[rehypeTableCell, { tag: "td" }], ...REHYPE],
   tdCaret: [[rehypeTableCell, { tag: "td" }], ...CARET],
 } satisfies Record<string, PluggableList>;
-type PluginSet = keyof typeof PLUGINS;
+export type PluginSet = keyof typeof PLUGINS;
 
 const processors = new Map<PluginSet, ReturnType<typeof processorOf>>();
 function processorOf(set: PluginSet) {
@@ -265,13 +265,111 @@ function sanitize(node: HastNode) {
   });
 }
 
-/** `source` parsed into React elements with one of the plugin sets. */
-function markdown(source: string, set: PluginSet): ReactNode {
+/** `source` parsed with one of the plugin sets, as hast. */
+export function parseTree(source: string, set: PluginSet): HastNode {
   let processor = processors.get(set);
   if (!processor) processors.set(set, (processor = processorOf(set)));
   const tree = processor.runSync(processor.parse(source)) as unknown as HastNode;
   sanitize(tree);
+  return tree;
+}
+
+function toReact(tree: HastNode): ReactNode {
   return toJsxRuntime(tree as never, { Fragment, components: COMPONENTS, ignoreInvalidStyle: true, jsx, jsxs, passKeys: true, passNode: true });
+}
+
+/* ═══════════════ Reveal units ═══════════════
+   While an answer streams in units (`reveal/commit.ts`), the text each unit added to a piece is wrapped in a
+   `span.rv-u` that fades in once when it mounts. A piece only ever grows at its end and what it already shows never
+   changes, so its units are the lengths of its visible text each time it grew: the wrappers before the new one keep
+   their place (and their React key), and nothing fades twice. Once the answer settled the wrappers go and the piece is
+   exactly its stored DOM. */
+
+/** Elements that hold a unit's text rather than sit inside one: never wrapped, their content is. Emphasis is one: a
+ *  long wait may show a bold run before it closes, and it grows. */
+const CONTAINERS = new Set(["p", "ul", "ol", "li", "blockquote", "pre", "table", "thead", "tbody", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "div", "section", "strong", "em", "del"]);
+
+function textLength(node: HastNode): number {
+  return node.type === "text" ? (node.value?.length ?? 0) : (node.children ?? []).reduce((n, c) => n + textLength(c), 0);
+}
+
+/** `tree` with each unit's content in a `span.rv-u`; `ends`: where each unit ends, in visible characters. */
+export function wrapUnits(tree: HastNode, ends: readonly number[]): HastNode {
+  let v = 0;
+  const unitAt = (at: number) => {
+    const i = ends.findIndex((end) => end > at);
+    return i < 0 ? ends.length - 1 : i;
+  };
+  const visit = (parent: HastNode): HastNode => {
+    const out: HastNode[] = [];
+    let group: { unit: number; nodes: HastNode[] } | null = null;
+    const flush = () => {
+      if (group) out.push({ type: "element", tagName: "span", properties: { className: ["rv-u"] }, children: group.nodes });
+      group = null;
+    };
+    const add = (node: HastNode, unit: number) => {
+      if (group?.unit !== unit) {
+        flush();
+        group = { unit, nodes: [] };
+      }
+      group!.nodes.push(node);
+    };
+    for (const child of parent.children ?? []) {
+      if (child.type === "text") {
+        const value = child.value ?? "";
+        const start = v;
+        v += value.length;
+        // Whitespace between blocks or runs shows nothing: it is left where it is.
+        if (!value.trim()) {
+          flush();
+          out.push(child);
+          continue;
+        }
+        for (let at = start; at < v; ) {
+          const unit = unitAt(at);
+          const until = Math.min(v, ends[unit]! > at ? ends[unit]! : v);
+          add({ type: "text", value: value.slice(at - start, until - start) }, unit);
+          at = until;
+        }
+        continue;
+      }
+      if (child.type !== "element") {
+        flush();
+        out.push(child);
+        continue;
+      }
+      const length = textLength(child);
+      // A code block's `code` grows line by line, like a container.
+      const container = CONTAINERS.has(child.tagName ?? "") || (parent.tagName === "pre" && child.tagName === "code");
+      if (container || (length > 0 && unitAt(v) !== unitAt(v + length - 1))) {
+        flush();
+        out.push(visit(child));
+        continue;
+      }
+      add(child, unitAt(v));
+      v += length;
+    }
+    flush();
+    return { ...parent, children: out };
+  };
+  return visit(tree);
+}
+
+/**
+ * `tree` as the reveal shows it: with `reveal`, the text it gained since its last render is one more unit (a piece
+ * re-renders only when its source changed). Without, as stored.
+ */
+function useUnits(tree: HastNode, reveal: boolean): HastNode {
+  const ends = useRef<number[]>([]);
+  return useMemo(() => {
+    if (!reveal) {
+      ends.current = [];
+      return tree;
+    }
+    const length = textLength(tree);
+    if (length > (ends.current.at(-1) ?? 0)) ends.current = [...ends.current, length];
+    return ends.current.length ? wrapUnits(tree, ends.current) : tree;
+  }, [tree, reveal]);
 }
 // Only the piece being written can hold half-written syntax; `text-only` keeps a partial link as text.
 const TAIL_REMEND: RemendOptions = { linkMode: "text-only" };
@@ -308,7 +406,7 @@ function mathText(content: string): string {
 
 /** What a piece is parsed from: finished, its math normalized; being written, also its open math shown as TeX code
  *  and the rest of its unfinished syntax closed. */
-function prepared(content: string, partial: boolean): string {
+export function prepared(content: string, partial: boolean): string {
   const source = normalizeMarkdownMath(content);
   return partial ? remend(openMathAsCode(source), TAIL_REMEND) : source;
 }
@@ -346,14 +444,25 @@ interface PieceProps {
   caret?: boolean;
   /** Reference definitions from elsewhere in the answer, parsed after the piece (`withCrossReferences`). */
   definitions?: string;
+  /** The answer reveals in units: what the piece gained since its last render fades in (`useUnits`). */
+  reveal?: boolean;
 }
 
 /** One markdown document or block. */
-export const MarkdownBlock = memo(function MarkdownBlock({ content, partial = false, caret = false, definitions = "" }: PieceProps & { content: string }) {
+export const MarkdownBlock = memo(function MarkdownBlock({ content, partial = false, caret = false, definitions = "", reveal = false }: PieceProps & { content: string }) {
   const source = useMemo(() => prepared(content, partial) + definitions, [content, partial, definitions]);
-  const parsed = useParsedSource(source, partial);
-  return useMemo(() => (parsed || caret ? markdown(parsed, caret ? "blockCaret" : "block") : null), [parsed, caret]);
+  // A unit reveal already paces the parses of the piece being written.
+  const parsed = useParsedSource(source, partial && !reveal);
+  const tree = useMemo(() => (parsed || caret ? parseTree(parsed, caret ? "blockCaret" : "block") : null), [parsed, caret]);
+  return useRendered(tree, reveal);
 });
+
+/** A piece's hast as React elements, in units while the answer reveals. */
+function useRendered(tree: HastNode | null, reveal: boolean): ReactNode {
+  const shown = useUnits(tree ?? EMPTY, reveal);
+  return useMemo(() => (tree ? toReact(shown) : null), [tree, shown]);
+}
+const EMPTY: HastNode = { type: "root", children: [] };
 
 /** A marker line's own kind, for the sentinel item that keeps a loose item's text in paragraphs. */
 function sentinelOf(item: string): string {
@@ -362,31 +471,32 @@ function sentinelOf(item: string): string {
 }
 
 /** One item of a list: its `<li>`, parsed alone (with a sentinel sibling when the item is loose). */
-const ListItem = memo(function ListItem({ source, loose, partial = false, caret = false, definitions = "" }: PieceProps & { source: string; loose: boolean }) {
-  return useMemo(() => {
+const ListItem = memo(function ListItem({ source, loose, partial = false, caret = false, definitions = "", reveal = false }: PieceProps & { source: string; loose: boolean }) {
+  const tree = useMemo(() => {
     const own = prepared(source, partial);
     const text = loose ? `${own.replace(/\s*$/, "")}\n\n${sentinelOf(source)}` : own;
-    return markdown(text + definitions, loose ? (caret ? "looseItemCaret" : "looseItem") : caret ? "itemCaret" : "item");
+    return parseTree(text + definitions, loose ? (caret ? "looseItemCaret" : "looseItem") : caret ? "itemCaret" : "item");
   }, [source, loose, partial, caret, definitions]);
+  return useRendered(tree, reveal);
 });
 
 type Align = "left" | "right" | "center" | null;
 
 /** One cell of a table, parsed alone as the only cell of a table (so its text means what it means in a cell). */
-const TableCell = memo(function TableCell({ tag, text, align, partial = false, caret = false, definitions = "" }: PieceProps & { tag: "th" | "td"; text: string; align: Align }) {
-  const content = useMemo(() => {
+const TableCell = memo(function TableCell({ tag, text, align, partial = false, caret = false, definitions = "", reveal = false }: PieceProps & { tag: "th" | "td"; text: string; align: Align }) {
+  const tree = useMemo(() => {
     const cell = prepared(text, partial).replace(/\n/g, " ");
-    return markdown((tag === "th" ? `|${cell}|\n|-|` : `|x|\n|-|\n|${cell}|`) + definitions, tag === "th" ? "th" : caret ? "tdCaret" : "td");
+    return parseTree((tag === "th" ? `|${cell}|\n|-|` : `|x|\n|-|\n|${cell}|`) + definitions, tag === "th" ? "th" : caret ? "tdCaret" : "td");
   }, [tag, text, partial, caret, definitions]);
-  return h(tag, align ? { style: { textAlign: align } } : null, content);
+  return h(tag, align ? { style: { textAlign: align } } : null, useRendered(tree, reveal));
 });
 
 /** A table row as its cells, as many as the header has: only a cell that changed re-parses (in the row being
  *  written, its last one). */
-const TableRow = memo(function TableRow({ tag, row, aligns, partial = false, caret = false, definitions = "" }: PieceProps & { tag: "th" | "td"; row: string; aligns: readonly Align[] }) {
+const TableRow = memo(function TableRow({ tag, row, aligns, partial = false, caret = false, definitions = "", reveal = false }: PieceProps & { tag: "th" | "td"; row: string; aligns: readonly Align[] }) {
   const cells = tableCells(row, aligns.length);
   const writing = partial ? Math.max(0, tableCells(row).length - 1) : -1;
-  return h("tr", null, cells.map((text, k) => h(TableCell, { key: k, tag, text, align: aligns[k] ?? null, partial: k === writing, caret: caret && k === writing, definitions })));
+  return h("tr", null, cells.map((text, k) => h(TableCell, { key: k, tag, text, align: aligns[k] ?? null, partial: k === writing, caret: caret && k === writing, definitions, reveal })));
 });
 
 /** Each column's alignment, from the delimiter row (`:--` left, `--:` right, `:-:` center). */
@@ -404,36 +514,35 @@ type Crossed = { text: string; definitions: string };
  * place, so a piece that grows or finishes is the same element: only the piece being written (`open`: the last one,
  * and of a list its last item, of a table the last cell of its last row) re-parses. A table shows from its first
  * complete header and delimiter rows, never as raw `|` text. `refs`: the whole answer's footnotes and reference
- * definitions (`crossReferencesOf`).
+ * definitions (`crossReferencesOf`). `reveal`: the answer reveals in units (its text fades in by unit, no caret).
  */
-export function Segments({ segments, open, refs }: { segments: readonly Segment[]; open: boolean; refs?: CrossReferences }) {
+export function Segments({ segments, open, refs, reveal = false }: { segments: readonly Segment[]; open: boolean; refs?: CrossReferences; reveal?: boolean }) {
   const cross = (source: string): Crossed => (refs ? withCrossReferences(source, refs) : { text: source, definitions: "" });
   return segments.map((segment, i) => {
     const writing = open && i === segments.length - 1;
     if (segment.kind === "md") {
       const { text, definitions } = cross(segment.source);
-      return h(MarkdownBlock, { key: i, content: text, definitions, partial: writing, caret: writing });
+      return h(MarkdownBlock, { key: i, content: text, definitions, partial: writing, caret: writing && !reveal, reveal });
     }
     if (segment.kind === "list") {
       const items = segment.items.map((item, j) => {
         const last = writing && j === segment.items.length - 1;
         const { text, definitions } = cross(item);
-        return h(ListItem, { key: j, source: text, definitions, loose: segment.loose[j]!, partial: last, caret: last });
+        return h(ListItem, { key: j, source: text, definitions, loose: segment.loose[j]!, partial: last, caret: last && !reveal, reveal });
       });
       const className = segment.task ? "contains-task-list" : undefined;
       return segment.ordered ? h("ol", { key: i, start: segment.start !== 1 ? segment.start : undefined, className }, items) : h("ul", { key: i, className }, items);
     }
     if (!segment.delimiter) return null;
-    return h(TableSegment, { key: i, header: cross(segment.header), delimiter: segment.delimiter, rows: segment.rows.map(cross), writing });
+    return h(TableSegment, { key: i, header: cross(segment.header), delimiter: segment.delimiter, rows: segment.rows.map(cross), writing, reveal });
   });
 }
 
-
-function TableSegment({ header, delimiter, rows, writing }: { header: Crossed; delimiter: string; rows: readonly Crossed[]; writing: boolean }) {
+function TableSegment({ header, delimiter, rows, writing, reveal }: { header: Crossed; delimiter: string; rows: readonly Crossed[]; writing: boolean; reveal: boolean }) {
   const aligns = useMemo(() => alignsOf(delimiter), [delimiter]);
   const body = rows.map((row, j) => {
     const last = writing && j === rows.length - 1;
-    return h(TableRow, { key: j, tag: "td", row: row.text, definitions: row.definitions, aligns, partial: last, caret: last });
+    return h(TableRow, { key: j, tag: "td", row: row.text, definitions: row.definitions, aligns, partial: last, caret: last && !reveal, reveal });
   });
-  return h(TableFrame, null, h("table", null, h("thead", null, h(TableRow, { tag: "th", row: header.text, definitions: header.definitions, aligns })), body.length ? h("tbody", null, body) : null));
+  return h(TableFrame, null, h("table", null, h("thead", null, h(TableRow, { tag: "th", row: header.text, definitions: header.definitions, aligns, reveal })), body.length ? h("tbody", null, body) : null));
 }
