@@ -6285,6 +6285,7 @@ const I18N_VI = {
 "Done: {0}": "Xong {0}",
 "Finish": "Hoàn tất",
 "Pin": "Ghim",
+"Answering": "Đang trả lời",
 "Everyone in the space sees it first, in Discussions and on the space’s home page.": "Mọi thành viên thấy thông báo này đầu tiên, trong Thảo luận và ở trang đầu của cộng đồng.",
 "Community: stuck on a question, ask the group": "Cộng đồng: vướng một câu, hỏi cả nhóm",
 "All spaces": "Tất cả cộng đồng",

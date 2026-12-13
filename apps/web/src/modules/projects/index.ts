@@ -4,7 +4,16 @@
  * for the production (unavailable) and development implementations.
  */
 export { projectsAdapter, projectsAvailable } from "./adapter";
-export { attachConversationToProject, conversationKeys, useConversationProject, useProjectReferences, useProjects, useRecentConversations } from "./queries";
+export {
+  attachConversationToProject,
+  conversationKeys,
+  RECENT_CONVERSATIONS,
+  useConversationProject,
+  usePinnedConversations,
+  useProjectReferences,
+  useProjects,
+  useRecentConversations,
+} from "./queries";
 export { conversationTitle, type Conversation } from "./conversations";
 export { ConversationMenu, type ConversationMenuProps } from "./components/ConversationMenu";
 export { MAX_PROJECT_REFERENCES, type Project, type ProjectsAdapter, type ProjectScope } from "./types";
