@@ -7,7 +7,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { sourceLookup } from "../citations";
 import { cancelFrame, onNextFrame } from "../frame";
 import { CitationContext, MarkdownBlock, Segments } from "../markdown-blocks";
-import { RevealPacer, segmentMarkdown, snapToBoundary } from "../streaming-markdown";
+import { crossReferencesOf, RevealPacer, segmentMarkdown, snapToBoundary } from "../streaming-markdown";
 import type { AnswerSource } from "../turn";
 
 /**
@@ -44,19 +44,17 @@ export function AnswerMarkdown({ text, sources, streaming = false, activeN, onCi
 /* ═══════════════ Streaming ═══════════════ */
 
 /**
- * A stored answer parses once, as one document. A streamed answer renders as the pieces it is written in, and keeps
- * that shape after it settles: the end of a stream (and the stored copy replacing the live one) swaps no DOM, and a
- * long answer never re-parses what is already on screen.
+ * One renderer for every answer, streamed or stored: the pieces it is written in (`segmentMarkdown`), so a streamed
+ * answer ends as exactly the stored one and replacing the live copy with the stored one swaps no DOM; a long answer
+ * never re-parses what is already on screen.
  */
 const StreamingMarkdown = memo(function StreamingMarkdown({ text, streaming }: { text: string; streaming: boolean }) {
-  const [streamed, setStreamed] = useState(streaming);
-  if (streaming && !streamed) setStreamed(true);
   const revealed = useRevealedText(text, streaming);
   const revealing = streaming || revealed.length < text.length;
-  const segments = useMemo(() => (streamed ? segmentMarkdown(revealed, revealing) : null), [revealed, revealing, streamed]);
-  if (!segments) return <MarkdownBlock content={text} />;
+  const segments = useMemo(() => segmentMarkdown(revealed, revealing), [revealed, revealing]);
+  const refs = useMemo(() => crossReferencesOf(revealed), [revealed]);
   if (!segments.length) return revealing ? <MarkdownBlock content="" partial caret /> : null;
-  return <Segments segments={segments} open={revealing} />;
+  return <Segments segments={segments} open={revealing} refs={refs} />;
 });
 
 interface Reveal {

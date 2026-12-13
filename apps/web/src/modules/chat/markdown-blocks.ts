@@ -25,11 +25,11 @@ import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import remarkRehype from "remark-rehype";
 import remend, { type RemendOptions } from "remend";
-import { unified, type PluggableList } from "unified";
+import { unified, type PluggableList, type Processor } from "unified";
 
 import { locationLabel } from "../knowledge/content/reference.ts";
 import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
-import { openMathAsCode, rehypeCaret, tableCells, type Segment } from "./streaming-markdown.ts";
+import { LOCKED_MARK, NOTE_MARK, openMathAsCode, rehypeCaret, tableCells, withCrossReferences, type CrossReferences, type Segment } from "./streaming-markdown.ts";
 import type { AnswerSource } from "./turn.ts";
 
 /* ═══════════════ Citations ═══════════════ */
@@ -183,8 +183,48 @@ function rehypeTableCell(options: { tag: "th" | "td" }) {
   };
 }
 
-const REMARK: PluggableList = [remarkGfm, remarkMath];
-const REHYPE: PluggableList = [rehypeKatexCached, rehypeCitationMarkers];
+/**
+ * The chat dialect: what is on screen never changes meaning as more text arrives, so constructs that depend on later
+ * text are not part of it — setext headings (a `---` under text is a rule) and GFM footnotes (numbered superscripts
+ * instead: `withCrossReferences`).
+ */
+function remarkChatDialect(this: Processor) {
+  const data = this.data();
+  (data.micromarkExtensions ??= []).push({ disable: { null: ["setextUnderline", "gfmFootnoteDefinition", "gfmFootnoteCall", "gfmPotentialFootnoteCall"] } });
+}
+
+const MARKS = new RegExp(`${NOTE_MARK[0]}([^${NOTE_MARK[1]}]*)${NOTE_MARK[1]}|${LOCKED_MARK[0]}([^${LOCKED_MARK[1]}]*)${LOCKED_MARK[1]}|[${NOTE_MARK.join("")}${LOCKED_MARK.join("")}]`, "g");
+const ANY_MARK = new RegExp(`[${NOTE_MARK.join("")}${LOCKED_MARK.join("")}]`);
+
+/** `withCrossReferences`' marks as elements: a footnote number (`sup.chat-fn`), a reference not defined yet (the link
+ *  text, locked). A mark split by other markup only drops its marks. */
+function rehypeCrossReferences() {
+  const visit = (node: HastNode) => {
+    const children = node.children;
+    if (!children || node.tagName === "code" || node.tagName === "pre") return;
+    node.children = children.flatMap((child): HastNode[] => {
+      if (child.type !== "text" || !ANY_MARK.test(child.value ?? "")) {
+        visit(child);
+        return [child];
+      }
+      const out: HastNode[] = [];
+      let at = 0;
+      const value = child.value!;
+      for (const m of value.matchAll(MARKS)) {
+        if (m.index! > at) out.push({ type: "text", value: value.slice(at, m.index) });
+        if (m[1] !== undefined) out.push({ type: "element", tagName: "sup", properties: { className: ["chat-fn"] }, children: [{ type: "text", value: m[1] }] });
+        else if (m[2] !== undefined) out.push({ type: "element", tagName: "span", properties: { className: ["chat-link", "is-locked"], ariaDisabled: "true" }, children: [{ type: "text", value: m[2] }] });
+        at = m.index! + m[0].length;
+      }
+      if (at < value.length) out.push({ type: "text", value: value.slice(at) });
+      return out;
+    });
+  };
+  return (tree: HastNode) => visit(tree);
+}
+
+const REMARK: PluggableList = [remarkGfm, remarkMath, remarkChatDialect];
+const REHYPE: PluggableList = [rehypeKatexCached, rehypeCrossReferences, rehypeCitationMarkers];
 const CARET: PluggableList = [...REHYPE, rehypeCaret];
 /** Every plugin set a piece is parsed with; one frozen processor each. */
 const PLUGINS = {
@@ -206,12 +246,13 @@ function processorOf(set: PluginSet) {
   return unified().use(remarkParse).use(REMARK).use(remarkRehype, { allowDangerousHtml: true }).use(PLUGINS[set]).freeze();
 }
 
-/** react-markdown's post-processing: raw HTML becomes text, URLs go through its safe transform. */
+/** react-markdown's post-processing: raw HTML becomes text (a line break `<br>` stays one), URLs go through its
+ *  safe transform. */
 function sanitize(node: HastNode) {
   const children = node.children;
   if (!children) return;
   children.forEach((child, index) => {
-    if (child.type === "raw") children[index] = { type: "text", value: child.value };
+    if (child.type === "raw") children[index] = /^<br\s*\/?>$/i.test(child.value ?? "") ? { type: "element", tagName: "br", properties: {}, children: [] } : { type: "text", value: child.value };
     else if (child.type === "element") {
       for (const key of Object.keys(urlAttributes)) {
         const tags = urlAttributes[key];
@@ -303,11 +344,13 @@ interface PieceProps {
   partial?: boolean;
   /** The writing caret goes at its end. */
   caret?: boolean;
+  /** Reference definitions from elsewhere in the answer, parsed after the piece (`withCrossReferences`). */
+  definitions?: string;
 }
 
 /** One markdown document or block. */
-export const MarkdownBlock = memo(function MarkdownBlock({ content, partial = false, caret = false }: PieceProps & { content: string }) {
-  const source = useMemo(() => prepared(content, partial), [content, partial]);
+export const MarkdownBlock = memo(function MarkdownBlock({ content, partial = false, caret = false, definitions = "" }: PieceProps & { content: string }) {
+  const source = useMemo(() => prepared(content, partial) + definitions, [content, partial, definitions]);
   const parsed = useParsedSource(source, partial);
   return useMemo(() => (parsed || caret ? markdown(parsed, caret ? "blockCaret" : "block") : null), [parsed, caret]);
 });
@@ -318,32 +361,32 @@ function sentinelOf(item: string): string {
   return marker?.[1] ? `${marker[1]} \u2060` : `1${marker?.[2] ?? "."} \u2060`;
 }
 
-/** One item of a list: its `<li>`, parsed alone (with a sentinel sibling when the list is loose). */
-const ListItem = memo(function ListItem({ source, loose, partial = false, caret = false }: PieceProps & { source: string; loose: boolean }) {
+/** One item of a list: its `<li>`, parsed alone (with a sentinel sibling when the item is loose). */
+const ListItem = memo(function ListItem({ source, loose, partial = false, caret = false, definitions = "" }: PieceProps & { source: string; loose: boolean }) {
   return useMemo(() => {
     const own = prepared(source, partial);
     const text = loose ? `${own.replace(/\s*$/, "")}\n\n${sentinelOf(source)}` : own;
-    return markdown(text, loose ? (caret ? "looseItemCaret" : "looseItem") : caret ? "itemCaret" : "item");
-  }, [source, loose, partial, caret]);
+    return markdown(text + definitions, loose ? (caret ? "looseItemCaret" : "looseItem") : caret ? "itemCaret" : "item");
+  }, [source, loose, partial, caret, definitions]);
 });
 
 type Align = "left" | "right" | "center" | null;
 
 /** One cell of a table, parsed alone as the only cell of a table (so its text means what it means in a cell). */
-const TableCell = memo(function TableCell({ tag, text, align, partial = false, caret = false }: PieceProps & { tag: "th" | "td"; text: string; align: Align }) {
+const TableCell = memo(function TableCell({ tag, text, align, partial = false, caret = false, definitions = "" }: PieceProps & { tag: "th" | "td"; text: string; align: Align }) {
   const content = useMemo(() => {
     const cell = prepared(text, partial).replace(/\n/g, " ");
-    return markdown(tag === "th" ? `|${cell}|\n|-|` : `|x|\n|-|\n|${cell}|`, tag === "th" ? "th" : caret ? "tdCaret" : "td");
-  }, [tag, text, partial, caret]);
+    return markdown((tag === "th" ? `|${cell}|\n|-|` : `|x|\n|-|\n|${cell}|`) + definitions, tag === "th" ? "th" : caret ? "tdCaret" : "td");
+  }, [tag, text, partial, caret, definitions]);
   return h(tag, align ? { style: { textAlign: align } } : null, content);
 });
 
 /** A table row as its cells, as many as the header has: only a cell that changed re-parses (in the row being
  *  written, its last one). */
-const TableRow = memo(function TableRow({ tag, row, aligns, partial = false, caret = false }: PieceProps & { tag: "th" | "td"; row: string; aligns: readonly Align[] }) {
+const TableRow = memo(function TableRow({ tag, row, aligns, partial = false, caret = false, definitions = "" }: PieceProps & { tag: "th" | "td"; row: string; aligns: readonly Align[] }) {
   const cells = tableCells(row, aligns.length);
   const writing = partial ? Math.max(0, tableCells(row).length - 1) : -1;
-  return h("tr", null, cells.map((text, k) => h(TableCell, { key: k, tag, text, align: aligns[k] ?? null, partial: k === writing, caret: caret && k === writing })));
+  return h("tr", null, cells.map((text, k) => h(TableCell, { key: k, tag, text, align: aligns[k] ?? null, partial: k === writing, caret: caret && k === writing, definitions })));
 });
 
 /** Each column's alignment, from the delimiter row (`:--` left, `--:` right, `:-:` center). */
@@ -354,34 +397,43 @@ function alignsOf(delimiter: string): Align[] {
   });
 }
 
+type Crossed = { text: string; definitions: string };
+
 /**
- * An answer as the pieces it is written in. Every piece is keyed by its place, so a piece that grows or finishes is
- * the same element: only the piece being written (`open`: the last one, and of a list its last item, of a table the
- * last cell of its last row) re-parses. A table shows from its first complete header and delimiter rows, never as
- * raw `|` text.
+ * An answer as the pieces it is written in, streamed or stored (the same DOM either way). Every piece is keyed by its
+ * place, so a piece that grows or finishes is the same element: only the piece being written (`open`: the last one,
+ * and of a list its last item, of a table the last cell of its last row) re-parses. A table shows from its first
+ * complete header and delimiter rows, never as raw `|` text. `refs`: the whole answer's footnotes and reference
+ * definitions (`crossReferencesOf`).
  */
-export function Segments({ segments, open }: { segments: readonly Segment[]; open: boolean }) {
+export function Segments({ segments, open, refs }: { segments: readonly Segment[]; open: boolean; refs?: CrossReferences }) {
+  const cross = (source: string): Crossed => (refs ? withCrossReferences(source, refs) : { text: source, definitions: "" });
   return segments.map((segment, i) => {
     const writing = open && i === segments.length - 1;
-    if (segment.kind === "md") return h(MarkdownBlock, { key: i, content: segment.source, partial: writing, caret: writing });
+    if (segment.kind === "md") {
+      const { text, definitions } = cross(segment.source);
+      return h(MarkdownBlock, { key: i, content: text, definitions, partial: writing, caret: writing });
+    }
     if (segment.kind === "list") {
       const items = segment.items.map((item, j) => {
         const last = writing && j === segment.items.length - 1;
-        return h(ListItem, { key: j, source: item, loose: segment.loose, partial: last, caret: last });
+        const { text, definitions } = cross(item);
+        return h(ListItem, { key: j, source: text, definitions, loose: segment.loose[j]!, partial: last, caret: last });
       });
       const className = segment.task ? "contains-task-list" : undefined;
       return segment.ordered ? h("ol", { key: i, start: segment.start !== 1 ? segment.start : undefined, className }, items) : h("ul", { key: i, className }, items);
     }
     if (!segment.delimiter) return null;
-    return h(TableSegment, { key: i, header: segment.header, delimiter: segment.delimiter, rows: segment.rows, writing });
+    return h(TableSegment, { key: i, header: cross(segment.header), delimiter: segment.delimiter, rows: segment.rows.map(cross), writing });
   });
 }
 
-function TableSegment({ header, delimiter, rows, writing }: { header: string; delimiter: string; rows: readonly string[]; writing: boolean }) {
+
+function TableSegment({ header, delimiter, rows, writing }: { header: Crossed; delimiter: string; rows: readonly Crossed[]; writing: boolean }) {
   const aligns = useMemo(() => alignsOf(delimiter), [delimiter]);
   const body = rows.map((row, j) => {
     const last = writing && j === rows.length - 1;
-    return h(TableRow, { key: j, tag: "td", row, aligns, partial: last, caret: last });
+    return h(TableRow, { key: j, tag: "td", row: row.text, definitions: row.definitions, aligns, partial: last, caret: last });
   });
-  return h(TableFrame, null, h("table", null, h("thead", null, h(TableRow, { tag: "th", row: header, aligns })), body.length ? h("tbody", null, body) : null));
+  return h(TableFrame, null, h("table", null, h("thead", null, h(TableRow, { tag: "th", row: header.text, definitions: header.definitions, aligns })), body.length ? h("tbody", null, body) : null));
 }

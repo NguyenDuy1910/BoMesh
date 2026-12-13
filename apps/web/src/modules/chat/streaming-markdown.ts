@@ -163,9 +163,6 @@ const THEMATIC_BREAK = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const BLOCK_START = /^ {0,3}(?:#{1,6}(?:[ \t]|$)|>|`{3,}|~{3,}|\$\$)/;
 const TABLE_LINE = /^ {0,3}\|/;
 const TABLE_DELIMITER = /^ {0,3}\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*\|?[ \t]*$/;
-// A reference definition resolves links and footnotes anywhere in the same
-// document, so text that uses them is only correct parsed as a single piece.
-const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]*\]:/m;
 
 /**
  * One top-level piece of an answer, parsed on its own: a block of Markdown, or a list or a table whose items and rows
@@ -173,25 +170,26 @@ const REFERENCE_DEFINITION = /^ {0,3}\[[^\]]*\]:/m;
  */
 export type Segment =
   | { kind: "md"; source: string }
-  /** `items`: each item's own source, from its marker. `loose`: its items' text is paragraphs. */
-  | { kind: "list"; ordered: boolean; start: number; loose: boolean; task: boolean; items: string[] }
+  /** `items`: each item's own source, from its marker. `loose`: per item, whether its text is paragraphs — an item's
+   *  own blank line decides it, never a later item's, so an item already shown never changes. */
+  | { kind: "list"; ordered: boolean; start: number; loose: boolean[]; task: boolean; items: string[] }
   /** `delimiter` empty: the header is written but not yet known to be a table (it shows nothing yet). */
   | { kind: "table"; header: string; delimiter: string; rows: string[] };
 
 /**
- * Split accumulated markdown into the pieces it is rendered from. Joined back, the pieces' rendered blocks are what
- * the whole text renders to, so each may be parsed once it is finished; only the last (and in a list or table only
- * its last item or row) is still being written.
+ * Split accumulated markdown into the pieces it is rendered from. Each may be parsed once it is finished; only the
+ * last (and in a list or table only its last item or row) is still being written. Stored answers render from the
+ * same pieces, so a streamed answer ends as exactly the stored one.
  *
  * A cut may only fall where a markdown block actually ends: cutting inside a block changes what the text means — a
  * fenced code block loses its terminator and swallows the following prose, an indented list continuation becomes a
  * code block. So blocks are cut at a blank line followed by a new top-level block, or where a list or a table starts
  * right after a paragraph or a heading (both interrupt a paragraph), and lists and tables are cut between items and
- * rows. Text that uses reference definitions stays one piece.
+ * rows. What one piece needs from another (a reference definition, a footnote's number) comes from
+ * `withCrossReferences`.
  */
 export function segmentMarkdown(content: string, open = false): Segment[] {
   if (!content) return [];
-  if (REFERENCE_DEFINITION.test(content)) return [{ kind: "md", source: content }];
   const blocks = blocksOf(content);
   return blocks.flatMap((block, i) => segmentsOf(block, open && i === blocks.length - 1));
 }
@@ -384,11 +382,11 @@ function tableSegment(lines: string[]): Segment {
 /**
  * A list's segments: one per run of items of one kind (a new bullet character or delimiter starts a new list), each
  * cut into its items. An item is its marker line and everything up to the next sibling marker (a marker left of the
- * item's content column). The list is loose when a blank line (outside code) separates two items or two blocks of
- * one item; then every item's text is a paragraph.
+ * item's content column). An item is loose (its text is paragraphs) when a blank line (outside code) separates two
+ * blocks of it; a blank line between items changes nothing, so a later item never re-renders an earlier one.
  */
 function listSegments(source: string): Segment[] {
-  type Item = { lines: string[]; blank: boolean; blankThenText: boolean };
+  type Item = { lines: string[]; blankThenText: boolean };
   const lists: Array<{ family: string; ordered: boolean; start: number; items: Item[] }> = [];
   let contentColumn = 0;
   let openFence: string | null = null;
@@ -399,7 +397,7 @@ function listSegments(source: string): Segment[] {
     if (item && (!list || item[1]!.length < contentColumn)) {
       const family = item[2] ?? item[4]!;
       contentColumn = columnOf(item);
-      const fresh: Item = { lines: [line], blank: false, blankThenText: false };
+      const fresh: Item = { lines: [line], blankThenText: false };
       if (list && list.family === family) list.items.push(fresh);
       else lists.push({ family, ordered: !item[2], start: item[2] ? 1 : Number(item[3]), items: [fresh] });
       pendingBlank = false;
@@ -414,7 +412,6 @@ function listSegments(source: string): Segment[] {
     const fence = FENCE_OPEN.exec(line.trimStart());
     if (fence) openFence = fence[1]!;
     if (!line.trim()) {
-      current.blank = true;
       pendingBlank = true;
     } else if (pendingBlank) {
       current.blankThenText = true;
@@ -424,9 +421,7 @@ function listSegments(source: string): Segment[] {
   return lists.map((list, l) => {
     const last = list.items.length - 1;
     const items = list.items.map((item, i) => item.lines.join("\n") + (i < last || l < lists.length - 1 ? "\n" : ""));
-    // A blank line ending an item separates it from the next one; inside an item, only text after it counts.
-    const loose = list.items.some((item, i) => (i < last ? item.blank : item.blankThenText));
-    return { kind: "list", ordered: list.ordered, start: list.start, loose, task: items.some((item) => TASK_ITEM.test(item)), items } satisfies Segment;
+    return { kind: "list", ordered: list.ordered, start: list.start, loose: list.items.map((item) => item.blankThenText), task: items.some((item) => TASK_ITEM.test(item)), items } satisfies Segment;
   });
 }
 
@@ -481,4 +476,95 @@ export function openMathAsCode(source: string): string {
   const open = singles.at(-1)!;
   if (!/\S/.test(tail[open + 1] ?? "")) return source;
   return `${source.slice(0, paragraph + open)}\`${tail.slice(open).replaceAll("`", "")}\``;
+}
+
+/* ═══════════════ Cross references ═══════════════
+   Pieces are parsed apart, and what one needs from another must never change what is already on screen. A footnote
+   call (`[^id]`) is a superscript number, by first appearance, from the moment it is written (GFM footnotes are not
+   part of the chat dialect); its definition (`[^id]: text`) reads as that number and its text, where it is written. A
+   full or collapsed reference (`[text][label]`) is a link once its definition is complete and, until then, the same
+   text, locked; a shortcut reference (`[label]`) stays text, since a later definition would turn it into a link. */
+
+/** Marks the renderer turns into elements (`rehypeCrossReferences`): a footnote number, a locked reference. */
+export const NOTE_MARK = ["\uE000", "\uE001"] as const;
+export const LOCKED_MARK = ["\uE002", "\uE003"] as const;
+
+export interface CrossReferences {
+  /** Footnote ids by first appearance. */
+  notes: ReadonlyMap<string, number>;
+  /** Complete reference definitions (their source line), by normalized label. */
+  definitions: ReadonlyMap<string, string>;
+}
+
+const NO_REFERENCES: CrossReferences = { notes: new Map(), definitions: new Map() };
+const NOTE_CALL = /\[\^([^\]\s]+)\]/g;
+const NOTE_DEFINITION = /^( {0,3})\[\^([^\]\s]+)\]:[ \t]*/;
+const DEFINITION = /^ {0,3}\[((?:[^\]\\^]|\\.)(?:[^\]\\]|\\.)*)\]:[ \t]*\S/;
+const FULL_REFERENCE = /\[((?:[^\]\\]|\\.)+)\]\[((?:[^\]\\]|\\.)*)\]/g;
+// Not the label half of a full reference (`[text][label]`), not escaped, not a link or a definition.
+const SHORTCUT_REFERENCE = /(?<![\]\\])\[((?:[^\]\\[]|\\.)+)\](?![[(:])/g;
+const label = (text: string) => text.trim().replace(/\s+/g, " ").toLowerCase();
+
+/** `text` outside code: each prose run of each line goes through `map` (`start`: the run begins its line). */
+function mapProse(text: string, map: (run: string, start: boolean) => string): string {
+  let fence: string | null = null;
+  return text
+    .split("\n")
+    .map((line) => {
+      if (fence) {
+        if (closesFence(line.trimStart(), fence)) fence = null;
+        return line;
+      }
+      const open = FENCE_OPEN.exec(line.trimStart());
+      if (open) {
+        fence = open[1]!;
+        return line;
+      }
+      return line
+        .split(/(`+[^`]*`+)/)
+        .map((run, i) => (i % 2 ? run : map(run, i === 0)))
+        .join("");
+    })
+    .join("\n");
+}
+
+/** The footnote numbers and complete reference definitions of a whole answer. */
+export function crossReferencesOf(text: string): CrossReferences {
+  if (!text.includes("[^") && !text.includes("]:")) return NO_REFERENCES;
+  const notes = new Map<string, number>();
+  const definitions = new Map<string, string>();
+  // Only a line that ended defines anything: the last one may still grow.
+  const complete = text.slice(0, text.lastIndexOf("\n") + 1);
+  mapProse(text, (run) => {
+    for (const m of run.matchAll(NOTE_CALL)) if (!notes.has(m[1]!)) notes.set(m[1]!, notes.size + 1);
+    return run;
+  });
+  mapProse(complete, (run, start) => {
+    const m = start ? DEFINITION.exec(run) : null;
+    if (m && !definitions.has(label(m[1]!))) definitions.set(label(m[1]!), run.trim());
+    return run;
+  });
+  return { notes, definitions };
+}
+
+/** A piece ready for its own parse: footnotes and references marked, and the definitions its references need (to be
+ *  parsed after it). */
+export function withCrossReferences(source: string, refs: CrossReferences): { text: string; definitions: string } {
+  if (!source.includes("[^") && !source.includes("][") && !refs.definitions.size) return { text: source, definitions: "" };
+  const used = new Set<string>();
+  const note = (id: string) => `${NOTE_MARK[0]}${refs.notes.get(id) ?? ""}${NOTE_MARK[1]}`;
+  const text = mapProse(source, (run, start) =>
+    run
+      .replace(NOTE_DEFINITION, (all, indent: string, id: string) => (start ? `${indent}${note(id)} ` : all))
+      .replace(NOTE_CALL, (_, id: string) => note(id))
+      .replace(FULL_REFERENCE, (all, text: string, ref: string) => {
+        const key = label(ref || text);
+        if (!refs.definitions.has(key)) return `${LOCKED_MARK[0]}${text}${LOCKED_MARK[1]}`;
+        used.add(key);
+        return all;
+      })
+      // As character references: a backslash escape `\[` would read as display math (`normalizeMarkdownMath`).
+      .replace(SHORTCUT_REFERENCE, (all, text: string) => (refs.definitions.has(label(text)) ? `&#91;${text}&#93;` : all)),
+  );
+  return { text, definitions: used.size ? `\n\n${[...used].map((key) => refs.definitions.get(key)).join("\n")}\n` : "" };
 }
