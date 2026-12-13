@@ -253,7 +253,8 @@ export function sendTurn(queryClient: QueryClient, input: SendTurn): boolean {
       const turn = (final = entry.turn);
       if (turn.message && earlier.length) variants.set(turn.message, earlier);
       if (turn.message && files.length) answerFiles.set(turn.message, files);
-      if (turn.message && turn.flow.some((e) => e.kind !== "text" || e.note)) answerWork.set(turn.message, { flow: turn.flow, startedAt: turn.startedAt, finishedAt: turn.finishedAt });
+      // The stored copy keeps the flow it streamed with, so the answer row keeps its keys and nothing is re-mounted.
+      if (turn.message) answerWork.set(turn.message, { flow: turn.flow, startedAt: turn.startedAt, finishedAt: turn.finishedAt });
       // The stream is the stored turn: write it where the thread reads stored messages, then let the live copy go.
       const settled = settledMessages({ questionName, question: request.message, turn });
       queryClient.setQueryData<Message[]>(messagesKey, (stored) => withSettled(stored ?? [], settled, request.replaceFromMessage));

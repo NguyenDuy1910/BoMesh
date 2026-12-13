@@ -405,7 +405,7 @@ function lastLine(conv) {
 
 /* ═══════════════ Markdown subset ═══════════════ */
 function inline(s, ctx) {
-  return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a class="chat-link" href="#$2">$1</a>')
+  return esc(s).replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a class="chat-link" href="#$2">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>')
     .replace(/\s?\[(\d+)\]/g, (m, n) => { const h = ctx.cite(+n); return h ? (m[0] === '[' ? '' : ' ') + h : ''; });
 }

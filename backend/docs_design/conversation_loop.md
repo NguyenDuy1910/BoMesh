@@ -494,6 +494,17 @@ are generic and the same for every format.
   failed run with its message. No counts or timings are shown or sent
   (documents, passages, collections, seconds): the flow names what was done
   and found, and nothing is aggregated to draw it.
+- **One renderer, one dialect.** A streamed answer and the stored one render
+  through the same path (the answer cut into the pieces it is written in), so
+  a stream ends as exactly the stored answer and replacing the live copy
+  swaps no DOM. The chat's Markdown is CommonMark + GFM without what would
+  change text already on screen as more arrives: no setext headings (a `---`
+  under text is a rule), no GFM footnotes (a `[^id]` call is a superscript
+  number by first appearance, its `[^id]: text` definition that number and
+  text where written), a list item's looseness is its own (a later blank line
+  never re-renders an earlier item), a full or collapsed reference is its text
+  locked until its definition line is complete, a shortcut reference stays
+  text, and `<br>` is a line break (other raw HTML stays text).
 - **Notes, not stored.** The base instructions ask the model to say in a
   sentence what it will do before a tool call and, when results lead to more
   work, what it found and what comes next. Only the final answer is stored

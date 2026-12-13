@@ -8,8 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-const { RevealPacer, openMathAsCode, rehypeCaret, segmentMarkdown, snapToBoundary } = await import("../src/modules/chat/streaming-markdown.ts");
-const { MarkdownBlock, Segments } = await import("../src/modules/chat/markdown-blocks.ts");
+const { RevealPacer, crossReferencesOf, openMathAsCode, rehypeCaret, segmentMarkdown, snapToBoundary } = await import("../src/modules/chat/streaming-markdown.ts");
+const { Segments } = await import("../src/modules/chat/markdown-blocks.ts");
 type Segment = import("../src/modules/chat/streaming-markdown.ts").Segment;
 
 /** The answer's Markdown with the writing caret, as the chat renders it while streaming. */
@@ -51,10 +51,8 @@ function simulate(text: string, arrivals: Array<[at: number, length: number]>, u
 
 /** Rendered HTML; the whitespace between tags is not content. */
 const html = (element: ReturnType<typeof createElement>) => renderToStaticMarkup(element).replace(/>\s+</g, "><");
-/** The text parsed as one document: how a stored answer renders. */
-const whole = (markdown: string) => html(createElement(MarkdownBlock, { content: markdown }));
-/** The text rendered from its pieces: how a streamed answer renders. */
-const pieces = (markdown: string, open = false) => html(createElement(Fragment, null, createElement(Segments, { segments: segmentMarkdown(markdown, open), open })));
+/** The answer as the chat renders it: from its pieces, streamed (`open`, cut where it is) or stored. */
+const pieces = (markdown: string, open = false) => html(createElement(Fragment, null, createElement(Segments, { segments: segmentMarkdown(markdown, open), open, refs: crossReferencesOf(markdown) })));
 
 const LIST = Array.from({ length: 12 }, (_, i) => `${i + 1}. **Mục ${i}**: nội dung giải thích về chính sách ${i} theo tài liệu nội bộ [${(i % 5) + 1}].\n\n   Chi tiết bổ sung cho mục ${i}, gồm điều kiện áp dụng.\n`).join("\n");
 const TABLE = ["| Chỉ tiêu | Q1 | Q2 | Q3 | Ghi chú |", "|---|---:|:-:|---|---|"].concat(Array.from({ length: 40 }, (_, i) => `| Doanh thu mảng ${i} | ${i * 10} | ${i * 11} | ${i * 12} | tăng trưởng ổn định [${(i % 5) + 1}] |`)).join("\n");
@@ -75,15 +73,56 @@ const SAMPLES: Record<string, string> = {
   "reference definitions": "Xem [chính sách][p].\n\n[p]: https://example.com/p\n",
 };
 
-test("an answer rendered from its pieces is the DOM of the same answer parsed whole", () => {
-  for (const [name, markdown] of Object.entries(SAMPLES)) assert.equal(pieces(markdown), whole(markdown), name);
+/** The top-level blocks of rendered HTML, the writing caret left out. */
+function blocks(rendered: string): string[] {
+  const out = rendered.replace(/<span class="chat-caret"[^>]*><\/span>/g, "");
+  const found: string[] = [];
+  let depth = 0, start = 0;
+  for (const m of out.matchAll(/<(\/?)([a-z0-9]+)[^>]*?(\/?)>/g)) {
+    const [, close, tag, self] = m;
+    if (self || ["hr", "br", "img", "input"].includes(tag!)) { if (!depth) found.push(m[0]); continue; }
+    if (close) { depth -= 1; if (!depth) found.push(out.slice(start, m.index! + m[0].length)); }
+    else { if (!depth) start = m.index!; depth += 1; }
+  }
+  return found;
+}
+
+test("text under a line of dashes stays a paragraph, then a rule: no heading appears under text already shown", () => {
+  assert.deepEqual(blocks(pieces("Tiêu đề phụ\n---\n\nĐoạn sau.")), ["<p>Tiêu đề phụ</p>", "<hr/>", "<p>Đoạn sau.</p>"]);
+  assert.equal(blocks(pieces("Tiêu đề phụ", true))[0], "<p>Tiêu đề phụ</p>");
 });
 
-test("a streamed answer ends as the DOM of the answer parsed whole, whatever prefix it was cut at", () => {
-  for (const [name, markdown] of Object.entries(SAMPLES)) {
-    for (let at = 1; at < markdown.length; at += 37) pieces(markdown.slice(0, at), true);
-    assert.equal(pieces(markdown, false), whole(markdown), name);
-  }
+test("a line break written as <br> breaks the line, in a table cell too", () => {
+  assert.match(pieces("| A | B |\n|---|---|\n| dòng 1<br>dòng 2 | x |"), /<td>dòng 1<br\/>dòng 2<\/td>/);
+  assert.ok(!pieces("Một<br/>hai").includes("&lt;br"));
+});
+
+test("a blank line before a later item never changes the items already shown", () => {
+  const before = pieces("- Bước một ngắn\n- Bước hai ngắn\n");
+  const after = pieces("- Bước một ngắn\n- Bước hai ngắn\n\n- Bước ba sau dòng trống\n\n  với đoạn thêm");
+  assert.equal(after.slice(0, before.indexOf("</ul>")), before.slice(0, before.indexOf("</ul>")));
+  // An item with a paragraph of its own is loose by itself.
+  assert.match(after, /<li><p>Bước ba sau dòng trống<\/p><p>với đoạn thêm<\/p><\/li>/);
+});
+
+test("a footnote shows as its number from the moment it is written, and its definition as that number and text", () => {
+  const text = "Câu có chú thích[^nguon].\n\nCâu khác[^b].\n\n[^nguon]: Nguồn nội bộ.\n[^b]: Sổ tay sinh viên.";
+  for (let at = 1; at <= text.length; at += 1) assert.ok(!pieces(text.slice(0, at), at < text.length).includes("[^"), `raw footnote at ${at}`);
+  const first = blocks(pieces("Câu có chú thích[^nguon].", true))[0];
+  assert.equal(first, '<p>Câu có chú thích<sup class="chat-fn">1</sup>.</p>');
+  const final = blocks(pieces(text));
+  assert.equal(final[0], first);
+  assert.equal(final[1], '<p>Câu khác<sup class="chat-fn">2</sup>.</p>');
+  assert.match(final[2]!, /<sup class="chat-fn">1<\/sup> Nguồn nội bộ\./);
+});
+
+test("a reference link is its text, locked, until its definition is complete; a shortcut reference stays text", () => {
+  const locked = pieces("Xem [chính sách][p] trước.", true);
+  assert.match(locked, /<span class="chat-link is-locked" aria-disabled="true">chính sách<\/span>/);
+  const linked = pieces("Xem [chính sách][p] trước.\n\n[p]: https://example.com/p\n");
+  assert.match(linked, /<a class="chat-link" href="https:\/\/example.com\/p"[^>]*>chính sách<\/a>/);
+  assert.equal(linked.replace(/<[^>]+>/g, ""), locked.replace(/<[^>]+>/g, ""));
+  assert.match(pieces("Xem [p] trước.\n\n[p]: https://example.com/p\n"), /<p>Xem \[p\] trước\.<\/p>/);
 });
 
 /** The piece re-parsed at each step: the last segment, or of a list or table its last item or row. */
@@ -114,7 +153,7 @@ test("a table shows nothing until its delimiter row is complete, then its header
   }
   assert.match(pieces("| Chỉ tiêu | Q1 |\n|---|---|", true), /<thead><tr><th>Chỉ tiêu<\/th><th>Q1<\/th><\/tr><\/thead>/);
   // A line that only looked like a header is text once the stream ends.
-  assert.equal(pieces("Số liệu\n| Chỉ tiêu | Q1 |"), whole("Số liệu\n| Chỉ tiêu | Q1 |"));
+  assert.equal(pieces("Số liệu\n| Chỉ tiêu | Q1 |"), "<p>Số liệu\n| Chỉ tiêu | Q1 |</p>");
 });
 
 test("keeps a fenced code block whole even when it contains a blank line", () => {
@@ -166,42 +205,40 @@ function parts(segments: readonly Segment[]): string[] {
 
 test("formulas in lists and paragraphs render as KaTeX, keep every item, and never print undefined", () => {
   for (const [name, markdown] of Object.entries(MATH_SAMPLES)) {
-    const out = whole(markdown);
+    const out = pieces(markdown);
     assert.ok(!out.includes("undefined"), name);
     assert.ok(!out.includes("katex-error"), name);
-    assert.equal(pieces(markdown), out, name);
   }
-  const out = whole(QUADRATIC);
+  const out = pieces(QUADRATIC);
   const list = out.slice(out.indexOf("<ul>"));
   assert.equal((list.match(/<li>/g) ?? []).length, 3);
   assert.equal((list.match(/class="katex-display"/g) ?? []).length, 2);
   assert.ok(!/<p>[^<]*\\frac/.test(out), "no formula is left as raw TeX");
   // The formula under an item at column 0 is still written as the item's formula, and the next item is kept.
-  const lazy = whole(MATH_SAMPLES["formula at column 0 right under an item"]!);
+  const lazy = pieces(MATH_SAMPLES["formula at column 0 right under an item"]!);
   assert.match(lazy, /hai nghiệm/);
   assert.ok(!/<p>[^<]*\\frac/.test(lazy));
 });
 
-test("while formulas are written, settled pieces never change and the end is the answer parsed whole", () => {
-  for (const [name, markdown] of Object.entries(MATH_SAMPLES)) {
+test("while an answer is written, settled pieces never change", () => {
+  for (const [name, markdown] of Object.entries({ ...SAMPLES, ...MATH_SAMPLES })) {
     const final = parts(segmentMarkdown(markdown, false));
     for (let at = 1; at < markdown.length; at += 1) {
       // Every piece but the one being written is settled: it is already the final answer's piece.
       const done = parts(segmentMarkdown(markdown.slice(0, at), true)).slice(0, -1);
       assert.deepEqual(done, final.slice(0, done.length), `${name}: a settled piece changed at ${at}`);
-      assert.ok(!pieces(markdown.slice(0, at), true).includes("undefined"), `${name} at ${at}`);
+      if (name in MATH_SAMPLES) assert.ok(!pieces(markdown.slice(0, at), true).includes("undefined"), `${name} at ${at}`);
     }
-    assert.equal(pieces(markdown, false), whole(markdown), name);
   }
 });
 
 test("an empty formula shows nothing, one KaTeX cannot read shows its TeX quietly", () => {
-  assert.equal(whole("A $$ $$ B"), whole("A  B"));
-  assert.equal(whole("$$\n\n$$"), "");
-  const broken = whole("$$\n\\frac{1}{ trình\n$$");
+  assert.equal(pieces("A $$ $$ B"), pieces("A  B"));
+  assert.equal(pieces("$$\n\n$$"), "");
+  const broken = pieces("$$\n\\frac{1}{ trình\n$$");
   assert.match(broken, /<code class="math-error math-error--display">\\frac\{1\}\{ trình<\/code>/);
   assert.ok(!broken.includes("undefined") && !broken.includes("color:"));
-  assert.match(whole("Giá $\\frac{1$ đồng"), /<code class="math-error">\\frac\{1<\/code>/);
+  assert.match(pieces("Giá $\\frac{1$ đồng"), /<code class="math-error">\\frac\{1<\/code>/);
   // A formula still open at the end of the stream shows as its TeX, not as math or as an error.
   const open = pieces("Ta có\n\n$$\nx = \\frac{-b}{", true);
   assert.ok(!open.includes("katex") && !open.includes("math-error") && open.includes("\\frac{-b}{"), open);
