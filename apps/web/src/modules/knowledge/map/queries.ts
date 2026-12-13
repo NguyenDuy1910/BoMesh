@@ -112,7 +112,7 @@ export function lensSchemes(t: Taxonomy): ConceptScheme[] {
  */
 export function useLensCounts(scheme: string) {
   const { id } = useWorkspace();
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("classification");
   const published = useMemo(() => (scheme ? publishedConcepts(taxonomy.data, scheme) : []), [taxonomy.data, scheme]);
   const enabled = published.length > 0;
   const facet = useQuery({
@@ -192,7 +192,7 @@ const NO_LOCKED: AtlasCollection[] = [];
  * own count is an estimate until then).
  */
 export function useAtlasLens(lens: string, real: Readonly<Record<string, number>>): AtlasLensData {
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("classification");
   const t = taxonomy.data;
   const scheme = lens === COLLECTIONS_LENS ? undefined : schemeByName(t, lens);
   const schemeName = scheme?.name ?? "";

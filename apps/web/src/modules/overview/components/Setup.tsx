@@ -34,7 +34,7 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
   const { can } = useWorkspace();
   const admin = can("workspaces.updateSettings") && can("conceptSchemes.update") && can("sources.create");
   const sources = useSources();
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("classification");
   if (!admin || !overview || !sources.data || taxonomy.isPending) return undefined;
   const collections = (overview.kpis?.find((k) => k.key === "rootCollections")?.value ?? 0) > 0;
   const schemes = classSchemes(taxonomy.data);

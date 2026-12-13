@@ -127,7 +127,8 @@ function useNames(events: readonly AuditEvent[]): Names {
   const bases = useKnowledgeBases({ showLocked: true });
   const sources = useSources();
   const connections = useConnections();
-  const taxonomy = useTaxonomy().data;
+  // Audit entries name concepts of any scheme.
+  const taxonomy = useTaxonomy("all").data;
   return useMemo(() => {
     const person = (id: string) => people.get(`workspaces/${ws}/members/${id}`);
     const actor = (a: string | undefined) => (a === SYSTEM ? "BoMesh" : person(resourceId(a)) || "Thành viên cũ");

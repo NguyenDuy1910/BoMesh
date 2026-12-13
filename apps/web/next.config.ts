@@ -34,6 +34,9 @@ const nextConfig: NextConfig = {
       permanent: true,
     });
     return [
+      // Clients that ask for /favicon.ico regardless of the page's <link rel="icon"> get the app icon (app/icon.svg),
+      // instead of the catch-all rendering the whole workspace shell as a not-found page.
+      { source: "/favicon.ico", destination: "/icon.svg", permanent: true },
       // Home was retired: its old address, like the Inbox page's, opens the landing (Knowledge, `LANDING_PATH`).
       { source: "/home", destination: "/knowledge", permanent: true },
       { source: "/inbox", destination: "/knowledge", permanent: true },

@@ -103,7 +103,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
   const pathname = usePathname();
   const params = useSearchParams();
   const held = useHeldDecisions();
-  const taxonomy = useTaxonomy().data;
+  const taxonomy = useTaxonomy("classification").data;
   const bases = useReviewableBases();
   const invalidate = useInvalidateCuration();
 

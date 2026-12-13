@@ -9,7 +9,7 @@ import type { DecisionInit } from "./api";
  * Studio › Phân loại (openapi.yaml "Knowledge": ConceptScheme, Concept, versions, proposals, shared labels; api_design.md
  * “Taxonomy”). The working copy is edited here; machines read only published versions (`:publish`). Scheme and concept
  * arguments are full names (`workspaces/{w}/conceptSchemes/{s}[/concepts/{c}]`); reads of the scheme list and concepts are
- * `@/modules/knowledge/api` (`loadTaxonomyData`).
+ * `@/modules/knowledge/api` (`listConceptSchemes`, `listConcepts`; `useTaxonomy` reads and caches them per scheme).
  */
 
 export type { Concept, ConceptScheme };

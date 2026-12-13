@@ -56,12 +56,12 @@ const POOL_PROBE: SearchItemsRequest = { filter: BROWSE_SCOPE, pageSize: 1, face
 /**
  * Browse results for URL params over `facets` (`browseFacets`). One SearchItems call per result page answers filters,
  * every facet (disjunctive; one per classification scheme, a concept counting everything under it; Updated as
- * `updateTime` intervals; Space and Language included), the query's interpretation, order and paging. Waits for the
- * taxonomy, which names the scheme facets.
+ * `updateTime` intervals; Space and Language included), the query's interpretation, order and paging. Waits only for
+ * the scheme list, which names the scheme facets; the concepts that label and order their options arrive meanwhile.
  */
 export function useCatalog(p: BrowseParams, facets: readonly BrowseFacetDef[]): CatalogView {
   const { id: ws, member } = useWorkspace();
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("classification");
   const t = taxonomy.data;
   const bases = useKnowledgeBases();
   const spaces = useSpaces();
@@ -83,7 +83,7 @@ export function useCatalog(p: BrowseParams, facets: readonly BrowseFacetDef[]): 
     queryKey: knowledgeKeys.search(ws, serverRequest),
     queryFn: ({ signal }) => searchItems(ws, serverRequest, { signal }),
     placeholderData: keepPreviousData,
-    enabled: !taxonomy.isPending,
+    enabled: !taxonomy.schemesPending,
     retry: false,
   });
   const nextToken = server.data?.nextPageToken;
@@ -103,7 +103,7 @@ export function useCatalog(p: BrowseParams, facets: readonly BrowseFacetDef[]): 
   const base = useQuery({
     queryKey: knowledgeKeys.search(ws, baseRequest),
     queryFn: ({ signal }) => searchItems(ws, baseRequest, { signal }),
-    enabled: !taxonomy.isPending && !unfiltered,
+    enabled: !taxonomy.schemesPending && !unfiltered,
     staleTime: 60_000,
     retry: false,
   });

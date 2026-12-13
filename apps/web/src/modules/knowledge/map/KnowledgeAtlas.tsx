@@ -68,7 +68,7 @@ const lensKey = (ws: string) => `bomesh.atlas.lens.${ws}`;
  * else Collections. "" while the taxonomy loads.
  */
 function useLens(ws: string) {
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("classification");
   const schemes = useMemo(() => lensSchemes(taxonomy.data), [taxonomy.data]);
   const [picked, setPicked] = useState<Readonly<Record<string, string>>>({});
   const wanted = picked[ws] ?? (typeof window === "undefined" ? null : window.localStorage.getItem(lensKey(ws)));
