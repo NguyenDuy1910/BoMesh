@@ -2,12 +2,14 @@
 
 import clsx from "clsx";
 import { Check, ChevronDown, ChevronRight, FileText, Info, Search, type LucideIcon } from "lucide-react";
-import { memo, useState, type ReactNode } from "react";
+import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 
 import { FileIcon } from "@/components/ui/FileIcon";
 import { rel } from "@/lib/format";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 
+import { announce } from "../announce";
 import type { AnswerState } from "../thread";
 import { notePlacement, type AnswerSource, type FlowEntry, type FoundSource, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
@@ -111,7 +113,7 @@ function Found({ sources, cited, answered, onOpen }: { sources: readonly FoundSo
 
 /** One action, on the rail where it happened: while it runs, what it does now (and the query it looks for, as it is
  *  written); once done, the same row says what it did, and what it found appears below it. */
-function ActionRow({ step: s, folded, cited, answered, onOpenSource }: { step: WorkStep; folded: boolean; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpenSource?: (source: FoundSource) => void }) {
+function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: { step: WorkStep; folded: boolean; foldKey?: string; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpenSource?: (source: FoundSource) => void }) {
   const [fresh] = useState(s.live);
   if (s.live) {
     return (
@@ -129,7 +131,7 @@ function ActionRow({ step: s, folded, cited, answered, onOpenSource }: { step: W
   const Icon = STEP_ICON[s.kind] ?? Check;
   const detail = s.query ? `“${s.query}”` : s.detail;
   return (
-    <div className={clsx("chat-flow__item is-work chat-step", s.bad && "is-bad", fresh && "is-fresh", folded && "is-folded")}>
+    <div className={clsx("chat-flow__item is-work chat-step", s.bad && "is-bad", fresh && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
       <Icon className="i i-sm" aria-hidden />
       <div className="grow">
         <span>{s.label}</span>
@@ -146,10 +148,10 @@ function ActionRow({ step: s, folded, cited, answered, onOpenSource }: { step: W
 }
 
 /** A limit the turn ran into (preview `limitRow`): a quiet row on the rail, where it happened. */
-function LimitNote({ label, fresh, folded }: { label: string; fresh: boolean; folded: boolean }) {
+function LimitNote({ label, fresh, folded, foldKey }: { label: string; fresh: boolean; folded: boolean; foldKey?: string }) {
   const [entering] = useState(fresh);
   return (
-    <div className={clsx("chat-flow__item is-work chat-step", entering && "is-fresh", folded && "is-folded")}>
+    <div className={clsx("chat-flow__item is-work chat-step", entering && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
       <Info className="i i-sm" aria-hidden />
       <div className="grow">
         <span className="muted">{label}</span>
@@ -164,16 +166,18 @@ interface FlowTextProps {
   note: boolean;
   live: boolean;
   folded: boolean;
+  /** Folds once it is out of view (`AnswerFlow`). */
+  foldKey?: string;
   sources: readonly AnswerSource[];
   activeN?: number | null;
   onCite?: (n: number) => void;
 }
 
 /** Text the assistant wrote, where it wrote it: becoming a note changes its style, never its place. */
-const FlowText = memo(function FlowText({ text, note, live, folded, sources, activeN, onCite }: FlowTextProps) {
+const FlowText = memo(function FlowText({ text, note, live, folded, foldKey, sources, activeN, onCite }: FlowTextProps) {
   const [fresh] = useState(live);
   return (
-    <div className={clsx("chat-flow__item chat-flow__text", note && "is-work is-note", fresh && "is-fresh", folded && "is-folded")}>
+    <div className={clsx("chat-flow__item chat-flow__text", note && "is-work is-note", fresh && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
       <AnswerMarkdown text={text} sources={sources} streaming={live} activeN={activeN} onCite={onCite} className={note ? "chat-answer chat-answer--note" : "chat-answer"} />
     </div>
   );
@@ -190,12 +194,17 @@ export interface AnswerFlowProps {
   show: boolean;
   /** The turn saved a file. */
   files?: boolean;
+  /** The conversation's latest answer (default): once a newer turn comes, what still waits to fold folds at once. */
+  latest?: boolean;
   /** Source numbers of each cited document, by item name. */
   cited: ReadonlyMap<string, number[]>;
   activeCite?: number | null;
   onCite?: (n: number) => void;
   onOpenSource?: (source: FoundSource) => void;
 }
+
+/** Said once to assistive technology when an answer ends, by how it ended (the text is never read out piece by piece). */
+const ENDED: Partial<Record<AnswerState, string>> = { COMPLETED: "Đã trả lời xong", INTERRUPTED: "Đã dừng", FAILED: "Câu trả lời đã dừng trước khi hoàn tất" };
 
 /**
  * The turn as it happens, in output order on one column (preview `flowHtml`, conversation_loop.md "Clients see what
@@ -205,22 +214,30 @@ export interface AnswerFlowProps {
  * reader sees, and above work that is never shown it is only the live row's words while that work runs. While it works
  * nothing on screen moves: entries are keyed by their flow id, new output only appends, and text that turns out to be
  * a note only changes style. The row last names what runs or says "Thinking". Once the answer is complete everything
- * before it folds, once, under the summary line (it stays mounted, so opening it again shows it where it was); an
- * answer that stops short keeps its flow open. With "Show how answers were found" off, the notes and the live line
- * show while it works and fold away with nothing to open. No counts or timings.
+ * before it folds under the summary line (it stays mounted, so opening it again shows it where it was) — but nothing
+ * the reader sees moves: an answer completed here folds only what is out of view, and the rest as it leaves the view,
+ * the scroll position making up for what folded above; one opened later shows folded at once. An answer that stops
+ * short keeps its flow open. With "Show how answers were found" off, the notes and the live line show while it works
+ * and fold away with nothing to open. No counts or timings.
  */
-export function AnswerFlow({ flow, text, sources, state, show, files = false, cited, activeCite, onCite, onOpenSource }: AnswerFlowProps) {
+export function AnswerFlow({ flow, text, sources, state, show, files = false, latest = true, cited, activeCite, onCite, onOpenSource }: AnswerFlowProps) {
   const streaming = state === "streaming";
   const answered = state === "COMPLETED";
+  const root = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const [folding, setFolding] = useState(false);
+  /** An answer completed here: the entries folded so far (null: all of them). */
+  const [pending, setPending] = useState<ReadonlySet<string> | null>(null);
   const [wasStreaming, setWasStreaming] = useState(streaming);
   if (wasStreaming !== streaming) {
     setWasStreaming(streaming);
-    // A new answer starts open; one that completes folds, once, with an entrance for its summary line.
-    if (streaming) setOpen(false);
-    else if (answered) setFolding(true);
+    // A new answer starts open; one that completes here folds as its entries leave the view.
+    if (streaming) {
+      setOpen(false);
+      setPending(null);
+    } else if (answered) setPending(new Set());
   }
+  // A newer turn scrolls this one away (its question goes to the top): fold the rest now, so that scroll lands right.
+  if (!latest && pending) setPending(null);
 
   const last = flow.at(-1);
   const answer = last?.kind === "text" && !last.note ? last : undefined;
@@ -233,12 +250,60 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, ci
   const said = [...entries].reverse().find((e) => e.kind === "text" && placed.get(e.id) === "status" && !e.live);
   const writing = streaming && entries.some((e) => e.kind === "text" && e.live && inFlow(e));
   // What the reader sees before the answer: notes, limits and the steps shown (the work behind them never shows).
-  const before = entries.filter((e) => e.id !== answerId && inFlow(e)).length;
+  const shown = entries.filter((e) => e.id !== answerId && inFlow(e) && (e.kind === "text" || show));
+  const folds = answered && (!open || !show);
+  const isFolded = (id: string) => folds && (!pending || pending.has(id));
+  const waiting = folds && pending ? shown.filter((e) => !pending.has(e.id)).map((e) => e.id) : [];
+
+  // Announce how an answer streamed here ended, once (an answer opened later says nothing).
+  const sawStream = useRef(streaming);
+  useEffect(() => {
+    if (streaming) sawStream.current = true;
+    else if (sawStream.current) {
+      sawStream.current = false;
+      const message = ENDED[state];
+      if (message) announce(message);
+    }
+  }, [streaming, state]);
+
+  // Fold what is out of view, now and as the reader scrolls; what folds above the view is made up for by the scroll.
+  const waitingKey = waiting.join("\n");
+  useEffect(() => {
+    const scroller = root.current?.closest<HTMLElement>(".chat-scroll");
+    if (!pending || !waitingKey || !scroller) return;
+    const run = () => {
+      const view = scroller.getBoundingClientRect();
+      const out = [...root.current!.querySelectorAll<HTMLElement>("[data-fold]")].filter((el) => {
+        const r = el.getBoundingClientRect();
+        return r.bottom <= view.top || r.top >= view.bottom;
+      });
+      if (!out.length) return;
+      const anchor = [...scroller.querySelectorAll<HTMLElement>(".chat-flow__item, .chat-msg--user")].find((el) => !out.includes(el) && el.getBoundingClientRect().bottom > view.top + 1);
+      const before = anchor?.getBoundingClientRect().top;
+      const next = new Set(pending);
+      for (const el of out) next.add(el.dataset.fold!);
+      flushSync(() => setPending(waitingKey.split("\n").every((id) => next.has(id)) ? null : next));
+      if (anchor?.isConnected && before !== undefined) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
+    };
+    run();
+    let queued = false;
+    const onScroll = () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        run();
+      });
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onScroll);
+  }, [pending, waitingKey]);
 
   const items: ReactNode[] = [];
-  if (answered && show && before > 0) {
+  const first = shown[0];
+  if (answered && show && first && (open || isFolded(first.id))) {
     items.push(
-      <div key="summary" className={clsx("chat-flow__item chat-steps", folding && "is-fresh")}>
+      <div key="summary" className="chat-flow__item chat-steps">
         <button type="button" className="chat-steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
           <span className="truncate">{summary(steps.filter((s) => s.shown), files) || "Cách tìm ra câu trả lời này"}</span>
@@ -248,14 +313,17 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, ci
   }
   for (const e of entries) {
     if (!inFlow(e)) continue;
-    const folded = answered && e.id !== answerId && (!open || !show);
+    const isAnswer = e.id === answerId;
+    const folded = !isAnswer && isFolded(e.id);
+    const foldKey = !isAnswer && folds && pending && !pending.has(e.id) ? e.id : undefined;
     if (e.kind === "text") {
-      const isAnswer = e.id === answerId;
-      items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} folded={folded} sources={sources} activeN={activeCite} onCite={onCite} />);
+      items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} folded={folded} foldKey={foldKey} sources={sources} activeN={activeCite} onCite={onCite} />);
     } else if (show && e.kind === "step") {
-      items.push(<ActionRow key={e.id} step={e.step} folded={folded} cited={cited} answered={answered} onOpenSource={onOpenSource} />);
+      // Until it folds out of view a search keeps the cards on screen: narrowing them to the cited ones would move
+      // everything below.
+      items.push(<ActionRow key={e.id} step={e.step} folded={folded} foldKey={foldKey} cited={cited} answered={answered && !foldKey} onOpenSource={onOpenSource} />);
     } else if (show && e.kind === "limit") {
-      items.push(<LimitNote key={e.id} label={e.label} fresh={streaming} folded={folded} />);
+      items.push(<LimitNote key={e.id} label={e.label} fresh={streaming} folded={folded} foldKey={foldKey} />);
     }
   }
   if (streaming && !writing && !(show && liveStep?.shown)) {
@@ -266,5 +334,9 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, ci
       </div>,
     );
   }
-  return items.length ? <div className="chat-flow">{items}</div> : null;
+  return items.length ? (
+    <div className="chat-flow" ref={root}>
+      {items}
+    </div>
+  ) : null;
 }

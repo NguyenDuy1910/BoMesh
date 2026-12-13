@@ -218,9 +218,9 @@
 }
 .chat-doc__ns { display: inline-flex; flex: none; gap: 3px; }
 .chat-docs__more { margin-top: 6px; font-size: 12px; }
-/* New notes and cards ease in once. */
+/* New notes and cards ease in once: opacity only, never movement. */
 .is-fresh { animation: chat-in .32s cubic-bezier(.2, .7, .3, 1) both; }
-@keyframes chat-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes chat-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .is-fresh { animation: none; } }
 
 /* Hints, stopped, sources, next steps, actions */

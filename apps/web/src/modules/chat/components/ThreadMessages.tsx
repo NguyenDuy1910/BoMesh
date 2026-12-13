@@ -151,6 +151,8 @@ export interface AnswerProps {
   onRetry: (answer: AnswerView, mode: RetryMode) => void;
   /** Set on the latest answer only: a stopped answer goes on in a new turn that reads what was written. */
   onContinue?: () => void;
+  /** The conversation's latest answer (default): once a newer one comes, what this one still folds folds at once. */
+  latest?: boolean;
   onFeedback: (message: string, rating: "HELPFUL" | "UNHELPFUL" | null, reason?: string) => void;
   onFeedbackComment: (message: string) => void;
   /** A document a step found (opens the preview at its best match). */
@@ -170,7 +172,7 @@ interface Shown {
 /** One answer (preview `aiInner`): steps, text with markers, states, files, sources, actions. Memoized: settled answers
  *  skip the per-frame renders of the one that streams. */
 export const Answer = memo(function Answer(props: AnswerProps) {
-  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource } = props;
+  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource, latest } = props;
   const { workspace } = useWorkspace();
   const attempts: Shown[] = [...answer.earlier, answer];
   const [index, setIndex] = useState(attempts.length - 1);
@@ -310,7 +312,7 @@ export const Answer = memo(function Answer(props: AnswerProps) {
     <div className="chat-msg chat-msg--ai" id={`msg-${answer.key}`} ref={answerRef}>
       <FreshnessNotice freshness={freshness} busy={busy} onUpdate={() => onRetry(answer, "again")} onLatest={() => setIndex(attempts.length - 1)} onPrevious={() => setIndex(attempts.length - 2)} />
       {index === attempts.length - 1 ? (
-        <AnswerFlow flow={answer.flow} text={shown.text} sources={shown.sources} state={shown.state} show={showSteps} files={shown.artifacts.length > 0} cited={cited} activeCite={activeCite} onCite={cite} onOpenSource={onOpenSource} />
+        <AnswerFlow flow={answer.flow} text={shown.text} sources={shown.sources} state={shown.state} show={showSteps} files={shown.artifacts.length > 0} latest={latest} cited={cited} activeCite={activeCite} onCite={cite} onOpenSource={onOpenSource} />
       ) : shown.text ? (
         <AnswerMarkdown text={shown.text} sources={shown.sources} activeN={activeCite} onCite={cite} />
       ) : null}
