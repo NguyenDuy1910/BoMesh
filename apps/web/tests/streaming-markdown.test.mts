@@ -97,6 +97,15 @@ test("a line break written as <br> breaks the line, in a table cell too", () => 
   assert.ok(!pieces("Một<br/>hai").includes("&lt;br"));
 });
 
+test("a quote opening with [!WARNING] is a warning callout with its title, from its first line, never the raw marker", () => {
+  const text = "> [!WARNING]\n> Không tắt máy khi đang cập nhật.";
+  const out = pieces(text);
+  assert.match(out, /<div class="chat-callout chat-callout--warning" role="note"><div class="chat-callout__title"><svg[^>]*>.*?<\/svg>Cảnh báo<\/div><p>Không tắt máy khi đang cập nhật.<\/p><\/div>/);
+  assert.match(pieces("> [!WARNING]\n", true), /chat-callout--warning/);
+  for (let at = 1; at <= text.length; at += 1) assert.ok(!pieces(text.slice(0, at), at < text.length).includes("[!WARNING]") || at < "> [!WARNING]".length, `raw marker at ${at}`);
+  assert.match(pieces("> Trích dẫn [!note] ở giữa"), /<blockquote>/, "only a marker that opens the quote");
+});
+
 test("a blank line before a later item never changes the items already shown", () => {
   const before = pieces("- Bước một ngắn\n- Bước hai ngắn\n");
   const after = pieces("- Bước một ngắn\n- Bước hai ngắn\n\n- Bước ba sau dòng trống\n\n  với đoạn thêm");
