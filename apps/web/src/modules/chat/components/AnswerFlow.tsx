@@ -1,19 +1,19 @@
 "use client";
 
 import clsx from "clsx";
-import { BookOpen, Check, ChevronDown, ChevronRight, Eye, File, FileText, Info, Search, Server, Terminal, type LucideIcon } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FileText, Info, Search, type LucideIcon } from "lucide-react";
 import { memo, useState, type ReactNode } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
-import { StatusChip } from "@/components/ui/StatusChip";
 import { rel } from "@/lib/format";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 
 import type { AnswerState } from "../thread";
-import type { AnswerSource, FlowEntry, FoundSource, StepKind, WorkStep } from "../turn";
+import { notePlacement, type AnswerSource, type FlowEntry, type FoundSource, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
-const STEP_ICON: Record<StepKind, LucideIcon> = { search: Search, read: FileText, view: Eye, skill: BookOpen, prepare: Server, code: Terminal, export: File, tool: Check };
+/** Icons of the steps the flow shows (`WorkStep.shown`). */
+const STEP_ICON: Partial<Record<StepKind, LucideIcon>> = { search: Search, read: FileText };
 
 /** Documents a search shows before "Show more" while the answer is still being found. */
 const FOUND_SHOWN = 3;
@@ -110,9 +110,8 @@ function Found({ sources, cited, answered, onOpen }: { sources: readonly FoundSo
 }
 
 /** One action, on the rail where it happened: while it runs, what it does now (and the query it looks for, as it is
- *  written); once done, the same row says what it did, and what it found or ran appears below it. */
+ *  written); once done, the same row says what it did, and what it found appears below it. */
 function ActionRow({ step: s, folded, cited, answered, onOpenSource }: { step: WorkStep; folded: boolean; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpenSource?: (source: FoundSource) => void }) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
   const [fresh] = useState(s.live);
   if (s.live) {
     return (
@@ -127,7 +126,7 @@ function ActionRow({ step: s, folded, cited, answered, onOpenSource }: { step: W
       </div>
     );
   }
-  const Icon = STEP_ICON[s.kind];
+  const Icon = STEP_ICON[s.kind] ?? Check;
   const detail = s.query ? `“${s.query}”` : s.detail;
   return (
     <div className={clsx("chat-flow__item is-work chat-step", s.bad && "is-bad", fresh && "is-fresh", folded && "is-folded")}>
@@ -141,32 +140,6 @@ function ActionRow({ step: s, folded, cited, answered, onOpenSource }: { step: W
           </span>
         ) : null}
         {s.sources?.length ? <Found sources={s.sources} cited={cited} answered={answered} onOpen={onOpenSource} /> : null}
-        {(s.runs ?? []).map((r, ri) => {
-          const key = `${s.id}:${ri}`;
-          const show = !!open[key];
-          const lastError = r.exit ? r.out.trim().split("\n").filter(Boolean).at(-1) ?? "" : "";
-          return (
-            <div key={key} className="chat-run">
-              <div className="chat-run__head">
-                <Terminal className="i i-xs" aria-hidden />
-                <span>{`Lệnh ${ri + 1}`}</span>
-                <button type="button" className="link-button" onClick={() => setOpen((o) => ({ ...o, [key]: !show }))}>
-                  {show ? "Ẩn mã" : "Hiện mã"}
-                </button>
-                <span className="grow" />
-                <StatusChip size="sm" label={r.exit ? `Lỗi · mã thoát ${r.exit}` : "OK"} tone={r.exit ? "danger" : "success"} variant={r.exit ? "soft" : "tertiary"} dot={false} />
-              </div>
-              {show ? (
-                <>
-                  <pre className="chat-run__code">{r.cmd}</pre>
-                  {r.out ? <pre className={clsx("chat-run__out", r.exit !== 0 && "is-err")}>{r.out}</pre> : null}
-                </>
-              ) : lastError ? (
-                <pre className="chat-run__out is-err">{lastError}</pre>
-              ) : null}
-            </div>
-          );
-        })}
       </div>
     </div>
   );
@@ -226,13 +199,15 @@ export interface AnswerFlowProps {
 
 /**
  * The turn as it happens, in output order on one column (preview `flowHtml`, conversation_loop.md "Clients see what
- * ran"): what the assistant says, what it does (actions on the rail, a search's documents under it), then the
- * answer written below them. While it works nothing on screen moves: entries are keyed by their flow id, new output
- * only appends, and text that turns out to be a note only changes style. The row last names the action that runs or
- * says "Thinking" when nothing is being written. Once the answer is complete everything before it folds, once, under
- * the summary line (it stays mounted, so opening it again shows it where it was); an answer that stops short keeps
- * its flow open. With "Show how answers were found" off, the notes and the live line show while it works and fold
- * away with nothing to open. No counts or timings.
+ * matters to the reader"): what the assistant says, what it does that the reader can use (searches and their
+ * documents, documents read), then the answer written below them. The work behind an answer or a file never shows:
+ * a note the model marks as commentary waits until what follows it is known — it joins the flow above a step the
+ * reader sees, and above work that is never shown it is only the live row's words while that work runs. While it works
+ * nothing on screen moves: entries are keyed by their flow id, new output only appends, and text that turns out to be
+ * a note only changes style. The row last names what runs or says "Thinking". Once the answer is complete everything
+ * before it folds, once, under the summary line (it stays mounted, so opening it again shows it where it was); an
+ * answer that stops short keeps its flow open. With "Show how answers were found" off, the notes and the live line
+ * show while it works and fold away with nothing to open. No counts or timings.
  */
 export function AnswerFlow({ flow, text, sources, state, show, files = false, cited, activeCite, onCite, onOpenSource }: AnswerFlowProps) {
   const streaming = state === "streaming";
@@ -249,12 +224,16 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, ci
 
   const last = flow.at(-1);
   const answer = last?.kind === "text" && !last.note ? last : undefined;
-  const entries: readonly FlowEntry[] = answer || !text.trim() ? flow : [...flow, { kind: "text", id: "text-final", text, note: false, live: false }];
+  const entries: readonly FlowEntry[] = answer || !text.trim() ? flow : [...flow, { kind: "text", id: "text-final", text, note: false, commentary: false, live: false }];
   const answerId = answer?.id ?? (text.trim() ? "text-final" : undefined);
   const steps = entries.flatMap((e) => (e.kind === "step" ? [e.step] : []));
   const liveStep = [...steps].reverse().find((s) => s.live);
-  const writing = streaming && entries.some((e) => e.kind === "text" && e.live);
-  const before = entries.length - (answerId ? 1 : 0);
+  const placed = notePlacement(entries, answerId, streaming);
+  const inFlow = (e: FlowEntry) => (e.kind === "text" ? (placed.get(e.id) ?? "flow") === "flow" : e.kind !== "step" || e.step.shown);
+  const said = [...entries].reverse().find((e) => e.kind === "text" && placed.get(e.id) === "status" && !e.live);
+  const writing = streaming && entries.some((e) => e.kind === "text" && e.live && inFlow(e));
+  // What the reader sees before the answer: notes, limits and the steps shown (the work behind them never shows).
+  const before = entries.filter((e) => e.id !== answerId && inFlow(e)).length;
 
   const items: ReactNode[] = [];
   if (answered && show && before > 0) {
@@ -262,12 +241,13 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, ci
       <div key="summary" className={clsx("chat-flow__item chat-steps", folding && "is-fresh")}>
         <button type="button" className="chat-steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
-          <span className="truncate">{summary(steps, files) || "Cách tìm ra câu trả lời này"}</span>
+          <span className="truncate">{summary(steps.filter((s) => s.shown), files) || "Cách tìm ra câu trả lời này"}</span>
         </button>
       </div>,
     );
   }
   for (const e of entries) {
+    if (!inFlow(e)) continue;
     const folded = answered && e.id !== answerId && (!open || !show);
     if (e.kind === "text") {
       const isAnswer = e.id === answerId;
@@ -278,11 +258,11 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, ci
       items.push(<LimitNote key={e.id} label={e.label} fresh={streaming} folded={folded} />);
     }
   }
-  if (streaming && !writing && !(show && liveStep)) {
+  if (streaming && !writing && !(show && liveStep?.shown)) {
     items.push(
       <div key="thinking" className={clsx("chat-flow__item", show ? "is-work chat-step is-live" : "chat-steps__live")} role="status" aria-live="polite">
         <Thinking />
-        <span className="chat-steps__label truncate">{liveStep?.label ?? "Đang suy nghĩ"}</span>
+        <span className="chat-steps__label truncate">{(said?.kind === "text" && said.text.trim()) || liveStep?.label || "Đang suy nghĩ"}</span>
       </div>,
     );
   }

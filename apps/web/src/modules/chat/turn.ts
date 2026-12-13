@@ -111,13 +111,6 @@ export interface AnswerSource {
   updateTime?: string;
 }
 
-export interface ShellRun {
-  cmd: string;
-  out: string;
-  exit: number;
-  timedOut?: boolean;
-}
-
 export type StepKind = "search" | "read" | "view" | "skill" | "prepare" | "code" | "export" | "tool";
 
 /** What a `runtime_limit` event names: the turn's steps, tool calls or time ran out, or one command timed out or ran out
@@ -139,13 +132,15 @@ export interface WorkStep {
   id: string;
   tool: string;
   kind: StepKind;
+  /** The reader sees it (`STEPS`): what was searched and found, what was read. The rest is work behind the answer. */
+  shown: boolean;
   label: string;
   /** What a search looks for (its first query), as soon as its arguments parse. */
   query?: string;
   detail?: string;
   live: boolean;
+  /** It failed (a tool error or timeout, a command that exited non-zero): file work that stops says so. */
   bad?: boolean;
-  runs?: ShellRun[];
   /** What the step found, as soon as it finished (a search's documents). */
   sources?: FoundSource[];
 }
@@ -155,8 +150,9 @@ export interface WorkStep {
  * wrote, or an action it ran. An entry keeps its `id` for the whole turn, so the screen updates it in place.
  */
 export type FlowEntry =
-  /** Consecutive assistant text items. `note`: commentary (marked so, or an action follows it), never the answer. */
-  | { kind: "text"; id: string; text: string; note: boolean; live: boolean }
+  /** Consecutive assistant text items. `note`: commentary (marked so, or an action follows it), never the answer.
+   *  `commentary`: the model marked it so from its first word (`phase: commentary`). */
+  | { kind: "text"; id: string; text: string; note: boolean; commentary: boolean; live: boolean }
   | { kind: "step"; id: string; step: WorkStep }
   /** A limit the turn ran into, after what was written and run before it. */
   | { kind: "limit"; id: string; limit: RuntimeLimit; label: string };
@@ -427,23 +423,24 @@ const TOOL_KIND: Record<string, StepKind> = {
   export_sandbox_file: "export",
 };
 
-const LABELS: Record<StepKind, [live: string, done: string]> = {
+/**
+ * What each kind of step shows. Only what the reader can use is shown — what was searched (with what it found) and
+ * what was read; the work behind an answer or a file (a secure workspace, instructions, code, looking at a file, saving
+ * it) is not: the answer and the file card are its result. A kind not listed is not shown. While a step that isn't
+ * shown runs, the live row only says the assistant is working.
+ */
+const STEPS: Partial<Record<StepKind, [live: string, done: string]>> = {
   search: ["Đang tìm trong tài liệu", "Đã tìm trong tài liệu"],
   read: ["Đang đọc tài liệu", "Đã đọc tài liệu"],
-  view: ["Đang xem tệp", "Đã xem tệp"],
-  skill: ["Đang đọc hướng dẫn", "Đã đọc hướng dẫn"],
-  prepare: ["Đang chuẩn bị tệp", "Đã chuẩn bị tệp"],
-  code: ["Đang chạy mã", "Đã chạy mã"],
-  export: ["Đang lưu tệp", "Đã lưu tệp"],
-  tool: ["Đang xử lý", "Đã dùng công cụ"],
 };
+const WORKING = "Đang xử lý";
 
 const LIMIT_LABELS: Record<RuntimeLimit, string> = {
   steps: "Đã dừng vì đạt giới hạn số bước",
   tool_calls: "Đã dừng vì đạt giới hạn số thao tác",
   deadline: "Đã dừng vì hết thời gian cho phép",
-  command_timeout: "Một lệnh chạy quá thời gian",
-  resources: "Một lệnh bị dừng vì hết tài nguyên",
+  command_timeout: "Một bước xử lý chạy quá lâu nên đã dừng",
+  resources: "Một bước xử lý bị dừng vì vượt quá mức cho phép",
 };
 
 const isRuntimeLimit = (limit: unknown): limit is RuntimeLimit => typeof limit === "string" && Object.hasOwn(LIMIT_LABELS, limit);
@@ -484,7 +481,7 @@ function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] 
         open.note ||= note;
         open.live ||= live;
       } else {
-        open = { kind: "text", id: `text-${i}`, text: words, note, live };
+        open = { kind: "text", id: `text-${i}`, text: words, note, commentary: it.phase === "commentary", live };
         flow.push(open);
       }
       continue;
@@ -503,23 +500,37 @@ function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] 
   return flow.filter((e) => e.kind !== "text" || e.text.trim());
 }
 
+/** Where a note the model marked as commentary goes: into the flow, as the live row's words, or nowhere. */
+export type NotePlacement = "flow" | "status" | "gone";
+
+/**
+ * Each commentary note's place, decided by what follows it so nothing on screen is ever taken back: it waits (the live
+ * row's words once complete) until the next entry is known; above a step the reader sees, or a limit or text, it joins
+ * the flow; above work the reader never sees it stays the live row's words while that work runs, then is gone with it.
+ * A turn that ended with a note last shows it in the flow. The answer (`answerId`) is never a note.
+ */
+export function notePlacement(entries: readonly FlowEntry[], answerId: string | undefined, streaming: boolean): Map<string, NotePlacement> {
+  const placed = new Map<string, NotePlacement>();
+  entries.forEach((e, k) => {
+    if (e.kind !== "text" || !e.commentary || e.id === answerId) return;
+    const next = entries[k + 1];
+    if (!next) placed.set(e.id, streaming ? "status" : "flow");
+    else if (next.kind === "step" && !next.step.shown) placed.set(e.id, next.step.live ? "status" : "gone");
+    else placed.set(e.id, "flow");
+  });
+  return placed;
+}
+
 function step(id: string, tool: string, fact: ToolFact | undefined, output: string | undefined, args: string | undefined, streaming: boolean): WorkStep {
   const kind = TOOL_KIND[tool] === "read" ? resourceKind(args) : TOOL_KIND[tool] ?? "tool";
   const live = streaming && output === undefined && (!fact || fact.state === "active");
-  const bad = fact?.state === "failed" || fact?.state === "timeout";
-  const [liveLabel, doneLabel] = LABELS[kind];
+  const labels = STEPS[kind];
+  const bad = fact?.state === "failed" || fact?.state === "timeout" || (kind === "code" && shellFailed(output));
   const detail = fact?.state === "timeout" ? "Hết thời gian chờ" : fact?.state === "failed" ? "Lỗi" : undefined;
   const sources = !live && fact?.sources?.length ? fact.sources : undefined;
   const query = kind === "search" ? searchQuery(args) : undefined;
-  const s: WorkStep = { id, tool, kind, label: live ? liveLabel : doneLabel, live, ...(query ? { query } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
-  if (kind === "code") {
-    s.runs = shellRuns(args, output);
-    if (s.runs.some((r) => r.exit !== 0)) {
-      s.bad = true;
-      if (!live) s.label = "Đoạn mã gặp lỗi";
-    }
-  }
-  return s;
+  const label = labels ? labels[live ? 0 : 1] : WORKING;
+  return { id, tool, kind, shown: !!labels, label, live, ...(query ? { query } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
 }
 
 /** What a `read_resource` / `inspect_resource` call reads, once its `resource_id` is written out: a skill's
@@ -546,37 +557,21 @@ function streamedString(written: string | undefined): string | undefined {
   }
 }
 
-/** One entry of `run_shell`'s output JSON. */
+/** One entry of `run_shell`'s output JSON (only whether it failed matters here). */
 interface ShellResult {
   exit_code?: number;
   timed_out?: boolean;
-  stdout?: string;
-  stderr?: string;
 }
 
-/** `run_shell` commands paired with their results (conversation_loop.md "Clients see what ran"). */
-export function shellRuns(args: string | undefined, output: string | undefined): ShellRun[] {
-  let commands: string[] = [];
-  try {
-    const parsed = JSON.parse(args || "{}") as { commands?: unknown };
-    if (Array.isArray(parsed.commands)) commands = parsed.commands.map(String);
-  } catch {
-    /* arguments still streaming */
-  }
-  if (output === undefined) return [];
-  let results: ShellResult[] | null = null;
+/** Whether a `run_shell` call failed: a command exited non-zero or timed out, or the output is not its results JSON
+ *  (a tool error). */
+function shellFailed(output: string | undefined): boolean {
+  if (output === undefined) return false;
   try {
     const parsed = JSON.parse(output) as { results?: unknown };
-    if (Array.isArray(parsed.results)) results = parsed.results as ShellResult[];
+    if (!Array.isArray(parsed.results)) return true;
+    return (parsed.results as ShellResult[]).some((r) => r.timed_out || (r.exit_code ?? 0) !== 0);
   } catch {
-    results = null;
+    return true;
   }
-  // Not that JSON: a tool error reads as one failed run with its message.
-  if (!results) return [{ cmd: commands.join("\n"), out: output, exit: 1 }];
-  return results.map((r, i) => ({
-    cmd: commands[i] ?? "",
-    out: [r.stdout, r.stderr].filter(Boolean).join(r.stdout && r.stderr ? "\n" : ""),
-    exit: r.timed_out ? 124 : r.exit_code ?? 0,
-    ...(r.timed_out ? { timedOut: true } : {}),
-  }));
 }

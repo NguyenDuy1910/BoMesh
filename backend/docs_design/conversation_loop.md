@@ -468,32 +468,36 @@ are generic and the same for every format.
   it to change that file and export it under the same file name. The stored
   question is the user's text alone. Hand edits of a text file are
   CommitArtifact; ReviseArtifact is for Work's artifacts only.
-- **Clients see what ran.** The `run_shell` `function_call` (its `commands`
-  argument) and its `function_call_output` (the JSON above) are the one
-  canonical shell record for the model and the web client; no
+- **Clients see what matters to the reader.** The `run_shell` `function_call`
+  (its `commands` argument) and its `function_call_output` (the JSON above)
+  are the one canonical shell record for the model and the web client; no
   container id or host path ever appears in them. While a turn works, the web
   chat shows one flow in output order — say, do, say, answer — and nothing on
   screen moves: new output only appends. Assistant text is written where it
-  arrives; it reads like the answer until an action follows it, or it carries
-  `phase: commentary`, and then the same text settles into a note (a change
-  of style, never of place; a `phase` the provider sends on an item reaches
-  the client unchanged). Each action is a row below its note: while it runs it
-  names what it does (a search with its query as the arguments stream), and
-  when it ends the same row says what it did, a search's documents as cards
-  under it (`tool_completed.sources`, opening the Original at the found
-  passage, its `highlights` marked). The last row says "Thinking" when
-  nothing is being written or run. A later search adds its own note, action
-  and cards. Cited documents' cards carry the answer's source numbers. Once
-  the answer is complete everything before it folds, once, into one line —
-  "Searched your knowledge · Ran code · Created a file" — that opens it again
+  arrives; it reads like the answer until an action follows it, and then the
+  same text settles into a note (a change of style, never of place). Text the
+  provider marks `phase: commentary` (it reaches the client unchanged) is a
+  note from its first word and shows once what follows it is known: above an
+  action the reader sees it joins the flow; above work that is never shown it
+  is only the live row's words while that work runs. Only actions the
+  reader can use are rows: a search (its query as the arguments stream, then
+  its documents as cards —
+  `tool_completed.sources`, opening the Original at the found passage, its
+  `highlights` marked) and a read of a document. The work behind an answer or
+  a file — the sandbox, a skill's instructions, code and its output, looking
+  at a sandbox file, exporting it — is never shown: the answer and the file
+  card are its result, a failed command only makes a failed turn say its file
+  work stopped, and while such a step runs the last row only says the
+  assistant is working. The last row says "Thinking" when nothing is being
+  written or run. A later search adds its own note, action and cards. Cited
+  documents' cards carry the answer's source numbers. Once the answer is
+  complete everything before it folds, once, into one line — "Searched your
+  knowledge · Read Hybrid Work Policy · Created a file" — that opens it again
   (an answer that stops short keeps it open); a search then lists only the
   documents the answer cites, the others it found behind one link, since
-  retrieval returns near matches, not sources;
-  each command shows its code on request, its output, and a failing command's
-  last error line. An output that is not that JSON (a tool error) reads as one
-  failed run with its message. No counts or timings are shown or sent
-  (documents, passages, collections, seconds): the flow names what was done
-  and found, and nothing is aggregated to draw it.
+  retrieval returns near matches, not sources. No counts or timings are shown
+  or sent (documents, passages, collections, seconds): the flow names what was
+  done and found, and nothing is aggregated to draw it.
 - **One renderer, one dialect.** A streamed answer and the stored one render
   through the same path (the answer cut into the pieces it is written in), so
   a stream ends as exactly the stored answer and replacing the live copy
@@ -506,9 +510,12 @@ are generic and the same for every format.
   locked until its definition line is complete, a shortcut reference stays
   text, and `<br>` is a line break (other raw HTML stays text).
 - **Notes, not stored.** The base instructions ask the model to say in a
-  sentence what it will do before a tool call and, when results lead to more
-  work, what it found and what comes next. Only the final answer is stored
-  (`final_answer_text`); notes live in the stream.
+  sentence, in the user's terms, what it will do before a tool call and, when
+  results lead to more work, what it found and what comes next — never code,
+  commands, the sandbox, instructions files or paths, and no note at all for
+  work with no meaning to the user; the answer never says it ran code or used
+  a sandbox. Only the final answer is stored (`final_answer_text`); notes live
+  in the stream.
 - **Found documents are facts, not context.** `tool_completed.sources` lists
   the documents of a tool's `Evidence`, ≤8, in result order: `item`, `title`,
   `mime_type`, `file_name`, `collection` (the parent collection's name),
