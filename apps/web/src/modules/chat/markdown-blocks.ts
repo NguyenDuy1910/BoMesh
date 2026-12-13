@@ -541,8 +541,8 @@ interface PieceProps {
 /** One markdown document or block. */
 export const MarkdownBlock = memo(function MarkdownBlock({ content, partial = false, caret = false, definitions = "", reveal = false }: PieceProps & { content: string }) {
   const source = useMemo(() => prepared(content, partial) + definitions, [content, partial, definitions]);
-  // A unit reveal already paces the parses of the piece being written.
-  const parsed = useParsedSource(source, partial && !reveal);
+  // A long piece being written re-parses as a transition, at most every LONG_PIECE_EVERY ms (its units then merge).
+  const parsed = useParsedSource(source, partial);
   const tree = useMemo(() => (parsed || caret ? parseTree(parsed, caret ? "blockCaret" : "block") : null), [parsed, caret]);
   return useRendered(tree, reveal, partial && fenceOpen(content));
 });
