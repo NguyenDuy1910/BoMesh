@@ -591,7 +591,9 @@ function foundHtml(m, s, si) {
   const key = `${m.id}:found:${si}`, all = !!cui().open[key];
   const list = shown => shown.length ? `<div class="chat-docs" role="list" aria-label="Found documents">${shown.map((id, i) => docCard(m, s, id, i)).join('')}</div>` : '';
   const toggle = label => `<div class="chat-docs__more">${linkBtn(label, { act: 'chat-docs-more', data: { k: key, msg: m.id } })}</div>`;
-  if ((m.state || 'done') !== 'done') {
+  // Until it folds out of view (new display), a search keeps the cards on screen: narrowing them would move what is below.
+  const waiting = revealNew() && folding.get(m.id) && !folding.get(m.id).has(si);
+  if ((m.state || 'done') !== 'done' || waiting) {
     return list(all ? ids : ids.slice(0, FOUND_SHOWN)) + (ids.length > FOUND_SHOWN ? toggle(all ? 'Show less' : 'Show more') : '');
   }
   const citedIds = new Set(visCites(m).map(c => c.item));
@@ -1031,6 +1033,9 @@ function end(r, am, st) {
 /** Add a user turn to a conversation and stream the answer. edit: the id of an open file the question asks to change. */
 function ask(conv, q, files = [], { edit = null } = {}) {
   stampAnswers(conv);
+  // A newer turn scrolls the earlier ones away (its question goes to the top): what still waits to fold folds now, so
+  // that scroll lands right.
+  folding.clear();
   conv.at = Date.now();
   conv.messages.push({ id: uid('m'), role: 'user', text: q, files, ...(edit ? { edit } : {}) });
   const am = { id: uid('m'), role: 'assistant', q, text: '', citations: [], state: 'streaming', phase: 'work', ...(edit ? { edit } : {}) };

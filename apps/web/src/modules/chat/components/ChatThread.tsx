@@ -428,6 +428,7 @@ export function ChatThread({ id }: { id: string }) {
       onRetry: rowHandlers.retry,
       // Only the latest answer offers Continue.
       onContinue: row === last ? rowHandlers.continueAnswer : undefined,
+      latest: row === last,
       onFeedback: rowHandlers.feedback,
       onFeedbackComment: setCommentFor,
       onOpenSource: rowHandlers.openSource,
