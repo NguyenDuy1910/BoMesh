@@ -441,7 +441,8 @@ are generic and the same for every format.
   this turn were never exported, or exported outputs were never verified. At
   most 2 nudges a turn (present and finish checks together). The answer text
   that preceded the nudge becomes a note in the client's flow, like any text
-  followed by an action.
+  followed by an action, so a finish nudge asks the model to write its
+  complete answer again (what the file holds, not what it checked or fixed).
 - **Budgets.** A turn with file work uses its own limits:
   `BOMESH_AGENT_FILE_WORK_MAX_MODEL_TURNS` (40), `…_MAX_TOOL_ROUNDS` (36),
   `…_MAX_TOOL_CALLS` (60) and `…_MAX_TURN_SECONDS` (600); a chat turn keeps the
