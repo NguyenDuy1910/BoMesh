@@ -72,7 +72,8 @@
   /* Page widths, one per kind of work (layout.css › PageLayout; components/ui/Page.tsx) */
   --layout-form: 800px;
   --layout-centered: 1200px;
-  --layout-conversation: 760px;
+  /* Chat: wide enough for tables and code beside the prose; narrower screens take the full width minus gutters. */
+  --layout-conversation: 880px;
   --header-h: 48px;
 
   /* Z-index */
