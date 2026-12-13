@@ -7,7 +7,8 @@ import { Be_Vietnam_Pro, Google_Sans_Flex, IBM_Plex_Sans, Inter, Manrope } from 
  * written as a literal.
  */
 const vietnam = Be_Vietnam_Pro({ subsets: ["latin", "vietnamese"], weight: ["400", "500", "600", "700"], variable: "--font-vietnam", display: "swap" });
-const google = Google_Sans_Flex({ subsets: ["latin", "vietnamese"], axes: ["opsz"], variable: "--font-google", display: "swap", preload: false });
+// Next has no fallback metrics for Google Sans Flex: say so, instead of a warning on every compile.
+const google = Google_Sans_Flex({ subsets: ["latin", "vietnamese"], axes: ["opsz"], variable: "--font-google", display: "swap", preload: false, adjustFontFallback: false });
 const inter = Inter({ subsets: ["latin", "vietnamese"], variable: "--font-inter", display: "swap", preload: false });
 const plex = IBM_Plex_Sans({ subsets: ["latin", "vietnamese"], variable: "--font-plex", display: "swap", preload: false });
 const manrope = Manrope({ subsets: ["latin", "vietnamese"], variable: "--font-manrope", display: "swap", preload: false });

@@ -25,7 +25,7 @@ import { Suggestions } from "./taxonomy/Suggestions";
  */
 export function TaxonomySection() {
   const access = useTaxonomyAccess();
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("all");
   const t = taxonomy.data;
   const params = useSearchParams();
   const router = useRouter();

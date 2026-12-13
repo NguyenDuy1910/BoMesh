@@ -483,13 +483,6 @@ export function listConcepts(workspace: string, scheme: string): Promise<Concept
   );
 }
 
-/** The schemes with every scheme's concepts (one ListConcepts per scheme, in parallel). */
-export async function loadTaxonomyData(workspace: string): Promise<{ schemes: ConceptScheme[]; concepts: Concept[] }> {
-  const schemes = await listConceptSchemes(workspace);
-  const lists = await Promise.all(schemes.map((s) => listConcepts(workspace, s.name ?? "")));
-  return { schemes, concepts: lists.flat() };
-}
-
 /* ═══════════════ People, sources, spaces (lookups the knowledge UI shows) ═══════════════ */
 
 export function getMember(workspace: string, member: string): Promise<Member> {

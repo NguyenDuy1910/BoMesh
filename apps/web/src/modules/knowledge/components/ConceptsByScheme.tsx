@@ -10,7 +10,7 @@ import { fmtDate } from "@/lib/format";
 import type { DocumentConcept, Item } from "../api";
 import { conceptHref } from "../model";
 import { useItemsByName, useKnowledgeModel, useTaxonomy } from "../queries";
-import { applicabilityText, assignmentsByScheme, conceptLabel, schemeLabel, type Taxonomy } from "../taxonomy";
+import { applicabilityText, assignmentsByScheme, conceptLabel, schemeLabel, schemeOfConcept, type Taxonomy } from "../taxonomy";
 import { ConceptTag } from "./ConceptTag";
 
 export interface SchemeRowsOptions {
@@ -62,7 +62,7 @@ export function schemeRows(taxonomy: Taxonomy, assignments: readonly DocumentCon
 
 /** A document's concepts grouped by classification scheme (Studio's document drawer, review); nothing when there is nothing to show. */
 export function ConceptsByScheme({ assignments, ...options }: { assignments: readonly DocumentConcept[] | undefined } & SchemeRowsOptions) {
-  const taxonomy = useTaxonomy().data;
+  const taxonomy = useTaxonomy("classification").data;
   const rows = schemeRows(taxonomy, assignments, options);
   return rows.length ? <KeyValue pairs={rows} /> : null;
 }
@@ -76,12 +76,14 @@ const localDay = (s: string) => {
 /**
  * “Thông tin văn bản” (preview `X.res.issuance`): an issued document's number, issue and effective dates, issuing unit,
  * who it applies to and what it replaces. Empty rows are left out; nothing when there are none. Replaced documents the
- * viewer can't open aren't named.
+ * viewer can't open aren't named. The issuer and applicability are authority concepts: it reads only their schemes.
  */
 export function DocumentFacts({ item }: { item: Item }) {
-  const { taxonomy, toResource } = useKnowledgeModel();
+  const { toResource } = useKnowledgeModel();
   const iss = item.document?.issuance;
   const app = item.document?.applicability;
+  const authority = [iss?.issuer, ...(app?.units ?? []), ...(app?.programs ?? [])].map((n) => (n ? schemeOfConcept(n) : undefined));
+  const taxonomy = useTaxonomy({ schemes: authority }).data;
   const replaced = useItemsByName(iss?.supersedes ?? [], { view: "BASIC", enabled: !!iss?.supersedes?.length });
   const who = applicabilityText(taxonomy, app);
   const sups = (iss?.supersedes ?? []).flatMap((n) => {

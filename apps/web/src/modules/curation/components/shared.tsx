@@ -113,7 +113,7 @@ const acceptedEntries = (r: Resource): DocumentConcept[] =>
 export function useApplyConcept() {
   const { id: ws } = useWorkspace();
   const invalidate = useInvalidateCuration();
-  const { data: taxonomy } = useTaxonomy();
+  const { data: taxonomy } = useTaxonomy("classification");
   return async (docs: readonly Resource[], concept: string, onDone?: () => void) => {
     const label = conceptLabel(taxonomy, concept);
     const scheme = schemeOfConcept(concept);
@@ -163,7 +163,7 @@ export function ConceptMenu({
   variant?: "tertiary" | "ghost" | "secondary";
   chevron?: boolean;
 }) {
-  const { data: taxonomy } = useTaxonomy();
+  const { data: taxonomy } = useTaxonomy("classification");
   // The schemes none of `docs` has an accepted concept in (each one's missing classification), with what they offer.
   const groups = useMemo(
     () =>

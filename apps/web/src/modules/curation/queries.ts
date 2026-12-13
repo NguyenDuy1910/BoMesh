@@ -9,7 +9,7 @@ import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { batchGetItems, getItem, listItems, searchItems, type Concept } from "@/modules/knowledge/api";
 import { invalidateKnowledge, knowledgeKeys, useItem, useKnowledgeBases, useTaxonomy } from "@/modules/knowledge/queries";
-import { buildTaxonomy, classSchemes, type Taxonomy } from "@/modules/knowledge/taxonomy";
+import { classSchemes, schemeOfConcept } from "@/modules/knowledge/taxonomy";
 
 import {
   batchGetRunTasks,
@@ -234,7 +234,8 @@ export function useDocCounts(): { data?: DocCountsData; isPending: boolean } {
   const held = useHeldDecisions();
   const docScope = useDocScope({ enabled });
   const { scope } = docScope;
-  const { data: taxonomy } = useTaxonomy();
+  // The required schemes are all it needs: no concepts.
+  const { data: taxonomy } = useTaxonomy("schemes");
   // Document counts wait for the scope; the contribution counts don't.
   const doc = (filter: string): CountRead | undefined => (docScope.isPending ? undefined : scope.length ? { of: "items", filter } : null);
   const counts = useCounts(
@@ -364,20 +365,18 @@ export function useInvalidateTaxonomy() {
 }
 
 /**
- * Writes a saved concept into the taxonomy at once (or takes a deleted one out), so the detail doesn't flash the old
- * values until the refetch that `invalidateCuration` starts.
+ * Writes a saved concept into its scheme's concept list at once (or takes a deleted one out), so the detail doesn't
+ * flash the old values until the refetch that `invalidateCuration` starts.
  */
 export function useRememberConcept() {
   const { id } = useWorkspace();
   const qc = useQueryClient();
   return useCallback(
     (concept: Concept, { removed = false }: { removed?: boolean } = {}) =>
-      qc.setQueryData<Taxonomy>(knowledgeKeys.taxonomy(id), (t) => {
-        if (!t) return t;
-        const all = [...t.byScheme.values()].flat();
-        const known = all.some((c) => c.name === concept.name);
-        const next = removed ? all.filter((c) => c.name !== concept.name) : known ? all.map((c) => (c.name === concept.name ? concept : c)) : [...all, concept];
-        return buildTaxonomy(t.schemes, next);
+      qc.setQueryData<Concept[]>(knowledgeKeys.taxonomyConcepts(id, schemeOfConcept(concept.name ?? "")), (list) => {
+        if (!list) return list;
+        const known = list.some((c) => c.name === concept.name);
+        return removed ? list.filter((c) => c.name !== concept.name) : known ? list.map((c) => (c.name === concept.name ? concept : c)) : [...list, concept];
       }),
     [qc, id],
   );
@@ -472,7 +471,7 @@ export interface ClassificationSuggestions {
 export function useClassificationSuggestions(): { data?: ClassificationSuggestions; count?: number; isPending: boolean; isError: boolean; error: unknown; refetch: () => void } {
   const { can } = useWorkspace();
   const enabled = can("conceptSchemes.update") || can("conceptProposals.decide");
-  const { data: t, isPending: taxonomyPending } = useTaxonomy();
+  const { data: t, isPending: taxonomyPending } = useTaxonomy("classification");
   const held = useHeldDecisions();
   const docScope = useDocScope({ enabled });
   const { scope } = docScope;

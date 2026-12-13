@@ -17,7 +17,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { quote, updateItem, type DocumentApplicability, type DocumentConcept, type DocumentIssuance, type Item } from "../api";
 import { useShareMemberSearch } from "../bases/queries";
 import { LANGS, languageName, toResource } from "../model";
-import { invalidateKnowledge, knowledgeKeys, useItem, useItemsByName, useKnowledgeModel, useListItems, useMember } from "../queries";
+import { invalidateKnowledge, knowledgeKeys, useItem, useItemsByName, useKnowledgeModel, useListItems, useMember, useTaxonomy } from "../queries";
 import {
   acceptedConcepts,
   APPLICABILITY_LEVELS,
@@ -104,7 +104,9 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
 function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolean; onClose: () => void }) {
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
-  const { ctx, taxonomy: t } = useKnowledgeModel();
+  const { ctx } = useKnowledgeModel();
+  // Classification pickers, plus the issuer and applicability pickers' authority lists (org units, programs).
+  const t = useTaxonomy({ classification: true, schemes: ["org-unit", "program"] }).data;
   const r = toResource(item, ctx);
   const doc = item.document;
   const [ownerQ, setOwnerQ] = useState("");
