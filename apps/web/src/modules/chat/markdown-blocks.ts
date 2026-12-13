@@ -139,14 +139,28 @@ function Heading({ children }: HTMLAttributes<HTMLHeadingElement>) {
   return h("h4", null, children);
 }
 
-/** A table scrolls on its own line (`.chat-table`). */
-function TableFrame({ children }: { children?: ReactNode }) {
-  return h("div", { className: "chat-table" }, children);
+/**
+ * A table's column widths (%), fixed when its header appears and decided by the header alone, so rows that arrive
+ * later never move a column and a stored table has the same widths: the label column by its header, the value columns
+ * share the rest (preview `columnWidths`).
+ */
+export function columnWidths(header: readonly string[]): number[] {
+  if (header.length < 2) return [100];
+  const first = Math.min(35, Math.max(18, Math.round(header[0]!.trim().length * 2.2)));
+  return [first, ...Array<number>(header.length - 1).fill(+((100 - first) / (header.length - 1)).toFixed(2))];
 }
 
-/* react-markdown passes its `node`; keep it off the DOM. */
-function Table({ children, node: _node, ...props }: HTMLAttributes<HTMLTableElement> & { node?: unknown }) {
-  return h(TableFrame, null, h("table", props, children));
+/** A table scrolls on its own line (`.chat-table`), its columns fixed by its header. */
+function TableFrame({ header, children }: { header: readonly string[]; children?: ReactNode }) {
+  const widths = columnWidths(header);
+  return h("div", { className: "chat-table is-fixed" }, h("table", null, h("colgroup", null, widths.map((w, i) => h("col", { key: i, style: { width: `${w}%` } }))), children));
+}
+
+/* react-markdown passes its `node`; keep it off the DOM. A table inside a list item or a quote. */
+function Table({ children, node }: HTMLAttributes<HTMLTableElement> & { node?: HastNode }) {
+  const head = node?.children?.find((c) => c.tagName === "thead");
+  const header = (head?.children?.find((c) => c.tagName === "tr")?.children ?? []).filter((c) => c.tagName === "th").map(textOf);
+  return h(TableFrame, { header }, children);
 }
 
 /** Links inside the app stay in the app; external ones open a new tab; sandbox paths keep only their label. */
@@ -629,5 +643,6 @@ function TableSegment({ header, delimiter, rows, writing, reveal }: { header: Cr
     const last = writing && j === rows.length - 1;
     return h(TableRow, { key: j, tag: "td", row: row.text, definitions: row.definitions, aligns, partial: last, caret: last && !reveal, reveal });
   });
-  return h(TableFrame, null, h("table", null, h("thead", null, h(TableRow, { tag: "th", row: header.text, definitions: header.definitions, aligns, reveal })), body.length ? h("tbody", null, body) : null));
+  const columns = useMemo(() => tableCells(header.text), [header.text]);
+  return h(TableFrame, { header: columns }, h("thead", null, h(TableRow, { tag: "th", row: header.text, definitions: header.definitions, aligns, reveal })), body.length ? h("tbody", null, body) : null);
 }

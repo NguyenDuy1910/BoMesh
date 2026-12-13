@@ -165,6 +165,16 @@ test("a table shows nothing until its delimiter row is complete, then its header
   assert.equal(pieces("Số liệu\n| Chỉ tiêu | Q1 |"), "<p>Số liệu\n| Chỉ tiêu | Q1 |</p>");
 });
 
+test("a table's columns are fixed by its header: rows that arrive later never move them, long cells wrap", () => {
+  const head = "| Tiêu chí | TCP | UDP |\n|---|---|---|\n";
+  const colgroup = (html: string) => /<colgroup>.*?<\/colgroup>/.exec(html)?.[0];
+  const shortRows = pieces(`${head}| A | b | c |`, true);
+  const longRows = pieces(`${head}| A | b | c |\n| Một dòng rất dài với nhiều chữ để thử | ${"x ".repeat(80)}| y |`);
+  assert.ok(colgroup(shortRows), "the header fixes the widths");
+  assert.equal(colgroup(longRows), colgroup(shortRows));
+  assert.match(shortRows, /class="chat-table is-fixed"/);
+});
+
 test("keeps a fenced code block whole even when it contains a blank line", () => {
   const segments = segmentMarkdown("Here is the fix:\n\n```python\na = 1\n\nb = 2\n```\nDone.", true);
   assert.deepEqual(segments.map((s) => s.kind === "md" && s.source), ["Here is the fix:\n\n", "```python\na = 1\n\nb = 2\n```\nDone."]);
