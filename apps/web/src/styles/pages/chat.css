@@ -146,6 +146,10 @@
 /* Fixed table columns (widths from the header, so later rows never move a column): long cells wrap. */
 .chat-table.is-fixed table { table-layout: fixed; }
 .chat-table.is-fixed th, .chat-table.is-fixed td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+/* Two heading levels (preview answer formatting). */
+.chat-answer h3 { margin: 20px 0 8px; font-size: 17px; line-height: 24px; font-weight: 600; }
+.chat-answer h4 { margin-top: 16px; }
+.chat-answer > h3:first-child, .chat-answer > h4:first-child { margin-top: 0; }
 
 /* Work steps */
 .chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }
@@ -459,7 +463,8 @@ a.wk-chip:hover { background: var(--default); }
 .chat-answer ol { padding-left: 22px; list-style: decimal; }
 .chat-answer ul { list-style: disc; }
 .chat-answer li > ul, .chat-answer li > ol { margin: 4px 0 0; }
-.chat-answer blockquote { padding-left: 12px; border-left: 3px solid var(--separator); color: var(--muted); }
+/* Quotes read as text, not as muted asides. */
+.chat-answer blockquote { padding-left: 12px; border-left: 3px solid var(--separator); }
 .chat-answer pre { padding: 10px 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); font-family: var(--font-mono); font-size: 13px; line-height: 20px; white-space: pre; overflow-x: auto; }
 .chat-answer :not(pre) > code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--surface-secondary); font-family: var(--font-mono); font-size: 0.9em; }
 .chat-answer hr { margin: 16px 0; border: 0; border-top: 1px solid var(--separator); }
