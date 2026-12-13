@@ -19,7 +19,7 @@ import { fromHtmlIsomorphic } from "hast-util-from-html-isomorphic";
 import { urlAttributes } from "html-url-attributes";
 import katex from "katex";
 import Link from "next/link";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, Info, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -191,7 +191,21 @@ function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement>
   );
 }
 
-const COMPONENTS: Components = { h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation };
+/** A GitHub alert (`> [!WARNING]`): a callout with its kind's title (preview `.chat-callout`). */
+const CALLOUTS: Record<string, [string, LucideIcon]> = {
+  note: ["Ghi chú", Info],
+  tip: ["Mẹo", Sparkles],
+  important: ["Quan trọng", Info],
+  warning: ["Cảnh báo", TriangleAlert],
+  caution: ["Thận trọng", TriangleAlert],
+};
+function Callout({ children, ...props }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
+  const type = String((props as Record<string, unknown>)["data-type"] ?? "note");
+  const [title, Icon] = CALLOUTS[type] ?? CALLOUTS.note!;
+  return h("div", { className: `chat-callout chat-callout--${type}`, role: "note" }, h("div", { className: "chat-callout__title" }, h(Icon, { className: "i i-sm", "aria-hidden": true }), title), children);
+}
+
+const COMPONENTS: Components = { h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation, callout: Callout } as Components;
 
 /* ═══════════════ Parsing ═══════════════ */
 
@@ -256,8 +270,33 @@ function rehypeCrossReferences() {
   return (tree: HastNode) => visit(tree);
 }
 
+const CALLOUT = /^\[!(note|tip|important|warning|caution)\][ \t]*(?:\n|$)/i;
+
+/** A quote that opens with `[!NOTE]` (or tip, important, warning, caution) is a callout of that kind. */
+function rehypeCallouts() {
+  const visit = (node: HastNode) => {
+    for (const child of node.children ?? []) {
+      if (child.type !== "element") continue;
+      if (child.tagName === "blockquote") {
+        const first = child.children?.find((c) => c.type === "element");
+        const text = first?.tagName === "p" ? first.children?.[0] : undefined;
+        const m = text?.type === "text" ? CALLOUT.exec(text.value ?? "") : null;
+        if (m) {
+          text!.value = text!.value!.slice(m[0].length);
+          if (!text!.value) first!.children!.shift();
+          if (!first!.children!.length) child.children = child.children!.filter((c) => c !== first);
+          child.tagName = "callout";
+          child.properties = { dataType: m[1]!.toLowerCase() };
+        }
+      }
+      visit(child);
+    }
+  };
+  return (tree: HastNode) => visit(tree);
+}
+
 const REMARK: PluggableList = [remarkGfm, remarkMath, remarkChatDialect];
-const REHYPE: PluggableList = [rehypeKatexCached, rehypeCrossReferences, rehypeCitationMarkers];
+const REHYPE: PluggableList = [rehypeKatexCached, rehypeCallouts, rehypeCrossReferences, rehypeCitationMarkers];
 const CARET: PluggableList = [...REHYPE, rehypeCaret];
 /** Every plugin set a piece is parsed with; one frozen processor each. */
 const PLUGINS = {
@@ -320,7 +359,7 @@ function toReact(tree: HastNode): ReactNode {
 
 /** Elements that hold a unit's text rather than sit inside one: never wrapped, their content is. Emphasis is one: a
  *  long wait may show a bold run before it closes, and it grows. */
-const CONTAINERS = new Set(["p", "ul", "ol", "li", "blockquote", "pre", "table", "thead", "tbody", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "div", "section", "strong", "em", "del"]);
+const CONTAINERS = new Set(["p", "ul", "ol", "li", "blockquote", "callout", "pre", "table", "thead", "tbody", "tr", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6", "div", "section", "strong", "em", "del"]);
 
 function textLength(node: HastNode): number {
   return node.type === "text" ? (node.value?.length ?? 0) : (node.children ?? []).reduce((n, c) => n + textLength(c), 0);

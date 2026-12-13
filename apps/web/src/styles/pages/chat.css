@@ -138,6 +138,11 @@
 .chat-code__copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-code__copy:disabled { opacity: .45; cursor: default; }
 .chat-answer .chat-code pre { margin: 0; border-radius: 0; background: none; }
+/* A callout (`> [!WARNING]`): it stands out from the text around it (preview `.chat-callout`). */
+.chat-callout { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-lg); border-left: 3px solid var(--accent); background: var(--accent-soft); }
+.chat-callout--warning, .chat-callout--caution { border-left-color: var(--warning); background: var(--warning-soft); }
+.chat-callout__title { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
+.chat-callout p { margin: 0; }
 
 /* Work steps */
 .chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }
