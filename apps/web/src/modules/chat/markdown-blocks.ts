@@ -135,6 +135,10 @@ function rehypeKatexCached() {
 
 /* ═══════════════ Elements ═══════════════ */
 
+/** Two heading levels read in an answer (preview `.chat-answer h3/h4`): sections (`#`, `##`) and sub-sections. */
+function Section({ children }: HTMLAttributes<HTMLHeadingElement>) {
+  return h("h3", null, children);
+}
 function Heading({ children }: HTMLAttributes<HTMLHeadingElement>) {
   return h("h4", null, children);
 }
@@ -219,7 +223,7 @@ function Callout({ children, ...props }: HTMLAttributes<HTMLElement> & { node?: 
   return h("div", { className: `chat-callout chat-callout--${type}`, role: "note" }, h("div", { className: "chat-callout__title" }, h(Icon, { className: "i i-sm", "aria-hidden": true }), title), children);
 }
 
-const COMPONENTS: Components = { h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation, callout: Callout } as Components;
+const COMPONENTS: Components = { h1: Section, h2: Section, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation, callout: Callout } as Components;
 
 /* ═══════════════ Parsing ═══════════════ */
 
