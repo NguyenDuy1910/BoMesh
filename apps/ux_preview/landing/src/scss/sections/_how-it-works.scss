@@ -4,7 +4,6 @@
   position: relative;
   display: grid;
   gap: space(4);
-  margin-bottom: clamp(space(12), 2rem + 4vw, space(20));
 
   @include respond(sm) {
     grid-template-columns: repeat(2, 1fr);
@@ -65,18 +64,6 @@
   &__text {
     margin-top: space(2);
     color: color('dark-text-muted');
-    @include type('small');
-  }
-}
-
-.showcase {
-  max-width: 64rem;
-  margin-inline: auto;
-
-  &__caption {
-    margin-top: space(5);
-    color: color('dark-text-muted');
-    text-align: center;
     @include type('small');
   }
 }

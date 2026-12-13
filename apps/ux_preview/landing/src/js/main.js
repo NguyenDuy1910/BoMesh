@@ -1,7 +1,8 @@
 /*
  * BoMesh landing — interactions (no dependencies).
- * Language switch, navbar, mobile menu, scroll reveal, tabs, accordion and
- * the contact form. Classic script so the page also works from file://.
+ * Language switch, navbar, mobile menu, scroll reveal, accordion, the
+ * interactive demo loader and the contact form. Classic script so the page
+ * also works from file://.
  */
 (function () {
   'use strict';
@@ -173,39 +174,6 @@
     items.forEach(function (el) { observer.observe(el); });
   }
 
-  // ---------------------------------------------------------------- tabs
-  function initTabs() {
-    $all('[data-tabs]').forEach(function (root) {
-      var tabs = $all('[role="tab"]', root);
-
-      function select(tab, focus) {
-        tabs.forEach(function (other) {
-          var selected = other === tab;
-          other.setAttribute('aria-selected', String(selected));
-          other.tabIndex = selected ? 0 : -1;
-          var panel = document.getElementById(other.getAttribute('aria-controls'));
-          if (panel) panel.hidden = !selected;
-        });
-        if (focus) tab.focus();
-      }
-
-      tabs.forEach(function (tab, index) {
-        tab.addEventListener('click', function () { select(tab, false); });
-        tab.addEventListener('keydown', function (event) {
-          var next = null;
-          if (event.key === 'ArrowRight') next = tabs[(index + 1) % tabs.length];
-          else if (event.key === 'ArrowLeft') next = tabs[(index - 1 + tabs.length) % tabs.length];
-          else if (event.key === 'Home') next = tabs[0];
-          else if (event.key === 'End') next = tabs[tabs.length - 1];
-          if (next) {
-            event.preventDefault();
-            select(next, true);
-          }
-        });
-      });
-    });
-  }
-
   // ---------------------------------------------------------------- accordion
   function initAccordion() {
     $all('[data-accordion] .accordion__trigger').forEach(function (trigger) {
@@ -357,7 +325,6 @@
   initLanguageSwitch();
   initNavbar();
   initReveal();
-  initTabs();
   initAccordion();
   initForm();
   initPreview();

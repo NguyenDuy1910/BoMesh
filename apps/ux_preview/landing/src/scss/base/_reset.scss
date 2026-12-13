@@ -29,6 +29,9 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
+  font-optical-sizing: auto;
+  // Inter: open digits and disambiguated letterforms read cleaner in UI copy.
+  font-feature-settings: 'cv11', 'ss01', 'calt';
 }
 
 img,

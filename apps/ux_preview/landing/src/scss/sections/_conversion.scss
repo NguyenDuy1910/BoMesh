@@ -1,41 +1,5 @@
 @use '../abstracts' as *;
 
-// --- Results -----------------------------------------------------------------
-.stat-grid {
-  display: grid;
-  gap: space(4);
-
-  @include respond(sm) {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
-  @include respond(lg) {
-    grid-template-columns: repeat(4, 1fr);
-  }
-}
-
-.stat-card {
-  display: flex;
-  flex-direction: column;
-  gap: space(4);
-  @include card-surface(space(6));
-
-  &__icon {
-    @include icon-tile;
-  }
-
-  &__value {
-    @include type('h3');
-    color: color('primary-strong');
-  }
-
-  &__label {
-    margin-top: auto;
-    color: color('text-muted');
-    @include type('small');
-  }
-}
-
 // --- Contact -----------------------------------------------------------------
 .contact {
   &__grid {
