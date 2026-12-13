@@ -285,18 +285,22 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
       flushSync(() => setPending(waitingKey.split("\n").every((id) => next.has(id)) ? null : next));
       if (anchor?.isConnected && before !== undefined) scroller.scrollTop += anchor.getBoundingClientRect().top - before;
     };
-    run();
-    let queued = false;
-    const onScroll = () => {
-      if (queued) return;
-      queued = true;
-      requestAnimationFrame(() => {
-        queued = false;
-        run();
-      });
+    // Always from a frame callback, never inside the effect: `flushSync` cannot run while React commits.
+    let frame = 0;
+    const queue = () => {
+      if (!frame) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          run();
+        });
+      }
     };
-    scroller.addEventListener("scroll", onScroll, { passive: true });
-    return () => scroller.removeEventListener("scroll", onScroll);
+    queue();
+    scroller.addEventListener("scroll", queue, { passive: true });
+    return () => {
+      scroller.removeEventListener("scroll", queue);
+      cancelAnimationFrame(frame);
+    };
   }, [pending, waitingKey]);
 
   const items: ReactNode[] = [];

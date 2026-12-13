@@ -86,11 +86,13 @@
 .chat-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; container-type: size; }
 .chat-thread { --turn-gap: 32px; --thread-pb: 24px; --pin-gap: 16px; max-width: var(--layout-conversation); margin: 0 auto; padding: 32px 24px var(--thread-pb); display: flex; flex-direction: column; gap: var(--turn-gap); }
 /* One question and its answer. The last turn sent in this view keeps room to sit at the top of the scroller (preview
-   `fitTail`); earlier turns skip layout and paint while off screen (their padding keeps focus rings and the
-   steps toggle's bleed inside the paint containment). */
+   `fitTail`); older turns skip layout and paint while off screen (their padding keeps focus rings and the steps
+   toggle's bleed inside the paint containment). The turn before the last is always laid out: it is the one a new
+   question is sent below, usually on screen, and while skipping it would count 480 px for a frame, the frame the new
+   question's pin is measured in. */
 .chat-turn { display: flex; flex-direction: column; gap: var(--turn-gap); min-width: 0; }
 .chat-turn.is-pinned { min-height: calc(100cqh - var(--pin-gap) - var(--thread-pb)); }
-.chat-turn:not(:last-child) { content-visibility: auto; contain-intrinsic-size: auto 480px; padding: 4px 8px; margin: -4px -8px; }
+.chat-turn:not(:nth-last-child(-n + 2)) { content-visibility: auto; contain-intrinsic-size: auto 480px; padding: 4px 8px; margin: -4px -8px; }
 .chat-dock { flex: none; padding: 0 24px 16px; }
 .chat-dock__inner { max-width: var(--layout-conversation); margin: 0 auto; display: flex; flex-direction: column; gap: 8px; }
 
@@ -180,13 +182,14 @@
 /* The turn as it happens, in order on one column: text written in place in answer type; actions on a rail below what
    announced them. Text that an action follows settles into a note on the rail: a change of style that never moves it
    (spacing is each item's own padding, the same for text and work, so the rails of neighbouring work items join and
-   no item's top depends on what it is; only colours ease). When the answer is complete everything before it folds,
-   once, under the summary line. */
+   no item's top depends on what it is; only colours ease). When the answer is complete everything before it folds
+   under the summary line — at once, never faded: it folds out of view and the scroll makes up its height, which it
+   must give up in the same frame. */
 .chat-flow { display: flex; flex-direction: column; margin: -6px 0 6px; }
 .chat-flow:last-child { margin-bottom: -6px; }
-.chat-flow__item { min-width: 0; padding: 6px 0; border-left: 1px solid transparent; transition: color .24s, border-color .24s, opacity .2s, display .2s allow-discrete; }
+.chat-flow__item { min-width: 0; padding: 6px 0; border-left: 1px solid transparent; transition: color .24s, border-color .24s; }
 .chat-flow__item.is-work { margin-left: 7px; padding-left: 16px; border-left-color: var(--separator); font-size: 13px; line-height: 18px; color: var(--muted); }
-.chat-flow__item.is-folded { display: none; opacity: 0; }
+.chat-flow__item.is-folded { display: none; }
 .chat-flow__item.is-fresh { animation: chat-fade .32s ease-out both; }
 @keyframes chat-fade { from { opacity: 0; } }
 .chat-flow__text .chat-answer { transition: color .24s; }
