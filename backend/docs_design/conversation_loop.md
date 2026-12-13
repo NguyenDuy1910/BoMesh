@@ -491,8 +491,10 @@ are generic and the same for every format.
   card are its result, a failed command only makes a failed turn say its file
   work stopped, and while such a step runs the last row only says the
   assistant is working. The last row says "Thinking" when nothing is being
-  written or run. A later search adds its own note, action and cards. Cited
-  documents' cards carry the answer's source numbers. Once the answer is
+  written or run and the answer is not finished yet (while a finished answer
+  is stored, before `response.completed`, nothing shows under it). A later
+  search adds its own note, action and cards. Cited documents' cards carry
+  the answer's source numbers. Once the answer is
   complete everything before it folds into one line — "Searched your
   knowledge · Read Hybrid Work Policy · Created a file" — that opens it again
   (an answer that stops short keeps it open); a search then lists only the
