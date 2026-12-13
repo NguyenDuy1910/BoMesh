@@ -2,96 +2,84 @@
 
 The single source of truth for **how BoMesh is localized**: the i18n architecture, how to write strings, Vietnamese style, locale formatting, fallback and translation quality. Which words to use (the Vietnamese-first terminology) lives in [product-language-guidelines.md](product-language-guidelines.md); this file explains how those words get on screen correctly. Supersedes the "Language" section of DESIGN_SYSTEM.md, which now points here.
 
-> **Current decision (2026-11-25): Vietnamese only.** Reloads showed English, Vietnamese or a mix, because the web
-> rendered English and a DOM translator rewrote it after hydration. Until a later phase designs multilingual support,
-> the interface has **one language, Vietnamese**, and there is **no language switch** anywhere (Preferences, account
-> menu, sign-in pages, command palette, prototype bar). The web writes Vietnamese directly where each string renders
-> (components, and the catalog `src/i18n/messages/vi.ts`); the server renders Vietnamese, `<html lang="vi">`, and
-> formatters are `vi-VN`. The DOM translator is gone from the web. The one translation left is **text the server sends
-> in English** (error messages, field violations): `serverText()` in `apps/web/src/lib/i18n.ts` looks it up in
-> `src/i18n/vi.ts`, loaded in the background at startup. Counter nouns for `plural()` live in `src/i18n/nouns.ts`.
-> The preview keeps its English-keyed translator (`scripts/core/i18n.js`, pinned to `vi`) as a prototype mechanism.
-> Sections 2–3 and 12 below describe the earlier two-language design and apply again when that phase starts.
+> **Current decision (2026-12-13): two interface languages.** Vietnamese is the default and is written first;
+> English is written to the same product standard with the English column of the glossary and the English style
+> (§9b) — never machine-translated, never derived from the Vietnamese sentence shape. The interface language is a
+> personal preference (§12). Every web interface string lives in a typed catalog with both languages
+> (`apps/web/src/i18n/messages`, §3); the server renders the language of the `bomesh.lang` cookie, so the first paint
+> is right and nothing rewrites the page. In Vietnamese, text the server sends in English (error messages, field
+> violations) is still looked up by `serverText()` in `src/i18n/vi.ts`; in English it shows as sent. The preview is
+> written in English and localizes to Vietnamese with its translator (`scripts/core/i18n.js`, §2).
 
 ## 1. Principles
 
-1. **Vietnamese first.** BoMesh is built for Vietnamese organizations. Vietnamese is the **default and primary** interface language: copy is *written* in Vietnamese by people who use the product, not translated from English. English is the second language and follows the Vietnamese meaning. A screen is not done until the Vietnamese reads like it was designed in Vietnamese.
+1. **Vietnamese first.** BoMesh is built for Vietnamese organizations. Vietnamese is the **default and primary** interface language: copy is *written* in Vietnamese by people who use the product, not translated from English. English is the second language and follows the Vietnamese meaning. A screen is not done until the Vietnamese reads like it was designed in Vietnamese — and the English like it was designed in English.
 2. **Interface language is a personal preference.** It changes chrome: menus, buttons, labels, messages, tooltips, placeholders, numbers, dates and relative times. New accounts and signed-out pages start in Vietnamese.
 3. **Content keeps the language it was written in**: documents, quotes, citations, assistant answers, suggested questions, user input and workspace-authored names (kho tài liệu, concepts and schemes, spaces, document titles, custom roles, people).
 4. **No mixed-language sentence.** A sentence is either fully localized or fully content. English fragments inside a Vietnamese sentence are defects (the most common one today is server text inside a localized template, audit `L-04`).
 5. **Context over strings.** A message is identified by *what it means where it appears* (a semantic key), so the same English word can have different Vietnamese wordings in different places ("Mở" the verb, "Đang mở" the state).
 
-## 2. How strings are translated today (legacy)
+## 2. How strings get on screen
 
-Verified in `apps/web/src/lib/i18n.ts` and `apps/ux_preview/scripts/core/i18n.js`.
-
-| Aspect | Web | Preview |
+| Aspect | Web (`apps/web`) | Preview (`apps/ux_preview`) |
 | --- | --- | --- |
-| Approach | **DOM-level, English-keyed translator**: a `MutationObserver` on `<html>` rewrites text nodes and the attributes `placeholder`, `aria-label`, `title`, `data-tip`, `alt` | Same, before paint |
-| Dictionary | `apps/web/src/i18n/vi.ts` — `VI: Record<string, string>` (5,917 entries) + `VI_NOUNS` for `plural()`; lazy-loaded chunk only for Vietnamese sessions | `scripts/i18n/vi.js` (global script) |
-| Matching | Exact match after whitespace normalization; then `{0}` **patterns** (≥ 3 letters of real words, ≥ 8 when the string starts and ends with a placeholder), longest first; captured values are translated recursively (depth ≤ 2); `" · "`-separated segments translated independently | Same rules |
-| Plural suffixes | `need{1}`-style placeholders glued to a word are treated as optional English plural suffixes and dropped | Same |
-| Content guard | `translate="no"` subtrees and `SKIP_SEL` (`.chat-answer`, `.chat-bubble`, `.doc-page`, `.pv-quote`, `.chat-cite__quote`, `.chat-starter__prompt`, `code`, `pre`, `textarea`, `[contenteditable]`) are never touched | Same, **plus** a workspace-names guard: a text node equal to a workspace record name is left as written outside chrome |
-| Switching | `setLanguage()` → localStorage, `<html lang>`, cross-tab `storage` sync, account preference; `AppShell` remounts main content (`key={language}`); English restores by `revert()` | `setLang()` re-renders |
-| Server render | English; Vietnamese applies after hydration (brief English flash). Fixed by the catalog (§3) | — |
-| Missing string | Shown in English, silently | Same |
-| Formatters | `lib/format.ts`: `fmtNum`, `fmtCompact`, `fmtDate`, `fmtDateTime`, `rel`, `fmtSize`, `plural` — locale from `<html lang>` (`vi-VN` / `en-US`) | `util.js` equivalents |
+| Source | Typed catalogs, Vietnamese and English side by side (§3) | Screens written in English (the English UI copy) |
+| Vietnamese | The catalog's `vi` messages | `scripts/i18n/vi.js`, an English-keyed dictionary applied by a `MutationObserver` before paint: exact strings, then `{0}` patterns (≥ 3 letters of real words, ≥ 8 when the string starts and ends with a placeholder), longest first, captured values translated recursively (depth ≤ 2), `" · "` segments independently, `need{1}`-style plural suffixes dropped |
+| Server render | The `bomesh.lang` cookie's language; `<html lang>` follows it | — |
+| Content guard | Content is never in a catalog | `translate="no"` subtrees, `SKIP_SEL` and the workspace-names guard (§10) |
+| Server text | `serverText()` + `src/i18n/vi.ts` in Vietnamese; as sent in English | — |
+| Formatters | `lib/format.ts`, locale of the language being rendered (`vi-VN` / `en-US`) | `util.js`, `S.lang` |
+| Switching | `setLanguage()` (§12) | `setLang()` (§12) |
 
-Mobile: `apps/mobile` does not exist in this repository; it adopts the catalog (§3) when it is created.
+Mobile: `apps/mobile` does not exist in this repository; it adopts the catalogs when it is created.
 
-Why this produces poor Vietnamese (2026-11-22 review): every Vietnamese string is a translation of an English one, keyed by the English text, so it inherits English sentence shapes (14 "bởi" passives, 119 "của bạn"), one English word gets one Vietnamese word everywhere regardless of context ("People"/"Everyone" → "Mọi người"; "Clear" → "Xóa" beside real deletes), sentences assembled from English fragments force English word order, and names were translated rather than chosen ("bộ sưu tập", "kiểm duyệt", "xuất bản").
+Why the web stopped deriving Vietnamese from English (2026-11-22 review): every Vietnamese string had been a translation keyed by the English text, so it inherited English sentence shapes (14 "bởi" passives, 119 "của bạn"), one English word got one Vietnamese word everywhere regardless of context ("People"/"Everyone" → "Mọi người"; "Clear" → "Xóa" beside real deletes), sentences assembled from English fragments forced English word order, and names were translated rather than chosen ("bộ sưu tập", "kiểm duyệt", "xuất bản"). A DOM translator also showed English, Vietnamese or a mix on reload.
 
-## 3. Architecture decision: a Vietnamese-first message catalog
+## 3. Architecture: typed bilingual catalogs
 
 ### 3.1 Decision
 
-Web moves from the English-keyed DOM translator to a **typed message catalog written in Vietnamese first**. No new runtime dependency.
-
 | Option | Verdict | Why |
 | --- | --- | --- |
-| **Typed TypeScript catalog, Vietnamese source** (§3.2) | **Chosen** | Vietnamese written natively with full sentences and its own grammar (values can be functions); semantic keys give context; TypeScript fails the build when English lacks a key or a parameter; server renders the right language; zero dependency |
-| Keep the DOM translator (previous decision) | Rejected | Vietnamese stays derived from English; no context; English flash on load |
-| `next-intl` 4 (≈ 13 KB gz; ICU; App Router) | **Revisit trigger** | Adds ICU plural/select and extraction; adopt if a third language or heavy pluralization arrives — the catalog's key structure carries over |
+| **Typed TypeScript catalogs, Vietnamese source, English beside it** (§3.2) | **Chosen** | Each language written natively with full sentences and its own grammar (values can be functions); semantic keys give context; TypeScript fails the build when English lacks a key or a parameter; the server renders the right language; area catalogs stay in their route chunks; zero dependency |
+| DOM translator keyed by English (the earlier web) | Rejected | Vietnamese stays derived from English; no context; wrong-language flash on load |
+| `next-intl` 4 (≈ 13 KB gz; ICU; App Router) | **Revisit trigger** | Adds ICU plural/select and extraction; adopt if a third language or heavy pluralization arrives — the catalogs' key structure carries over |
 | `react-i18next`, `react-intl` | Rejected | Same migration as next-intl with a weaker App Router fit |
 
 ### 3.2 Design
 
 ```text
 apps/web/src/i18n/messages/
-  vi.ts      source of truth — `export const vi = { nav: {…}, state: {…}, action: {…}, … }`
-  en.ts      `export const en: Messages = {…}` — must have every key and parameter of vi
-  index.ts   `type Messages` (vi with literal strings widened), `messagesFor(lang)`
-apps/web/src/lib/i18n.ts   language state (default "vi"), cookie `bomesh.lang` + localStorage + account preference
-useMessages()              hook returning the active catalog; components read `m.nav.knowledge`, `m.toast.archived({ name })`
+  index.ts      Lang ("vi" | "en"), LOCALES, LANG_NAMES, LANG_COOKIE, defineMessages(vi, en), Messages, Msg, core
+  vi.ts, en.ts  the shell-wide catalog (common, time, language, nav, state, studio, knowledge, auth); en typed Messages
+  <area>.ts     one catalog per area: `export const workText = defineMessages(vi, en)` (chat, work, platform, …)
+apps/web/src/lib/i18n.ts
+  useMessages() / useMessages(catalog)   the active catalog in a component
+  textOf() / textOf(catalog)             the same outside render (handlers, toasts, helpers) — never at module level
+  setLanguage(lang), onLanguageChange, activeLang, serverText, tr
+apps/web/src/app/layout.tsx              reads the cookie: <html lang>, generateMetadata, <Providers lang>
+apps/web/src/app/providers.tsx           LanguageProvider (state, other tabs) + React Aria I18nProvider (LOCALES)
+apps/web/src/components/shell/LanguagePicker.tsx   chooseLanguage (with Undo) and the pickers (§12)
 ```
 
-- **Values** are strings, or functions for anything with parameters or counts: `archived: ({ name }: { name: string }) => \`Đã lưu trữ “${name}”\``. Vietnamese and English write each sentence their own way; no shared English sentence skeleton.
-- **Keys** are semantic and grouped by area (`nav`, `state`, `action`, `common`, `knowledge`, `studio`, `assistant`, `work`, `people`, `settings`, `platform`, `auth`, `errors`), lowerCamelCase in English identifiers (code stays English; copy is Vietnamese).
-- **Data modules** (navigation tables, lifecycle/status tables) store message *keys* or accessors, never display strings; components resolve them with `useMessages()`.
-- **Server rendering**: the root layout reads the `bomesh.lang` cookie and renders `<html lang>` and the provider with that language; switching writes the cookie, localStorage and the account preference.
-- **Formatters** (`lib/format.ts`) take the language from the same state; nouns for counts live in the catalog (`count.documents(n)`), replacing `plural()` + `VI_NOUNS`.
-- **HeroUI/React Aria built-in strings** (date pickers, "Close" labels) come from their own locale (`vi-VN` via the I18nProvider), not from the catalog.
+- **Values** are strings, or functions for anything with parameters or counts: `archived: ({ name }: { name: string }) => \`Đã lưu trữ “${name}”\``. Vietnamese and English write each sentence their own way; no shared sentence skeleton.
+- **Keys** are semantic and grouped by screen, lowerCamelCase in English identifiers (code stays English; copy is in the catalogs).
+- **Area catalogs** are imported only by their area's code, so their copy loads with the area; the shell-wide catalog loads with the app. A string used by several areas lives in the shell-wide catalog.
+- **Data modules** (navigation tables, lifecycle/status tables) store message *keys* or accessors (`Msg`), never display strings; components resolve them with `useMessages()`.
+- **Formatters** (`lib/format.ts`) follow the language being rendered; `plural(n, "document")` takes the English singular (Vietnamese counter noun from `src/i18n/nouns.ts`, English plural by rule or `EN_PLURALS`).
+- **HeroUI/React Aria built-in strings** (date pickers, "Close" labels) come from their own locale (`LOCALES[lang]` via the I18nProvider), not from the catalogs.
+- **Interface text never lives in components.** No Vietnamese letters outside `src/i18n/` except lines marked `// i18n-exempt: <reason>` (Vietnamese that *matches content*: commentary filters, stop words, diacritic folding); a test enforces it.
 
-### 3.3 Transition
+### 3.3 Tooling
 
-- The legacy DOM translator and `i18n/vi.ts` keep running **only** for strings not yet migrated; a migrated area deletes its legacy entries.
-- Order: navigation and shell → shared states and actions → toasts, errors and empty states → screens by area (Quản trị tài liệu, Tri thức, Trò chuyện, Người dùng & phân quyền, Cài đặt, Công việc/Yêu cầu, Bảng điều khiển nền tảng, Đăng nhập).
-- **Before release**, regardless of migration progress, every Vietnamese string — catalog and legacy dictionary — uses the standard terminology ([language §2](product-language-guidelines.md#2-canonical-vocabulary-vietnamese-first)); the retired-term check (§9.6) passes.
-- The translator is removed when the missing-string reporter shows no legacy strings on any route.
-- The UX preview (`apps/ux_preview`) keeps its DOM translator (a prototype), defaults to Vietnamese, and its `vi.js` uses the same terminology; preview copy changes still land first (AGENTS.md).
-
-### 3.4 Tooling (see [implementation-plan.md](implementation-plan.md))
-
-1. **Type check**: `en.ts` is typed `Messages`, so a missing key or parameter fails `tsc`.
-2. **Retired-term check (test)**: no retired Vietnamese term ([language §2.7](product-language-guidelines.md#27-retired-terms-must-not-appear-at-release)) in `messages/vi.ts`, `i18n/vi.ts` or the preview `vi.js`.
-3. **Missing-string reporter (dev)**: logs English text that reaches the legacy translator unmatched in a Vietnamese session.
-4. **Legacy dictionary checks**: curly quotes, placeholder parity, stale keys (report).
-5. **Error/notification catalog** for server-originated text (§7) lives in the catalog's `errors` area.
-6. **Workspace-name guard** in the legacy translator until it is removed (§10).
+1. **Type check**: `defineMessages(vi, en)` and `en: Messages` make a missing key or parameter fail `tsc`.
+2. **Catalog tests** (`apps/web/tests/messages.test.mts`): no retired Vietnamese term ([language §2.7](product-language-guidelines.md#27-retired-terms-must-not-appear-at-release)) in the shell-wide catalog; the glossary's terms in both languages; no Vietnamese letters in any English value (placeholders showing example content excepted); curly ’ “ ” and the single … in English; every message renders its values in both languages; no interface text outside the catalogs (`// i18n-exempt: <reason>` covers the statement after it).
+3. **Legacy dictionary checks** (`i18n-terms.test.mts`) for the server-text dictionary and the preview's `vi.js`: retired terms, placeholder parity.
+4. **Error/notification catalog** for server-originated text (§7).
 
 ## 4. Writing strings
 
-Code-review rules for every new or changed string. Rules 1–8 apply to catalog entries and legacy strings alike; with the catalog, write the Vietnamese entry first.
+Code-review rules for every new or changed string, in the web catalogs and the preview alike; write the Vietnamese entry first, then the English one.
 
 | # | Rule | Don't | Do |
 | --- | --- | --- | --- |
@@ -99,13 +87,13 @@ Code-review rules for every new or changed string. Rules 1–8 apply to catalog 
 | 2 | **No conditional fragments inside a sentence** | `` `${n === 1 ? "is" : "are"} waiting… Process ${n === 1 ? "it" : "them"}` `` | `n === 1 ? "1 submission is waiting to be processed." : \`${n} submissions are waiting to be processed.\`` |
 | 3 | **Placeholders carry real words around them** (the pattern needs ≥ 3 letters) | `` `${count} · ${label}` `` as a sentence | Independent " · " segments, each translatable alone |
 | 4 | **No case transforms on UI text** (`toLowerCase`, `toUpperCase`, capitalization regexes) | `` `edited by you ${rel(t).toLowerCase()}` `` | "Edited by you · {time}"; a relative time inside a sentence uses `relInline()` (web `lib/format.ts`: "đã gửi vừa xong", never "Đã gửi Vừa xong") |
-| 5 | **Counts use `plural()`**, never `(s)` or slashes; register the noun in `VI_NOUNS` | "1 document(s)", "it/them" | `plural(n, "document")` |
+| 5 | **Counts use a catalog function or `plural()`**, never `(s)` or slashes; `plural()` takes the English singular (register its Vietnamese noun in `VI_NOUNS`, an irregular English plural in `EN_PLURALS`) | "1 document(s)", "it/them" | `t.documents(n)` / `plural(n, "document")` |
 | 6 | **One English string, one meaning** (homographs: [language §2.8](product-language-guidelines.md#28-homographs-when-one-english-word-needs-two-meanings)) | "Joined" for a date column and an event | "Join date" / "Joined {space}" |
 | 7 | **Consistent punctuation in keys**: curly ’ “ ” and the single-character … | `It's`, `...` | `It’s`, `…` |
 | 8 | **Names inside sentences are placeholders**, never translated (§10) | Building "You joined Home" where "Home" is a space name and gets translated | `You joined {0}` with the guard (§10) |
 | 9 | **Server text never inside a localized template** | `` `Failed at ${step}: ${error.message}` `` | `Failed at {step}: {localized reason}` from the catalog (§7) |
 | 10 | **No UI labels inside backend messages** | Backend: "…process it with Read text in images" | Backend returns a reason; the client words it with the localized label |
-| 11 | **Every user-visible string ships in Vietnamese in the same change** — a catalog entry (`vi` + `en`), or for unmigrated screens a legacy `vi.ts` entry (and preview `vi.js`) | Shipping English-only and translating later | Catalog entry; CI passes |
+| 11 | **Every user-visible string ships in Vietnamese and English in the same change** — a catalog entry (`vi` + `en`); preview copy in English with its `vi.js` entry | Shipping one language and translating later | Catalog entry; CI passes |
 | 12 | **Accessible names are strings too** (`aria-label`, `title`, `alt`, progress labels) | `label = "Progress"` hard-coded | `m.common.progress` |
 | 13 | **One text node per sentence in JSX.** `{a} of {b}`, `Submitted {rel}` or `to <Link/>` split the text the translator sees | `<span>{v.resubmitted ? "Resubmitted" : "Submitted"} {rel(at)}</span>` | `` <span>{`Submitted ${relInline(at)}`}</span> ``; names stay in their own `translate="no"` element |
 | 14 | **Bare counters are language-neutral**: position and progress counters with no words use `n/m` ("1/3"), never "1 of 3"; ranges with words use a catalog function (`m.common.range`) | `` `${i + 1} of ${n}` `` | `` `${i + 1}/${n}` `` |
@@ -113,30 +101,27 @@ Code-review rules for every new or changed string. Rules 1–8 apply to catalog 
 
 ## 5. Catalog organization
 
-| Area (`messages/vi.ts`) | Contents |
-| --- | --- |
-| `common` | Shared words: save, cancel, close, undo, try again, open, copy, loading, empty/error patterns, counts |
-| `nav` | Sidebar, groups, route titles, section labels, command palette |
-| `state` | Every status chip of PL §2.4 (publication, processing, verification, contribution, request) |
-| `action` | Shared verbs of PL §2.3 used across areas |
-| `knowledge` | Trang chủ, Tài liệu, Tra cứu, Đã lưu, Tệp của tôi, reader, map, gửi tài liệu |
-| `studio` | Quản trị tài liệu: tài liệu, xử lý, duyệt, kho tài liệu, chủ đề, nguồn dữ liệu |
-| `assistant` | Trò chuyện, câu trả lời, trích dẫn, dự án, trợ lý settings |
-| `work` | Công việc, yêu cầu, cộng đồng |
-| `people` | Người dùng & phân quyền, mời, chia sẻ |
-| `settings` | Cài đặt, tùy chọn, nhật ký hoạt động, tổng quan |
-| `platform` | Bảng điều khiển nền tảng |
-| `auth` | Đăng nhập, đăng ký, đặt lại mật khẩu, chọn không gian làm việc |
-| `errors` | Error and notification catalog (§7) |
+The shell-wide catalog (`messages/vi.ts` + `en.ts`) holds what the shell and several areas share:
 
-- A string used by several areas lives in `common`, `state` or `action`; areas never redefine it.
-- The catalog is split into one file per area under `messages/vi/` and `messages/en/` once it exceeds ~500 lines per language.
-- Glossary terms appear in the catalog exactly as in PL §2; a term change is a one-line catalog change plus a retired-term entry.
+| Key | Contents |
+| --- | --- |
+| `common` | Shared words and patterns: all, loading, ranges, results |
+| `time` | Relative times and durations (`lib/format.ts`) |
+| `language` | The language picker |
+| `nav` | Sidebar, groups, route titles, section labels |
+| `state` | Every status chip of PL §2.4 (publication, processing, verification, lifecycle) |
+| `studio`, `knowledge` | View and facet labels shared by several screens |
+| `auth` | The sign-in gate and its landings |
+
+Each area has its own catalog file (`messages/<area>.ts`, split as `<area>-<screen>.ts` past ~700 lines per language): `shell`, `ui`, `lib`, `auth-pages`, `chat`, `projects`, `artifacts`, `browse`, `map`, `knowledge`, `knowledge-core`, `reader`, `library`, `collections`, `curation`, `curation-core`, `review`, `taxonomy`, `ingestion`, `work`, `spaces`, `requests`, `shares`, `inbox`, `onboarding`, `search`, `people`, `workspace-settings`, `assistant-settings`, `activity`, `overview`, `platform`, `platform-ops`.
+
+- A string used by several areas lives in the shell-wide catalog; areas never redefine it.
+- Glossary terms appear in the catalogs exactly as in PL §2, in both languages; a term change is a catalog change plus a retired-term entry.
 
 ## 6. Plurals and counts
 
 - Catalog: counts are message functions per language — `vi: documents: (n) => \`${fmtNum(n)} tài liệu\``, `en: documents: (n) => n === 1 ? "1 document" : \`${fmtNum(n)} documents\``. Vietnamese nouns don't inflect; never port English plural logic into Vietnamese.
-- Legacy strings: `plural(n, one, many?)` + `VI_NOUNS` until migrated. A noun missing from `VI_NOUNS` leaks English ("3 sign-ins") — add it.
+- `plural(n, "document")` (web `lib/format.ts`, preview `util.js`): Vietnamese shows the counter noun from `VI_NOUNS`, English the plural by rule (+s, +es, y → ies) or `EN_PLURALS`. A noun missing from `VI_NOUNS` leaks English ("3 sign-ins") — add it.
 - Zero is a sentence, not a count: "No documents yet" / "Chưa có tài liệu nào", not "0 documents".
 - If ICU is adopted later: write Vietnamese messages with only `other` (plus `=0` when zero needs its own sentence). CLDR 49 added a `one` category for `vi` (0 and 1) while older runtimes report only `other`; writing only `other` works on both.
 
@@ -156,7 +141,7 @@ Backend rules: messages never contain internal IDs (`user:{id}`), provider error
 
 ## 8. Locale formatting
 
-All formatting goes through `lib/format.ts` (web) / `util.js` (preview) with the interface locale. Never `toLocaleString("en-US")`, never hand-built date strings, never a second copy of the locale logic (today: `assistant-settings/model.ts:91`, `activity/components/ActivityPage.tsx:52`).
+All formatting goes through `lib/format.ts` (web) / `util.js` (preview) with the interface locale (web: the language being rendered, `LOCALES[activeLang()]`). Never `toLocaleString("en-US")`, never hand-built date strings, never a second copy of the locale logic.
 
 | Kind | EN (`en-US`) | VI (`vi-VN`) | Function |
 | --- | --- | --- | --- |
@@ -168,10 +153,10 @@ All formatting goes through `lib/format.ts` (web) / `util.js` (preview) with the
 | Date | Nov 22, 2026 | 22 thg 11, 2026 | `fmtDate` |
 | Date + time | Nov 22, 2026, 2:05 PM | 14:05 22 thg 11, 2026 | `fmtDateTime` |
 | Relative | Just now · 5 min ago · Yesterday · 3 days ago | Vừa xong · 5 phút trước · Hôm qua · 3 ngày trước | `rel` (switches to the date after 7 days) |
-| Duration | under a second · 2 min 5 s | dưới một giây · 2 phút 5 giây | `fmtDuration` (must be locale-aware) |
+| Duration | 42 s · 3 min 12 s · 2 h 5 min | 42 giây · 3 phút 12 giây · 2 giờ 5 phút | `fmtDuration` |
 | Lists | A, B, and C | A, B và C | `Intl.ListFormat` |
 
-Times are shown in the viewer's time zone. Relative times are never lower-cased by code; the dictionary holds both "Yesterday" and the mid-sentence form if a sentence needs it.
+Times are shown in the viewer's time zone. Relative times are never lower-cased by code: `relInline()` returns the mid-sentence form ("đã gửi hôm qua", "sent yesterday") from the catalog's `time` messages.
 
 ## 9. Vietnamese style
 
@@ -193,40 +178,55 @@ Based on the Microsoft Vietnamese Localization Style Guide and the product's exi
 
 ### 9.6 Glossary enforcement
 
-The CI dictionary check (§3.2) verifies, for the glossary's fixed terms, that the Vietnamese value of the English term matches the glossary and that every retired VI term in [language §2.7](product-language-guidelines.md#27-retired-terms-must-not-appear-at-release) is absent from Vietnamese strings (catalog and legacy dictionary), with a short allow-list for content examples.
+The catalog tests (§3.3) verify that every retired VI term in [language §2.7](product-language-guidelines.md#27-retired-terms-must-not-appear-at-release) is absent from Vietnamese strings (catalogs, the server-text dictionary and the preview's `vi.js`), with a short allow-list for content examples, and that the glossary's fixed terms are the catalog's.
+
+## 9b. English style
+
+English is written for English readers, with the same meaning as the Vietnamese and the English column of the glossary ([language §2](product-language-guidelines.md#2-canonical-vocabulary-vietnamese-first)); the UX preview's English is its reference.
+
+1. **US English, sentence case** for everything — titles, buttons, tabs, menu items, chips; product places as in the glossary (*Knowledge Studio*, *Browse*). Never Title Case.
+2. **Speak to "you"**; "we" only when BoMesh is at fault. No "please" except sign-in, security and personal data.
+3. **Success:** what happened, past tense — "Saved", "Collection archived", "Copied". Never "Successfully …".
+4. **Failures:** "Couldn’t save changes.", "Couldn’t load documents."; "can’t" only for real inability or permission ("You can’t delete this space because…").
+5. **In progress:** "Saving…", "Processing 3/12 documents…".
+6. **Buttons and menu items** start with a verb ("Add source", "Request access"), no period. Sentences end with a period; labels don't.
+7. **Punctuation:** contractions are fine (it’s, can’t, you’ll); curly ’ “ ”, the single …, en dash for ranges; no serial comma in written copy ("A, B and C"), as in the preview.
+8. **Counts inflect** (`n === 1` or `plural()`); zero is a sentence ("No documents yet").
+9. **Same meaning, English shape:** add nothing, drop nothing, never mirror the Vietnamese word order; short controls stay about as short as their Vietnamese.
+10. **Names stay as written** (placeholders), as in Vietnamese.
 
 ## 10. Content guard
 
-- Mark content regions `translate="no"`: answers, user messages, document pages, citation quotes, suggested-question chips, user input fields (already done via `SKIP_SEL`).
-- **Names inside chrome sentences** ("You joined {space}", "Shared by {owner}", "Welcome, {name}") are captured by patterns and translated recursively; a name that equals a dictionary key ("Home", "Browse", "Classification") would be translated. Port the preview's **workspace-names guard** to web: the translator skips a captured value equal to a known workspace record name (collections, spaces, concepts, people, workspace) unless it sits in chrome elements whose text is a product label.
-- Never wrap a placeholder value in `<span translate="no">` inside a sentence: it splits the text node and defeats pattern matching.
+- Content never enters a catalog: names inside interface sentences ("You joined {space}", "Shared by {owner}") are parameters, shown as written.
+- Preview: mark content regions `translate="no"` (answers, user messages, document pages, citation quotes, suggested-question chips, user input — `SKIP_SEL`); the translator also skips a captured value equal to a workspace record name (collections, spaces, concepts, people, workspace) outside chrome. Never wrap a placeholder value in `<span translate="no">` inside a sentence: it splits the text node and defeats pattern matching.
+- Web: interface text and content are separate by construction; `translate="no"` stays on content to keep browser translation off it.
 
 ## 11. Fallback and missing translations
 
 | Case | Behavior |
 | --- | --- |
-| String has no Vietnamese entry | Shown in English (unchanged runtime behavior); reported in development (§3.2); a release must have zero known gaps on core flows |
+| A key or parameter missing in one language | Impossible: `tsc` fails (§3.3) |
 | Pattern partially matches | Whole-string fallback to English (never half-translated) |
-| Legacy dictionary chunk fails to load | Catalog strings stay Vietnamese; legacy strings show English; retry on next navigation |
+| Server-text dictionary chunk fails to load (Vietnamese) | Catalog strings stay Vietnamese; server text shows as sent; retry on next navigation |
 | Server message without a catalog entry | Localized status-family fallback ([feedback §7.2](feedback-design-system.md#72-what-an-error-says)); raw text only in logs |
 | Unknown locale stored | Vietnamese (the default) |
 
 ## 12. Language switching
 
-- Default: **Vietnamese** for new devices, new accounts and signed-out pages. Where to switch: Preferences → Language, account menu, sign-in/sign-up/workspace chooser pages (picker next to the logo), command palette; in the preview also the prototype bar (EN/VI, `S.lang`). Persisted in the `bomesh.lang` cookie (so the server renders the right language), localStorage and the account's preferences; the device choice wins when set.
-- Switching applies immediately to the whole interface with an Undo toast (preview) — the only toast where the action is to revert a preference.
+- Default: **Vietnamese** for new devices, new accounts and signed-out pages. Where to switch: Preferences → Language (one segment per language), the account menu (*Language* with its current value, a submenu), the sign-in pages (a picker opposite the logo), the command palette (*Switch to English* / *Chuyển sang Tiếng Việt*); in the preview also the prototype bar. Each language is named in itself (*Tiếng Việt*, *English*). Persisted in the `bomesh.lang` cookie (so the server renders the right language), localStorage (other tabs follow) and the account's preferences (`languageCode`); the device choice wins when set, and a device without one adopts the account's.
+- Switching applies immediately to the whole interface with an Undo toast — the only toast where the action is to revert a preference.
 - `<html lang>` follows the interface language (screen readers and hyphenation depend on it). Content blocks keep their own language; when known, set `lang` on content containers.
-- Open state survives the switch except main-content component state (web remounts it); forms with unsaved input must not lose it — a dirty form blocks the remount until saved or discarded.
+- Nothing remounts: components re-render in the new language, so open state and unsaved input survive the switch.
 
 ## 13. Layout and typography
 
 - Vietnamese text measured on the current dictionary: overall 1.10× English; labels ≤ 10 characters: median 1.17×, 90th percentile **1.89×**. Design short controls (buttons, chips, tabs, segmented controls) for **+90 %**; never fixed widths for labels; truncation only with a tooltip of the full text.
 - Diacritics stack above and below: don't clip text with tight `line-height` or `overflow: hidden` on one-line labels; use the token line heights.
-- Test every new screen in Vietnamese at 390 px.
+- Test every new screen in Vietnamese and in English at 390 px.
 
 ## 14. Translation quality and review
 
-- **Who**: a fluent Vietnamese product reviewer approves new and changed entries in each change that adds UI; engineers add draft translations, the reviewer signs off.
-- **Checklist per entry**: matches the glossary; natural Vietnamese (read aloud); "bạn", "Hãy", "Không … được", "Đã …" patterns; placeholders preserved and grammatical in context (check what each `{0}` holds); no English left except allowed names; fits the control at 1.9×.
-- **Screens, not strings**: review in the running UI (preview `#` routes or web) in Vietnamese, because the same English key appears in several contexts.
+- **Who**: a fluent Vietnamese product reviewer approves new and changed Vietnamese entries, an English product writer the English ones, in each change that adds UI.
+- **Checklist per entry**: matches the glossary; natural Vietnamese (read aloud): "bạn", "Hãy", "Không … được", "Đã …" patterns; natural English per §9b; placeholders preserved and grammatical in context (check what each value holds); no other language left except allowed names; fits the control at 1.9×.
+- **Screens, not strings**: review in the running UI (preview `#` routes or web) in each language, because the same key appears in several contexts.
 - **Regression**: the QA checklist in [implementation-plan.md](implementation-plan.md#63-checklist) runs for every release.
