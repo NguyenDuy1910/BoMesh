@@ -12,13 +12,14 @@
  * `node --test`.
  */
 
-import { createContext, createElement as h, Fragment, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
+import { createContext, createElement as h, Fragment, isValidElement, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { fromHtmlIsomorphic } from "hast-util-from-html-isomorphic";
 import { urlAttributes } from "html-url-attributes";
 import katex from "katex";
 import Link from "next/link";
+import { Check, Copy } from "lucide-react";
 import { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -29,6 +30,7 @@ import { unified, type PluggableList, type Processor } from "unified";
 
 import { locationLabel } from "../knowledge/content/reference.ts";
 import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
+import { policyOf } from "./reveal/kinds.ts";
 import { LOCKED_MARK, NOTE_MARK, openMathAsCode, rehypeCaret, tableCells, withCrossReferences, type CrossReferences, type Segment } from "./streaming-markdown.ts";
 import type { AnswerSource } from "./turn.ts";
 
@@ -154,8 +156,39 @@ function Anchor({ children, href }: AnchorHTMLAttributes<HTMLAnchorElement> & { 
   return h("a", { className: "chat-link", href, target: "_blank", rel: "noopener noreferrer" }, children);
 }
 
+/** The piece holding an element is being written with a code fence still open (its code is not whole yet). */
+export const OpenFence = createContext(false);
+/** Copy acts on the whole block: kept disabled while it is written, as the KINDS policy of code says. */
+const LOCK_UNTIL_CLOSED = policyOf("code").lock;
+
+/** A code block (preview `.chat-code`): its language and Copy above the code. */
 function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement> & { node?: unknown }) {
-  return h("pre", { className: "chat-code", ...props }, children);
+  const open = useContext(OpenFence);
+  const pre = useRef<HTMLPreElement>(null);
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const className = isValidElement<{ className?: string }>(children) ? children.props.className : undefined;
+  const language = /(?:^|\s)language-(\S+)/.exec(className ?? "")?.[1];
+  const locked = LOCK_UNTIL_CLOSED && open;
+  const copy = () => {
+    const code = pre.current?.textContent?.replace(/\n$/, "") ?? "";
+    void navigator.clipboard?.writeText(code).then(() => setCopied(true));
+  };
+  return h(
+    "div",
+    { className: "chat-code" },
+    h(
+      "div",
+      { className: "chat-code__head" },
+      h("span", { className: "chat-code__lang" }, language ?? "Mã"),
+      h("button", { type: "button", className: "chat-code__copy", disabled: locked, "aria-disabled": locked || undefined, onClick: copy }, h(copied ? Check : Copy, { className: "i i-sm", "aria-hidden": true }), copied ? "Đã sao chép" : "Sao chép"),
+    ),
+    h("pre", { ref: pre, ...props }, children),
+  );
 }
 
 const COMPONENTS: Components = { h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation };
@@ -454,15 +487,28 @@ export const MarkdownBlock = memo(function MarkdownBlock({ content, partial = fa
   // A unit reveal already paces the parses of the piece being written.
   const parsed = useParsedSource(source, partial && !reveal);
   const tree = useMemo(() => (parsed || caret ? parseTree(parsed, caret ? "blockCaret" : "block") : null), [parsed, caret]);
-  return useRendered(tree, reveal);
+  return useRendered(tree, reveal, partial && fenceOpen(content));
 });
 
-/** A piece's hast as React elements, in units while the answer reveals. */
-function useRendered(tree: HastNode | null, reveal: boolean): ReactNode {
+/** A piece's hast as React elements, in units while the answer reveals; `open`: a code fence in it is still open. */
+function useRendered(tree: HastNode | null, reveal: boolean, open = false): ReactNode {
   const shown = useUnits(tree ?? EMPTY, reveal);
-  return useMemo(() => (tree ? toReact(shown) : null), [tree, shown]);
+  return useMemo(() => (tree ? h(OpenFence.Provider, { value: open }, toReact(shown)) : null), [tree, shown, open]);
 }
 const EMPTY: HastNode = { type: "root", children: [] };
+
+/** `source` ends inside a fenced code block. */
+function fenceOpen(source: string): boolean {
+  let fence: string | null = null;
+  for (const raw of source.split("\n")) {
+    const line = raw.trim();
+    const marks = /^(`{3,}|~{3,})/.exec(line)?.[1];
+    if (!marks) continue;
+    if (!fence) fence = marks;
+    else if (marks[0] === fence[0] && marks.length >= fence.length && line === marks) fence = null;
+  }
+  return fence !== null;
+}
 
 /** A marker line's own kind, for the sentinel item that keeps a loose item's text in paragraphs. */
 function sentinelOf(item: string): string {
@@ -477,7 +523,7 @@ const ListItem = memo(function ListItem({ source, loose, partial = false, caret 
     const text = loose ? `${own.replace(/\s*$/, "")}\n\n${sentinelOf(source)}` : own;
     return parseTree(text + definitions, loose ? (caret ? "looseItemCaret" : "looseItem") : caret ? "itemCaret" : "item");
   }, [source, loose, partial, caret, definitions]);
-  return useRendered(tree, reveal);
+  return useRendered(tree, reveal, partial && fenceOpen(source));
 });
 
 type Align = "left" | "right" | "center" | null;

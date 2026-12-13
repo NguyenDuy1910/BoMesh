@@ -130,6 +130,14 @@
 .rv-hold::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--foreground) 7%, transparent), transparent); transform: translateX(-100%); animation: rv-sweep 1.4s ease-in-out infinite; }
 @keyframes rv-sweep { to { transform: translateX(100%); } }
 @media (prefers-reduced-motion: reduce) { .rv-u { animation: none; } .rv-hold::after { animation: none; transform: none; opacity: 0; } }
+/* A code block: its language and Copy above the code (preview `.chat-code`). */
+.chat-code { margin: 0 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); overflow: hidden; }
+.chat-code__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--separator); font-size: 12px; line-height: 16px; color: var(--muted); }
+.chat-code__copy { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 0; border-radius: var(--radius-md); background: none; font: inherit; color: inherit; cursor: pointer; }
+.chat-code__copy:hover:not(:disabled) { background: var(--default-soft); color: var(--foreground); }
+.chat-code__copy:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.chat-code__copy:disabled { opacity: .45; cursor: default; }
+.chat-answer .chat-code pre { margin: 0; border-radius: 0; background: none; }
 
 /* Work steps */
 .chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }
