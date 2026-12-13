@@ -123,7 +123,7 @@ test("text written before a tool call becomes a note in place; the answer is wha
     { type: "tool_completed", call_id: "c1", tool_name: "knowledge_search", status: "completed" },
     { type: "response.output_item.done", output_index: 2, item: { type: "function_call_output", call_id: "c1", output: "…" } },
     { type: "response.output_item.added", output_index: 3, item: { type: "message", role: "assistant", content: [{ type: "output_text", text: "The policy covers it; I’ll read it." }] } },
-    { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c2", name: "read_resource", arguments: "" } },
+    { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c2", name: "read_resource", arguments: '{"resource_id":"9b2f6c1e-4a7d-4c1b-8e2a-3f5d6c7b8a90"}' } },
     { type: "response.output_item.done", output_index: 5, item: { type: "function_call_output", call_id: "c2", output: "…" } },
     { type: "response.output_text.delta", output_index: 6, content_index: 0, delta: "Answer" },
   ], searching);
@@ -170,7 +170,7 @@ test("a resource read is shown only when it reads a document (instructions and s
     { type: "response.function_call_arguments.delta", output_index: 0, delta: '{"resource_id":"/skills/xlsx/SKI' },
     { type: "tool_started", call_id: "c1", tool_name: "read_resource" },
   ]);
-  assert.deepEqual(rows(reading), [["step-c1", "read", "Đang đọc tài liệu", true]], "a resource_id still being written reads as today");
+  assert.deepEqual(rows(reading), [["step-c1", "view", "hidden", true]], "a resource_id still being written shows nothing until it names a document");
 
   const skillRead = run([{ type: "response.function_call_arguments.delta", output_index: 0, delta: 'LL.md","offset":null' }], reading);
   assert.deepEqual(rows(skillRead), [["step-c1", "skill", "hidden", true]]);
@@ -184,7 +184,7 @@ test("a resource read is shown only when it reads a document (instructions and s
     { type: "response.output_item.done", output_index: 1, item: { type: "function_call_output", call_id: "c1", output: "…" } },
     { type: "response.output_item.added", output_index: 2, item: { type: "function_call", call_id: "c2", name: "read_resource", arguments: '{"resource_id":"~/outputs/report.xlsx","offset":null,"limit":null,"pages":null}' } },
     { type: "response.output_item.done", output_index: 3, item: { type: "function_call_output", call_id: "c2", output: "…" } },
-    { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c3", name: "inspect_resource", arguments: '{"resource_id":"/home/sandbox/work/chart.png"}' } },
+    { type: "response.output_item.added", output_index: 4, item: { type: "function_call", call_id: "c3", name: "inspect_resource", arguments: '{"resource_id":"chart-page-1.png"}' } },
     { type: "response.output_item.done", output_index: 5, item: { type: "function_call_output", call_id: "c3", output: "…" } },
     { type: "response.output_item.added", output_index: 6, item: { type: "function_call", call_id: "c4", name: "read_resource", arguments: '{"resource_id":"9b2f6c1e-4a7d-4c1b-8e2a-3f5d6c7b8a90","offset":null,"limit":null,"pages":null}' } },
     { type: "response.output_item.done", output_index: 7, item: { type: "function_call_output", call_id: "c4", output: "…" } },
