@@ -4,9 +4,10 @@ import { Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState, IconButton, ItemIcon, List, ListItem, Pager, SearchInput, UserAvatar, confirm, toast } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
-import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { addToGroup, createGroup, deleteGroup, getItemPolicy, listAllMembers, removeFromGroup, setItemPolicy, type Group } from "../api";
@@ -28,24 +29,26 @@ const UNDO_MEMBERS = 2000;
 export function GroupDrawer({ dir, groupName, onClose, onEdit }: { dir: Directory | undefined; groupName: string | null; onClose: () => void; onEdit: (group: Group) => void }) {
   const { can } = useWorkspace();
   const manage = can("groups.create");
+  const t = useMessages(peopleText);
   const group = groupName ? dir?.groupByName.get(groupName) : undefined;
   return (
     <SideDrawer
       isOpen={Boolean(groupName)}
       onClose={onClose}
-      title={group ? group.displayName : "Đã xóa nhóm"}
+      title={group ? group.displayName : t.groupDrawer.deletedTitle}
       contentTitle={Boolean(group)}
       description={group?.description ? <span translate="no">{group.description}</span> : undefined}
       lead={group ? <ItemIcon icon={Users} tone="accent" /> : undefined}
       headActions={group && manage ? <GroupMenu group={group} onEdit={onEdit} onDeleted={onClose} /> : null}
     >
-      {group && dir ? <GroupBody group={group} dir={dir} manage={manage} /> : dir ? <EmptyState icon={Users} compact title="Nhóm này không còn tồn tại" /> : null}
+      {group && dir ? <GroupBody group={group} dir={dir} manage={manage} /> : dir ? <EmptyState icon={Users} compact title={t.groupDrawer.gone} /> : null}
     </SideDrawer>
   );
 }
 
 function GroupMenu({ group, onEdit, onDeleted }: { group: Group; onEdit: (group: Group) => void; onDeleted: () => void }) {
   const { ws, refresh } = usePeopleClient();
+  const t = useMessages(peopleText);
   const name = group.name ?? "";
   const access = useKnowledgeAccess({ groups: [name], groupLabel: () => group.displayName });
 
@@ -53,14 +56,14 @@ function GroupMenu({ group, onEdit, onDeleted }: { group: Group; onEdit: (group:
     const count = group.memberCount ?? 0;
     const shared = (access.data ?? []).filter((a) => a.via !== ALL_MEMBERS_VIA);
     const ok = await confirm({
-      title: `Xóa ${group.displayName}?`,
+      title: t.groupDrawer.deleteTitle({ name: group.displayName }),
       description: [
-        count ? "Các thành viên vẫn ở lại không gian làm việc nhưng mất quyền truy cập có được từ nhóm này." : "Nhóm này không có ai.",
-        shared.length === 1 ? "Một kho tài liệu sẽ ngừng chia sẻ với nhóm." : shared.length ? `${shared.length} kho tài liệu sẽ ngừng chia sẻ với nhóm.` : "",
+        count ? t.groupDrawer.membersKeep : t.groupDrawer.nobody,
+        shared.length === 1 ? t.groupDrawer.oneStopsSharing : shared.length ? t.groupDrawer.manyStopSharing(shared.length) : "",
       ]
         .filter(Boolean)
         .join(" "),
-      confirmLabel: "Xóa nhóm",
+      confirmLabel: t.groupDrawer.delete,
       tone: "danger",
     });
     if (!ok) return;
@@ -78,7 +81,7 @@ function GroupMenu({ group, onEdit, onDeleted }: { group: Group; onEdit: (group:
       await deleteGroup(ws, name);
       onDeleted();
       void refresh();
-      toast(`Đã xóa ${group.displayName}`, {
+      toast(t.groupDrawer.deleted({ name: group.displayName }), {
         undo: () =>
           void (async () => {
             await createGroup(ws, { displayName: group.displayName, description: group.description ?? "" }, id);
@@ -98,8 +101,8 @@ function GroupMenu({ group, onEdit, onDeleted }: { group: Group; onEdit: (group:
   return (
     <MoreMenu
       actions={[
-        { id: "edit", label: "Sửa chi tiết", icon: Pencil, onAction: () => onEdit(group) },
-        { id: "delete", label: "Xóa nhóm", icon: Trash2, danger: true, sep: true, onAction: () => void remove() },
+        { id: "edit", label: t.groupDrawer.editDetails, icon: Pencil, onAction: () => onEdit(group) },
+        { id: "delete", label: t.groupDrawer.delete, icon: Trash2, danger: true, sep: true, onAction: () => void remove() },
       ]}
     />
   );
@@ -107,6 +110,8 @@ function GroupMenu({ group, onEdit, onDeleted }: { group: Group; onEdit: (group:
 
 function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manage: boolean }) {
   const { ws, refresh } = usePeopleClient();
+  const m = useMessages();
+  const t = useMessages(peopleText);
   const [q, setQ] = useState("");
   const name = group.name ?? "";
   const membersPage = useMemberPages(dir, memberFilter({ group: name }), { pageSize: PAGE });
@@ -126,7 +131,7 @@ function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manag
       return;
     }
     void refresh();
-    toast(`Đã thêm ${person.displayName} vào ${group.displayName}`, {
+    toast(t.memberDrawer.addedTo({ name: person.displayName, group: group.displayName }), {
       undo: () => void removeFromGroup(ws, name, person.name).catch(fail).finally(() => void refresh()),
     });
   }
@@ -139,17 +144,17 @@ function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manag
       return;
     }
     void refresh();
-    toast(`Đã gỡ ${person.displayName} khỏi ${group.displayName}`, {
+    toast(t.memberDrawer.removedFrom({ name: person.displayName, group: group.displayName }), {
       undo: () => void addToGroup(ws, name, person.name).catch(fail).finally(() => void refresh()),
     });
   }
 
   return (
     <>
-      <DrawerSection title={`Thành viên · ${fmtNum(group.memberCount ?? members.length)}`}>
+      <DrawerSection title={t.groupDrawer.membersTitle(group.memberCount ?? members.length)}>
         {manage ? (
           <>
-            <SearchInput value={q} onChange={setQ} placeholder="Thêm người theo tên hoặc email" label="Thêm người vào nhóm" fullWidth className="ppl-full" />
+            <SearchInput value={q} onChange={setQ} placeholder={t.groupDrawer.addPlaceholder} label={t.groupDrawer.addLabel} fullWidth className="ppl-full" />
             {q.trim() ? (
               <div className="mt-8">
                 {candidates.length ? (
@@ -166,14 +171,14 @@ function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manag
                         actions={
                           <span className="ppl-cand__add">
                             <Plus className="i i-sm" aria-hidden />
-                            Thêm
+                            {t.groupDrawer.add}
                           </span>
                         }
                       />
                     ))}
                   </List>
                 ) : found.isPending ? null : (
-                  <p className="t-sm muted">{`Không còn ai khác khớp với “${q}”.`}</p>
+                  <p className="t-sm muted">{t.groupDrawer.noOneElse({ q })}</p>
                 )}
               </div>
             ) : null}
@@ -192,7 +197,7 @@ function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manag
                   actions={
                     manage ? (
                       <span className="reveal-on-hover">
-                        <IconButton icon={X} tip={`Gỡ ${p.displayName} khỏi nhóm`} size="sm" onPress={() => void drop(p)} />
+                        <IconButton icon={X} tip={t.groupDrawer.removeFromGroup({ name: p.displayName })} size="sm" onPress={() => void drop(p)} />
                       </span>
                     ) : null
                   }
@@ -200,15 +205,15 @@ function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manag
               ))}
             </List>
           ) : q.trim() ? null : (
-            <p className="t-sm muted">{manage ? "Nhóm chưa có ai. Tìm ở trên để thêm người." : "Nhóm này chưa có ai."}</p>
+            <p className="t-sm muted">{manage ? t.groupDrawer.emptyManage : t.groupDrawer.empty}</p>
           )}
           {membersPage.page > 1 || membersPage.hasNext ? (
             <Pager page={membersPage.page} pageSize={PAGE} total={group.memberCount} pageCount={members.length} hasNext={membersPage.hasNext} onPageChange={membersPage.setPage} />
           ) : null}
         </div>
       </DrawerSection>
-      <DrawerSection title="Kho tài liệu">
-        <KnowledgeAccessList access={shared} linkTab="access" showVia={false} empty="Chưa được chia sẻ với kho tài liệu nào. Hãy chia sẻ từ thẻ Quyền truy cập của kho tài liệu." />
+      <DrawerSection title={m.nav.collections}>
+        <KnowledgeAccessList access={shared} linkTab="access" showVia={false} empty={t.groupDrawer.notShared} />
       </DrawerSection>
     </>
   );

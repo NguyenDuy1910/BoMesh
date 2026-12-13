@@ -6,7 +6,9 @@ import { CalendarPlus, Check, Megaphone, Pencil, Plus, Send } from "lucide-react
 import { useState } from "react";
 
 import { SwitchRow, toast } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 
@@ -16,6 +18,7 @@ import type { Space } from "../types";
 
 /** Post or edit an announcement (preview `M['sp-ann']`). */
 export function AnnouncementDialog({ space, announcement, onClose }: { space: Space; announcement?: Announcement; onClose: () => void }) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const [title, setTitle] = useState(announcement?.title ?? "");
@@ -23,7 +26,7 @@ export function AnnouncementDialog({ space, announcement, onClose }: { space: Sp
   const [pinned, setPinned] = useState(!!announcement?.pinned);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const error = tried && !title.trim() ? "Nhập tiêu đề." : "";
+  const error = tried && !title.trim() ? t.common.enterTitle : "";
 
   async function save() {
     setTried(true);
@@ -35,7 +38,7 @@ export function AnnouncementDialog({ space, announcement, onClose }: { space: Sp
       else await createAnnouncement(ws, space.name ?? "", data);
       void invalidateSpaces(qc, ws);
       onClose();
-      toast(announcement ? "Đã cập nhật thông báo" : `Đã đăng lên ${space.displayName}`);
+      toast(announcement ? t.posts.announcementUpdated : t.posts.posted({ name: space.displayName ?? "" }));
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
       setBusy(false);
@@ -48,41 +51,35 @@ export function AnnouncementDialog({ space, announcement, onClose }: { space: Sp
       onClose={onClose}
       guard={busy}
       icon={announcement ? Pencil : Megaphone}
-      title={announcement ? "Sửa thông báo" : "Đăng thông báo"}
-      description={
-        announcement ? (
-          "Thay đổi hiển thị ngay trên trang cộng đồng."
-        ) : (
-          `Mọi người trong ${space.displayName} sẽ thấy thông báo này đầu tiên trên trang cộng đồng.`
-        )
-      }
+      title={announcement ? t.posts.editAnnouncement : t.common.postAnnouncement}
+      description={announcement ? t.posts.editAnnouncementDesc : t.posts.newAnnouncementDesc({ name: space.displayName ?? "" })}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
             {announcement ? <Check aria-hidden /> : <Send aria-hidden />}
-            {announcement ? "Lưu thay đổi" : "Đăng thông báo"}
+            {announcement ? t.common.saveChanges : t.common.postAnnouncement}
           </Button>
         </>
       }
     >
       <div className="stack gap-16">
         <TextField value={title} onChange={setTitle} isRequired isInvalid={!!error} maxLength={100} autoFocus>
-          <Label>Tiêu đề</Label>
-          <Input placeholder="VD: Buổi thực hành chuyển sang thứ Năm" />
+          <Label>{t.common.title}</Label>
+          <Input placeholder={t.posts.announcementPlaceholder} />
           <FieldError>{error}</FieldError>
         </TextField>
         <TextField value={text} onChange={setText} maxLength={1000}>
           <Label>
-            Tin nhắn <span className="label__opt">(không bắt buộc)</span>
+            {t.posts.message} <span className="label__opt">{t.common.optional}</span>
           </Label>
-          <TextArea rows={4} placeholder="Những gì thành viên cần biết: thay đổi gì, khi nào, cần làm gì." />
+          <TextArea rows={4} placeholder={t.posts.messagePlaceholder} />
         </TextField>
         <SwitchRow
-          title="Ghim lên đầu"
-          description="Luôn nằm trên các thông báo mới hơn cho đến khi bạn bỏ ghim."
+          title={t.common.pinToTop}
+          description={t.posts.pinDesc}
           isSelected={pinned}
           onChange={setPinned}
           isDisabled={busy}
@@ -102,6 +99,7 @@ function localValue(iso: string | undefined): string {
 
 /** Add or edit a space event; events feed Up next for members (SpaceEvent). */
 export function EventDialog({ space, event, onClose }: { space: Space; event?: SpaceEvent; onClose: () => void }) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const [title, setTitle] = useState(event?.title ?? "");
@@ -111,9 +109,9 @@ export function EventDialog({ space, event, onClose }: { space: Space; event?: S
   const [desc, setDesc] = useState(event?.description ?? "");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const titleError = tried && !title.trim() ? "Nhập tiêu đề." : "";
-  const startError = tried && !start ? "Chọn thời điểm bắt đầu." : "";
-  const endError = start && end && end < start ? "Thời điểm kết thúc không được sớm hơn thời điểm bắt đầu." : "";
+  const titleError = tried && !title.trim() ? t.common.enterTitle : "";
+  const startError = tried && !start ? t.posts.startRequired : "";
+  const endError = start && end && end < start ? t.posts.endBeforeStart : "";
 
   async function save() {
     setTried(true);
@@ -131,7 +129,7 @@ export function EventDialog({ space, event, onClose }: { space: Space; event?: S
       else await createSpaceEvent(ws, space.name ?? "", data);
       void invalidateSpaces(qc, ws);
       onClose();
-      toast(event ? "Đã cập nhật sự kiện" : "Đã thêm sự kiện");
+      toast(event ? t.posts.eventUpdated : t.posts.eventAdded);
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
       setBusy(false);
@@ -144,39 +142,35 @@ export function EventDialog({ space, event, onClose }: { space: Space; event?: S
       onClose={onClose}
       guard={busy}
       icon={event ? Pencil : CalendarPlus}
-      title={event ? "Chỉnh sửa sự kiện" : "Thêm sự kiện"}
-      description={
-        event ? undefined : (
-          `Thành viên của ${space.displayName} sẽ thấy trong mục Tiếp theo.`
-        )
-      }
+      title={event ? t.posts.editEvent : t.common.addEvent}
+      description={event ? undefined : t.posts.newEventDesc({ name: space.displayName ?? "" })}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
             {event ? <Check aria-hidden /> : <Plus aria-hidden />}
-            {event ? "Lưu thay đổi" : "Thêm sự kiện"}
+            {event ? t.common.saveChanges : t.common.addEvent}
           </Button>
         </>
       }
     >
       <div className="stack gap-16">
         <TextField value={title} onChange={setTitle} isRequired isInvalid={!!titleError} maxLength={300} autoFocus>
-          <Label>Tiêu đề</Label>
-          <Input placeholder="Ví dụ: Ôn tập giữa kỳ" />
+          <Label>{t.common.title}</Label>
+          <Input placeholder={t.posts.eventPlaceholder} />
           <FieldError>{titleError}</FieldError>
         </TextField>
         <div className="sp-create-row">
           <TextField value={start} onChange={setStart} isRequired isInvalid={!!startError}>
-            <Label>Bắt đầu</Label>
+            <Label>{t.posts.start}</Label>
             <Input type="datetime-local" />
             <FieldError>{startError}</FieldError>
           </TextField>
           <TextField value={end} onChange={setEnd} isInvalid={!!endError}>
             <Label>
-              Kết thúc <span className="label__opt">(không bắt buộc)</span>
+              {t.posts.end} <span className="label__opt">{t.common.optional}</span>
             </Label>
             <Input type="datetime-local" />
             <FieldError>{endError}</FieldError>
@@ -184,13 +178,13 @@ export function EventDialog({ space, event, onClose }: { space: Space; event?: S
         </div>
         <TextField value={location} onChange={setLocation} maxLength={120}>
           <Label>
-            Địa điểm <span className="label__opt">(không bắt buộc)</span>
+            {t.posts.location} <span className="label__opt">{t.common.optional}</span>
           </Label>
-          <Input placeholder="Ví dụ: A5-302 hoặc đường dẫn cuộc họp" />
+          <Input placeholder={t.posts.locationPlaceholder} />
         </TextField>
         <TextField value={desc} onChange={setDesc} maxLength={1000}>
           <Label>
-            Chi tiết <span className="label__opt">(không bắt buộc)</span>
+            {t.common.details} <span className="label__opt">{t.common.optional}</span>
           </Label>
           <TextArea rows={3} />
         </TextField>

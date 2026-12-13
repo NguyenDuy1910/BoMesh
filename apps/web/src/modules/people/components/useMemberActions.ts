@@ -2,8 +2,9 @@
 
 import { useWorkspace } from "@/lib/workspace";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { confirm, toast } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 
 import { activateMember, addToGroup, createMember, deleteMember, suspendMember } from "../api";
 import { accountGuard, leavesNoAdmin, roleGuard } from "../model";
@@ -15,6 +16,7 @@ const fail = (error: unknown) => toast(errorMessage(error), { tone: "danger" });
 export function useMemberActions(dir: Directory | undefined) {
   const { refresh, ws } = usePeopleClient();
   const { workspace } = useWorkspace();
+  const t = useMessages(peopleText);
   const roleNames = new Set(dir?.roles.map((r) => r.name) ?? []);
 
   /** Change role for one or more members; guarded (self, last admin) and undoable. */
@@ -25,12 +27,12 @@ export function useMemberActions(dir: Directory | undefined) {
     const blocked = all.filter((p) => roleGuard(p, dir.admins, dir.self) && p.role !== role);
     const changing = all.filter((p) => !roleGuard(p, dir.admins, dir.self) && p.role !== role);
     if (leavesNoAdmin(changing, role, dir.admins)) {
-      toast("Cần giữ ít nhất một quản trị viên không gian làm việc", { tone: "danger" });
+      toast(t.memberActions.keepAdmin, { tone: "danger" });
       return;
     }
     after?.();
     if (!changing.length) {
-      if (blocked.length) toast(blocked.some((p) => p.user === dir.self) ? "Bạn không thể đổi vai trò của chính mình" : "Quản trị viên không gian làm việc cuối cùng phải giữ vai trò này", { tone: "danger" });
+      if (blocked.length) toast(blocked.some((p) => p.user === dir.self) ? t.guard.ownRole : t.guard.lastAdminRole, { tone: "danger" });
       return;
     }
     const prev = new Map(changing.map((p) => [p.user, p.role]));
@@ -42,11 +44,14 @@ export function useMemberActions(dir: Directory | undefined) {
       return;
     }
     refresh();
-    const msg = changing.length > 1 ? `${changing.length} người giờ là ${target.label}` : `${changing[0].displayName} hiện là ${target.label}`;
-    toast(msg + (blocked.length ? `· đã bỏ qua ${plural(blocked.length, "person")}` : ""), {
+    const msg =
+      changing.length > 1
+        ? t.memberActions.roleChangedMany({ count: changing.length, role: target.label, skipped: blocked.length })
+        : t.memberActions.roleChangedOne({ name: changing[0].displayName, role: target.label, skipped: blocked.length });
+    toast(msg, {
       undo: () => {
         void applyRoles(ws, prev, roleNames)
-          .then(() => toast("Đã hoàn tác thay đổi vai trò", { tone: "accent" }))
+          .then(() => toast(t.memberActions.roleUndone, { tone: "accent" }))
           .catch(fail)
           .finally(refresh);
       },
@@ -59,7 +64,7 @@ export function useMemberActions(dir: Directory | undefined) {
     const all = people.filter((p) => p.state !== "SUSPENDED");
     const ms = all.filter((p) => !accountGuard(p, dir.admins, dir.self, "suspend"));
     if (!ms.length) {
-      toast(all.length ? accountGuard(all[0], dir.admins, dir.self, "suspend") : "Tất cả người được chọn đã bị tạm ngưng", { tone: "danger" });
+      toast(all.length ? accountGuard(all[0], dir.admins, dir.self, "suspend") : t.memberActions.allSuspended, { tone: "danger" });
       return;
     }
     const one = ms.length === 1;
@@ -73,7 +78,7 @@ export function useMemberActions(dir: Directory | undefined) {
     }
     after?.();
     refresh();
-    toast((one ? `Đã tạm ngưng ${ms[0].displayName}` : `Đã tạm ngưng ${ms.length} người`) + (skipped ? `· đã bỏ qua ${plural(skipped, "person")}` : ""), {
+    toast(one ? t.memberActions.suspendedOne({ name: ms[0].displayName, skipped }) : t.memberActions.suspendedMany({ count: ms.length, skipped }), {
       undo: () => void Promise.all(ms.map((p) => activateMember(ws, p.name))).catch(fail).finally(refresh),
     });
   }
@@ -86,7 +91,7 @@ export function useMemberActions(dir: Directory | undefined) {
       return;
     }
     refresh();
-    toast(`${person.displayName} có thể đăng nhập lại`, {
+    toast(t.memberActions.reactivated({ name: person.displayName }), {
       undo: () => void suspendMember(ws, person.name).catch(fail).finally(refresh),
     });
   }
@@ -95,9 +100,9 @@ export function useMemberActions(dir: Directory | undefined) {
   async function remove(person: Person, after?: () => void) {
     if (!dir || accountGuard(person, dir.admins, dir.self, "remove")) return;
     const ok = await confirm({
-      title: `Gỡ ${person.displayName}?`,
-      description: `Họ mất quyền truy cập ${workspace.displayName} ngay lập tức. Các cuộc trò chuyện của họ sẽ bị xóa sau 30 ngày.`,
-      confirmLabel: "Gỡ",
+      title: t.memberActions.removeTitle({ name: person.displayName }),
+      description: t.memberActions.removeDescription({ workspace: workspace.displayName }),
+      confirmLabel: t.memberActions.remove,
       tone: "danger",
     });
     if (!ok) return;
@@ -109,7 +114,7 @@ export function useMemberActions(dir: Directory | undefined) {
     }
     after?.();
     refresh();
-    toast(`Đã gỡ ${person.displayName}`, {
+    toast(t.memberActions.removed({ name: person.displayName }), {
       undo: () =>
         void createMember(ws, person.user, [person.role])
           .then((m) => Promise.all(person.groups.map((g) => addToGroup(ws, g, m.name ?? person.name))))

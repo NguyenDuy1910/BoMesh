@@ -5,6 +5,9 @@ import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { knowledgeText } from "@/i18n/messages/knowledge";
+import { useMessages } from "@/lib/i18n";
+
 export interface KnowledgeModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -28,6 +31,7 @@ export interface KnowledgeModalProps {
 
 /** The preview's modal anatomy on HeroUI Modal: icon tile, heading + description, body, footer with an optional start slot. */
 export function KnowledgeModal({ isOpen, onClose, title, description, icon: Icon, tone = "accent", size = "md", guard, children, footer, footerStart }: KnowledgeModalProps) {
+  const t = useMessages(knowledgeText);
   const heading = (
     <>
       <Modal.Heading>{title}</Modal.Heading>
@@ -38,7 +42,7 @@ export function KnowledgeModal({ isOpen, onClose, title, description, icon: Icon
     <Modal.Backdrop isOpen={isOpen} onOpenChange={(open) => (open || guard ? undefined : onClose())} isDismissable={!guard} isKeyboardDismissDisabled={guard}>
       <Modal.Container placement="auto" scroll="inside">
         <Modal.Dialog className={`modal__dialog--${size}`}>
-          {guard ? null : <Modal.CloseTrigger aria-label="Đóng" />}
+          {guard ? null : <Modal.CloseTrigger aria-label={t.common.close} />}
           <Modal.Header>
             {Icon ? (
               <>

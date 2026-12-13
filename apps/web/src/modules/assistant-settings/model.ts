@@ -4,17 +4,17 @@
  * covered by `tests/assistant-settings.test.mts`.
  */
 
+import { assistantSettingsText } from "@/i18n/messages/assistant-settings";
+import { textOf } from "@/lib/i18n";
+
 export const MAX_INSTRUCTIONS = 2000;
 export const MAX_WELCOME = 60;
 export const MAX_STARTERS = 3;
 
 export type AnswerLength = "CONCISE" | "BALANCED" | "DETAILED";
 
-export const STYLES: readonly { value: AnswerLength; title: string; description: string }[] = [
-  { value: "CONCISE", title: "Ngắn gọn", description: "Vài câu, phù hợp để tra nhanh." },
-  { value: "BALANCED", title: "Cân bằng", description: "Câu trả lời trước, sau đó là chi tiết chính." },
-  { value: "DETAILED", title: "Chi tiết", description: "Đầy đủ, kèm các bước và bối cảnh." },
-];
+/** Answer lengths in display order; their names and descriptions are in the catalog (`styles`). */
+export const ANSWER_LENGTHS: readonly AnswerLength[] = ["CONCISE", "BALANCED", "DETAILED"];
 
 export interface Starter {
   title: string;
@@ -88,13 +88,14 @@ export const starterKey = (role: string, i: number, field: "t" | "p") => `${role
 
 export function draftErrors(d: AssistantDraft): Record<string, string> {
   const e: Record<string, string> = {};
-  if (d.instructions.length > MAX_INSTRUCTIONS) e.instructions = `Rút ngắn ${(d.instructions.length - MAX_INSTRUCTIONS).toLocaleString("vi")} ký tự.`;
-  if (!d.welcome.trim()) e.welcome = "Nhập lời chào.";
-  else if (d.welcome.length > MAX_WELCOME) e.welcome = `Tối đa ${MAX_WELCOME} ký tự.`;
+  const t = textOf(assistantSettingsText).errors;
+  if (d.instructions.length > MAX_INSTRUCTIONS) e.instructions = t.shorten(d.instructions.length - MAX_INSTRUCTIONS);
+  if (!d.welcome.trim()) e.welcome = t.welcomeEmpty;
+  else if (d.welcome.length > MAX_WELCOME) e.welcome = t.welcomeTooLong(MAX_WELCOME);
   for (const [role, list] of Object.entries(d.starters)) {
     list.forEach((s, i) => {
-      if (!s.title.trim()) e[starterKey(role, i, "t")] = "Thêm tiêu đề.";
-      if (!s.prompt.trim()) e[starterKey(role, i, "p")] = "Thêm nội dung câu hỏi sẽ được gửi.";
+      if (!s.title.trim()) e[starterKey(role, i, "t")] = t.starterTitle;
+      if (!s.prompt.trim()) e[starterKey(role, i, "p")] = t.starterPrompt;
     });
   }
   return e;

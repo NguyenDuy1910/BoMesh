@@ -1,8 +1,10 @@
 "use client";
 
 import { ListItem } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
 import { rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import { kindMeta } from "../kinds";
 import { workStatus, workSummary, type Artifact } from "../model";
@@ -22,6 +24,7 @@ export interface WorkItemRowProps {
 
 /** One piece of work in a list (preview `X.workItem`). Render inside a Kit `<List>`. */
 export function WorkItemRow({ artifact, from, spaceName, ownerName, staffQuiz }: WorkItemRowProps) {
+  const t = useMessages(workText);
   const id = resourceId(artifact.name);
   // A "Draft" chip already names the kind: the summary doesn't repeat it.
   const summary = workSummary(artifact, { kind: workStatus(artifact, { staffQuiz })?.label !== kindMeta(artifact.kind).label });
@@ -30,7 +33,7 @@ export function WorkItemRow({ artifact, from, spaceName, ownerName, staffQuiz }:
       lead={<WorkTile kind={artifact.kind} />}
       title={<span translate="no">{artifact.displayName}</span>}
       titleExtra={<WorkStatusChip artifact={artifact} staffQuiz={staffQuiz} />}
-      description={[summary, spaceName, ownerName ? `Từ ${ownerName}` : ""].filter(Boolean).join(" · ")}
+      description={[summary, spaceName, ownerName ? t.item.from({ name: ownerName }) : ""].filter(Boolean).join(" · ")}
       meta={rel(artifact.updateTime)}
       href={`/work/${id}${from ? `?from=${from}` : ""}`}
     />

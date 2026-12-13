@@ -4,9 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useCallback, useState } from "react";
 
-import { errorMessage } from "@/lib/api/client";
-import { useWorkspace } from "@/lib/workspace";
 import { toast } from "@/components/ui/Toast";
+import { chatText } from "@/i18n/messages/chat";
+import { errorMessage } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
+import { useWorkspace } from "@/lib/workspace";
 import { attachConversationToProject } from "@/modules/projects";
 
 import { chatKeys, createConversation, invalidateConversationLists, newConversationId, trackCreation, type Conversation, type ConversationScope } from "./api";
@@ -44,7 +46,7 @@ export function useStartConversation() {
       const running = streamingConversation();
       if (running) {
         if (!replaceRunning) {
-          toast("Một câu trả lời khác vẫn đang được viết. Hãy chờ hoặc dừng câu trả lời đó.", { tone: "accent" });
+          toast(textOf(chatText).thread.waitForOther, { tone: "accent" });
           return false;
         }
         stopTurn(running);

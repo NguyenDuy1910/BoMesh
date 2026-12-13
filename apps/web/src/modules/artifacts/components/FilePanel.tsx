@@ -6,8 +6,10 @@ import clsx from "clsx";
 import { ChevronRight, GitCompare, History, Maximize2, Pencil, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { fmtSize, relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { Callout, confirm, EmptyState, ErrorState, FileIcon, IconButton, SectionTabs, SkeletonRows, toast } from "@/components/ui";
 import { ContentView } from "@/modules/knowledge/content/ContentView";
@@ -43,14 +45,15 @@ let widePanel = false;
 export function FilePanel({ artifact: artifactRef, onClose }: FilePanelProps) {
   const { id: ws, member } = useWorkspace();
   const artifactQ = useArtifact(artifactRef);
+  const t = useMessages(artifactsText);
   const artifact = artifactQ.data;
 
   if (!artifact) {
     return (
-      <aside className="split__panel split__panel--wide wk-panel" aria-label="Tệp">
+      <aside className="split__panel split__panel--wide wk-panel" aria-label={t.file.file}>
         <div className="panel__header wk-head">
-          <h2 className="panel__title">{artifactQ.isError ? "Tệp" : "Đang tải…"}</h2>
-          <IconButton icon={X} tip="Đóng" size="sm" onPress={onClose} />
+          <h2 className="panel__title">{artifactQ.isError ? t.file.file : t.file.loading}</h2>
+          <IconButton icon={X} tip={t.file.close} size="sm" onPress={onClose} />
         </div>
         <div className="panel__body wk-body">
           {artifactQ.isError ? (
@@ -67,8 +70,9 @@ export function FilePanel({ artifact: artifactRef, onClose }: FilePanelProps) {
 
 function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact: Artifact; isOwner: boolean; onClose: () => void }) {
   const qc = useQueryClient();
+  const t = useMessages(artifactsText);
   const name = artifact.name ?? "";
-  const title = artifact.displayName || "Tệp chưa đặt tên";
+  const title = artifact.displayName || t.file.untitled;
   const fileName = fileNameOf(artifact);
   const versionsQ = useVersions(name, artifact.revision);
   const versions = versionsQ.versions;
@@ -101,13 +105,13 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
   const leaveEdit = useCallback(async (): Promise<boolean> => {
     if (!editing) return true;
     if (dirty) {
-      const ok = await confirm({ title: "Bỏ các thay đổi?", description: "Thay đổi của bạn chưa được lưu thành phiên bản.", confirmLabel: "Bỏ thay đổi", tone: "danger" });
+      const ok = await confirm({ title: t.panel.discard.title, description: t.panel.discard.description, confirmLabel: t.panel.discard.confirm, tone: "danger" });
       if (!ok) return false;
     }
     setEditing(false);
     setDirty(false);
     return true;
-  }, [dirty, editing]);
+  }, [dirty, editing, t]);
 
   useEffect(() => {
     setLeaveGuard(editing ? leaveEdit : null);
@@ -141,7 +145,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
       setCell(null);
       setRevPick(null);
       setTab(after);
-      toast(`Đã lưu thành phiên bản ${n}`, {
+      toast(t.panel.savedAsVersion(n), {
         undo: () =>
           void deleteRevision(ws, name, n)
             .then(async () => {
@@ -149,10 +153,10 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
               setRevPick(null);
               setTab("preview");
             })
-            .catch((e: unknown) => toast("Không hoàn tác được", { tone: "danger", description: errorMessage(e) })),
+            .catch((e: unknown) => toast(t.panel.undoFailed, { tone: "danger", description: errorMessage(e) })),
       });
     } catch (e) {
-      toast("Không lưu được", { tone: "danger", description: errorMessage(e) });
+      toast(t.panel.saveFailed, { tone: "danger", description: errorMessage(e) });
     } finally {
       setSaving(false);
     }
@@ -160,7 +164,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
 
   const saveEdit = () => {
     const markdown = editor.current?.markdown();
-    if (markdown !== undefined) void commit(markdown, "Do bạn chỉnh sửa", "changes");
+    if (markdown !== undefined) void commit(markdown, t.versions.editedByYou, "changes");
   };
 
   const saveCell = (at: CellRef, value: string) => {
@@ -178,14 +182,14 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
       row[at.c] = value;
     }
     const tsv = (current?.mimeType ?? "").includes("tab-separated");
-    void commit(toDelimited(columns, rows, tsv ? "\t" : ","), `Đã chỉnh sửa ${columnLetter(at.c)}${at.r + 1}`, "preview");
+    void commit(toDelimited(columns, rows, tsv ? "\t" : ","), t.versions.editedCell(`${columnLetter(at.c)}${at.r + 1}`), "preview");
   };
 
   const restore = async (n: number) => {
     const ok = await confirm({
-      title: `Khôi phục phiên bản ${n}?`,
-      description: `Thao tác này tạo phiên bản ${latestN + 1}, bản sao của phiên bản ${n}. Mọi phiên bản đều được giữ trong Lịch sử.`,
-      confirmLabel: "Khôi phục",
+      title: t.panel.restore.title(n),
+      description: t.panel.restore.description({ next: latestN + 1, n }),
+      confirmLabel: t.panel.restore.confirm,
       tone: "accent",
     });
     if (!ok) return;
@@ -196,9 +200,9 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
       setRevPick(null);
       setTab("preview");
       setCell(null);
-      toast(`Đã khôi phục thành phiên bản ${revisionNumber(updated.revision)}`);
+      toast(t.panel.restore.done(revisionNumber(updated.revision)));
     } catch (e) {
-      toast("Không khôi phục được", { tone: "danger", description: errorMessage(e) });
+      toast(t.panel.restore.failed, { tone: "danger", description: errorMessage(e) });
     }
   };
 
@@ -213,11 +217,11 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
   else if (!current) {
     body =
       artifact.state === "GENERATING" ? (
-        <EmptyState icon={History} title="Trợ lý đang viết tệp này" description="Tệp sẽ hiện ở đây ngay khi phiên bản đầu tiên sẵn sàng." compact />
+        <EmptyState icon={History} title={t.panel.generating.title} description={t.panel.generating.description} compact />
       ) : versionsQ.isPending ? (
         <SkeletonRows rows={6} />
       ) : (
-        <EmptyState icon={History} title="Tệp này chưa có nội dung" description={artifact.state === "FAILED" ? "Trợ lý chưa viết xong tệp này." : "Chưa có gì được lưu."} compact />
+        <EmptyState icon={History} title={t.panel.empty.title} description={artifact.state === "FAILED" ? t.panel.empty.failed : t.panel.empty.nothing} compact />
       );
   } else if (tab === "history") {
     body = <FileHistory artifact={artifact} versions={versions} current={current.n} canRestore={isOwner && !busy} onView={(n) => void go({ rev: n, tab: "preview" })} onRestore={(n) => void restore(n)} />;
@@ -225,8 +229,8 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
     body = !previous ? (
       <EmptyState
         icon={GitCompare}
-        title="Đây là phiên bản đầu tiên"
-        description={sheet ? "Sửa một ô hoặc yêu cầu chỉnh sửa để tạo phiên bản mới." : "Chỉnh sửa hoặc yêu cầu thay đổi để tạo phiên bản mới."}
+        title={t.panel.firstVersion.title}
+        description={sheet ? t.panel.firstVersion.sheet : t.panel.firstVersion.doc}
         compact
       />
     ) : (
@@ -234,17 +238,17 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
         <div className="wk-legend">
           <span>
             <i className="wk-legend__add" />
-            Đã thêm
+            {t.changes.added}
           </span>
           {view === "csv" ? (
             <span>
               <i className="wk-legend__chg" />
-              Đã thay đổi
+              {t.changes.changed}
             </span>
           ) : null}
           <span>
             <i className="wk-legend__del" />
-            Đã gỡ
+            {t.changes.removed}
           </span>
           <span className="grow" />
           <span className="medium truncate">
@@ -284,7 +288,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
           </h2>
           <div className="t-xs muted truncate">
             <span translate="no">{fileName}</span>
-            {current ? ` · ${fmtSize(current.sizeBytes)} · ${current.author === "you" ? "do bạn chỉnh sửa" : "do trợ lý tạo"} ${relInline(current.createTime)}` : null}
+            {current ? ` · ${fmtSize(current.sizeBytes)} · ${t.panel.byline({ you: current.author === "you", when: relInline(current.createTime) })}` : null}
           </div>
         </div>
         {current ? (
@@ -298,7 +302,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
         ) : null}
         <IconButton
           icon={full ? ChevronRight : Maximize2}
-          tip={full ? "Hẹp hơn" : "Rộng hơn"}
+          tip={full ? t.panel.narrower : t.panel.wider}
           size="sm"
           className="hide-md"
           onPress={() => {
@@ -315,24 +319,24 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
           onRename={() => setDialog("rename")}
           onShowInConversation={showInConversation}
         />
-        <IconButton icon={X} tip="Đóng" size="sm" onPress={() => void leaveEdit().then((ok) => ok && onClose())} />
+        <IconButton icon={X} tip={t.file.close} size="sm" onPress={() => void leaveEdit().then((ok) => ok && onClose())} />
       </div>
 
       <div className="wk-tabs">
         <SectionTabs
-          label="Chế độ xem tệp"
+          label={t.panel.views}
           active={tab}
-          onChange={(t) => void go({ tab: t as PanelTab })}
+          onChange={(id) => void go({ tab: id as PanelTab })}
           items={[
-            { id: "preview", label: "Xem trước" },
-            { id: "changes", label: "Thay đổi" },
-            { id: "history", label: "Lịch sử", count: versions.length || null },
+            { id: "preview", label: t.panel.tabs.preview },
+            { id: "changes", label: t.panel.tabs.changes },
+            { id: "history", label: t.panel.tabs.history, count: versions.length || null },
           ]}
         />
         {canEdit ? (
           <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => setEditing(true)}>
             <Pencil aria-hidden />
-            Chỉnh sửa
+            {t.panel.edit}
           </Button>
         ) : null}
       </div>
@@ -342,15 +346,15 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
           <div className="mb-12">
             <Callout
               icon={History}
-              title={`Bạn đang xem phiên bản ${current.n} của ${versions.length}`}
+              title={t.panel.viewingOld({ n: current.n, total: versions.length })}
               actions={
                 <>
                   <Button size="sm" variant="tertiary" onPress={() => void go({ rev: null })}>
-                    Xem bản mới nhất
+                    {t.panel.viewLatest}
                   </Button>
                   {isOwner && !busy ? (
                     <Button size="sm" variant="ghost" onPress={() => void restore(current.n)}>
-                      Khôi phục
+                      {t.history.restore}
                     </Button>
                   ) : null}
                 </>
@@ -363,18 +367,18 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
 
       {editing ? (
         <div className="panel__footer wk-edit-foot">
-          <span className="grow t-xs muted">{dirty ? "Thay đổi chưa lưu" : "Chưa có thay đổi"}</span>
+          <span className="grow t-xs muted">{dirty ? t.panel.unsaved : t.panel.noChanges}</span>
           <Button size="sm" variant="ghost" onPress={() => void leaveEdit()}>
-            Hủy
+            {t.file.cancel}
           </Button>
           <Button size="sm" variant="primary" isDisabled={!dirty} isPending={saving} onPress={saveEdit}>
-            {`Lưu thành phiên bản ${latestN + 1}`}
+            {t.panel.saveAsVersion(latestN + 1)}
           </Button>
         </div>
       ) : isOwner && busy ? (
         <div className="panel__footer wk-status" role="status">
           <Spinner size="sm" />
-          <span>{`Đang tạo phiên bản ${revising || latestN + 1}… bạn có thể tiếp tục xem lại.`}</span>
+          <span>{t.panel.revising(revising || latestN + 1)}</span>
         </div>
       ) : null}
 
@@ -385,18 +389,21 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
 }
 
 function ContentState({ content, children }: { content: VersionContent; children: () => React.ReactNode }) {
-  if (content.isError) return <ErrorState error={content.error} onRetry={content.refetch} boxed={false} title="Không tải được phiên bản này" />;
+  const t = useMessages(artifactsText);
+  if (content.isError) return <ErrorState error={content.error} onRetry={content.refetch} boxed={false} title={t.panel.versionLoadFailed} />;
   if (content.isPending) return <SkeletonRows rows={6} />;
   return <>{children()}</>;
 }
 
-const WITHHELD = (
-  <Callout title="Bạn không xem được một phần của tệp này" description="Nội dung trích dẫn nguồn bạn hiện không mở được nên đã bị ẩn." />
-);
+function Withheld() {
+  const t = useMessages(artifactsText);
+  return <Callout title={t.panel.withheld.title} description={t.panel.withheld.description} />;
+}
 
-const NO_PREVIEW = (
-  <EmptyState icon={History} title="Tệp này chưa có bản xem trước" description="Tải xuống để mở trên máy tính." compact />
-);
+function NoPreview() {
+  const t = useMessages(artifactsText);
+  return <EmptyState icon={History} title={t.panel.noPreview.title} description={t.panel.noPreview.description} compact />;
+}
 
 function PreviewBody({
   item,
@@ -421,7 +428,7 @@ function PreviewBody({
     <ContentState content={content}>
       {() => {
         const { view, structure } = content;
-        if ((view === "markdown" || view === "text" || view === "csv") && content.text === undefined) return WITHHELD;
+        if ((view === "markdown" || view === "text" || view === "csv") && content.text === undefined) return <Withheld />;
         if (content.sheet) {
           return <SheetView sheet={content.sheet} selected={cell} onSelect={onSelect} editable={cellEditable} onSaveCell={onSaveCell} isSaving={saving} />;
         }
@@ -436,13 +443,14 @@ function PreviewBody({
           );
         }
         if (structure) return <ContentView key={`${structure.revision}:${structure.version}`} item={item} revision={structure.revision} version={structure.version} />;
-        return NO_PREVIEW;
+        return <NoPreview />;
       }}
     </ContentState>
   );
 }
 
 function ChangesBody({ item, after, before }: { item: string; after: VersionContent; before: VersionContent }) {
+  const t = useMessages(artifactsText);
   const bothText = after.text !== undefined && before.text !== undefined;
   return (
     <ContentState content={after.isError || after.isPending ? after : before}>
@@ -452,8 +460,8 @@ function ChangesBody({ item, after, before }: { item: string; after: VersionCont
           return <TextDiff before={before.text!} after={after.text!} markdown={after.view === "markdown"} />;
         }
         if (after.structure && before.structure) return <StructureDiff item={item} before={before.structure} after={after.structure} />;
-        if ((after.view === "markdown" || after.view === "text" || after.view === "csv") && !bothText) return WITHHELD;
-        return <EmptyState icon={GitCompare} title="Không thể so sánh các phiên bản này tại đây" description="Tải xuống cả hai phiên bản để so sánh." compact />;
+        if ((after.view === "markdown" || after.view === "text" || after.view === "csv") && !bothText) return <Withheld />;
+        return <EmptyState icon={GitCompare} title={t.panel.cantCompare.title} description={t.panel.cantCompare.description} compact />;
       }}
     </ContentState>
   );

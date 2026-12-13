@@ -4,6 +4,9 @@ import { Dropdown, Header, Label, Separator } from "@heroui/react";
 import { Check, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { spacesText } from "@/i18n/messages/spaces";
+import { useMessages } from "@/lib/i18n";
+
 export interface MenuEntry {
   id: string;
   label: string;
@@ -26,6 +29,7 @@ export interface MenuProps {
 
 /** Dropdown menu for the preview's `MENUS[...]` (entries, separators, titled sections). */
 export function Menu({ label, children, nodes, placement = "bottom end" }: MenuProps) {
+  const t = useMessages(spacesText);
   const entries = new Map<string, MenuEntry>();
   for (const n of nodes) {
     if ("run" in n) entries.set(n.id, n);
@@ -35,7 +39,7 @@ export function Menu({ label, children, nodes, placement = "bottom end" }: MenuP
     <Dropdown.Item key={e.id} id={e.id} textValue={e.label} variant={e.danger ? "danger" : undefined}>
       {e.icon ? <e.icon className="i" aria-hidden /> : null}
       <Label>{e.label}</Label>
-      {e.checked ? <Check className="i i-sm" aria-label="Hiện tại" style={{ marginLeft: "auto" }} /> : null}
+      {e.checked ? <Check className="i i-sm" aria-label={t.common.current} style={{ marginLeft: "auto" }} /> : null}
     </Dropdown.Item>
   );
   return (

@@ -7,6 +7,8 @@ import NextLink from "next/link";
 
 import { startTour } from "@/components/shell/overlays";
 import { IconButton, LinkButton, ProgressBar, toast } from "@/components/ui";
+import { onboardingText } from "@/i18n/messages/onboarding";
+import { useMessages } from "@/lib/i18n";
 import { LANDING_PATH } from "@/lib/navigation";
 import { focusComposer } from "@/modules/chat/components/NewChatBox";
 import { ResDot } from "@/modules/knowledge/components/ResourceRow";
@@ -20,39 +22,40 @@ import type { StartSteps } from "../model";
  * says so until the member hides it. "Take the tour" restarts the product tour; × hides it, with Undo.
  */
 export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (hidden: boolean) => void }) {
+  const t = useMessages(onboardingText).start;
   const action = buttonVariants({ size: "sm", variant: "tertiary" });
   const hide = () => {
     onHide(true);
-    toast("Đã ẩn phần Bắt đầu", { undo: () => onHide(false) });
+    toast(t.hidden, { undo: () => onHide(false) });
   };
   const list = [
     {
       done: steps.asked,
-      title: "Đặt câu hỏi đầu tiên",
-      desc: "Mỗi câu trả lời đều ghi rõ lấy từ tài liệu nào.",
+      title: t.ask.title,
+      desc: t.ask.desc,
       action: (
         <Button size="sm" variant="tertiary" onPress={focusComposer}>
-          Hỏi
+          {t.ask.action}
         </Button>
       ),
     },
     {
       done: steps.opened,
-      title: "Mở một tài liệu",
-      desc: "Xem những gì không gian làm việc đang có, theo lĩnh vực, nghiệp vụ hoặc loại tài liệu.",
+      title: t.open.title,
+      desc: t.open.desc,
       action: (
         <NextLink href={LANDING_PATH} className={action}>
-          Tra cứu
+          {t.open.action}
         </NextLink>
       ),
     },
     {
       done: steps.saved,
-      title: "Lưu tài liệu bạn sẽ cần dùng lại",
-      desc: "Chọn biểu tượng dấu trang trên tài liệu. Tài liệu đã lưu nằm trong mục Tài liệu › Đã lưu.",
+      title: t.save.title,
+      desc: t.save.desc,
       action: (
-        <NextLink href={LANDING_PATH} className={action} onClick={() => toast("Chọn biểu tượng dấu trang trên một tài liệu để lưu tài liệu đó.")}>
-          Tìm tài liệu
+        <NextLink href={LANDING_PATH} className={action} onClick={() => toast(t.save.hint)}>
+          {t.save.action}
         </NextLink>
       ),
     },
@@ -68,12 +71,12 @@ export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (
           </span>
           <div className="grow">
             <h2 className="onb-start__title" id="onb-start-title">
-              Bạn đã sẵn sàng
+              {t.allSetTitle}
             </h2>
-            <p className="onb-start__desc">Bạn đã hỏi, đọc và lưu tài liệu.</p>
+            <p className="onb-start__desc">{t.allSetDesc}</p>
           </div>
           <Button size="sm" variant="tertiary" onPress={hide}>
-            Ẩn
+            {t.hide}
           </Button>
         </div>
       </section>
@@ -84,18 +87,18 @@ export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (
       <div className="onb-start__head">
         <div className="grow">
           <h2 className="onb-start__title" id="onb-start-title">
-            Bắt đầu
+            {t.title}
           </h2>
           <p className="onb-start__desc">
-            <span>{`Đã xong ${done}/${list.length}`}</span>
+            <span>{t.progress({ done, total: list.length })}</span>
             <ResDot />
-            <LinkButton onPress={startTour}>Xem hướng dẫn</LinkButton>
+            <LinkButton onPress={startTour}>{t.tour}</LinkButton>
           </p>
         </div>
         <div className="onb-start__bar">
-          <ProgressBar value={(done / list.length) * 100} label="Bắt đầu" />
+          <ProgressBar value={(done / list.length) * 100} label={t.title} />
         </div>
-        <IconButton icon={X} tip="Ẩn phần Bắt đầu" size="sm" onPress={hide} />
+        <IconButton icon={X} tip={t.hideTip} size="sm" onPress={hide} />
       </div>
       <ol className="onb-start__steps">
         {list.map((s, i) => (
@@ -106,7 +109,7 @@ export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (
             <div className="onb-step__body">
               <h3 className="onb-step__title">
                 {s.title}
-                {s.done ? <span className="sr-only"> (đã xong)</span> : null}
+                {s.done ? <span className="sr-only">{t.doneSuffix}</span> : null}
               </h3>
               <p className="onb-step__desc">{s.desc}</p>
             </div>

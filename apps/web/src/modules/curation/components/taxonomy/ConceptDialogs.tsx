@@ -4,6 +4,8 @@ import { Button, Checkbox, Description, FieldError, Input, Label, TextArea, Text
 import { CircleAlert, GitCompare, ListTree, Plus, Tag } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
+import { taxonomyText } from "@/i18n/messages/taxonomy";
+import { useMessages } from "@/lib/i18n";
 import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 import { conceptLabel, conceptLabels, conceptPathText, conceptsOf, descendantsOf, normLabel, schemeLabel, schemeOfConcept, type Taxonomy } from "@/modules/knowledge/taxonomy";
@@ -16,8 +18,6 @@ export const parentOptions = (t: Taxonomy, scheme: ConceptScheme) =>
   conceptsOf(t, scheme.name ?? "")
     .filter((c) => depthOf(t, c.name ?? "") < (scheme.maxDepth || 9))
     .map((c) => [c.name ?? "", conceptPathText(t, c.name ?? "")] as const);
-
-const UNDER_TOP = [["", "Không: khái niệm gốc"]] as const;
 
 /** What New concept and Accept the proposal create: a name, where it sits, a definition. */
 export interface ConceptDraft {
@@ -51,12 +51,13 @@ export function ConceptDraftDialog({
   onSubmit: (draft: ConceptDraft) => Promise<boolean>;
   onClose: () => void;
 }) {
+  const tx = useMessages(taxonomyText);
   const [f, setF] = useState(initial);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const name = cleanLabel(f.name);
   const clash = name ? nameClash(taxonomy, scheme.name ?? "", name) : undefined;
-  const err = !tried ? "" : !name ? "Nhập tên." : clash ? `${schemeLabel(scheme)} đã có “${name}”.` : "";
+  const err = !tried ? "" : !name ? tx.dialogs.enterName : clash ? tx.common.nameTaken({ scheme: schemeLabel(scheme), name }) : "";
   const submit = async () => {
     setTried(true);
     if (!name || clash) return;
@@ -83,7 +84,7 @@ export function ConceptDraftDialog({
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {tx.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void submit()} isPending={busy}>
             {busy ? null : <Icon className="i" aria-hidden />}
@@ -93,20 +94,25 @@ export function ConceptDraftDialog({
       }
     >
       <TextField className="field" value={f.name} onChange={(name) => setF({ ...f, name })} isRequired isInvalid={!!err} isDisabled={busy} maxLength={120} autoFocus>
-        <Label>Tên</Label>
+        <Label>{tx.dialogs.name}</Label>
         <Input onKeyDown={onEnter} />
         <FieldError>{err}</FieldError>
       </TextField>
       <div className="field">
-        <span className="label">Nằm dưới</span>
-        <PlainSelect label="Nằm dưới" value={f.broader} options={[...UNDER_TOP, ...parentOptions(taxonomy, scheme)]} onChange={(broader) => setF({ ...f, broader })} />
+        <span className="label">{tx.dialogs.under}</span>
+        <PlainSelect
+          label={tx.dialogs.under}
+          value={f.broader}
+          options={[["", tx.dialogs.noParent] as const, ...parentOptions(taxonomy, scheme)]}
+          onChange={(broader) => setF({ ...f, broader })}
+        />
       </div>
       <TextField className="field" value={f.definition} onChange={(definition) => setF({ ...f, definition })} isDisabled={busy} maxLength={1000}>
         <Label>
-          Định nghĩa <span className="label__opt">(không bắt buộc)</span>
+          {tx.common.definition} <span className="label__opt">{tx.dialogs.optional}</span>
         </Label>
         <TextArea rows={2} />
-        <Description>Bắt buộc trước khi công bố.</Description>
+        <Description>{tx.dialogs.definitionHint}</Description>
       </TextField>
     </KnowledgeModal>
   );
@@ -129,6 +135,7 @@ export function ReplaceDialog({
   onConfirm: (targets: string[], keepName: boolean) => void;
   onClose: () => void;
 }) {
+  const tx = useMessages(taxonomyText);
   const [into, setInto] = useState("");
   const [picks, setPicks] = useState<string[]>([]);
   const [keep, setKeep] = useState(true);
@@ -140,7 +147,7 @@ export function ReplaceDialog({
   const merge = mode === "merge";
   const go = () => {
     const targets = merge ? [into].filter(Boolean) : picks;
-    const problem = merge ? (targets.length ? "" : "Chọn khái niệm để gộp vào.") : targets.length < 2 ? "Chọn ít nhất hai khái niệm." : "";
+    const problem = merge ? (targets.length ? "" : tx.dialogs.pickMergeTarget) : targets.length < 2 ? tx.dialogs.pickTwo : "";
     setErr(problem);
     if (problem) return;
     onConfirm(targets, merge && keep);
@@ -158,19 +165,15 @@ export function ReplaceDialog({
       onClose={onClose}
       size="md"
       icon={merge ? GitCompare : ListTree}
-      title={merge ? `Gộp “${label}”` : `Tách “${label}”`}
-      description={
-        merge
-          ? "Khái niệm sẽ ngừng dùng và tài liệu của nó chuyển sang khái niệm bạn chọn khi công bố. Không tài liệu nào phải phân loại lại."
-          : "Khái niệm sẽ ngừng dùng, và khi công bố, tài liệu của nó được phân loại lại giữa các khái niệm bạn chọn."
-      }
+      title={merge ? tx.dialogs.mergeTitle({ name: label }) : tx.dialogs.splitTitle({ name: label })}
+      description={merge ? tx.dialogs.mergeDesc : tx.dialogs.splitDesc}
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {tx.common.cancel}
           </Button>
           <Button variant="primary" onPress={go}>
-            {merge ? "Gộp" : "Tách"}
+            {merge ? tx.dialogs.merge : tx.dialogs.split}
           </Button>
         </>
       }
@@ -179,10 +182,10 @@ export function ReplaceDialog({
         {merge ? (
           <>
             <div className="field">
-              <span className="label">Gộp vào</span>
+              <span className="label">{tx.dialogs.mergeInto}</span>
               <PlainSelect
-                label="Gộp vào"
-                placeholder="Chọn một khái niệm"
+                label={tx.dialogs.mergeInto}
+                placeholder={tx.common.chooseConcept}
                 value={into}
                 options={cands.map((o) => [o.name ?? "", conceptPathText(taxonomy, o.name ?? "")] as const)}
                 onChange={(v) => (setInto(v), setErr(""))}
@@ -194,14 +197,14 @@ export function ReplaceDialog({
                 <Checkbox.Control>
                   <Checkbox.Indicator />
                 </Checkbox.Control>
-                Giữ tên của nó làm nhãn thay thế ở đó
+                {tx.dialogs.keepName}
               </Checkbox.Content>
             </Checkbox>
           </>
         ) : (
           <div className="field">
-            <span className="label">Tách thành</span>
-            <ul className="tx-picklist" aria-label="Tách thành">
+            <span className="label">{tx.dialogs.splitInto}</span>
+            <ul className="tx-picklist" aria-label={tx.dialogs.splitInto}>
               {cands.map((o) => {
                 const on = picks.includes(o.name ?? "");
                 return (
@@ -219,7 +222,7 @@ export function ReplaceDialog({
               })}
             </ul>
             {error}
-            <p className="description">Chọn từ hai khái niệm trở lên. Thêm các khái niệm mới trước nếu chưa có.</p>
+            <p className="description">{tx.dialogs.splitHint}</p>
           </div>
         )}
       </div>
@@ -241,6 +244,7 @@ export function MoveLabelDialog({
   onMove: (to: Concept) => void;
   onClose: () => void;
 }) {
+  const tx = useMessages(taxonomyText);
   const [to, setTo] = useState("");
   const [err, setErr] = useState("");
   const k = normLabel(text);
@@ -248,7 +252,7 @@ export function MoveLabelDialog({
   const go = () => {
     const target = cands.find((o) => o.name === to);
     if (!target) {
-      setErr("Chọn một khái niệm.");
+      setErr(tx.dialogs.pickOne);
       return;
     }
     onMove(target);
@@ -260,28 +264,28 @@ export function MoveLabelDialog({
       onClose={onClose}
       size="sm"
       icon={Tag}
-      title={`Di chuyển “${text}”`}
+      title={tx.dialogs.moveTitle({ text })}
       description={
         <>
-          <span>Từ</span> <span translate="no">{conceptLabel(taxonomy, concept)}</span>
+          <span>{tx.dialogs.from}</span> <span translate="no">{conceptLabel(taxonomy, concept)}</span>
         </>
       }
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {tx.common.cancel}
           </Button>
           <Button variant="primary" onPress={go}>
-            Chuyển nhãn
+            {tx.dialogs.moveLabel}
           </Button>
         </>
       }
     >
       <div className="field">
-        <span className="label">Di chuyển đến</span>
+        <span className="label">{tx.dialogs.moveTo}</span>
         <PlainSelect
-          label="Di chuyển đến"
-          placeholder="Chọn một khái niệm"
+          label={tx.dialogs.moveTo}
+          placeholder={tx.common.chooseConcept}
           value={to}
           options={cands.map((o) => [o.name ?? "", conceptPathText(taxonomy, o.name ?? "")] as const)}
           onChange={(v) => (setTo(v), setErr(""))}

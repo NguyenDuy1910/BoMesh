@@ -16,8 +16,9 @@ import { ErrorState } from "@/components/ui/ErrorState";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { Tip } from "@/components/ui/Tip";
 import { toast } from "@/components/ui/Toast";
+import { chatText } from "@/i18n/messages/chat";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
-import { useMessages as useCatalogMessages } from "@/lib/i18n";
+import { textOf, useMessages as useCatalogMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
 import { useWorkspace } from "@/lib/workspace";
 import { confirmLeaveFileEdit, fileNameOf, fileViewOf, revisionNumber, showNewVersion, startRevising, useArtifact, useComposerFiles, useFileDrop, useRevising, type Artifact } from "@/modules/artifacts";
@@ -47,20 +48,15 @@ const ProjectDialogs = dynamic(() => import("@/modules/projects/components/Proje
  */
 type Panel = { kind: "file"; artifact: string; ctxOff?: boolean };
 
-/** Suggested changes for the open file (preview `quickAsks`). */
-const QUICK_SHEET = ["Sắp xếp theo số tiền lớn nhất", "Thêm hàng tổng", "Thêm cột trạng thái"];
-const QUICK_DOC = ["Rút gọn", "Giọng trang trọng hơn", "Thêm bảng tóm tắt nhanh"];
-
 const RETRY_SUFFIX: Record<RetryMode, string> = { again: "", all: "", ...RETRY_MODIFIER };
-/** What Continue sends after a stopped answer (preview `chat-continue`). */
-const CONTINUE_MESSAGE = "Tiếp tục";
 /** Space above a question brought to the top of the thread (`--pin-gap` in chat.css). */
 const PIN_GAP = 16;
 const NO_SCOPE: ConversationScope = {};
 
 function ThreadSkeleton() {
+  const msg = useCatalogMessages();
   return (
-    <div className="chat-thread" aria-busy="true" aria-label="Đang tải">
+    <div className="chat-thread" aria-busy="true" aria-label={msg.common.loading}>
       {[0, 1].map((i) => (
         <div key={i} className="stack gap-28">
           <div className="chat-msg chat-msg--user">
@@ -84,6 +80,7 @@ function ThreadSkeleton() {
  */
 export function ChatThread({ id }: { id: string }) {
   const msg = useCatalogMessages();
+  const t = useCatalogMessages(chatText);
   const { id: ws, memberId } = useWorkspace();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -117,7 +114,7 @@ export function ChatThread({ id }: { id: string }) {
   }, [id]);
 
   const conv = conversation.data;
-  const title = conv?.displayName || "Trò chuyện mới";
+  const title = conv?.displayName || msg.nav.newChat;
   const scope = conv?.scope ?? NO_SCOPE;
   const scoped = !!(scope.collections?.length || scope.spaces?.length);
   const turns = useMemo(() => buildThread(messages.data ?? [], live), [messages.data, live]);
@@ -139,7 +136,7 @@ export function ChatThread({ id }: { id: string }) {
   const askChanges = (instructions: string, file: Artifact) => {
     const artifact = file.name ?? "";
     if (revising) {
-      toast(`Hãy chờ phiên bản ${revising} của ${fileNameOf(file)} hoàn tất.`, { tone: "accent" });
+      toast(t.thread.waitForVersion({ version: revising, file: fileNameOf(file) }), { tone: "accent" });
       return false;
     }
     const done = startRevising(artifact, revisionNumber(file.revision) + 1);
@@ -182,7 +179,7 @@ export function ChatThread({ id }: { id: string }) {
   const send = useCallback(
     (input: { message: string; attachments?: string[]; files?: SentFile[]; replaceFromMessage?: string; editArtifact?: string; earlier?: AnswerAttempt[]; onSettled?: (turn: Turn) => void }) => {
       if (streamingIn) {
-        toast(streamingIn === id ? "Hãy chờ câu trả lời này hoàn tất hoặc dừng nó." : "Một câu trả lời khác vẫn đang được viết. Hãy chờ hoặc dừng câu trả lời đó.", { tone: "accent" });
+        toast(streamingIn === id ? t.thread.waitForThis : t.thread.waitForOther, { tone: "accent" });
         return false;
       }
       dismissTurn(id);
@@ -190,7 +187,7 @@ export function ChatThread({ id }: { id: string }) {
       setPinned(true);
       return sendTurn(queryClient, { workspace: ws, conversation: id, ...input });
     },
-    [streamingIn, id, queryClient, ws],
+    [streamingIn, id, queryClient, ws, t],
   );
 
   const sendDraft = (message: string) => {
@@ -231,9 +228,9 @@ export function ChatThread({ id }: { id: string }) {
     const later = rows.slice(index + 1).filter((r) => r.kind !== "unanswered").length - 1;
     if (later > 0) {
       const ok = await confirm({
-        title: "Sửa và gửi lại?",
-        description: `${later === 1 ? "tin nhắn sau" : `${later} tin nhắn sau`} trong cuộc trò chuyện này sẽ bị gỡ. Các tệp do trợ lý tạo vẫn được giữ lại.`,
-        confirmLabel: "Sửa và gửi lại",
+        title: t.thread.editTitle,
+        description: t.thread.editDescription(later),
+        confirmLabel: t.thread.editConfirm,
         tone: "accent",
       });
       if (!ok) return;
@@ -246,7 +243,7 @@ export function ChatThread({ id }: { id: string }) {
     try {
       const updated = await submitFeedback(ws, id, resourceId(message), { rating: rating ?? "RATING_UNSPECIFIED", ...(reason ? { reason } : {}), ...(comment ? { comment } : {}) });
       queryClient.setQueryData<Message[]>(chatKeys.messages(ws, id), (list) => list?.map((m) => (m.name === updated.name ? updated : m)));
-      if (rating) toast("Cảm ơn — phản hồi của bạn sẽ được gửi đến quản trị viên không gian làm việc");
+      if (rating) toast(t.thread.feedbackThanks);
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     }
@@ -315,7 +312,7 @@ export function ChatThread({ id }: { id: string }) {
       },
       send: (message: string) => latest.current?.sendDraft(message),
       /* A stopped answer goes on in a new turn; the assistant reads what was written (conversation_loop.md "Stopping"). */
-      continueAnswer: () => void latest.current?.send({ message: CONTINUE_MESSAGE }),
+      continueAnswer: () => void latest.current?.send({ message: textOf(chatText).thread.continueMessage }),
       scope: (next: ConversationScope) => void latest.current?.onScopeChange(next),
       stop: () => stopTurn(id),
     }),
@@ -327,38 +324,38 @@ export function ChatThread({ id }: { id: string }) {
   const editingChip = useMemo(
     () =>
       target ? (
-        <Tip content="Tin nhắn của bạn yêu cầu chỉnh sửa tệp này">
+        <Tip content={t.thread.editingTip}>
           <span className="wk-chip wk-chip--ctx">
             <FileIcon size="sm" mime={target.mimeType} name={targetName} />
-            <span className="wk-chip__meta">Đang chỉnh sửa</span>
+            <span className="wk-chip__meta">{t.thread.editing}</span>
             <span className="wk-chip__name truncate" translate="no">
               {targetName}
             </span>
             <Tooltip>
-              <button type="button" className="wk-chip__x" aria-label={`Ngừng chỉnh sửa ${targetName}`} onClick={() => setPanel((p) => (p ? { ...p, ctxOff: true } : p))}>
+              <button type="button" className="wk-chip__x" aria-label={t.thread.stopEditing({ name: targetName })} onClick={() => setPanel((p) => (p ? { ...p, ctxOff: true } : p))}>
                 <X className="i i-xs" aria-hidden />
               </button>
-              <Tooltip.Content>Hỏi về nội dung khác</Tooltip.Content>
+              <Tooltip.Content>{t.thread.askOther}</Tooltip.Content>
             </Tooltip>
           </span>
         </Tip>
       ) : null,
-    [target, targetName],
+    [target, targetName, t],
   );
 
   const unavailable = conversation.error instanceof ApiError && conversation.error.isNotFound;
   if (unavailable || conv?.deleteTime) {
     return (
       <div className="page">
-        <PageChrome title="Không tìm thấy" />
+        <PageChrome title={msg.nav.notFound} />
         <EmptyState
           icon={MessageSquare}
-          title="Cuộc trò chuyện này không khả dụng"
-          description="Có thể nó đã bị xóa hoặc thuộc về người khác."
+          title={t.thread.unavailableTitle}
+          description={t.thread.unavailableDescription}
           actions={
             <Button variant="primary" onPress={() => router.push("/chat")}>
               <MessageSquare className="i" aria-hidden />
-              Trò chuyện mới
+              {msg.nav.newChat}
             </Button>
           }
         />
@@ -380,11 +377,11 @@ export function ChatThread({ id }: { id: string }) {
   const shareButton = (
     <Button variant="ghost" size="sm" onPress={() => setSharing(true)}>
       {shareSummary ? <Users className="i" aria-hidden /> : <Share className="i" aria-hidden />}
-      {shareSummary ? "Đã chia sẻ" : "Chia sẻ"}
+      {shareSummary ? t.thread.shared : t.thread.share}
     </Button>
   );
 
-  const quick = target && !streamingHere ? (isSheetView(fileViewOf(target.mimeType)) ? QUICK_SHEET : QUICK_DOC) : [];
+  const quick = target && !streamingHere ? Object.values(isSheetView(fileViewOf(target.mimeType)) ? t.thread.quickSheet : t.thread.quickDoc) : [];
   const activeArtifact = panel?.kind === "file" ? panel.artifact : null;
 
   const renderRow = (row: ThreadRow) => {
@@ -407,10 +404,10 @@ export function ChatThread({ id }: { id: string }) {
     if (row.kind === "unanswered") {
       return (
         <div key={row.key} className="chat-stopped">
-          <span>Câu hỏi này chưa được trả lời.</span>
+          <span>{t.thread.unanswered}</span>
           <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => send({ message: row.text, replaceFromMessage: row.question })}>
             <RotateCcw className="i" aria-hidden />
-            Trả lời ngay
+            {t.thread.answerNow}
           </Button>
         </div>
       );
@@ -480,7 +477,7 @@ export function ChatThread({ id }: { id: string }) {
         <div className="chat-dock">
           <div className="chat-dock__inner">
             {quick.length && target ? (
-              <div className="wk-quick" role="group" aria-label={`Gợi ý chỉnh sửa ${targetName}`}>
+              <div className="wk-quick" role="group" aria-label={t.thread.quickLabel({ name: targetName })}>
                 {quick.map((q) => (
                   <Button key={q} variant="tertiary" size="sm" onPress={() => askChanges(q, target)}>
                     {q}
@@ -493,7 +490,7 @@ export function ChatThread({ id }: { id: string }) {
               attachments={files}
               scope={scope}
               onScopeChange={rowHandlers.scope}
-              placeholder={target ? `Yêu cầu chỉnh sửa ${targetName}` : "Hỏi tiếp"}
+              placeholder={target ? t.thread.askForChanges({ name: targetName }) : t.thread.followUp}
               onSend={rowHandlers.send}
               streaming={streamingHere}
               onStop={rowHandlers.stop}

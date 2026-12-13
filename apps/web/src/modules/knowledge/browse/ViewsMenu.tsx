@@ -6,7 +6,9 @@ import { ChevronDown, Layers, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { browseText } from "@/i18n/messages/browse";
 import { errorMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useRequireMember } from "@/modules/auth/gate";
 
 import type { SavedSearch } from "../api";
@@ -28,6 +30,7 @@ export interface ViewsMenuProps {
  * delete the one you're on (Undo). The button shows the active view's name.
  */
 export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuProps) {
+  const t = useMessages(browseText).views;
   const { create, remove } = useSavedSearchMutations();
   const requireMember = useRequireMember();
   const [dialog, setDialog] = useState<"save" | "rename" | null>(null);
@@ -40,7 +43,7 @@ export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuP
     if (!v.name) return;
     try {
       await remove.mutateAsync(v.name);
-      toast(`Đã xóa “${v.displayName}”`, {
+      toast(t.deleted({ name: v.displayName ?? "" }), {
         undo: () => create.mutate({ displayName: v.displayName, query: v.query, filter: v.filter, orderBy: v.orderBy, layout: v.layout }),
       });
     } catch (err) {
@@ -59,16 +62,16 @@ export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuP
   return (
     <>
       <Dropdown>
-        <Button variant="ghost" size="sm" className={clsx("cat-views", on && "is-set")} aria-label={on ? `Chế độ xem đã lưu: ${on.displayName}` : "Chế độ xem đã lưu"}>
+        <Button variant="ghost" size="sm" className={clsx("cat-views", on && "is-set")} aria-label={on ? t.savedNamed({ name: on.displayName ?? "" }) : t.saved}>
           <Layers aria-hidden className="i" />
-          <span translate={on ? "no" : undefined}>{on ? on.displayName : "Chế độ xem"}</span>
+          <span translate={on ? "no" : undefined}>{on ? on.displayName : t.button}</span>
           <ChevronDown aria-hidden className="i" />
         </Button>
         <Dropdown.Popover placement="bottom end">
-          <Dropdown.Menu aria-label="Chế độ xem đã lưu" onAction={(k) => run(String(k))} selectionMode="single" selectedKeys={on?.name ? [on.name] : []}>
+          <Dropdown.Menu aria-label={t.saved} onAction={(k) => run(String(k))} selectionMode="single" selectedKeys={on?.name ? [on.name] : []}>
             {views.length ? (
               <Dropdown.Section>
-                <Header>Chế độ xem đã lưu</Header>
+                <Header>{t.saved}</Header>
                 {views.map((v) => (
                   <Dropdown.Item key={v.name} id={v.name} textValue={v.displayName}>
                     <Label translate="no">{v.displayName}</Label>
@@ -79,22 +82,22 @@ export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuP
             ) : null}
             {views.length && (on || saveable) ? <Separator /> : null}
             {saveable && !on ? (
-              <Dropdown.Item id="save" textValue="Lưu chế độ xem này…">
+              <Dropdown.Item id="save" textValue={t.saveThis}>
                 <Plus className="i" aria-hidden />
-                <Label>Lưu chế độ xem này…</Label>
+                <Label>{t.saveThis}</Label>
               </Dropdown.Item>
             ) : null}
             {on ? (
-              <Dropdown.Item id="rename" textValue="Đổi tên…">
+              <Dropdown.Item id="rename" textValue={t.renameMenu}>
                 <Pencil className="i" aria-hidden />
-                <Label>Đổi tên…</Label>
+                <Label>{t.renameMenu}</Label>
               </Dropdown.Item>
             ) : null}
             {on ? <Separator /> : null}
             {on ? (
-              <Dropdown.Item id="delete" textValue="Xóa chế độ xem" variant="danger">
+              <Dropdown.Item id="delete" textValue={t.delete} variant="danger">
                 <Trash2 className="i" aria-hidden />
-                <Label>Xóa chế độ xem</Label>
+                <Label>{t.delete}</Label>
               </Dropdown.Item>
             ) : null}
           </Dropdown.Menu>

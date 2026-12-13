@@ -8,8 +8,10 @@ import { useState } from "react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { toast } from "@/components/ui/Toast";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { errorMessage } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { SpaceMark, spaceType } from "@/modules/spaces";
 
@@ -29,6 +31,7 @@ export interface LinkToSpacesDialogProps {
  * It stays in its collection and access doesn't change.
  */
 export function LinkToSpacesDialog({ item, isOpen, onClose }: LinkToSpacesDialogProps) {
+  const t = useMessages(knowledgeText);
   const { id: ws, settings } = useWorkspace();
   const qc = useQueryClient();
   const doc = useItem(item);
@@ -51,7 +54,7 @@ export function LinkToSpacesDialog({ item, isOpen, onClose }: LinkToSpacesDialog
       await Promise.all(dropped.map((s) => deleteMaterial(ws, s.material ?? "")));
       refresh();
       onClose();
-      toast(shown ? `Đã liên kết với ${plural(shown, "space")}` : "Đã gỡ khỏi cộng đồng", {
+      toast(shown ? t.linkSpaces.linked({ spaces: plural(shown, "space") }) : t.linkSpaces.removed, {
         undo: () =>
           void Promise.all([
             ...added.map((m) => deleteMaterial(ws, m.name ?? "")),
@@ -71,18 +74,18 @@ export function LinkToSpacesDialog({ item, isOpen, onClose }: LinkToSpacesDialog
       onClose={onClose}
       size="sm"
       guard={busy}
-      title="Liên kết với cộng đồng"
+      title={t.linkSpaces.title}
       icon={Link2}
-      description={`Hiển thị “${title}” trong tài liệu của từng cộng đồng. Quyền truy cập không đổi.`}
-      footerStart={spaces.data ? (shown ? `Hiển thị trong ${plural(shown, "space")}` : "Chưa có trong cộng đồng nào") : null}
+      description={t.linkSpaces.description({ title })}
+      footerStart={spaces.data ? (shown ? t.linkSpaces.shownIn({ spaces: plural(shown, "space") }) : t.linkSpaces.notShown) : null}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy} isDisabled={!spaces.data || !options.length}>
             <Check className="i" aria-hidden />
-            Lưu liên kết
+            {t.linkSpaces.save}
           </Button>
         </>
       }
@@ -90,7 +93,7 @@ export function LinkToSpacesDialog({ item, isOpen, onClose }: LinkToSpacesDialog
       {spaces.isPending ? (
         <SkeletonRows rows={3} />
       ) : options.length ? (
-        <div className="option-list" role="group" aria-label="Cộng đồng">
+        <div className="option-list" role="group" aria-label={t.linkSpaces.spaces}>
           {options.map((s) => (
             <Checkbox
               key={s.space.name}
@@ -114,7 +117,7 @@ export function LinkToSpacesDialog({ item, isOpen, onClose }: LinkToSpacesDialog
           ))}
         </div>
       ) : (
-        <EmptyState compact title="Không có cộng đồng nào để bạn quản trị tài liệu" description="Trưởng nhóm và nhân sự của cộng đồng có thể liên kết tài liệu với cộng đồng của họ." />
+        <EmptyState compact title={t.linkSpaces.emptyTitle} description={t.linkSpaces.emptyDescription} />
       )}
     </KnowledgeModal>
   );

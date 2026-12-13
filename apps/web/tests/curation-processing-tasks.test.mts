@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { IngestionTask } from "../src/modules/curation/api.ts";
-import { FIRST_RUN_PAGE, nextRunTaskCursor, shownProcessing, taskKey } from "../src/modules/curation/processingSteps.ts";
+
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { FIRST_RUN_PAGE, nextRunTaskCursor, shownProcessing, taskKey } = await import("../src/modules/curation/processingSteps.ts");
 
 type State = "QUEUED" | "RUNNING" | "SUCCEEDED" | "FAILED" | "CANCELLED";
 const task = (id: string, state: State, phases: IngestionTask["phases"] = []): IngestionTask => ({ name: `workspaces/w/ingestionRuns/r/tasks/${id}`, item: `workspaces/w/items/${id}`, state, phases });

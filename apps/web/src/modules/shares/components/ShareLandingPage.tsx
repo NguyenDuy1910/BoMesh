@@ -8,7 +8,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { welcomesOnArrival } from "@/components/shell/tour";
 import { toast } from "@/components/ui";
+import { sharesText } from "@/i18n/messages/shares";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { textOf, useMessages } from "@/lib/i18n";
 import { LANDING_PATH } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
 import { openWorkspace, routeAfterSignIn, signOut } from "@/modules/auth/api";
@@ -19,7 +21,7 @@ import { getItem } from "@/modules/knowledge/api";
 import { catalogHref } from "@/modules/knowledge/model";
 import { requestToJoin } from "@/modules/spaces/api";
 
-import { acceptShare, resolveShare, shareKeys, type ShareResolution } from "../api";
+import { acceptShare, resolveShare, shareKeys } from "../api";
 import { parseTarget, roleWord } from "../model";
 
 /** Where a resolved target opens in the app (a collection is a Browse filter; a conversation is read-only for its audience). */
@@ -32,15 +34,6 @@ async function targetPath(target: string | undefined): Promise<{ workspace: stri
   const item = await getItem(t.workspace, t.id, "BASIC");
   return { workspace: t.workspace, path: item.itemKind === "COLLECTION" ? catalogHref({ filters: { kb: [t.id] } }) : `/doc/${t.id}` };
 }
-
-const DEAD: Partial<Record<NonNullable<ShareResolution["reason"]> | "NOT_FOUND", [string, string]>> = {
-  NOT_FOUND: ["Liên kết này không dùng được", "Hãy kiểm tra bạn đã sao chép đủ liên kết, hoặc xin người gửi một liên kết mới."],
-  REVOKED: ["Liên kết này đã bị tắt", "Người tạo đã tắt liên kết. Hãy xin họ một liên kết mới."],
-  EXPIRED: ["Liên kết này đã hết hạn", "Hãy xin người gửi một liên kết mới."],
-  EXHAUSTED: ["Liên kết mời này đã hết lượt dùng", "Liên kết đã được dùng hết số lần cho phép. Hãy xin người gửi một liên kết mới."],
-  SHARE_CREATOR_NOT_ALLOWED: ["Lời mời này không còn hiệu lực", "Người tạo không còn quyền mời người khác vào đây. Hãy xin quản trị viên một lời mời mới."],
-  NOT_IN_AUDIENCE: ["Liên kết này không được chia sẻ với bạn", "Chỉ những người được chia sẻ mới mở được. Hãy đề nghị người gửi chia sẻ với bạn."],
-};
 
 function Landing({ icon, warn, title, sub, actions, foot }: { icon: LucideIcon; warn?: boolean; title: string; sub: ReactNode; actions: ReactNode; foot?: ReactNode }) {
   return (
@@ -70,6 +63,7 @@ export function ShareLandingPage({ token }: { token: string }) {
 }
 
 function ShareLanding({ token }: { token: string }) {
+  const t = useMessages(sharesText).landing;
   const router = useRouter();
   const queryClient = useQueryClient();
   const session = useSession();
@@ -98,10 +92,10 @@ function ShareLanding({ token }: { token: string }) {
     if (!r?.canOpen || started.current) return;
     started.current = true;
     const joined = welcome.current;
-    const message = joined ?? (r.reason === "ALREADY_MEMBER" ? `Bạn đã ở trong ${r.targetDisplayName || r.workspaceDisplayName || "không gian làm việc này"}` : undefined);
+    const message = joined ?? (r.reason === "ALREADY_MEMBER" ? textOf(sharesText).landing.alreadyIn({ name: r.targetDisplayName || r.workspaceDisplayName || textOf(sharesText).landing.thisWorkspace }) : undefined);
     targetPath(r.target)
       .then(async (to) => {
-        if (!to) throw new Error("Liên kết này trỏ đến nội dung BoMesh không mở được.");
+        if (!to) throw new Error(textOf(sharesText).landing.cantOpenTarget);
         const path = await openWorkspace(to.workspace, to.path);
         if (message && !(joined && welcomesOnArrival(to.workspace, path))) toast(message, { tone: "success" });
         router.replace(path);
@@ -113,11 +107,11 @@ function ShareLanding({ token }: { token: string }) {
     return (
       <Landing
         icon={LinkIcon}
-        title="Đăng nhập để mở liên kết này"
-        sub="Liên kết chỉ mở được khi có tài khoản BoMesh. Nếu bạn được mời, hãy tạo tài khoản bằng email bất kỳ."
+        title={t.signInTitle}
+        sub={t.signInSub}
         actions={
           <Button variant="primary" size="lg" fullWidth onPress={openLinkSignIn}>
-            Đăng nhập
+            {t.signIn}
           </Button>
         }
       />
@@ -126,7 +120,7 @@ function ShareLanding({ token }: { token: string }) {
 
   const home = (
     <Button variant="secondary" size="lg" fullWidth onPress={async () => router.replace(await routeAfterSignIn(queryClient, null))}>
-      Đến BoMesh
+      {t.home}
     </Button>
   );
   // Use another account: signed out here, the link's sign-in dialog opens over this page.
@@ -136,9 +130,9 @@ function ShareLanding({ token }: { token: string }) {
   };
   const foot = (
     <p className="au-foot">
-      Đã đăng nhập bằng <span className="medium">{session.user.email || session.user.username}</span> ·{" "}
+      {t.signedInAs} <span className="medium">{session.user.email || session.user.username}</span> ·{" "}
       <button type="button" className="link link-button" onClick={() => void switchAccount()}>
-        Dùng tài khoản khác
+        {t.switchAccount}
       </button>
     </p>
   );
@@ -148,11 +142,11 @@ function ShareLanding({ token }: { token: string }) {
       <Landing
         icon={Clock}
         warn
-        title="Không mở được liên kết này"
+        title={t.openFailed}
         sub={openError}
         actions={
           <Button variant="primary" size="lg" fullWidth onPress={() => window.location.reload()}>
-            Thử lại
+            {t.retry}
           </Button>
         }
         foot={foot}
@@ -165,7 +159,7 @@ function ShareLanding({ token }: { token: string }) {
       <AuthLayout innerClassName="au-narrow">
         <div className="sh-loading" role="status">
           <Spinner size="sm" />
-          <span className="muted">Đang mở liên kết…</span>
+          <span className="muted">{t.opening}</span>
         </div>
       </AuthLayout>
     );
@@ -173,16 +167,16 @@ function ShareLanding({ token }: { token: string }) {
 
   if (resolution.isError) {
     const gone = resolution.error instanceof ApiError && resolution.error.status === 404;
-    if (gone) return <Landing icon={Clock} warn title={DEAD.NOT_FOUND![0]} sub={DEAD.NOT_FOUND![1]} actions={home} foot={foot} />;
+    if (gone) return <Landing icon={Clock} warn title={t.dead.NOT_FOUND.title} sub={t.dead.NOT_FOUND.sub} actions={home} foot={foot} />;
     return (
       <Landing
         icon={Clock}
         warn
-        title="Không mở được liên kết này"
+        title={t.openFailed}
         sub={errorMessage(resolution.error)}
         actions={
           <Button variant="primary" size="lg" fullWidth onPress={() => void resolution.refetch()}>
-            Thử lại
+            {t.retry}
           </Button>
         }
         foot={foot}
@@ -191,21 +185,22 @@ function ShareLanding({ token }: { token: string }) {
   }
 
   const reason = r?.reason;
-  const wsName = r?.workspaceDisplayName || "không gian làm việc này";
+  const wsName = r?.workspaceDisplayName || t.thisWorkspace;
   const name = r?.targetDisplayName || wsName;
   const role = roleWord(r?.role);
 
-  if (reason && DEAD[reason]) return <Landing icon={Clock} warn title={DEAD[reason]![0]} sub={DEAD[reason]![1]} actions={home} foot={foot} />;
+  const dead = reason && reason in t.dead ? t.dead[reason as keyof typeof t.dead] : null;
+  if (dead) return <Landing icon={Clock} warn title={dead.title} sub={dead.sub} actions={home} foot={foot} />;
 
   if (r?.kind === "INVITE") {
     // One text node, so the interface language translates the sentence as a whole.
-    const line = <span>{target?.kind === "workspace" ? `Bạn được mời tham gia ${name} với vai trò ${role}.` : `Bạn được mời vào ${name} trong ${wsName} với vai trò ${role}.`}</span>;
+    const line = <span>{target?.kind === "workspace" ? t.invitedJoin({ name, role }) : t.invitedTo({ name, workspace: wsName, role })}</span>;
     if (r.canAccept) {
       const accept = async () => {
         setBusy(true);
         try {
           const after = await acceptShare(token);
-          welcome.current = `Bạn đã tham gia ${after.targetDisplayName || name}`;
+          welcome.current = t.joined({ name: after.targetDisplayName || name });
           // The effect opens the target once the resolution says it can be opened.
           queryClient.setQueryData(shareKeys.resolve(token), after);
           if (!after.canOpen) setBusy(false);
@@ -218,12 +213,12 @@ function ShareLanding({ token }: { token: string }) {
       return (
         <Landing
           icon={UserPlus}
-          title={`Tham gia ${name}`}
+          title={t.join({ name })}
           sub={line}
           actions={
             <Button variant="primary" size="lg" fullWidth isPending={busy} onPress={() => void accept()}>
               <Check className="i" aria-hidden />
-              Chấp nhận lời mời
+              {t.accept}
             </Button>
           }
           foot={foot}
@@ -235,10 +230,10 @@ function ShareLanding({ token }: { token: string }) {
         <Landing
           icon={Building2}
           warn
-          title={`Hãy tham gia ${wsName} trước`}
+          title={t.joinFirst({ workspace: wsName })}
           sub={
             <>
-              {line} <span>{`Lời mời dành cho người trong ${wsName}. Hãy xin người gửi lời mời vào không gian làm việc.`}</span>
+              {line} <span>{t.forMembers({ workspace: wsName })}</span>
             </>
           }
           actions={home}
@@ -249,7 +244,7 @@ function ShareLanding({ token }: { token: string }) {
   }
 
   if (reason === "MEMBER_SUSPENDED") {
-    return <Landing icon={Lock} warn title="Tư cách thành viên của bạn đang bị tạm ngưng" sub={`Hãy đề nghị quản trị viên của ${wsName} kích hoạt lại.`} actions={home} foot={foot} />;
+    return <Landing icon={Lock} warn title={t.suspendedTitle} sub={t.suspendedSub({ workspace: wsName })} actions={home} foot={foot} />;
   }
 
   if (reason === "NOT_WORKSPACE_MEMBER") {
@@ -257,11 +252,11 @@ function ShareLanding({ token }: { token: string }) {
       <Landing
         icon={Building2}
         warn
-        title={r?.workspaceDisplayName ? `Liên kết này dành cho người trong ${r.workspaceDisplayName}` : "Liên kết này dành cho người trong không gian làm việc khác"}
-        sub="Hãy dùng tài khoản bạn có ở đó, hoặc xin người gửi một lời mời."
+        title={r?.workspaceDisplayName ? t.forPeopleIn({ workspace: r.workspaceDisplayName }) : t.forOtherWorkspace}
+        sub={t.useAccountThere}
         actions={
           <Button variant="primary" size="lg" fullWidth onPress={() => void switchAccount()}>
-            Dùng tài khoản khác
+            {t.switchAccount}
           </Button>
         }
         foot={foot}
@@ -276,10 +271,10 @@ function ShareLanding({ token }: { token: string }) {
     if (!target) return;
     setBusy(true);
     try {
-      if (target.kind === "space") await requestToJoin(target.workspace, target.id, "Đã mở một liên kết được chia sẻ.");
-      else if (base) await createAccessRequest(target.workspace, { base, role: "viewer", reason: "Đã mở một liên kết được chia sẻ." });
+      if (target.kind === "space") await requestToJoin(target.workspace, target.id, t.requestReason);
+      else if (base) await createAccessRequest(target.workspace, { base, role: "viewer", reason: t.requestReason });
       setRequested(true);
-      toast("Đã gửi yêu cầu. Bạn sẽ nhận thông báo khi có người phê duyệt.", { tone: "success" });
+      toast(t.requested, { tone: "success" });
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -291,20 +286,20 @@ function ShareLanding({ token }: { token: string }) {
     <Landing
       icon={Lock}
       warn
-      title="Bạn chưa có quyền truy cập"
-      sub={canAsk ? `Nội dung nằm trong ${wsName} nhưng bạn chưa mở được. Hãy xin quyền truy cập, bạn sẽ nhận thông báo khi có người phê duyệt.` : `Nội dung nằm trong ${wsName} nhưng bạn chưa mở được. Hãy đề nghị người gửi thêm bạn vào.`}
+      title={t.noAccessTitle}
+      sub={canAsk ? t.noAccessAsk({ workspace: wsName }) : t.noAccessSender({ workspace: wsName })}
       actions={
         !canAsk ? (
           home
         ) : requested ? (
           <Button variant="secondary" size="lg" fullWidth isDisabled>
             <Check className="i" aria-hidden />
-            Đã gửi yêu cầu
+            {t.requestSent}
           </Button>
         ) : (
           <Button variant="primary" size="lg" fullWidth isPending={busy} onPress={() => void ask()}>
             <Send className="i" aria-hidden />
-            Yêu cầu quyền truy cập
+            {t.requestAccess}
           </Button>
         )
       }

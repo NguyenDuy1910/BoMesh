@@ -23,8 +23,10 @@ import NextLink from "next/link";
 import type { ReactNode } from "react";
 
 import { Callout, Disclosure, EmptyState, FileIcon, ItemIcon, KeyValue, type Tone } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { resourceId } from "@/lib/api/client";
 import { fmtDateTime, fmtSize, plural, rel } from "@/lib/format";
+import { serverText, useMessages } from "@/lib/i18n";
 import { ConceptsByScheme, DocumentFacts } from "@/modules/knowledge/components/ConceptsByScheme";
 import { LifecycleChip } from "@/modules/knowledge/components/LifecycleChip";
 import { ResourceDetails } from "@/modules/knowledge/components/ResourceDetails";
@@ -38,20 +40,21 @@ import { isLocked, opsFor, processOp, versionOf, type DocOp, type DocRow } from 
 import { procStepAt, procSteps, PROC_STEPS } from "../processingSteps";
 import { useActiveTasks, useCollectionAudience, useRunTask } from "../queries";
 import { TaskSteps } from "./ProcessingSteps";
-import { serverText } from "@/lib/i18n";
 import { CurationDrawer } from "./CurationDrawer";
 import { ActionsMenu } from "./shared";
 import { OP_META, useDocOps } from "./useDocOps";
 import { AssessmentBody } from "./Assessment";
 
-const EVENTS: Readonly<Record<string, [LucideIcon, string, Tone | undefined]>> = {
-  SUBMITTED: [Upload, "Đã gửi", undefined],
-  RESUBMITTED: [Upload, "Đã gửi lại", undefined],
-  CHANGES_REQUESTED: [Pencil, "Cần chỉnh sửa", "warning"],
-  REJECTED: [CircleX, "Đã từ chối", "danger"],
-  APPROVED: [CircleCheck, "Đã duyệt", "success"],
-  WITHDRAWN: [Archive, "Đã rút lại", undefined],
-};
+const EVENTS = {
+  SUBMITTED: [Upload, undefined],
+  RESUBMITTED: [Upload, undefined],
+  CHANGES_REQUESTED: [Pencil, "warning"],
+  REJECTED: [CircleX, "danger"],
+  APPROVED: [CircleCheck, "success"],
+  WITHDRAWN: [Archive, undefined],
+} as const satisfies Readonly<Record<string, readonly [LucideIcon, Tone | undefined]>>;
+type EventKind = keyof typeof EVENTS;
+const isEventKind = (kind: string): kind is EventKind => kind in EVENTS;
 
 /**
  * One document (preview `DR['cur-doc']`): the lifecycle chip and its one note, its progress (Received → Processed →
@@ -111,9 +114,11 @@ const STEP_ICON: Readonly<Record<Step["state"], [LucideIcon, string]>> = {
   skipped: [Minus, ""],
   todo: [CircleDashed, ""],
 };
-const STEP_SR: Readonly<Record<Step["state"], string>> = { done: "Xong", current: "Đang xử lý", issue: "Cần chú ý", skipped: "Đã bỏ qua", todo: "Chưa" };
 
 function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where: string; contributorName: string; onRun: (op: DocOp) => void }) {
+  const m = useMessages();
+  const t = useMessages(curationText);
+  const d = t.drawer;
   const { toResource, taxonomy } = useKnowledgeModel();
   const c = row.contribution;
   const events = (c?.events ?? []).filter((e) => e.kind !== "ANALYZED");
@@ -125,8 +130,8 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
   const lastFailed = useRunTask(row.item?.document?.lastIngestionRun, row.id, { enabled: row.processing === "failed" && !live });
   const k = row.lifecycle;
   const ev = (kind: string) => [...events].reverse().find((e) => e.kind === kind);
-  const by = (e: { actor?: string } | undefined) => (e?.actor && memberNames.get(e.actor) ? `do ${memberNames.get(e.actor)}` : "");
-  const sourceName = source.data?.displayName || "một nguồn dữ liệu";
+  const byName = (e: { actor?: string } | undefined) => (e?.actor && memberNames.get(e.actor)) || "";
+  const sourceName = source.data?.displayName || d.aSource;
   const lastNote = [...events].reverse().find((e) => e.kind === "CHANGES_REQUESTED" || e.kind === "REJECTED");
   const rawIndexError = row.item?.document?.indexingError?.message;
   const indexError = rawIndexError ? serverText(rawIndexError) : undefined;
@@ -136,13 +141,14 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
   const published = !!row.item && row.publication === "published";
 
   // The chip names the state; one note says why and what fixes it (never a second title repeating the chip).
-  const fixHint = locked ? (synced ? "Gỡ mật khẩu tại nguồn rồi đồng bộ lại." : "Thay tệp bằng bản sao không có mật khẩu.") : "";
+  // The server's message may already say how to fix it; then the hint isn't added again.
+  const fixHint = locked && !(rawIndexError && /remove the password|copy without|sync again|try again/i.test(rawIndexError)) ? (synced ? d.fixAtSource : d.fixReplace) : "";
   const note =
     row.processing === "failed" ? (
-      <Callout tone="danger" description={(indexError || "Quá trình xử lý dừng giữa chừng. Hãy thử lại.") + (rawIndexError && /remove the password|copy without|sync again|try again/i.test(rawIndexError) ? "" : fixHint)} />
+      <Callout tone="danger" description={[indexError || d.stoppedTryAgain, fixHint].filter(Boolean).join(" ")} />
     ) : (k === "changes" || k === "rejected") && lastNote?.message ? (
       <blockquote className="cur-tl__text">
-        “<span translate="no">{lastNote.message}</span>” — {memberNames.get(lastNote.actor ?? "") || "Một người duyệt"}
+        “<span translate="no">{lastNote.message}</span>” — {memberNames.get(lastNote.actor ?? "") || d.aReviewer}
       </blockquote>
     ) : null;
 
@@ -153,7 +159,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
   // document, what it's filed under.
   const candidate = isCandidate(c);
   const chosen = candidate ? docAssignments(taxonomy, row.assignments).map((a) => a.concept ?? "") : acceptedConcepts(docAssignments(taxonomy, row.assignments));
-  const who = audience?.label ?? "Người đọc của kho tài liệu";
+  const who = audience?.label ?? t.common.collectionReaders;
   const opButton = (op: DocOp | undefined) => {
     if (!op) return undefined;
     const { label, icon: Icon } = OP_META[op];
@@ -165,38 +171,44 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
     );
   };
   const received: Step = {
-    label: "Đã nhận",
+    label: d.steps.received,
     state: "done",
     at: c?.createTime || row.item?.createTime,
-    text: c?.origin === "MEMBER" ? `Do ${contributorName || "một thành viên"} gửi` : synced ? `Đồng bộ từ ${sourceName}` : `Do ${memberNames.get(row.item?.creator ?? "") || "một người chỉnh sửa"} tải lên`,
+    text:
+      c?.origin === "MEMBER"
+        ? d.contributedBy({ name: contributorName || d.aMember })
+        : synced
+          ? d.syncedFrom({ source: sourceName })
+          : d.uploadedBy({ name: memberNames.get(row.item?.creator ?? "") || d.anEditor }),
   };
   const approved = ev("APPROVED");
   const reviewed: Step =
     k === "analyzing" || k === "review"
-      ? { label: "Đã duyệt", state: "current", text: "Đang chờ người duyệt" }
+      ? { label: d.steps.reviewed, state: "current", text: d.waitingReviewer }
       : k === "changes"
-        ? { label: "Đã duyệt", state: "issue", text: `Cần chỉnh sửa${by(ev("CHANGES_REQUESTED"))}`, at: ev("CHANGES_REQUESTED")?.createTime }
+        ? { label: d.steps.reviewed, state: "issue", text: d.changesRequested({ by: byName(ev("CHANGES_REQUESTED")) }), at: ev("CHANGES_REQUESTED")?.createTime }
         : k === "rejected"
-          ? { label: "Đã duyệt", state: "issue", text: `Đã từ chối${by(ev("REJECTED"))}`, at: ev("REJECTED")?.createTime }
+          ? { label: d.steps.reviewed, state: "issue", text: d.declined({ by: byName(ev("REJECTED")) }), at: ev("REJECTED")?.createTime }
           : approved
-            ? { label: "Đã duyệt", state: "done", text: `Đã phê duyệt${by(approved)}`, at: approved.createTime }
-            : { label: "Đã duyệt", state: "skipped", text: synced ? `Không cần: ${sourceName} tự động công bố` : "Không cần: do người chỉnh sửa của kho tài liệu thêm vào" };
+            ? { label: d.steps.reviewed, state: "done", text: d.approved({ by: byName(approved) }), at: approved.createTime }
+            : { label: d.steps.reviewed, state: "skipped", text: synced ? d.notNeededSource({ source: sourceName }) : d.notNeededEditor };
   const publishedStep: Step =
     k === "merged"
-      ? { label: "Đã công bố", state: "done", text: "Đã công bố thành phiên bản mới của tài liệu khác" }
+      ? { label: d.steps.published, state: "done", text: d.mergedInto }
       : row.publication === "published"
-        ? { label: "Đã công bố", state: "done", text: who }
+        ? { label: d.steps.published, state: "done", text: who }
         : row.publication === "unpublished"
-          ? { label: "Đã công bố", state: "issue", text: "Đã ngừng công bố · người đọc không thấy", action: resource?.editable ? opButton("republish") : undefined }
+          ? { label: d.steps.published, state: "issue", text: d.unpublishedNote, action: resource?.editable ? opButton("republish") : undefined }
           : row.publication === "rejected"
-            ? { label: "Đã công bố", state: "skipped", text: "Sẽ không được công bố" }
-            : { label: "Đã công bố", state: "todo", text: `Sau khi duyệt · ${who} sẽ thấy tài liệu này` };
+            ? { label: d.steps.published, state: "skipped", text: d.wontPublish }
+            : { label: d.steps.published, state: "todo", text: d.afterReview({ who }) };
   // Processed: read → classified → indexed, in one line, with what the pipeline chose; while its run task is in flight
   // (or where it stopped), its five steps.
   const indexed = versionOf(row.item?.document?.indexedRevision) ?? versionOf(row.item?.document?.revision) ?? 1;
   const fix = processOp(row);
   const procBtn = opButton(fix === "process" || fix === "retry" || fix === "update" ? fix : undefined);
-  const what = `${candidate ? "Đã phân loại để duyệt" : `v${indexed}`} · ${chosen.length ? `${kind} · ${chosen.map((n) => conceptLabel(taxonomy, n)).join(", ")}` : "không tìm thấy khái niệm"}`;
+  const found = chosen.length ? `${kind} · ${chosen.map((n) => conceptLabel(taxonomy, n)).join(", ")}` : d.noConceptFound;
+  const what = `${candidate ? d.classifiedForReview : `v${indexed}`} · ${found}`;
   const inFlight = live?.state === "QUEUED" || live?.state === "RUNNING";
   const task = live ?? lastFailed.data;
   const at = task ? procStepAt(procSteps(task)) : null;
@@ -206,14 +218,19 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
     </div>
   ) : undefined;
   const PROCESSED: Readonly<Record<DocRow["processing"], Omit<Step, "label">>> = {
-    pending: { state: "todo", text: candidate ? "Chưa xử lý: hãy xử lý để trợ lý phân loại trước khi duyệt" : "Chưa xử lý: tìm kiếm và trợ lý chưa dùng được", action: procBtn },
-    processing: { state: "current", busy: true, text: live?.state === "QUEUED" ? "Đang chờ bộ xử lý có chỗ trống" : at ? `Bước ${at.n}/${PROC_STEPS.length}` : "Đang đọc, phân loại và cho phép tra cứu…", action: taskSteps },
-    analyzed: { state: "done", text: `${candidate ? "Đã phân loại để duyệt" : "Đã phân tích — chưa index"} · ${chosen.length ? `${kind} · ${chosen.map((n) => conceptLabel(taxonomy, n)).join(", ")}` : "không tìm thấy khái niệm"}` },
-    held: { state: "issue", text: "Có cảnh báo: chưa được index cho đến khi bạn xác nhận", action: resource?.editable ? opButton("confirm") : undefined },
+    pending: { state: "todo", text: candidate ? d.pendingCandidate : d.pendingDocument, action: procBtn },
+    processing: {
+      state: "current",
+      busy: true,
+      text: live?.state === "QUEUED" ? t.steps.waitingSlot : at ? d.stepOf({ n: at.n, total: PROC_STEPS.length }) : d.working,
+      action: taskSteps,
+    },
+    analyzed: { state: "done", text: `${candidate ? d.classifiedForReview : m.state.processing.analyzed.label} · ${found}` },
+    held: { state: "issue", text: d.held, action: resource?.editable ? opButton("confirm") : undefined },
     ready: { state: "done", text: what },
     failed: {
       state: "issue",
-      text: at ? `Lỗi ở bước ${at.label}: ${indexError || "dừng tại bước này"}` : indexError || "Quá trình xử lý dừng giữa chừng",
+      text: at ? d.failedAt({ step: at.label, error: indexError || d.stoppedHere }) : indexError || d.stopped,
       action: (
         <>
           {taskSteps}
@@ -223,34 +240,34 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
     },
     outdated: {
       state: "issue",
-      text: `${changedAtSource(row.item) ? "Nguồn đã thay đổi" : "Đã xử lý với thiết lập cũ"} · v${indexed} vẫn được dùng để trả lời cho đến khi xử lý lại`,
+      text: d.outdated({ changed: changedAtSource(row.item), v: indexed }),
       action: procBtn,
     },
-    unsupported: { state: "skipped", text: "Không xử lý được loại tệp này" },
+    unsupported: { state: "skipped", text: d.unsupported },
   };
   const processedStep: Step = {
-    label: "Đã xử lý",
+    label: d.steps.processed,
     // A new document's submission is processed before review; a new version's after it's published.
     ...((open && !isCandidate(c)) || row.publication === "rejected" || k === "merged"
-      ? { state: "todo", text: open ? "Sau khi công bố: phiên bản mới được xử lý ở mục “Đang xử lý”" : "Chưa xử lý" }
+      ? { state: "todo", text: open ? d.afterPublished : d.notProcessed }
       : PROCESSED[inFlight ? "processing" : row.processing]),
   };
   const searchable: Step = {
-    label: "Tra cứu được",
+    label: d.steps.searchable,
     ...(inSearch(row)
-      ? { state: "done", text: `Có trong tìm kiếm và câu trả lời · ${who}` }
+      ? { state: "done", text: d.inSearch({ who }) }
       : row.publication === "published" && row.processing === "outdated"
-        ? { state: "done", text: `Câu trả lời dùng v${indexed} cho đến khi xử lý lại` }
+        ? { state: "done", text: d.answersUse(indexed) }
         : {
             state: "todo",
             text:
               row.processing === "held"
-                ? "Khi bạn xác nhận"
+                ? d.whenConfirmed
                 : row.publication === "published"
-                  ? "Khi tài liệu được xử lý"
+                  ? d.whenProcessed
                   : row.publication === "unpublished" && (row.processing === "ready" || row.processing === "analyzed")
-                    ? "Khi tài liệu được công bố"
-                    : "Khi tài liệu được công bố và xử lý",
+                    ? d.whenPublished
+                    : d.whenBoth,
           }),
   };
   const steps = [received, processedStep, reviewed, publishedStep, searchable];
@@ -258,13 +275,19 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
   /* ── History ── */
   const timeline: { icon: LucideIcon; tone?: Tone; label: string; by?: string; text?: string; at: string }[] = events.length
     ? events.map((e) => {
-        const [icon, label, tone] = EVENTS[e.kind ?? ""] ?? [Clock, e.kind ?? "", undefined];
+        const eventKind = e.kind ?? "";
+        const [icon, tone]: readonly [LucideIcon, Tone | undefined] = isEventKind(eventKind) ? EVENTS[eventKind] : [Clock, undefined];
+        const label = isEventKind(eventKind) ? d.events[eventKind] : eventKind;
         const actor = e.actor ? memberNames.get(e.actor) : e.kind === "SUBMITTED" ? contributorName : "";
         return { icon, tone, label, by: actor, text: e.message, at: e.createTime ?? "" };
       })
-    : [synced ? { icon: RefreshCw, label: `Đồng bộ từ ${sourceName}`, at: row.item?.createTime ?? row.updated } : { icon: Upload, label: "Đã thêm", by: memberNames.get(row.item?.creator ?? "") ?? "", at: row.item?.createTime ?? row.updated }];
-  if (row.publication === "unpublished") timeline.push({ icon: EyeOff, label: "Đã ngừng công bố", at: row.item?.updateTime ?? "" });
-  if (published && k !== "merged" && events.length) timeline.push({ icon: CircleCheck, tone: "success", label: "Đã công bố", at: row.item?.updateTime ?? row.updated });
+    : [
+        synced
+          ? { icon: RefreshCw, label: d.syncedFrom({ source: sourceName }), at: row.item?.createTime ?? row.updated }
+          : { icon: Upload, label: d.added, by: memberNames.get(row.item?.creator ?? "") ?? "", at: row.item?.createTime ?? row.updated },
+      ];
+  if (row.publication === "unpublished") timeline.push({ icon: EyeOff, label: t.common.unpublished, at: row.item?.updateTime ?? "" });
+  if (published && k !== "merged" && events.length) timeline.push({ icon: CircleCheck, tone: "success", label: t.common.published, at: row.item?.updateTime ?? row.updated });
 
   return (
     <>
@@ -275,7 +298,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
         {note ? <div className="mt-12">{note}</div> : null}
       </div>
       <div className="drawer__section">
-        <h3 className="drawer__section-title">Tiến độ</h3>
+        <h3 className="drawer__section-title">{d.progress}</h3>
         <ol className="flow-steps">
           {steps.map((s) => {
             const [Icon, tone] = s.busy ? [LoaderCircle, "accent"] : STEP_ICON[s.state];
@@ -287,7 +310,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
                 <div className="grow">
                   <div className="t-sm">
                     <span className="medium">{s.label}</span>
-                    <span className="sr-only">{STEP_SR[s.state]}</span>
+                    <span className="sr-only">{d.stepState[s.state]}</span>
                   </div>
                   <div className="flow-steps__text">
                     {s.text}
@@ -302,12 +325,12 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
       </div>
       {row.item?.document?.assessment ? (
         <div className="drawer__section">
-          <h3 className="drawer__section-title">Đánh giá giá trị</h3>
+          <h3 className="drawer__section-title">{d.assessment}</h3>
           <AssessmentBody assessment={row.item.document.assessment} />
         </div>
       ) : null}
       <div className="drawer__section">
-        <Disclosure title="Lịch sử" icon={History} summary={events.length ? plural(events.length, "event") : undefined}>
+        <Disclosure title={d.history} icon={History} summary={events.length ? plural(events.length, "event") : undefined}>
           <ol className="cur-tl">
             {timeline.map((x, i) => (
               <li key={i} className="cur-tl__item">
@@ -330,7 +353,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
         </Disclosure>
       </div>
       <div className="drawer__section">
-        <h3 className="drawer__section-title">Chi tiết</h3>
+        <h3 className="drawer__section-title">{d.details}</h3>
         {resource && published ? (
           <ResourceDetails resource={resource} />
         ) : row.item ? (
@@ -338,21 +361,21 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
             <KeyValue
               pairs={[
                 [
-                  "Kho tài liệu",
+                  t.common.collection,
                   row.base ? (
                     <NextLink className="link" href={`/studio/collections/${resourceId(row.base)}`} translate="no">
-                      {where || "Kho tài liệu"}
+                      {where || t.common.collection}
                     </NextLink>
                   ) : (
                     "—"
                   ),
                 ],
-                ["Người gửi", contributorName || "—"],
-                ["Loại", kind],
-                ["Kích thước", fmtSize(row.item.document?.sizeBytes)],
-                ["Phiên bản", `v${versionOf(row.item.document?.revision) ?? 1}`],
+                [t.common.contributor, contributorName || "—"],
+                [t.common.type, kind],
+                [t.common.size, fmtSize(row.item.document?.sizeBytes)],
+                [d.version, `v${versionOf(row.item.document?.revision) ?? 1}`],
                 [
-                  "Ai có thể xem",
+                  d.whoCanSee,
                   <span key="who" className="row gap-6">
                     {audience ? <audience.icon className="i i-sm muted" aria-hidden /> : null}
                     {who}
@@ -365,7 +388,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
             <DocumentFacts item={row.item} />
           </>
         ) : (
-          <EmptyState icon={FileGlyph} compact title="Tệp không khả dụng" description="Tệp đã được trả lại cho người gửi." />
+          <EmptyState icon={FileGlyph} compact title={d.unavailable.title} description={d.unavailable.description} />
         )}
       </div>
     </>

@@ -1,7 +1,10 @@
+import { curationCoreText } from "@/i18n/messages/curation-core";
 import type { Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 import type { Item } from "./api";
 import type { StateTone } from "./lifecycle";
+import { liveEntries, liveRecord } from "./liveText";
 
 /**
  * A document's value assessment (preview `core/lifecycle.js` ASSESS_*, DOCUMENT_LIFECYCLE.md "Value assessment"):
@@ -15,30 +18,30 @@ export type AssessmentVerdict = NonNullable<DocumentAssessment["verdict"]>;
 export type AssessmentFlag = NonNullable<DocumentAssessment["flags"]>[number];
 export type AssessmentValue = NonNullable<DocumentAssessment["value"]>;
 
-export const VERDICT_META: Readonly<Record<AssessmentVerdict, { label: string; tone: StateTone; desc: string }>> = {
-  OK: { label: "Đạt", tone: "success", desc: "Đáng công bố: trợ lý không thấy điều gì cần cảnh báo." },
-  REVIEW: { label: "Cần duyệt", tone: "warning", desc: "Hãy kiểm tra trước khi công bố: công bố cần bạn xác nhận kèm ghi chú." },
-  REJECT: { label: "Nên loại bỏ", tone: "danger", desc: "Nội dung thử nghiệm hoặc nội dung rác không có giá trị. Nên lưu trữ, trừ khi bạn có lý do khác." },
-};
+/** Display text reads the active language at each access (`./liveText`). */
+export const VERDICT_META: Readonly<Record<AssessmentVerdict, { label: string; tone: StateTone; desc: string }>> = liveEntries(
+  { OK: { tone: "success" as StateTone }, REVIEW: { tone: "warning" as StateTone }, REJECT: { tone: "danger" as StateTone } },
+  ["label", "desc"],
+  (k) => textOf(curationCoreText).assessment.verdict[k],
+);
 
-export const VALUE_LABEL: Readonly<Record<AssessmentValue, string>> = {
-  HIGH: "Giá trị cao",
-  MEDIUM: "Giá trị trung bình",
-  LOW: "Giá trị thấp",
-  NONE: "Không có giá trị",
-};
+export const VALUE_LABEL: Readonly<Record<AssessmentValue, string>> = liveRecord(["HIGH", "MEDIUM", "LOW", "NONE"], (k) => textOf(curationCoreText).assessment.value[k]);
 
 /** Flags in the order the facet lists them. */
 export const ASSESSMENT_FLAGS = ["PERSONAL_DATA", "JUNK", "LOW_VALUE", "DUPLICATE", "TEST_CONTENT", "UNREADABLE"] as const satisfies readonly AssessmentFlag[];
 
-export const FLAG_META: Readonly<Record<AssessmentFlag, { label: string; tone: "warning" | "danger"; desc: string }>> = {
-  PERSONAL_DATA: { label: "Dữ liệu cá nhân", tone: "danger", desc: "Danh sách hoặc hồ sơ về người: họ tên kèm mã số sinh viên, điểm, số điện thoại, e-mail hoặc ngày sinh." },
-  JUNK: { label: "Nội dung rác", tone: "warning", desc: "Quá ít chữ đọc được, ký tự lỗi hoặc chỉ có nội dung mẫu." },
-  LOW_VALUE: { label: "Giá trị thấp", tone: "warning", desc: "Khó giúp ích cho việc học, dạy, nghiên cứu hay làm theo quy trình." },
-  DUPLICATE: { label: "Trùng lặp", tone: "warning", desc: "Nội dung gần như trùng với một tài liệu khác trong không gian làm việc." },
-  TEST_CONTENT: { label: "Nội dung thử nghiệm", tone: "warning", desc: "Có vẻ là tệp thử nghiệm hoặc tệp mẫu." },
-  UNREADABLE: { label: "Không đọc được", tone: "danger", desc: "Không đọc được nội dung." },
-};
+export const FLAG_META: Readonly<Record<AssessmentFlag, { label: string; tone: "warning" | "danger"; desc: string }>> = liveEntries(
+  {
+    PERSONAL_DATA: { tone: "danger" as const },
+    JUNK: { tone: "warning" as const },
+    LOW_VALUE: { tone: "warning" as const },
+    DUPLICATE: { tone: "warning" as const },
+    TEST_CONTENT: { tone: "warning" as const },
+    UNREADABLE: { tone: "danger" as const },
+  },
+  ["label", "desc"],
+  (k) => textOf(curationCoreText).assessment.flags[k],
+);
 
 export const assessmentOf = (item: Item | null | undefined): DocumentAssessment | null => item?.document?.assessment ?? null;
 
@@ -59,16 +62,11 @@ export const isAssessmentRequired = (error: unknown): boolean => (error as { rea
 
 /* ═══════════════ Documents → All: the Assessment and Flag filters ═══════════════ */
 
-/** All's Assessment filter (`?assess=`): Cần duyệt is the review queue (flagged, not acknowledged). */
+/** All's Assessment filter (`?assess=`): Needs review is the review queue (flagged, not acknowledged). */
 export const ASSESS_FILTERS = ["needs", "reject", "confirmed", "ok"] as const;
 export type AssessFilter = (typeof ASSESS_FILTERS)[number];
 
-export const ASSESS_FILTER_LABEL: Readonly<Record<AssessFilter, string>> = {
-  needs: "Cần duyệt",
-  reject: "Nên loại bỏ",
-  confirmed: "Đã được xác nhận",
-  ok: "Đạt",
-};
+export const ASSESS_FILTER_LABEL: Readonly<Record<AssessFilter, string>> = liveRecord(ASSESS_FILTERS, (k) => textOf(curationCoreText).assessment.filters[k]);
 
 /** The AIP-160 clause per Assessment filter (`document.assessment.*`, api_design.md). */
 export const ASSESS_CLAUSE: Readonly<Record<AssessFilter, string>> = {

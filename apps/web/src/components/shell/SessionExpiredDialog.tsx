@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { toast } from "@/components/ui/Toast";
-import { messages } from "@/i18n/messages";
+import { shellText } from "@/i18n/messages/shell";
+import { textOf, useMessages } from "@/lib/i18n";
 import type { StoredSession } from "@/lib/session";
 import { signOut } from "@/modules/auth/api";
 import { SignInForm } from "@/modules/auth/components/SignInForm";
@@ -20,6 +21,7 @@ import { SignInForm } from "@/modules/auth/components/SignInForm";
  */
 export function SessionExpiredDialog({ session }: { session: StoredSession | null }) {
   const router = useRouter();
+  const t = useMessages(shellText);
   // The form stays filled in while the dialog animates closed after a successful sign-in.
   const [shown, setShown] = useState(session);
   if (session && session !== shown) setShown(session);
@@ -27,7 +29,7 @@ export function SessionExpiredDialog({ session }: { session: StoredSession | nul
   function leave() {
     void signOut().then(() => {
       router.replace("/");
-      toast(messages.auth.signedOut, { tone: "accent" });
+      toast(textOf().auth.signedOut, { tone: "accent" });
     });
   }
 
@@ -41,8 +43,8 @@ export function SessionExpiredDialog({ session }: { session: StoredSession | nul
                 <Clock className="i" aria-hidden />
               </Modal.Icon>
               <div className="grow">
-                <Modal.Heading>Phiên đăng nhập đã hết hạn</Modal.Heading>
-                <p className="modal__description">Đăng nhập lại để làm tiếp từ chỗ bạn dừng. Trang này vẫn được giữ nguyên.</p>
+                <Modal.Heading>{t.sessionExpired.title}</Modal.Heading>
+                <p className="modal__description">{t.sessionExpired.description}</p>
               </div>
             </div>
           </Modal.Header>
@@ -52,7 +54,7 @@ export function SessionExpiredDialog({ session }: { session: StoredSession | nul
             ) : null}
             <p className="au-foot">
               <button type="button" className="link link-button" onClick={leave}>
-                Đăng xuất
+                {t.signOut}
               </button>
             </p>
           </Modal.Body>

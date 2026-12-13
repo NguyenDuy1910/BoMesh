@@ -6,9 +6,11 @@ import { ChevronDown, CircleAlert, Link, UserPlus, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Gate, List, ListItem, NoMatches, Pager, SearchInput, Section, Segmented, SkeletonRows, StatusChip, UserAvatar, toast } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { batchGetMembers } from "@/modules/knowledge/api";
@@ -30,6 +32,7 @@ const PICK_PAGE = 20;
 
 /** People (preview `peopleTab`): members by role, requests to join, add people, change roles, remove. */
 export function PeopleTab({ view }: { view: SpaceView }) {
+  const t = useMessages(spacesText);
   const { id: ws, memberId } = useWorkspace();
   const qc = useQueryClient();
   const { space, sid, type, can } = view;
@@ -67,7 +70,7 @@ export function PeopleTab({ view }: { view: SpaceView }) {
   /** The space keeps at least one lead (the API refuses with LAST_SPACE_LEAD). */
   function guardLastLead(m: SpaceMember, next: SpaceRole | null): boolean {
     if (topRole(m.roles) === LEAD && next !== LEAD && leads <= 1) {
-      toast(`${space.displayName} cần ít nhất một ${leadLabel}. Hãy thêm người khác trước.`, { tone: "danger" });
+      toast(t.people.lastLead({ space: space.displayName ?? "", role: leadLabel }), { tone: "danger" });
       return false;
     }
     return true;
@@ -81,7 +84,7 @@ export function PeopleTab({ view }: { view: SpaceView }) {
     try {
       await setSpaceRole(ws, sid, [m.member ?? m.name ?? ""], role);
       void refresh();
-      toast(`${m.displayName} hiện là ${inSentence(label)}`, {
+      toast(t.people.roleChanged({ name: m.displayName ?? "", role: inSentence(label) }), {
         undo: () => void setSpaceRole(ws, sid, [m.member ?? m.name ?? ""], prev).then(refresh).catch(fail),
       });
     } catch (e) {
@@ -103,7 +106,7 @@ export function PeopleTab({ view }: { view: SpaceView }) {
         if (prev !== MEMBER) await setSpaceRole(ws, sid, [resourceId(m.name)], prev);
       };
       const undoable = !you || space.joinPolicy === "OPEN";
-      toast(you ? `Bạn đã rời ${space.displayName}` : `Đã gỡ ${m.displayName}`, undoable ? { undo: () => void restore().then(refresh).catch(fail) } : {});
+      toast(you ? t.people.left({ space: space.displayName ?? "" }) : t.people.removed({ name: m.displayName ?? "" }), undoable ? { undo: () => void restore().then(refresh).catch(fail) } : {});
     } catch (e) {
       fail(e);
     }
@@ -115,7 +118,7 @@ export function PeopleTab({ view }: { view: SpaceView }) {
       const role = defaultRole(type);
       if (approve && role !== MEMBER) await setSpaceRole(ws, sid, [r.requester ?? ""], role);
       void refresh();
-      toast(approve ? `${name} đã tham gia ${space.displayName}` : `Đã từ chối yêu cầu của ${name}`);
+      toast(approve ? t.people.joined({ name, space: space.displayName ?? "" }) : t.people.declined({ name }));
     } catch (e) {
       fail(e);
     }
@@ -133,7 +136,7 @@ export function PeopleTab({ view }: { view: SpaceView }) {
         <>
           <JoinRequests
             requests={joins.data.requests}
-            description={`Người được phê duyệt sẽ tham gia với vai trò ${inSentence(roleLabel(type, defaultRole(type)))}.`}
+            description={t.people.approvedJoinAs({ role: inSentence(roleLabel(type, defaultRole(type))) })}
             onDecide={decide}
             pager={
               joins.page > 1 || joins.hasNext ? (
@@ -146,18 +149,18 @@ export function PeopleTab({ view }: { view: SpaceView }) {
       ) : null}
       {search || canAdd || canInvite ? (
         <div className="toolbar">
-          {search ? <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm người" /> : null}
+          {search ? <SearchInput value={q} onChange={setQ} placeholder={t.people.search} /> : null}
           <div className="toolbar__end">
             {canInvite ? (
               <Button variant="ghost" onPress={() => setInviting(true)}>
                 <Link aria-hidden />
-                Liên kết mời
+                {t.people.inviteLinks}
               </Button>
             ) : null}
             {canAdd ? (
               <Button variant="tertiary" onPress={() => setAdding(true)}>
                 <UserPlus aria-hidden />
-                Thêm người
+                {t.people.addPeople}
               </Button>
             ) : null}
           </div>
@@ -173,10 +176,10 @@ export function PeopleTab({ view }: { view: SpaceView }) {
           onClose={() => setInviting(false)}
         />
       ) : null}
-      <Gate query={members} skeleton={<SkeletonRows rows={5} />} isEmpty={!rows.length && members.page === 1} empty={<NoMatches what="người" onClear={() => setQ("")} />}>
+      <Gate query={members} skeleton={<SkeletonRows rows={5} />} isEmpty={!rows.length && members.page === 1} empty={<NoMatches what={t.people.noMatchWhat} onClear={() => setQ("")} />}>
         <List>
           {rows.map((m) => {
-            const name = m.displayName ?? "Ai đó";
+            const name = m.displayName ?? t.common.someone;
             const you = resourceId(m.name) === memberId;
             const role = topRole(m.roles);
             const label = roleLabel(type, role);
@@ -187,14 +190,14 @@ export function PeopleTab({ view }: { view: SpaceView }) {
                   label={`${name}: ${label}`}
                   nodes={[
                     {
-                      section: "Vai trò",
+                      section: t.people.role,
                       items: type.roles.map(([key, l]) => ({ id: key, label: l, checked: role === key, run: () => void changeRole(m, key, l) })),
                     },
                     { sep: "1" },
-                    { id: "remove", label: you ? "Rời cộng đồng" : "Gỡ khỏi cộng đồng", icon: X, danger: true, run: () => void remove(m) },
+                    { id: "remove", label: you ? t.people.leaveSpace : t.people.removeFromSpace, icon: X, danger: true, run: () => void remove(m) },
                   ]}
                 >
-                  <Button variant="ghost" size="sm" aria-label={`${name}: ${label}. Đổi vai trò`}>
+                  <Button variant="ghost" size="sm" aria-label={t.people.changeRole({ name, role: label })}>
                     {label}
                     <ChevronDown aria-hidden />
                   </Button>
@@ -206,7 +209,7 @@ export function PeopleTab({ view }: { view: SpaceView }) {
                   <StatusChip label={label} tone={isStaffRole(role) ? "accent" : "default"} size="sm" dot={false} />
                   {you ? (
                     <Button variant="ghost" size="sm" onPress={() => void remove(m)}>
-                      Rời khỏi
+                      {t.people.leave}
                     </Button>
                   ) : null}
                 </>
@@ -218,7 +221,7 @@ export function PeopleTab({ view }: { view: SpaceView }) {
                 lead={<UserAvatar name={name} />}
                 title={name}
                 contentTitle
-                titleExtra={you ? <StatusChip label="Bạn" size="sm" dot={false} /> : null}
+                titleExtra={you ? <StatusChip label={t.people.you} size="sm" dot={false} /> : null}
                 description={email.get(resourceId(m.name)) || undefined}
                 actions={trail}
               />
@@ -245,13 +248,14 @@ function JoinRequests({
   onDecide: (r: Request, approve: boolean, name: string) => Promise<void>;
   pager: ReactNode;
 }) {
+  const t = useMessages(spacesText);
   const names = useMemberNames(requests.map((r) => r.requester));
   const [busy, setBusy] = useState<string | null>(null);
   return (
-    <Section title="Yêu cầu tham gia" description={description}>
+    <Section title={t.people.joinRequests} description={description}>
       <List>
         {requests.map((r) => {
-          const name = names.get(r.requester ?? "") || "Ai đó";
+          const name = names.get(r.requester ?? "") || t.common.someone;
           const note = typeof r.fields?.note === "string" ? r.fields.note : "";
           const run = (approve: boolean) => {
             setBusy(`${r.name}:${approve}`);
@@ -263,15 +267,15 @@ function JoinRequests({
               lead={<UserAvatar name={name} />}
               title={name}
               contentTitle
-              description={note ? <span translate="no">{note}</span> : "Không có ghi chú"}
+              description={note ? <span translate="no">{note}</span> : t.people.noNote}
               meta={rel(r.createTime)}
               actions={
                 <>
                   <Button variant="ghost" size="sm" onPress={() => run(false)} isPending={busy === `${r.name}:false`} isDisabled={!!busy}>
-                    Từ chối
+                    {t.people.decline}
                   </Button>
                   <Button variant="secondary" size="sm" onPress={() => run(true)} isPending={busy === `${r.name}:true`} isDisabled={!!busy}>
-                    Phê duyệt
+                    {t.people.approve}
                   </Button>
                 </>
               }
@@ -286,6 +290,8 @@ function JoinRequests({
 
 /** Add people (preview `M['sp-add']`): pick workspace members, choose their role. */
 function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => void }) {
+  const t = useMessages(spacesText);
+  const m = useMessages();
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const { type, sid, space } = view;
@@ -304,9 +310,9 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
   const existing = useQuery({
     queryKey: [...spacesKeys.members(ws, sid), "among", pageIds],
     queryFn: async () => {
-      const byName = pageIds.map((m) => `member = ${literal(`workspaces/${ws}/members/${m}`)}`).join(" OR ");
+      const byName = pageIds.map((id) => `member = ${literal(`workspaces/${ws}/members/${id}`)}`).join(" OR ");
       const found = await listSpaceMemberPage(ws, sid, { filter: byName, pageSize: pageIds.length });
-      return new Set((found.members ?? []).map((m) => resourceId(m.member)));
+      return new Set((found.members ?? []).map((x) => resourceId(x.member)));
     },
     enabled: pageIds.length > 0,
   });
@@ -315,20 +321,20 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
 
   async function add() {
     if (!sel.length) {
-      setErr("Chọn ít nhất một người.");
+      setErr(t.people.pickOne);
       return;
     }
     setBusy(true);
     try {
-      await Promise.all(sel.map((m) => createSpaceMember(ws, sid, m)));
+      await Promise.all(sel.map((id) => createSpaceMember(ws, sid, id)));
       if (role !== MEMBER) await setSpaceRole(ws, sid, sel, role);
       void invalidateSpaces(qc, ws);
       onClose();
-      const first = picked.get(sel[0]) || "1 người";
+      const first = picked.get(sel[0]) || t.people.onePerson;
       const added = [...sel];
-      toast(added.length === 1 ? `Đã thêm ${first}` : `Đã thêm ${plural(added.length, "person")}`, {
+      toast(t.people.added({ who: added.length === 1 ? first : plural(added.length, "person") }), {
         undo: () =>
-          void Promise.all(added.map((m) => deleteSpaceMember(ws, sid, m)))
+          void Promise.all(added.map((id) => deleteSpaceMember(ws, sid, id)))
             .then(() => invalidateSpaces(qc, ws))
             .catch((e) => toast(errorMessage(e), { tone: "danger" })),
       });
@@ -345,28 +351,28 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
       onClose={onClose}
       guard={busy}
       icon={UserPlus}
-      title={`Thêm người vào ${space.displayName}`}
-      description="Họ có thể mở cộng đồng, tài liệu và công việc của cộng đồng ngay lập tức."
-      footerStart={<span>{sel.length ? `Đã chọn ${plural(sel.length, "person")}` : "Bạn có thể đổi vai trò sau."}</span>}
+      title={t.people.addTo({ space: space.displayName ?? "" })}
+      description={t.people.addDesc}
+      footerStart={<span>{sel.length ? t.common.selected(plural(sel.length, "person")) : t.people.changeLater}</span>}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void add()} isPending={busy}>
             <UserPlus aria-hidden />
-            {sel.length ? `Thêm ${plural(sel.length, "person")}` : "Thêm người"}
+            {sel.length ? t.people.addCount(plural(sel.length, "person")) : t.people.addPeople}
           </Button>
         </>
       }
     >
-      <SearchInput value={q} onChange={setQ} placeholder="Tìm theo tên hoặc email" fullWidth autoFocus />
+      <SearchInput value={q} onChange={setQ} placeholder={t.people.searchPlaceholder} fullWidth autoFocus />
       {people.isPending || (pageIds.length > 0 && existing.isPending) ? (
         <div className="mt-12">
           <SkeletonRows rows={3} />
         </div>
       ) : cands.length ? (
-        <div className="option-list sp-options mt-12" role="group" aria-label="Thành viên">
+        <div className="option-list sp-options mt-12" role="group" aria-label={m.nav.members}>
           {cands.map((p) => {
             const pid = resourceId(p.name);
             return (
@@ -399,7 +405,7 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
           })}
         </div>
       ) : people.page === 1 && !people.hasNext ? (
-        <p className="t-sm muted sp-options__empty">{needle ? "Không có ai phù hợp. Hãy thử tên khác." : "Mọi thành viên trong không gian làm việc đều đã ở đây."}</p>
+        <p className="t-sm muted sp-options__empty">{needle ? t.people.noneFound : t.people.everyoneHere}</p>
       ) : null}
       {people.page > 1 || people.hasNext ? (
         <Pager page={people.page} pageSize={PICK_PAGE} total={people.total} pageCount={page.length} hasNext={people.hasNext} onPageChange={people.setPage} />
@@ -411,8 +417,8 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
         </div>
       ) : null}
       <div className="field sp-role-field mt-16">
-        <span className="label">Thêm với vai trò</span>
-        <Segmented label="Thêm với vai trò" value={role} onChange={setRole} options={type.roles.map(([value, label]) => ({ value, label }))} />
+        <span className="label">{t.people.addAs}</span>
+        <Segmented label={t.people.addAs} value={role} onChange={setRole} options={type.roles.map(([value, label]) => ({ value, label }))} />
       </div>
     </KnowledgeModal>
   );

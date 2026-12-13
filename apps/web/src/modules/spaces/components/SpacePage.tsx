@@ -9,6 +9,7 @@ import { useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { EmptyState, ErrorState, IconButton, Page, PageHeader, SectionTabs, SkeletonRows, UserAvatar, toast, type SectionTab } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -89,17 +90,18 @@ export function SpacePage({ spaceId }: { spaceId: string }) {
 
 function Unavailable() {
   const msg = useMessages();
+  const t = useMessages(spacesText);
   return (
     <Page>
-      <PageChrome crumbs={[{ label: msg.nav.spaces, href: "/spaces" }, { label: "Không khả dụng" }]} />
+      <PageChrome crumbs={[{ label: msg.nav.spaces, href: "/spaces" }, { label: t.spacePage.unavailable }]} />
       <EmptyState
         icon={Layers}
         boxed
-        title="Cộng đồng này không khả dụng"
-        description="Cộng đồng có thể đã được lưu trữ hoặc ở chế độ riêng tư."
+        title={t.spacePage.unavailableTitle}
+        description={t.spacePage.unavailableDesc}
         actions={
           <NextLink href="/spaces" className={buttonVariants({ variant: "primary" })}>
-            Xem các cộng đồng
+            {t.common.browseSpaces}
           </NextLink>
         }
       />
@@ -146,6 +148,7 @@ function HeadMeta({ view, link }: { view: BaseView; link: boolean }) {
 /** Outsiders of a non-open space (preview `lockedPage`): enrolled-only courses, a pending request, or Request to join. */
 function LockedPage({ view }: { view: BaseView }) {
   const msg = useMessages();
+  const t = useMessages(spacesText);
   const spacesCrumb = { label: msg.nav.spaces, href: "/spaces" };
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
@@ -159,7 +162,7 @@ function LockedPage({ view }: { view: BaseView }) {
     try {
       await decideRequest(pending.name, "withdraw");
       void invalidateSpaces(qc, ws);
-      toast("Đã rút yêu cầu");
+      toast(t.spacePage.withdrawn);
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     }
@@ -171,11 +174,11 @@ function LockedPage({ view }: { view: BaseView }) {
       <EmptyState
         icon={type.icon}
         boxed
-        title="Bạn chưa đăng ký khóa học này"
-        description="Bạn tham gia khóa học qua cổng sinh viên. Sau khi đăng ký, tài liệu, bài kiểm tra và thông báo sẽ hiển thị tại đây."
+        title={t.spacePage.notEnrolledTitle}
+        description={t.spacePage.notEnrolledDesc}
         actions={
           <NextLink href="/spaces" className={buttonVariants({ variant: "tertiary" })}>
-            Xem các cộng đồng
+            {t.common.browseSpaces}
           </NextLink>
         }
       />
@@ -186,11 +189,11 @@ function LockedPage({ view }: { view: BaseView }) {
       <EmptyState
         icon={Clock}
         boxed
-        title="Yêu cầu của bạn đang được nhóm xử lý"
-        description={`Bạn đã gửi yêu cầu ${relInline(pending.createTime)}. Bạn sẽ vào được ngay khi có người phê duyệt.`}
+        title={t.spacePage.pendingTitle}
+        description={t.spacePage.pendingDesc({ when: relInline(pending.createTime) })}
         actions={
           <Button variant="tertiary" onPress={() => void withdraw()}>
-            Rút yêu cầu
+            {t.spacePage.withdraw}
           </Button>
         }
       />
@@ -200,11 +203,11 @@ function LockedPage({ view }: { view: BaseView }) {
       <EmptyState
         icon={Lock}
         boxed
-        title="Tham gia để xem tài liệu và công việc"
+        title={t.spacePage.joinTitle}
         description={space.description ? <span translate="no">{space.description}</span> : type.desc}
         actions={
           <Button variant="primary" onPress={() => setJoining(true)}>
-            Yêu cầu tham gia
+            {t.common.requestToJoin}
           </Button>
         }
       />
@@ -228,6 +231,7 @@ function LockedPage({ view }: { view: BaseView }) {
 /** Settings is a rare admin task: its own page behind the header gear, not a tab (preview `query.tab === 'settings'`). */
 function SettingsPage({ view }: { view: SpaceView }) {
   const msg = useMessages();
+  const t = useMessages(spacesText);
   const spacesCrumb = { label: msg.nav.spaces, href: "/spaces" };
   return (
     <Page>
@@ -235,8 +239,8 @@ function SettingsPage({ view }: { view: SpaceView }) {
       <PageHeader
         title={view.space.displayName}
         lead={<SpaceMark space={view.space} size={40} />}
-        meta={<span className="sp-head__meta">Cài đặt cộng đồng</span>}
-        crumbs={[spacesCrumb, { label: view.space.displayName, href: `/space/${view.sid}` }, { label: "Cài đặt" }]}
+        meta={<span className="sp-head__meta">{t.common.spaceSettings}</span>}
+        crumbs={[spacesCrumb, { label: view.space.displayName, href: `/space/${view.sid}` }, { label: msg.nav.settings }]}
       />
       <SettingsTab view={view} />
     </Page>
@@ -245,6 +249,7 @@ function SettingsPage({ view }: { view: SpaceView }) {
 
 function SpaceBody({ base }: { base: BaseView }) {
   const msg = useMessages();
+  const t = useMessages(spacesText);
   const spacesCrumb = { label: msg.nav.spaces, href: "/spaces" };
   const { id: ws, settings, hasModule } = useWorkspace();
   const copyShareLink = useCopyShareLink();
@@ -259,7 +264,7 @@ function SpaceBody({ base }: { base: BaseView }) {
   const queue = useSpaceQueueWaiting(sid, queueOn);
 
   const catalogCount = catalog.data?.length ?? 0;
-  const queueLabel = catalogCount ? "Yêu cầu" : "Câu hỏi";
+  const queueLabel = catalogCount ? msg.nav.requests : t.spacePage.queueQuestions;
   const waiting = queue.data ?? 0;
   const readable = (bases.data ?? []).filter((b) => b.access !== "LOCKED");
   const workflows = hasModule("work") ? workflowsFor(settings, space) : [];
@@ -274,24 +279,24 @@ function SpaceBody({ base }: { base: BaseView }) {
   const tabs: SectionTab[] = [];
   const queueTab = () => tabs.push({ id: "queue", label: queueLabel, count: waiting || null, alert: waiting > 0 });
   if (desk) queueTab();
-  tabs.push({ id: "overview", label: "Tổng quan" });
-  if (readable.length || manage || hasMaterials.data) tabs.push({ id: "materials", label: "Tài liệu học tập" });
+  tabs.push({ id: "overview", label: msg.nav.overview });
+  if (readable.length || manage || hasMaterials.data) tabs.push({ id: "materials", label: t.common.materials });
   if (!visitor) {
-    if (hasModule("work")) tabs.push({ id: "work", label: "Công việc" });
+    if (hasModule("work")) tabs.push({ id: "work", label: msg.nav.work });
     if (queueOn && !desk) queueTab();
-    tabs.push({ id: "people", label: "Thành viên" });
+    tabs.push({ id: "people", label: msg.nav.members });
   }
-  const tab = tabs.some((t) => t.id === params.get("tab")) ? params.get("tab")! : tabs[0].id;
+  const tab = tabs.some((x) => x.id === params.get("tab")) ? params.get("tab")! : tabs[0].id;
 
   const ask = (variant: "primary" | "tertiary") => (
     <NextLink href={`/chat?space=${sid}`} className={buttonVariants({ variant })}>
       <Sparkles aria-hidden />
-      Hỏi AI
+      {t.spacePage.askAi}
     </NextLink>
   );
-  const gear = manage ? <IconButton icon={Settings} tip="Cài đặt cộng đồng" onPress={() => router.push(`/space/${sid}?tab=settings`)} /> : null;
+  const gear = manage ? <IconButton icon={Settings} tip={t.common.spaceSettings} onPress={() => router.push(`/space/${sid}?tab=settings`)} /> : null;
   // Copy link (a share of the space, `/s/{share}`): a quiet icon for everyone who can open the space.
-  const copy = <IconButton icon={Link} tip="Sao chép liên kết" onPress={() => void copyShareLink(`workspaces/${ws}/spaces/${sid}`)} />;
+  const copy = <IconButton icon={Link} tip={t.spacePage.copyLink} onPress={() => void copyShareLink(`workspaces/${ws}/spaces/${sid}`)} />;
 
   let actions: ReactNode;
   if (visitor)
@@ -302,7 +307,7 @@ function SpaceBody({ base }: { base: BaseView }) {
         {catalogCount ? (
           <NextLink href={`/requests/new?space=${sid}`} className={buttonVariants({ variant: "primary" })}>
             <Plus aria-hidden />
-            Tạo yêu cầu
+            {t.spacePage.newRequest}
           </NextLink>
         ) : null}
       </>
@@ -317,7 +322,7 @@ function SpaceBody({ base }: { base: BaseView }) {
       </>
     );
   else {
-    const team = type.key === "course" ? "Hỏi nhóm giảng dạy" : type.key === "office" ? "Hỏi phòng ban" : "Hỏi nhóm";
+    const team = type.key === "course" ? t.spacePage.askTeachingTeam : type.key === "office" ? t.spacePage.askOffice : t.spacePage.askTeam;
     actions = (
       <>
         {copy}

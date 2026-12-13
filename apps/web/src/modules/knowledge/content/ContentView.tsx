@@ -6,7 +6,9 @@ import { useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { ApiError } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 
 import type { ContentNode } from "./api";
 import { DocumentRenderer } from "./DocumentRenderer";
@@ -22,8 +24,9 @@ export interface ContentViewProps {
 }
 
 function ContentSkeleton() {
+  const m = useMessages();
   return (
-    <div className="cv-doc cv-doc--busy" aria-busy="true" aria-label="Đang tải">
+    <div className="cv-doc cv-doc--busy" aria-busy="true" aria-label={m.common.loading}>
       <span className="skeleton cv-skeleton cv-skeleton--title" />
       {[94, 88, 97, 72, 0, 90, 84, 61].map((w, i) => (w ? <span key={i} className="skeleton cv-skeleton" style={{ width: `${w}%` }} /> : <span key={i} className="cv-gap" />))}
     </div>
@@ -32,12 +35,13 @@ function ContentSkeleton() {
 
 /**
  * Content view of an artifact revision (document_viewer.md "Content view: artifact revisions"): the revision's
- * Structured Document (GetItemContent) drawn by `DocumentRenderer`, from the start, "Xem phần sau" reading the next
+ * Structured Document (GetItemContent) drawn by `DocumentRenderer`, from the start, "Show more" reading the next
  * window. A version that is gone or a revision not processed yet says so. Knowledge documents are read in their
  * Original, never here. Callers key it by the revision and version they show.
  */
 export function ContentView({ item, revision, version }: ContentViewProps) {
-  // "Đọc phiên bản hiện tại" drops the pinned version.
+  const t = useMessages(knowledgeText);
+  // "Read current version" drops the pinned version.
   const [current, setCurrent] = useState(false);
   const windows = useContentWindows(item, { revision: current ? undefined : revision, version: current ? undefined : version });
 
@@ -60,40 +64,40 @@ export function ContentView({ item, revision, version }: ContentViewProps) {
     const e = windows.error;
     const reason = e instanceof ApiError ? e.reason : undefined;
     if (reason === "CONTENT_NOT_PROCESSED") {
-      body = <EmptyState compact icon={Clock} title="Tài liệu chưa được xử lý" description="Nội dung sẽ đọc được ở đây khi tài liệu được xử lý xong." />;
+      body = <EmptyState compact icon={Clock} title={t.content.notProcessed} description={t.content.notProcessedDescription} />;
     } else if (reason === "CONTENT_VERSION_UNAVAILABLE") {
       body = (
         <EmptyState
           compact
           icon={History}
-          title="Phiên bản nội dung này không còn"
-          description="Tài liệu đã được xử lý lại. Bạn có thể đọc phiên bản nội dung hiện tại."
+          title={t.content.versionGone}
+          description={t.content.versionGoneDescription}
           actions={
             <Button variant="secondary" onPress={() => setCurrent(true)}>
               <FileText className="i" aria-hidden />
-              Đọc phiên bản hiện tại
+              {t.content.readCurrent}
             </Button>
           }
         />
       );
     } else if (e instanceof ApiError && e.isNotFound) {
-      body = <EmptyState compact icon={Lock} title="Không có tài liệu" description="Tài liệu đã bị gỡ hoặc chưa được chia sẻ với bạn." />;
-    } else body = <ErrorState compact boxed={false} title="Không tải được nội dung" error={e} onRetry={() => void windows.refetch()} />;
+      body = <EmptyState compact icon={Lock} title={t.common.unavailable} description={t.common.unavailableDescription} />;
+    } else body = <ErrorState compact boxed={false} title={t.content.loadFailed} error={e} onRetry={() => void windows.refetch()} />;
   } else if (!nodes.length) {
-    body = <EmptyState compact icon={FileText} title="Không có nội dung để hiển thị" description="Tài liệu này không có nội dung đọc được." />;
+    body = <EmptyState compact icon={FileText} title={t.content.empty} description={t.content.emptyDescription} />;
   } else {
     body = (
       <>
         <p className="cv-note">
           <Info className="i i-xs" aria-hidden />
-          <span>Nội dung trích xuất — có thể khác bố cục bản gốc</span>
+          <span>{t.content.extracted}</span>
         </p>
         <DocumentRenderer nodes={nodes} />
         {windows.hasNextPage ? (
           <div className="cv-more">
             <Button variant="ghost" size="sm" isPending={windows.isFetchingNextPage} onPress={() => void windows.fetchNextPage()}>
               <ChevronDown className="i" aria-hidden />
-              Xem phần sau
+              {t.content.more}
             </Button>
           </div>
         ) : null}

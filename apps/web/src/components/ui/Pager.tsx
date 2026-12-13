@@ -3,6 +3,7 @@
 import { Pagination } from "@heroui/react";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { uiText } from "@/i18n/messages/ui";
 
 export interface PagerProps {
   /** Current page, 1-based. */
@@ -23,6 +24,7 @@ export interface PagerProps {
  */
 export function Pager({ page, pageSize, total, pageCount, hasNext, onPageChange }: PagerProps) {
   const m = useMessages();
+  const t = useMessages(uiText);
   const start = (page - 1) * pageSize + 1;
   const shown = total !== undefined ? Math.max(0, Math.min(pageSize, total - start + 1)) : (pageCount ?? 0);
   const end = start + shown - 1;
@@ -35,12 +37,12 @@ export function Pager({ page, pageSize, total, pageCount, hasNext, onPageChange 
       {page > 1 || next ? (
         <Pagination.Content>
           <Pagination.Item>
-            <Pagination.Previous aria-label="Trang trước" isDisabled={page <= 1} onPress={() => onPageChange(page - 1)}>
+            <Pagination.Previous aria-label={t.pager.previous} isDisabled={page <= 1} onPress={() => onPageChange(page - 1)}>
               <Pagination.PreviousIcon />
             </Pagination.Previous>
           </Pagination.Item>
           <Pagination.Item>
-            <Pagination.Next aria-label="Trang tiếp" isDisabled={!next} onPress={() => onPageChange(page + 1)}>
+            <Pagination.Next aria-label={t.pager.next} isDisabled={!next} onPress={() => onPageChange(page + 1)}>
               <Pagination.NextIcon />
             </Pagination.Next>
           </Pagination.Item>

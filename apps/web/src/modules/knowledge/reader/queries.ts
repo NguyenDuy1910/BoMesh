@@ -4,7 +4,9 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { useCallback } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { readerText } from "@/i18n/messages/reader";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createIngestionRun, listContributionsPage } from "@/modules/curation/api";
 
@@ -108,7 +110,8 @@ export function useProcessDocument() {
     mutationFn: ({ item }: { item: string; title: string }) => createIngestionRun(id, { selector: { items: [itemName(id, item)] } }),
     onSuccess: (_run, { title }) => {
       invalidateKnowledge(qc, id);
-      toast(`Đang xử lý “${title}”`, { description: "Tài liệu sẽ đọc và tìm kiếm được sau vài phút." });
+      const t = textOf(readerText).page;
+      toast(t.processing({ title }), { description: t.processingDesc });
     },
     onError: (error) => toast(errorMessage(error), { tone: "danger" }),
   });

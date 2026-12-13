@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 
 import { toast } from "@/components/ui/Toast";
 import { WorkspaceMark } from "@/components/ui/WorkspaceMark";
+import { shellText } from "@/i18n/messages/shell";
 import { resourceId, type Schema } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { LANDING_PATH, PLATFORM_CONSOLE, type ShellMode } from "@/lib/navigation";
@@ -41,6 +42,7 @@ export function useShellWorkspaces(enabled: boolean): ShellWorkspaces {
 export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
   const router = useRouter();
   const m = useMessages();
+  const t = useMessages(shellText).workspaceMenu;
   const queryClient = useQueryClient();
   const session = useSession();
   const ctx = useOptionalWorkspace();
@@ -61,7 +63,7 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
         queryClient.clear();
         router.push(LANDING_PATH);
       });
-    if (id !== activeId) toast(`Đã chuyển sang ${workspace.displayName}`, { tone: "accent" });
+    if (id !== activeId) toast(t.switched({ name: workspace.displayName }), { tone: "accent" });
   };
   const row = (w: Schema<"Workspace">) => (
     <Dropdown.Item key={w.name} id={resourceId(w.name)} textValue={w.displayName} onAction={() => switchTo(w)}>
@@ -73,7 +75,7 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
     </Dropdown.Item>
   );
   const selected = !platform && activeId ? [activeId] : [];
-  const name = platform ? "Bảng điều khiển nền tảng" : (ctx?.workspace.displayName ?? "");
+  const name = platform ? m.nav.platformConsole : (ctx?.workspace.displayName ?? "");
   const ident = (
     <>
       {platform ? (
@@ -96,21 +98,21 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
 
   return (
     <Dropdown>
-      <Dropdown.Trigger className="ws-switch" aria-label={`Chuyển không gian làm việc: ${name}`}>
+      <Dropdown.Trigger className="ws-switch" aria-label={t.trigger({ name })}>
         {ident}
         <ChevronsUpDown className="i i-sm" aria-hidden />
       </Dropdown.Trigger>
       <Dropdown.Popover placement="bottom start" offset={4}>
-        <Dropdown.Menu aria-label="Không gian làm việc">
+        <Dropdown.Menu aria-label={m.nav.workspaces}>
           {workspaces.length ? (
             <Dropdown.Section selectionMode="single" selectedKeys={selected}>
-              <Header>Không gian làm việc</Header>
+              <Header>{m.nav.workspaces}</Header>
               {workspaces.map(row)}
             </Dropdown.Section>
           ) : null}
           {publicOnes.length ? (
             <Dropdown.Section selectionMode="single" selectedKeys={selected}>
-              <Header>Không gian làm việc công khai</Header>
+              <Header>{t.publicWorkspaces}</Header>
               {publicOnes.map(row)}
             </Dropdown.Section>
           ) : null}
@@ -120,9 +122,9 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
             <Dropdown.Section>
               {operator ? (
                 platform ? (
-                  <Dropdown.Item id="back" textValue="Quay lại không gian làm việc" onAction={() => router.push(LANDING_PATH)}>
+                  <Dropdown.Item id="back" textValue={t.back} onAction={() => router.push(LANDING_PATH)}>
                     <ArrowLeft className="i" aria-hidden />
-                    <Label>Quay lại không gian làm việc</Label>
+                    <Label>{t.back}</Label>
                   </Dropdown.Item>
                 ) : (
                   <Dropdown.Item id="platform" textValue={PLATFORM_CONSOLE.label(m)} onAction={() => router.push(PLATFORM_CONSOLE.href)}>
@@ -131,9 +133,9 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
                   </Dropdown.Item>
                 )
               ) : null}
-              <Dropdown.Item id="all" textValue="Tất cả không gian làm việc" onAction={() => router.push("/workspaces")}>
+              <Dropdown.Item id="all" textValue={t.all} onAction={() => router.push("/workspaces")}>
                 <LayoutGrid className="i" aria-hidden />
-                <Label>Tất cả không gian làm việc</Label>
+                <Label>{t.all}</Label>
               </Dropdown.Item>
             </Dropdown.Section>
           ) : null}

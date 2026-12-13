@@ -1,8 +1,9 @@
 "use client";
 
 import { confirm, toast } from "@/components/ui";
+import { ingestionText } from "@/i18n/messages/ingestion";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { createSync, deleteSource, pauseSource, processWaiting, resumeSource, updateSource, type Connection, type PublishingPolicy, type Source, type Sync } from "./api";
@@ -28,6 +29,7 @@ export interface SourceActions {
 export function useSourceActions(connections: ReadonlyMap<string, Connection>): SourceActions {
   const { id } = useWorkspace();
   const refresh = useInvalidateIngestion();
+  const t = useMessages(ingestionText);
 
   const fail = (error: unknown) => toast(errorMessage(error), { tone: "danger" });
 
@@ -39,12 +41,12 @@ export function useSourceActions(connections: ReadonlyMap<string, Connection>): 
       return null;
     }
     if (sourceStatus(source) === "syncing") {
-      toast(`${sourceName(source)} đang đồng bộ`, { tone: "accent" });
+      toast(t.actions.alreadySyncing({ name: sourceName(source) }), { tone: "accent" });
       return null;
     }
     try {
       const sync = await createSync(id, source.name ?? "");
-      toast(`Đang đồng bộ ${sourceName(source)}…`, { tone: "accent" });
+      toast(t.actions.syncing({ name: sourceName(source) }), { tone: "accent" });
       return sync;
     } catch (error) {
       fail(error);
@@ -57,7 +59,7 @@ export function useSourceActions(connections: ReadonlyMap<string, Connection>): 
   async function pause(source: Source) {
     try {
       await pauseSource(id, source.name ?? "");
-      toast(`Đã tạm dừng ${sourceName(source)}`, {
+      toast(t.actions.paused({ name: sourceName(source) }), {
         undo: () => {
           resumeSource(id, source.name ?? "").then(refresh, fail);
         },
@@ -73,8 +75,8 @@ export function useSourceActions(connections: ReadonlyMap<string, Connection>): 
     try {
       const resumed = await resumeSource(id, source.name ?? "");
       if (resumed.state === "REAUTHORIZATION_REQUIRED") {
-        toast(`Đã tiếp tục ${sourceName(source)}. Kết nối lại ${appName(connections.get(source.connection)?.connector)} để đồng bộ lại.`, { tone: "accent" });
-      } else toast(`Đã tiếp tục ${sourceName(source)}`);
+        toast(t.actions.resumedReconnect({ name: sourceName(source), app: appName(connections.get(source.connection)?.connector) }), { tone: "accent" });
+      } else toast(t.actions.resumed({ name: sourceName(source) }));
     } catch (error) {
       fail(error);
     } finally {
@@ -86,15 +88,15 @@ export function useSourceActions(connections: ReadonlyMap<string, Connection>): 
 
   async function disconnect(source: Source, collectionName: string | undefined): Promise<boolean> {
     const ok = await confirm({
-      title: `Ngắt kết nối ${sourceName(source)}?`,
-      description: `Tài liệu đã có trong ${collectionName || "kho tài liệu"} vẫn được giữ. Các thay đổi mới sẽ ngừng đồng bộ.`,
-      confirmLabel: "Ngắt kết nối",
+      title: t.common.disconnectTitle({ name: sourceName(source) }),
+      description: t.actions.disconnectDesc({ collection: collectionName }),
+      confirmLabel: t.common.disconnect,
       tone: "danger",
     });
     if (!ok) return false;
     try {
       await deleteSource(id, source.name ?? "");
-      toast(`Đã ngắt kết nối ${sourceName(source)}`);
+      toast(t.common.disconnected({ name: sourceName(source) }));
       return true;
     } catch (error) {
       fail(error);
@@ -108,12 +110,12 @@ export function useSourceActions(connections: ReadonlyMap<string, Connection>): 
   async function process(source: Source) {
     const count = source.pendingDocumentCount ?? 0;
     if (!count) {
-      toast("Không có mục nào chờ xử lý", { tone: "accent" });
+      toast(t.actions.nothingWaiting, { tone: "accent" });
       return;
     }
     try {
       await processWaiting(id, source.name ?? "");
-      toast(`Đang xử lý ${plural(count, "document")} từ ${sourceName(source)}`);
+      toast(t.actions.processing({ count, name: sourceName(source) }));
     } catch (error) {
       fail(error);
     } finally {
@@ -126,7 +128,7 @@ export function useSourceActions(connections: ReadonlyMap<string, Connection>): 
     if (before === policy) return;
     try {
       const updated = await updateSource(id, source, { publishingPolicy: policy }, ["publishingPolicy"]);
-      toast(policy === "REVIEW_FIRST" ? `${sourceName(source)}: mọi tệp mới và đã thay đổi đều chờ duyệt trước` : `${sourceName(source)}: tệp mới và đã thay đổi được tự động công bố`, {
+      toast(policy === "REVIEW_FIRST" ? t.actions.policyReview({ name: sourceName(source) }) : t.actions.policyAuto({ name: sourceName(source) }), {
         undo: () => {
           updateSource(id, updated, { publishingPolicy: before }, ["publishingPolicy"]).then(refresh, fail);
         },
@@ -141,7 +143,7 @@ export function useSourceActions(connections: ReadonlyMap<string, Connection>): 
   async function saveSchedule(source: Source, draft: ScheduleDraft): Promise<boolean> {
     try {
       await updateSource(id, source, { schedule: scheduleFor(draft) }, ["schedule"]);
-      toast(`Đã lưu lịch · ${draftText(draft)}`);
+      toast(t.actions.scheduleSaved({ schedule: draftText(draft) }));
       return true;
     } catch (error) {
       fail(error);

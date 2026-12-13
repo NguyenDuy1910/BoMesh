@@ -137,7 +137,10 @@ export function useDocs(names: readonly string[]) {
 export interface DocGroup {
   /** Collection name (`workspaces/{w}/items/{i}`). */
   collection: string;
+  /** The collection's name ("" when it has none); the picker names My files and unnamed groups itself. */
   label: string;
+  /** The caller's My files. */
+  personal: boolean;
   docs: Item[];
 }
 
@@ -233,13 +236,12 @@ export function useMaterialDocs(space: Space | null, { mine = false, q = "", ena
         const p = parents.get(parent);
         /** Other members' My files never feed my work (admins can read them). */
         if (p?.itemType === "PERSONAL" && p.name !== personal) continue;
-        const label = p?.itemType === "PERSONAL" ? "Tệp của tôi" : p?.displayName || "Tài liệu";
-        const g = groups.get(parent) ?? { collection: parent, label, docs: [] };
+        const g = groups.get(parent) ?? { collection: parent, label: p?.displayName ?? "", personal: p?.itemType === "PERSONAL", docs: [] };
         g.docs.push(d);
         groups.set(parent, g);
       }
       return {
-        groups: [...groups.values()].sort((a, b) => Number(a.label === "Tệp của tôi") - Number(b.label === "Tệp của tôi") || a.label.localeCompare(b.label)),
+        groups: [...groups.values()].sort((a, b) => Number(a.personal) - Number(b.personal) || a.label.localeCompare(b.label)),
         nextPageToken: page.nextPageToken,
         totalSize: page.totalSize,
       };
@@ -277,8 +279,7 @@ export function usePassedDocs(ids: readonly string[]) {
         /** Other members' My files never feed my work (admins can read them). */
         if (p?.itemType === "PERSONAL" && p.name !== personal) continue;
         const key = d.parentItem ?? "";
-        const label = p?.itemType === "PERSONAL" ? "Tệp của tôi" : p?.displayName || "Tài liệu";
-        const g = groups.get(key) ?? { collection: key, label, docs: [] };
+        const g = groups.get(key) ?? { collection: key, label: p?.displayName ?? "", personal: p?.itemType === "PERSONAL", docs: [] };
         g.docs.push(d);
         groups.set(key, g);
       }

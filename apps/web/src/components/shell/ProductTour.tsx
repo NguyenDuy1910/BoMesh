@@ -5,6 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { shellText } from "@/i18n/messages/shell";
+import { uiText } from "@/i18n/messages/ui";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { closeInbox } from "@/modules/inbox";
@@ -51,6 +54,8 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
   const [step, setStep] = useState<string | null>(null);
   const [pos, setPos] = useState({ index: 0, total: 0 });
   const [sheet, setSheet] = useState(false);
+  const t = useMessages(shellText).tour;
+  const ui = useMessages(uiText);
 
   // Focus goes back where it was when the tour started (Skip, Escape).
   useEffect(() => {
@@ -65,7 +70,7 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
       if (done) {
         composer?.scrollIntoView({ block: "center" });
         composer?.focus({ preventScroll: true });
-        toast("Mọi thứ đã sẵn sàng. Hãy đặt câu hỏi đầu tiên hoặc mở một tài liệu.");
+        toast(textOf(shellText).tour.allSet);
       } else {
         const to = back.current instanceof HTMLElement && back.current.isConnected && back.current !== document.body ? back.current : composer;
         to?.focus({ preventScroll: true });
@@ -235,6 +240,7 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
 
   if (!step) return null;
   const def = TOUR.find((s) => s.id === step)!;
+  const copy = t.steps[def.id];
   const last = pos.index === pos.total - 1;
   const go = (delta: 1 | -1) => {
     const to = stepAfter(shownTourSteps(), step, delta);
@@ -256,25 +262,25 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
         aria-labelledby="chat-tour-title"
         aria-describedby="chat-tour-body"
       >
-        <span className="chat-tour__step num">{`Bước ${pos.index + 1}/${pos.total}`}</span>
+        <span className="chat-tour__step num">{t.step({ n: pos.index + 1, total: pos.total })}</span>
         <h3 className="chat-tour__title" id="chat-tour-title">
-          {def.title}
+          {copy.title}
         </h3>
         <p className="chat-tour__body" id="chat-tour-body">
-          {def.body({ workspace: workspace.displayName ?? "", touch })}
+          {copy.body({ workspace: workspace.displayName ?? "", touch })}
         </p>
         <div className="chat-tour__foot">
           <Button variant="ghost" size="sm" onPress={() => end(false)}>
-            Bỏ qua hướng dẫn
+            {t.skip}
           </Button>
           <span className="grow" />
           {pos.index > 0 ? (
             <Button variant="tertiary" size="sm" onPress={() => go(-1)}>
-              Quay lại
+              {t.back}
             </Button>
           ) : null}
           <Button ref={nextRef} variant="primary" size="sm" onPress={() => go(1)}>
-            {last ? "Xong" : "Tiếp"}
+            {last ? ui.done : t.next}
           </Button>
         </div>
       </div>

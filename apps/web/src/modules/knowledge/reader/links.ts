@@ -6,6 +6,9 @@
  * marks the same regions; `from` names where the reader came from (see `ReaderOrigin`).
  */
 
+import { readerText } from "@/i18n/messages/reader";
+import { textOf } from "@/lib/i18n";
+
 import type { Highlight, HighlightBox, Reference } from "../content/reference.ts";
 
 /** Last path segment of a resource name, or the value itself when it is already a bare ID. */
@@ -203,5 +206,5 @@ const QUOTE_LIMIT = 240;
 export function explainPassagePrompt(selection: string): string {
   const text = selection.replace(/\s+/g, " ").trim();
   const quote = text.length > QUOTE_LIMIT ? `${text.slice(0, QUOTE_LIMIT).replace(/\s+\S*$/, "")}…` : text;
-  return `Giải thích đoạn trích này: “${quote}”`;
+  return textOf(readerText).explainPassage({ quote });
 }

@@ -5,6 +5,7 @@ import { Check, Layers, Pencil, type LucideIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { browseText } from "@/i18n/messages/browse";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -36,9 +37,10 @@ function NameForm({
   onClose: () => void;
   onSubmit: (name: string) => void;
 }) {
+  const t = useMessages(browseText).views;
   const [name, setName] = useState(initial);
   const [touched, setTouched] = useState(false);
-  const error = touched && !name.trim() ? "Nhập tên." : "";
+  const error = touched && !name.trim() ? t.nameRequired : "";
   const submit = (e?: FormEvent) => {
     e?.preventDefault();
     setTouched(true);
@@ -55,7 +57,7 @@ function NameForm({
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {t.cancel}
           </Button>
           <Button variant="primary" isPending={pending} onPress={() => submit()}>
             <Check aria-hidden />
@@ -66,7 +68,7 @@ function NameForm({
     >
       <form onSubmit={submit} className="stack gap-12">
         <TextField value={name} onChange={setName} isRequired isInvalid={!!error} maxLength={60} autoFocus>
-          <Label>Tên</Label>
+          <Label>{t.name}</Label>
           <Input />
           {hint && !error ? <Description>{hint}</Description> : null}
           <FieldError>{error}</FieldError>
@@ -90,24 +92,25 @@ export function SaveViewDialog({ onClose, params, suggestion, summary }: SaveVie
   const { id: ws } = useWorkspace();
   const { create, remove } = useSavedSearchMutations();
   const facetName = useMessages().knowledge.browse.facets;
+  const t = useMessages(browseText).views;
   const lost = unsavable(params).map((id) => facetName[id]);
   const save = async (name: string) => {
     try {
       const view = await create.mutateAsync(savedSearchOf(params, ws, name));
       onClose();
-      toast(`Đã lưu chế độ xem “${name}”`, { undo: () => view.name && remove.mutate(view.name) });
+      toast(t.savedToast({ name }), { undo: () => view.name && remove.mutate(view.name) });
     } catch (err) {
       toast(errorMessage(err), { tone: "danger" });
     }
   };
   return (
     <NameForm
-      title="Lưu chế độ xem"
+      title={t.saveTitle}
       icon={Layers}
-      description="Quay lại tìm kiếm này và các bộ lọc của nó từ Chế độ xem."
-      hint={`Lưu ${summary}${lost.length ? ` (không giữ ${lost.join(", ")})` : ""}`}
+      description={t.saveDescription}
+      hint={lost.length ? t.savesLosing({ summary, lost: lost.join(", ") }) : t.saves({ summary })}
       initial={suggestion}
-      confirm="Lưu chế độ xem"
+      confirm={t.save}
       pending={create.isPending}
       onClose={onClose}
       onSubmit={(name) => void save(name)}
@@ -118,16 +121,17 @@ export function SaveViewDialog({ onClose, params, suggestion, summary }: SaveVie
 /** Rename view (preview `M['cat-view-rename']`): applies at once; the toast offers Undo. */
 export function RenameViewDialog({ view, onClose }: { view: SavedSearch; onClose: () => void }) {
   const { update } = useSavedSearchMutations();
+  const t = useMessages(browseText).views;
   const rename = async (name: string) => {
     const prev = view.displayName;
     if (!view.name || name === prev) return onClose();
     try {
       await update.mutateAsync({ name: view.name, search: { ...view, displayName: name }, mask: ["displayName"] });
       onClose();
-      toast(`Đã đổi tên thành “${name}”`, { undo: () => view.name && update.mutate({ name: view.name, search: { ...view, displayName: prev }, mask: ["displayName"] }) });
+      toast(t.renamed({ name }), { undo: () => view.name && update.mutate({ name: view.name, search: { ...view, displayName: prev }, mask: ["displayName"] }) });
     } catch (err) {
       toast(errorMessage(err), { tone: "danger" });
     }
   };
-  return <NameForm title="Đổi tên chế độ xem" icon={Pencil} initial={view.displayName} confirm="Đổi tên" pending={update.isPending} onClose={onClose} onSubmit={(name) => void rename(name)} />;
+  return <NameForm title={t.renameTitle} icon={Pencil} initial={view.displayName} confirm={t.rename} pending={update.isPending} onClose={onClose} onSubmit={(name) => void rename(name)} />;
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { api, call, resourceId, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 /** Conversation API used by the conversation lists (the sidebar's Recent, project pages, the thread's ⋯ menu). */
 
@@ -89,7 +90,7 @@ export function undeleteConversation(
 
 /** Title shown for a conversation (server `displayName`; untitled ones read "New chat"). */
 export function conversationTitle(conversation: Conversation): string {
-  return conversation.displayName?.trim() || "Trò chuyện mới";
+  return conversation.displayName?.trim() || textOf().nav.newChat;
 }
 
 /** When the conversation was last active: last message, else creation. */

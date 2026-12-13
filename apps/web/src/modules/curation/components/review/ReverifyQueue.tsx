@@ -5,9 +5,10 @@ import { Pencil, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ClearFilters, DataTable, EmptyState, ErrorState, FilterButton, NoMatches, Pager, SearchInput, SkeletonRows, StatusChip, toast, type DataTableSort } from "@/components/ui";
+import { reviewText } from "@/i18n/messages/review";
 import { errorMessage } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
-import { fmtDate, plural, relFuture } from "@/lib/format";
+import { fmtDate, relFuture } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { verifyItem } from "@/modules/knowledge/api";
@@ -15,7 +16,7 @@ import { openEditDetails } from "@/modules/knowledge/components/dialogs";
 import { useKnowledgeModel, useMemberNames } from "@/modules/knowledge/queries";
 
 import { nameSearch, reverifyFilter } from "../../docFilter";
-import { QUEUE_HINT, REASONS, reviewEntries, reviewEntry, type ReasonKey, type ReviewEntry } from "../../governance";
+import { REASONS, reviewEntries, reviewEntry, type ReasonKey, type ReviewEntry } from "../../governance";
 import { useDocScope, useInvalidateCuration, useItemPages } from "../../queries";
 import { DocCell, sortRows, useLiveSelection } from "../shared";
 import { useDocDrawer } from "./useDocDrawer";
@@ -24,13 +25,14 @@ const PAGE = 20;
 const DAY = 86_400_000;
 
 function DueCell({ due }: { due: number | null }) {
+  const t = useMessages(reviewText).reverify;
   if (!due) return <span className="muted">—</span>;
   const late = due < Date.now();
   const days = Math.max(1, Math.round(Math.abs(Date.now() - due) / DAY));
   return (
     <div className="stack">
       <span className={late ? "text-warning medium res-nowrap" : "res-nowrap"}>{fmtDate(due)}</span>
-      <span className="cell-sub res-nowrap">{late ? `${plural(days, "day")} quá hạn` : relFuture(due)}</span>
+      <span className="cell-sub res-nowrap">{late ? t.overdue(days) : relFuture(due)}</span>
     </div>
   );
 }
@@ -42,7 +44,9 @@ function DueCell({ due }: { due: number | null }) {
  */
 export function ReverifyQueue() {
   const { id: ws } = useWorkspace();
-  const verification = useMessages().state.verification;
+  const m = useMessages();
+  const t = useMessages(reviewText);
+  const verification = m.state.verification;
   const docScope = useDocScope();
   const { toResource } = useKnowledgeModel();
   const invalidate = useInvalidateCuration();
@@ -76,18 +80,18 @@ export function ReverifyQueue() {
 
   const wrap = (body: ReactNode) => (
     <div className="kh gov">
-      <p className="gov-summary">{QUEUE_HINT.reverify}</p>
+      <p className="gov-summary">{t.queueHint.reverify}</p>
       {body}
       {drawer.node}
     </div>
   );
   const filtering = !!(kb || reason);
   if (!q && !filtering && !rows.length && list.page === 1) {
-    return wrap(<EmptyState icon={ShieldCheck} tone="success" title="Không có tài liệu nào cần xác minh lại" description="Mọi tài liệu bạn phụ trách đều đã xác minh và cập nhật." boxed />);
+    return wrap(<EmptyState icon={ShieldCheck} tone="success" title={t.reverify.emptyTitle} description={t.reverify.emptyDesc} boxed />);
   }
 
   const ownerName = (x: ReviewEntry) => (x.r.owner ? owners.get(x.r.owner) : "") ?? "";
-  const kbOpts = docScope.bases.map((b) => ({ value: b.name ?? "", label: b.displayName || "Kho tài liệu" })).sort((a, b) => a.label.localeCompare(b.label));
+  const kbOpts = docScope.bases.map((b) => ({ value: b.name ?? "", label: b.displayName || t.common.collection })).sort((a, b) => a.label.localeCompare(b.label));
   const reasonOpts = (Object.keys(REASONS) as ReasonKey[]).map((k) => ({ value: k, label: REASONS[k].label }));
   const clear = () => {
     setQ("");
@@ -103,7 +107,10 @@ export function ReverifyQueue() {
       invalidate();
       done?.();
       const until = results.map((it) => it.document?.verification?.nextReviewTime).find(Boolean);
-      toast(editable.length === 1 ? `Đã xác minh “${editable[0].r.title}”${until ? ` đến ${fmtDate(until)}` : ""}` : `Đã xác minh ${plural(editable.length, "document")}${until ? ` đến ${fmtDate(until)}` : ""}`);
+      const title = editable[0].r.title;
+      const n = editable.length;
+      if (n === 1) toast(until ? t.reverify.verifiedOneUntil({ title, until: fmtDate(until) }) : t.reverify.verifiedOne(title));
+      else toast(until ? t.reverify.verifiedManyUntil({ n, until: fmtDate(until) }) : t.reverify.verifiedMany(n));
     } catch (error) {
       invalidate();
       toast(errorMessage(error), { tone: "danger" });
@@ -114,15 +121,15 @@ export function ReverifyQueue() {
     <>
       {(list.total ?? 0) > 6 || q || filtering ? (
         <div className="toolbar">
-          <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm tài liệu" />
-          {kbOpts.length > 1 || kb ? <FilterButton label="Kho tài liệu" options={kbOpts} value={kb} onChange={setKb} /> : null}
-          <FilterButton label="Lý do" options={reasonOpts} value={reason} onChange={(v) => setReason(v as ReasonKey | "")} />
+          <SearchInput value={q} onChange={setQ} placeholder={t.common.searchDocuments} />
+          {kbOpts.length > 1 || kb ? <FilterButton label={t.common.collection} options={kbOpts} value={kb} onChange={setKb} /> : null}
+          <FilterButton label={t.reverify.reason} options={reasonOpts} value={reason} onChange={(v) => setReason(v as ReasonKey | "")} />
           <ClearFilters isActive={filtering} onClear={clear} />
         </div>
       ) : null}
       {rows.length ? (
         <DataTable
-          label="Cần xác minh lại"
+          label={m.studio.quality.reverify}
           rows={rows}
           getRowId={(x) => x.r.id}
           sort={sort}
@@ -132,10 +139,10 @@ export function ReverifyQueue() {
           rowLabel={(x) => x.r.title}
           onRowAction={(x) => drawer.open(x.r.item)}
           columns={[
-            { id: "name", header: "Tài liệu", primary: true, sortValue: (x) => x.r.title, cell: (x) => <DocCell r={x.r} /> },
+            { id: "name", header: t.common.document, primary: true, sortValue: (x) => x.r.title, cell: (x) => <DocCell r={x.r} /> },
             {
               id: "reason",
-              header: "Lý do",
+              header: t.reverify.reason,
               className: "kh-reason",
               cell: (x) => {
                 const R = REASONS[x.reason];
@@ -145,8 +152,8 @@ export function ReverifyQueue() {
             },
             {
               id: "owner",
-              header: "Chủ sở hữu",
-              mobileLabel: "Chủ sở hữu",
+              header: t.reverify.owner,
+              mobileLabel: t.reverify.owner,
               cell: (x) => (
                 <div className="kh-owner">
                   <span className="truncate" translate="no">
@@ -155,25 +162,25 @@ export function ReverifyQueue() {
                 </div>
               ),
             },
-            { id: "due", header: "Đến hạn", sortValue: (x) => x.due ?? 9e15, cell: (x) => <DueCell due={x.due} /> },
+            { id: "due", header: t.reverify.due, sortValue: (x) => x.due ?? 9e15, cell: (x) => <DueCell due={x.due} /> },
           ]}
           rowActionLead={(x) => (
             <Button size="sm" variant="secondary" isDisabled={!x.r.editable} onPress={() => void verify([x])}>
               <ShieldCheck className="i" aria-hidden />
-              Xác minh
+              {t.reverify.verify}
             </Button>
           )}
-          rowActions={(x) => [{ id: "edit", label: "Sửa chi tiết…", icon: Pencil, onAction: () => openEditDetails(x.r.name) }]}
+          rowActions={(x) => [{ id: "edit", label: t.reverify.editDetailsMenu, icon: Pencil, onAction: () => openEditDetails(x.r.name) }]}
           bulkActions={(ids, done) => (
             <Button size="sm" variant="ghost" onPress={() => void verify(rows.filter((x) => ids.includes(x.r.id)), done)}>
               <ShieldCheck className="i" aria-hidden />
-              Xác minh mục đã chọn
+              {t.reverify.verifySelected}
             </Button>
           )}
           footer={<Pager page={list.page} pageSize={PAGE} total={list.total} pageCount={rows.length} hasNext={list.hasNext} onPageChange={list.setPage} />}
         />
       ) : (
-        <NoMatches what="tài liệu" onClear={clear} />
+        <NoMatches what={t.common.documents} onClear={clear} />
       )}
     </>,
   );

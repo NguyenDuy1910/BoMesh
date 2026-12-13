@@ -7,8 +7,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Callout, ErrorState, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { errorMessage } from "@/lib/api/client";
-import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import type { ConceptScheme } from "@/modules/knowledge/api";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
@@ -25,6 +26,7 @@ import { publishConceptScheme } from "../../taxonomyApi";
  * changes — then Publish version n, disabled while problems remain. Machines use it at once; there is no Undo.
  */
 export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: { taxonomy: Taxonomy; scheme: ConceptScheme; onClose: () => void; onOpenConcept: (concept: string) => void }) {
+  const tx = useMessages(taxonomyText);
   const { id: ws } = useWorkspace();
   const router = useRouter();
   const invalidate = useInvalidateCuration();
@@ -52,8 +54,8 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
       onClose();
       const r = done.reclassification;
       const again = (r?.rerank?.length ?? 0) + (r?.rerunParents?.length ?? 0);
-      toast(`Đã công bố ${schemeLabel(scheme)} phiên bản ${done.version ?? next}`, {
-        description: r?.remappedCount ? `${fmtNum(r.remappedCount)} nhãn được ánh xạ lại` : again ? "Đang phân loại lại các tài liệu liên quan…" : undefined,
+      toast(tx.publish.published({ scheme: schemeLabel(scheme), version: done.version ?? next }), {
+        description: r?.remappedCount ? tx.publish.remapped(r.remappedCount) : again ? tx.publish.reclassifying : undefined,
       });
     } catch (error) {
       setBusy(false);
@@ -63,7 +65,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
   };
 
   let body;
-  if (check.isError) body = <ErrorState title="Không kiểm tra được trục phân loại" error={check.error} onRetry={() => void check.refetch()} boxed={false} compact />;
+  if (check.isError) body = <ErrorState title={tx.publish.checkFailed} error={check.error} onRetry={() => void check.refetch()} boxed={false} compact />;
   else if (!v) body = <SkeletonRows rows={4} />;
   else {
     body = (
@@ -71,7 +73,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
         {violations.length ? (
           <Callout
             tone="danger"
-            title={violations.length === 1 ? "Sửa lỗi này trước khi công bố" : `Sửa ${fmtNum(violations.length)} lỗi này trước khi công bố`}
+            title={violations.length === 1 ? tx.publish.fixOne : tx.publish.fixMany(violations.length)}
             description={
               <ul className="tx-issues">
                 {violations.flatMap((x, i) =>
@@ -101,7 +103,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
         {warnings.length ? (
           <Callout
             tone="warning"
-            title="Nên xem qua"
+            title={tx.publish.worthALook}
             description={
               <ul className="tx-issues">
                 {warnings.map((w) => (
@@ -124,7 +126,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
                             router.push(taxonomyHref(resourceKey(sname), { conflicts: "1" }));
                           }}
                         >
-                          Xem
+                          {tx.publish.view}
                         </button>
                       </>
                     ) : null}
@@ -144,7 +146,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
         </div>
         {changes.length ? (
           <section className="tx-changes">
-            <h3 className="tx-changes__title">{`Thay đổi (${fmtNum(changes.length)})`}</h3>
+            <h3 className="tx-changes__title">{tx.publish.changes(changes.length)}</h3>
             <ul className="tx-changes__list">
               {changes.map((c, i) => (
                 <li key={`${c.kind}-${c.concept ?? c.group ?? i}`} className="tx-change">
@@ -173,22 +175,22 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
       guard={busy}
       size="lg"
       icon={Upload}
-      title={`Công bố ${schemeLabel(scheme)}`}
-      description={`Phiên bản ${next}. Phân loại và tìm kiếm dùng ngay phiên bản này.`}
+      title={tx.publish.title({ scheme: schemeLabel(scheme) })}
+      description={tx.publish.desc(next)}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {tx.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void publish()} isPending={busy} isDisabled={blocked || check.isFetching}>
             {busy ? null : <Upload className="i" aria-hidden />}
-            {`Công bố phiên bản ${next}`}
+            {tx.publish.publishVersion(next)}
           </Button>
         </>
       }
     >
       {body}
-      {v && violations.length ? <p className="t-xs muted mt-8">Hãy sửa các lỗi ở trên trước</p> : null}
+      {v && violations.length ? <p className="t-xs muted mt-8">{tx.publish.fixFirst}</p> : null}
     </KnowledgeModal>
   );
 }

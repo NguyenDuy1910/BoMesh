@@ -6,12 +6,14 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { FileIcon } from "@/components/ui/FileIcon";
+import { chatText, type ChatText } from "@/i18n/messages/chat";
 import { rel } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 
 import { announce } from "../announce";
 import type { AnswerState } from "../thread";
-import { notePlacement, type AnswerSource, type FlowEntry, type FoundSource, type StepKind, type WorkStep } from "../turn";
+import { notePlacement, stepLabel, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
 /** Icons of the steps the flow shows (`WorkStep.shown`). */
@@ -21,10 +23,13 @@ const STEP_ICON: Partial<Record<StepKind, LucideIcon>> = { search: Search, read:
 const FOUND_SHOWN = 3;
 
 /** The folded flow in one line (preview `stepsSummary`): what was done, never how many or how long. */
-function summary(steps: readonly WorkStep[], files: boolean): string {
+function summary(t: ChatText, steps: readonly WorkStep[], files: boolean): string {
   const parts: string[] = [];
-  for (const s of steps) if (!parts.includes(s.label)) parts.push(s.label);
-  if (files) parts.push("Đã tạo tệp");
+  for (const s of steps) {
+    const label = stepLabel(t, s);
+    if (!parts.includes(label)) parts.push(label);
+  }
+  if (files) parts.push(t.flow.filesCreated);
   return parts.join(" · ");
 }
 
@@ -41,6 +46,7 @@ function Thinking() {
 /** One found document (preview `docCard`): what it is, where it lives, how fresh, its best match (where, then the
  *  quote), and its source numbers once the answer cites it. Opens the preview at that match. */
 function DocCard({ source, index, cited, onOpen }: { source: FoundSource; index: number; cited?: readonly number[]; onOpen?: (source: FoundSource) => void }) {
+  const t = useMessages(chatText);
   const meta = [source.collection, source.update_time ? rel(source.update_time) : null].filter(Boolean).join(" · ");
   const where = locationLabel(source);
   return (
@@ -48,11 +54,11 @@ function DocCard({ source, index, cited, onOpen }: { source: FoundSource; index:
       <FileIcon size="sm" mime={source.mime_type} name={source.file_name ?? source.title} />
       <span className="chat-doc__head">
         <span className="chat-doc__title truncate" translate="no">
-          {source.title || "Tài liệu chưa đặt tên"}
+          {source.title || t.flow.untitled}
         </span>
         {meta ? <span className="chat-doc__meta truncate">{meta}</span> : null}
         {cited?.length ? (
-          <span className="chat-doc__ns" aria-label={`Nguồn ${cited.join(", ")}`}>
+          <span className="chat-doc__ns" aria-label={t.flow.sourceNumbers(cited)}>
             {cited.map((n) => (
               <span key={n} className="chat-doc__n">
                 {n}
@@ -75,10 +81,11 @@ function DocCard({ source, index, cited, onOpen }: { source: FoundSource; index:
  *  three then "Show more". Once it is written: only the documents it cites; the others it found but did not use stay
  *  one quiet link away, since a near match is not a source. */
 function Found({ sources, cited, answered, onOpen }: { sources: readonly FoundSource[]; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpen?: (source: FoundSource) => void }) {
+  const t = useMessages(chatText);
   const [all, setAll] = useState(false);
   const cards = (list: readonly FoundSource[]) =>
     list.length ? (
-      <div className="chat-docs" role="list" aria-label="Tài liệu tìm thấy">
+      <div className="chat-docs" role="list" aria-label={t.flow.found}>
         {list.map((s, i) => (
           <DocCard key={s.item} source={s} index={i} cited={cited.get(s.item)} onOpen={onOpen} />
         ))}
@@ -95,14 +102,14 @@ function Found({ sources, cited, answered, onOpen }: { sources: readonly FoundSo
     return (
       <>
         {cards(all ? sources : sources.slice(0, FOUND_SHOWN))}
-        {sources.length > FOUND_SHOWN ? toggle(all ? "Thu gọn" : "Xem thêm") : null}
+        {sources.length > FOUND_SHOWN ? toggle(all ? t.flow.showLess : t.flow.showMore) : null}
       </>
     );
   }
   const used = sources.filter((s) => cited.has(s.item));
   const unused = sources.filter((s) => !cited.has(s.item));
   if (!unused.length) return cards(used);
-  const label = used.length ? (all ? "Ẩn các tài liệu khác" : "Xem các tài liệu khác đã tìm thấy") : all ? "Ẩn tài liệu đã tìm thấy" : "Xem tài liệu đã tìm thấy";
+  const label = used.length ? (all ? t.flow.hideOthers : t.flow.showOthers) : all ? t.flow.hideFound : t.flow.showFound;
   return (
     <>
       {cards(all ? [...used, ...unused] : used)}
@@ -114,12 +121,14 @@ function Found({ sources, cited, answered, onOpen }: { sources: readonly FoundSo
 /** One action, on the rail where it happened: while it runs, what it does now (and the query it looks for, as it is
  *  written); once done, the same row says what it did, and what it found appears below it. */
 function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: { step: WorkStep; folded: boolean; foldKey?: string; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpenSource?: (source: FoundSource) => void }) {
+  const t = useMessages(chatText);
   const [fresh] = useState(s.live);
+  const label = stepLabel(t, s);
   if (s.live) {
     return (
       <div className={clsx("chat-flow__item is-work chat-step is-live", fresh && "is-fresh")} role="status" aria-live="polite">
         <Thinking />
-        <span className="chat-steps__label truncate">{s.label}</span>
+        <span className="chat-steps__label truncate">{label}</span>
         {s.query ? (
           <span className="chat-steps__q truncate" translate="no">
             “{s.query}”
@@ -129,12 +138,12 @@ function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: 
     );
   }
   const Icon = STEP_ICON[s.kind] ?? Check;
-  const detail = s.query ? `“${s.query}”` : s.detail;
+  const detail = s.query ? `“${s.query}”` : s.detail ? t.steps[s.detail] : undefined;
   return (
     <div className={clsx("chat-flow__item is-work chat-step", s.bad && "is-bad", fresh && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
       <Icon className="i i-sm" aria-hidden />
       <div className="grow">
-        <span>{s.label}</span>
+        <span>{label}</span>
         {detail ? (
           <span className="muted" translate={s.query ? "no" : undefined}>
             {" "}
@@ -148,13 +157,14 @@ function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: 
 }
 
 /** A limit the turn ran into (preview `limitRow`): a quiet row on the rail, where it happened. */
-function LimitNote({ label, fresh, folded, foldKey }: { label: string; fresh: boolean; folded: boolean; foldKey?: string }) {
+function LimitNote({ limit, fresh, folded, foldKey }: { limit: RuntimeLimit; fresh: boolean; folded: boolean; foldKey?: string }) {
+  const t = useMessages(chatText);
   const [entering] = useState(fresh);
   return (
     <div className={clsx("chat-flow__item is-work chat-step", entering && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
       <Info className="i i-sm" aria-hidden />
       <div className="grow">
-        <span className="muted">{label}</span>
+        <span className="muted">{t.steps.limits[limit]}</span>
       </div>
     </div>
   );
@@ -205,7 +215,7 @@ export interface AnswerFlowProps {
 }
 
 /** Said once to assistive technology when an answer ends, by how it ended (the text is never read out piece by piece). */
-const ENDED: Partial<Record<AnswerState, string>> = { COMPLETED: "Đã trả lời xong", INTERRUPTED: "Đã dừng", FAILED: "Câu trả lời đã dừng trước khi hoàn tất" };
+const ENDED: Partial<Record<AnswerState, keyof ChatText["ended"]>> = { COMPLETED: "announceCompleted", INTERRUPTED: "announceInterrupted", FAILED: "announceFailed" };
 
 /**
  * The turn as it happens, in output order on one column (preview `flowHtml`, conversation_loop.md "Clients see what
@@ -222,6 +232,7 @@ const ENDED: Partial<Record<AnswerState, string>> = { COMPLETED: "Đã trả l�
  * and fold away with nothing to open. No counts or timings.
  */
 export function AnswerFlow({ flow, text, sources, state, show, files = false, latest = true, cited, activeCite, onCite, onOpenSource }: AnswerFlowProps) {
+  const t = useMessages(chatText);
   const streaming = state === "streaming";
   const answered = state === "COMPLETED";
   const root = useRef<HTMLDivElement>(null);
@@ -261,8 +272,8 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
     if (streaming) sawStream.current = true;
     else if (sawStream.current) {
       sawStream.current = false;
-      const message = ENDED[state];
-      if (message) announce(message);
+      const ended = ENDED[state];
+      if (ended) announce(textOf(chatText).ended[ended]);
     }
   }, [streaming, state]);
 
@@ -310,7 +321,7 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
       <div key="summary" className="chat-flow__item chat-steps">
         <button type="button" className="chat-steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
-          <span className="truncate">{summary(steps.filter((s) => s.shown), files) || "Cách tìm ra câu trả lời này"}</span>
+          <span className="truncate">{summary(t, steps.filter((s) => s.shown), files) || t.flow.howFound}</span>
         </button>
       </div>,
     );
@@ -327,7 +338,7 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
       // everything below.
       items.push(<ActionRow key={e.id} step={e.step} folded={folded} foldKey={foldKey} cited={cited} answered={answered && !foldKey} onOpenSource={onOpenSource} />);
     } else if (show && e.kind === "limit") {
-      items.push(<LimitNote key={e.id} label={e.label} fresh={streaming} folded={folded} foldKey={foldKey} />);
+      items.push(<LimitNote key={e.id} limit={e.limit} fresh={streaming} folded={folded} foldKey={foldKey} />);
     }
   }
   // A finished answer is the turn's last word: while the server stores it (or checks it before `response.completed`)
@@ -337,7 +348,7 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
     items.push(
       <div key="thinking" className={clsx("chat-flow__item", show ? "is-work chat-step is-live" : "chat-steps__live")} role="status" aria-live="polite">
         <Thinking />
-        <span className="chat-steps__label truncate">{liveStep?.label || "Đang suy nghĩ"}</span>
+        <span className="chat-steps__label truncate">{liveStep ? stepLabel(t, liveStep) : t.flow.thinking}</span>
       </div>,
     );
   }

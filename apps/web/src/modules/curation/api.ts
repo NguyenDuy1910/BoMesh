@@ -139,7 +139,7 @@ export function retryIngestionRun(run: string): Promise<IngestionRun> {
   );
 }
 
-/** The concepts a collection's documents are filed under, most used first (the Process dialog's “Dùng khái niệm của
+/** The concepts a collection's documents are filed under, most used first (the Process dialog's “Use the concepts of
  *  {collection}”): one SearchItems read of the `document.concepts` facet (a broader concept also counts what's under it). */
 export async function collectionConceptUse(workspace: string, collection: string): Promise<string[]> {
   const res = await searchItems(workspace, { filter: `ancestors:${quote(collection)}`, facetSpecs: [{ field: "document.concepts", limit: CONCEPT_FACET_LIMIT, excludedFromFilter: false }], pageSize: 1 });

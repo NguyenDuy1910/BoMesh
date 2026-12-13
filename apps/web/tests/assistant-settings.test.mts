@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { MAX_INSTRUCTIONS, draftErrors, draftKey, moveStarter, rolesOf, toDraft, toPatch } from "../src/modules/assistant-settings/model.ts";
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { MAX_INSTRUCTIONS, draftErrors, draftKey, moveStarter, rolesOf, toDraft, toPatch } = await import("../src/modules/assistant-settings/model.ts");
 
 const PUBLISHED = {
   instructions: "Be brief.",

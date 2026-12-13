@@ -6,11 +6,13 @@ import { Building2, GraduationCap, Plus, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceGroup, toast, UserAvatar } from "@/components/ui";
+import { platformText } from "@/i18n/messages/platform";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useDebounced } from "@/lib/debounce";
+import { useMessages } from "@/lib/i18n";
 
 import { createWorkspace, findUserByEmail, type Workspace } from "../api";
-import { EMAIL_RE, newWorkspaceErrors, slugify, TEMPLATES, userName, type NewWorkspaceErrors, type TemplateId } from "../model";
+import { EMAIL_RE, newWorkspaceErrors, slugify, TEMPLATE_IDS, userName, type NewWorkspaceErrors, type TemplateId } from "../model";
 import { pk, useInvalidatePlatform, usePlatformWorkspaces } from "../queries";
 
 const FIELDS = ["name", "code", "email"] as const;
@@ -30,6 +32,7 @@ function CreateWorkspaceForm({
   onCreated: (w: Workspace) => void;
   onClose: () => void;
 }) {
+  const t = useMessages(platformText);
   const workspaces = usePlatformWorkspaces();
   const invalidate = useInvalidatePlatform();
   const [name, setName] = useState("");
@@ -57,14 +60,14 @@ function CreateWorkspaceForm({
   const validEmail = EMAIL_RE.test(email.trim());
   const acct = validEmail && account.data && account.data.email === email.trim().toLowerCase() ? account.data : null;
   const emailDescription = !validEmail ? (
-    "Người này trở thành quản trị viên đầu tiên và mời những người còn lại."
+    t.createWorkspace.emailHint
   ) : acct ? (
     <span className="row gap-6">
       <UserAvatar name={userName(acct)} size="xs" />
-      <span>{`${userName(acct)} đã có tài khoản.`}</span>
+      <span>{t.createWorkspace.hasAccount(userName(acct))}</span>
     </span>
   ) : (
-    "Chúng tôi sẽ gửi email mời người này tạo tài khoản."
+    t.createWorkspace.willInvite
   );
 
   const submit = async () => {
@@ -83,10 +86,15 @@ function CreateWorkspaceForm({
       await invalidate(pk.workspaces, pk.users, pk.memberships, ["shell", "my-workspaces"]);
       onCreated(created);
       onClose();
-      toast(acct ? `Đã tạo ${created.displayName}. ${userName(acct)} là quản trị viên đầu tiên.` : `Đã tạo ${created.displayName}. Đã gửi lời mời đến ${email.trim().toLowerCase()}.`);
+      const workspace = created.displayName ?? "";
+      toast(
+        acct
+          ? t.createWorkspace.createdWithAdmin({ workspace, admin: userName(acct) })
+          : t.createWorkspace.createdWithInvite({ workspace, email: email.trim().toLowerCase() }),
+      );
     } catch (error) {
       if (error instanceof ApiError && error.reason === "WORKSPACE_CODE_TAKEN") {
-        setServerErrors({ code: "Đã được không gian làm việc khác dùng. Hãy thử địa chỉ khác." });
+        setServerErrors({ code: t.createWorkspace.codeTaken });
         refs.code.current?.focus();
       } else if (error instanceof ApiError && error.fieldViolations.length) {
         const next: NewWorkspaceErrors = {};
@@ -114,15 +122,15 @@ function CreateWorkspaceForm({
       <Modal.Body>
         <div className="stack gap-16">
           <div className="field">
-            <span className="label">Mẫu</span>
+            <span className="label">{t.shared.template}</span>
             <div className="pf-tpl">
               <ChoiceGroup
-                label="Mẫu"
+                label={t.shared.template}
                 value={template}
                 onChange={onTemplate}
                 columns={2}
                 isDisabled={busy}
-                options={(Object.keys(TEMPLATES) as TemplateId[]).map((id) => ({ value: id, title: TEMPLATES[id].label, description: TEMPLATES[id].description, icon: TEMPLATE_ICON[id] }))}
+                options={TEMPLATE_IDS.map((id) => ({ value: id, title: t.templates[id].label, description: t.templates[id].description, icon: TEMPLATE_ICON[id] }))}
               />
             </div>
           </div>
@@ -138,8 +146,13 @@ function CreateWorkspaceForm({
             isDisabled={busy}
             autoFocus
           >
-            <Label>Tên</Label>
-            <Input ref={refs.name} placeholder={template === "CAMPUS" ? "VD: Đại học Hà Nội" : "VD: Litware Labs"} maxLength={60} onKeyDown={onEnter} />
+            <Label>{t.createWorkspace.name}</Label>
+            <Input
+              ref={refs.name}
+              placeholder={template === "CAMPUS" ? t.createWorkspace.namePlaceholderCampus : t.createWorkspace.namePlaceholderEnterprise}
+              maxLength={60}
+              onKeyDown={onEnter}
+            />
             <FieldError>{visible.name}</FieldError>
           </TextField>
           <TextField
@@ -154,16 +167,14 @@ function CreateWorkspaceForm({
             isInvalid={Boolean(visible.code)}
             isDisabled={busy}
           >
-            <Label>Địa chỉ web</Label>
+            <Label>{t.createWorkspace.webAddress}</Label>
             <div className="pf-prefix">
               <span className="pf-prefix__text" aria-hidden>
                 {typeof window === "undefined" ? "bomesh.app" : window.location.host}/
               </span>
               <Input ref={refs.code} placeholder="litware" className="mono" spellCheck={false} onKeyDown={onEnter} />
             </div>
-            {visible.code ? null : (
-              <Description>{codeEdited ? "Mọi người đăng nhập tại địa chỉ này. Sau này không thể thay đổi." : "Tự điền từ tên. Bạn có thể đổi trước khi tạo không gian làm việc."}</Description>
-            )}
+            {visible.code ? null : <Description>{codeEdited ? t.createWorkspace.codeEdited : t.createWorkspace.codeSuggested}</Description>}
             <FieldError>{visible.code}</FieldError>
           </TextField>
           <TextField
@@ -177,7 +188,7 @@ function CreateWorkspaceForm({
             isInvalid={Boolean(visible.email)}
             isDisabled={busy}
           >
-            <Label>Quản trị viên đầu tiên</Label>
+            <Label>{t.createWorkspace.firstAdmin}</Label>
             <Input ref={refs.email} placeholder="name@company.com" inputMode="email" autoComplete="off" spellCheck={false} autoCapitalize="off" onKeyDown={onEnter} />
             {visible.email ? null : <Description>{emailDescription}</Description>}
             <FieldError>{visible.email}</FieldError>
@@ -185,13 +196,13 @@ function CreateWorkspaceForm({
         </div>
       </Modal.Body>
       <Modal.Footer>
-        <span className="modal__footer-start t-xs muted">Sẵn sàng sau vài giây. Quản trị viên có thể đổi mẫu sau.</span>
+        <span className="modal__footer-start t-xs muted">{t.createWorkspace.footnote}</span>
         <Button slot="close" variant="ghost" isDisabled={busy}>
-          Hủy
+          {t.createWorkspace.cancel}
         </Button>
         <Button variant="primary" isPending={busy} onPress={() => void submit()}>
           <Plus className="i" aria-hidden />
-          Tạo không gian làm việc
+          {t.createWorkspace.create}
         </Button>
       </Modal.Footer>
     </>
@@ -199,6 +210,7 @@ function CreateWorkspaceForm({
 }
 
 export function CreateWorkspaceDialog({ isOpen, onClose, onCreated }: { isOpen: boolean; onClose: () => void; onCreated: (w: Workspace) => void }) {
+  const t = useMessages(platformText);
   const [template, setTemplate] = useState<TemplateId>("ENTERPRISE");
   const close = () => {
     onClose();
@@ -209,15 +221,15 @@ export function CreateWorkspaceDialog({ isOpen, onClose, onCreated }: { isOpen: 
     <Modal.Backdrop isOpen={isOpen} onOpenChange={(open) => !open && close()}>
       <Modal.Container size="md" scroll="inside">
         <Modal.Dialog>
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={t.shared.close} />
           <Modal.Header>
             <div className="row gap-12">
               <Modal.Icon>
                 <Icon className="i" aria-hidden />
               </Modal.Icon>
               <div className="grow">
-                <Modal.Heading>Tạo không gian làm việc</Modal.Heading>
-                <p className="modal__description">Không gian làm việc riêng cho một khách hàng hoặc một nhóm. Quản trị viên đầu tiên sẽ thiết lập phần còn lại.</p>
+                <Modal.Heading>{t.createWorkspace.title}</Modal.Heading>
+                <p className="modal__description">{t.createWorkspace.description}</p>
               </div>
             </div>
           </Modal.Header>

@@ -4,13 +4,14 @@ import { CircleAlert, CircleCheck, Clock, Plug, UserPlus, type LucideIcon } from
 import type { ReactNode } from "react";
 
 import { APPS, EmptyState, ItemIcon, List, ListItem, type Tone } from "@/components/ui";
+import { overviewText } from "@/i18n/messages/overview";
 import { resourceId } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { LinkButton } from "@/modules/curation/components/parts";
 import { appKeyOf } from "@/modules/knowledge/components/SourceIcon";
 import { useKnowledgeBases, useMemberNames } from "@/modules/knowledge/queries";
-import { ACCESS_LABEL } from "@/modules/people/model";
+import { accessLabel } from "@/modules/people/model";
 
 import type { Source, WorkspaceOverview } from "../api";
 import { useAccessRequests, useConnections, useServiceSla, useSources } from "../queries";
@@ -26,8 +27,8 @@ export interface Attn {
 
 const RANK: Partial<Record<Tone, number>> = { danger: 0, warning: 1, accent: 2 };
 
-/** "A", "A và B", "A, B và 3 mục khác". */
-export const names = (list: readonly string[]) => (list.length <= 2 ? list.join(" và ") : `${list.slice(0, 2).join(", ")} và ${plural(list.length - 2, "other")}`);
+/** "A", "A and B", "A, B and 3 others", in the interface language. */
+export const names = (list: readonly string[]) => textOf(overviewText).attention.list(list);
 
 /**
  * Needs attention (preview `attention()`): each item names a problem once and links to the one place its fix
@@ -36,6 +37,7 @@ export const names = (list: readonly string[]) => (list.length <= 2 ? list.join(
  */
 export function useAttention(overview: WorkspaceOverview | undefined, extra: Attn | null): Attn[] | undefined {
   const { hasModule } = useWorkspace();
+  const t = useMessages(overviewText).attention;
   const sources = useSources();
   const connections = useConnections();
   const access = useAccessRequests();
@@ -46,7 +48,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
   const waiting = [sources, connections, access, service].some((q) => q.isPending && q.fetchStatus !== "idle");
   if (!overview || waiting) return undefined;
 
-  const who = (member: string | undefined) => named.get(member ?? "") || "Ai đó";
+  const who = (member: string | undefined) => named.get(member ?? "") || t.someone;
   const baseName = new Map((bases.data ?? []).map((b) => [b.name ?? "", b.displayName ?? ""]));
   const kinds = new Map((overview.attentionItems ?? []).map((a) => [a.kind ?? "", a.itemCount ?? 0]));
   const out: Attn[] = [];
@@ -55,16 +57,15 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
   if (hasModule("requests") && service.data) {
     const { late, soon, first } = service.data;
     if (late || soon) {
-      const extraSoon = late && soon ? ` · thêm ${soon} yêu cầu đến hạn trong một ngày` : "";
       out.push({
         id: "sla",
         tone: late ? "danger" : "warning",
         icon: Clock,
-        title: late ? `${plural(late, "yêu cầu văn phòng")} quá thời gian phản hồi` : `${plural(soon, "yêu cầu văn phòng")} đến hạn trong một ngày`,
-        desc: first.map((r) => `${r.title ?? "Yêu cầu"} · ${who(r.requester)}`).join(", ") + extraSoon,
+        title: late ? t.late(late) : t.dueSoon(soon),
+        desc: t.slaDesc({ requests: first.map((r) => `${r.title ?? t.request} · ${who(r.requester)}`).join(", "), more: late && soon ? soon : 0 }),
         actions: (
           <LinkButton href="/requests?tab=queue" variant="secondary">
-            Mở hàng đợi
+            {t.openQueue}
           </LinkButton>
         ),
       });
@@ -78,7 +79,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
     for (const s of sources.data) {
       const conn = connByName.get(s.connection);
       if (s.state === "REAUTHORIZATION_REQUIRED" || conn?.state === "REAUTHORIZATION_REQUIRED") {
-        const app = APPS[appKeyOf(conn?.connector) as keyof typeof APPS]?.name ?? "Ứng dụng";
+        const app = APPS[appKeyOf(conn?.connector) as keyof typeof APPS]?.name ?? t.app;
         const entry = expired.get(s.connection) ?? { app, list: [] };
         entry.list.push(s);
         expired.set(s.connection, entry);
@@ -87,11 +88,11 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
           id: `src-${s.name}`,
           tone: "danger",
           icon: CircleAlert,
-          title: `${s.displayName ?? "Một nguồn dữ liệu"} không đồng bộ được`,
-          desc: "Lần đồng bộ gần nhất bị lỗi.",
+          title: t.syncFailed(s.displayName ?? t.aSource),
+          desc: t.lastSyncFailed,
           actions: (
             <LinkButton href={`/studio?tab=sources&open=${resourceId(s.name)}`} variant="secondary">
-              Mở bản gốc
+              {t.openSource}
             </LinkButton>
           ),
         });
@@ -103,11 +104,11 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
         id: `acc-${connection}`,
         tone: "danger",
         icon: Plug,
-        title: `${names(list.map((s) => s.displayName ?? ""))} đã ngừng đồng bộ`,
-        desc: `Quyền truy cập ${app} đã hết hạn${kbs.length ? ` · ${names(kbs)} không còn được cập nhật` : ""}`,
+        title: t.stoppedSyncing(names(list.map((s) => s.displayName ?? ""))),
+        desc: t.accessExpired({ app, collections: names(kbs), count: kbs.length }),
         actions: (
           <LinkButton href={`/studio?tab=sources&view=accounts&reconnect=${resourceId(connection)}`} variant="secondary">
-            Kết nối lại
+            {t.reconnect}
           </LinkButton>
         ),
       });
@@ -115,14 +116,14 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
   } else {
     // Without access to sources the read model still counts them; a source administrator fixes them.
     const n = (kinds.get("SOURCE_FAILING") ?? 0) + (kinds.get("CONNECTION_EXPIRED") ?? 0);
-    if (n) out.push({ id: "src", tone: "danger", icon: Plug, title: `${plural(n, "source")} đã ngừng đồng bộ`, desc: "Quản trị viên nguồn dữ liệu có thể kết nối lại.", actions: null });
+    if (n) out.push({ id: "src", tone: "danger", icon: Plug, title: t.sourcesStopped(n), desc: t.adminCanReconnect, actions: null });
   }
 
   /* Access requests: one row, linking to People › Access requests. */
   const open = access.data?.requests ?? [];
   const openLink = (
     <LinkButton href="/people?tab=requests" variant="secondary">
-      Mở các yêu cầu truy cập
+      {t.openAccessRequests}
     </LinkButton>
   );
   if (open.length && access.data) {
@@ -137,16 +138,16 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
       tone: "warning",
       icon: UserPlus,
       title: one
-        ? `${who(r.requester)} đã yêu cầu quyền ${ACCESS_LABEL[r.requestedRole ?? ""] ?? "Người xem"}`
+        ? t.askedFor({ who: who(r.requester), role: accessLabel(r.requestedRole) })
         : complete
-          ? `${plural(people, "person")} đang chờ quyền truy cập`
-          : `${plural(total, "access request")} đang chờ`,
-      desc: one ? [baseName.get(r.collection ?? ""), r.question && `“${r.question}”`].filter(Boolean).join(" · ") : complete ? `Đến ${names(kbs)}` : "",
+          ? t.peopleWaiting(people)
+          : t.requestsWaiting(total),
+      desc: one ? [baseName.get(r.collection ?? ""), r.question && `“${r.question}”`].filter(Boolean).join(" · ") : complete ? t.toCollections(names(kbs)) : "",
       actions: openLink,
     });
   } else if (!access.data && kinds.get("ACCESS_REQUESTS")) {
     const n = kinds.get("ACCESS_REQUESTS")!;
-    out.push({ id: "req", tone: "warning", icon: UserPlus, title: `${plural(n, "access request")} đang chờ`, desc: "", actions: openLink });
+    out.push({ id: "req", tone: "warning", icon: UserPlus, title: t.requestsWaiting(n), desc: "", actions: openLink });
   }
 
   if (extra) out.push(extra);
@@ -157,6 +158,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
 /** The Needs attention list, or "Everything is running". */
 export function AttentionList({ items }: { items: Attn[] }) {
   const { hasModule } = useWorkspace();
+  const t = useMessages(overviewText).attention;
   if (!items.length) {
     return (
       <EmptyState
@@ -164,8 +166,8 @@ export function AttentionList({ items }: { items: Attn[] }) {
         tone="success"
         boxed
         compact
-        title="Mọi thứ đang hoạt động"
-        description={hasModule("requests") ? "Hàng đợi đúng hạn, nguồn đang đồng bộ và không ai đang chờ quyền truy cập." : "Nguồn dữ liệu đang đồng bộ và không ai đang chờ quyền truy cập."}
+        title={t.allClear}
+        description={hasModule("requests") ? t.allClearRequests : t.allClearSources}
       />
     );
   }

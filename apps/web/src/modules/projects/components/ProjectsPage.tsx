@@ -7,11 +7,12 @@ import { redirect } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState, Gate, ItemIcon, List, ListItem, NoMatches, Page, PageHeader, PreviewChip, SearchInput, SkeletonRows } from "@/components/ui";
+import { projectsText } from "@/i18n/messages/projects";
 import { plural, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useRequireMember } from "@/modules/auth/gate";
 
-import { DEV_DATA_TOOLTIP, projectsAdapter, projectsAvailable } from "../adapter";
+import { projectsAdapter, projectsAvailable } from "../adapter";
 import { useConversationModel } from "../queries";
 import { openProjectDialog } from "../store";
 import { ProjectMenu } from "./ProjectMenu";
@@ -24,11 +25,12 @@ const TOOLS_MIN = 7;
 
 /** New project: a visitor signs in first, then names it. */
 function NewProjectButton() {
+  const t = useMessages(projectsText);
   const requireMember = useRequireMember();
   return (
     <Button variant="primary" onPress={() => requireMember("project", () => openProjectDialog({ kind: "new-project" }))}>
       <FolderPlus className="i" aria-hidden />
-      Dự án mới
+      {t.list.newProject}
     </Button>
   );
 }
@@ -41,6 +43,7 @@ export function ProjectsPage() {
 
 function ProjectsList() {
   const msg = useMessages();
+  const t = useMessages(projectsText);
   const model = useConversationModel(true);
   const [q, setQ] = useState("");
 
@@ -48,7 +51,7 @@ function ProjectsList() {
   const needle = q.trim().toLowerCase();
   const rows = needle ? projects.filter((p) => p.project.displayName.toLowerCase().includes(needle)) : projects;
   const tools = projects.length >= TOOLS_MIN || !!q;
-  const dev = projectsAdapter.status === "development" ? <PreviewChip label="Dữ liệu phát triển" tooltip={DEV_DATA_TOOLTIP} /> : null;
+  const dev = projectsAdapter.status === "development" ? <PreviewChip label={t.dev.label} tooltip={t.dev.tooltip} /> : null;
 
   return (
     <Page width="narrow">
@@ -61,8 +64,8 @@ function ProjectsList() {
         empty={
           <EmptyState
             icon={Folder}
-            title="Chưa có dự án nào"
-            description="Dự án gom các cuộc trò chuyện liên quan lại với nhau, kèm các tài liệu mà mọi cuộc trò chuyện mới trong dự án đều dùng. Chỉ bạn thấy được dự án của mình."
+            title={t.list.emptyTitle}
+            description={t.list.emptyDescription}
             actions={<NewProjectButton />}
             boxed
           />
@@ -70,7 +73,7 @@ function ProjectsList() {
       >
         {tools ? (
           <div className="toolbar">
-            <SearchInput value={q} onChange={setQ} placeholder="Tìm dự án" label="Tìm dự án" />
+            <SearchInput value={q} onChange={setQ} placeholder={t.list.search} label={t.list.search} />
           </div>
         ) : null}
         {rows.length ? (
@@ -93,7 +96,7 @@ function ProjectsList() {
             ))}
           </List>
         ) : (
-          <NoMatches what="dự án" onClear={() => setQ("")} />
+          <NoMatches what={t.list.noMatches} onClear={() => setQ("")} />
         )}
       </Gate>
       <ProjectDialogs />

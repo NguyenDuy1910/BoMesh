@@ -6,7 +6,9 @@ import { Clock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
+import { authPagesText } from "@/i18n/messages/auth-pages";
 import { api, call, errorMessage, resourceId, type Schema } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { LANDING_PATH } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
 import { listPublicWorkspaces, MEMBERSHIP, previewWorkspace, workspaceQueryKey } from "@/lib/workspace";
@@ -26,11 +28,12 @@ async function lookUp(code: string, signedIn: boolean): Promise<{ member: Schema
 }
 
 function Opening() {
+  const t = useMessages(authPagesText);
   return (
     <AuthLayout innerClassName="au-narrow">
       <div className="sh-loading" role="status">
         <Spinner size="sm" />
-        <span className="muted">Đang mở liên kết…</span>
+        <span className="muted">{t.link.opening}</span>
       </div>
     </AuthLayout>
   );
@@ -53,6 +56,7 @@ export function WorkspaceAddressPage({ code }: { code: string }) {
 
 function WorkspaceAddress({ code }: { code: string }) {
   const router = useRouter();
+  const t = useMessages(authPagesText);
   const queryClient = useQueryClient();
   const session = useSession();
   // The stored session is readable only once hydrated: a member must never be looked up as a visitor first.
@@ -92,9 +96,9 @@ function WorkspaceAddress({ code }: { code: string }) {
   };
   const foot = session ? (
     <p className="au-foot">
-      Đã đăng nhập bằng <span className="medium" translate="no">{session.user.email || session.user.username}</span> ·{" "}
+      {t.signedInAs} <span className="medium" translate="no">{session.user.email || session.user.username}</span> ·{" "}
       <button type="button" className="link link-button" onClick={() => void switchAccount()}>
-        Dùng tài khoản khác
+        {t.link.switchAccount}
       </button>
     </p>
   ) : null;
@@ -103,11 +107,11 @@ function WorkspaceAddress({ code }: { code: string }) {
     return (
       <AuthLayout innerClassName="au-narrow">
         <Mark icon={Clock} warn />
-        <h1 className="t-title au-title">Không mở được liên kết này</h1>
+        <h1 className="t-title au-title">{t.link.failedTitle}</h1>
         <p className="muted au-sub">{errorMessage(lookup.error)}</p>
         <div className="sh-actions">
           <Button variant="primary" size="lg" fullWidth onPress={() => void lookup.refetch()}>
-            Thử lại
+            {t.tryAgain}
           </Button>
         </div>
         {foot}
@@ -118,11 +122,11 @@ function WorkspaceAddress({ code }: { code: string }) {
   return (
     <AuthLayout innerClassName="au-narrow">
       <Mark icon={Clock} warn />
-      <h1 className="t-title au-title">Liên kết này không dùng được</h1>
-      <p className="muted au-sub">Hãy kiểm tra bạn đã sao chép đủ liên kết, hoặc xin người gửi một liên kết mới.</p>
+      <h1 className="t-title au-title">{t.link.brokenTitle}</h1>
+      <p className="muted au-sub">{t.link.brokenLead}</p>
       <div className="sh-actions">
         <Button variant="secondary" size="lg" fullWidth onPress={() => router.replace("/")}>
-          Đến BoMesh
+          {t.link.home}
         </Button>
       </div>
       {foot}

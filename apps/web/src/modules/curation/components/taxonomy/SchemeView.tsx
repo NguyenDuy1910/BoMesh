@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { IconButton, SearchInput, toast } from "@/components/ui";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { errorMessage } from "@/lib/api/client";
-import { fmtNum, plural } from "@/lib/format";
+import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { freeDomainColor } from "@/lib/tones";
 import { useWorkspace } from "@/lib/workspace";
 import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
@@ -49,12 +51,13 @@ import { VersionsDrawer } from "./VersionsDrawer";
 const RETIRED = "__retired";
 
 /**
- * A scheme's view (preview `schemeView`): its header (name, description, published version, a quiet “Nhãn trùng (n)”
- * link, the single primary “Công bố (k thay đổi)” while the working copy has unpublished edits, and ⋯) over two panes —
+ * A scheme's view (preview `schemeView`): its header (name, description, published version, a quiet “Duplicate labels (n)”
+ * link, the single primary “Publish (k changes)” while the working copy has unpublished edits, and ⋯) over two panes —
  * the concept tree and the selected concept's detail (`?node=`). Edits change the working copy at once; Publish checks
  * and publishes it. Merge, split, retire and delete a draft are held for the Undo window, then sent.
  */
 export function SchemeView({ taxonomy: t, scheme, access, node, onSelect }: { taxonomy: Taxonomy; scheme: ConceptScheme; access: TaxonomyAccess; node: string; onSelect: (id: string) => void }) {
+  const tx = useMessages(taxonomyText);
   const { id: ws } = useWorkspace();
   const held = useHeldDecisions();
   const refresh = useInvalidateTaxonomy();
@@ -103,12 +106,12 @@ export function SchemeView({ taxonomy: t, scheme, access, node, onSelect }: { ta
     onRetire: (c) => {
       const kids = narrowerOf(t, c.name ?? "").length;
       if (kids) {
-        toast(`Hãy chuyển ${plural(kids, "concept")} con của “${label(c)}” sang chỗ khác trước khi ngừng dùng.`, { tone: "accent" });
+        toast(tx.scheme.retireChildrenFirst({ n: kids, name: label(c) }), { tone: "accent" });
         return;
       }
-      holdConcept(c, `Đã ngừng dùng “${label(c)}” · có hiệu lực khi bạn công bố`, `Đã khôi phục “${label(c)}”`, (init) => deprecateConcept(c, [], init));
+      holdConcept(c, tx.scheme.retired({ name: label(c) }), tx.scheme.restored({ name: label(c) }), (init) => deprecateConcept(c, [], init));
     },
-    onDeleteDraft: (c) => holdConcept(c, `Đã xóa “${label(c)}”`, `Đã khôi phục “${label(c)}”`, (init) => deleteConcept(c.name ?? "", init)),
+    onDeleteDraft: (c) => holdConcept(c, tx.scheme.deleted({ name: label(c) }), tx.scheme.restored({ name: label(c) }), (init) => deleteConcept(c.name ?? "", init)),
   };
   const replace = (c: Concept, mode: "merge" | "split", targets: string[], keepName: boolean) => {
     const names = targets.map(label).join(", ");
@@ -117,8 +120,8 @@ export function SchemeView({ taxonomy: t, scheme, access, node, onSelect }: { ta
     const known = keep ? conceptLabels(keep).some((l) => normLabel(l.text) === normLabel(vi)) : true;
     holdConcept(
       c,
-      mode === "merge" ? `Đã gộp “${vi}” vào ${names} · có hiệu lực khi bạn công bố` : `Đã tách “${vi}” thành ${names} · có hiệu lực khi bạn công bố`,
-      `Đã khôi phục “${vi}”`,
+      mode === "merge" ? tx.scheme.merged({ name: vi, into: names }) : tx.scheme.split({ name: vi, into: names }),
+      tx.scheme.restored({ name: vi }),
       async (init) => {
         await deprecateConcept(c, targets, init);
         if (keep && !known) await updateConcept(keep, { altLabels: [...(keep.altLabels ?? []), { languageCode: "vi", text: vi }] });
@@ -137,7 +140,7 @@ export function SchemeView({ taxonomy: t, scheme, access, node, onSelect }: { ta
       remember(c);
       refresh();
       onSelect(resourceKey(c.name));
-      toast(`Đã tạo bản nháp “${draft.name}”`, {
+      toast(tx.scheme.draftCreated({ name: draft.name }), {
         undo: () =>
           void deleteConcept(c.name ?? "").then(
             () => {
@@ -159,7 +162,7 @@ export function SchemeView({ taxonomy: t, scheme, access, node, onSelect }: { ta
     try {
       const r = await exportSchemeVersion(sname, scheme.publishedVersion, "TURTLE");
       saveText(`${ws}-${resourceKey(sname)}.ttl`, r.content ?? "", r.mimeType ?? "text/turtle;charset=utf-8");
-      toast(`Đã xuất ${schemeLabel(scheme)} dạng SKOS`);
+      toast(tx.scheme.exported({ scheme: schemeLabel(scheme) }));
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     }
@@ -198,9 +201,9 @@ export function SchemeView({ taxonomy: t, scheme, access, node, onSelect }: { ta
           taxonomy={t}
           scheme={scheme}
           initial={{ name: "", broader: adding, definition: "" }}
-          title="Khái niệm mới"
-          description={`Một bản nháp trong ${schemeLabel(scheme)}. Tài liệu được phân loại theo khái niệm này khi bạn công bố.`}
-          submitLabel="Tạo bản nháp"
+          title={tx.scheme.newConcept}
+          description={tx.scheme.newConceptDesc({ scheme: schemeLabel(scheme) })}
+          submitLabel={tx.scheme.createDraft}
           onSubmit={create}
           onClose={() => setAdding(null)}
         />
@@ -254,22 +257,23 @@ function SchemeHeader({
   onPublish: () => void;
   menu: SchemeMenu;
 }) {
+  const tx = useMessages(taxonomyText);
   const router = useRouter();
   const refs = authoritySchemes(t).filter((a) => a.name !== scheme.name);
   const meta: ReactNode[] = [
-    <span key="v">{scheme.publishedVersion ? `Phiên bản ${scheme.publishedVersion}` : "Chưa công bố"}</span>,
-    changes && !access.publish ? <span key="k">{`${fmtNum(changes)} thay đổi chưa công bố`}</span> : null,
+    <span key="v">{scheme.publishedVersion ? tx.common.version(scheme.publishedVersion) : tx.common.notPublished}</span>,
+    changes && !access.publish ? <span key="k">{tx.scheme.unpublishedChanges(changes)}</span> : null,
     duplicates ? (
       <NextLink key="d" className="link" href={taxonomyHref(resourceKey(scheme.name), { conflicts: "1" })}>
-        {`Nhãn trùng (${fmtNum(duplicates)})`}
+        {tx.scheme.duplicates(duplicates)}
       </NextLink>
     ) : null,
   ].filter(Boolean);
   const items = [
-    ...(menu.onImport ? [{ id: "import", label: "Nhập CSV", icon: Upload, run: menu.onImport }] : []),
-    { id: "export", label: "Xuất SKOS", icon: Download, run: menu.onExport, disabled: !scheme.publishedVersion },
-    { id: "versions", label: "Lịch sử phiên bản", icon: History, run: menu.onVersions },
-    ...(menu.onPrompt ? [{ id: "prompt", label: "Xem cách trợ lý phân loại", icon: Bot, run: menu.onPrompt }] : []),
+    ...(menu.onImport ? [{ id: "import", label: tx.scheme.importCsv, icon: Upload, run: menu.onImport }] : []),
+    { id: "export", label: tx.scheme.exportSkos, icon: Download, run: menu.onExport, disabled: !scheme.publishedVersion },
+    { id: "versions", label: tx.scheme.versionHistory, icon: History, run: menu.onVersions },
+    ...(menu.onPrompt ? [{ id: "prompt", label: tx.scheme.howItClassifies, icon: Bot, run: menu.onPrompt }] : []),
   ];
   const act = (key: string) => {
     const item = items.find((x) => x.id === key);
@@ -300,13 +304,13 @@ function SchemeHeader({
         {access.publish && changes ? (
           <Button variant="primary" onPress={onPublish}>
             <Upload className="i" aria-hidden />
-            {`Công bố (${fmtNum(changes)} thay đổi)`}
+            {tx.scheme.publish(changes)}
           </Button>
         ) : null}
         <Dropdown>
-          <IconButton icon={MoreHorizontal} tip="Thao tác khác cho trục phân loại này" showTip={false} />
+          <IconButton icon={MoreHorizontal} tip={tx.scheme.moreActions} showTip={false} />
           <Dropdown.Popover placement="bottom end">
-            <Dropdown.Menu aria-label="Thao tác khác cho trục phân loại này" onAction={(key) => act(String(key))} disabledKeys={items.filter((x) => x.disabled).map((x) => x.id)}>
+            <Dropdown.Menu aria-label={tx.scheme.moreActions} onAction={(key) => act(String(key))} disabledKeys={items.filter((x) => x.disabled).map((x) => x.id)}>
               <Dropdown.Section>
                 {items.map(({ id, label, icon: Icon }) => (
                   <Dropdown.Item key={id} id={id} textValue={label}>
@@ -318,7 +322,7 @@ function SchemeHeader({
               {refs.length ? <Separator /> : null}
               {refs.length ? (
                 <Dropdown.Section>
-                  <Header>Danh mục tham chiếu</Header>
+                  <Header>{tx.scheme.referenceLists}</Header>
                   {refs.map((a) => {
                     const Icon = conceptIcon(schemeIconName(a.name));
                     const id = resourceKey(a.name);
@@ -353,8 +357,8 @@ interface TreeItem {
 
 /**
  * The concept tree (preview `treePane`): search over every label; a poly-hierarchy — a concept with several broader
- * concepts sits under each, marked “Cũng nằm dưới …” under the others; drafts badged; an unpublished change dotted;
- * document counts that include narrower concepts; retired concepts last behind “Ngừng dùng (n)”. One row grid:
+ * concepts sits under each, marked “Also under …” under the others; drafts badged; an unpublished change dotted;
+ * document counts that include narrower concepts; retired concepts last behind “Retired (n)”. One row grid:
  * [chevron 16] [icon 20] [name] [trailing]. Small schemes start open; larger ones open along the selection. ↑↓ Home End
  * move, → opens or enters, ← closes or goes to the parent, Enter/Space selects.
  */
@@ -377,6 +381,7 @@ function ConceptTree({
   onSelect: (id: string) => void;
   onNew: (broader: string) => void;
 }) {
+  const tx = useMessages(taxonomyText);
   const [q, setQ] = useState("");
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const [retiredOpen, setRetiredOpen] = useState(false);
@@ -425,7 +430,7 @@ function ConceptTree({
   };
   const nameOf = (c: Concept, also: readonly string[]) => {
     const label = conceptLabel(t, c.name);
-    const where = also.length ? `Cũng nằm dưới ${also.map((a) => conceptLabel(t, a)).join(", ")}` : "";
+    const where = also.length ? tx.tree.alsoUnder({ names: also.map((a) => conceptLabel(t, a)).join(", ") }) : "";
     return (
       <span className="tx-row__label">
         <span className="tx-row__name" translate="no" title={label}>
@@ -442,11 +447,11 @@ function ConceptTree({
   const trail = (c: Concept, level: number) => {
     const st = conceptState(c);
     const n = c.documentCount ?? 0;
-    const addLabel = `Thêm khái niệm dưới ${conceptLabel(t, c.name)}`;
+    const addLabel = tx.tree.addUnder({ name: conceptLabel(t, c.name) });
     return (
       <span className="tx-row__trail">
-        {st === "DRAFT" ? <span className="tx-row__badge">Nháp</span> : st === "DEPRECATED" ? <span className="tx-row__badge">Ngừng dùng</span> : null}
-        {st === "PUBLISHED" && changed.has(c.name ?? "") ? <span className="tx-row__dot" role="img" aria-label="Thay đổi chưa công bố" title="Thay đổi chưa công bố" /> : null}
+        {st === "DRAFT" ? <span className="tx-row__badge">{tx.common.draft}</span> : st === "DEPRECATED" ? <span className="tx-row__badge">{tx.common.retired}</span> : null}
+        {st === "PUBLISHED" && changed.has(c.name ?? "") ? <span className="tx-row__dot" role="img" aria-label={tx.tree.unpublishedChange} title={tx.tree.unpublishedChange} /> : null}
         <span className="tx-row__count">{n ? fmtNum(n) : ""}</span>
         {access.create && st !== "DEPRECATED" && level < maxDepth ? (
           <button
@@ -503,7 +508,7 @@ function ConceptTree({
         <>
           {chev(retiredOpen, () => setRetiredOpen((o) => !o))}
           <Archive className="i i-sm tx-row__icon" aria-hidden />
-          <span className="tx-row__name muted">{`Ngừng dùng (${fmtNum(retired.length)})`}</span>
+          <span className="tx-row__name muted">{tx.tree.retiredGroup(retired.length)}</span>
           <span className="tx-row__trail" />
         </>
       ),
@@ -591,15 +596,15 @@ function ConceptTree({
   return (
     <div className="tx-side" id="tx-side">
       <div className="tx-side__tools">
-        <SearchInput value={q} onChange={setQ} placeholder="Tìm theo nhãn" label="Tìm khái niệm theo bất kỳ nhãn nào" fullWidth />
-        {access.create ? <IconButton icon={Plus} tip="Khái niệm mới" size="sm" onPress={() => onNew("")} /> : null}
+        <SearchInput value={q} onChange={setQ} placeholder={tx.tree.search} label={tx.tree.searchLabel} fullWidth />
+        {access.create ? <IconButton icon={Plus} tip={tx.scheme.newConcept} size="sm" onPress={() => onNew("")} /> : null}
       </div>
       {items.length ? (
         <ul role="tree" className="tx-tree" aria-label={schemeLabel(scheme)} ref={ref} onKeyDown={onKeyDown}>
           {items.map(row)}
         </ul>
       ) : (
-        <p className="tx-side__empty">{needle ? `Không có khái niệm nào mang nhãn “${q}”.` : "Chưa có khái niệm nào."}</p>
+        <p className="tx-side__empty">{needle ? tx.tree.noMatch({ query: q }) : tx.tree.empty}</p>
       )}
     </div>
   );

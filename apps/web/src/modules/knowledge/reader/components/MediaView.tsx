@@ -4,6 +4,9 @@ import { Button } from "@heroui/react";
 import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { readerText } from "@/i18n/messages/reader";
+import { useMessages } from "@/lib/i18n";
+
 import { NothingToShow } from "./ReaderParts";
 import type { ViewerProps } from "./viewer";
 
@@ -13,18 +16,19 @@ import type { ViewerProps } from "./viewer";
  * A signed URL that stopped working is replaced once with a fresh one.
  */
 export function MediaView({ representation, refresh, onMarks, onDownload }: ViewerProps) {
+  const t = useMessages(readerText);
   const [src, setSrc] = useState(representation.uri);
   const [state, setState] = useState<"ok" | "retrying" | "failed">("ok");
   useEffect(() => onMarks({ total: 0, ready: true }), [onMarks]);
   if (state === "failed") {
     return (
       <NothingToShow
-        title="Không phát được tệp đa phương tiện này"
-        description="Hãy tải xuống để mở bằng ứng dụng phù hợp."
+        title={t.viewer.mediaFailed}
+        description={t.viewer.openInApp}
         actions={
           <Button variant="tertiary" onPress={onDownload}>
             <Download className="i" aria-hidden />
-            Tải xuống
+            {t.download}
           </Button>
         }
       />

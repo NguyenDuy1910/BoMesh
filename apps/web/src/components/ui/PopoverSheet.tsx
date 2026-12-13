@@ -5,6 +5,9 @@ import clsx from "clsx";
 import { X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { uiText } from "@/i18n/messages/ui";
+import { useMessages } from "@/lib/i18n";
+
 /** Below this app width a popover opens as a bottom sheet (preview `isPhone()`, `#frame` < 680 px). */
 const SHEET = 680;
 
@@ -31,6 +34,7 @@ export interface PopoverSheetProps {
  * dimmed backdrop, without the × and with a primary Done after the footer actions.
  */
 export function PopoverSheet({ trigger, title, children, footer, placement = "bottom start", bodyClassName, className, onOpenChange: notify }: PopoverSheetProps) {
+  const t = useMessages(uiText);
   const [open, setOpen] = useState(false);
   const [sheet, setSheet] = useState(false);
   const onOpenChange = (next: boolean) => {
@@ -46,7 +50,7 @@ export function PopoverSheet({ trigger, title, children, footer, placement = "bo
           <Popover.Dialog>
             <div className="popover__header">
               <Popover.Heading className="popover__title">{title}</Popover.Heading>
-              <Button slot="close" isIconOnly size="sm" variant="ghost" aria-label="Đóng" className="popover__close">
+              <Button slot="close" isIconOnly size="sm" variant="ghost" aria-label={t.close} className="popover__close">
                 <X aria-hidden />
               </Button>
             </div>
@@ -65,7 +69,7 @@ export function PopoverSheet({ trigger, title, children, footer, placement = "bo
             <Drawer.Footer>
               {footer}
               <Button slot="close" variant="primary" className="popover__done">
-                Xong
+                {t.done}
               </Button>
             </Drawer.Footer>
           </Drawer.Dialog>

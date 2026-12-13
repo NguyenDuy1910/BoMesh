@@ -5,7 +5,9 @@ import { CircleDashed, Clock, Files, Folder, Library, Lock, Minus, ShieldCheck, 
 import { createContext, memo, useContext, useEffect, useState, type CSSProperties } from "react";
 
 import { FileIcon, WorkspaceMark } from "@/components/ui";
+import { mapText } from "@/i18n/messages/map";
 import { fmtNum, plural, rel } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useRequireMember } from "@/modules/auth/gate";
 
 import { conceptIcon } from "../conceptIcon";
@@ -16,12 +18,15 @@ import { splitMatches } from "./match";
 import { useContainerDocs } from "./queries";
 
 /**
- * What a container box shows besides its name: its icon and the small type line ("" = none). Collections: Kho tài liệu
- * for a root, Thư mục below (the contract has no level vocabulary). Concepts: their own icon (else the nearest broader
+ * What a container box shows besides its name: its icon and the small type line ("" = none). Collections: Collection
+ * for a root, Folder below (the contract has no level vocabulary). Concepts: their own icon (else the nearest broader
  * one's); the scheme's name (`scheme`) on top concepts only, never a guessed level word.
  */
 export function containerLook(c: AtlasCollection, scheme: string): { Icon: LucideIcon; type: string } {
-  if (c.kind === "collection") return c.depth === 1 ? { Icon: Library, type: "Kho tài liệu" } : { Icon: Folder, type: "Thư mục" };
+  if (c.kind === "collection") {
+    const kinds = textOf(mapText).kinds;
+    return c.depth === 1 ? { Icon: Library, type: kinds.collection } : { Icon: Folder, type: kinds.folder };
+  }
   if (c.kind === "unclassified") return { Icon: CircleDashed, type: "" };
   return { Icon: conceptIcon(c.icon), type: c.depth === 1 ? scheme : "" };
 }
@@ -56,20 +61,22 @@ export function Marked({ text, words }: { text: string; words: readonly string[]
 
 /** Verified or review due · new (preview `docMarks`). */
 export function DocMarks({ r }: { r: Resource }) {
+  const m = useMessages();
+  const t = useMessages(mapText).nodes;
   return (
     <>
       {r.trust.state === "verified" ? (
-        <span className="an-mark" title="Đã xác minh">
+        <span className="an-mark" title={m.state.verification.verified.label}>
           <ShieldCheck className="i i-xs an-ok" aria-hidden />
-          <span className="sr-only">Đã xác minh</span>
+          <span className="sr-only">{m.state.verification.verified.label}</span>
         </span>
       ) : r.trust.state === "review" ? (
-        <span className="an-mark" title="Cần xác minh lại">
+        <span className="an-mark" title={m.state.verification.review.label}>
           <Clock className="i i-xs an-due" aria-hidden />
-          <span className="sr-only">Cần xác minh lại</span>
+          <span className="sr-only">{m.state.verification.review.label}</span>
         </span>
       ) : null}
-      {r.updated && Date.now() - Date.parse(r.updated) < NEW_DAYS * DAY ? <span className="an-new">Mới</span> : null}
+      {r.updated && Date.now() - Date.parse(r.updated) < NEW_DAYS * DAY ? <span className="an-new">{t.new}</span> : null}
     </>
   );
 }
@@ -101,11 +108,12 @@ export interface ShellProps {
 }
 
 export const WorkspaceNode = memo(function WorkspaceNode({ node, dim, name, logo }: ShellProps & { name: string; logo?: string }) {
+  const t = useMessages(mapText).kinds;
   return (
     <div className={clsx("an an--ws", dim && "is-dim")} style={box(node)} data-node="ws">
       <WorkspaceMark name={name} logo={logo} size={32} />
       <span className="an__text">
-        <span className="an__type">Không gian làm việc</span>
+        <span className="an__type">{t.workspace}</span>
         <span className="an__title" translate="no">
           {name}
         </span>
@@ -125,11 +133,12 @@ export interface OrgNodeProps extends ShellProps {
 
 /** A container (collection, folder, concept, Not classified): the whole box selects; the handle on its right edge folds it. */
 export const OrgNode = memo(function OrgNode({ node, dim, scheme, selected, words, onSelect, onToggle }: OrgNodeProps) {
+  const t = useMessages(mapText);
   const c = node.coll!;
   const locked = node.kind === "locked";
   const look = containerLook(c, scheme);
   const Icon = locked ? Lock : look.Icon;
-  const type = locked ? "Hạn chế" : look.type;
+  const type = locked ? t.kinds.restricted : look.type;
   return (
     <div
       className={clsx(
@@ -169,8 +178,8 @@ export const OrgNode = memo(function OrgNode({ node, dim, scheme, selected, word
           type="button"
           className="an__handle"
           aria-expanded={!!node.open}
-          aria-label={`${node.open ? "Thu gọn" : "Mở rộng"} ${c.displayName}`}
-          title={node.open ? "Thu gọn" : "Mở rộng"}
+          aria-label={node.open ? t.nodes.collapseNamed({ name: c.displayName }) : t.nodes.expandNamed({ name: c.displayName })}
+          title={node.open ? t.nodes.collapse : t.nodes.expand}
           onClick={() => onToggle(node.id)}
         >
           {node.open ? <Minus className="i i-xs" aria-hidden /> : <span className="num">{node.hidden}</span>}
@@ -224,6 +233,7 @@ export interface DocGroupProps {
 
 /** One container's documents: individual boxes or a cluster, filled in while they are near the view at a zoom that shows titles. */
 export const DocGroup = memo(function DocGroup({ nodes, container, root, tone, dim, far, onMore }: DocGroupProps) {
+  const t = useMessages(mapText).nodes;
   const [ref, near] = useNearView<HTMLDivElement>();
   const { docs, isError } = useContainerDocs(container, near && !far);
   const openDoc = useOpenDoc();
@@ -252,10 +262,10 @@ export const DocGroup = memo(function DocGroup({ nodes, container, root, tone, d
                   <span className="skeleton" />
                 </span>
               ))}
-          {isError ? <span className="an-row an-row--note">Không tải được các tài liệu này.</span> : null}
+          {isError ? <span className="an-row an-row--note">{t.docsFailed}</span> : null}
         </div>
         <button type="button" className="an-cluster__more" aria-expanded={!!cluster.all} onClick={() => onMore(container.name)}>
-          {cluster.all ? "Thu gọn" : `+${rest} nữa`}
+          {cluster.all ? t.collapse : t.more(rest)}
         </button>
       </div>
     );

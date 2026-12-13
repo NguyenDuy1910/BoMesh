@@ -7,6 +7,7 @@ export type Role = Schema<"Role">;
 /** How many of the caller's most recent conversations Search matches titles against. */
 export const SEARCHED_CONVERSATIONS = 200;
 
+// i18n-exempt: the doc comment below quotes a conversation title (content) to show accent-insensitive matching.
 /**
  * The caller's {@link SEARCHED_CONVERSATIONS} most recently active conversations (one ListConversations page). Search matches
  * their titles locally with `fold()`, so "lich" finds "Lịch" (the server's `displayName` filter is not accent-insensitive).

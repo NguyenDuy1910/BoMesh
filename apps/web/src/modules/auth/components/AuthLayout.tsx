@@ -4,12 +4,16 @@ import { Button, InputGroup } from "@heroui/react";
 import { CheckCircle, CircleDashed, Eye, EyeOff, Layers, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { LanguageMenuButton } from "@/components/shell/LanguagePicker";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { authPagesText } from "@/i18n/messages/auth-pages";
+import { useMessages } from "@/lib/i18n";
 import { AuthAside } from "@/modules/auth/components/AuthArt";
 import { PASSWORD_RULES, passwordStrength } from "@/modules/auth/validation";
 
 /**
- * Every auth page (preview `shell()` in features/auth.js): the brand bar, the centred content and a footer; `art` adds
+ * Every auth page (preview `shell()` in features/auth.js): the brand bar (with the language picker), the centred
+ * content and a footer; `art` adds
  * the brand panel beside it (sign in, create account, password reset). Link landings and the workspace chooser are one
  * column.
  */
@@ -32,6 +36,7 @@ export function AuthLayout({
             </span>
             BoMesh
           </div>
+          <LanguageMenuButton />
         </div>
         <div className={innerClassName ? `auth__form-inner ${innerClassName}` : "auth__form-inner"}>{children}</div>
         <footer className="au-legal">© {new Date().getFullYear()} BoMesh</footer>
@@ -52,6 +57,7 @@ export function AuthMark({ icon: Icon, warn }: { icon: LucideIcon; warn?: boolea
 
 /** Password input with a show/hide icon button (`.au-pw`); render inside a HeroUI TextField. */
 export function PasswordInput({ autoComplete, autoFocus }: { autoComplete: string; autoFocus?: boolean }) {
+  const t = useMessages(authPagesText);
   const [show, setShow] = useState(false);
   return (
     <InputGroup className="au-pw" fullWidth>
@@ -62,7 +68,7 @@ export function PasswordInput({ autoComplete, autoFocus }: { autoComplete: strin
           size="sm"
           variant="ghost"
           className="button--muted"
-          aria-label={show ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+          aria-label={show ? t.hidePassword : t.showPassword}
           onPress={() => setShow((s) => !s)}
         >
           {show ? <EyeOff className="i" aria-hidden /> : <Eye className="i" aria-hidden />}
@@ -74,22 +80,23 @@ export function PasswordInput({ autoComplete, autoFocus }: { autoComplete: strin
 
 /** Strength meter + rules under a new-password input (`.au-strength`); render inside its TextField once there's a password. */
 export function PasswordStrength({ value }: { value: string }) {
+  const t = useMessages(authPagesText);
   const strength = passwordStrength(value);
   return (
     <div className="au-strength" aria-live="polite">
       {strength ? (
         <div className="row gap-8">
-          <ProgressBar value={strength.value} tone={strength.tone} label="Độ mạnh mật khẩu" />
-          <span className="t-xs medium au-strength__label">{strength.label}</span>
+          <ProgressBar value={strength.value} tone={strength.tone} label={t.newPassword.strength} />
+          <span className="t-xs medium au-strength__label">{t.newPassword.level[strength.level]}</span>
         </div>
       ) : null}
       <ul className="au-rules">
         {PASSWORD_RULES.map((rule) => {
           const ok = rule.test(value);
           return (
-            <li key={rule.label} className={ok ? "is-ok" : undefined}>
+            <li key={rule.rule} className={ok ? "is-ok" : undefined}>
               {ok ? <CheckCircle className="i i-sm" aria-hidden /> : <CircleDashed className="i i-sm" aria-hidden />}
-              {rule.label}
+              {t.newPassword.rule[rule.rule]}
             </li>
           );
         })}

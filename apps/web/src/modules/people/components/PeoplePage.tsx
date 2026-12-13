@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Page, PageHeader, toast } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { peopleSections, sectionTitle, useSection } from "@/lib/navigation";
@@ -52,6 +53,7 @@ export function PeoplePage() {
   const dir = useDirectory();
   const tab = useSection(peopleSections);
   const m = useMessages();
+  const t = useMessages(peopleText);
   const open = params.get("open");
   const [filters, setFilters] = useState<MemberFilters>(NO_FILTERS);
   const [groupForm, setGroupForm] = useState<{ group: Group | null } | null>(null);
@@ -82,22 +84,22 @@ export function PeoplePage() {
       <>
         <Button variant="ghost" onPress={() => setInviting(true)}>
           <Link className="i" aria-hidden />
-          Liên kết mời
+          {t.page.inviteLink}
         </Button>
         <Button variant="primary" onPress={() => go({ add: "1" })}>
           <UserPlus className="i" aria-hidden />
-          Thêm người
+          {t.page.addPeople}
         </Button>
       </>
     ) : tab === "groups" && can("groups.create") ? (
       <Button variant="primary" onPress={() => setGroupForm({ group: null })}>
         <Plus className="i" aria-hidden />
-        Tạo nhóm
+        {t.page.createGroup}
       </Button>
     ) : tab === "roles" && can("roles.create") ? (
       <Button variant="primary" onPress={() => setCreatingRole(true)}>
         <Plus className="i" aria-hidden />
-        Tạo vai trò
+        {t.page.createRole}
       </Button>
     ) : null;
 
@@ -118,7 +120,7 @@ export function PeoplePage() {
           onShowMembers={(role, fromBlocked) => {
             setFilters({ ...NO_FILTERS, role });
             router.replace("/people?tab=members", { scroll: false });
-            if (fromBlocked) toast("Chọn họ, rồi dùng Đổi vai trò để chuyển họ", { tone: "accent" });
+            if (fromBlocked) toast(t.page.moveThem, { tone: "accent" });
           }}
         />
       ) : (

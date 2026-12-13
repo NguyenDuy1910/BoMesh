@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { archiveRows, parseArchivePayload } from "../src/modules/knowledge/reader/archive.ts";
-import { pagedTextMarks, pageText, searchNeedles, textMarks } from "../src/modules/knowledge/reader/marks.ts";
-import { coverFormat, surfaceView, UNAVAILABLE_COPY, viewerFormat } from "../src/modules/knowledge/reader/preview.ts";
-import { boxStyle, pageBoxes } from "../src/modules/knowledge/reader/highlights.ts";
-import { cellKey, cellRect, columnIndex, columnLetter, heldRect, parseTablePayload, rowGroups, sheetNotice, sheetRects, tableMarks, TablePayloadError } from "../src/modules/knowledge/reader/table.ts";
+import "./support/register-aliases.mjs";
+
+const { archiveRows, parseArchivePayload } = await import("../src/modules/knowledge/reader/archive.ts");
+const { pagedTextMarks, pageText, searchNeedles, textMarks } = await import("../src/modules/knowledge/reader/marks.ts");
+const { coverFormat, surfaceView, viewerFormat } = await import("../src/modules/knowledge/reader/preview.ts");
+const { boxStyle, pageBoxes } = await import("../src/modules/knowledge/reader/highlights.ts");
+const { cellKey, cellRect, columnIndex, columnLetter, heldRect, parseTablePayload, rowGroups, sheetNotice, sheetRects, tableMarks, TablePayloadError } = await import(
+  "../src/modules/knowledge/reader/table.ts"
+);
+const { readerText } = await import("../src/i18n/messages/reader.ts");
 
 const representation = (kind: string, extra: Record<string, unknown> = {}) => ({ kind, uri: `https://storage.test/${kind}`, mimeType: "x/y", sizeBytes: "10", ...extra });
 
@@ -25,7 +30,7 @@ test("PREPARING polls; UNAVAILABLE says why; a READY preview without a usable re
   assert.deepEqual(surfaceView({ state: "PREPARING" }), { state: "PREPARING" });
   for (const reason of ["FORMAT_NOT_SUPPORTED", "TOO_LARGE", "CONVERSION_FAILED"] as const) {
     assert.deepEqual(surfaceView({ state: "UNAVAILABLE", unavailableReason: reason }), { state: "UNAVAILABLE", reason });
-    assert.ok(UNAVAILABLE_COPY[reason].title);
+    assert.ok(readerText.vi.surface.unavailable[reason].title);
   }
   assert.deepEqual(surfaceView({ state: "READY" }), { state: "UNAVAILABLE", reason: "FORMAT_NOT_SUPPORTED" });
   assert.deepEqual(surfaceView({ state: "READY", representation: representation("HOLOGRAM") as never }), { state: "UNAVAILABLE", reason: "FORMAT_NOT_SUPPORTED" });

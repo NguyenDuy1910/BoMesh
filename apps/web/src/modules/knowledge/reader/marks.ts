@@ -13,9 +13,11 @@ export interface MarkRange {
 
 /* ═══════════════ Folding (accent- and case-insensitive, length-preserving) ═══════════════ */
 
+// i18n-exempt: diacritic folding of content (search matches Vietnamese letters).
 /** One character folded to one character ("Ệ" → "e", "đ" → "d"), so folded offsets are source offsets. */
 function foldChar(c: string): string {
   if (c.charCodeAt(0) < 128) return c.toLowerCase();
+  // i18n-exempt: diacritic folding of content.
   if (c === "đ" || c === "Đ") return "d";
   return c.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").charAt(0) || c;
 }

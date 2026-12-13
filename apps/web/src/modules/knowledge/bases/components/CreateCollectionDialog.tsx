@@ -8,7 +8,9 @@ import { useRef, useState } from "react";
 
 import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
 import { toast } from "@/components/ui/Toast";
+import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { openContribute } from "../../components/contribute-store";
@@ -21,6 +23,8 @@ import { accessInfo, collectionHref, DESC_MAX, GENERAL_ACCESS, NAME_MAX, nameErr
 export function CreateCollectionDialog({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   const { id, workspace } = useWorkspace();
   const qc = useQueryClient();
+  const tt = useMessages(collectionsText);
+  const t = tt.create;
   const router = useRouter();
   const collections = useKnowledgeBases({ showLocked: true });
   const [name, setName] = useState("");
@@ -30,8 +34,8 @@ export function CreateCollectionDialog({ isOpen, onClose }: { isOpen: boolean; o
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
-  const err = nameError(name, collections.data ?? []);
-  const shown = touched || (name.trim() && err.includes("exists")) ? err : "";
+  const { error: err, taken } = nameError(name, collections.data ?? []);
+  const shown = touched || taken ? err : "";
 
   function close() {
     onClose();
@@ -58,7 +62,7 @@ export function CreateCollectionDialog({ isOpen, onClose }: { isOpen: boolean; o
       invalidateKnowledge(qc, id);
       close();
       router.push(collectionHref(item.name));
-      toast(`Đã tạo “${item.displayName ?? name.trim()}”`, { action: { label: "Gửi tài liệu", onPress: () => openContribute({ collection: item.name }) } });
+      toast(tt.common.created({ name: item.displayName ?? name.trim() }), { action: { label: t.contribute, onPress: () => openContribute({ collection: item.name }) } });
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -73,27 +77,27 @@ export function CreateCollectionDialog({ isOpen, onClose }: { isOpen: boolean; o
       guard={busy}
       size="lg"
       icon={BookOpen}
-      title="Tạo kho tài liệu"
-      description="Nơi chứa tài liệu của một nhóm hoặc một chủ đề. Tiếp theo, hãy thêm tệp hoặc kết nối nguồn dữ liệu."
-      footerStart={<span className="t-xs muted">Bạn sẽ là chủ sở hữu. Bạn có thể đổi quyền truy cập bất cứ lúc nào.</span>}
+      title={t.title}
+      description={t.description}
+      footerStart={<span className="t-xs muted">{t.youOwnIt}</span>}
       footer={
         <>
           <Button variant="ghost" onPress={close} isDisabled={busy}>
-            Hủy
+            {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void create()} isPending={busy}>
             <Plus className="i" aria-hidden />
-            Tạo kho tài liệu
+            {t.title}
           </Button>
         </>
       }
     >
       <div className="kn-form">
         <TextField className="field" value={name} onChange={setName} isRequired isInvalid={!!shown} isDisabled={busy} maxLength={NAME_MAX} autoFocus>
-          <Label>Tên</Label>
+          <Label>{tt.common.name}</Label>
           <Input
             ref={nameRef}
-            placeholder="VD: Runbook thanh toán"
+            placeholder={t.namePlaceholder}
             onKeyDown={(e) => {
               if (e.key === "Enter") void create();
             }}
@@ -111,20 +115,20 @@ export function CreateCollectionDialog({ isOpen, onClose }: { isOpen: boolean; o
         </TextField>
         <TextField className="field" value={desc} onChange={setDesc} isDisabled={busy} maxLength={DESC_MAX}>
           <Label>
-            Mô tả <span className="label__opt">(không bắt buộc)</span>
+            {tt.common.description} <span className="label__opt">{tt.common.optional}</span>
           </Label>
           <Input
-            placeholder="VD: Runbook cho các kênh thanh toán"
+            placeholder={t.descriptionPlaceholder}
             onKeyDown={(e) => {
               if (e.key === "Enter") void create();
             }}
           />
-          <Description>Cho mọi người biết họ có thể hỏi về điều gì.</Description>
+          <Description>{t.descriptionHint}</Description>
         </TextField>
         <div className="field">
-          <span className="label">Ai có thể xem</span>
+          <span className="label">{t.whoCanSee}</span>
           <ChoiceGroup
-            label="Ai có thể xem"
+            label={t.whoCanSee}
             columns={3}
             value={access}
             onChange={setAccess}

@@ -6,8 +6,10 @@ import { Plus, Shield } from "lucide-react";
 import { Fragment, useState, type KeyboardEvent } from "react";
 
 import { ChoiceGroup, EmptyState, Gate, ItemIcon, SkeletonRows, Tick, toast } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import { createRole } from "../api";
 import { MEMBER_ROLE, isSwitchOn, roleNameError, type PermissionSwitch } from "../model";
@@ -45,11 +47,12 @@ export function RolesTab({
   creating: boolean;
   onCreatingChange: (open: boolean) => void;
 }) {
+  const t = useMessages(peopleText);
   const { ready, catalog, groups, label } = usePermissionGroups();
   const [focus, setFocus] = useState<string | null>(null);
 
   return (
-    <Gate query={query} skeleton={<SkeletonRows rows={5} />} isEmpty={(d) => !d.roles.length} empty={<EmptyState icon={Shield} boxed title="Chưa có vai trò" description="Vai trò quyết định mọi người có thể làm gì trong không gian làm việc này." />}>
+    <Gate query={query} skeleton={<SkeletonRows rows={5} />} isEmpty={(d) => !d.roles.length} empty={<EmptyState icon={Shield} boxed title={t.roles.emptyTitle} description={t.roles.emptyDescription} />}>
       {(dir) => {
         if (!ready) return <SkeletonRows rows={5} />;
         const roles = dir.roles;
@@ -67,15 +70,15 @@ export function RolesTab({
         return (
           <>
             <div className="ppl-mx-pick">
-              <RoleSelect value={shown.name} roles={roles} onChange={setFocus} ariaLabel="Vai trò cần xem" fullWidth />
+              <RoleSelect value={shown.name} roles={roles} onChange={setFocus} ariaLabel={t.roles.pickLabel} fullWidth />
             </div>
             <div className="ppl-mx table-root table-root--primary">
               <div className="table__scroll-container">
-                <table className="table__content" aria-label="Vai trò và quyền">
+                <table className="table__content" aria-label={t.roles.tableLabel}>
                   <thead className="table__header">
                     <tr>
                       <th scope="col" className="table__column ppl-mx__perm">
-                        <span className="sr-only">Quyền</span>
+                        <span className="sr-only">{t.roles.permissions}</span>
                       </th>
                       {roles.map((r) => (
                         <th key={r.name} scope="col" className={clsx("table__column ppl-mx__role", r === shown && "is-focus")}>
@@ -109,7 +112,7 @@ export function RolesTab({
                         {g.items.map((item) => (
                           <tr key={item.id} className="table__row ppl-mx__row">
                             <th scope="row" className="table__cell ppl-mx__perm">
-                              {item.title}
+                              {item.title(t)}
                             </th>
                             {roles.map((r) => (
                               <td key={r.name} className={clsx("table__cell ppl-mx__cell", r === shown && "is-focus")}>
@@ -136,6 +139,7 @@ export function RolesTab({
 /** Create role (preview `M['ppl-role-form']`): name, description and a starting point; the new role's drawer opens next. */
 function CreateRoleDialog({ dir, switches, onClose, onCreated }: { dir: Directory; switches: readonly PermissionSwitch[]; onClose: () => void; onCreated: (name: string) => void }) {
   const { ws, refresh } = usePeopleClient();
+  const t = useMessages(peopleText);
   const { catalog } = usePermissionGroups();
   const [name, setName] = useState("");
   const [desc, setDesc] = useState("");
@@ -148,8 +152,10 @@ function CreateRoleDialog({ dir, switches, onClose, onCreated }: { dir: Director
   // Starting points: the Member role (when it exists) or nothing. Counted in switches, like the matrix.
   const memberHeld = new Set(member?.permissions);
   const starts = [
-    ...(member ? [{ value: member.name, title: member.label, description: `${switches.filter((item) => isSwitchOn(item, memberHeld, catalog)).length}/${switches.length} quyền` }] : []),
-    { value: "empty", title: "Bắt đầu trống", description: "Chỉ bật những gì cần" },
+    ...(member
+      ? [{ value: member.name, title: member.label, description: t.createRole.startShare({ on: switches.filter((item) => isSwitchOn(item, memberHeld, catalog)).length, total: switches.length }) }]
+      : []),
+    { value: "empty", title: t.createRole.startEmpty, description: t.createRole.startEmptyDescription },
   ];
 
   async function save() {
@@ -165,7 +171,7 @@ function CreateRoleDialog({ dir, switches, onClose, onCreated }: { dir: Director
       await refresh();
       onClose();
       onCreated(created.name ?? "");
-      toast(`Đã tạo ${created.displayName}`);
+      toast(t.createRole.created({ name: created.displayName }));
     } catch (error) {
       fail(error);
       setBusy(false);
@@ -183,35 +189,35 @@ function CreateRoleDialog({ dir, switches, onClose, onCreated }: { dir: Director
       guard={busy}
       size="lg"
       icon={Shield}
-      title="Tạo vai trò"
-      description="Chọn điểm bắt đầu, rồi tinh chỉnh từng quyền."
-      footerStart="Chưa ai có vai trò này cho đến khi bạn gán."
+      title={t.createRole.title}
+      description={t.createRole.description}
+      footerStart={t.createRole.footer}
       footer={
         <>
           <Button variant="ghost" isDisabled={busy} onPress={onClose}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" isPending={busy} onPress={() => void save()}>
             <Plus className="i" aria-hidden />
-            Tạo vai trò
+            {t.createRole.create}
           </Button>
         </>
       }
     >
       <TextField value={name} onChange={setName} isRequired isInvalid={Boolean(err)} isDisabled={busy} maxLength={40} autoFocus>
-        <Label>Tên</Label>
-        <Input id="ppl-rf-name" placeholder="VD: Trưởng nhóm hỗ trợ" onKeyDown={onEnter} />
+        <Label>{t.common.name}</Label>
+        <Input id="ppl-rf-name" placeholder={t.createRole.namePlaceholder} onKeyDown={onEnter} />
         <FieldError>{err}</FieldError>
       </TextField>
       <TextField value={desc} onChange={setDesc} isDisabled={busy} maxLength={90}>
         <Label>
-          Mô tả <span className="label__opt">(không bắt buộc)</span>
+          {t.common.description} <span className="label__opt">{t.common.optional}</span>
         </Label>
-        <Input placeholder="Người có vai trò này làm gì" onKeyDown={onEnter} />
+        <Input placeholder={t.createRole.descriptionPlaceholder} onKeyDown={onEnter} />
       </TextField>
       <div className="field">
-        <span className="label">Bắt đầu từ</span>
-        <ChoiceGroup label="Bắt đầu từ" name="ppl-rf-from" columns={starts.length} value={from} onChange={setFrom} options={starts} isDisabled={busy} />
+        <span className="label">{t.createRole.startFrom}</span>
+        <ChoiceGroup label={t.createRole.startFrom} name="ppl-rf-from" columns={starts.length} value={from} onChange={setFrom} options={starts} isDisabled={busy} />
       </div>
     </Dialog>
   );

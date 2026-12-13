@@ -6,6 +6,8 @@ import remarkGfm from "remark-gfm";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { readerText } from "@/i18n/messages/reader";
+import { useMessages } from "@/lib/i18n";
 
 import { NO_TEXT_MARKS, searchNeedles, textMarks, type TextMarks } from "../marks";
 import { DocumentViewer } from "./DocumentViewer";
@@ -21,13 +23,15 @@ const readText = (response: Response) => response.text();
  * one monospaced page labelled with its `language`. Search words are marked.
  */
 export function TextView({ fileKey, representation, refresh, highlight, focusHit, onMarks, onDownload }: ViewerProps) {
+  const m = useMessages();
+  const t = useMessages(readerText).viewer;
   const body = useRepresentationBody({ fileKey, representation, refresh }, readText);
   const markdown = representation.textFormat === "MARKDOWN";
 
   if (body.isPending) {
     return (
       <DocumentViewer format={markdown ? "markdown" : "text"} count={1}>
-        <section className="doc-page doc-page--text" aria-busy="true" aria-label="Đang tải">
+        <section className="doc-page doc-page--text" aria-busy="true" aria-label={m.common.loading}>
           {[92, 76, 84, 60].map((w) => (
             <span key={w} className="skeleton skeleton--line block" style={{ width: `${w}%`, marginBottom: 10 }} />
           ))}
@@ -35,11 +39,11 @@ export function TextView({ fileKey, representation, refresh, highlight, focusHit
       </DocumentViewer>
     );
   }
-  if (body.isError) return <ErrorState title="Không tải được tệp này" error={body.error} onRetry={() => void body.refetch()} />;
+  if (body.isError) return <ErrorState title={t.fileLoadFailed} error={body.error} onRetry={() => void body.refetch()} />;
   return (
     <>
       <TextBody text={body.data} markdown={markdown} language={representation.language} highlight={highlight} focusHit={focusHit} onMarks={onMarks} />
-      {representation.truncated ? <CutNotice onDownload={onDownload}>Đang hiển thị 1 MB đầu tiên — tải xuống để xem phần còn lại.</CutNotice> : null}
+      {representation.truncated ? <CutNotice onDownload={onDownload}>{t.textCut}</CutNotice> : null}
     </>
   );
 }
@@ -59,6 +63,7 @@ function TextBody({
   focusHit: number;
   onMarks: ViewerProps["onMarks"];
 }) {
+  const t = useMessages(readerText).viewer;
   const needles = useMemo(() => (highlight?.q ? searchNeedles(highlight.q, text, highlight.cited) : []), [highlight?.q, highlight?.cited, text]);
   const marking = needles.length > 0;
 
@@ -94,7 +99,7 @@ function TextBody({
   if (!text.trim()) {
     return (
       <div className="doc-state">
-        <EmptyState title="Tệp này trống" />
+        <EmptyState title={t.fileEmpty} />
       </div>
     );
   }

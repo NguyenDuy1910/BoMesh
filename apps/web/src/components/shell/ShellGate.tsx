@@ -8,6 +8,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Page } from "@/components/ui/Page";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
+import { shellText } from "@/i18n/messages/shell";
 import { useMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
 import { LANDING_PATH } from "@/lib/navigation";
@@ -123,6 +124,7 @@ function SessionBoundary({ platform, children }: { platform?: boolean; children:
 export function WorkspaceShell({ children }: { children: ReactNode }) {
   const href = useCurrentHref();
   const router = useRouter();
+  const t = useMessages(shellText);
   return (
     <SessionBoundary>
       <WorkspaceProvider
@@ -135,11 +137,11 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
                 <Page>
                   <ErrorState
                     error={error}
-                    title="Không mở được không gian làm việc này"
+                    title={t.workspaceFailed.title}
                     onRetry={retry}
                     actions={
                       <Button variant="secondary" onPress={() => router.push("/workspaces")}>
-                        Chọn không gian làm việc khác
+                        {t.workspaceFailed.chooseAnother}
                       </Button>
                     }
                   />

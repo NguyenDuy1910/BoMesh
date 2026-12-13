@@ -3,7 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { AppIcon } from "@/components/ui/AppIcon";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { api, call, resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { useSource } from "../queries";
@@ -24,6 +26,7 @@ export function appKeyOf(connector: string | undefined): string {
 /** Where a resource came from: the source's connector glyph, or the upload glyph. */
 export function useSourceApp(source: string | undefined): { app: string; name: string } {
   const { id } = useWorkspace();
+  const t = useMessages(knowledgeText).source;
   const src = useSource(source);
   const connection = useQuery({
     queryKey: [id, "connections", resourceId(src.data?.connection)],
@@ -32,8 +35,8 @@ export function useSourceApp(source: string | undefined): { app: string; name: s
     staleTime: 10 * 60_000,
     retry: false,
   });
-  if (!source) return { app: "upload", name: "Tệp đã tải lên" };
-  return { app: connection.data ? appKeyOf(connection.data.connector) : "website", name: src.data?.displayName || "Nguồn dữ liệu đã kết nối" };
+  if (!source) return { app: "upload", name: t.uploaded };
+  return { app: connection.data ? appKeyOf(connection.data.connector) : "website", name: src.data?.displayName || t.connected };
 }
 
 export function SourceIcon({ source, size = "sm" }: { source: string | undefined; size?: "sm" | "md" | "lg" }) {

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { ChoiceGroup, Disclosure, ErrorState, IconButton, Page, PageHeader, SaveBar, SkeletonCards, StatusChip, SwitchRow, toast } from "@/components/ui";
+import { assistantSettingsText } from "@/i18n/messages/assistant-settings";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -17,10 +18,10 @@ import { useRolesQuery } from "@/modules/people/queries";
 
 import { updateAssistant } from "../api";
 import {
+  ANSWER_LENGTHS,
   MAX_INSTRUCTIONS,
   MAX_STARTERS,
   MAX_WELCOME,
-  STYLES,
   draftErrors,
   draftKey,
   moveStarter,
@@ -59,6 +60,7 @@ const EVERYONE = "everyone";
  */
 export function AssistantPage() {
   const m = useMessages();
+  const t = useMessages(assistantSettingsText);
   const { id: ws } = useWorkspace();
   const query = useQuery({ queryKey: chatKeys.assistant(ws), queryFn: () => getAssistant(ws) });
   const [previewing, setPreviewing] = useState(false);
@@ -70,7 +72,7 @@ export function AssistantPage() {
           query.data ? (
             <Button variant="secondary" className="asst-prev-open" onPress={() => setPreviewing(true)}>
               <Eye className="i" aria-hidden />
-              Xem trước
+              {t.page.preview}
             </Button>
           ) : null
         }
@@ -78,7 +80,7 @@ export function AssistantPage() {
       {query.data ? (
         <AssistantEditor key={query.data.etag} published={query.data as AssistantLike} previewing={previewing} onPreviewClose={() => setPreviewing(false)} />
       ) : query.isError ? (
-        <ErrorState error={query.error} title="Không tải được cài đặt trợ lý" onRetry={() => void query.refetch()} />
+        <ErrorState error={query.error} title={t.page.loadFailed} onRetry={() => void query.refetch()} />
       ) : (
         <div className="asst-layout">
           <div className="stack gap-16">
@@ -97,6 +99,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
   const router = useRouter();
   const qc = useQueryClient();
   const { id: ws } = useWorkspace();
+  const t = useMessages(assistantSettingsText);
   const workspaceRoles = useRolesQuery();
   const [draft, setDraft] = useState<AssistantDraft>(() => toDraft(published));
   const [tried, setTried] = useState(false);
@@ -111,7 +114,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
   const nErr = Object.keys(errs).length;
   const dirty = draftKey(draft) !== draftKey(toDraft(published));
   const roles = workspaceRoles.data ?? [];
-  const roleName = (name: string) => roles.find((r) => r.name === name)?.label ?? "Thành viên";
+  const roleName = (name: string) => roles.find((r) => r.name === name)?.label ?? t.memberRole;
   const ownCount = rolesOf(draft)?.length ?? 0;
   const touch = (k: string) => setTouched((t) => (t[k] ? t : { ...t, [k]: true }));
   const setList = (next: Starter[]) => setDraft((d) => ({ ...d, starters: { ...d.starters, [listKey]: next } }));
@@ -131,7 +134,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
       const { body, updateMask } = toPatch(draft, published);
       const saved = await updateAssistant(ws, body, updateMask);
       qc.setQueryData(chatKeys.assistant(ws), saved);
-      toast("Đã công bố trợ lý", { action: { label: "Mở trò chuyện", onPress: () => router.push("/chat") } });
+      toast(t.page.published, { action: { label: t.page.openChat, onPress: () => router.push("/chat") } });
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
       setBusy(false);
@@ -143,23 +146,23 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
     setTried(false);
     setTouched({});
     setAudience("");
-    toast("Đã hủy thay đổi", { tone: "accent" });
+    toast(t.page.discarded, { tone: "accent" });
   };
 
   const note = !audience
     ? ownCount
-      ? `Hiển thị cho người có vai trò chưa có gợi ý riêng (${plural(ownCount, "role")} đã có).`
-      : "Hiển thị cho mọi người trong không gian làm việc."
+      ? t.audience.shownToRest(ownCount)
+      : t.audience.shownToAll
     : own
-      ? `Hiển thị cho người có vai trò ${roleName(audience)}.`
-      : `Người có vai trò ${roleName(audience)} thấy gợi ý của Mọi thành viên.`;
+      ? t.audience.shownToRole({ role: roleName(audience) })
+      : t.audience.roleSeesAll({ role: roleName(audience) });
 
   const starters =
     audience && !own ? (
       <div className="asst-aud-empty">
         <Button size="sm" variant="secondary" onPress={() => setDraft((d) => ({ ...d, starters: { ...d.starters, [audience]: (d.starters[""] ?? []).map((s) => ({ ...s })) } }))}>
           <Plus className="i" aria-hidden />
-          {`Tạo gợi ý riêng cho ${roleName(audience)}`}
+          {t.audience.createOwn({ role: roleName(audience) })}
         </Button>
       </div>
     ) : (
@@ -174,30 +177,30 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
                 touch(key);
               };
               return (
-                <div key={i} className="asst-starter" role="group" aria-label={`Gợi ý mở đầu ${i + 1}`}>
+                <div key={i} className="asst-starter" role="group" aria-label={t.starters.starter(i + 1)}>
                   <div className="asst-starter__fields">
                     <TextField value={s.title} onChange={(title) => edit({ title }, tk)} isInvalid={Boolean(show(tk))} maxLength={40}>
-                      <Label>Tiêu đề</Label>
-                      <Input placeholder="Tìm chính sách" translate="no" />
+                      <Label>{t.starters.title}</Label>
+                      <Input placeholder={t.starters.titlePlaceholder} translate="no" />
                       <FieldError>{show(tk)}</FieldError>
                     </TextField>
                     <TextField value={s.prompt} onChange={(prompt) => edit({ prompt }, pk)} isInvalid={Boolean(show(pk))} maxLength={160}>
-                      <Label>Câu lệnh</Label>
-                      <Input placeholder="Quy chế công tác nói gì về công tác phí?" translate="no" />
+                      <Label>{t.starters.prompt}</Label>
+                      <Input placeholder={t.starters.promptPlaceholder} translate="no" />
                       <FieldError>{show(pk)}</FieldError>
                     </TextField>
                   </div>
                   <div className="asst-starter__actions">
-                    <IconButton icon={ArrowUp} tip="Chuyển lên" size="sm" isDisabled={i === 0} onPress={() => (setList(moveStarter(list, i, -1)), setTouched({}))} />
-                    <IconButton icon={ArrowDown} tip="Chuyển xuống" size="sm" isDisabled={i === list.length - 1} onPress={() => (setList(moveStarter(list, i, 1)), setTouched({}))} />
-                    <IconButton icon={Trash2} tip="Gỡ gợi ý mở đầu" size="sm" onPress={() => (setList(list.filter((_, j) => j !== i)), setTouched({}))} />
+                    <IconButton icon={ArrowUp} tip={t.starters.moveUp} size="sm" isDisabled={i === 0} onPress={() => (setList(moveStarter(list, i, -1)), setTouched({}))} />
+                    <IconButton icon={ArrowDown} tip={t.starters.moveDown} size="sm" isDisabled={i === list.length - 1} onPress={() => (setList(moveStarter(list, i, 1)), setTouched({}))} />
+                    <IconButton icon={Trash2} tip={t.starters.remove} size="sm" onPress={() => (setList(list.filter((_, j) => j !== i)), setTouched({}))} />
                   </div>
                 </div>
               );
             })}
           </div>
         ) : (
-          <p className="t-sm muted">{audience ? `Chưa có gợi ý. ${roleName(audience)} chỉ thấy lời chào.` : "Chưa có gợi ý. Mọi thành viên chỉ thấy lời chào."}</p>
+          <p className="t-sm muted">{audience ? t.starters.noneForRole({ role: roleName(audience) }) : t.starters.noneForAll}</p>
         )}
         <div className="row between gap-8">
           {list.length < MAX_STARTERS ? (
@@ -210,7 +213,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
               }}
             >
               <Plus className="i" aria-hidden />
-              Thêm gợi ý mở đầu
+              {t.starters.add}
             </Button>
           ) : (
             <span />
@@ -226,35 +229,35 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
     <>
       <div className="asst-layout">
         <div className="asst-form">
-          <Card title="Hướng dẫn">
-            <TextField value={draft.instructions} onChange={(instructions) => setDraft((d) => ({ ...d, instructions }))} isInvalid={Boolean(show("instructions"))} aria-label="Hướng dẫn">
+          <Card title={t.form.instructions}>
+            <TextField value={draft.instructions} onChange={(instructions) => setDraft((d) => ({ ...d, instructions }))} isInvalid={Boolean(show("instructions"))} aria-label={t.form.instructions}>
               <TextArea rows={7} />
               {show("instructions") ? (
                 <FieldError>{show("instructions")}</FieldError>
               ) : (
                 <div className="row between gap-12">
-                  <Description>Phục vụ ai, ưu tiên gì, tránh gì.</Description>
+                  <Description>{t.form.instructionsHint}</Description>
                   <Counter n={draft.instructions.length} max={MAX_INSTRUCTIONS} />
                 </div>
               )}
             </TextField>
           </Card>
-          <Card title="Kiểu trả lời">
+          <Card title={t.form.answerStyle}>
             <div className="asst-style">
               <ChoiceGroup
-                label="Kiểu trả lời"
+                label={t.form.answerStyle}
                 name="asst-style"
                 columns={3}
                 value={draft.style}
                 onChange={(style) => setDraft((d) => ({ ...d, style }))}
-                options={STYLES.map((s) => ({ value: s.value, title: s.title, description: s.description }))}
+                options={ANSWER_LENGTHS.map((value) => ({ value, title: t.styles[value].title, description: t.styles[value].description }))}
               />
             </div>
           </Card>
-          <Card title="Trang chủ trò chuyện" description="Những gì mọi người thấy khi bắt đầu cuộc trò chuyện mới.">
+          <Card title={t.form.chatHome} description={t.form.chatHomeDescription}>
             <TextField value={draft.welcome} onChange={(v) => (setDraft((d) => ({ ...d, welcome: v })), touch("welcome"))} isRequired isInvalid={Boolean(show("welcome"))}>
-              <Label>Lời chào</Label>
-              <Input placeholder="Tôi có thể giúp bạn tìm gì?" translate="no" />
+              <Label>{t.form.welcome}</Label>
+              <Input placeholder={t.form.welcomePlaceholder} translate="no" />
               {show("welcome") ? (
                 <FieldError>{show("welcome")}</FieldError>
               ) : (
@@ -265,7 +268,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
             </TextField>
             <div className="asst-aud-row">
               <span className="label" id="asst-aud-label">
-                Gợi ý mở đầu cho
+                {t.audience.startersFor}
               </span>
               <Select
                 aria-labelledby="asst-aud-label"
@@ -279,13 +282,13 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
                 </Select.Trigger>
                 <Select.Popover>
                   <ListBox>
-                    <ListBox.Item id={EVERYONE} textValue="Mọi thành viên">
-                      Mọi thành viên
+                    <ListBox.Item id={EVERYONE} textValue={t.audience.allMembers}>
+                      {t.audience.allMembers}
                       <ListBox.ItemIndicator />
                     </ListBox.Item>
                     {roles.length ? (
                       <ListBox.Section>
-                        <Header>Vai trò</Header>
+                        <Header>{t.audience.roles}</Header>
                         {roles.map((r) => {
                           const label = `${r.label}${draft.starters[r.name] ? ` · ${plural(draft.starters[r.name].length, "starter")}` : ""}`;
                           return (
@@ -313,45 +316,45 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
                     setTouched({});
                   }}
                 >
-                  Dùng gợi ý của Mọi thành viên
+                  {t.audience.useAllMembers}
                 </button>
               ) : null}
             </div>
             <p className="t-xs muted asst-aud-note">{note}</p>
             {starters}
           </Card>
-          <Disclosure icon={SlidersHorizontal} title="Khả năng" summary={draft.fileWork ? "Đã bật tất cả" : "Đã bật 1/2"}>
-            <p className="t-sm muted asst-caps__note">Câu trả lời luôn lấy từ tài liệu của tổ chức.</p>
+          <Disclosure icon={SlidersHorizontal} title={t.capabilities.title} summary={draft.fileWork ? t.capabilities.allOn : t.capabilities.oneOfTwo}>
+            <p className="t-sm muted asst-caps__note">{t.capabilities.note}</p>
             <div className="asst-switches">
-              <SwitchRow title="Trích dẫn nguồn" description="Mỗi nhận định đều liên kết đến đoạn trích gốc." isSelected isDisabled onChange={() => undefined} />
+              <SwitchRow title={t.capabilities.cite} description={t.capabilities.citeDescription} isSelected isDisabled onChange={() => undefined} />
               <SwitchRow
-                title="Phân tích và tạo tệp"
-                description="Đọc bảng tính, tính toán và tạo tài liệu, bảng tính."
+                title={t.capabilities.fileWork}
+                description={t.capabilities.fileWorkDescription}
                 isSelected={draft.fileWork}
                 onChange={(fileWork) => setDraft((d) => ({ ...d, fileWork }))}
               />
             </div>
           </Disclosure>
         </div>
-        <aside className="asst-preview" aria-label="Xem trước">
+        <aside className="asst-preview" aria-label={t.page.preview}>
           <div className="card asst-prev">
-            <PreviewBody draft={draft} list={list} as={audience ? `Như ${roleName(audience)} thấy` : "Như mọi người thấy"} />
+            <PreviewBody draft={draft} list={list} as={audience ? t.preview.asRole({ role: roleName(audience) }) : t.preview.asEveryone} />
           </div>
         </aside>
       </div>
       <SideDrawer
         isOpen={previewing}
         onClose={onPreviewClose}
-        title="Xem trước"
-        description="Những gì mọi người thấy với các thay đổi chưa công bố."
+        title={t.page.preview}
+        description={t.preview.description}
         foot={
           <Button variant="primary" onPress={onPreviewClose}>
-            Quay lại chỉnh sửa
+            {t.preview.backToEditing}
           </Button>
         }
       >
         <div className="asst-prev asst-prev--sheet">
-          <PreviewBody draft={draft} list={list} as={audience ? `Như ${roleName(audience)} thấy` : "Như mọi người thấy"} />
+          <PreviewBody draft={draft} list={list} as={audience ? t.preview.asRole({ role: roleName(audience) }) : t.preview.asEveryone} />
         </div>
       </SideDrawer>
       <SaveBar
@@ -359,28 +362,18 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
         isSaving={busy}
         onDiscard={discard}
         onSave={() => void publish()}
-        saveLabel="Công bố"
-        message={`Thay đổi chưa lưu${tried && nErr ? ` · ${plural(nErr, "field")} cần sửa` : ""}`}
+        saveLabel={t.page.publish}
+        message={t.page.unsaved(tried ? nErr : 0)}
       />
     </>
   );
 }
 
-/** A sample answer for the style preview: content in the interface language, so the admin judges the style on a Vietnamese answer. */
-const SAMPLE = {
-  q: "Công tác phí được tính thế nào?",
-  short: "Công tác trong nước được 500.000 đ/ngày, nước ngoài 110 USD/ngày cho tiền ăn.",
-  lead: "Công tác phí chi trả tiền ăn và chi phí phát sinh khi đi công tác.",
-  list: ["Trong nước: 500.000 đ/ngày", "Nước ngoài: 110 USD/ngày", "Ngày di chuyển được tính 75%"],
-  sub: "Cách thanh toán",
-  steps: ["Khai báo chuyến công tác trong vòng 30 ngày.", "Chỉ đính kèm hóa đơn lưu trú.", "Quản lý duyệt, Phòng Tài chính chi trả vào kỳ kế tiếp."],
-  close: "Trường hợp ngoại lệ, hãy hỏi Phòng Tài chính trước khi đi.",
-  docs: ["1 Quy chế công tác phí.pdf", "2 Hướng dẫn thanh toán.docx"],
-} as const;
-
 /** The live preview (preview `previewBody`): chat home with the welcome and starters, then a sample answer in the chosen style. */
 function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonly Starter[]; as: string }) {
-  const t = SAMPLE;
+  const text = useMessages(assistantSettingsText);
+  // A sample answer for the style preview: content in the interface language, so the admin judges the style in it.
+  const t = text.sample;
   const welcome = draft.welcome.trim();
   const tiles = list.filter((s) => s.title.trim() || s.prompt.trim());
   const cite = (n: number) => <sup className="asst-cite">{n}</sup>;
@@ -389,16 +382,16 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
       <div className="row between gap-8">
         <span className="t-label asst-prev__title">
           <Eye className="i i-sm" aria-hidden />
-          Xem trước trực tiếp
+          {text.preview.live}
         </span>
         <span className="t-xs muted truncate">{as}</span>
       </div>
       <div className="asst-prev__home">
         <div className={welcome ? "asst-prev__welcome" : "asst-prev__welcome is-empty"} translate={welcome ? "no" : undefined}>
-          {welcome || "Lời chào"}
+          {welcome || text.preview.welcomeEmpty}
         </div>
         <div className="asst-prev__composer">
-          <span className="truncate">Hỏi bất cứ điều gì…</span>
+          <span className="truncate">{text.preview.askAnything}</span>
           <span className="row gap-6">
             {draft.fileWork ? <Paperclip className="i i-sm" aria-hidden /> : null}
             <span className="asst-prev__send">
@@ -410,7 +403,7 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
           <div className="asst-prev__tiles">
             {tiles.map((s, i) => (
               <div key={i} className="asst-prev__tile" translate="no">
-                <div className="medium truncate">{s.title.trim() || "Chưa đặt tên"}</div>
+                <div className="medium truncate">{s.title.trim() || text.preview.untitled}</div>
                 <div className="t-xs muted truncate">{s.prompt.trim() || "—"}</div>
               </div>
             ))}
@@ -418,7 +411,7 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
         ) : null}
       </div>
       <hr className="separator" />
-      <div className="t-xs muted">{`Câu trả lời mẫu · ${STYLES.find((s) => s.value === draft.style)?.title}`}</div>
+      <div className="t-xs muted">{text.preview.sampleAnswer({ style: text.styles[draft.style].title })}</div>
       <div className="asst-prev__chat" translate="no">
         <div className="asst-prev__q">{t.q}</div>
         <div className="asst-prev__a">

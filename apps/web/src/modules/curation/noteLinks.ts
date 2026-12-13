@@ -1,6 +1,6 @@
 /**
  * A contributor's note as lines of text and links (preview `noteBody`): a line that is only "Label: URL" (an
- * import's "Nguồn: …") becomes a labelled source; any other http(s) address becomes a link chip inside its line.
+ * import's source line) becomes a labelled source; any other http(s) address becomes a link chip inside its line.
  * Pure (no React), so the parsing is unit-tested.
  */
 

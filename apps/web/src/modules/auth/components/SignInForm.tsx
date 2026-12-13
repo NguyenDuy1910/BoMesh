@@ -4,7 +4,9 @@ import { Alert, Button, FieldError, Form, Input, Label, TextField } from "@herou
 import NextLink from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 
+import { authPagesText } from "@/i18n/messages/auth-pages";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { textOf, useMessages } from "@/lib/i18n";
 import type { StoredSession } from "@/lib/session";
 import { signInWithGoogle, signInWithPassword } from "@/modules/auth/api";
 import { PasswordInput } from "@/modules/auth/components/AuthLayout";
@@ -19,8 +21,9 @@ interface Errors {
 
 function signInError(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.reason === "INVALID_CREDENTIALS" || error.status === 401) return "Email hoặc mật khẩu không đúng";
-    if (error.reason === "USER_SUSPENDED") return "Tài khoản này đã bị tạm ngưng. Hãy liên hệ quản trị viên.";
+    const t = textOf(authPagesText).signIn;
+    if (error.reason === "INVALID_CREDENTIALS" || error.status === 401) return t.wrongCredentials;
+    if (error.reason === "USER_SUSPENDED") return t.suspended;
   }
   return errorMessage(error);
 }
@@ -53,6 +56,8 @@ export function SignInForm({
   /** What is typed as the email or username (the dialog carries an email on to Create account). */
   onIdChange?: (id: string) => void;
 }) {
+  const t = useMessages(authPagesText);
+  const m = useMessages();
   const [id, setId] = useState(initialId);
   const [pw, setPw] = useState("");
   const [errors, setErrors] = useState<Errors>({});
@@ -77,7 +82,7 @@ export function SignInForm({
   function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const e: Errors = { id: validateIdentifier(id), pw: pw ? undefined : "Nhập mật khẩu." };
+    const e: Errors = { id: validateIdentifier(id), pw: pw ? undefined : t.validation.passwordRequired };
     if (e.id || e.pw) {
       setErrors(e);
       (e.id ? idRef.current : pwRef.current?.querySelector("input"))?.focus();
@@ -98,7 +103,7 @@ export function SignInForm({
   ) : null;
   const or = googleClientId ? (
     <div className="au-or" role="separator">
-      <span>hoặc</span>
+      <span>{t.or}</span>
     </div>
   ) : null;
 
@@ -125,7 +130,7 @@ export function SignInForm({
           name="username"
           autoFocus={!initialId}
         >
-          <Label>Email hoặc tên người dùng</Label>
+          <Label>{t.signIn.identifier}</Label>
           <Input ref={idRef} placeholder="name@company.com" />
           <FieldError>{errors.id}</FieldError>
         </TextField>
@@ -140,12 +145,12 @@ export function SignInForm({
           isInvalid={!!errors.pw}
           name="password"
         >
-          <Label>Mật khẩu</Label>
+          <Label>{t.password}</Label>
           <PasswordInput autoComplete="current-password" autoFocus={!!initialId} />
           {/* After the input, so Tab goes email → password; the grid shows it at the end of the label row. */}
           {forgot ? (
             <NextLink href={forgot.href(typedEmail)} onClick={forgot.onLeave} className="link link-button au-forgot">
-              Quên mật khẩu?
+              {t.signIn.forgot}
             </NextLink>
           ) : null}
           <FieldError>{errors.pw}</FieldError>
@@ -161,7 +166,7 @@ export function SignInForm({
           </div>
         ) : null}
         <Button type="submit" variant="primary" size="lg" fullWidth isPending={busy === "pw"} isDisabled={!!busy && busy !== "pw"}>
-          Đăng nhập
+          {m.auth.signIn}
         </Button>
       </Form>
       {googleLast ? (

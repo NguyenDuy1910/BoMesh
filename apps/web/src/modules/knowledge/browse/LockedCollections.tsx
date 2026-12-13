@@ -6,7 +6,9 @@ import { useState } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { List, ListItem } from "@/components/ui/List";
+import { browseText } from "@/i18n/messages/browse";
 import { relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import type { Item } from "../api";
 import { BaseMark } from "../bases/components/BaseMark";
@@ -17,6 +19,7 @@ import { KnowledgeModal } from "../components/KnowledgeModal";
 
 /** Browse filtered to a collection the caller can't read (preview `X.kbLocked`): who owns it and how to ask. */
 export function LockedCollection({ base }: { base: Item }) {
+  const t = useMessages(browseText).locked;
   const mine = useMyAccessRequest(base.name);
   const owners = ownersLabel(base);
   return (
@@ -24,12 +27,8 @@ export function LockedCollection({ base }: { base: Item }) {
       icon={Lock}
       boxed
       compact
-      title={mine.data ? "Yêu cầu của bạn đã được gửi đến chủ sở hữu" : `${base.displayName ?? ""} chưa được chia sẻ với bạn`}
-      description={
-        mine.data
-          ? `Bạn đã gửi yêu cầu ${relInline(mine.data.createTime)}. Tài liệu sẽ xuất hiện ở đây ngay khi được duyệt.`
-          : `${owners ? `${owners}. ` : ""}Hãy yêu cầu quyền truy cập để tìm và đọc tài liệu trong đó.`
-      }
+      title={mine.data ? t.requestSent : t.notShared({ name: base.displayName ?? "" })}
+      description={mine.data ? t.requested({ when: relInline(mine.data.createTime) }) : owners ? t.askAccessOwners({ owners }) : t.askAccess}
       actions={<RequestAccessCta base={base} variant="primary" size="md" />}
     />
   );
@@ -37,24 +36,25 @@ export function LockedCollection({ base }: { base: Item }) {
 
 /** One quiet way in to the collections people can see but not open (preview `lockedNote` + `M['kb-locked']`). */
 export function LockedNote({ bases }: { bases: readonly Item[] }) {
+  const t = useMessages(browseText);
   const [open, setOpen] = useState(false);
   return (
     <>
       <button type="button" className="cat-locked" onClick={() => setOpen(true)}>
         <Lock className="i i-sm" aria-hidden />
-        <span>Một số kho tài liệu chưa được chia sẻ với bạn</span>
+        <span>{t.locked.note}</span>
         <ArrowRight className="i i-sm" aria-hidden />
       </button>
       <KnowledgeModal
         isOpen={open}
         onClose={() => setOpen(false)}
         size="md"
-        title="Kho tài liệu bị hạn chế"
+        title={t.locked.title}
         icon={Lock}
-        description="Tài liệu trong các kho tài liệu này bị ẩn cho đến khi chủ sở hữu chia sẻ với bạn."
+        description={t.locked.description}
         footer={
           <Button variant="ghost" onPress={() => setOpen(false)}>
-            Đóng
+            {t.close}
           </Button>
         }
       >

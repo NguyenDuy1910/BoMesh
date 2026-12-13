@@ -4,8 +4,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 
 import { toast } from "@/components/ui/Toast";
+import { projectsText } from "@/i18n/messages/projects";
 import { errorMessage, resourceId } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import type { Item } from "@/modules/knowledge/api";
 
 import { projectsAdapter } from "./adapter";
@@ -21,6 +22,7 @@ const fail = (error: unknown) => toast(errorMessage(error), { tone: "danger" });
  * reversible changes apply at once with Undo (Undo restores silently), and deleting the open page goes one level up.
  */
 export function useProjectActions() {
+  const t = useMessages(projectsText);
   const qc = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
@@ -46,7 +48,7 @@ export function useProjectActions() {
   async function renameConversation(conversation: Conversation, displayName: string) {
     const before = conversation.displayName ?? "";
     await setTitle(conversation, displayName);
-    toast(`Đã đổi tên thành “${displayName}”`, { undo: () => void setTitle(conversation, before).catch(fail) });
+    toast(t.toast.renamed({ name: displayName }), { undo: () => void setTitle(conversation, before).catch(fail) });
   }
 
   /** Pin or unpin at once: a pinned conversation heads Recent however old it is. Unpinning is the undo, so the toast has none. */
@@ -59,7 +61,7 @@ export function useProjectActions() {
     }
     updateList((list) => list.map((c) => (c.name === name ? { ...c, pinned } : c)));
     invalidateConversations(qc, ws);
-    toast(pinned ? "Đã ghim" : "Đã bỏ ghim");
+    toast(pinned ? t.toast.pinned : t.toast.unpinned);
   }
 
   /**
@@ -78,7 +80,7 @@ export function useProjectActions() {
     updateList((list) => list.filter((c) => c.name !== name));
     invalidateConversations(qc, ws);
     if (wasOpen) router.push(parent);
-    toast(`Đã xóa “${conversationTitle(conversation)}”`, {
+    toast(t.toast.deleted({ name: conversationTitle(conversation) }), {
       undo: () =>
         void undeleteConversation(ws, name)
           .then(() => {
@@ -98,7 +100,7 @@ export function useProjectActions() {
     } catch (error) {
       return fail(error);
     }
-    toast(target ? `Đã chuyển vào “${target.displayName}”` : "Đã gỡ khỏi dự án", {
+    toast(target ? t.toast.movedTo({ name: target.displayName }) : t.toast.removed, {
       undo: () => void projectsAdapter.setConversationProject(scope, name, from?.id ?? null).catch(fail),
     });
   }
@@ -109,11 +111,11 @@ export function useProjectActions() {
     closeProjectDialog();
     if (conversation?.name) {
       const name = conversation.name;
-      toast(`Đã chuyển vào “${displayName}”`, { undo: () => void projectsAdapter.setConversationProject(scope, name, from?.id ?? null).catch(fail) });
+      toast(t.toast.movedTo({ name: displayName }), { undo: () => void projectsAdapter.setConversationProject(scope, name, from?.id ?? null).catch(fail) });
       return;
     }
     router.push(`/project/${project.id}`);
-    toast(`Đã tạo “${displayName}”`);
+    toast(t.toast.created({ name: displayName }));
   }
 
   /** Rename (dialog save); Undo restores the old name. */
@@ -121,7 +123,7 @@ export function useProjectActions() {
     if (project.displayName === displayName) return closeProjectDialog();
     await projectsAdapter.update(scope, project.id, { displayName });
     closeProjectDialog();
-    toast(`Đã đổi tên thành “${displayName}”`, {
+    toast(t.toast.renamed({ name: displayName }), {
       undo: () => void projectsAdapter.update(scope, project.id, { displayName: project.displayName }).catch(fail),
     });
   }
@@ -139,9 +141,7 @@ export function useProjectActions() {
       return fail(error);
     }
     if (here) router.push("/projects");
-    const message = conversationCount
-      ? `Đã xóa “${project.displayName}”. ${plural(conversationCount, "conversation")} của dự án vẫn nằm trong mục Gần đây.`
-      : `Đã xóa “${project.displayName}”`;
+    const message = conversationCount ? t.toast.deletedWithConversations({ name: project.displayName, count: conversationCount }) : t.toast.deleted({ name: project.displayName });
     toast(message, {
       undo: () =>
         void projectsAdapter
@@ -163,7 +163,7 @@ export function useProjectActions() {
     } catch (error) {
       return fail(error);
     }
-    toast(`Đã thêm ${plural(added.length, "document")} vào dự án`);
+    toast(t.toast.documentsAdded(added.length));
   }
 
   /** Remove one reference; Undo puts it back in place. */
@@ -175,7 +175,7 @@ export function useProjectActions() {
     } catch (error) {
       return fail(error);
     }
-    toast("Đã gỡ khỏi dự án", { undo: () => void projectsAdapter.update(scope, project.id, { references: before }).catch(fail) });
+    toast(t.toast.removed, { undo: () => void projectsAdapter.update(scope, project.id, { references: before }).catch(fail) });
   }
 
   return { renameConversation, setPinned, removeConversation, moveConversation, createProject, renameProject, deleteProject, addReferences, removeReference };

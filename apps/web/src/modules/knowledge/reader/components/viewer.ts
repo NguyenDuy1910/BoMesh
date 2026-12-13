@@ -2,6 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { readerText } from "@/i18n/messages/reader";
+import { textOf } from "@/lib/i18n";
+
 import type { ItemPreview } from "../../api";
 import type { CitedRegions } from "../highlights";
 import type { ItemRepresentation } from "../preview";
@@ -49,9 +52,9 @@ async function readObject<T>(uri: string, read: (response: Response) => Promise<
     response = await fetch(uri, { signal });
   } catch (cause) {
     if (signal.aborted) throw cause;
-    throw new RepresentationLoadError("Không truy cập được tệp.");
+    throw new RepresentationLoadError(textOf(readerText).viewer.unreachable);
   }
-  if (!response.ok) throw new RepresentationLoadError(`Không đọc được tệp (${response.status}).`, response.status);
+  if (!response.ok) throw new RepresentationLoadError(textOf(readerText).viewer.unreadable(response.status), response.status);
   return read(response);
 }
 

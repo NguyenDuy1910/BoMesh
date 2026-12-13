@@ -5,7 +5,9 @@ import { ArrowRight, MessageSquare, RotateCcw } from "lucide-react";
 import dynamic from "next/dynamic";
 
 import { Callout } from "@/components/ui/Callout";
+import { readerText } from "@/i18n/messages/reader";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import type { AnswerSource, Turn } from "@/modules/chat/turn";
 
 import { locationLabel, type Reference } from "../../content/reference";
@@ -13,9 +15,6 @@ import { clip } from "../../model";
 
 /** The markdown + math stack loads with the first answer, not with the reader. */
 const AnswerMarkdown = dynamic(() => import("@/modules/chat/components/AnswerMarkdown").then((m) => m.AnswerMarkdown), { ssr: false });
-
-/** Suggested questions (a document type is its file class, which says nothing about what to ask). */
-const PROMPTS = ["Tóm tắt nội dung này", "Tôi cần làm gì?"];
 
 /** One question and its streamed answer. `turn` is absent until the reply starts. */
 export interface AskTurn {
@@ -43,12 +42,14 @@ const pending = (t: AskTurn) => !t.error && (!t.turn || t.turn.status === "strea
 
 /** Ask tab (preview `askPane`): suggested questions, then the in-place thread answered from this document. */
 export function AskPane({ itemName, thread, onAsk, onRetry, onShowReference, onOpenSource, onContinue, onClear }: AskPaneProps) {
+  const text = useMessages(readerText).askPane;
   if (!thread.length) {
     return (
       <div className="rdr-ask-empty">
-        <div className="rdr-ask-empty__title">Thử hỏi</div>
+        <div className="rdr-ask-empty__title">{text.tryAsking}</div>
         <div className="rdr-prompts">
-          {PROMPTS.map((p) => (
+          {/* Suggested questions (a document type is its file class, which says nothing about what to ask). */}
+          {[text.prompts.summarize, text.prompts.todo].map((p) => (
             <button key={p} type="button" className="rdr-prompt" onClick={() => onAsk(p)}>
               <span>{p}</span>
               <ArrowRight className="i i-xs" aria-hidden />
@@ -73,10 +74,10 @@ export function AskPane({ itemName, thread, onAsk, onRetry, onShowReference, onO
         <div className="rdr-ask-foot">
           <Button size="sm" variant="tertiary" onPress={onContinue}>
             <MessageSquare className="i" aria-hidden />
-            Tiếp tục trò chuyện
+            {text.continueInChat}
           </Button>
           <Button size="sm" variant="ghost" onPress={onClear}>
-            Xóa
+            {text.clear}
           </Button>
         </div>
       ) : null}
@@ -85,6 +86,7 @@ export function AskPane({ itemName, thread, onAsk, onRetry, onShowReference, onO
 }
 
 function Answer({ t, itemName, onRetry, onShowReference, onOpenSource }: { t: AskTurn } & Pick<AskPaneProps, "itemName" | "onRetry" | "onShowReference" | "onOpenSource">) {
+  const text = useMessages(readerText);
   const turn = t.turn;
   const failed = t.error !== undefined || turn?.status === "failed" || turn?.status === "interrupted";
   if (!turn?.text && !failed) {
@@ -95,7 +97,7 @@ function Answer({ t, itemName, onRetry, onShowReference, onOpenSource }: { t: As
           <i />
           <i />
         </span>
-        Đang đọc tài liệu…
+        {text.askPane.reading}
       </div>
     );
   }
@@ -122,7 +124,7 @@ function Answer({ t, itemName, onRetry, onShowReference, onOpenSource }: { t: As
                       “{clip(reference.quote, 280)}”
                     </span>
                   ) : null}
-                  <span className="rdr-quote__meta">{locationLabel(reference) || "Xem đoạn trích"}</span>
+                  <span className="rdr-quote__meta">{locationLabel(reference) || text.askPane.viewPassage}</span>
                 </span>
               </button>
             )),
@@ -132,12 +134,12 @@ function Answer({ t, itemName, onRetry, onShowReference, onOpenSource }: { t: As
       {failed ? (
         <Callout
           tone="danger"
-          title="Câu trả lời đã dừng trước khi hoàn tất"
-          description={t.error || turn?.error || "Hãy thử lại để nhận câu trả lời đầy đủ."}
+          title={text.askPane.stopped}
+          description={t.error || turn?.error || text.askPane.stoppedDesc}
           actions={
             <Button size="sm" variant="tertiary" onPress={() => onRetry(t)}>
               <RotateCcw className="i" aria-hidden />
-              Thử lại
+              {text.retry}
             </Button>
           }
         />

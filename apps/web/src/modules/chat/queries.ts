@@ -2,6 +2,8 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { chatText } from "@/i18n/messages/chat";
+import { useMessages as useCatalogMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useMemberNames } from "@/modules/knowledge/queries";
 
@@ -56,11 +58,11 @@ export function useMyConversationShare(conversation: string, { enabled = true }:
 
 /** "Shared with Lan and Minh" / "Anyone in {workspace} can open it" (preview `shareSummary`); empty when not shared. */
 export function useShareSummary(conversation: string, { enabled = true }: { enabled?: boolean } = {}): string {
+  const t = useCatalogMessages(chatText);
   const share = useMyConversationShare(conversation, { enabled }).share;
   const names = useMemberNames(share?.audience === "PEOPLE" ? (share.recipients ?? []) : []);
   const { workspace } = useWorkspace();
   if (!share) return "";
-  if (share.audience !== "PEOPLE") return `Mọi thành viên trong ${workspace.displayName ?? "không gian làm việc"} đều mở được`;
-  const shown = (share.recipients ?? []).map((r) => names.get(r) || "Ai đó");
-  return `Đã chia sẻ với ${shown.length <= 2 ? shown.join(" và ") : `${shown[0]}, ${shown[1]} và ${shown.length - 2} người khác`}`;
+  if (share.audience !== "PEOPLE") return t.share.summaryAll({ name: workspace.displayName ?? t.common.workspace });
+  return t.share.summaryPeople({ names: t.share.names((share.recipients ?? []).map((r) => names.get(r) || t.common.someone)) });
 }

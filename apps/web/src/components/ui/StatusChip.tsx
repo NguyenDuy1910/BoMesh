@@ -3,33 +3,39 @@
 import { Chip } from "@heroui/react";
 import type { LucideIcon } from "lucide-react";
 import clsx from "clsx";
+
+import { uiText } from "@/i18n/messages/ui";
+import { textOf, useMessages } from "@/lib/i18n";
+
 import { Tip } from "./Tip";
+
+type UiText = (typeof uiText)["vi"];
 
 /** Semantic tone shared by chips, alerts, avatars, icon tiles and toasts. */
 export type Tone = "default" | "accent" | "success" | "warning" | "danger";
 /** Chip variant: `soft` (tinted, default), `primary` (solid), `tertiary` (text only, quiet), `outline`. */
 export type ChipVariant = "soft" | "primary" | "tertiary" | "outline";
 
-/** `[tone, label, variant?, live?]` — preview STATUS tuple. */
-type StatusEntry = readonly [Tone, string, ChipVariant?, 1?];
+/** `[tone, variant?, live?]` — preview STATUS tuple; the label is the same key in `uiText.status`. */
+type StatusEntry = readonly [Tone, ChipVariant?, 1?];
 
 /**
- * Status vocabulary — one place, plain language (preview `STATUS` in ui.js).
+ * Status vocabulary — one place, plain language (preview `STATUS` in ui.js; labels in `uiText.status`).
  * Healthy steady states are quiet (tertiary); action-required states are soft + dot;
  * in-flight states pulse (`live`).
  */
 export const STATUS = {
-  doc: { ready: ["success", "Sẵn sàng", "tertiary"], processing: ["accent", "Đang xử lý", "soft", 1], pending: ["default", "Đang chờ"], failed: ["danger", "Lỗi"], outdated: ["warning", "Cần cập nhật"], unsupported: ["default", "Chưa tra cứu được"] },
-  source: { healthy: ["success", "Mới nhất", "tertiary"], syncing: ["accent", "Đang đồng bộ", "soft", 1], failed: ["danger", "Không đồng bộ được"], reconnect: ["danger", "Cần kết nối lại"], paused: ["default", "Đã tạm dừng"] },
-  account: { connected: ["success", "Đã kết nối", "tertiary"], expired: ["danger", "Cần kết nối lại"], error: ["warning", "Không kết nối được"], disabled: ["default", "Đã tắt"] },
-  run: { queued: ["accent", "Đang chờ", "soft", 1], running: ["accent", "Đang xử lý", "soft", 1], completed: ["success", "Đã hoàn thành", "tertiary"], partial: ["warning", "Đã hoàn tất nhưng có sự cố"], failed: ["danger", "Lỗi"], cancelled: ["default", "Đã hủy"] },
-  member: { active: ["success", "Đang hoạt động", "tertiary"], suspended: ["danger", "Đã tạm ngưng"], invited: ["accent", "Đã mời"] },
-  request: { pending: ["warning", "Đang chờ"], approved: ["success", "Đã phê duyệt"], denied: ["default", "Đã từ chối"] },
-  outcome: { success: ["success", "Thành công", "tertiary"], failure: ["danger", "Lỗi"] },
-  ws: { active: ["success", "Đang hoạt động", "tertiary"], suspended: ["danger", "Đã tạm ngưng"], new: ["accent", "Đang thiết lập"] },
-  service: { operational: ["success", "Hoạt động bình thường", "tertiary"], degraded: ["warning", "Suy giảm"], down: ["danger", "Sự cố"] },
-  connector: { builtin: ["default", "Tích hợp sẵn"], enabled: ["success", "Đã bật", "tertiary"], disabled: ["default", "Đã tắt"], unavailable: ["default", "Không khả dụng"] },
-} as const satisfies Record<string, Record<string, StatusEntry>>;
+  doc: { ready: ["success", "tertiary"], processing: ["accent", "soft", 1], pending: ["default"], failed: ["danger"], outdated: ["warning"], unsupported: ["default"] },
+  source: { healthy: ["success", "tertiary"], syncing: ["accent", "soft", 1], failed: ["danger"], reconnect: ["danger"], paused: ["default"] },
+  account: { connected: ["success", "tertiary"], expired: ["danger"], error: ["warning"], disabled: ["default"] },
+  run: { queued: ["accent", "soft", 1], running: ["accent", "soft", 1], completed: ["success", "tertiary"], partial: ["warning"], failed: ["danger"], cancelled: ["default"] },
+  member: { active: ["success", "tertiary"], suspended: ["danger"], invited: ["accent"] },
+  request: { pending: ["warning"], approved: ["success"], denied: ["default"] },
+  outcome: { success: ["success", "tertiary"], failure: ["danger"] },
+  ws: { active: ["success", "tertiary"], suspended: ["danger"], new: ["accent"] },
+  service: { operational: ["success", "tertiary"], degraded: ["warning"], down: ["danger"] },
+  connector: { builtin: ["default"], enabled: ["success", "tertiary"], disabled: ["default"], unavailable: ["default"] },
+} as const satisfies { readonly [K in keyof UiText["status"]]: { readonly [V in keyof UiText["status"][K]]: StatusEntry } };
 
 export type StatusKind = keyof typeof STATUS;
 /** Known values of one status kind, e.g. `StatusValue<"run">` = `"queued" | "running" | …`. */
@@ -66,9 +72,13 @@ export type StatusChipProps = StatusChipVocabularyProps | StatusChipCustomProps;
 
 /** Looks up a status tuple; `undefined` for unknown values. */
 export function statusOf(kind: StatusKind, value: string | null | undefined): { tone: Tone; label: string; variant: ChipVariant; live: boolean } | undefined {
+  return lookup(textOf(uiText), kind, value);
+}
+
+function lookup(t: UiText, kind: StatusKind, value: string | null | undefined): { tone: Tone; label: string; variant: ChipVariant; live: boolean } | undefined {
   const entry = value ? (STATUS[kind] as Record<string, StatusEntry>)[value] : undefined;
-  if (!entry) return undefined;
-  return { tone: entry[0], label: entry[1], variant: entry[2] ?? "soft", live: entry[3] === 1 };
+  if (!entry || !value) return undefined;
+  return { tone: entry[0], label: (t.status[kind] as Record<string, string>)[value], variant: entry[1] ?? "soft", live: entry[2] === 1 };
 }
 
 /**
@@ -76,9 +86,10 @@ export function statusOf(kind: StatusKind, value: string | null | undefined): { 
  * Built on HeroUI Chip; `outline` and the dot/live marks are product additions.
  */
 export function StatusChip(props: StatusChipProps) {
+  const t = useMessages(uiText);
   let look: { tone: Tone; label: string; variant: ChipVariant; live: boolean; dot: boolean; icon?: LucideIcon };
   if (props.kind !== undefined) {
-    const found = statusOf(props.kind, props.value);
+    const found = lookup(t, props.kind, props.value);
     look = found ? { ...found, dot: true } : { tone: "default", label: String(props.value || "—"), variant: "soft", live: false, dot: false };
   } else {
     look = { tone: props.tone ?? "default", label: props.label, variant: props.variant ?? "soft", live: !!props.live, dot: props.dot ?? !props.icon, icon: props.icon };

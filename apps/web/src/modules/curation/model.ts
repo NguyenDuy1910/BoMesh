@@ -1,14 +1,16 @@
 import { Copy, File, History, Shield, type LucideIcon } from "lucide-react";
 
+import { curationCoreText } from "@/i18n/messages/curation-core";
 import { resourceId } from "@/lib/api/client";
 import type { StudioSectionId } from "@/lib/navigation";
-import { serverText } from "@/lib/i18n";
+import { serverText, textOf } from "@/lib/i18n";
 import { fileExt } from "@/components/ui/FileIcon";
 import type { DocumentConcept } from "@/modules/knowledge/api";
 import { docTypeOf, lifecycleKey, type DocTypeId, type LifecycleKey } from "@/modules/knowledge/model";
 
 import type { Contribution, Item } from "./api";
 import { canProcess, changedAtSource, isCandidate, processingOf, publicationOf, type ProcessingKey, type PublicationKey } from "./lifecycle";
+import { liveEntries } from "./liveText";
 
 /**
  * Knowledge Studio view model (preview `features/curation.js` + `core/lifecycle.js`): sections and their
@@ -85,13 +87,18 @@ export const decisionCount = (c: Pick<DocCounts, "review" | "waiting" | "held">)
 
 export type FlagType = "duplicate" | "version" | "personal" | "format";
 
-/** Blocking risks are labelled chips (`chip`); informational signals stay a small icon with a tooltip. */
-export const FLAG_META: Readonly<Record<FlagType, { icon: LucideIcon; label: string; tone: "warning" | "accent" | "danger" | "default"; chip: boolean }>> = {
-  duplicate: { icon: Copy, label: "Có thể trùng lặp", tone: "warning", chip: true },
-  personal: { icon: Shield, label: "Dữ liệu cá nhân", tone: "danger", chip: true },
-  version: { icon: History, label: "Phiên bản mới", tone: "accent", chip: false },
-  format: { icon: File, label: "Không tra cứu được", tone: "default", chip: false },
-};
+/** Blocking risks are labelled chips (`chip`); informational signals stay a small icon with a tooltip. The label reads
+ *  the active language at each access (`./liveText`). */
+export const FLAG_META: Readonly<Record<FlagType, { icon: LucideIcon; label: string; tone: "warning" | "accent" | "danger" | "default"; chip: boolean }>> = liveEntries(
+  {
+    duplicate: { icon: Copy, tone: "warning" as const, chip: true },
+    personal: { icon: Shield, tone: "danger" as const, chip: true },
+    version: { icon: History, tone: "accent" as const, chip: false },
+    format: { icon: File, tone: "default" as const, chip: false },
+  },
+  ["label"],
+  (k) => ({ label: textOf(curationCoreText).flags[k] }),
+);
 
 const FLAG_OF: Readonly<Record<string, FlagType>> = {
   DUPLICATE: "duplicate",
@@ -116,13 +123,9 @@ export function flagsOf(c: Contribution): Flag[] {
 export const hasFlag = (c: Contribution, type: FlagType) => flagsOf(c).some((f) => f.type === type);
 export const isAnalyzing = (c: Contribution) => c.state === "ANALYZING";
 
-export const QUEUE_FILTERS = [
-  ["all", "Tất cả"],
-  ["flagged", "Đã gắn cờ"],
-  ["version", "Phiên bản mới"],
-  ["sync", "Từ nguồn dữ liệu"],
-] as const;
-export type QueueFilter = (typeof QUEUE_FILTERS)[number][0];
+/** Review's queue filters, named by `curationCoreText.queueFilters[filter]`. */
+export const QUEUE_FILTERS = ["all", "flagged", "version", "sync"] as const;
+export type QueueFilter = (typeof QUEUE_FILTERS)[number];
 
 export const QUEUE_FILTER_FN: Readonly<Record<QueueFilter, (c: Contribution) => boolean>> = {
   all: () => true,
@@ -150,19 +153,15 @@ export function versionOf(revision: string | undefined): number | null {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
-export const QUICK_REPLIES = {
-  changes: [
-    "Hãy xóa dữ liệu cá nhân (họ tên, điểm số, số định danh) rồi gửi lại.",
-    "Hãy thêm ghi chú ngắn về nội dung và đối tượng của tài liệu.",
-    "Hãy tải lên phiên bản cuối dưới dạng PDF.",
-  ],
-  decline: [
-    "Tài liệu này đã được công bố. Hãy dùng tài liệu hiện có.",
-    "Không công bố được tài liệu có bản quyền.",
-    "Tài liệu chứa dữ liệu cá nhân không được chia sẻ.",
-    "Tài liệu không thuộc kho tài liệu này.",
-  ],
-} as const;
+/** One-tap reasons in the Request changes and Decline dialogs, in the active language at each access. */
+export const QUICK_REPLIES: Readonly<Record<"changes" | "decline", readonly string[]>> = {
+  get changes() {
+    return textOf(curationCoreText).quickReplies.changes;
+  },
+  get decline() {
+    return textOf(curationCoreText).quickReplies.decline;
+  },
+};
 
 /* ═══════════════ Documents: rows ═══════════════ */
 
@@ -214,7 +213,7 @@ export function itemLifecycle(item: Item): LifecycleKey {
 export function rowOf(item: Item | null, contribution: Contribution | null, baseNames: ReadonlyMap<string, string>): DocRow {
   const fileName = item?.document?.fileName || item?.displayName || "";
   const ext = fileExt({ name: fileName });
-  const title = (item?.displayName || fileName || "Tài liệu chưa đặt tên").replace(/\.[a-z0-9]{1,5}$/i, "");
+  const title = (item?.displayName || fileName || textOf(curationCoreText).untitled).replace(/\.[a-z0-9]{1,5}$/i, "");
   const open = !!contribution && contribution.state !== "APPROVED" && contribution.state !== "WITHDRAWN";
   const base = open ? targetOf(contribution) : item?.ancestors?.[0]?.name || item?.parentItem || "";
   const source = item?.document?.origin?.source || contribution?.source || undefined;
@@ -249,23 +248,24 @@ export function rowOf(item: Item | null, contribution: Contribution | null, base
  */
 export function processingLine(r: DocRow): string {
   const submission = isCandidate(r.contribution);
+  const t = textOf(curationCoreText).processingLine;
   switch (r.processing) {
     case "pending":
-      return submission ? "Chuyển sang Chờ duyệt sau khi xử lý xong" : "Tìm kiếm không thấy tài liệu này";
+      return submission ? t.pendingSubmission : t.pending;
     case "processing":
-      return "Đang đọc, phân loại, cho phép tra cứu…";
+      return t.processing;
     case "analyzed":
-      return submission ? "Chờ duyệt" : "Được index khi công bố";
+      return submission ? t.inReview : t.analyzed;
     case "held":
-      return "Được index khi bạn xác nhận";
+      return t.held;
     case "ready":
-      return r.publication === "published" ? `Tra cứu được · v${versionOf(r.item?.document?.revision) ?? 1}` : submission ? "Chờ duyệt" : "Đã index · tra cứu được khi công bố";
+      return r.publication === "published" ? t.searchable(versionOf(r.item?.document?.revision) ?? 1) : submission ? t.inReview : t.indexed;
     case "failed":
-      return (r.item?.document?.indexingError?.message && serverText(r.item.document.indexingError.message)) || "Dừng giữa chừng";
+      return (r.item?.document?.indexingError?.message && serverText(r.item.document.indexingError.message)) || t.failed;
     case "outdated":
-      return "Phiên bản trước đang được dùng để trả lời";
+      return t.outdated;
     case "unsupported":
-      return "Chỉ tải xuống";
+      return t.unsupported;
   }
 }
 
@@ -356,7 +356,9 @@ export function opsFor(row: DocRow): { main: DocOp; more: DocOp[]; tail: DocOp[]
 
 /** "A", "A and B", "A, B and 3 others". */
 export function names(list: readonly string[], plural: (n: number, one: string) => string): string {
-  return list.length <= 2 ? list.join(" and ") : `${list.slice(0, 2).join(", ")} và ${plural(list.length - 2, "other")}`;
+  const t = textOf(curationCoreText).names;
+  if (list.length > 2) return t.more({ first: list.slice(0, 2).join(", "), others: plural(list.length - 2, "other") });
+  return list.length === 2 ? t.two(list[0], list[1]) : (list[0] ?? "");
 }
 
 /** A document name is one line: whitespace (pasted line breaks too) collapses before comparing and sending. */

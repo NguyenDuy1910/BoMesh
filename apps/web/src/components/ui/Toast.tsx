@@ -3,6 +3,9 @@
 import { Toast, toast as heroToast } from "@heroui/react";
 import { AlertCircle, CheckCircle2, Info, type LucideIcon } from "lucide-react";
 
+import { uiText } from "@/i18n/messages/ui";
+import { textOf } from "@/lib/i18n";
+
 /** Toast tone: `success` (default) confirms a change, `danger` reports a failure, `accent`/`warning` inform. */
 export type ToastTone = "success" | "danger" | "accent" | "warning";
 
@@ -27,7 +30,7 @@ const TONE_ICON: Record<ToastTone, LucideIcon> = { success: CheckCircle2, danger
  */
 export function toast(message: string, options: ToastOptions = {}): string {
   const tone = options.tone ?? "success";
-  const action = options.undo ? { label: "Hoàn tác", onPress: options.undo } : options.action;
+  const action = options.undo ? { label: textOf(uiText).undo, onPress: options.undo } : options.action;
   const Icon = TONE_ICON[tone];
   const id: string = heroToast(message, {
     variant: tone,

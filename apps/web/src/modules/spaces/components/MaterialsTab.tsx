@@ -9,9 +9,11 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { BulkBar, EmptyState, ErrorState, FileIcon, IconButton, ItemIcon, NoMatches, Pager, SearchInput, SkeletonRows, toast } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { createMaterial, deleteMaterial, listItems, quote, type Item } from "@/modules/knowledge/api";
@@ -38,6 +40,7 @@ const titleFilter = (q: string) => (q ? `displayName = ${quote(`*${q}*`)}` : "")
 
 /** Materials (preview `materialsTab`): documents of the linked collections, plus documents linked from other collections. */
 export function MaterialsTab({ view }: { view: SpaceView }) {
+  const t = useMessages(spacesText);
   const { space, sid, manage, can } = view;
   const { id: ws, settings, hasModule } = useWorkspace();
   const router = useRouter();
@@ -67,22 +70,22 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
       return editable.length === 1 ? (
         <Button variant={variant} onPress={() => openContribute({ collection: editable[0].name })}>
           <Upload aria-hidden />
-          Gửi tài liệu
+          {t.common.contribute}
         </Button>
       ) : null;
     const nodes: MenuNode[] = editable.map((b) => ({
       id: `contribute-${b.name}`,
-      label: editable.length === 1 ? "Gửi tài liệu" : `Gửi tài liệu vào ${b.displayName}`,
+      label: editable.length === 1 ? t.common.contribute : t.materials.contributeTo({ name: b.displayName ?? "" }),
       icon: Upload,
       run: () => openContribute({ collection: b.name }),
     }));
-    nodes.push({ id: "link-collection", label: "Liên kết kho tài liệu", icon: Library, run: () => router.push(`/space/${sid}?tab=settings`) });
-    if (can("materials.create")) nodes.push({ id: "link-docs", label: "Liên kết tài liệu", icon: Link2, run: () => setLinking(true) });
+    nodes.push({ id: "link-collection", label: t.materials.linkCollection, icon: Library, run: () => router.push(`/space/${sid}?tab=settings`) });
+    if (can("materials.create")) nodes.push({ id: "link-docs", label: t.materials.linkDocuments, icon: Link2, run: () => setLinking(true) });
     return (
-      <Menu label="Thêm tài liệu học tập" nodes={nodes}>
+      <Menu label={t.materials.add} nodes={nodes}>
         <Button variant={variant}>
           <Plus aria-hidden />
-          Thêm tài liệu học tập
+          {t.materials.add}
           <ChevronDown aria-hidden />
         </Button>
       </Menu>
@@ -100,8 +103,8 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
         <EmptyState
           icon={BookOpen}
           boxed
-          title="Chưa có tài liệu học tập"
-          description={manage ? "Liên kết một kho tài liệu hoặc từng tài liệu để thành viên đọc và hỏi về chúng." : "Chưa có nội dung nào được chia sẻ tại đây."}
+          title={t.materials.emptyTitle}
+          description={manage ? t.materials.emptyManage : t.materials.emptyRead}
           actions={addMaterials("primary")}
         />
         {dialog}
@@ -112,7 +115,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
     try {
       await deleteMaterial(ws, material);
       void invalidateSpaces(qc, ws);
-      toast(`Đã gỡ “${item.displayName}”`, {
+      toast(t.materials.removed({ name: item.displayName ?? "" }), {
         undo: () =>
           void createMaterial(ws, sid, resourceId(item.name))
             .then(() => invalidateSpaces(qc, ws))
@@ -124,7 +127,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
   }
 
   const add = addMaterials("tertiary");
-  const search = total >= TOOLS_MIN || q ? <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm tài liệu học tập" /> : null;
+  const search = total >= TOOLS_MIN || q ? <SearchInput value={q} onChange={setQ} placeholder={t.materials.search} /> : null;
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
     if (on) next.add(id);
@@ -148,7 +151,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
           <section className="sp-mat">
             <div className="sp-mat__head">
               <ItemIcon icon={Link2} size="sm" />
-              <span className="sp-mat__name truncate">Liên kết từ kho tài liệu khác</span>
+              <span className="sp-mat__name truncate">{t.materials.linkedFromOther}</span>
               <span className="t-sm muted none">{materials.total !== undefined || !materials.hasNext ? plural(linkedTotal, "document") : null}</span>
             </div>
             <ResourceList>
@@ -165,7 +168,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
                     trail={
                       can("materials.delete") ? (
                         <span className="reveal-on-hover">
-                          <IconButton icon={X} tip="Gỡ khỏi cộng đồng này" size="sm" onPress={() => void unlink(m.material, m.item)} />
+                          <IconButton icon={X} tip={t.materials.removeFromSpace} size="sm" onPress={() => void unlink(m.material, m.item)} />
                         </span>
                       ) : undefined
                     }
@@ -178,16 +181,16 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
             ) : null}
           </section>
         ) : null}
-        {needle && !linked.length && !readable.length ? <NoMatches what="tài liệu" onClear={() => setQ("")} /> : null}
+        {needle && !linked.length && !readable.length ? <NoMatches what={t.materials.noMatchWhat} onClear={() => setQ("")} /> : null}
       </div>
       {pick ? (
         <BulkBar count={selected.size} onClear={() => setSelected(new Set())}>
           <Menu
-            label="Dùng trong quy trình"
+            label={t.materials.useInWorkflow}
             placement="bottom start"
             nodes={[
               {
-                section: "Bắt đầu với các tài liệu đã chọn",
+                section: t.materials.startWithSelected,
                 items: workflows.map((w) => ({
                   id: w.id,
                   label: w.label,
@@ -203,7 +206,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
           >
             <Button variant="primary" size="sm">
               <Sparkles aria-hidden />
-              Dùng trong quy trình
+              {t.materials.useInWorkflow}
               <ChevronDown aria-hidden />
             </Button>
           </Menu>
@@ -225,6 +228,7 @@ interface CollectionGroupProps {
 
 /** One linked collection: its documents as shared resource rows (preview `group`), a server page at a time. */
 function CollectionGroup({ base, q, pick, selected, onToggle, onOpen }: CollectionGroupProps) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const model = useKnowledgeModel();
   const edit = isEditor(base);
@@ -252,13 +256,13 @@ function CollectionGroup({ base, q, pick, selected, onToggle, onOpen }: Collecti
         icon={Files}
         compact
         boxed
-        title="Chưa có tài liệu"
-        description={edit ? "Gửi slide, tài liệu đọc hoặc báo cáo. Tài liệu được công bố sau khi duyệt." : undefined}
+        title={t.materials.noDocuments}
+        description={edit ? t.materials.noDocumentsDesc : undefined}
         actions={
           edit ? (
             <Button variant="tertiary" onPress={() => openContribute({ collection: base.name })}>
               <Upload aria-hidden />
-              Gửi tài liệu
+              {t.common.contribute}
             </Button>
           ) : null
         }
@@ -302,6 +306,8 @@ interface LinkDocumentsDialogProps {
 
 /** Link documents (preview `M['sp-link-res']`): show documents from other collections in Materials; access doesn't change. */
 function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogProps) {
+  const t = useMessages(spacesText);
+  const m = useMessages();
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const model = useKnowledgeModel();
@@ -327,7 +333,7 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
 
   async function link() {
     if (!n) {
-      setErr("Chọn ít nhất một tài liệu.");
+      setErr(t.materials.pickOne);
       return;
     }
     setBusy(true);
@@ -335,9 +341,9 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
       const made = await Promise.all(picked.map((item) => createMaterial(ws, view.sid, resourceId(item))));
       void invalidateSpaces(qc, ws);
       onClose();
-      toast(`Đã liên kết ${plural(made.length, "document")} với ${view.space.displayName}`, {
+      toast(t.materials.linked({ count: plural(made.length, "document"), space: view.space.displayName ?? "" }), {
         undo: () =>
-          void Promise.all(made.map((m) => deleteMaterial(ws, m.name ?? "")))
+          void Promise.all(made.map((x) => deleteMaterial(ws, x.name ?? "")))
             .then(() => invalidateSpaces(qc, ws))
             .catch((e) => toast(errorMessage(e), { tone: "danger" })),
       });
@@ -354,22 +360,22 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
       guard={busy}
       size="lg"
       icon={Link2}
-      title="Liên kết tài liệu"
-      description="Hiển thị tài liệu từ các kho tài liệu khác trong Tài liệu học tập và dùng chúng trong quy trình. Quyền mở tài liệu không thay đổi."
-      footerStart={<span>{n ? `Đã chọn ${plural(n, "document")}` : "Chúng vẫn nằm trong kho tài liệu của mình."}</span>}
+      title={t.materials.linkDocuments}
+      description={t.materials.linkDesc}
+      footerStart={<span>{n ? t.common.selected(plural(n, "document")) : t.materials.stayInCollection}</span>}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void link()} isPending={busy}>
             <Link2 aria-hidden />
-            {n ? `Liên kết ${plural(n, "document")}` : "Liên kết tài liệu"}
+            {n ? t.materials.linkCount(plural(n, "document")) : t.materials.linkDocuments}
           </Button>
         </>
       }
     >
-      <SearchInput value={q} onChange={setQ} placeholder="Tìm theo tiêu đề hoặc chủ đề" fullWidth autoFocus />
+      <SearchInput value={q} onChange={setQ} placeholder={t.materials.searchPlaceholder} fullWidth autoFocus />
       {catalog.isPending || (page.length > 0 && linked.isPending) ? (
         <div className="mt-12">
           <SkeletonRows rows={4} />
@@ -377,7 +383,7 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
       ) : catalog.isError ? (
         <ErrorState error={catalog.error} onRetry={catalog.refetch} boxed={false} />
       ) : found.length ? (
-        <div className="option-list sp-options mt-12" role="group" aria-label="Tài liệu">
+        <div className="option-list sp-options mt-12" role="group" aria-label={m.nav.documents}>
           {found.map((d) => {
             const r = model.toResource(d);
             return (
@@ -411,7 +417,7 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
           })}
         </div>
       ) : (
-        <p className="t-sm muted sp-options__empty">{needle ? "Không có tài liệu phù hợp. Hãy thử từ khác." : "Mọi tài liệu bạn đọc được đã có ở đây."}</p>
+        <p className="t-sm muted sp-options__empty">{needle ? t.materials.noneFound : t.materials.allHere}</p>
       )}
       {err ? (
         <div className="field-error mt-8" role="alert">

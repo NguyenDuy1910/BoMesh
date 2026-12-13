@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Callout, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Pager, Section, SkeletonRows, StatusChip, UserAvatar, confirm, toast } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { BaseMark } from "@/modules/knowledge/bases/components/BaseMark";
 import { openContribute } from "@/modules/knowledge/components/contribute-store";
@@ -34,6 +36,8 @@ export interface OverviewActions {
 
 /** Overview (preview `overviewTab`): Up next and announcements; request catalog, workflows and collections beside. */
 export function OverviewTab({ view, actions }: { view: SpaceView; actions: OverviewActions }) {
+  const m = useMessages();
+  const t = useMessages(spacesText);
   const { space, sid, manage, visitor, staff, newInHeader, can } = view;
   const { settings, hasModule } = useWorkspace();
   const router = useRouter();
@@ -51,23 +55,23 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
   const side = (
     <>
       {catalog.data?.length ? (
-        <Section title="Những gì bạn có thể yêu cầu">
+        <Section title={t.overview.canRequest}>
           <List className="sp-side-list">
-            {catalog.data.map((t) => (
+            {catalog.data.map((rt) => (
               <ListItem
-                key={t.name}
+                key={rt.name}
                 lead={<ItemIcon icon={ClipboardList} size="sm" />}
-                title={t.displayName}
+                title={rt.displayName}
                 contentTitle
-                description={t.description ? <span className="clamp-2" translate="no">{t.description}</span> : undefined}
-                href={`/requests/new?space=${sid}&type=${resourceId(t.name)}`}
+                description={rt.description ? <span className="clamp-2" translate="no">{rt.description}</span> : undefined}
+                href={`/requests/new?space=${sid}&type=${resourceId(rt.name)}`}
               />
             ))}
           </List>
         </Section>
       ) : null}
       {workflows.length ? (
-        <Section title="Bắt đầu">
+        <Section title={t.overview.getStarted}>
           <List className="sp-side-list">
             {workflows.map((w) => (
               <ListItem
@@ -82,7 +86,7 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
         </Section>
       ) : null}
       {collections.length ? (
-        <Section title="Tài liệu">
+        <Section title={m.nav.knowledge}>
           <List className="sp-side-list">
             {collections.map((b) => (
               <ListItem
@@ -90,7 +94,7 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
                 lead={<BaseMark base={b} size={28} />}
                 title={b.displayName}
                 contentTitle
-                description={b.access !== "LOCKED" ? plural(b.collection?.documentCount ?? 0, "document") : "Đã khóa"}
+                description={b.access !== "LOCKED" ? plural(b.collection?.documentCount ?? 0, "document") : t.overview.locked}
                 href={catalogHref({ filters: { kb: [resourceId(b.name)] } })}
               />
             ))}
@@ -107,12 +111,12 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
         <div className="mb-24">
           <Callout
             tone="accent"
-            title="Thêm tài liệu học tập để bắt đầu"
-            description="Thành viên có thể hỏi về chúng và dùng trong quy trình."
+            title={t.overview.setupTitle}
+            description={t.overview.setupDesc}
             actions={
               <Button size="sm" variant="tertiary" onPress={() => openContribute({ collection: setup.name })}>
                 <Upload aria-hidden />
-                Gửi tài liệu
+                {t.common.contribute}
               </Button>
             }
           />
@@ -134,6 +138,7 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
 }
 
 function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; onPost: (a?: Announcement) => void; canPost: boolean; canEdit: boolean }) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const [showAll, setShowAll] = useState(false);
@@ -147,7 +152,7 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
     try {
       await updateAnnouncement(a.name ?? "", { title: a.title, pinned: !a.pinned, etag: a.etag }, ["pinned"]);
       void invalidateSpaces(qc, ws);
-      toast(a.pinned ? "Đã bỏ ghim" : "Đã ghim");
+      toast(a.pinned ? t.overview.unpinned : t.common.pinned);
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     }
@@ -156,7 +161,7 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
     try {
       await deleteAnnouncement(a.name ?? "");
       void invalidateSpaces(qc, ws);
-      toast("Đã xóa thông báo", {
+      toast(t.overview.announcementDeleted, {
         undo: () =>
           void createAnnouncement(ws, view.sid, { title: a.title, body: a.body, pinned: a.pinned })
             .then(() => invalidateSpaces(qc, ws))
@@ -174,13 +179,13 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
     body = (
       <EmptyState
         icon={Megaphone}
-        title="Chưa có thông báo"
-        description={canPost ? "Đăng cập nhật mà thành viên cần xem trước tiên." : "Cập nhật từ nhóm sẽ hiển thị tại đây."}
+        title={t.overview.noAnnouncements}
+        description={canPost ? t.overview.noAnnouncementsPost : t.overview.noAnnouncementsRead}
         actions={
           canPost ? (
             <Button variant="tertiary" onPress={() => onPost()}>
               <Plus aria-hidden />
-              Đăng thông báo
+              {t.common.postAnnouncement}
             </Button>
           ) : null
         }
@@ -192,7 +197,7 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
     body = (
       <div className="stack gap-12">
         {shown.map((a) => {
-          const by = names.get(a.author ?? "") || "Ai đó";
+          const by = names.get(a.author ?? "") || t.common.someone;
           return (
             <div key={a.name} className="card sp-ann">
               <div className="sp-ann__head">
@@ -203,18 +208,18 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
                   </span>
                   <span className="sp-ann__at">{rel(a.createTime)}</span>
                 </div>
-                {a.pinned ? <StatusChip label="Đã ghim" tone="accent" size="sm" dot={false} /> : null}
+                {a.pinned ? <StatusChip label={t.common.pinned} tone="accent" size="sm" dot={false} /> : null}
                 {canEdit ? (
                   <Menu
-                    label="Tùy chọn thông báo"
+                    label={t.overview.announcementOptions}
                     nodes={[
-                      { id: "edit", label: "Chỉnh sửa", icon: Pencil, run: () => onPost(a) },
-                      { id: "pin", label: a.pinned ? "Bỏ ghim" : "Ghim lên đầu", icon: a.pinned ? X : ArrowUp, run: () => void togglePin(a) },
+                      { id: "edit", label: t.common.edit, icon: Pencil, run: () => onPost(a) },
+                      { id: "pin", label: a.pinned ? t.overview.unpin : t.common.pinToTop, icon: a.pinned ? X : ArrowUp, run: () => void togglePin(a) },
                       { sep: "1" },
-                      { id: "delete", label: "Xóa", icon: Trash2, danger: true, run: () => void remove(a) },
+                      { id: "delete", label: t.common.delete, icon: Trash2, danger: true, run: () => void remove(a) },
                     ]}
                   >
-                    <Button isIconOnly size="sm" variant="ghost" aria-label="Tùy chọn thông báo" className="button--muted">
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={t.overview.announcementOptions} className="button--muted">
                       <MoreHorizontal aria-hidden />
                     </Button>
                   </Menu>
@@ -238,7 +243,7 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
         ) : null}
         {total > ANN_PREVIEW || query.hasNext || showAll ? (
           <div>
-            <LinkButton onPress={() => setShowAll(!showAll)}>{showAll ? "Thu gọn" : query.total !== undefined ? `Hiện tất cả ${total}` : "Hiển thị tất cả"}</LinkButton>
+            <LinkButton onPress={() => setShowAll(!showAll)}>{showAll ? t.overview.showLess : query.total !== undefined ? t.overview.showAllCount(total) : t.overview.showAll}</LinkButton>
           </div>
         ) : null}
       </div>
@@ -246,12 +251,12 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
 
   return (
     <Section
-      title="Thông báo"
+      title={t.common.announcements}
       actions={
         canPost && shown.length ? (
           <Button variant="ghost" size="sm" onPress={() => onPost()}>
             <Plus aria-hidden />
-            Đăng
+            {t.overview.post}
           </Button>
         ) : null
       }
@@ -266,6 +271,7 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
  * Space events are the web's source of Up next, so people who may add events keep the section (and its Add event) when empty.
  */
 function UpNext({ view, onEdit }: { view: SpaceView; onEdit: (item?: UpNextItem) => void }) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const query = useUpNext({ space: view.sid, limit: 5, queue: false });
@@ -276,12 +282,12 @@ function UpNext({ view, onEdit }: { view: SpaceView; onEdit: (item?: UpNextItem)
   async function remove(item: UpNextItem) {
     const e = item.event;
     if (!e?.name) return;
-    const ok = await confirm({ title: `Xóa “${e.title}”?`, description: "Sự kiện sẽ biến mất khỏi mục Tiếp theo của mọi người trong cộng đồng.", confirmLabel: "Xóa sự kiện", tone: "danger" });
+    const ok = await confirm({ title: t.overview.deleteEventTitle({ title: e.title }), description: t.overview.deleteEventDesc, confirmLabel: t.overview.deleteEvent, tone: "danger" });
     if (!ok) return;
     try {
       await deleteSpaceEvent(e.name);
       void invalidateSpaces(qc, ws);
-      toast("Đã xóa sự kiện", {
+      toast(t.overview.eventDeleted, {
         undo: () =>
           void createSpaceEvent(ws, view.sid, { title: e.title, startTime: e.startTime, endTime: e.endTime, location: e.location, description: e.description })
             .then(() => invalidateSpaces(qc, ws))
@@ -296,28 +302,28 @@ function UpNext({ view, onEdit }: { view: SpaceView; onEdit: (item?: UpNextItem)
   const add = canAdd ? (
     <Button variant="ghost" size="sm" onPress={() => onEdit()}>
       <Plus aria-hidden />
-      Thêm sự kiện
+      {t.common.addEvent}
     </Button>
   ) : null;
   return (
-    <Section title="Tiếp theo" actions={items.length ? add : null}>
+    <Section title={t.overview.upNext} actions={items.length ? add : null}>
       <UpNextList
         items={items}
         space={view.sid}
-        empty={<EmptyState icon={Calendar} title="Không có sự kiện sắp tới" description="Hạn chót và sự kiện của cộng đồng này sẽ hiển thị tại đây." actions={add} compact boxed />}
+        empty={<EmptyState icon={Calendar} title={t.overview.noEvents} description={t.overview.noEventsDesc} actions={add} compact boxed />}
         renderActions={
           canEdit
             ? (item) =>
                 item.event ? (
                   <Menu
-                    label="Tùy chọn sự kiện"
+                    label={t.overview.eventOptions}
                     nodes={[
-                      { id: "edit", label: "Chỉnh sửa", icon: Pencil, run: () => onEdit(item) },
+                      { id: "edit", label: t.common.edit, icon: Pencil, run: () => onEdit(item) },
                       { sep: "1" },
-                      { id: "delete", label: "Xóa", icon: Trash2, danger: true, run: () => void remove(item) },
+                      { id: "delete", label: t.common.delete, icon: Trash2, danger: true, run: () => void remove(item) },
                     ]}
                   >
-                    <Button isIconOnly size="sm" variant="ghost" aria-label="Tùy chọn sự kiện" className="button--muted">
+                    <Button isIconOnly size="sm" variant="ghost" aria-label={t.overview.eventOptions} className="button--muted">
                       <MoreHorizontal aria-hidden />
                     </Button>
                   </Menu>
@@ -331,6 +337,7 @@ function UpNext({ view, onEdit }: { view: SpaceView; onEdit: (item?: UpNextItem)
 
 /** Visitors of an open space who can't read announcements: they join with `:join`. */
 function VisitorJoin({ view, onJoined }: { view: SpaceView; onJoined: () => void }) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
@@ -340,7 +347,7 @@ function VisitorJoin({ view, onJoined }: { view: SpaceView; onJoined: () => void
       await joinSpace(ws, view.sid);
       await invalidateSpaces(qc, ws);
       onJoined();
-      toast(`Bạn đã tham gia ${view.space.displayName}`);
+      toast(t.overview.joined({ name: view.space.displayName ?? "" }));
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -348,14 +355,14 @@ function VisitorJoin({ view, onJoined }: { view: SpaceView; onJoined: () => void
     }
   }
   return (
-    <Section title="Thông báo">
+    <Section title={t.common.announcements}>
       <EmptyState
         icon={Megaphone}
-        title="Tham gia để xem cập nhật"
-        description="Thông báo và các sự kiện sắp tới được chia sẻ với thành viên."
+        title={t.overview.joinTitle}
+        description={t.overview.joinDesc}
         actions={
           <Button variant="tertiary" onPress={() => void join()} isPending={busy}>
-            Tham gia cộng đồng
+            {t.overview.join}
           </Button>
         }
         boxed

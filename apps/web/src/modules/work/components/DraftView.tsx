@@ -8,8 +8,10 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { Callout, EmptyState, ErrorState, IconButton, Segmented, SkeletonRows, Tip, toast } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural, rel, relInline } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useMemberNames } from "@/modules/knowledge/queries";
 import { rollbackRevision } from "@/modules/artifacts/api";
@@ -27,12 +29,13 @@ type SaveState = "saved" | "saving" | "error";
  * staff; Back to draft makes it private and editable again.
  */
 export function DraftActions({ artifact: a, canEdit, space, actions, flush }: WorkViewProps) {
+  const t = useMessages(workText).draft;
   if (!canEdit || !space) return null;
   if (a.audience === "SPACE")
     return (
-      <Button variant="secondary" onPress={() => void actions.setAudience("PRIVATE", "Đã trở về bản nháp. Bạn có thể sửa tiếp")}>
+      <Button variant="secondary" onPress={() => void actions.setAudience("PRIVATE", t.backToDraftDone)}>
         <Pencil className="i" aria-hidden />
-        Quay lại bản nháp
+        {t.backToDraft}
       </Button>
     );
   return (
@@ -40,11 +43,11 @@ export function DraftActions({ artifact: a, canEdit, space, actions, flush }: Wo
       variant="primary"
       onPress={async () => {
         await flush.current();
-        await actions.setAudience("SPACE", `Đã gửi ${space.displayName} duyệt`);
+        await actions.setAudience("SPACE", t.sentForReview({ space: space.displayName }));
       }}
     >
       <Send className="i" aria-hidden />
-      Gửi duyệt
+      {t.submitForReview}
     </Button>
   );
 }
@@ -52,21 +55,24 @@ export function DraftActions({ artifact: a, canEdit, space, actions, flush }: Wo
 /** Where the draft stands in review (preview `reviewNote`). */
 function ReviewNote({ artifact: a, canEdit, space }: Pick<WorkViewProps, "artifact" | "canEdit" | "space">) {
   const owners = useMemberNames([a.owner]);
+  const t = useMessages(workText).draft;
   if (a.audience !== "SPACE" || !space) return null;
   if (canEdit)
     return (
       <Callout
         tone="accent"
         icon={Clock}
-        title={`${space.displayName} đang duyệt`}
-        description={`Đã gửi ${relInline(a.updateTime)}. Tạm ngừng chỉnh sửa cho đến khi bạn đưa về bản nháp.`}
+        title={t.reviewing({ space: space.displayName })}
+        description={t.reviewingText(relInline(a.updateTime))}
       />
     );
-  return <Callout tone="accent" icon={Send} title={`${owners.get(a.owner ?? "") || "Ai đó"} nhờ bạn duyệt bản này`} description="Nội dung được giữ nguyên như người viết." />;
+  return <Callout tone="accent" icon={Send} title={t.askedYou({ name: owners.get(a.owner ?? "") })} description={t.askedYouText} />;
 }
 
 /** Grounded document draft: editor with autosave, Ask for changes, sources and versions (preview `drRender`). */
 export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush, panel, setPanel }: WorkViewProps) {
+  const w = useMessages(workText);
+  const t = w.draft;
   const text = useArtifactText(a);
   const type = useMemo(() => recipeDraftType(a.name), [a.name]);
   const busy = a.state === "GENERATING";
@@ -114,7 +120,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
     }
     setSaveState("saving");
     try {
-      const next = await actionsRef.current.commit(md, "Chỉnh sửa của bạn");
+      const next = await actionsRef.current.commit(md, textOf(workText).draft.yourEdits);
       shown.current = next.revision;
       lastSaved.current = md.trim();
       setSaveState("saved");
@@ -165,19 +171,19 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
     setHint("");
     setAsking(true);
     await save();
-    const ok = await actions.revise({ instructions }, { failure: "Không chỉnh sửa được bản nháp" });
+    const ok = await actions.revise({ instructions }, { failure: t.reviseFailed });
     setAsking(false);
     if (ok) {
       setAsk("");
-      toast(`Đã chỉnh sửa: ${instructions.toLowerCase()}`);
-    } else setHint("Trợ lý không thực hiện được thay đổi đó. Bản nháp của bạn vẫn giữ nguyên — hãy thử lại sau giây lát.");
+      toast(t.revised(instructions.toLowerCase()));
+    } else setHint(t.reviseHint);
   };
 
   if (text.isPending && a.revision) return <SkeletonRows rows={8} />;
   if (text.isError) {
     const hidden = (a.hiddenSourceCount ?? 0) > 0;
     return hidden ? (
-      <Callout tone="warning" icon={TriangleAlert} title="Bản nháp này bị ẩn với bạn" description="Nội dung dùng nguồn bạn không còn mở được. Hãy nhờ chủ sở hữu chia sẻ lại." />
+      <Callout tone="warning" icon={TriangleAlert} title={t.hiddenTitle} description={w.hiddenText} />
     ) : (
       <ErrorState error={text.error} onRetry={() => void text.refetch()} />
     );
@@ -189,22 +195,22 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
         <ReviewNote artifact={a} canEdit={isOwner} space={space} />
         <div className="dr-paper">
           {canEdit ? (
-            <div className="dr-toolbar" role="toolbar" aria-label="Định dạng" onMouseDown={(e) => e.target instanceof Element && e.target.closest(".dr-tool") && e.preventDefault()}>
+            <div className="dr-toolbar" role="toolbar" aria-label={t.formatting} onMouseDown={(e) => e.target instanceof Element && e.target.closest(".dr-tool") && e.preventDefault()}>
               <Button variant="ghost" size="sm" className="dr-tool" onPress={() => command("heading")} isDisabled={busy}>
-                Tiêu đề
+                {t.heading}
               </Button>
-              <Tip content="In đậm">
-                <Button variant="ghost" size="sm" className="dr-tool" aria-label="In đậm" onPress={() => command("bold")} isDisabled={busy}>
+              <Tip content={t.bold}>
+                <Button variant="ghost" size="sm" className="dr-tool" aria-label={t.bold} onPress={() => command("bold")} isDisabled={busy}>
                   <span className="strong">B</span>
                 </Button>
               </Tip>
-              <Tip content="Danh sách dấu đầu dòng">
-                <Button variant="ghost" size="sm" isIconOnly className="dr-tool" aria-label="Danh sách dấu đầu dòng" onPress={() => command("bullets")} isDisabled={busy}>
+              <Tip content={t.bullets}>
+                <Button variant="ghost" size="sm" isIconOnly className="dr-tool" aria-label={t.bullets} onPress={() => command("bullets")} isDisabled={busy}>
                   <ListIcon className="i" aria-hidden />
                 </Button>
               </Tip>
-              <Tip content="Hoàn tác">
-                <Button variant="ghost" size="sm" isIconOnly className="dr-tool" aria-label="Hoàn tác" onPress={() => command("undo")} isDisabled={busy}>
+              <Tip content={t.undo}>
+                <Button variant="ghost" size="sm" isIconOnly className="dr-tool" aria-label={t.undo} onPress={() => command("undo")} isDisabled={busy}>
                   <Undo2 className="i" aria-hidden />
                 </Button>
               </Tip>
@@ -213,17 +219,17 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
                 {saveState === "saving" ? (
                   <>
                     <Spinner size="sm" />
-                    Đang lưu…
+                    {t.saving}
                   </>
                 ) : saveState === "error" ? (
                   <>
                     <TriangleAlert className="i i-sm" aria-hidden />
-                    Chưa lưu
+                    {t.notSaved}
                   </>
                 ) : (
                   <>
                     <Check className="i i-sm" aria-hidden />
-                    Đã lưu
+                    {t.saved}
                   </>
                 )}
               </span>
@@ -239,7 +245,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
               suppressContentEditableWarning
               role={canEdit ? "textbox" : undefined}
               aria-multiline={canEdit || undefined}
-              aria-label={canEdit ? "Nội dung bản nháp" : undefined}
+              aria-label={canEdit ? t.body : undefined}
               aria-busy={busy || undefined}
               spellCheck
               onInput={onInput}
@@ -249,7 +255,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
             </div>
           ) : (
             <div className="dr-body">
-              <EmptyState icon={Pencil} title="Bản nháp này đang trống" compact />
+              <EmptyState icon={Pencil} title={t.emptyTitle} compact />
             </div>
           )}
           <div className="dr-foot t-xs muted">{type ? `${plural(words, "word")} · ${draftTypeLabel(type)}` : plural(words, "word")}</div>
@@ -266,16 +272,16 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
             </div>
             <div className="dr-ask__field">
               <Sparkles className="i dr-ask__icon" aria-hidden />
-              <TextField aria-label="Yêu cầu chỉnh sửa" value={ask} onChange={setAsk} isDisabled={asking || busy} className="dr-ask__input">
+              <TextField aria-label={t.ask} value={ask} onChange={setAsk} isDisabled={asking || busy} className="dr-ask__input">
                 <Input
-                  placeholder="Yêu cầu chỉnh sửa, ví dụ: thêm lộ trình"
+                  placeholder={t.askPlaceholder}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") void revise(ask);
                   }}
                 />
               </TextField>
-              <Tip content="Chỉnh sửa bản nháp">
-                <Button variant="primary" size="sm" isIconOnly aria-label="Chỉnh sửa bản nháp" onPress={() => void revise(ask)} isPending={asking || busy} isDisabled={!ask.trim()}>
+              <Tip content={t.send}>
+                <Button variant="primary" size="sm" isIconOnly aria-label={t.send} onPress={() => void revise(ask)} isPending={asking || busy} isDisabled={!ask.trim()}>
                   <ArrowUp className="i" aria-hidden />
                 </Button>
               </Tip>
@@ -319,6 +325,7 @@ function DraftRail({
   onRestored: (next: Artifact) => void;
 }) {
   const { id: ws } = useWorkspace();
+  const t = useMessages(workText).draft;
   const docs = useDocs(a.sourceItems ?? []);
   const { versions, isPending } = useVersions(a.name, a.revision);
   const [restoring, setRestoring] = useState(0);
@@ -329,7 +336,7 @@ function DraftRail({
     try {
       await beforeRestore();
       onRestored(await rollbackRevision(ws, resourceId(a.name), n));
-      toast("Đã khôi phục phiên bản");
+      toast(t.restored);
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -337,19 +344,19 @@ function DraftRail({
     }
   };
   return (
-    <aside className="dr-rail" aria-label="Nguồn và phiên bản">
+    <aside className="dr-rail" aria-label={t.rail}>
       <div className="dr-rail__head">
         <Segmented
-          label="Nguồn và phiên bản"
+          label={t.rail}
           full
           value={tab}
           onChange={setTab}
           options={[
-            { value: "sources", label: "Nguồn" },
-            { value: "versions", label: "Phiên bản" },
+            { value: "sources", label: t.sources },
+            { value: "versions", label: t.versions },
           ]}
         />
-        <IconButton icon={X} tip="Đóng bảng" size="sm" onPress={onClose} />
+        <IconButton icon={X} tip={t.closePanel} size="sm" onPress={onClose} />
       </div>
       <div className="t-xs muted dr-rail__meta">{tab === "versions" ? (isPending ? "…" : plural(versions.length, "version")) : sourceLine(a)}</div>
       <div className="dr-rail__list">
@@ -368,7 +375,7 @@ function DraftRail({
                           {d.displayName}
                         </Link>
                       ) : (
-                        <span className="dr-src__name truncate muted">{docs.isPending ? "…" : "Tài liệu không khả dụng"}</span>
+                        <span className="dr-src__name truncate muted">{docs.isPending ? "…" : t.docUnavailable}</span>
                       )}
                     </div>
                     {d?.ancestors?.[0]?.displayName ? <div className="t-xs muted mt-4">{d.ancestors[0].displayName}</div> : null}
@@ -376,7 +383,7 @@ function DraftRail({
                 );
               })
             ) : (
-              <EmptyState icon={Quote} title="Không có nguồn được trích dẫn" description="Yêu cầu chỉnh sửa dựa trên các nguồn bạn chọn." compact />
+              <EmptyState icon={Quote} title={t.noSourcesTitle} description={t.noSourcesText} compact />
             )
           ) : isPending ? (
             <SkeletonRows rows={3} />
@@ -384,7 +391,7 @@ function DraftRail({
             [...versions].reverse().map((v) => (
               <div key={v.n} className="dr-ver">
                 <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="medium truncate">{v.n === 1 && v.author === "assistant" ? "Bản nháp đầu tiên" : v.summary}</div>
+                  <div className="medium truncate">{v.n === 1 && v.author === "assistant" ? t.firstDraft : v.summary}</div>
                   <div className="t-xs muted">
                     {rel(v.createTime)}
                     {v.text !== undefined ? ` · ${plural(wordCount(v.text), "word")}` : ""}
@@ -392,17 +399,17 @@ function DraftRail({
                 </div>
                 {v.n === current ? (
                   <Chip size="sm" variant="tertiary">
-                    Hiện tại
+                    {t.current}
                   </Chip>
                 ) : canEdit ? (
                   <Button size="sm" variant="ghost" onPress={() => void restore(v.n)} isPending={restoring === v.n} isDisabled={!!restoring || a.state === "GENERATING"}>
-                    Khôi phục
+                    {t.restore}
                   </Button>
                 ) : null}
               </div>
             ))
           ) : (
-            <EmptyState icon={Undo2} title="Chưa có phiên bản" description="Mỗi lần chỉnh sửa bạn yêu cầu được lưu tại đây." compact />
+            <EmptyState icon={Undo2} title={t.noVersionsTitle} description={t.noVersionsText} compact />
           )}
       </div>
     </aside>

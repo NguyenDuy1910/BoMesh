@@ -5,8 +5,9 @@ import { Activity, ArrowRight, BookOpen, Building2, Copy, Database, Lock, Shield
 import { useState } from "react";
 
 import { EditableTitle, EmptyState, IconButton, ItemIcon, LinkButton, List, ListItem, SwitchRow, Tick, UserAvatar, toast } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { CATEGORY_TONES, categoryTone, type CategoryTone } from "@/lib/tones";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -48,12 +49,13 @@ interface VisibleGroup {
  */
 export function usePermissionGroups() {
   const { hasModule } = useWorkspace();
+  const t = useMessages(peopleText);
   const catalog = usePermissionCatalog();
   const set = catalog.data ?? new Set<string>();
   const groups: VisibleGroup[] = PERMISSION_GROUPS.filter((g) => !g.module || hasModule(g.module))
     .map((g) => ({ group: g.group, items: g.items.filter((item) => grantable(item, set).length) }))
     .filter((g) => g.items.length);
-  const label = (group: string) => PERMISSION_GROUPS.find((g) => g.group === group)?.title ?? group;
+  const label = (group: string) => PERMISSION_GROUPS.find((g) => g.group === group)?.title(t) ?? group;
   return { ready: !catalog.isPending, catalog: set, groups, label };
 }
 
@@ -81,6 +83,7 @@ export function RoleDrawer({
 }) {
   const { can } = useWorkspace();
   const { ws, refresh } = usePeopleClient();
+  const t = useMessages(peopleText);
   const { catalog, groups, label } = usePermissionGroups();
   const [pending, setPending] = useState<{ role: string; perms: string[] } | null>(null);
   const [blocked, setBlocked] = useState<WorkspaceRole | null>(null);
@@ -92,8 +95,8 @@ export function RoleDrawer({
 
   if (!role) {
     return (
-      <SideDrawer isOpen={isOpen} onClose={onClose} title="Đã xóa vai trò">
-        <EmptyState icon={Shield} compact title="Vai trò này không còn nữa" />
+      <SideDrawer isOpen={isOpen} onClose={onClose} title={t.roleDrawer.deletedTitle}>
+        <EmptyState icon={Shield} compact title={t.roleDrawer.gone} />
       </SideDrawer>
     );
   }
@@ -115,7 +118,7 @@ export function RoleDrawer({
       return;
     }
     void refresh();
-    toast(`Đã đổi tên thành “${name}”`, { undo: () => void updateRole(ws, role.name, { displayName: prev }).catch(fail).finally(() => void refresh()) });
+    toast(t.roleDrawer.renamed({ name }), { undo: () => void updateRole(ws, role.name, { displayName: prev }).catch(fail).finally(() => void refresh()) });
   };
 
   const describe = async (description: string) => {
@@ -127,7 +130,7 @@ export function RoleDrawer({
       return;
     }
     void refresh();
-    toast(description ? "Đã cập nhật mô tả" : "Đã xóa mô tả", {
+    toast(description ? t.roleDrawer.descriptionUpdated : t.roleDrawer.descriptionRemoved, {
       undo: () => void updateRole(ws, role.name, { description: prev }).catch(fail).finally(() => void refresh()),
     });
   };
@@ -141,7 +144,7 @@ export function RoleDrawer({
       });
       await refresh();
       onOpen(created.name ?? "");
-      toast(`Đã tạo ${created.displayName}. Bật hoặc tắt từng quyền.`, {
+      toast(t.roleDrawer.duplicated({ name: created.displayName ?? "" }), {
         undo: () =>
           void deleteRole(ws, created.name ?? "")
             .then(() => onOpen(role.name))
@@ -167,7 +170,7 @@ export function RoleDrawer({
     }
     onClose();
     void refresh();
-    toast(`Đã xóa ${role.label}`, { undo: () => void undeleteRole(ws, role.name).catch(fail).finally(() => void refresh()) });
+    toast(t.roleDrawer.deleted({ name: role.label }), { undo: () => void undeleteRole(ws, role.name).catch(fail).finally(() => void refresh()) });
   };
 
   // A permission is a switch: it applies at once with Undo.
@@ -178,7 +181,7 @@ export function RoleDrawer({
     try {
       await updateRole(ws, role.name, { includedPermissions: next });
       await refresh();
-      toast(`${on ? "Đã bật" : "Đã tắt"} một quyền của ${role.label}`, {
+      toast(t.roleDrawer.toggled({ on, role: role.label }), {
         undo: () => void updateRole(ws, role.name, { includedPermissions: prev }).catch(fail).finally(() => void refresh()),
       });
     } catch (error) {
@@ -197,7 +200,7 @@ export function RoleDrawer({
       isOpen={isOpen}
       onClose={onClose}
       lead={<ItemIcon icon={Shield} tone={roleTone(dir.roles, role.name)} />}
-      title={edit ? <EditableTitle as="span" value={role.label} onCommit={rename} label="Đổi tên vai trò" maxLength={40} /> : role.label}
+      title={edit ? <EditableTitle as="span" value={role.label} onCommit={rename} label={t.roleDrawer.rename} maxLength={40} /> : role.label}
       // An editable name marks its own text as content, so its "Rename role" label still localizes.
       contentTitle={!role.builtIn && !edit}
       description={
@@ -207,37 +210,37 @@ export function RoleDrawer({
             className="ppl-desc-edit"
             value={role.description}
             onCommit={describe}
-            label="Sửa mô tả"
+            label={t.roleDrawer.editDescription}
             maxLength={90}
-            placeholder="Người có vai trò này làm gì"
-            emptyText="Thêm mô tả"
+            placeholder={t.roleDrawer.descriptionPlaceholder}
+            emptyText={t.roleDrawer.addDescription}
           />
         ) : role.description ? (
           <span translate={role.builtIn ? undefined : "no"}>{role.description}</span>
         ) : undefined
       }
-      headActions={edit ? <IconButton icon={Trash2} tip="Xóa vai trò" onPress={() => void remove()} /> : null}
+      headActions={edit ? <IconButton icon={Trash2} tip={t.roleDrawer.delete} onPress={() => void remove()} /> : null}
     >
       {role.builtIn ? (
         <div className="ppl-rd-note mb-16">
           <Lock className="i i-sm" aria-hidden />
-          <span className="grow">Có sẵn, không thay đổi được</span>
+          <span className="grow">{t.roleDrawer.builtIn}</span>
           {manage ? (
             <Button size="sm" variant="secondary" onPress={() => void duplicate()}>
               <Copy className="i" aria-hidden />
-              Nhân bản để tùy chỉnh
+              {t.roleDrawer.duplicate}
             </Button>
           ) : null}
         </div>
       ) : null}
       {n ? (
         <LinkButton icon={ArrowRight} onPress={() => onShowMembers(role.name)}>
-          {`${plural(n, "member")} có vai trò này`}
+          {t.roleDrawer.holders(n)}
         </LinkButton>
       ) : (
-        <span className="t-sm muted">Chưa ai có vai trò này</span>
+        <span className="t-sm muted">{t.roleDrawer.noHolders}</span>
       )}
-      <section className="drawer__section ppl-rd-perms" aria-label="Quyền">
+      <section className="drawer__section ppl-rd-perms" aria-label={t.roleDrawer.permissions}>
         {sections.length ? (
           sections.map((g) => (
             <div key={g.group} className="ppl-perm-group">
@@ -247,14 +250,14 @@ export function RoleDrawer({
               </h4>
               {edit ? (
                 g.items.map((item) => (
-                  <SwitchRow key={item.id} title={item.title} isSelected={isSwitchOn(item, held, catalog)} isDisabled={Boolean(pending)} onChange={(on) => void toggle(item, on)} />
+                  <SwitchRow key={item.id} title={item.title(t)} isSelected={isSwitchOn(item, held, catalog)} isDisabled={Boolean(pending)} onChange={(on) => void toggle(item, on)} />
                 ))
               ) : (
                 <ul className="ppl-perms">
                   {g.items.map((item) => (
                     <li key={item.id} className="ppl-perm">
                       <Tick on />
-                      <span>{item.title}</span>
+                      <span>{item.title(t)}</span>
                     </li>
                   ))}
                 </ul>
@@ -262,7 +265,7 @@ export function RoleDrawer({
             </div>
           ))
         ) : (
-          <p className="t-sm muted">Vai trò này chưa có quyền nào.</p>
+          <p className="t-sm muted">{t.roleDrawer.noPermissions}</p>
         )}
       </section>
       <BlockedDialog role={blocked} dir={dir} onClose={() => setBlocked(null)} onShowMembers={(name) => onShowMembers(name, true)} />
@@ -272,6 +275,7 @@ export function RoleDrawer({
 
 /** A role still in use can't be deleted (preview `M['ppl-role-blocked']`): who holds it, and Show members. */
 function BlockedDialog({ role, dir, onClose, onShowMembers }: { role: WorkspaceRole | null; dir: Directory; onClose: () => void; onShowMembers: (role: string) => void }) {
+  const t = useMessages(peopleText);
   const count = role ? (dir.roleCounts.get(role.name) ?? 0) : 0;
   const shown = useMemberPages(dir, memberFilter({ role: role?.name }), { pageSize: 3, enabled: Boolean(role) }).rows ?? [];
   return (
@@ -280,12 +284,12 @@ function BlockedDialog({ role, dir, onClose, onShowMembers }: { role: WorkspaceR
       onClose={onClose}
       icon={Shield}
       tone="warning"
-      title={`Chưa thể xóa ${role?.label ?? ""}`}
-      description="Chuyển mọi người có vai trò này sang vai trò khác, rồi xóa vai trò."
+      title={t.roleDrawer.blockedTitle({ name: role?.label ?? "" })}
+      description={t.roleDrawer.blockedDescription}
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button
             variant="primary"
@@ -294,20 +298,20 @@ function BlockedDialog({ role, dir, onClose, onShowMembers }: { role: WorkspaceR
               if (role) onShowMembers(role.name);
             }}
           >
-            Hiện thành viên
+            {t.roleDrawer.showMembers}
             <ArrowRight className="i" aria-hidden />
           </Button>
         </>
       }
     >
       <div>
-        <div className="t-sm muted mb-8">{`${plural(count, "member")} có vai trò này`}</div>
+        <div className="t-sm muted mb-8">{t.roleDrawer.holders(count)}</div>
         <List className="ppl-blocked">
           {shown.map((p) => (
             <ListItem key={p.id} lead={<UserAvatar name={p.displayName} size="sm" />} title={p.displayName} contentTitle description={<span translate="no">{p.email}</span>} />
           ))}
         </List>
-        {count > shown.length ? <p className="t-sm muted mt-8">{`Và ${count - shown.length} người khác`}</p> : null}
+        {count > shown.length ? <p className="t-sm muted mt-8">{t.roleDrawer.andMore(count - shown.length)}</p> : null}
       </div>
     </Dialog>
   );

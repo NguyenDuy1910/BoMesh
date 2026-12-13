@@ -19,8 +19,11 @@
  * entry where it happened (live only: the stored message doesn't keep it);
  * like a call, it turns the text before it into a note.
  *
- * Pure and dependency-free so it runs under `node --test`.
+ * Pure (its only dependency is the chat catalog) so it runs under `node --test`.
  */
+
+import { chatText, type ChatText } from "@/i18n/messages/chat";
+import { textOf } from "@/lib/i18n";
 
 import { referenceOfWire, sameReference, type Reference, type WireReferenceFields } from "../knowledge/content/reference.ts";
 
@@ -135,12 +138,14 @@ export interface WorkStep {
   id: string;
   tool: string;
   kind: StepKind;
-  /** The reader sees it (`STEPS`): what was searched and found, what was read. The rest is work behind the answer. */
+  /** The reader sees it (`SHOWN`): what was searched and found, what was read. The rest is work behind the answer. */
   shown: boolean;
+  /** What it says (`stepLabel`), in the language it was folded in: the flow renders `stepLabel` in the active one. */
   label: string;
   /** What a search looks for (its first query), as soon as its arguments parse. */
   query?: string;
-  detail?: string;
+  /** What went wrong with it, as a catalog key (`steps.timedOut` / `steps.failed`). */
+  detail?: "timedOut" | "failed";
   live: boolean;
   /** It failed (a tool error or timeout, a command that exited non-zero): file work that stops says so. */
   bad?: boolean;
@@ -157,7 +162,7 @@ export type FlowEntry =
    *  `commentary`: the model marked it so from its first word (`phase: commentary`). */
   | { kind: "text"; id: string; text: string; note: boolean; commentary: boolean; live: boolean }
   | { kind: "step"; id: string; step: WorkStep }
-  /** A limit the turn ran into, after what was written and run before it. */
+  /** A limit the turn ran into, after what was written and run before it (`label`: in the language it was folded in). */
   | { kind: "limit"; id: string; limit: RuntimeLimit; label: string };
 
 export type TurnStatus = "streaming" | "completed" | "interrupted" | "failed";
@@ -299,11 +304,11 @@ export function reduceTurn(turn: Turn, event: StreamEvent, now = Date.now()): Tu
     case "response.failed": {
       const e = event;
       const reason = e.error?.details?.find((d) => d.reason)?.reason ?? e.response?.error?.code;
-      return settle(derive(turn), "failed", now, e.error?.message || e.response?.error?.message || "Câu trả lời đã dừng trước khi hoàn tất.", reason);
+      return settle(derive(turn), "failed", now, e.error?.message || e.response?.error?.message || textOf(chatText).ended.failed, reason);
     }
     case "error": {
       const e = event;
-      return settle(derive(turn), "failed", now, e.error?.message || "Câu trả lời đã dừng trước khi hoàn tất.", e.error?.code);
+      return settle(derive(turn), "failed", now, e.error?.message || textOf(chatText).ended.failed, e.error?.code);
     }
     default:
       return turn;
@@ -437,26 +442,22 @@ const TOOL_KIND: Record<string, StepKind> = {
 };
 
 /**
- * What each kind of step shows. Only what the reader can use is shown — what was searched (with what it found) and
- * what was read; the work behind an answer or a file (a secure workspace, instructions, code, looking at a file, saving
- * it) is not: the answer and the file card are its result. A kind not listed is not shown. While a step that isn't
- * shown runs, the live row only says the assistant is working.
+ * The kinds of step the reader sees. Only what the reader can use is shown — what was searched (with what it found)
+ * and what was read; the work behind an answer or a file (a secure workspace, instructions, code, looking at a file,
+ * saving it) is not: the answer and the file card are its result. While a step that isn't shown runs, the live row only
+ * says the assistant is working.
  */
-const STEPS: Partial<Record<StepKind, [live: string, done: string]>> = {
-  search: ["Đang tìm trong tài liệu", "Đã tìm trong tài liệu"],
-  read: ["Đang đọc tài liệu", "Đã đọc tài liệu"],
-};
-const WORKING = "Đang xử lý";
+const SHOWN: Partial<Record<StepKind, true>> = { search: true, read: true };
 
-const LIMIT_LABELS: Record<RuntimeLimit, string> = {
-  steps: "Đã dừng vì đạt giới hạn số bước",
-  tool_calls: "Đã dừng vì đạt giới hạn số thao tác",
-  deadline: "Đã dừng vì hết thời gian cho phép",
-  command_timeout: "Một bước xử lý chạy quá lâu nên đã dừng",
-  resources: "Một bước xử lý bị dừng vì vượt quá mức cho phép",
-};
+/** What a step says in `t`'s language: what it does while it runs, then what it did. */
+export function stepLabel(t: ChatText, step: Pick<WorkStep, "kind" | "live">): string {
+  const kind = step.kind;
+  if (kind !== "search" && kind !== "read") return t.steps.working;
+  return step.live ? t.steps[kind].live : t.steps[kind].done;
+}
 
-const isRuntimeLimit = (limit: unknown): limit is RuntimeLimit => typeof limit === "string" && Object.hasOwn(LIMIT_LABELS, limit);
+const RUNTIME_LIMITS: Record<RuntimeLimit, true> = { steps: true, tool_calls: true, deadline: true, command_timeout: true, resources: true };
+const isRuntimeLimit = (limit: unknown): limit is RuntimeLimit => typeof limit === "string" && Object.hasOwn(RUNTIME_LIMITS, limit);
 
 /**
  * The flow in output order: assistant text (consecutive items as one entry, keyed by the first one's index), tool
@@ -478,7 +479,7 @@ function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] 
   const limitsBefore = (index: number) => {
     for (; limit < turn.limits.length && turn.limits[limit]!.after < index; limit++) {
       const fact = turn.limits[limit]!;
-      flow.push({ kind: "limit", id: `limit-${limit}`, limit: fact.limit, label: LIMIT_LABELS[fact.limit] });
+      flow.push({ kind: "limit", id: `limit-${limit}`, limit: fact.limit, label: textOf(chatText).steps.limits[fact.limit] });
       open = null;
     }
   };
@@ -523,6 +524,7 @@ export type NotePlacement = "flow" | "wait" | "gone";
  * and file types of code, the tools and libraries the work runs, the commands it runs again and the errors it fixes.
  * The tools' own names come from {@link TOOL_KIND}. Everything else the model says about what it does is for the reader.
  */
+// i18n-exempt: Vietnamese and English words matched in the model's own commentary, not interface text.
 const TECHNICAL_NOTE: readonly RegExp[] = [
   /`|[{}]|=>|==|\w\(\)/u,
   /(?:^|[\s("“'])(?:~|\.{1,2})?\/[\w.-]+\/[\w./-]*/u,
@@ -551,13 +553,13 @@ export function notePlacement(entries: readonly FlowEntry[], answerId: string | 
 function step(id: string, tool: string, fact: ToolFact | undefined, output: string | undefined, args: string | undefined, streaming: boolean): WorkStep {
   const kind = TOOL_KIND[tool] === "read" ? resourceKind(args) : TOOL_KIND[tool] ?? "tool";
   const live = streaming && output === undefined && (!fact || fact.state === "active");
-  const labels = STEPS[kind];
+  const shown = !!SHOWN[kind];
   const bad = fact?.state === "failed" || fact?.state === "timeout" || (kind === "code" && shellFailed(output));
-  const detail = fact?.state === "timeout" ? "Hết thời gian chờ" : fact?.state === "failed" ? "Lỗi" : undefined;
+  const detail = fact?.state === "timeout" ? "timedOut" : fact?.state === "failed" ? "failed" : undefined;
   const sources = !live && fact?.sources?.length ? fact.sources : undefined;
   const query = kind === "search" ? searchQuery(args) : undefined;
-  const label = labels ? labels[live ? 0 : 1] : WORKING;
-  return { id, tool, kind, shown: !!labels, label, live, ...(query ? { query } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
+  const label = stepLabel(textOf(chatText), { kind, live });
+  return { id, tool, kind, shown, label, live, ...(query ? { query } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
 }
 
 /** What a `read_resource` / `inspect_resource` call reads, once its `resource_id` is written out: a skill's

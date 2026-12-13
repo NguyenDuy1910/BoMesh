@@ -1,17 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  answerFreshness,
-  CITATION_ELEMENT,
-  CITATION_NUMBER_PROPERTY,
-  markerNumbers,
-  rehypeCitationMarkers,
-  sourceLookup,
-  sourcesFromCitations,
-  splitCitationMarkers,
-  type StoredCitation,
-} from "../src/modules/chat/citations.ts";
+import type { StoredCitation } from "../src/modules/chat/citations.ts";
+
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { answerFreshness, CITATION_ELEMENT, CITATION_NUMBER_PROPERTY, markerNumbers, rehypeCitationMarkers, sourceLookup, sourcesFromCitations, splitCitationMarkers } = await import("../src/modules/chat/citations.ts");
 
 function text(value: string) {
   return { type: "text", value };

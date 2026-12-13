@@ -5,9 +5,11 @@ import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { BookOpen, CheckCircle2, ChevronDown, CircleAlert, Plus, Search } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
-import { plural, rel } from "@/lib/format";
+import { rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { EmptyState, ErrorState, FileIcon, SearchInput, SkeletonRows } from "@/components/ui";
 import { nameSearch } from "@/modules/curation/docFilter";
@@ -50,6 +52,8 @@ export function KnowledgePicker(props: KnowledgePickerProps) {
 
 function PickerDialog({ onOpenChange, title, description, exclude, room, roomFullText, onAdd, sharedOnly }: KnowledgePickerProps) {
   const { id: ws, member } = useWorkspace();
+  const m = useMessages();
+  const t = useMessages(artifactsText);
   const [q, setQ] = useState("");
   const search = nameSearch(useDebounced(q, SEARCH_PAUSE_MS));
   const [selected, setSelected] = useState<Map<string, Item>>(new Map());
@@ -74,7 +78,7 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
     if (!page) return [];
     const personal = root.itemType === "PERSONAL";
     const total = (page.totalSize ?? 0) - (page.items ?? []).filter((d) => skip.has(resourceId(d.name))).length;
-    return total > 0 ? [{ name: personal ? "Tệp của tôi" : root.displayName || "Tài liệu", personal, filter, page, total }] : [];
+    return total > 0 ? [{ name: personal ? m.nav.myFiles : root.displayName || m.nav.knowledge, personal, filter, page, total }] : [];
   });
   const failed = firstPages.find((p) => p.isError);
   const loading = bases.isPending || firstPages.some((p) => p.isPending);
@@ -102,12 +106,12 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
     tried && !n ? (
       <span className="field-error" role="alert">
         <CircleAlert className="i" aria-hidden />
-        <span>Chọn ít nhất một tài liệu.</span>
+        <span>{t.picker.pickOne}</span>
       </span>
     ) : room <= 0 ? (
       <span className="muted">{roomFullText}</span>
     ) : Number.isFinite(room) ? (
-      <span className="muted">{n ? (left ? `Đã chọn ${n} · bạn có thể thêm ${left} tài liệu nữa` : `Đã chọn ${n} · đã đạt giới hạn`) : `Bạn có thể thêm ${room} tài liệu nữa`}</span>
+      <span className="muted">{n ? (left ? t.picker.selectedRoom({ n, left }) : t.picker.selectedFull(n)) : t.picker.room(room)}</span>
     ) : null;
 
   return (
@@ -122,17 +126,17 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
       footer={
         <>
           <Button variant="ghost" onPress={close}>
-            Hủy
+            {t.file.cancel}
           </Button>
           <Button variant="primary" onPress={add}>
             <Plus className="i" aria-hidden />
-            {n ? `Thêm ${plural(n, "document")}` : "Thêm tài liệu"}
+            {n ? t.picker.addCount(n) : t.picker.addDocuments}
           </Button>
         </>
       }
     >
       <div className="wk-pick">
-        <SearchInput className="wk-pick__search" value={q} onChange={setQ} placeholder="Tìm kiếm tài liệu bạn có quyền truy cập" label="Tìm kiếm tài liệu" fullWidth autoFocus />
+        <SearchInput className="wk-pick__search" value={q} onChange={setQ} placeholder={t.picker.searchPlaceholder} label={t.picker.searchLabel} fullWidth autoFocus />
         {failed || bases.isError ? (
           <ErrorState error={failed?.error ?? bases.error} onRetry={() => void (failed ? failed.refetch() : bases.refetch())} boxed={false} />
         ) : loading && !groups.length ? (
@@ -141,22 +145,22 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
           searching ? (
             <EmptyState
               icon={Search}
-              title="Không có tài liệu phù hợp"
-              description="Hãy thử từ khác, hoặc xóa tìm kiếm để tra cứu theo kho tài liệu."
+              title={t.picker.noMatch.title}
+              description={t.picker.noMatch.description}
               actions={
                 <Button variant="ghost" size="sm" onPress={() => setQ("")}>
-                  Xóa tìm kiếm
+                  {t.picker.noMatch.clear}
                 </Button>
               }
               compact
             />
           ) : sharedOnly ? (
-            <EmptyState icon={BookOpen} title="Chưa có tài liệu đã công bố để thêm" description="Tài liệu được công bố vào một kho tài liệu sẽ hiển thị ở đây." compact />
+            <EmptyState icon={BookOpen} title={t.picker.noPublished.title} description={t.picker.noPublished.description} compact />
           ) : (
-            <EmptyState icon={CheckCircle2} title="Không còn gì để thêm" description="Mọi tài liệu bạn có quyền truy cập đều đã có ở đây." compact />
+            <EmptyState icon={CheckCircle2} title={t.picker.nothingLeft.title} description={t.picker.nothingLeft.description} compact />
           )
         ) : (
-          <div className="option-list wk-pick__list" role="group" aria-label="Tài liệu">
+          <div className="option-list wk-pick__list" role="group" aria-label={t.picker.documents}>
             {groups.map((group) => (
               <PickerGroup key={group.filter} {...group} searching={searching} skip={skip}>
                 {(item) => {
@@ -201,6 +205,7 @@ interface PickerGroupProps {
 /** One collection's rows: the first few, then "Show N more" reveals the page and reads the next ones one page at a time. */
 function PickerGroup({ name, personal, filter, page, total, searching, skip, children }: PickerGroupProps) {
   const { id: ws } = useWorkspace();
+  const t = useMessages(artifactsText);
   const [opened, setOpened] = useState(false);
   const rest = useInfiniteQuery({
     queryKey: [...knowledgeKeys.items(ws), "picker", filter, "rest"],
@@ -230,7 +235,7 @@ function PickerGroup({ name, personal, filter, page, total, searching, skip, chi
       {left > 0 && !rest.isFetching ? (
         <button type="button" className="wk-pick__more" onClick={more}>
           <ChevronDown className="i i-sm" aria-hidden />
-          <span>Hiển thị {left} more</span>
+          <span>{t.picker.showMore(left)}</span>
         </button>
       ) : null}
     </>

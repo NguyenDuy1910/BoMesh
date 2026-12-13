@@ -5,6 +5,7 @@ import { Building2, Lock, User, type LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 
 import { KeyValue } from "@/components/ui/KeyValue";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { api, call, resourceId } from "@/lib/api/client";
 import { fmtDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -23,6 +24,7 @@ import { TrustChip, useTrust } from "./TrustChip";
  */
 export function useWhoCanSeeCollection(collection: { id: string; displayName?: string; personal?: boolean } | null | undefined): { icon: LucideIcon; label: string } {
   const { id, workspace } = useWorkspace();
+  const t = useMessages(knowledgeText).who;
   const baseId = collection && !collection.personal ? collection.id : "";
   const base = useItem(baseId || null);
   const canRead = base.data?.access === "OWNER";
@@ -33,18 +35,19 @@ export function useWhoCanSeeCollection(collection: { id: string; displayName?: s
     retry: false,
     staleTime: 60_000,
   });
-  if (collection?.personal) return { icon: User, label: "Chỉ bạn" };
-  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: `Mọi thành viên của ${workspace.displayName}` };
-  if (policy.data) return { icon: Lock, label: "Chỉ người có quyền truy cập" };
+  if (collection?.personal) return { icon: User, label: t.onlyYou };
+  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: t.allMembers({ workspace: workspace.displayName }) };
+  if (policy.data) return { icon: Lock, label: t.onlyWithAccess };
   const name = collection?.displayName || base.data?.displayName;
-  return { icon: Lock, label: name ? `Những người có quyền truy cập ${name}` : "Những người có quyền truy cập" };
+  return { icon: Lock, label: name ? t.withAccessTo({ name }) : t.withAccess };
 }
 
 /** Who reads what's in a collection or one of its folders (preview `whoCanSee(kb, folder)`): the nearest folder with its own access decides, else the collection. */
 export function useWhoCanSeeAt(collection: Item | undefined, index: FolderIndex | undefined, folder: string | null | undefined): { icon: LucideIcon; label: string } {
+  const t = useMessages(knowledgeText).who;
   const base = useWhoCanSeeCollection(collection ? { id: resourceId(collection.name), displayName: collection.displayName } : null);
   const own = index && folder ? accessFolder(index, folder) : null;
-  return own ? { icon: Lock, label: `Chỉ người được thêm vào ${own.displayName}` } : base;
+  return own ? { icon: Lock, label: t.onlyAdded({ folder: own.displayName ?? "" }) } : base;
 }
 
 /** Who can read a document: the audience of its collection. */
@@ -57,13 +60,15 @@ export interface ResourceDetailsProps {
 }
 
 /** Metadata list (preview `X.res.details`): what it is and what it's filed under (one row per classification scheme), where it
- *  lives and came from, who owns it, who can see it; then its “Thông tin văn bản” when it is an issued document. */
+ *  lives and came from, who owns it, who can see it; then its Document facts when it is an issued document. */
 export function ResourceDetails({ resource: r }: ResourceDetailsProps) {
   const { hasModule } = useWorkspace();
   const { taxonomy } = useKnowledgeModel();
   const owner = useMember(r.owner);
   const trust = useTrust(r);
-  const verification = useMessages().state.verification;
+  const m = useMessages();
+  const verification = m.state.verification;
+  const t = useMessages(knowledgeText);
   const who = useWhoCanSee(r);
   const source = useSourceApp(r.source.isUpload ? undefined : r.source.key);
   const creator = useMember(r.source.isUpload ? r.item.creator : null);
@@ -77,7 +82,7 @@ export function ResourceDetails({ resource: r }: ResourceDetailsProps) {
   const WhoIcon = who.icon;
   const version = /\/revisions\/(\d+)$/.exec(r.item.document?.revision ?? "")?.[1] ?? "1";
   const sourcePath = r.source.isUpload
-    ? `Do ${creator.data?.displayName ?? "một thành viên"} tải lên`
+    ? creator.data?.displayName != null ? t.details.uploadedBy({ name: creator.data.displayName }) : t.details.uploadedByMember
     : r.source.path || source.name;
 
   return (
@@ -85,7 +90,7 @@ export function ResourceDetails({ resource: r }: ResourceDetailsProps) {
       <KeyValue
         pairs={[
         [
-          "Loại",
+          t.details.type,
           <span key="t" className="row gap-6">
             <TypeIcon className="i i-sm muted" aria-hidden />
             {r.typeMeta.label}
@@ -93,7 +98,7 @@ export function ResourceDetails({ resource: r }: ResourceDetailsProps) {
         ],
         ...schemeRows(taxonomy, r.assignments),
         hasModule("spaces") && [
-          "Cộng đồng",
+          t.details.spaces,
           linked.length ? (
             <span>
               {linked.map((s, i) => (
@@ -106,22 +111,22 @@ export function ResourceDetails({ resource: r }: ResourceDetailsProps) {
               ))}
             </span>
           ) : (
-            <span className="muted">Chưa liên kết</span>
+            <span className="muted">{t.details.notLinked}</span>
           ),
         ],
-        ["Chủ sở hữu", owner.data?.displayName ?? (r.owner ? "—" : "Chưa có chủ sở hữu")],
+        [t.common.owner, owner.data?.displayName ?? (r.owner ? "—" : t.common.noOwner)],
         [
-          "Kho tài liệu",
+          t.common.collection,
           r.base ? (
             <NextLink className="link" href={collectionHref} translate={r.base.personal ? undefined : "no"}>
-              {r.isPersonal ? "Tệp của tôi" : r.base.displayName || "Kho tài liệu"}
+              {r.isPersonal ? m.nav.myFiles : r.base.displayName || t.common.collection}
             </NextLink>
           ) : (
             "—"
           ),
         ],
         [
-          "Nguồn dữ liệu",
+          t.details.source,
           <span key="s" className="stack gap-2">
             <span className="row gap-6">
               <SourceIcon source={r.source.isUpload ? undefined : r.source.key} />
@@ -131,16 +136,16 @@ export function ResourceDetails({ resource: r }: ResourceDetailsProps) {
           </span>,
         ],
         [
-          "Xác minh",
+          t.details.verification,
           <span key="tr" className="stack gap-2">
             {trust.state === "personal" ? verification.personal.label : <TrustChip resource={r} />}
             <span className="t-xs muted">{trust.note || verification[trust.state].desc}</span>
           </span>,
         ],
-        ["Phiên bản", `v${version} · ${fmtDate(r.updated)}`],
-        ["Ngôn ngữ", languageName(r.language)],
+        [t.details.version, `v${version} · ${fmtDate(r.updated)}`],
+        [t.common.language, languageName(r.language)],
         [
-          "Ai có thể xem",
+          t.details.whoCanSee,
           <span key="w" className="row-start gap-6">
             <WhoIcon className="i i-sm muted mt-4" aria-hidden />
             {who.label}

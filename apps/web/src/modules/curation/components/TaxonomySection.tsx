@@ -5,6 +5,8 @@ import { ArrowLeft, Layers, Lock } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { EmptyState, ErrorState, PageHeader, SectionTabs, SkeletonRows } from "@/components/ui";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
+import { useMessages } from "@/lib/i18n";
 import { useTaxonomy } from "@/modules/knowledge/queries";
 import { classSchemes, isClassification, resourceKey, schemeByName, schemeLabel } from "@/modules/knowledge/taxonomy";
 
@@ -17,13 +19,15 @@ import { SchemeView } from "./taxonomy/SchemeView";
 import { Suggestions } from "./taxonomy/Suggestions";
 
 /**
- * Knowledge Studio → Phân loại (`/studio?tab=taxonomy`, preview `features/masterdata.js`): the workspace's concept
+ * Knowledge Studio → Classification (`/studio?tab=taxonomy`, preview `features/masterdata.js`): the workspace's concept
  * schemes (`KNOWLEDGE_STUDIO.md` "Classification"). One tab per classification scheme (`?view=` = its ID; `?node=` = a concept) and
- * Gợi ý — the only tab with a count. Authority lists (org units, programs) are no tabs: they open from a scheme's ⋯ →
- * Danh mục tham chiếu, with a way back. `?conflicts=1` shows a scheme's duplicate labels. People without edit rights see
- * every view read-only; Gợi ý's decisions need `conceptProposals.decide`.
+ * Suggestions — the only tab with a count. Authority lists (org units, programs) are no tabs: they open from a scheme's ⋯ →
+ * Reference lists, with a way back. `?conflicts=1` shows a scheme's duplicate labels. People without edit rights see
+ * every view read-only; Suggestions' decisions need `conceptProposals.decide`.
  */
 export function TaxonomySection() {
+  const m = useMessages();
+  const tx = useMessages(taxonomyText);
   const access = useTaxonomyAccess();
   const taxonomy = useTaxonomy("all");
   const t = taxonomy.data;
@@ -53,14 +57,14 @@ export function TaxonomySection() {
       <SectionTabs
         items={[
           ...schemes.map((s) => ({ id: resourceKey(s.name), label: schemeLabel(s), href: taxonomyHref(resourceKey(s.name)) })),
-          { id: "suggestions", label: "Gợi ý", href: taxonomyHref("suggestions"), count: suggestions.count || null },
+          { id: "suggestions", label: m.studio.taxonomyViews.suggestions, href: taxonomyHref("suggestions"), count: suggestions.count || null },
         ]}
         active={view}
-        label="Các trục phân loại"
+        label={tx.section.tabs}
       />
     ) : null;
   const header = (
-    <PageHeader title="Phân loại" chips={<DemoChip />}>
+    <PageHeader title={m.nav.taxonomy} chips={<DemoChip />}>
       {tabs}
     </PageHeader>
   );
@@ -69,7 +73,7 @@ export function TaxonomySection() {
     return (
       <>
         {header}
-        <EmptyState icon={Lock} title="Chỉ quản trị viên không gian làm việc mới thay đổi được phân loại" boxed />
+        <EmptyState icon={Lock} title={tx.section.adminsOnly} boxed />
       </>
     );
   }
@@ -85,7 +89,7 @@ export function TaxonomySection() {
     return (
       <>
         {header}
-        <ErrorState title="Không tải được phân loại" error={taxonomy.error} onRetry={() => void taxonomy.refetch()} />
+        <ErrorState title={tx.section.loadFailed} error={taxonomy.error} onRetry={() => void taxonomy.refetch()} />
       </>
     );
   }
@@ -93,7 +97,7 @@ export function TaxonomySection() {
     return (
       <>
         {header}
-        <EmptyState icon={Layers} title="Chưa có trục phân loại nào" description="Các trục phân loại đi kèm mẫu không gian làm việc." boxed />
+        <EmptyState icon={Layers} title={tx.section.noSchemes} description={tx.section.noSchemesDesc} boxed />
       </>
     );
   }
@@ -105,7 +109,7 @@ export function TaxonomySection() {
         {suggestions.data ? (
           <Suggestions taxonomy={t} access={access} data={suggestions.data} />
         ) : suggestions.isError ? (
-          <ErrorState title="Không tải được gợi ý" error={suggestions.error} onRetry={suggestions.refetch} />
+          <ErrorState title={tx.section.suggestionsFailed} error={suggestions.error} onRetry={suggestions.refetch} />
         ) : (
           <SkeletonRows rows={6} />
         )}
@@ -126,7 +130,7 @@ export function TaxonomySection() {
         <div className="tx-ref">
           <Button variant="ghost" size="sm" onPress={() => router.push(taxonomyHref())}>
             <ArrowLeft className="i" aria-hidden />
-            Quay lại Phân loại
+            {m.nav.backTo({ name: m.nav.taxonomy })}
           </Button>
         </div>
       )}

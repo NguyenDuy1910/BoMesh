@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type Key } from "react";
 
 import { Callout, EmptyState, FileIcon, IconButton, SearchInput, toast } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
-import { fmtNum, plural, rel } from "@/lib/format";
+import { rel } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { highlightPage, locationLabel, referenceOf } from "@/modules/knowledge/content/reference";
 import { readerHref } from "@/modules/knowledge/reader/links";
 
@@ -40,7 +42,7 @@ const citationHref = (c: Citation) => readerHref({ item: c.item ?? "", reference
 
 /** "“quote” — Name · location" (preview Copy citation). */
 function citationText(c: Citation): string {
-  const where = [c.displayName || "Tài liệu", locationLabel(c)].filter(Boolean).join(" · ");
+  const where = [c.displayName || textOf(workText).review.document, locationLabel(c)].filter(Boolean).join(" · ");
   return c.quote ? `“${c.quote}” — ${where}` : where;
 }
 
@@ -48,13 +50,14 @@ const entries = (a: Artifact) => ({ options: a.evidenceReview?.options ?? [], cr
 
 /** Matrix edits: every change patches options/criteria, then regenerates the new cells. */
 function useMatrix({ artifact: a, actions }: WorkViewProps) {
+  const t = useMessages(workText).review;
   const { options, criteria } = entries(a);
   const save = (next: { options?: ReviewEntry[]; criteria?: ReviewEntry[] }) =>
     actions.patch(
       { evidenceReview: { options: next.options ?? options, criteria: next.criteria ?? criteria } },
       [next.options ? "evidenceReview.options" : "", next.criteria ? "evidenceReview.criteria" : ""].filter(Boolean),
     );
-  const fill = (cells: CellKey[]) => actions.revise({ cells }, { failure: "Không đọc được các nguồn" });
+  const fill = (cells: CellKey[]) => actions.revise({ cells }, { failure: t.fillFailed });
 
   /** Adds rows; each fills in as it is read. Undo takes them all out again. */
   const addOptions = async (added: ReviewEntry[], { quiet = false }: { quiet?: boolean } = {}) => {
@@ -62,7 +65,7 @@ function useMatrix({ artifact: a, actions }: WorkViewProps) {
     try {
       const next = await save({ options: [...entries(a).options.filter((o) => !keys.has(o.key)), ...added] });
       const crit = next.evidenceReview?.criteria ?? criteria;
-      if (!quiet) toast(added.length === 1 ? `Đã thêm ${added[0].displayName}` : `Đã thêm ${plural(added.length, "source")}`, { undo: () => void removeOptions([...keys]) });
+      if (!quiet) toast(added.length === 1 ? t.added({ name: added[0].displayName }) : t.addedSources(added.length), { undo: () => void removeOptions([...keys]) });
       await fill(added.flatMap((o) => crit.map((c) => ({ option: o.key, criterion: c.key }))));
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
@@ -76,12 +79,12 @@ function useMatrix({ artifact: a, actions }: WorkViewProps) {
     const entry = options.find((o) => o.key === key);
     if (!entry) return;
     if (options.length === 1) {
-      toast("Bản tổng hợp cần ít nhất một nguồn.", { tone: "danger" });
+      toast(t.needSource, { tone: "danger" });
       return;
     }
     try {
       await save({ options: options.filter((o) => o.key !== key) });
-      toast(`Đã gỡ ${entry.displayName}`, { undo: () => void addOptions([entry], { quiet: true }) });
+      toast(t.removed({ name: entry.displayName }), { undo: () => void addOptions([entry], { quiet: true }) });
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     }
@@ -95,7 +98,7 @@ function useMatrix({ artifact: a, actions }: WorkViewProps) {
       const opts = next.evidenceReview?.options ?? options;
       const ok = await fill(opts.map((o) => ({ option: o.key, criterion: entry.key })));
       if (quiet || !ok) return;
-      toast(`Đã thêm ${label}`, { undo: () => void removeCriterion(entry.key, { quiet: true }) });
+      toast(t.added({ name: label }), { undo: () => void removeCriterion(entry.key, { quiet: true }) });
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     }
@@ -104,13 +107,13 @@ function useMatrix({ artifact: a, actions }: WorkViewProps) {
     const i = criteria.findIndex((c) => c.key === key);
     if (i < 0) return;
     if (criteria.length === 1) {
-      toast("Bản tổng hợp cần ít nhất một tiêu chí.", { tone: "danger" });
+      toast(t.needCriterion, { tone: "danger" });
       return;
     }
     const entry = criteria[i];
     try {
       await save({ criteria: criteria.filter((c) => c.key !== key) });
-      if (!quiet) toast(`Đã gỡ ${entry.displayName}`, { undo: () => void addCriterion(entry.displayName ?? entry.key, { quiet: true, at: i }) });
+      if (!quiet) toast(t.removed({ name: entry.displayName }), { undo: () => void addCriterion(entry.displayName ?? entry.key, { quiet: true, at: i }) });
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     }
@@ -130,6 +133,7 @@ function useMatrix({ artifact: a, actions }: WorkViewProps) {
 
 /** Draft from this review (preview `rvActions`); CSV sits with the other downloads in ⋯. */
 export function ReviewActions({ artifact: a, canEdit, space }: WorkViewProps) {
+  const t = useMessages(workText).review;
   const startWork = useStartWork();
   const [busy, setBusy] = useState(false);
   const { options, criteria } = entries(a);
@@ -167,7 +171,7 @@ export function ReviewActions({ artifact: a, canEdit, space }: WorkViewProps) {
   return (
     <Button variant="primary" onPress={() => void draft()} isPending={busy}>
       <Pencil className="i" aria-hidden />
-      Soạn bản nháp từ bài tổng quan này
+      {t.draftFromReview}
     </Button>
   );
 }
@@ -179,6 +183,7 @@ const isSel = (panel: WorkPanel | null, option: string, criterion: string) => pa
 export function ReviewView(props: WorkViewProps) {
   const { artifact: a, canEdit, space, panel, setPanel } = props;
   const matrix = useMatrix(props);
+  const t = useMessages(workText).review;
   const scroller = useRef<HTMLDivElement>(null);
   const [addPapers, setAddPapers] = useState(false);
   const [addCrit, setAddCrit] = useState(false);
@@ -195,8 +200,8 @@ export function ReviewView(props: WorkViewProps) {
     const failed = (r?.cells ?? []).filter((c) => c.state === "FAILED").map((c) => ({ option: c.option ?? "", criterion: c.criterion ?? "" }));
     setSynthBusy(true);
     void props.actions
-      .revise({ cells: failed }, { failure: "Không viết được phần tổng hợp" })
-      .then((ok) => ok && toast("Bản tổng hợp đã sẵn sàng"))
+      .revise({ cells: failed }, { failure: t.synthFailed })
+      .then((ok) => ok && toast(t.synthReady))
       .finally(() => setSynthBusy(false));
   };
   const addCriterion = (label: string) => {
@@ -209,7 +214,7 @@ export function ReviewView(props: WorkViewProps) {
         label={o.displayName ?? o.key}
         doc={optionDoc(a, o.key)}
         isDisabled={busy}
-        onReread={() => void matrix.fill(criteria.map((c) => ({ option: o.key, criterion: c.key }))).then((ok) => ok && toast("Đã làm mới hàng từ bài báo"))}
+        onReread={() => void matrix.fill(criteria.map((c) => ({ option: o.key, criterion: c.key }))).then((ok) => ok && toast(t.rowRefreshed))}
         onRemove={() => void matrix.removeOption(o.key)}
       />
     ) : null;
@@ -232,7 +237,7 @@ export function ReviewView(props: WorkViewProps) {
         <div className="card rv-synth" aria-busy="true">
           <div className="row gap-8 muted t-sm">
             <Spinner size="sm" />
-            Đang đọc mọi đoạn trích được trích dẫn…
+            {t.readingAll}
           </div>
           <div className="rv-synth__grid">
             {[0, 1, 2].map((i) => (
@@ -246,49 +251,49 @@ export function ReviewView(props: WorkViewProps) {
           </div>
         </div>
       ) : r?.synthesis ? (
-        <section className={`card rv-synth${synthOpen ? " is-open" : ""}`} aria-label="Tổng hợp">
+        <section className={`card rv-synth${synthOpen ? " is-open" : ""}`} aria-label={t.synthesis}>
           <div className="card__header">
             <span className="item-icon item-icon--accent" aria-hidden>
               <Sparkles className="i" />
             </span>
             <div className="grow">
-              <h2 className="card__title">Tổng hợp</h2>
-              <p className="card__description">{`Từ ${plural(options.length, "paper")} · ${rel(a.updateTime)}`}</p>
+              <h2 className="card__title">{t.synthesis}</h2>
+              <p className="card__description">{t.synthFrom({ papers: options.length, when: rel(a.updateTime) })}</p>
             </div>
             <div className="row gap-4 none">
               {canEdit ? (
                 <Button size="sm" variant="tertiary" onPress={synthesize} isDisabled={busy}>
                   <RotateCcw className="i" aria-hidden />
-                  Cập nhật
+                  {t.update}
                 </Button>
               ) : null}
               {/* On phones the synthesis folds into one line so the comparison stays on the first screen. */}
               <button type="button" className="rv-synth__toggle" aria-expanded={synthOpen} onClick={() => setSynthOpen(!synthOpen)}>
                 <ChevronDown className="i disclosure__chevron" aria-hidden />
-                <span className="sr-only">Hiện phần tổng hợp</span>
+                <span className="sr-only">{t.showSynthesis}</span>
               </button>
             </div>
           </div>
           <WorkMarkdown text={r.synthesis} className="rv-synth__text prose" />
         </section>
       ) : r?.synthesisAvailable === false ? (
-        <Callout title="Đã ẩn bản tổng hợp" description="Nội dung trích dẫn nguồn bạn không còn mở được." />
+        <Callout title={t.synthHiddenTitle} description={t.synthHiddenText} />
       ) : null}
 
       {empty ? null : (
         <div className="rv-bar">
-          <span className="t-sm muted rv-bar__hint">Chọn một ô để xem bằng chứng</span>
+          <span className="t-sm muted rv-bar__hint">{t.hint}</span>
           <span className="row gap-8">
             {canEdit ? (
               <Button size="sm" variant="ghost" onPress={() => setAddCrit(true)} isDisabled={busy}>
                 <Plus className="i" aria-hidden />
-                Thêm tiêu chí
+                {t.addCriterion}
               </Button>
             ) : null}
             {canEdit && !r?.synthesis && !synthBusy ? (
               <Button size="sm" variant="secondary" onPress={synthesize} isDisabled={busy}>
                 <Sparkles className="i" aria-hidden />
-                Tổng hợp
+                {t.synthesize}
               </Button>
             ) : null}
           </span>
@@ -298,12 +303,12 @@ export function ReviewView(props: WorkViewProps) {
       {!empty ? (
         <>
           <div className="table-root rv-matrix">
-            <div className="table__scroll rv-matrix__scroll" ref={scroller} tabIndex={0} role="region" aria-label={a.displayName ?? "Tổng hợp bằng chứng"}>
+            <div className="table__scroll rv-matrix__scroll" ref={scroller} tabIndex={0} role="region" aria-label={a.displayName ?? t.matrixFallback}>
               <table className="table__content rv-table">
                 <thead className="table__head">
                   <tr>
                     <th className="table__column rv-col rv-col--paper" scope="col">
-                      Nguồn
+                      {t.sourceColumn}
                     </th>
                     {criteria.map((c, i) => (
                       <th key={c.key} className="table__column rv-col" scope="col">
@@ -326,7 +331,7 @@ export function ReviewView(props: WorkViewProps) {
                     ))}
                     {canEdit ? (
                       <th className="table__column rv-col--add" scope="col">
-                        <IconButton icon={Plus} tip="Thêm tiêu chí" size="sm" onPress={() => setAddCrit(true)} isDisabled={busy} />
+                        <IconButton icon={Plus} tip={t.addCriterion} size="sm" onPress={() => setAddCrit(true)} isDisabled={busy} />
                       </th>
                     ) : null}
                   </tr>
@@ -347,7 +352,7 @@ export function ReviewView(props: WorkViewProps) {
                         <MatrixCell
                           key={c.key}
                           cell={cellOf(a, o.key, c.key)}
-                          label={`${c.displayName} for ${o.displayName}`}
+                          label={t.cellLabel({ criterion: c.displayName, source: o.displayName })}
                           selected={isSel(panel, o.key, c.key)}
                           onOpen={() => open(o.key, c.key)}
                         />
@@ -360,7 +365,7 @@ export function ReviewView(props: WorkViewProps) {
                       <th className="table__cell rv-paper" scope="row">
                         <Button size="sm" variant="ghost" onPress={() => setAddPapers(true)} isDisabled={busy}>
                           <Plus className="i" aria-hidden />
-                          Thêm bài báo
+                          {t.addPapers}
                         </Button>
                       </th>
                       <td className="table__cell" colSpan={criteria.length + 1} />
@@ -391,7 +396,7 @@ export function ReviewView(props: WorkViewProps) {
                         <button
                           type="button"
                           className={`rv-card__row${f.none ? " rv-cell--none" : ""}${isSel(panel, o.key, c.key) ? " is-selected" : ""}`}
-                          aria-label={`${c.displayName} của ${o.displayName}: ${f.text}`}
+                          aria-label={t.cardRow({ criterion: c.displayName, source: o.displayName, text: f.text })}
                           aria-current={isSel(panel, o.key, c.key) || undefined}
                           onClick={() => open(o.key, c.key)}
                         >
@@ -408,7 +413,7 @@ export function ReviewView(props: WorkViewProps) {
                                   <>
                                     {" "}
                                     <span className="cite" aria-hidden="true">
-                                      p.{f.page}
+                                      {t.page(f.page)}
                                     </span>
                                   </>
                                 ) : null}
@@ -426,7 +431,7 @@ export function ReviewView(props: WorkViewProps) {
               <div className="row gap-8">
                 <Button size="sm" onPress={() => setAddPapers(true)} isDisabled={busy}>
                   <Plus className="i" aria-hidden />
-                  Thêm bài báo
+                  {t.addPapers}
                 </Button>
               </div>
             ) : null}
@@ -435,13 +440,13 @@ export function ReviewView(props: WorkViewProps) {
       ) : (
         <EmptyState
           icon={Table}
-          title={options.length ? "Chưa có tiêu chí" : "Chưa có bài báo nào"}
-          description={options.length ? "Thêm nội dung bạn muốn so sánh, như Chi phí hoặc Rủi ro." : "Thêm tài liệu của cộng đồng này để so sánh."}
+          title={options.length ? t.noCriteriaTitle : t.noPapersTitle}
+          description={options.length ? t.noCriteriaText : t.noPapersText}
           actions={
             canEdit ? (
               <Button variant="primary" onPress={() => (options.length ? setAddCrit(true) : setAddPapers(true))}>
                 <Plus className="i" aria-hidden />
-                {options.length ? "Thêm tiêu chí" : "Thêm bài báo"}
+                {options.length ? t.addCriterion : t.addPapers}
               </Button>
             ) : null
           }
@@ -458,14 +463,16 @@ export function ReviewView(props: WorkViewProps) {
 /** What a cell says (preview cell text): the finding, or why there is none. */
 function finding(cell: ReviewCell | undefined): { text: string; none: boolean; pending: boolean; page?: number } {
   if (!cell || cell.state === "GENERATING") return { text: "", none: false, pending: true };
-  if (cell.available === false) return { text: "Đã ẩn — bạn không mở được tài liệu nguồn", none: true, pending: false };
-  if (cell.state === "FAILED") return { text: "Không đọc được nội dung này", none: true, pending: false };
-  if (cell.state === "NOT_FOUND") return { text: "Không đề cập", none: true, pending: false };
+  const t = textOf(workText).review;
+  if (cell.available === false) return { text: t.cellHidden, none: true, pending: false };
+  if (cell.state === "FAILED") return { text: t.cellFailed, none: true, pending: false };
+  if (cell.state === "NOT_FOUND") return { text: t.cellNotFound, none: true, pending: false };
   return { text: cell.summary ?? "—", none: false, pending: false, page: cell.citations?.map((c) => highlightPage(c.highlights)).find(Boolean) };
 }
 
 /** One finding (preview `rv-cell`): summary + page chip; skeleton while it is read. */
 function MatrixCell({ cell, label, selected, onOpen }: { cell: ReviewCell | undefined; label: string; selected: boolean; onOpen: () => void }) {
+  const t = useMessages(workText).review;
   const f = finding(cell);
   if (f.pending)
     return (
@@ -494,7 +501,7 @@ function MatrixCell({ cell, label, selected, onOpen }: { cell: ReviewCell | unde
       </span>
       {f.page ? (
         <span className="cite" aria-hidden="true">
-          p.{f.page}
+          {t.page(f.page)}
         </span>
       ) : null}
     </td>
@@ -503,6 +510,7 @@ function MatrixCell({ cell, label, selected, onOpen }: { cell: ReviewCell | unde
 
 /* Row and column menus are secondary: they show on hover or keyboard focus (always on touch). */
 function ColumnMenu({ label, first, last, isDisabled, onMove, onRemove }: { label: string; first: boolean; last: boolean; isDisabled: boolean; onMove: (by: -1 | 1) => void; onRemove: () => void }) {
+  const t = useMessages(workText).review;
   const onAction = (key: Key) => {
     if (key === "left") onMove(-1);
     else if (key === "right") onMove(1);
@@ -510,21 +518,21 @@ function ColumnMenu({ label, first, last, isDisabled, onMove, onRemove }: { labe
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={`Tùy chọn cho ${label}`} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
+      <IconButton icon={MoreHorizontal} tip={t.optionsFor({ label })} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label={`Tùy chọn cho ${label}`} onAction={onAction} disabledKeys={[...(first ? ["left"] : []), ...(last ? ["right"] : [])]}>
-          <Dropdown.Item id="left" textValue="Chuyển sang trái">
+        <Dropdown.Menu aria-label={t.optionsFor({ label })} onAction={onAction} disabledKeys={[...(first ? ["left"] : []), ...(last ? ["right"] : [])]}>
+          <Dropdown.Item id="left" textValue={t.moveLeft}>
             <ArrowLeft className="i" aria-hidden />
-            <Label>Chuyển sang trái</Label>
+            <Label>{t.moveLeft}</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="right" textValue="Chuyển sang phải">
+          <Dropdown.Item id="right" textValue={t.moveRight}>
             <ArrowRight className="i" aria-hidden />
-            <Label>Chuyển sang phải</Label>
+            <Label>{t.moveRight}</Label>
           </Dropdown.Item>
           <Separator />
-          <Dropdown.Item id="remove" textValue="Gỡ cột" variant="danger">
+          <Dropdown.Item id="remove" textValue={t.removeColumn} variant="danger">
             <Trash2 className="i" aria-hidden />
-            <Label>Gỡ cột</Label>
+            <Label>{t.removeColumn}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -534,6 +542,7 @@ function ColumnMenu({ label, first, last, isDisabled, onMove, onRemove }: { labe
 
 function RowMenu({ label, doc, isDisabled, onReread, onRemove }: { label: string; doc: string | null; isDisabled: boolean; onReread: () => void; onRemove: () => void }) {
   const router = useRouter();
+  const t = useMessages(workText).review;
   const onAction = (key: Key) => {
     if (key === "open" && doc) router.push(`/doc/${resourceId(doc)}`);
     else if (key === "reread") onReread();
@@ -541,23 +550,23 @@ function RowMenu({ label, doc, isDisabled, onReread, onRemove }: { label: string
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={`Tùy chọn cho ${label}`} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
+      <IconButton icon={MoreHorizontal} tip={t.optionsFor({ label })} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label={`Tùy chọn cho ${label}`} onAction={onAction}>
+        <Dropdown.Menu aria-label={t.optionsFor({ label })} onAction={onAction}>
           {doc ? (
-            <Dropdown.Item id="open" textValue="Mở tài liệu">
+            <Dropdown.Item id="open" textValue={t.openDocument}>
               <FileText className="i" aria-hidden />
-              <Label>Mở tài liệu</Label>
+              <Label>{t.openDocument}</Label>
             </Dropdown.Item>
           ) : null}
-          <Dropdown.Item id="reread" textValue="Đọc lại bài báo này">
+          <Dropdown.Item id="reread" textValue={t.readAgainPaper}>
             <RotateCcw className="i" aria-hidden />
-            <Label>Đọc lại bài báo này</Label>
+            <Label>{t.readAgainPaper}</Label>
           </Dropdown.Item>
           <Separator />
-          <Dropdown.Item id="remove" textValue="Gỡ bài báo" variant="danger">
+          <Dropdown.Item id="remove" textValue={t.removePaper} variant="danger">
             <Trash2 className="i" aria-hidden />
-            <Label>Gỡ bài báo</Label>
+            <Label>{t.removePaper}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -573,6 +582,7 @@ function RowMenu({ label, doc, isDisabled, onReread, onRemove }: { label: string
  */
 export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: WorkViewProps & { at: CellKey }) {
   const router = useRouter();
+  const t = useMessages(workText).review;
   const [rereading, setRereading] = useState(false);
   const opt = a.evidenceReview?.options?.find((o) => o.key === at.option);
   const crit = a.evidenceReview?.criteria?.find((c) => c.key === at.criterion);
@@ -597,20 +607,20 @@ export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: W
 
   const reread = async () => {
     setRereading(true);
-    const ok = await actions.revise({ cells: [at] }, { failure: "Không đọc lại được đoạn trích" });
+    const ok = await actions.revise({ cells: [at] }, { failure: t.readAgainFailed });
     setRereading(false);
-    if (ok) toast("Đã diễn đạt lại phát hiện từ đoạn trích");
+    if (ok) toast(t.restated);
   };
 
   let evidence: React.ReactNode = null;
-  if (cell?.available === false) evidence = <Callout className="mt-24" title="Bạn không mở được nguồn của tài liệu" description="Nhận định này bị ẩn vì trích dẫn tài liệu bạn không còn quyền đọc." />;
-  else if (cell?.state === "FAILED") evidence = <Callout className="mt-24" tone="warning" title="Không đọc được nội dung này" description="Trợ lý không kiểm tra được bài báo này. Hãy đọc lại để thử lần nữa." />;
+  if (cell?.available === false) evidence = <Callout className="mt-24" title={t.hiddenTitle} description={t.hiddenText} />;
+  else if (cell?.state === "FAILED") evidence = <Callout className="mt-24" tone="warning" title={t.failedTitle} description={t.failedText} />;
   else if (cell?.state === "NOT_FOUND" || (cell && !cell.citations?.length))
-    evidence = <Callout className="mt-24" title="Không tìm thấy đoạn trích" description={`Bài báo này không đề cập ${(crit.displayName ?? "this").toLowerCase()}. Hãy kiểm tra tài liệu nếu bạn cho rằng có.`} />;
+    evidence = <Callout className="mt-24" title={t.notFoundTitle} description={t.notFoundText({ criterion: crit.displayName })} />;
   else if (cell)
     evidence = (
       <>
-        <div className="t-label mt-24 mb-8">Bằng chứng</div>
+        <div className="t-label mt-24 mb-8">{t.evidence}</div>
         <div className="stack gap-16">
           {(cell.citations ?? [])
             .filter((c) => c.available !== false)
@@ -637,16 +647,16 @@ export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: W
     );
 
   return (
-    <aside className="split__panel rv-panel" aria-label="Bằng chứng">
+    <aside className="split__panel rv-panel" aria-label={t.evidence}>
       <div className="panel__header">
         <div className="panel__title truncate" translate="no">
-          {opt.displayName ?? "Nguồn"}
+          {opt.displayName ?? t.sourceFallback}
         </div>
-        {canEdit ? <IconButton icon={RotateCcw} tip="Đọc lại đoạn trích và diễn đạt lại kết quả" size="sm" onPress={() => void reread()} isDisabled={generating} /> : null}
+        {canEdit ? <IconButton icon={RotateCcw} tip={t.readAgain} size="sm" onPress={() => void reread()} isDisabled={generating} /> : null}
         {first ? (
-          <IconButton icon={Copy} tip="Sao chép trích dẫn" size="sm" onPress={() => void navigator.clipboard.writeText(citationText(first)).then(() => toast("Đã sao chép trích dẫn"))} />
+          <IconButton icon={Copy} tip={t.copyCitation} size="sm" onPress={() => void navigator.clipboard.writeText(citationText(first)).then(() => toast(t.citationCopied))} />
         ) : null}
-        <IconButton icon={X} tip="Đóng bằng chứng" size="sm" onPress={close} />
+        <IconButton icon={X} tip={t.closeEvidence} size="sm" onPress={close} />
       </div>
       <div className="panel__body">
         <div className="t-label mb-8" translate="no">
@@ -656,7 +666,7 @@ export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: W
           {generating ? (
             <span className="row gap-8 muted">
               <Spinner size="sm" />
-              Đang đọc lại đoạn trích…
+              {t.readingAgain}
             </span>
           ) : (
             <span translate="no">{cell?.summary || "—"}</span>
@@ -667,7 +677,7 @@ export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: W
           <div className="mt-16">
             <Button size="sm" variant="secondary" onPress={() => router.push(first ? citationHref(first) : `/doc/${resourceId(doc)}`)}>
               <ArrowUpRight className="i" aria-hidden />
-              Mở tài liệu
+              {t.openDocument}
             </Button>
           </div>
         ) : null}
@@ -684,6 +694,7 @@ export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: W
  * sources that aren't rows yet.
  */
 function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Artifact; isOpen: boolean; onClose: () => void; onAdd: (list: ReviewEntry[]) => void }) {
+  const t = useMessages(workText).review;
   const docs = useDocs(isOpen ? (a.sourceItems ?? []) : []);
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
@@ -709,14 +720,14 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
   };
   const add = () => {
     if (!n) {
-      setErr("Chọn ít nhất một tài liệu.");
+      setErr(t.pickDoc);
       return;
     }
     if (n > room) {
       setErr(
         room > 0
-          ? `Một bản tổng hợp so sánh tối đa ${MAX_REVIEW_SOURCES} bài báo. Hãy chọn tối đa ${room}, hoặc gỡ bớt một bài báo trước.`
-          : `Bản tổng hợp này đã so sánh ${MAX_REVIEW_SOURCES} bài báo. Hãy gỡ bớt một bài báo trước.`,
+          ? t.roomLeft({ max: MAX_REVIEW_SOURCES, room })
+          : t.full({ max: MAX_REVIEW_SOURCES }),
       );
       return;
     }
@@ -728,10 +739,10 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
     <Modal.Backdrop isOpen={isOpen} onOpenChange={(o) => !o && close()}>
       <Modal.Container size="md">
         <Modal.Dialog>
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={t.close} />
           <Modal.Header>
-            <Modal.Heading>Thêm bài báo</Modal.Heading>
-            <p className="modal__description">Mỗi nguồn được đọc theo từng tiêu chí, và mỗi ô đều trích dẫn đoạn văn gốc.</p>
+            <Modal.Heading>{t.addPapers}</Modal.Heading>
+            <p className="modal__description">{t.addPapersText}</p>
           </Modal.Header>
           <Modal.Body>
             {docs.isPending ? (
@@ -740,12 +751,12 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
                 <Skeleton className="skeleton--line" style={{ width: "80%" }} />
               </div>
             ) : !left.length ? (
-              <EmptyState icon={FileText} title="Mọi bài báo đều đã có trong bản tổng hợp này" description="Hãy tạo bản tổng hợp mới để so sánh các tài liệu không nằm trong nguồn của bản này." compact />
+              <EmptyState icon={FileText} title={t.allInTitle} description={t.allInText} compact />
             ) : (
               <>
-                <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm tài liệu" label="Tìm kiếm tài liệu" />
+                <SearchInput value={q} onChange={setQ} placeholder={t.searchDocs} label={t.searchDocs} />
                 {shown.length ? (
-                  <div className="option-list rv-options mt-12" role="group" aria-label="Tài liệu">
+                  <div className="option-list rv-options mt-12" role="group" aria-label={t.documents}>
                     {shown.map((d) => (
                       <Checkbox key={d?.name} isSelected={picked.includes(d?.name ?? "")} onChange={() => toggle(d?.name ?? "")}>
                         <Checkbox.Content>
@@ -772,7 +783,7 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
                     ))}
                   </div>
                 ) : (
-                  <p className="t-sm muted rv-options__empty">Không có tài liệu phù hợp. Hãy thử từ khác.</p>
+                  <p className="t-sm muted rv-options__empty">{t.noMatch}</p>
                 )}
               </>
             )}
@@ -785,15 +796,15 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
           </Modal.Body>
           <Modal.Footer>
             <span className="modal__footer-start t-sm muted">
-              {n ? `Đã chọn ${plural(n, "paper")} · còn chỗ cho ${fmtNum(room)}` : left.length ? `Còn chỗ cho ${plural(room, "bài báo nữa")}.` : ""}
+              {n ? t.pickedRoom({ picked: n, room }) : left.length ? t.room(room) : ""}
             </span>
             <Button slot="close" variant="ghost">
-              {left.length ? "Hủy" : "Đóng"}
+              {left.length ? t.cancel : t.close}
             </Button>
             {left.length ? (
               <Button variant="primary" onPress={add}>
                 <Plus className="i" aria-hidden />
-                {n ? `Thêm ${plural(n, "paper")}` : "Thêm bài báo"}
+                {n ? t.addN(n) : t.addPapers}
               </Button>
             ) : null}
           </Modal.Footer>
@@ -816,6 +827,7 @@ function AddCriterionDialog({
   onClose: () => void;
   onAdd: (label: string) => void;
 }) {
+  const t = useMessages(workText).review;
   const [label, setLabel] = useState("");
   const [err, setErr] = useState("");
   const have = useMemo(() => new Set((a.evidenceReview?.criteria ?? []).map((c) => (c.displayName ?? "").toLowerCase())), [a.evidenceReview?.criteria]);
@@ -823,11 +835,11 @@ function AddCriterionDialog({
   const submit = (value = label) => {
     const v = value.trim().replace(/^./, (m) => m.toUpperCase());
     if (!v) {
-      setErr("Đặt tên nội dung bạn muốn so sánh.");
+      setErr(t.nameIt);
       return;
     }
     if (have.has(v.toLowerCase())) {
-      setErr("Cột này đã có trong ma trận.");
+      setErr(t.duplicate);
       return;
     }
     setLabel("");
@@ -847,10 +859,10 @@ function AddCriterionDialog({
     >
       <Modal.Container size="sm">
         <Modal.Dialog>
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={t.close} />
           <Modal.Header>
-            <Modal.Heading>Thêm tiêu chí</Modal.Heading>
-            <p className="modal__description">Một cột mới. Trợ lý đọc từng nguồn để điền cột này và mọi ô đều có trích dẫn.</p>
+            <Modal.Heading>{t.addCriterion}</Modal.Heading>
+            <p className="modal__description">{t.addCriterionText}</p>
           </Modal.Header>
           <Modal.Body>
             <TextField
@@ -864,9 +876,9 @@ function AddCriterionDialog({
               fullWidth
               maxLength={40}
             >
-              <Label>Bạn muốn so sánh điều gì?</Label>
+              <Label>{t.compareWhat}</Label>
               <Input
-                placeholder="VD: Thời gian chuyển đổi"
+                placeholder={t.criterionPlaceholder}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") submit();
                 }}
@@ -875,7 +887,7 @@ function AddCriterionDialog({
             </TextField>
             {sugg.length ? (
               <div className="mt-16">
-                <div className="t-label mb-8">Được đề xuất</div>
+                <div className="t-label mb-8">{t.suggested}</div>
                 <div className="row gap-8 wrap">
                   {sugg.map((s) => (
                     <button key={s} type="button" className="rv-chip" onClick={() => submit(s)}>
@@ -889,11 +901,11 @@ function AddCriterionDialog({
           </Modal.Body>
           <Modal.Footer>
             <Button slot="close" variant="ghost">
-              Hủy
+              {t.cancel}
             </Button>
             <Button variant="primary" onPress={() => submit()}>
               <Plus className="i" aria-hidden />
-              Thêm tiêu chí
+              {t.addCriterion}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>

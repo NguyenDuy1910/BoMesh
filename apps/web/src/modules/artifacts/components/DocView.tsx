@@ -7,6 +7,8 @@ import { createElement, useEffect, useMemo, useRef, type ReactNode } from "react
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
+import { useMessages } from "@/lib/i18n";
 import { ErrorState, SkeletonRows } from "@/components/ui";
 import { DocumentRenderer } from "@/modules/knowledge/content/DocumentRenderer";
 import type { ContentNode } from "@/modules/knowledge/content/api";
@@ -28,20 +30,21 @@ const SHIFTED: Record<string, HeadingTag> = { h1: "h2", h2: "h3", h3: "h4", h4: 
 const BLOCK_TAGS = ["p", "ul", "ol", "table", "pre", "blockquote", "hr", "h1", "h2", "h3", "h4", "h5", "h6"] as const;
 
 const STATUS_CLASS: Record<BlockStatus, string | undefined> = { same: undefined, added: "wk-d-add", removed: "wk-d-del" };
-const STATUS_TAG: Record<BlockStatus, string | undefined> = { same: undefined, added: "Đã thêm", removed: "Đã gỡ" };
+/** Catalog key of the tag a changed block carries ("Added", "Removed"). */
+const STATUS_TAG: Record<BlockStatus, "added" | "removed" | undefined> = { same: undefined, added: "added", removed: "removed" };
 
 /**
  * Markdown components: headings shifted; with a `status`, the block's
  * top-level element carries the change class and its tag (preview `tagBlock`).
  */
-function markdownComponents(status?: BlockStatus): Components {
+function markdownComponents(status?: BlockStatus, label?: string): Components {
   const block = (tag: (typeof BLOCK_TAGS)[number]) =>
     function Block({ node, children, className, ...rest }: Record<string, unknown> & ExtraProps & { children?: ReactNode; className?: string }) {
       const top = !!status && status !== "same" && node?.position?.start.offset === 0;
       return createElement(
         SHIFTED[tag] ?? tag,
         { ...rest, className: clsx(className, top && STATUS_CLASS[status!]) || undefined },
-        top ? <span className="wk-d-tag">{STATUS_TAG[status!]}</span> : null,
+        top ? <span className="wk-d-tag">{label}</span> : null,
         children,
       );
     };
@@ -52,7 +55,10 @@ function markdownComponents(status?: BlockStatus): Components {
 const PLAIN_COMPONENTS = markdownComponents();
 
 function Markdown({ text, status }: { text: string; status?: BlockStatus }) {
-  const components = useMemo(() => (status ? markdownComponents(status) : PLAIN_COMPONENTS), [status]);
+  const t = useMessages(artifactsText);
+  const key = status && STATUS_TAG[status];
+  const tag = key ? t.changes[key] : undefined;
+  const components = useMemo(() => (status ? markdownComponents(status, tag) : PLAIN_COMPONENTS), [status, tag]);
   return (
     <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
       {text}
@@ -87,6 +93,7 @@ export function PlainPage({ text }: { text: string }) {
 /** What changed between two text versions, block by block (preview `docDiffHtml`). */
 export function TextDiff({ before, after, markdown }: { before: string; after: string; markdown: boolean }) {
   const changes = useMemo(() => (markdown ? diffMarkdown(before, after) : diffLines(before, after)), [after, before, markdown]);
+  const t = useMessages(artifactsText);
   return (
     <div className="wk-doc">
       <article className="wk-page wk-page--diff" translate="no">
@@ -95,7 +102,7 @@ export function TextDiff({ before, after, markdown }: { before: string; after: s
             <Markdown key={i} text={change.text} status={change.status} />
           ) : (
             <p key={i} className={STATUS_CLASS[change.status]}>
-              {STATUS_TAG[change.status] ? <span className="wk-d-tag">{STATUS_TAG[change.status]}</span> : null}
+              {STATUS_TAG[change.status] ? <span className="wk-d-tag">{t.changes[STATUS_TAG[change.status]!]}</span> : null}
               {change.text}
             </p>
           ),
@@ -122,6 +129,7 @@ function useWholeContent(item: string, { revision, version }: VersionStructure) 
 export function StructureDiff({ item, before, after }: { item: string; before: VersionStructure; after: VersionStructure }) {
   const older = useWholeContent(item, before);
   const newer = useWholeContent(item, after);
+  const t = useMessages(artifactsText);
   const changes = useMemo(() => {
     if (!older.done || !newer.done) return null;
     const status = new Map<ContentNode, BlockStatus>();
@@ -133,7 +141,7 @@ export function StructureDiff({ item, before, after }: { item: string; before: V
   }, [newer.done, newer.nodes, older.done, older.nodes]);
 
   const failed = newer.isError ? newer : older.isError ? older : null;
-  if (failed) return <ErrorState error={failed.error} onRetry={() => void failed.refetch()} boxed={false} title="Không tải được nội dung để so sánh" />;
+  if (failed) return <ErrorState error={failed.error} onRetry={() => void failed.refetch()} boxed={false} title={t.panel.compareLoadFailed} />;
   if (!changes) return <SkeletonRows rows={6} />;
   return (
     <div className="wk-doc">
@@ -144,12 +152,13 @@ export function StructureDiff({ item, before, after }: { item: string; before: V
 
 /* ═══════════════ Editing in place ═══════════════ */
 
+/** Editor toolbar; `label` is the tool's key in the editor catalog. */
 const TOOLS = [
-  { cmd: "bold", label: "In đậm", icon: Bold },
-  { cmd: "italic", label: "In nghiêng", icon: Italic },
-  { cmd: "formatBlock", arg: "<h3>", label: "Tiêu đề", icon: Heading },
-  { cmd: "insertUnorderedList", label: "Danh sách dấu đầu dòng", icon: ListIcon },
-  { cmd: "undo", label: "Hoàn tác", icon: Undo2 },
+  { cmd: "bold", label: "bold", icon: Bold },
+  { cmd: "italic", label: "italic", icon: Italic },
+  { cmd: "formatBlock", arg: "<h3>", label: "heading", icon: Heading },
+  { cmd: "insertUnorderedList", label: "bulletedList", icon: ListIcon },
+  { cmd: "undo", label: "undo", icon: Undo2 },
 ] as const;
 
 export interface DocEditorHandle {
@@ -175,6 +184,7 @@ export function DocEditor({
   onDirtyChange: (dirty: boolean) => void;
   handleRef: { current: DocEditorHandle | null };
 }) {
+  const t = useMessages(artifactsText).editor;
   const editorRef = useRef<HTMLElement>(null);
   const initial = useRef<string>("");
   const range = useRef<Range | null>(null);
@@ -214,20 +224,21 @@ export function DocEditor({
 
   return (
     <>
-      <div className="wk-etb" role="toolbar" aria-label="Định dạng">
+      <div className="wk-etb" role="toolbar" aria-label={t.formatting}>
         {TOOLS.map((tool) => {
           const Icon = tool.icon;
+          const label = t[tool.label];
           return (
-            <Tooltip key={tool.label}>
-              <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={tool.label} onPress={() => run(tool.cmd, "arg" in tool ? tool.arg : undefined)}>
+            <Tooltip key={tool.cmd}>
+              <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={label} onPress={() => run(tool.cmd, "arg" in tool ? tool.arg : undefined)}>
                 <Icon className="i i-sm" aria-hidden />
               </Button>
-              <Tooltip.Content>{tool.label}</Tooltip.Content>
+              <Tooltip.Content>{label}</Tooltip.Content>
             </Tooltip>
           );
         })}
         <span className="grow" />
-        <span className="t-xs muted">Lưu sẽ tạo phiên bản {nextVersion}</span>
+        <span className="t-xs muted">{t.savingMakes(nextVersion)}</span>
       </div>
       <div className="wk-doc">
         <article
@@ -237,7 +248,7 @@ export function DocEditor({
           suppressContentEditableWarning
           role="textbox"
           aria-multiline="true"
-          aria-label={`Sửa ${title}`}
+          aria-label={t.editTitle(title)}
           translate="no"
           onInput={changed}
           onKeyUp={remember}

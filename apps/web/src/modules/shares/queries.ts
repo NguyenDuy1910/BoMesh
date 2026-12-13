@@ -4,7 +4,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { toast } from "@/components/ui";
+import { sharesText } from "@/i18n/messages/shares";
 import { errorMessage } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { listSharePage, memberName, shareFilter, shareKeys, workspaceShareOf, type Share } from "./api";
@@ -31,11 +33,11 @@ export function useCopyShareLink() {
       try {
         const share = await workspaceShareOf(id, target, memberName(id, memberId ?? "me"));
         const url = shareUrl(window.location.origin, share.uri);
-        if (!url) throw new Error("Liên kết chia sẻ không có địa chỉ.");
+        if (!url) throw new Error(textOf(sharesText).copy.noAddress);
         await navigator.clipboard.writeText(url);
-        toast("Đã sao chép liên kết. Chỉ người đã có quyền mới mở được.");
+        toast(textOf(sharesText).copy.copied);
       } catch (error) {
-        toast(error instanceof DOMException ? "Không sao chép được liên kết" : errorMessage(error), { tone: "danger" });
+        toast(error instanceof DOMException ? textOf(sharesText).copy.failed : errorMessage(error), { tone: "danger" });
       }
     },
     [id, memberId],

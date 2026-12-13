@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { IconButton } from "@/components/ui/IconButton";
 import { Kbd } from "@/components/ui/Kbd";
 import type { Messages } from "@/i18n/messages";
+import { shellText } from "@/i18n/messages/shell";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import {
@@ -118,6 +119,7 @@ const PREFETCHED: Readonly<Record<string, true>> = { knowledge: true, chat: true
 function NavRow({ item, active, rail, count, subs }: NavRowProps) {
   const router = useRouter();
   const m = useMessages();
+  const t = useMessages(shellText);
   const Icon = item.icon;
   const label = item.label(m);
   const kids = subs.length > 1 ? subs : [];
@@ -163,11 +165,11 @@ function NavRow({ item, active, rail, count, subs }: NavRowProps) {
         href={item.href}
         prefetch={PREFETCHED[item.id] ? undefined : false}
         aria-current={active && !inKid ? "page" : undefined}
-        data-tip={rail ? (soon ? `${label} · Sắp ra mắt` : label) : undefined}
+        data-tip={rail ? (soon ? t.comingSoonTip({ label }) : label) : undefined}
       >
         <Icon className="i" aria-hidden />
         <span className="nav-item__label">{label}</span>
-        {soon ? <span className="nav-item__soon">Sắp ra mắt</span> : null}
+        {soon ? <span className="nav-item__soon">{t.comingSoon}</span> : null}
         {shown.length ? null : <Badge count={count} />}
       </Link>
       {shown.length ? (

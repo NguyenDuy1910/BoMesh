@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useState, type Key } from "react";
 
 import { Callout, EmptyState, ErrorState, IconButton, SkeletonRows, toast } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { isSpaceStaff, newWorkHref, workflowsFor } from "../kinds";
@@ -19,8 +21,9 @@ import type { WorkViewProps } from "./WorkItemPage";
 export function GuideActions({ artifact: a, space, actions }: WorkViewProps) {
   const router = useRouter();
   const { settings, hasModule } = useWorkspace();
+  const g = useMessages(workText).guide;
   const quiz = (space ? workflowsFor(settings, space) : hasModule("spaces") ? [] : workflowsFor(settings)).find((f) => f.id === "QUIZ");
-  const label = isSpaceStaff(space) ? "Tạo bài kiểm tra từ nội dung này" : "Bài luyện tập từ nội dung này";
+  const label = isSpaceStaff(space) ? g.staffQuiz : g.practiceQuiz;
   const onDownload = (key: Key) => void actions.download(key === "word" ? "word" : "pdf");
   return (
     <>
@@ -31,12 +34,12 @@ export function GuideActions({ artifact: a, space, actions }: WorkViewProps) {
         </Button>
       ) : null}
       <Dropdown>
-        <IconButton icon={Download} tip="Tải xuống" showTip={false} />
+        <IconButton icon={Download} tip={g.download} showTip={false} />
         <Dropdown.Popover placement="bottom end">
-          <Dropdown.Menu aria-label="Tải xuống" onAction={onDownload}>
-            <Dropdown.Item id="word" textValue="Tài liệu Word">
+          <Dropdown.Menu aria-label={g.download} onAction={onDownload}>
+            <Dropdown.Item id="word" textValue={g.word}>
               <FileText className="i" aria-hidden />
-              <Label>Tài liệu Word</Label>
+              <Label>{g.word}</Label>
             </Dropdown.Item>
             <Dropdown.Item id="pdf" textValue="PDF">
               <Download className="i" aria-hidden />
@@ -54,10 +57,13 @@ const REWRITE = {
   short: (t: string) => `Make only the section “${t}” shorter. Keep every other section exactly as it is.`,
   simple: (t: string) => `Make only the section “${t}” simpler, in plain words. Keep every other section exactly as it is.`,
 } as const;
-const DONE = { regen: "Đã tạo lại phần này", short: "Đã rút gọn", simple: "Đã đơn giản hóa" } as const;
+/** The toast after each rewrite (`workText.guide`). */
+const DONE = { regen: "regenerated", short: "shortened", simple: "simplified" } as const;
 
 /** Study guide: one section per heading, each regenerated or rewritten on its own (preview `renderGuide`). */
 export function GuideView({ artifact: a, canEdit, actions }: WorkViewProps) {
+  const t = useMessages(workText);
+  const g = t.guide;
   const text = useArtifactText(a);
   const [busy, setBusy] = useState<string | null>(null);
   const generating = a.state === "GENERATING";
@@ -65,18 +71,18 @@ export function GuideView({ artifact: a, canEdit, actions }: WorkViewProps) {
   if (text.isPending && a.revision) return <SkeletonRows rows={8} />;
   if (text.isError)
     return (a.hiddenSourceCount ?? 0) > 0 ? (
-      <Callout tone="warning" icon={TriangleAlert} title="Tài liệu hướng dẫn này bị ẩn với bạn" description="Nội dung dùng nguồn bạn không còn mở được. Hãy nhờ chủ sở hữu chia sẻ lại." />
+      <Callout tone="warning" icon={TriangleAlert} title={g.hiddenTitle} description={t.hiddenText} />
     ) : (
       <ErrorState error={text.error} onRetry={() => void text.refetch()} />
     );
   const sections = guideSections(text.data ?? "");
-  if (!sections.length) return <EmptyState icon={BookOpen} title="Tài liệu ôn tập này trống" boxed />;
+  if (!sections.length) return <EmptyState icon={BookOpen} title={g.emptyTitle} boxed />;
 
   const rewrite = async (id: string, title: string, mode: keyof typeof REWRITE) => {
     setBusy(id);
-    const ok = await actions.revise({ instructions: REWRITE[mode](title) }, { failure: "Không viết lại được phần này" });
+    const ok = await actions.revise({ instructions: REWRITE[mode](title) }, { failure: g.rewriteFailed });
     setBusy(null);
-    if (ok) toast(DONE[mode]);
+    if (ok) toast(g[DONE[mode]]);
   };
 
   return (
@@ -91,21 +97,21 @@ export function GuideView({ artifact: a, canEdit, actions }: WorkViewProps) {
               <span className="grow" />
               {canEdit ? (
                 <div className="guide-sec__acts" translate="yes">
-                  <IconButton icon={RefreshCw} tip="Tạo lại" size="sm" onPress={() => void rewrite(s.id, s.title, "regen")} isDisabled={!!busy || generating} />
+                  <IconButton icon={RefreshCw} tip={g.regenerate} size="sm" onPress={() => void rewrite(s.id, s.title, "regen")} isDisabled={!!busy || generating} />
                   <Dropdown>
                     <Button variant="ghost" size="sm" isDisabled={!!busy || generating}>
-                      Viết lại
+                      {g.rewrite}
                       <ChevronDown className="i" aria-hidden />
                     </Button>
                     <Dropdown.Popover placement="bottom end">
-                      <Dropdown.Menu aria-label={`Viết lại ${s.title}`} onAction={(k: Key) => void rewrite(s.id, s.title, k === "short" ? "short" : "simple")}>
-                        <Dropdown.Item id="short" textValue="Ngắn hơn">
+                      <Dropdown.Menu aria-label={g.rewriteSection({ title: s.title })} onAction={(k: Key) => void rewrite(s.id, s.title, k === "short" ? "short" : "simple")}>
+                        <Dropdown.Item id="short" textValue={g.shorter}>
                           <SlidersHorizontal className="i" aria-hidden />
-                          <Label>Ngắn hơn</Label>
+                          <Label>{g.shorter}</Label>
                         </Dropdown.Item>
-                        <Dropdown.Item id="simple" textValue="Đơn giản hơn">
+                        <Dropdown.Item id="simple" textValue={g.simpler}>
                           <Lightbulb className="i" aria-hidden />
-                          <Label>Đơn giản hơn</Label>
+                          <Label>{g.simpler}</Label>
                         </Dropdown.Item>
                       </Dropdown.Menu>
                     </Dropdown.Popover>

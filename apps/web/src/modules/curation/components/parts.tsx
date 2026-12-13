@@ -7,33 +7,38 @@ import type { ReactNode } from "react";
 
 import { PreviewChip } from "@/components/ui";
 import { useLazyOptions } from "@/components/ui/useLazyOptions";
+import { curationText } from "@/i18n/messages/curation";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useSource } from "@/modules/knowledge/queries";
 
 /** The section header's *Demo data* chip in demo workspaces. */
 export function DemoChip() {
   const { workspace } = useWorkspace();
-  return workspace.demo ? <PreviewChip label="Dữ liệu mẫu" tooltip="Không gian làm việc này chứa nội dung minh họa hư cấu." /> : null;
+  const t = useMessages(curationText).common;
+  return workspace.demo ? <PreviewChip label={t.demoData} tooltip={t.demoDataTip} /> : null;
 }
 
 /** A source's display name ("Source sync" while unknown). */
 export function SourceName({ source }: { source: string | undefined }) {
   const src = useSource(source);
-  return <>{src.data?.displayName || "Đồng bộ nguồn dữ liệu"}</>;
+  const t = useMessages(curationText).common;
+  return <>{src.data?.displayName || t.sourceSync}</>;
 }
 
 /** A field's one status tag (`cur-tag`, preview `fieldTag`): Edited once the reviewer changed it, else Suggestion for
  *  the assistant's value, with its confidence when there is one. */
 export function FieldTag({ edited, suggested, value }: { edited?: boolean; suggested?: boolean; value?: number | null }) {
-  if (edited) return <span className="cur-tag cur-tag--edited">Đã sửa</span>;
+  const t = useMessages(curationText).fieldTag;
+  if (edited) return <span className="cur-tag cur-tag--edited">{t.edited}</span>;
   if (value != null) {
     return (
-      <span className="cur-tag cur-tag--ai" title="Mức chắc chắn của trợ lý">
-        {`Gợi ý · ${Math.round(value * 100)}%`}
+      <span className="cur-tag cur-tag--ai" title={t.confidence}>
+        {t.suggestionAt(Math.round(value * 100))}
       </span>
     );
   }
-  return suggested ? <span className="cur-tag cur-tag--ai">Gợi ý</span> : null;
+  return suggested ? <span className="cur-tag cur-tag--ai">{t.suggestion}</span> : null;
 }
 
 /** A link styled as a button (navigation, not an action). */

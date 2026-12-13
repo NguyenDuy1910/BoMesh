@@ -6,6 +6,9 @@
  * `adapter.ts` picks the implementation (production: unavailable; development: browser storage).
  */
 
+import { projectsText } from "@/i18n/messages/projects";
+import { textOf } from "@/lib/i18n";
+
 /** Most Knowledge references a project keeps (preview `MAX_REFS`). */
 export const MAX_PROJECT_REFERENCES = 10;
 /** Longest project name (preview `vName`). */
@@ -76,7 +79,7 @@ export interface ProjectsAdapter {
 /** Thrown by the production adapter: the backend has no projects. */
 export class ProjectsUnavailableError extends Error {
   constructor() {
-    super("Dự án chưa khả dụng.");
+    super(textOf(projectsText).dev.unavailable);
     this.name = "ProjectsUnavailableError";
   }
 }
@@ -84,7 +87,7 @@ export class ProjectsUnavailableError extends Error {
 /** Thrown when a project id does not resolve to one of the caller's live projects. */
 export class ProjectNotFoundError extends Error {
   constructor() {
-    super("Dự án này không khả dụng.");
+    super(textOf(projectsText).dev.notFound);
     this.name = "ProjectNotFoundError";
   }
 }

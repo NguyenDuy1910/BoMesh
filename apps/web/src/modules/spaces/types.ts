@@ -1,6 +1,8 @@
 import { Building2, FlaskConical, GraduationCap, Layers, Route, Users, type LucideIcon } from "lucide-react";
 
+import { spacesText } from "@/i18n/messages/spaces";
 import type { Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 /**
  * Space types (preview `SPACE_TYPES` in core/workspace.js). The workspace decides
@@ -31,70 +33,19 @@ export interface SpaceTypeDef {
   defaultPolicy: JoinPolicy;
 }
 
-const REGISTRY: Readonly<Record<string, Omit<SpaceTypeDef, "key">>> = {
-  course: {
-    label: "Khóa học",
-    plural: "Khóa học",
-    icon: GraduationCap,
-    desc: "Tài liệu, bài đánh giá và hỏi đáp cho một lớp học.",
-    roles: [
-      [LEAD, "Giảng viên"],
-      [STAFF, "Trợ giảng"],
-      [MEMBER, "Sinh viên"],
-    ],
-    join: "enrolled",
-    defaultPolicy: "INVITE",
-  },
-  research: {
-    label: "Nhóm nghiên cứu",
-    plural: "Nhóm nghiên cứu",
-    icon: FlaskConical,
-    desc: "Thư viện bài báo chung, bản tổng hợp và bản nháp cho phòng thí nghiệm hoặc dự án.",
-    roles: [
-      [LEAD, "Chủ nhiệm đề tài"],
-      [STAFF, "Nghiên cứu viên"],
-      [MEMBER, "Thành viên"],
-    ],
-    join: "request",
-    defaultPolicy: "REQUEST",
-  },
-  office: {
-    label: "Văn phòng",
-    plural: "Văn phòng",
-    icon: Building2,
-    desc: "Nhóm dịch vụ tiếp nhận yêu cầu.",
-    roles: [
-      [LEAD, "Trưởng"],
-      [STAFF, "Nhân viên"],
-    ],
-    join: "open",
-    defaultPolicy: "OPEN",
-  },
-  team: {
-    label: "Nhóm",
-    plural: "Nhóm",
-    icon: Users,
-    desc: "Nhóm làm việc dựa trên tài liệu chung.",
-    roles: [
-      [LEAD, "Trưởng nhóm"],
-      [MEMBER, "Thành viên"],
-    ],
-    join: "request",
-    defaultPolicy: "REQUEST",
-  },
-  project: {
-    label: "Dự án",
-    plural: "Dự án",
-    icon: Route,
-    desc: "Công việc có thời hạn với nguồn và kết quả riêng.",
-    roles: [
-      [LEAD, "Chủ sở hữu"],
-      [MEMBER, "Thành viên"],
-    ],
-    join: "request",
-    defaultPolicy: "INVITE",
-  },
+type RoleWord = "lead" | "staff" | "member";
+const ROLE_WORD: Readonly<Record<SpaceRole, RoleWord>> = { [LEAD]: "lead", [STAFF]: "staff", [MEMBER]: "member" };
+type KnownType = "course" | "research" | "office" | "team" | "project";
+
+/** Known types: icon, roles (most senior first) and join rule; their wording is in the catalog (`spacesText.types`). */
+const REGISTRY: Readonly<Record<KnownType, Pick<SpaceTypeDef, "icon" | "join" | "defaultPolicy"> & { roles: readonly SpaceRole[] }>> = {
+  course: { icon: GraduationCap, roles: [LEAD, STAFF, MEMBER], join: "enrolled", defaultPolicy: "INVITE" },
+  research: { icon: FlaskConical, roles: [LEAD, STAFF, MEMBER], join: "request", defaultPolicy: "REQUEST" },
+  office: { icon: Building2, roles: [LEAD, STAFF], join: "open", defaultPolicy: "OPEN" },
+  team: { icon: Users, roles: [LEAD, MEMBER], join: "request", defaultPolicy: "REQUEST" },
+  project: { icon: Route, roles: [LEAD, MEMBER], join: "request", defaultPolicy: "INVITE" },
 };
+const isKnown = (key: string | undefined | null): key is KnownType => Boolean(key && Object.hasOwn(REGISTRY, key));
 
 /** Lucide names an admin may store in `spaceTypes[].icon`. */
 const ICONS: Readonly<Record<string, LucideIcon>> = {
@@ -109,36 +60,36 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   layers: Layers,
 };
 
-/** Generic role names (guidelines §2.5: a space's lead is its "Space manager"), for spaces without a known type. */
-const FALLBACK_ROLE_LABEL: Readonly<Record<SpaceRole, string>> = { [LEAD]: "Người quản lý cộng đồng", [STAFF]: "Nhân viên", [MEMBER]: "Thành viên" };
-
 type Settings = Schema<"WorkspaceSettings"> | null | undefined;
 
-/** The type of a space (or key), merged with the workspace's own label and icon. */
+/** The type of a space (or key), merged with the workspace's own label and icon; wording in the active language. */
 export function spaceType(key: string | undefined | null, settings?: Settings): SpaceTypeDef {
-  const configured = settings?.spaceTypes?.find((t) => t.key === key);
-  const known = Boolean(key && REGISTRY[key]);
-  const base = known ? REGISTRY[key!] : REGISTRY.team;
-  const label = configured?.displayName?.trim() || (known ? base.label : key ? key[0].toUpperCase() + key.slice(1) : "Cộng đồng");
+  const t = textOf(spacesText).types;
+  const configured = settings?.spaceTypes?.find((x) => x.key === key);
+  const known = isKnown(key);
+  const base = REGISTRY[known ? key : "team"];
+  const copy = t[known ? key : "team"];
+  const label = configured?.displayName?.trim() || (known ? copy.label : key ? key[0].toUpperCase() + key.slice(1) : t.fallback.label);
+  const roleNames: Readonly<Partial<Record<RoleWord, string>>> = copy.roles;
   return {
     ...base,
     key: key ?? "",
     label,
-    plural: known ? base.plural : label,
+    plural: known ? copy.plural : label,
     icon: (configured?.icon && ICONS[configured.icon]) || (known ? base.icon : Layers),
-    desc: known ? base.desc : "Nơi dành cho con người, tài liệu và công việc.",
+    desc: known ? copy.desc : t.fallback.desc,
     // The API's three roles all exist on an untyped space, so none of its members shows a role the picker can't set.
-    roles: known ? base.roles : SPACE_ROLES.map((r) => [r, FALLBACK_ROLE_LABEL[r]] as const),
+    roles: (known ? base.roles : SPACE_ROLES).map((r) => [r, (known ? roleNames[ROLE_WORD[r]] : undefined) ?? t.roles[ROLE_WORD[r]]] as const),
   };
 }
 
-/** A type or role name inside a sentence ("{0} giờ là {1}"), lowercased for mid-sentence use. */
+/** A type or role name inside a sentence ("{0} is now {1}"), lowercased for mid-sentence use. */
 export const inSentence = (name: string) => name.toLowerCase();
 
-/** Names joined into one phrase ("khóa học, phòng ban và nhóm"). */
+/** Names joined into one phrase ("courses, offices and teams"). */
 export function nameList(names: readonly string[], word: "and" | "or"): string {
   const parts = names.map(inSentence);
-  const joiner = word === "and" ? " và " : " hoặc ";
+  const joiner = textOf(spacesText).list[word];
   return parts.length > 1 ? `${parts.slice(0, -1).join(", ")}${joiner}${parts[parts.length - 1]}` : (parts[0] ?? "");
 }
 
@@ -149,7 +100,8 @@ export function spaceTypesOf(settings: Settings): SpaceTypeDef[] {
 
 export function roleLabel(type: SpaceTypeDef, role: string | undefined | null): string {
   if (!role) return "";
-  return type.roles.find((r) => r[0] === role)?.[1] ?? FALLBACK_ROLE_LABEL[role as SpaceRole] ?? role.replace(/^roles\//, "");
+  const fallback = role in ROLE_WORD ? textOf(spacesText).types.roles[ROLE_WORD[role as SpaceRole]] : undefined;
+  return type.roles.find((r) => r[0] === role)?.[1] ?? fallback ?? role.replace(/^roles\//, "");
 }
 
 /** The space's role of a member (most senior of `roles[]`). */

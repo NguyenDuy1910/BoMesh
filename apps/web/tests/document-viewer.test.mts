@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { citationParams, explainPassagePrompt, highlightParam, originParam, parseHighlightParam, parseOrigin, parseReaderQuery, readerHref, revisionNumber } from "../src/modules/knowledge/reader/links.ts";
+import "./support/register-aliases.mjs";
+
+const { citationParams, explainPassagePrompt, highlightParam, originParam, parseHighlightParam, parseOrigin, parseReaderQuery, readerHref, revisionNumber } = await import(
+  "../src/modules/knowledge/reader/links.ts"
+);
 
 function query(href: string): URLSearchParams {
   return new URL(href, "http://bomesh.test").searchParams;

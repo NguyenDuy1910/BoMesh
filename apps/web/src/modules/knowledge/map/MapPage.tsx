@@ -6,7 +6,8 @@ import NextLink from "next/link";
 import { Fragment, useCallback, useState } from "react";
 
 import { IconButton, Page, PageHeader, WorkspaceMark } from "@/components/ui";
-import { fmtNum, plural } from "@/lib/format";
+import { mapText } from "@/i18n/messages/map";
+import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { studioHref } from "@/modules/curation";
@@ -23,6 +24,7 @@ import { useFreshCount } from "./queries";
  */
 export function MapPage() {
   const msg = useMessages();
+  const t = useMessages(mapText).page;
   const ws = useWorkspace();
   const [stats, setStats] = useState<AtlasStats | null>(null);
   const onStats = useCallback((s: AtlasStats) => setStats(s), []);
@@ -30,11 +32,11 @@ export function MapPage() {
   const fresh = useFreshCount({ enabled: !!stats?.documents });
   const meta = stats?.documents
     ? [
-        `${plural(stats.documents, "document")} bạn có thể đọc`,
+        t.readable(stats.documents),
         ...(stats.kind === "concepts"
-          ? [plural(stats.tops, "top concept"), ...(stats.unclassified ? [`${fmtNum(stats.unclassified)} chưa phân loại`] : [])]
+          ? [plural(stats.tops, "top concept"), ...(stats.unclassified ? [t.notClassified(stats.unclassified)] : [])]
           : [plural(stats.collections, "collection"), plural(stats.levels, "level")]),
-        ...(fresh ? [`${fresh} được cập nhật trong 30 ngày qua`] : []),
+        ...(fresh ? [t.updatedRecently(fresh)] : []),
       ]
     : [];
   return (
@@ -51,11 +53,11 @@ export function MapPage() {
         ))}
         actions={
           <>
-            {ws.can("workspaces.updateSettings") ? <IconButton icon={ImageIcon} tip="Ảnh nền bản đồ" size="sm" onPress={() => setBgOpen(true)} /> : null}
+            {ws.can("workspaces.updateSettings") ? <IconButton icon={ImageIcon} tip={t.background} size="sm" onPress={() => setBgOpen(true)} /> : null}
             {ws.can("items.create") ? (
               <NextLink href={studioHref("collections")} className={buttonVariants({ variant: "tertiary", size: "sm" })}>
                 <Pencil className="i" aria-hidden />
-                Sửa cấu trúc
+                {t.editStructure}
               </NextLink>
             ) : null}
           </>

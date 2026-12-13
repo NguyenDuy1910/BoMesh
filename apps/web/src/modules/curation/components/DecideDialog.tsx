@@ -5,7 +5,8 @@ import { Check, CircleX, Pencil, Quote, Send } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { FileIcon } from "@/components/ui";
-import { plural } from "@/lib/format";
+import { curationText } from "@/i18n/messages/curation";
+import { useMessages } from "@/lib/i18n";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 
 import { QUICK_REPLIES } from "../model";
@@ -30,24 +31,26 @@ export function DecideDialog({ request, onClose, onSubmit }: { request: DecideRe
 }
 
 function DecideForm({ request, onClose, onSubmit }: { request: DecideRequest; onClose: () => void; onSubmit: (message: string) => void }) {
+  const t = useMessages(curationText);
+  const d = t.decide;
   const [text, setText] = useState("");
   const [tried, setTried] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const changes = request.mode === "changes";
   const n = request.titles.length;
   const person = n === 1 ? request.contributor : "";
-  const error = tried && !text.trim() ? (changes ? "Cho người gửi biết cần sửa gì." : "Nêu lý do. Người gửi sẽ thấy.") : "";
+  const error = tried && !text.trim() ? (changes ? d.changesError : d.declineError) : "";
   const desc = changes
     ? n > 1
-      ? "Mỗi người gửi sẽ nhận được lời nhắn của bạn và có thể gửi lại."
+      ? d.changesMany
       : person
-        ? `${person} sẽ nhận được lời nhắn của bạn và có thể gửi lại.`
-        : "Lời nhắn của bạn được lưu trong lịch sử của tài liệu."
+        ? d.changesPerson({ person })
+        : d.changesOne
     : n > 1
-      ? "Các tài liệu này sẽ không được công bố. Mỗi người gửi sẽ thấy lý do của bạn."
+      ? d.declineMany
       : person
-        ? `Tài liệu sẽ không được công bố. ${person} sẽ thấy lý do của bạn.`
-        : "Tài liệu sẽ không được công bố. Lý do của bạn được lưu trong lịch sử tài liệu.";
+        ? d.declinePerson({ person })
+        : d.declineOne;
 
   const submit = () => {
     setTried(true);
@@ -60,10 +63,10 @@ function DecideForm({ request, onClose, onSubmit }: { request: DecideRequest; on
   const quick = (q: string) => {
     setText(q);
     requestAnimationFrame(() => {
-      const t = ref.current;
-      if (!t) return;
-      t.focus();
-      t.setSelectionRange(q.length, q.length);
+      const el = ref.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(q.length, q.length);
     });
   };
 
@@ -74,17 +77,17 @@ function DecideForm({ request, onClose, onSubmit }: { request: DecideRequest; on
       size="md"
       icon={changes ? Pencil : CircleX}
       tone={changes ? "warning" : "danger"}
-      title={changes ? "Yêu cầu chỉnh sửa" : n > 1 ? `Từ chối ${plural(n, "submission")}` : "Từ chối tài liệu chờ duyệt"}
+      title={changes ? d.changesTitle : n > 1 ? d.declineManyTitle(n) : d.declineTitle}
       description={desc}
-      footerStart={<span className="t-xs muted">Bạn có thể hoàn tác ngay sau đó.</span>}
+      footerStart={<span className="t-xs muted">{d.undoHint}</span>}
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant={changes ? "primary" : "danger"} onPress={submit}>
             {changes ? <Send className="i" aria-hidden /> : <CircleX className="i" aria-hidden />}
-            {changes ? "Gửi yêu cầu" : n > 1 ? `Từ chối ${n}` : "Từ chối"}
+            {changes ? d.send : n > 1 ? d.declineN(n) : d.decline}
           </Button>
         </>
       }
@@ -98,13 +101,13 @@ function DecideForm({ request, onClose, onSubmit }: { request: DecideRequest; on
         </div>
       ) : null}
       <TextField className="field" value={text} onChange={setText} isRequired isInvalid={!!error} maxLength={600}>
-        <Label>{changes ? "Cần thay đổi gì?" : "Lý do"}</Label>
-        <TextArea ref={ref} rows={4} autoFocus placeholder={changes ? "Hãy nói cụ thể để họ có thể sửa một lần là xong." : "Hãy nêu lý do để họ biết nên làm gì thay thế."} />
+        <Label>{changes ? d.changesLabel : d.reason}</Label>
+        <TextArea ref={ref} rows={4} autoFocus placeholder={changes ? d.changesPlaceholder : d.declinePlaceholder} />
         <FieldError>{error}</FieldError>
       </TextField>
       <div className="cur-quick" role="group" aria-labelledby="cur-quick-label">
         <div className="t-label" id="cur-quick-label">
-          Hoặc bắt đầu từ một câu trả lời thường dùng
+          {d.quick}
         </div>
         {QUICK_REPLIES[request.mode].map((q) => {
           const on = text.trim() === q;

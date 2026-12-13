@@ -8,6 +8,7 @@ import { useRef, useState, type Key, type MutableRefObject, type ReactNode } fro
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, EmptyState, ErrorState, FileIcon, IconButton, List, ListItem, PageHeader, SkeletonRows, Tip, toast } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { ApiError, errorMessage, resourceId, type Schema } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -56,6 +57,7 @@ function WorkScroll({ children }: { children: ReactNode }) {
 /** `/work/[id]` — one piece of work (preview `P.workItem`). */
 export function WorkItemPage({ id }: { id: string }) {
   const msg = useMessages();
+  const t = useMessages(workText).item;
   const params = useSearchParams();
   const router = useRouter();
   const query = useWorkItem(id);
@@ -64,7 +66,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const fromSpace = params.get("from") === "space" && space;
   const crumbs = fromSpace
     ? [
-        { label: space.displayName ?? "Cộng đồng", href: `/space/${resourceId(space.name)}` },
+        { label: space.displayName ?? t.spaceFallback, href: `/space/${resourceId(space.name)}` },
         { label: msg.nav.work, href: `/space/${resourceId(space.name)}?tab=work` },
       ]
     : [{ label: msg.nav.work, href: "/work" }];
@@ -84,15 +86,15 @@ export function WorkItemPage({ id }: { id: string }) {
     return (
       <WorkScroll>
         <div className="page page--narrow">
-          <PageChrome crumbs={[{ label: msg.nav.work, href: "/work" }, { label: "Không khả dụng" }]} />
+          <PageChrome crumbs={[{ label: msg.nav.work, href: "/work" }, { label: t.unavailable }]} />
           {denied || missing ? (
             <EmptyState
               icon={denied ? Lock : Search}
-              title={denied ? "Bạn không có quyền truy cập nội dung này" : "Công việc này không tồn tại"}
-              description={denied ? "Nội dung này ở chế độ riêng tư hoặc chỉ nhóm giảng dạy của cộng đồng mới xem được. Hãy nhờ chủ sở hữu chia sẻ." : "Có thể đã bị xóa."}
+              title={denied ? t.deniedTitle : t.missingTitle}
+              description={denied ? t.deniedText : t.missingText}
               actions={
                 <Button variant="primary" onPress={() => router.push("/work")}>
-                  Quay lại Công việc
+                  {t.backToWork}
                 </Button>
               }
             />
@@ -108,6 +110,7 @@ export function WorkItemPage({ id }: { id: string }) {
 
 function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: Space | null; crumbs: { label: string; href: string }[] }) {
   const { member } = useWorkspace();
+  const t = useMessages(workText).item;
   const actions = useWorkActions(a);
   const isOwner = !!a.owner && a.owner === member?.name;
   const meta = kindMeta(a.kind);
@@ -134,7 +137,7 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
   else if (a.kind === "DRAFT") body = <DraftView {...view} />;
   else if (a.kind === "STUDY_GUIDE") body = <GuideView {...view} />;
   else if (a.kind === "QUIZ") body = <QuizView {...view} />;
-  else body = <EmptyState icon={meta.icon} title="Chưa thể hiển thị nội dung này ở đây" description={`${meta.label} cần phiên bản BoMesh mới hơn.`} boxed />;
+  else body = <EmptyState icon={meta.icon} title={t.unknownTitle} description={t.unknownText({ kind: meta.label })} boxed />;
 
   /* Drafts open their own citations rail; the rest list the documents in a drawer. */
   const openSources = () => {
@@ -189,19 +192,20 @@ function Header({
   onSources: () => void;
   onVersions?: () => void;
 }) {
+  const t = useMessages(workText).item;
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState("");
   const owners = useMemberNames([a.owner]);
   const n = (a.sourceItems?.length ?? 0) + (a.hiddenSourceCount ?? 0);
   const busy = a.state === "GENERATING";
   const save = () => {
-    const t = name.trim();
-    if (!t) {
-      toast("Hãy đặt tiêu đề.", { tone: "danger" });
+    const title = name.trim();
+    if (!title) {
+      toast(t.needTitle, { tone: "danger" });
       return;
     }
     setRenaming(false);
-    if (t !== a.displayName) void actions.rename(t);
+    if (title !== a.displayName) void actions.rename(title);
   };
   const shared = a.audience === "SPACE";
 
@@ -218,19 +222,19 @@ function Header({
         {sourceLine(a)}
       </button>,
     );
-  meta.push(<span key="upd">{`Đã cập nhật ${relInline(a.updateTime)}`}</span>);
-  if (!isOwner) meta.push(<span key="by">{`Từ ${owners.get(a.owner ?? "") || "someone"}`}</span>);
+  meta.push(<span key="upd">{t.updated(relInline(a.updateTime))}</span>);
+  if (!isOwner) meta.push(<span key="by">{t.from({ name: owners.get(a.owner ?? "") || t.someone })}</span>);
   if (isOwner && a.space)
     meta.push(
       <span key="vis" className="work-meta__vis">
         {shared ? <Users className="i i-sm" aria-hidden /> : <Lock className="i i-sm" aria-hidden />}
-        {shared ? "Đã chia sẻ với cộng đồng" : "Chỉ bạn"}
+        {shared ? t.sharedWithSpace : t.onlyYou}
       </span>,
     );
 
   const heading = renaming ? (
     <div className="work-rename">
-      <TextField aria-label="Tiêu đề" value={name} onChange={setName} autoFocus className="grow">
+      <TextField aria-label={t.title} value={name} onChange={setName} autoFocus className="grow">
         <Input
           translate="no"
           onKeyDown={(e) => {
@@ -241,14 +245,14 @@ function Header({
         />
       </TextField>
       <Button size="sm" variant="primary" onPress={save}>
-        Lưu
+        {t.save}
       </Button>
       <Button size="sm" variant="ghost" onPress={() => setRenaming(false)}>
-        Hủy
+        {t.cancel}
       </Button>
     </div>
   ) : isOwner ? (
-    <Tip content="Đổi tên">
+    <Tip content={t.rename}>
       <button
         type="button"
         className="work-title__btn"
@@ -268,7 +272,7 @@ function Header({
 
   return (
     <PageHeader
-      title={a.displayName ?? "Công việc"}
+      title={a.displayName ?? t.workFallback}
       heading={heading}
       lead={<WorkTile kind={a.kind} />}
       chips={renaming ? null : <WorkStatusChip artifact={a} staffQuiz={isSpaceStaff(space)} />}
@@ -299,32 +303,33 @@ function Header({
 
 /** ⋯ (preview `moreItems`): the kind's own entries, downloads, sharing, then Delete. */
 function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifact: Artifact; space: Space | null; isOwner: boolean; actions: WorkActions; onVersions?: () => void }) {
+  const t = useMessages(workText).item;
   const failed = a.state === "FAILED";
   /* A staff quiz publishes through its own action; a draft is shared by sending it for review. */
   const ownFlow = (a.kind === "QUIZ" && isSpaceStaff(space)) || a.kind === "DRAFT";
   const canShare = isOwner && !failed && !!space && !ownFlow;
   const canDownload = !failed && a.kind !== "STUDY_GUIDE";
   const items: { id: string; label: string; icon: typeof Trash2 }[] = [];
-  if (onVersions) items.push({ id: "versions", label: "Lịch sử phiên bản", icon: History });
+  if (onVersions) items.push({ id: "versions", label: t.versionHistory, icon: History });
   if (canDownload) {
-    items.push({ id: "dl:word", label: "Tải xuống dạng Word", icon: FileText }, { id: "dl:pdf", label: "Tải xuống dạng PDF", icon: Download });
-    if (a.kind === "EVIDENCE_REVIEW") items.push({ id: "dl:csv", label: "Tải xuống dạng CSV", icon: Table });
+    items.push({ id: "dl:word", label: t.downloadWord, icon: FileText }, { id: "dl:pdf", label: t.downloadPdf, icon: Download });
+    if (a.kind === "EVIDENCE_REVIEW") items.push({ id: "dl:csv", label: t.downloadCsv, icon: Table });
   }
-  if (canShare) items.push(a.audience === "SPACE" ? { id: "private", label: "Đặt riêng tư", icon: Lock } : { id: "share", label: `Chia sẻ vào ${space.displayName}`, icon: Share2 });
+  if (canShare) items.push(a.audience === "SPACE" ? { id: "private", label: t.makePrivate, icon: Lock } : { id: "share", label: t.shareTo({ space: space.displayName }), icon: Share2 });
   if (!items.length && !isOwner) return null;
   const onAction = (key: Key) => {
     const k = String(key);
     if (k === "versions") onVersions?.();
     else if (k.startsWith("dl:")) void actions.download(k.slice(3) as DownloadFormat);
-    else if (k === "share") void actions.setAudience("SPACE", `Đã chia sẻ vào ${space?.displayName ?? "cộng đồng"}`);
-    else if (k === "private") void actions.setAudience("PRIVATE", "Giờ chỉ bạn mới thấy");
+    else if (k === "share") void actions.setAudience("SPACE", t.sharedTo({ space: space?.displayName }));
+    else if (k === "private") void actions.setAudience("PRIVATE", t.nowPrivate);
     else if (k === "delete") void actions.remove();
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip="Thêm" showTip={false} />
+      <IconButton icon={MoreHorizontal} tip={t.more} showTip={false} />
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label="Thêm" onAction={onAction}>
+        <Dropdown.Menu aria-label={t.more} onAction={onAction}>
           {items.map((it) => (
             <Dropdown.Item key={it.id} id={it.id} textValue={it.label}>
               <it.icon className="i" aria-hidden />
@@ -333,9 +338,9 @@ function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifa
           ))}
           {isOwner && items.length ? <Separator /> : null}
           {isOwner ? (
-            <Dropdown.Item id="delete" textValue="Xóa" variant="danger">
+            <Dropdown.Item id="delete" textValue={t.delete} variant="danger">
               <Trash2 className="i" aria-hidden />
-              <Label>Xóa</Label>
+              <Label>{t.delete}</Label>
             </Dropdown.Item>
           ) : null}
         </Dropdown.Menu>
@@ -347,21 +352,22 @@ function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifa
 /* ═══════════════ Generating / failed ═══════════════ */
 
 function GeneratingState({ artifact: a }: { artifact: Artifact }) {
+  const t = useMessages(workText).generating;
   const recipe = a.name ? loadRecipe(a.name) : null;
   const op = useOperation(recipe?.operation);
   const docs = useDocs(a.sourceItems ?? []);
   const pct = Number(op.data?.metadata?.progressPercent ?? 0) || 0;
   const step = pct >= 67 ? 2 : pct >= 34 ? 1 : 0;
   const n = (a.sourceItems?.length ?? 0) + (a.hiddenSourceCount ?? 0);
-  const steps = [`Đang đọc ${plural(n, "document")}`, `Đang soạn ${kindMeta(a.kind).noun}`, "Đang kiểm tra mọi nguồn"];
+  const steps = [t.reading(n), t.drafting({ noun: kindMeta(a.kind).noun }), t.checking];
   const shown = (a.sourceItems ?? []).map((s) => docs.byName.get(s)).filter((d) => !!d);
   return (
     <div className="card card--lg work-gen" role="status" aria-live="polite">
       <div>
-        <div className="t-heading">Đang xử lý</div>
-        <div className="t-sm muted mt-4">Bạn có thể rời trang này. Tiến trình vẫn tiếp tục và kết quả sẽ có trong Công việc.</div>
+        <div className="t-heading">{t.title}</div>
+        <div className="t-sm muted mt-4">{t.text}</div>
       </div>
-      <ProgressBar aria-label="Đang tạo" value={Math.max(8, Math.round(((step + 0.6) / steps.length) * 100))}>
+      <ProgressBar aria-label={t.progress} value={Math.max(8, Math.round(((step + 0.6) / steps.length) * 100))}>
         <ProgressBar.Track>
           <ProgressBar.Fill />
         </ProgressBar.Track>
@@ -393,6 +399,7 @@ function GeneratingState({ artifact: a }: { artifact: Artifact }) {
 
 /** Honest failure: the assistant couldn't generate it (the reason from the operation when known). */
 function FailedState({ artifact: a, isOwner, actions }: { artifact: Artifact; isOwner: boolean; actions: WorkActions }) {
+  const t = useMessages(workText).failed;
   const router = useRouter();
   const startWork = useStartWork();
   const recipe = a.name ? loadRecipe(a.name) : null;
@@ -416,13 +423,13 @@ function FailedState({ artifact: a, isOwner, actions }: { artifact: Artifact; is
       <Callout
         tone="danger"
         icon={TriangleAlert}
-        title="Không tạo được nội dung này"
-        description={reason || "Trợ lý chưa hoàn tất. Chưa có gì được lưu. Hãy thử lại sau giây lát."}
+        title={t.title}
+        description={reason || t.text}
       />
       {isOwner ? (
         <div className="row gap-8 wrap">
           <Button variant="primary" onPress={() => void retry()} isPending={busy}>
-            Thử lại
+            {t.retry}
           </Button>
           <Button
             variant="ghost"
@@ -433,7 +440,7 @@ function FailedState({ artifact: a, isOwner, actions }: { artifact: Artifact; is
               });
             }}
           >
-            Bỏ
+            {t.discard}
           </Button>
         </div>
       ) : null}
@@ -445,23 +452,24 @@ function FailedState({ artifact: a, isOwner, actions }: { artifact: Artifact; is
 
 /** Preview `DR['work-sources']`: the documents, grouped Compared · Context for a review; locked ones can't be opened. */
 function SourcesDrawer({ artifact: a, isOpen, onClose }: { artifact: Artifact; isOpen: boolean; onClose: () => void }) {
+  const t = useMessages(workText).sources;
   const docs = useDocs(isOpen ? (a.sourceItems ?? []) : []);
   const hidden = a.hiddenSourceCount ?? 0;
   const review = reviewSources(a);
   const groups =
     a.kind === "EVIDENCE_REVIEW"
       ? [
-          { title: "Đã so sánh", ids: review.compared },
-          { title: "Ngữ cảnh", ids: review.context },
+          { title: t.compared, ids: review.compared },
+          { title: t.context, ids: review.context },
         ]
       : [{ title: "", ids: a.sourceItems ?? [] }];
   return (
     <Drawer.Backdrop isOpen={isOpen} onOpenChange={(o) => !o && onClose()}>
       <Drawer.Content placement="right">
         <Drawer.Dialog>
-          <Drawer.CloseTrigger aria-label="Đóng" />
+          <Drawer.CloseTrigger aria-label={t.close} />
           <Drawer.Header>
-            <Drawer.Heading>Nguồn</Drawer.Heading>
+            <Drawer.Heading>{t.title}</Drawer.Heading>
             <p className="drawer__description">{sourceLine(a)}</p>
           </Drawer.Header>
           <Drawer.Body>
@@ -480,7 +488,7 @@ function SourcesDrawer({ artifact: a, isOpen, onClose }: { artifact: Artifact; i
                           <ListItem
                             key={s}
                             lead={<FileIcon mime={d?.document?.mimeType} name={d?.document?.fileName} />}
-                            title={<span translate="no">{d?.displayName ?? "Đã gỡ tài liệu"}</span>}
+                            title={<span translate={d ? "no" : undefined}>{d?.displayName ?? t.removedDoc}</span>}
                             description={d?.ancestors?.[0]?.displayName}
                             actions={d ? <ChevronRight className="i muted" aria-hidden /> : <Lock className="i muted" aria-hidden />}
                             href={d ? `/doc/${resourceId(s)}` : undefined}
@@ -491,7 +499,7 @@ function SourcesDrawer({ artifact: a, isOpen, onClose }: { artifact: Artifact; i
                   </div>
                 ))
             )}
-            {hidden ? <Callout className="mt-16" title={`${plural(hidden, "source")} bạn không mở được`} description="Chúng bị ẩn vì bạn không còn quyền đọc." /> : null}
+            {hidden ? <Callout className="mt-16" title={t.hiddenTitle(hidden)} description={t.hiddenText} /> : null}
           </Drawer.Body>
         </Drawer.Dialog>
       </Drawer.Content>

@@ -5,6 +5,8 @@ import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import type { Key } from "react";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { projectsText } from "@/i18n/messages/projects";
+import { useMessages } from "@/lib/i18n";
 
 import { useProjectActions } from "../actions";
 import { openProjectDialog } from "../store";
@@ -25,8 +27,9 @@ export interface ProjectMenuProps {
  * Undo). New chats start on the project page, which the row opens.
  */
 export function ProjectMenu({ project, conversationCount, label, size = "sm", className }: ProjectMenuProps) {
+  const t = useMessages(projectsText);
   const actions = useProjectActions();
-  const name = label ?? `Tùy chọn cho ${project.displayName}`;
+  const name = label ?? t.common.options({ name: project.displayName });
   const onAction = (key: Key) => {
     if (key === "rename") openProjectDialog({ kind: "rename-project", project });
     else if (key === "delete") void actions.deleteProject(project, conversationCount);
@@ -36,14 +39,14 @@ export function ProjectMenu({ project, conversationCount, label, size = "sm", cl
       <IconButton icon={MoreHorizontal} tip={name} size={size} showTip={false} className={className} />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={name} onAction={onAction}>
-          <Dropdown.Item id="rename" textValue="Đổi tên">
+          <Dropdown.Item id="rename" textValue={t.common.rename}>
             <Pencil className="i" aria-hidden />
-            <Label>Đổi tên</Label>
+            <Label>{t.common.rename}</Label>
           </Dropdown.Item>
           <Separator />
-          <Dropdown.Item id="delete" textValue="Xóa dự án" variant="danger">
+          <Dropdown.Item id="delete" textValue={t.menu.deleteProject} variant="danger">
             <Trash2 className="i" aria-hidden />
-            <Label>Xóa dự án</Label>
+            <Label>{t.menu.deleteProject}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>

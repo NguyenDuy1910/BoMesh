@@ -6,7 +6,7 @@ import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
 import type { DecisionInit } from "./api";
 
 /**
- * Studio › Phân loại (openapi.yaml "Knowledge": ConceptScheme, Concept, versions, proposals, shared labels; api_design.md
+ * Studio › Classification (openapi.yaml "Knowledge": ConceptScheme, Concept, versions, proposals, shared labels; api_design.md
  * “Taxonomy”). The working copy is edited here; machines read only published versions (`:publish`). Scheme and concept
  * arguments are full names (`workspaces/{w}/conceptSchemes/{s}[/concepts/{c}]`); reads of the scheme list and concepts are
  * `@/modules/knowledge/api` (`listConceptSchemes`, `listConcepts`; `useTaxonomy` reads and caches them per scheme).
@@ -135,7 +135,7 @@ export function deleteConcept(concept: string, { keepalive }: DecisionInit = {})
   return call(api.DELETE("/api/v1/workspaces/{workspace}/conceptSchemes/{conceptScheme}/concepts/{concept}", { params: { path: pathOf(concept) }, keepalive }));
 }
 
-/** Deprecates at the next publish: one replacement = merge (“Gộp vào”), several = split (“Tách”), none = retire. */
+/** Deprecates at the next publish: one replacement = merge (“Merge into”), several = split (“Split”), none = retire. */
 export function deprecateConcept(concept: Concept, replacedBy: readonly string[], { keepalive }: DecisionInit = {}): Promise<Concept> {
   return call(
     api.POST("/api/v1/workspaces/{workspace}/conceptSchemes/{conceptScheme}/concepts/{concept}:deprecate", {

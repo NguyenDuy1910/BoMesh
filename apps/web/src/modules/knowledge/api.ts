@@ -1,7 +1,9 @@
 "use client";
 
+import { knowledgeCoreText } from "@/i18n/messages/knowledge-core";
 import { api, ApiError, ApiUnreachableError, call, listAll, rawFetch, requestId, resourceId, toApiError, type Schema } from "@/lib/api/client";
 import { getApiUrl } from "@/lib/api/config";
+import { textOf } from "@/lib/i18n";
 import { handleUnauthenticated, sessionToken } from "@/lib/session";
 
 /**
@@ -161,7 +163,7 @@ export async function searchItems(workspace: string, request: SearchItemsRequest
       }),
     );
   } catch (error) {
-    if (deadline.aborted && !signal?.aborted) throw new ApiError("Tìm kiếm mất quá nhiều thời gian. Hãy thử lại.", 504, "DEADLINE_EXCEEDED");
+    if (deadline.aborted && !signal?.aborted) throw new ApiError(textOf(knowledgeCoreText).api.searchTimeout, 504, "DEADLINE_EXCEEDED");
     throw error;
   }
 }
@@ -331,7 +333,7 @@ export function uploadDocument(
       } else reject(toApiError(xhr.status, xhr.response));
     };
     xhr.onerror = () => reject(new ApiUnreachableError());
-    xhr.onabort = () => reject(new DOMException("Đã hủy tải lên", "AbortError"));
+    xhr.onabort = () => reject(new DOMException(textOf(knowledgeCoreText).api.uploadCancelled, "AbortError"));
     signal?.addEventListener("abort", () => xhr.abort(), { once: true });
     xhr.send(form);
   });

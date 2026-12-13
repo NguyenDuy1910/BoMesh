@@ -5,21 +5,20 @@ import { ChartColumn, Download } from "lucide-react";
 import { useState } from "react";
 
 import { DataTable, EmptyState, Gate, Page, PageHeader, PreviewChip, ProgressBar, Segmented, SkeletonRows, Tip, toast, WorkspaceMark } from "@/components/ui";
+import { LOCALES } from "@/i18n/messages";
+import { platformText } from "@/i18n/messages/platform";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum } from "@/lib/format";
-import { useMessages } from "@/lib/i18n";
+import { useLang, useMessages } from "@/lib/i18n";
 
 import { exportUsage, type UsageWindow, type Workspace } from "../api";
 import { lastSegment } from "../model";
 import { useUsage, useWorkspaceIndex } from "../queries";
-import { openDownload, PREVIEW_TIP, useUrlState } from "./shared";
+import { openDownload, useUrlState } from "./shared";
 import { WorkspaceDrawer } from "./WorkspaceDrawer";
 
-/** Preview `WINDOWS`, limited to the windows `workspaces:summarizeUsage` supports. */
-const WINDOWS = [
-  { value: "7", label: "7 ngày" },
-  { value: "30", label: "30 ngày" },
-] as const;
+/** Preview `WINDOWS`, limited to the windows `workspaces:summarizeUsage` supports (labels: `platformText.periods`). */
+const WINDOWS = ["7", "30"] as const;
 
 const API_WINDOW: Record<string, UsageWindow> = { "7": "P7D", "30": "P30D" };
 
@@ -34,6 +33,8 @@ interface UsageRow {
 /** Preview `P.pUsage`: the range with the totals it describes, then demand by workspace with share of questions. */
 export function UsagePage() {
   const m = useMessages();
+  const t = useMessages(platformText);
+  const lang = useLang();
   const url = useUrlState();
   const win = API_WINDOW[url.get("win")] ? url.get("win") : "30";
   const usage = useUsage(API_WINDOW[win]);
@@ -44,7 +45,7 @@ export function UsagePage() {
     setExporting(true);
     try {
       openDownload(await exportUsage(API_WINDOW[win]));
-      toast(`Đã lưu mức sử dụng của ${win} ngày qua`);
+      toast(t.usage.saved(win));
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -56,11 +57,11 @@ export function UsagePage() {
     <Page>
       <PageHeader
         title={m.nav.usage}
-        chips={<PreviewChip tooltip={PREVIEW_TIP} />}
+        chips={<PreviewChip tooltip={t.shared.previewTip} />}
         actions={
           <Button variant="tertiary" isPending={exporting} isDisabled={!usage.data} onPress={() => void exportCsv()}>
             <Download className="i" aria-hidden />
-            Xuất CSV
+            {t.shared.exportCsv}
           </Button>
         }
       />
@@ -68,7 +69,7 @@ export function UsagePage() {
         query={usage}
         skeleton={<SkeletonRows rows={6} />}
         isEmpty={(data) => data.length === 0}
-        empty={<EmptyState icon={ChartColumn} title="Chưa có mức sử dụng" description="Mức sử dụng sẽ hiển thị khi mọi người bắt đầu đặt câu hỏi." boxed />}
+        empty={<EmptyState icon={ChartColumn} title={t.usage.emptyTitle} description={t.usage.emptyDescription} boxed />}
       >
         {(data) => {
           const rows: UsageRow[] = data.map((u) => {
@@ -83,27 +84,34 @@ export function UsagePage() {
           });
           const total = (k: "questions" | "active" | "processed") => rows.reduce((a, r) => a + r[k], 0);
           const q = total("questions");
+          const active = total("active");
+          const processed = total("processed");
           return (
             <>
               {/* Totals are one sentence next to the range they describe; the table carries the detail. */}
               <div className="toolbar pf-usage-bar">
-                <Segmented label="Khoảng thời gian" value={win} options={WINDOWS} onChange={(v) => url.set({ win: v === "30" ? null : v })} />
+                <Segmented
+                  label={t.shared.timeRange}
+                  value={win}
+                  options={WINDOWS.map((days) => ({ value: days, label: t.periods[days] }))}
+                  onChange={(v) => url.set({ win: v === "30" ? null : v })}
+                />
                 <p className="pf-usage-sum">
                   <span>
-                    <span className="medium num">{fmtNum(q)}</span> câu hỏi
+                    <span className="medium num">{fmtNum(q)}</span> {t.usage.questionsNoun(q)}
                   </span>
                   <span aria-hidden>·</span>
                   <span>
-                    <span className="medium num">{fmtNum(total("active"))}</span> người hoạt động
+                    <span className="medium num">{fmtNum(active)}</span> {t.usage.activeNoun(active)}
                   </span>
                   <span aria-hidden>·</span>
                   <span>
-                    <span className="medium num">{fmtNum(total("processed"))}</span> tài liệu đã xử lý
+                    <span className="medium num">{fmtNum(processed)}</span> {t.usage.processedNoun(processed)}
                   </span>
                 </p>
               </div>
               <DataTable
-                label="Mức sử dụng theo không gian làm việc"
+                label={t.usage.tableLabel}
                 rows={rows}
                 getRowId={(r) => r.id}
                 defaultSort={{ column: "questions", direction: "descending" }}
@@ -111,37 +119,52 @@ export function UsagePage() {
                 columns={[
                   {
                     id: "name",
-                    header: "Không gian làm việc",
+                    header: t.shared.workspace,
                     primary: true,
                     sortValue: (r) => r.workspace?.displayName?.toLowerCase(),
                     cell: (r) => (
                       <div className="row gap-8">
                         <WorkspaceMark name={r.workspace?.displayName ?? "?"} logo={r.workspace?.logoUri} size={24} />
                         <span className="cell-title truncate" translate="no">
-                          {r.workspace?.displayName ?? "Không gian làm việc đã gỡ"}
+                          {r.workspace?.displayName ?? t.shared.removedWorkspace}
                         </span>
                       </div>
                     ),
                   },
                   {
                     id: "questions",
-                    header: "Câu hỏi",
+                    header: t.shared.questions,
                     align: "end",
                     sortValue: (r) => r.questions,
                     cell: (r) => {
                       const share = q ? (r.questions / q) * 100 : 0;
                       return (
-                        <Tip content={`${share.toLocaleString("vi-VN", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}% tổng số câu hỏi`}>
+                        <Tip content={t.usage.shareOfQuestions(share.toLocaleString(LOCALES[lang], { maximumFractionDigits: 1, minimumFractionDigits: 1 }))}>
                           <span className="pf-share">
                             <span className="num">{fmtNum(r.questions)}</span>
-                            <ProgressBar value={share} label="Tỷ lệ trên tổng số câu hỏi" />
+                            <ProgressBar value={share} label={t.usage.shareLabel} />
                           </span>
                         </Tip>
                       );
                     },
                   },
-                  { id: "active", header: "Người dùng hoạt động", align: "end", mobileLabel: "Người dùng hoạt động", sortValue: (r) => r.active, cell: (r) => <span className="num">{fmtNum(r.active)}</span> },
-                  { id: "processed", header: "Tài liệu đã xử lý", align: "end", className: "hide-md", hideOnMobile: true, sortValue: (r) => r.processed, cell: (r) => <span className="num">{fmtNum(r.processed)}</span> },
+                  {
+                    id: "active",
+                    header: t.usage.activePeople,
+                    align: "end",
+                    mobileLabel: t.usage.activePeople,
+                    sortValue: (r) => r.active,
+                    cell: (r) => <span className="num">{fmtNum(r.active)}</span>,
+                  },
+                  {
+                    id: "processed",
+                    header: t.usage.processed,
+                    align: "end",
+                    className: "hide-md",
+                    hideOnMobile: true,
+                    sortValue: (r) => r.processed,
+                    cell: (r) => <span className="num">{fmtNum(r.processed)}</span>,
+                  },
                 ]}
               />
             </>

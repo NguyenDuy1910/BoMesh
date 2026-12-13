@@ -25,8 +25,10 @@ import NextLink from "next/link";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { EmptyState, ErrorState, IconButton, LinkButton, SearchInput } from "@/components/ui";
+import { mapText } from "@/i18n/messages/map";
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
 import { taxonomyHref } from "@/modules/curation";
@@ -100,6 +102,8 @@ function openHref(t: Taxonomy, c: AtlasCollection, root: string): string | undef
  */
 export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void }) {
   const ws = useWorkspace();
+  const m = useMessages();
+  const tm = useMessages(mapText);
   const requireMember = useRequireMember();
   const { lens, schemes, choose, taxonomy } = useLens(ws.id);
   /** Container name → documents it actually holds, once loaded and different from the estimate. */
@@ -306,7 +310,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
 
   if (tree.isPending)
     return (
-      <div className="atlas atlas--skel" aria-busy="true" aria-label="Đang tải">
+      <div className="atlas atlas--skel" aria-busy="true" aria-label={m.common.loading}>
         <div className="atlas__viewport">
           {[0, 1, 2].map((i) => (
             <div key={i} className="atlas-skel" style={{ top: 40 + i * 150 }}>
@@ -324,7 +328,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
   const dimOf = (id: string) => !!related && !related.has(id);
   // The workspace's map background: fixed behind the viewport (never pans or zooms), under a wash in the theme's colours.
   const bg = ws.settings?.branding?.mapBackground;
-  const lensName = schemeName || "Kho tài liệu";
+  const lensName = schemeName || tm.kinds.collections;
 
   return (
     <AtlasDocsContext.Provider value={docsModel}>
@@ -338,7 +342,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           className="atlas__viewport"
           tabIndex={0}
           role="region"
-          aria-label="Bản đồ tài liệu. Kéo để di chuyển, giữ ⌘ hoặc Ctrl và cuộn để thu phóng."
+          aria-label={tm.atlas.label}
           onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
           onClick={(e) => {
             const d = down.current;
@@ -371,11 +375,11 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
                         {c.displayName}
                       </span>
                       <span className="atlas-band__desc" translate="no">
-                        {t.locked ? "Hạn chế. Hãy xin quyền truy cập từ chủ sở hữu." : c.description}
+                        {t.locked ? tm.atlas.restrictedAsk : c.description}
                       </span>
                       {href ? (
                         <NextLink className="atlas-band__open" href={href}>
-                          Mở trong mục Tài liệu
+                          {tm.atlas.openInKnowledge}
                           <ArrowRight className="i i-xs" aria-hidden />
                         </NextLink>
                       ) : null}
@@ -419,11 +423,11 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           </NearViewContext.Provider>
         </div>
 
-        <div className="atlas-toolbar" role="toolbar" aria-label="Công cụ sơ đồ">
+        <div className="atlas-toolbar" role="toolbar" aria-label={tm.atlas.tools}>
           <SearchInput
             value={q}
             onChange={setQ}
-            placeholder="Tìm trong sơ đồ"
+            placeholder={tm.atlas.find}
             className="atlas-toolbar__search"
             onSubmit={() => {
               if (ws.visitor) {
@@ -440,23 +444,22 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
             {searching
               ? search.settled
                 ? shown.roots.length
-                  ? `${plural(
+                  ? tm.atlas.matched(
                       // A document filed under several concepts is drawn under each: count the documents found, once.
                       scheme ? search.docs.size : shown.roots.reduce((a, r) => a + r.count, 0),
-                      "document",
-                    )} khớp`
+                    )
                   : ""
-                : "Đang tìm…"
+                : tm.atlas.searching
               : plural(stats.documents, "document")}
           </span>
           {schemes.length ? (
             <Dropdown>
-              <Button size="sm" variant="ghost" className="atlas-goto" aria-label={`Xem theo: ${lensName}`}>
+              <Button size="sm" variant="ghost" className="atlas-goto" aria-label={tm.atlas.viewByNamed({ name: lensName })}>
                 <span translate="no">{lensName}</span>
                 <ChevronDown className="i i-sm" aria-hidden />
               </Button>
               <Dropdown.Popover placement="bottom start">
-                <Dropdown.Menu aria-label="Xem theo" selectionMode="single" selectedKeys={[lens]} onAction={(k) => onLens(String(k))}>
+                <Dropdown.Menu aria-label={tm.atlas.viewBy} selectionMode="single" selectedKeys={[lens]} onAction={(k) => onLens(String(k))}>
                   {schemes.map((s) => {
                     const Icon = conceptIcon(schemeIconName(s.name));
                     const id = resourceKey(s.name);
@@ -469,9 +472,9 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
                     );
                   })}
                   <Separator />
-                  <Dropdown.Item id={COLLECTIONS_LENS} textValue="Kho tài liệu">
+                  <Dropdown.Item id={COLLECTIONS_LENS} textValue={tm.kinds.collections}>
                     <Library className="i" aria-hidden />
-                    <Label>Kho tài liệu</Label>
+                    <Label>{tm.kinds.collections}</Label>
                     <Dropdown.ItemIndicator />
                   </Dropdown.Item>
                 </Dropdown.Menu>
@@ -481,14 +484,14 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           <span className="atlas-toolbar__sep" aria-hidden />
           <IconButton
             icon={ListTree}
-            tip={showDocs ? "Ẩn tài liệu" : "Hiện tài liệu"}
+            tip={showDocs ? tm.atlas.hideDocs : tm.atlas.showDocs}
             size="sm"
             onPress={() => setShowDocs((s) => !s)}
             className={clsx(!showDocs && "is-pressed")}
           />
           <IconButton
             icon={ChevronsUpDown}
-            tip="Mở rộng tất cả"
+            tip={tm.atlas.expandAll}
             size="sm"
             onPress={() => {
               setCollapsed({});
@@ -498,7 +501,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           />
           <IconButton
             icon={ChevronsDownUp}
-            tip="Thu gọn hết"
+            tip={tm.atlas.collapseAll}
             size="sm"
             onPress={() => {
               setExpandAll(false);
@@ -509,11 +512,11 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           />
           <Dropdown>
             <Button size="sm" variant="ghost" className="atlas-goto">
-              Đi đến
+              {tm.atlas.goTo}
               <ChevronDown className="i i-sm" aria-hidden />
             </Button>
             <Dropdown.Popover placement="bottom start">
-              <Dropdown.Menu aria-label={scheme ? "Đi tới một mục lớn" : "Đi tới một kho tài liệu"}>
+              <Dropdown.Menu aria-label={scheme ? tm.atlas.goToTop : tm.atlas.goToCollection}>
                 {layout.territories.map((t) => {
                   const Icon = t.locked ? Lock : containerLook(t.coll, "").Icon;
                   return (
@@ -540,17 +543,17 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           </Dropdown>
         </div>
 
-        <div className="atlas-zoom" role="toolbar" aria-label="Thu phóng">
-          <IconButton icon={Minus} tip="Thu nhỏ (−)" size="sm" onPress={() => view.zoomBy(0.8)} />
-          <button ref={zoomLabel} type="button" className="atlas-zoom__level num" title="Về 100% (0)" onClick={view.zoomTo100}>
+        <div className="atlas-zoom" role="toolbar" aria-label={tm.atlas.zoom}>
+          <IconButton icon={Minus} tip={tm.atlas.zoomOut} size="sm" onPress={() => view.zoomBy(0.8)} />
+          <button ref={zoomLabel} type="button" className="atlas-zoom__level num" title={tm.atlas.zoom100} onClick={view.zoomTo100}>
             100%
           </button>
-          <IconButton icon={Plus} tip="Phóng to (+)" size="sm" onPress={() => view.zoomBy(1.25)} />
+          <IconButton icon={Plus} tip={tm.atlas.zoomIn} size="sm" onPress={() => view.zoomBy(1.25)} />
           <span className="atlas-toolbar__sep" aria-hidden />
-          <IconButton icon={Maximize} tip="Vừa khung nhìn" size="sm" onPress={fitAll} />
+          <IconButton icon={Maximize} tip={tm.atlas.fit} size="sm" onPress={fitAll} />
           <IconButton
             icon={RotateCcw}
-            tip="Đặt lại bản đồ"
+            tip={tm.atlas.reset}
             size="sm"
             onPress={() => {
               setCollapsed({});
@@ -584,14 +587,14 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           <div className="atlas-nomatch">
             <EmptyState
               icon={Search}
-              title={`Không có gì trong sơ đồ khớp với “${debounced}”`}
+              title={tm.atlas.noMatch({ q: debounced })}
               description={
-                scheme ? "Sơ đồ tìm theo tên mục phân loại và các tài liệu bạn có thể đọc." : "Sơ đồ tìm theo tên kho tài liệu và các tài liệu bạn có thể đọc."
+                scheme ? tm.atlas.noMatchConcepts : tm.atlas.noMatchCollections
               }
               compact
               actions={
                 <LinkButton href={catalogHref({ q: debounced })} size="sm">
-                  Tìm trong mục Tài liệu
+                  {tm.atlas.searchInKnowledge}
                 </LinkButton>
               }
             />
@@ -604,19 +607,21 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
 
 /**
  * What the map shows and what the marks mean. A classification lens: each territory is a top concept of the scheme, and
- * (when the scheme takes several labels) a document appears under each of its concepts. Collections: Kho tài liệu ›
- * Thư mục › Tài liệu (the contract has no level vocabulary).
+ * (when the scheme takes several labels) a document appears under each of its concepts. Collections: Collection ›
+ * Folder › Document (the contract has no level vocabulary).
  */
 function Legend({ scheme }: { scheme?: ConceptScheme }) {
+  const m = useMessages();
+  const tm = useMessages(mapText);
   const marks = (
     <span className="atlas-legend__marks">
       <span>
         <ShieldCheck className="i i-xs an-ok" aria-hidden />
-        Đã xác minh
+        {m.state.verification.verified.label}
       </span>
       <span>
-        <span className="an-new">Mới</span>
-        {`Thay đổi trong ${NEW_DAYS} ngày qua`}
+        <span className="an-new">{tm.nodes.new}</span>
+        {tm.legend.changedRecently(NEW_DAYS)}
       </span>
     </span>
   );
@@ -627,27 +632,27 @@ function Legend({ scheme }: { scheme?: ConceptScheme }) {
       <div className="atlas-legend">
         <span className="atlas-legend__lens">
           <Icon className="i i-xs" aria-hidden />
-          <span>{`Mỗi vùng màu là một mục lớn của ${schemeLabel(scheme)}.`}</span>
+          <span>{tm.legend.eachTerritory({ scheme: schemeLabel(scheme) })}</span>
         </span>
-        {max === undefined || max > 1 ? <span className="atlas-legend__also">Tài liệu thuộc nhiều mục sẽ xuất hiện ở từng mục.</span> : null}
+        {max === undefined || max > 1 ? <span className="atlas-legend__also">{tm.legend.severalConcepts}</span> : null}
         {marks}
       </div>
     );
   }
   return (
     <div className="atlas-legend">
-      <ol className="atlas-levels" aria-label="Cách sắp xếp tài liệu">
+      <ol className="atlas-levels" aria-label={tm.legend.levels}>
         <li className="atlas-level">
           <Library className="i i-xs" aria-hidden />
-          <span>Kho tài liệu</span>
+          <span>{tm.kinds.collection}</span>
         </li>
         <li className="atlas-level">
           <Folder className="i i-xs" aria-hidden />
-          <span>Thư mục</span>
+          <span>{tm.kinds.folder}</span>
         </li>
         <li className="atlas-level atlas-level--leaf">
           <File className="i i-xs" aria-hidden />
-          <span>Tài liệu</span>
+          <span>{tm.kinds.document}</span>
         </li>
       </ol>
       {marks}
@@ -681,27 +686,28 @@ function Inspector({
   territory: AtlasNode | undefined;
 }) {
   const { can } = useWorkspace();
+  const tm = useMessages(mapText);
   const c = node.coll;
   const docs = useContainerDocs(c, !!c && node.kind !== "locked" && c.direct > 0 && !far);
   if (!c) return null;
-  const close = <IconButton icon={X} tip="Đóng" size="sm" onPress={onClose} />;
+  const close = <IconButton icon={X} tip={tm.inspector.close} size="sm" onPress={onClose} />;
   if (node.kind === "locked") {
     const item = items.get(node.id);
     return (
-      <aside className="atlas-inspector" aria-label="Chi tiết">
+      <aside className="atlas-inspector" aria-label={tm.inspector.label}>
         <div className="atlas-inspector__head">
           <span className="an__icon">
             <Lock className="i" aria-hidden />
           </span>
           <div className="grow">
-            <div className="an__type">Hạn chế</div>
+            <div className="an__type">{tm.kinds.restricted}</div>
             <h2 className="atlas-inspector__title" translate="no">
               {c.displayName}
             </h2>
           </div>
           {close}
         </div>
-        <p className="atlas-inspector__desc">Chỉ thành viên mới xem được nội dung bên trong. Hãy xin quyền truy cập từ chủ sở hữu.</p>
+        <p className="atlas-inspector__desc">{tm.inspector.membersOnly}</p>
         {item ? (
           <div className="atlas-inspector__actions">
             <RequestAccessCta base={item} variant="primary" />
@@ -721,7 +727,7 @@ function Inspector({
   const href = openHref(taxonomy, c, territory?.id ?? c.name);
   const edit = c.kind === "concept" && scheme && can("concepts.update") ? taxonomyHref(resourceKey(scheme.name), { node: resourceKey(c.name) }) : "";
   return (
-    <aside className="atlas-inspector" style={c.tone ? ({ "--tone": c.tone } as CSSProperties) : undefined} aria-label="Chi tiết">
+    <aside className="atlas-inspector" style={c.tone ? ({ "--tone": c.tone } as CSSProperties) : undefined} aria-label={tm.inspector.label}>
       <div className="atlas-inspector__head">
         <span className="an__icon">
           <Icon className="i" aria-hidden />
@@ -754,13 +760,14 @@ function Inspector({
       ) : null}
       {c.alsoUnder?.length ? (
         <p className="atlas-inspector__path">
-          {"Cũng thuộc: "}
+          {tm.inspector.alsoUnder}
+          {": "}
           <span translate="no">{c.alsoUnder.join(", ")}</span>
         </p>
       ) : null}
       {c.direct > 0 ? (
         <div className="atlas-inspector__sec">
-          <div className="atlas-inspector__label">{c.direct > first.length ? `Tại đây · ${plural(c.direct, "document")}` : "Tại đây"}</div>
+          <div className="atlas-inspector__label">{c.direct > first.length ? tm.inspector.hereCount(c.direct) : tm.inspector.here}</div>
           {first.length
             ? first.map((r) => <DocRow key={r.id} r={r} root={scheme ? undefined : territory?.id} />)
             : far
@@ -776,21 +783,21 @@ function Inspector({
         {node.hasKids ? (
           <Button size="sm" variant="tertiary" onPress={() => onToggle(node.id)}>
             {node.open ? <ChevronsDownUp className="i" aria-hidden /> : <ChevronsUpDown className="i" aria-hidden />}
-            {node.open ? "Thu gọn" : "Mở rộng"}
+            {node.open ? tm.nodes.collapse : tm.nodes.expand}
           </Button>
         ) : null}
         <Button size="sm" variant="tertiary" onPress={onFocus}>
           <Target className="i" aria-hidden />
-          Tập trung
+          {tm.inspector.focus}
         </Button>
         {href ? (
           <LinkButton href={href} size="sm" icon={ArrowRight}>
-            Mở trong mục Tài liệu
+            {tm.atlas.openInKnowledge}
           </LinkButton>
         ) : null}
         {edit ? (
           <LinkButton href={edit} size="sm">
-            Sửa trong Quản trị tài liệu
+            {tm.inspector.editInStudio}
           </LinkButton>
         ) : null}
       </div>
@@ -799,11 +806,12 @@ function Inspector({
 }
 
 function EmptyAtlas() {
+  const tm = useMessages(mapText).atlas;
   return (
     <EmptyState
       icon={Search}
-      title="Không gian làm việc chưa có tài liệu nào được công bố"
-      description="Sơ đồ sẽ đầy dần khi tài liệu được công bố."
+      title={tm.emptyTitle}
+      description={tm.emptyDescription}
       boxed
     />
   );

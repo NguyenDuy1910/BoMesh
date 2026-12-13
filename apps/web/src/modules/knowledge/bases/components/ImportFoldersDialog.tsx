@@ -6,8 +6,10 @@ import { ArrowLeft, CircleAlert, CircleCheck, Download, Folder, FolderOpen, List
 import { Fragment, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 
 import { Callout, EmptyState, ErrorState, FileIcon, LinkButton, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum, fmtSize, plural } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { KnowledgeModal } from "../../components/KnowledgeModal";
@@ -43,7 +45,7 @@ function saveJson(fileName: string, content: string) {
   a.download = fileName;
   a.click();
   URL.revokeObjectURL(url);
-  toast("Đã tải mẫu");
+  toast(textOf(collectionsText).importFolders.templateDownloaded);
 }
 
 export interface ImportFoldersDialogProps {
@@ -65,6 +67,8 @@ export interface ImportFoldersDialogProps {
 export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen }: ImportFoldersDialogProps) {
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
+  const tt = useMessages(collectionsText);
+  const t = tt.importFolders;
   const [file, setFile] = useState<{ key: number; name: string; size: number; rows: CollectionImportRow[] } | null>(null);
   const [err, setErr] = useState("");
   const [drag, setDrag] = useState(false);
@@ -89,7 +93,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
   const read = (f: File) => {
     setErr("");
     if (!/\.json$/i.test(f.name)) {
-      setErr("Hãy chọn một tệp JSON.");
+      setErr(t.chooseJson);
       return;
     }
     void f.text().then((text) => {
@@ -112,12 +116,12 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
         onClose={onClose}
         size="md"
         icon={ListTree}
-        title="Nhập thư mục từ JSON"
-        description={`Tạo cây thư mục trong ${dest.join(" › ")}. Các thư mục đã có được giữ nguyên, và bạn kiểm tra mọi thay đổi trước khi áp dụng.`}
-        footerStart={<span className="t-xs muted">Chưa có gì thay đổi cho đến khi bạn nhập.</span>}
+        title={t.title}
+        description={t.description({ where: dest.join(" › ") })}
+        footerStart={<span className="t-xs muted">{t.nothingUntilImport}</span>}
         footer={
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {tt.common.cancel}
           </Button>
         }
       >
@@ -137,10 +141,10 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
             <ListTree className="i i-lg" aria-hidden />
           </span>
           <span className="medium">
-            Thả tệp JSON vào đây hoặc <span className="text-accent">chọn tệp</span>
+            {t.drop} <span className="text-accent">{t.browse}</span>
           </span>
           <span className="description" id="kbi-drop-hint">
-            Mỗi thư mục có tên, có thể kèm mô tả và các thư mục con
+            {t.dropHint}
           </span>
         </button>
         <input
@@ -163,7 +167,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
         <div className="ctb-samples">
           <span className="grow" />
           <LinkButton icon={Download} onPress={() => saveJson("folders-template.json", templateJson())}>
-            Tải mẫu
+            {t.downloadTemplate}
           </LinkButton>
         </div>
       </KnowledgeModal>
@@ -184,7 +188,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
       invalidateKnowledge(qc, ws);
       onClose();
       const first = done.created?.[0]?.item;
-      toast(`Đã tạo ${plural(done.created?.length ?? 0, "folder")}`, first ? { action: { label: "Mở", onPress: () => onOpen(first) } } : undefined);
+      toast(t.created(done.created?.length ?? 0), first ? { action: { label: tt.common.open, onPress: () => onOpen(first) } } : undefined);
     } catch (error) {
       setApplying(false);
       toast(errorMessage(error), { tone: "danger" });
@@ -258,12 +262,12 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
     (rows[row - 1]?.path ?? []).map((s, i) => (
       <Fragment key={i}>
         {i ? SEP : null}
-        {s ? <span translate="no">{s.length > 60 ? `${s.slice(0, 60)}…` : s}</span> : <span className="muted">Chưa đặt tên</span>}
+        {s ? <span translate="no">{s.length > 60 ? `${s.slice(0, 60)}…` : s}</span> : <span className="muted">{t.untitled}</span>}
       </Fragment>
     ));
 
   let body: ReactNode;
-  if (check.isError) body = <ErrorState title="Không kiểm tra được các thay đổi" error={check.error} onRetry={() => check.refetch()} boxed={false} compact />;
+  if (check.isError) body = <ErrorState title={t.checkFailed} error={check.error} onRetry={() => check.refetch()} boxed={false} compact />;
   else if (!x) body = <SkeletonRows rows={4} />;
   else
     body = (
@@ -271,7 +275,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
         {skipped.length ? (
           <Callout
             tone="warning"
-            title={`${plural(skipped.length, "folder")} sẽ bị bỏ qua`}
+            title={t.skipped(skipped.length)}
             description={
               <ul className="md-errs st-imp-errs">
                 {skipped.map((s) => (
@@ -289,8 +293,8 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
           <EmptyState
             icon={CircleCheck}
             tone="success"
-            title="Không có gì thay đổi"
-            description={skipped.length ? "Các thư mục còn lại trong tệp đều đã có ở đây." : "Mọi thư mục trong tệp đều đã có ở đây."}
+            title={t.nothingToChange}
+            description={skipped.length ? t.restAlreadyHere : t.allAlreadyHere}
             compact
           />
         ) : (
@@ -298,14 +302,14 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
             <section className="md-chg">
               <h3 className="md-chg__title">
                 <StatusChip label={fmtNum(n)} size="sm" tone="success" dot={false} />
-                <span>Thư mục sẽ tạo</span>
+                <span>{t.toCreate}</span>
               </h3>
               <ul className="md-chg__list st-imp">{tree()}</ul>
             </section>
             <div className="st-access">
               <WhoIcon className="i i-sm" aria-hidden />
               <span className="grow">
-                <span>Thư mục mới dùng quyền truy cập của</span>{" "}
+                <span>{t.usesAccessOf}</span>{" "}
                 <span className="medium" translate="no">
                   {dest.join(" › ")}
                 </span>
@@ -319,7 +323,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
     );
 
   const unchanged = x?.unchangedCount ?? 0;
-  const description = [unchanged ? `${plural(unchanged, "folder")} đã có.` : "", n ? "Nhập sẽ thêm các thư mục mới bên dưới." : ""].filter(Boolean).join(" ");
+  const description = [unchanged ? t.alreadyThere(unchanged) : "", n ? t.importAdds : ""].filter(Boolean).join(" ");
 
   return (
     <KnowledgeModal
@@ -328,27 +332,27 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
       guard={applying}
       size="lg"
       icon={ListTree}
-      title="Kiểm tra thay đổi"
+      title={t.checkTitle}
       description={description || undefined}
       footerStart={
         <Button variant="ghost" onPress={back} isDisabled={applying}>
           <ArrowLeft className="i" aria-hidden />
-          Quay lại
+          {t.back}
         </Button>
       }
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={applying}>
-            Hủy
+            {tt.common.cancel}
           </Button>
           {x && !n ? (
             <Button variant="primary" onPress={onClose}>
-              Đóng
+              {t.close}
             </Button>
           ) : (
             <Button variant="primary" onPress={() => void apply()} isPending={applying} isDisabled={!x || check.isFetching}>
               <Upload className="i" aria-hidden />
-              {x ? `Nhập ${plural(n, "folder")}` : "Nhập"}
+              {x ? t.importN(n) : t.import}
             </Button>
           )}
         </>
@@ -364,7 +368,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
             <div className="t-xs muted">{`${plural(rows.length, "folder")} · ${fmtSize(file.size)}`}</div>
           </div>
           <Button variant="ghost" size="sm" onPress={back} isDisabled={applying}>
-            Chọn tệp khác
+            {t.chooseAnother}
           </Button>
         </div>
         {body}

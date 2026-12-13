@@ -3,6 +3,9 @@
 import clsx from "clsx";
 import { Fragment, type ReactNode } from "react";
 
+import { knowledgeText } from "@/i18n/messages/knowledge";
+import { useMessages } from "@/lib/i18n";
+
 import type { ContentNode, ContentRun } from "./api";
 import { headingTag, safeHref, tableLayout, type LaidCell } from "./blocks";
 
@@ -56,6 +59,7 @@ function Cell({ cell, head }: { cell: LaidCell; head?: boolean }) {
 }
 
 function Table({ node, marks }: { node: ContentNode; marks: Marks }) {
+  const t = useMessages(knowledgeText).content;
   const { head, body, moreRows } = tableLayout(node);
   const caption = [node.sheet, node.caption].filter(Boolean).join(" · ");
   return (
@@ -85,12 +89,13 @@ function Table({ node, marks }: { node: ContentNode; marks: Marks }) {
         </table>
       </div>
       {caption ? <figcaption>{caption}</figcaption> : null}
-      {moreRows ? <p className="cv-table__more">{`… còn ${moreRows.toLocaleString("vi-VN")} hàng nữa trong bản gốc`}</p> : null}
+      {moreRows ? <p className="cv-table__more">{t.moreRows(moreRows)}</p> : null}
     </figure>
   );
 }
 
 function Picture({ node, marks }: { node: ContentNode; marks: Marks }) {
+  const t = useMessages(knowledgeText).content;
   const image = node.image;
   const src = safeHref(image?.uri);
   return (
@@ -101,7 +106,7 @@ function Picture({ node, marks }: { node: ContentNode; marks: Marks }) {
       {node.caption || !src ? (
         <figcaption>
           {node.caption}
-          {!src ? <span className="cv-picture__missing">{node.caption ? " · Xem hình ở bản gốc" : "Xem hình ở bản gốc"}</span> : null}
+          {!src ? <span className="cv-picture__missing">{node.caption ? ` · ${t.imageInOriginal}` : t.imageInOriginal}</span> : null}
         </figcaption>
       ) : null}
     </figure>

@@ -7,9 +7,9 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { ConfirmHost } from "@/components/ui/Confirm";
 import { ToastHost } from "@/components/ui/Toast";
-import { LOCALE } from "@/i18n/messages";
+import { isLang, LANG_COOKIE, LOCALES, type Lang } from "@/i18n/messages";
 import { ApiError } from "@/lib/api/client";
-import { preloadServerText } from "@/lib/i18n";
+import { LanguageContext, onLanguageChange, preloadServerText, renderLang, setLanguage } from "@/lib/i18n";
 import { sessionTransition, watchSession } from "@/lib/session";
 import { forgetShellContexts } from "@/lib/workspace";
 
@@ -22,7 +22,29 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < 2;
 }
 
-export function Providers({ children }: { children: ReactNode }) {
+/**
+ * Renders `lang` (from the cookie the server read) and follows switches, here and in other tabs. Everything below
+ * re-renders in the new language; formatters and `textOf()` follow the language being rendered.
+ */
+function LanguageProvider({ lang: initial, children }: { lang: Lang; children: ReactNode }) {
+  const [lang, setLang] = useState(initial);
+  useEffect(() => onLanguageChange((next) => setLang(next)), []);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === LANG_COOKIE && isLang(e.newValue)) setLanguage(e.newValue, "sync");
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  renderLang(lang);
+  return (
+    <LanguageContext.Provider value={lang}>
+      <I18nProvider locale={LOCALES[lang]}>{children}</I18nProvider>
+    </LanguageContext.Provider>
+  );
+}
+
+export function Providers({ lang, children }: { lang: Lang; children: ReactNode }) {
   const router = useRouter();
   const [queryClient] = useState(
     () =>
@@ -62,11 +84,11 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider navigate={(href) => router.push(href)}>
-        <I18nProvider locale={LOCALE}>
+        <LanguageProvider lang={lang}>
           {children}
           <ToastHost />
           <ConfirmHost />
-        </I18nProvider>
+        </LanguageProvider>
       </RouterProvider>
     </QueryClientProvider>
   );

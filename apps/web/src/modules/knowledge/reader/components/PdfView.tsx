@@ -5,6 +5,9 @@ import clsx from "clsx";
 import { Download, RotateCcw } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 
+import { readerText } from "@/i18n/messages/reader";
+import { useMessages } from "@/lib/i18n";
+
 import type { DocumentCover } from "../../api";
 import { boxStyle, pageBoxes, type PageBox } from "../highlights";
 import { pagedTextMarks, pageText, searchNeedles, type MarkRange } from "../marks";
@@ -36,6 +39,7 @@ export interface PdfViewerProps extends ViewerProps {
 
 /** The PDF representation in the paged viewer; a file that can't be opened offers a retry and the download. */
 export function PdfViewer({ bar, scrollRef, onDownload, onPages, ...props }: PdfViewerProps) {
+  const t = useMessages(readerText);
   const [pages, setPages] = useState(0);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -50,8 +54,8 @@ export function PdfViewer({ bar, scrollRef, onDownload, onPages, ...props }: Pdf
   if (failed) {
     return (
       <NothingToShow
-        title="Không mở được tệp PDF này"
-        description="Tệp có thể bị hỏng hoặc được bảo vệ. Hãy tải xuống để mở bằng ứng dụng của tệp."
+        title={t.viewer.pdfFailed}
+        description={t.viewer.pdfFailedDesc}
         actions={
           <>
             <Button
@@ -63,11 +67,11 @@ export function PdfViewer({ bar, scrollRef, onDownload, onPages, ...props }: Pdf
               }}
             >
               <RotateCcw className="i" aria-hidden />
-              Thử lại
+              {t.retry}
             </Button>
             <Button variant="tertiary" onPress={onDownload}>
               <Download className="i" aria-hidden />
-              Tải xuống
+              {t.download}
             </Button>
           </>
         }

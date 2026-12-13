@@ -16,8 +16,10 @@ import { LinkButton } from "@/components/ui/LinkButton";
 import { List, ListItem } from "@/components/ui/List";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { toast } from "@/components/ui/Toast";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { api, call, errorMessage, requestId, resourceId } from "@/lib/api/client";
 import { fmtSize, plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { createContribution, searchItems, updateItem, uploadDocument, type Contribution, type Item } from "../api";
@@ -37,7 +39,7 @@ import { entriesOf, expandPicked, isZipName, MAX_BATCH_FILES, pickedFromEntries,
 interface Entry {
   id: number;
   file: File;
-  /** The folder it came from inside a picked folder or ZIP ("Biểu mẫu.zip/Học vụ"); "" for a loose file. */
+  /** The folder it came from inside a picked folder or ZIP ("Forms.zip/Admissions"); "" for a loose file. */
   where: string;
   err: string;
   /** 0–1 while uploading. */
@@ -65,6 +67,7 @@ let entrySeq = 0;
 const stemOf = (name: string) => name.replace(/\.[^.]+$/, "");
 
 /** File names that suggest personal data (preview `PERSONAL_RE`); the assistant checks the content after submission. */
+// i18n-exempt: words matched in file names, not interface text.
 const PERSONAL_RE = /\bcv\b|résumé|resume|transcript|salary|payslip|passport|national id|\bid card\b|medical|customer export|card numbers?|\bpan\b|cccd/i;
 
 /** Title words that identify a document (versions, "draft", years dropped; preview `titleWords`). */
@@ -113,17 +116,18 @@ interface CheckFileProps {
 
 /** One file's details as an editable form (preview `checkFile`). */
 function CheckFile({ entry: x, meta: m, many, touched, busy, onChange }: CheckFileProps) {
+  const t = useMessages(knowledgeText);
   const { taxonomy } = useKnowledgeModel();
   const schemes = classSchemes(taxonomy);
   const targets = useContributionTargets();
   const target = targets.data.find((t) => t.name === m.kb);
   const who = useWhoCanSeeCollection(target ? { id: resourceId(target.name), displayName: target.displayName } : null);
   const duplicate = usePossibleDuplicate(x.file.name);
-  const titleError = touched && !m.title.trim() ? "Hãy đặt tiêu đề." : "";
+  const titleError = touched && !m.title.trim() ? t.contribute.titleRequired : "";
   const WhoIcon = who.icon;
 
   return (
-    <section className="ctb-check" aria-label={`Thông tin cho ${x.file.name}`}>
+    <section className="ctb-check" aria-label={t.contribute.detailsFor({ file: x.file.name })}>
       {many ? (
         <div className="ctb-check__file">
           <FileIcon name={x.file.name} size="sm" />
@@ -138,17 +142,17 @@ function CheckFile({ entry: x, meta: m, many, touched, busy, onChange }: CheckFi
           {PERSONAL_RE.test(x.file.name) ? (
             <Callout
               tone="warning"
-              title="Có thể chứa dữ liệu cá nhân"
-              description="Hãy xóa thông tin cá nhân trước khi gửi, hoặc ghi chú lý do cần giữ lại."
+              title={t.contribute.personalTitle}
+              description={t.contribute.personalDescription}
             />
           ) : null}
           {duplicate ? (
             <Callout
-              title="Có thể trùng lặp"
-              description={`Giống “${stemOf(duplicate.item.displayName ?? "")}” (tiêu đề tương tự ${Math.round(duplicate.sim * 100)}%). Nếu tài liệu này thay thế tài liệu đó, hãy gửi phiên bản mới của tài liệu đó.`}
+              title={t.contribute.duplicateTitle}
+              description={t.contribute.duplicateDescription({ title: stemOf(duplicate.item.displayName ?? ""), percent: Math.round(duplicate.sim * 100) })}
               actions={
                 <Button size="sm" variant="tertiary" onPress={() => openDocumentPreview({ item: duplicate.item.name ?? "" })}>
-                  Xem trước
+                  {t.contribute.preview}
                 </Button>
               }
             />
@@ -156,14 +160,14 @@ function CheckFile({ entry: x, meta: m, many, touched, busy, onChange }: CheckFi
         </div>
       ) : null}
       <TextField value={m.title} onChange={(title) => onChange({ title })} isRequired isInvalid={!!titleError} isDisabled={busy} maxLength={120}>
-        <Label>Tiêu đề</Label>
+        <Label>{t.common.title}</Label>
         <Input />
         <FieldError>{titleError}</FieldError>
       </TextField>
       {schemes.length ? (
         // One picker per classification scheme (preview `checkFile`); reviewers see what the contributor confirmed.
         <div className="field">
-          <span className="label">Phân loại</span>
+          <span className="label">{t.common.classification}</span>
           <div className="ctb-schemes">
             {schemes.map((s) => (
               <div key={s.name} className="ctb-scheme">
@@ -191,7 +195,7 @@ function CheckFile({ entry: x, meta: m, many, touched, busy, onChange }: CheckFi
         </div>
       ) : null}
       <Select value={m.kb || "suggest"} onChange={(v) => onChange({ kb: v === "suggest" ? "" : String(v) })} isDisabled={busy}>
-        <Label>Kho tài liệu</Label>
+        <Label>{t.common.collection}</Label>
         <Select.Trigger>
           <Select.Value />
           <Select.Indicator />
@@ -200,16 +204,16 @@ function CheckFile({ entry: x, meta: m, many, touched, busy, onChange }: CheckFi
           {target ? (
             <span className="row gap-4">
               <WhoIcon className="i i-xs" aria-hidden />
-              <span>{`${who.label} sẽ thấy tài liệu khi được công bố.`}</span>
+              <span>{t.contribute.willSee({ who: who.label })}</span>
             </span>
           ) : (
-            "Trợ lý chọn mục phù hợp nhất. Người duyệt sẽ xác nhận."
+            t.contribute.assistantPicks
           )}
         </Description>
         <Select.Popover>
           <ListBox>
-            <ListBox.Item id="suggest" textValue="Để trợ lý đề xuất">
-              Để trợ lý đề xuất
+            <ListBox.Item id="suggest" textValue={t.contribute.letAssistantSuggest}>
+              {t.contribute.letAssistantSuggest}
               <ListBox.ItemIndicator />
             </ListBox.Item>
             {targets.data.map((t) => (
@@ -223,10 +227,10 @@ function CheckFile({ entry: x, meta: m, many, touched, busy, onChange }: CheckFi
       </Select>
       <TextField value={m.summary} onChange={(summary) => onChange({ summary })} maxLength={280} isDisabled={busy}>
         <Label>
-          Tóm tắt <span className="label__opt">(không bắt buộc)</span>
+          {t.common.summary} <span className="label__opt">{t.common.optional}</span>
         </Label>
         <TextArea rows={2} />
-        <Description>Hiển thị trong kết quả tìm kiếm và cho người duyệt.</Description>
+        <Description>{t.contribute.summaryHint}</Description>
       </TextField>
     </section>
   );
@@ -248,6 +252,7 @@ export interface ContributeDialogProps extends ContributeOptions {
  * for review. Upload to My files and Submit a new version (one file, required "What changed?") are one step.
  */
 export function ContributeDialog({ isOpen, onClose, mode, collection, folder, item }: ContributeDialogProps) {
+  const t = useMessages(knowledgeText);
   const { taxonomy } = useKnowledgeModel();
   const { id: ws, can, member } = useWorkspace();
   const router = useRouter();
@@ -283,8 +288,8 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
   const valid = files.filter((f) => !f.err);
   const skipped = files.length - valid.length;
   const full = !!item && valid.length > 0;
-  const noteError = item && touched && !note.trim() ? "Mô tả nội dung thay đổi." : "";
-  const fileError = touched && !busy && !valid.length ? (files.length ? "Không tệp nào thêm được. Hãy thêm tệp được hỗ trợ." : "Thêm ít nhất một tệp.") : "";
+  const noteError = item && touched && !note.trim() ? t.contribute.noteRequired : "";
+  const fileError = touched && !busy && !valid.length ? (files.length ? t.contribute.noneAddable : t.contribute.addOne) : "";
 
   const toEntry = (file: File, where = "", err = fileProblem(file)): Entry => ({ id: ++entrySeq, file, where, err, progress: 0, state: "ready" });
 
@@ -296,7 +301,7 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
   async function addPicked(picked: Picked[]) {
     if (item) {
       const loose = picked.filter((p) => !p.path.includes("/"));
-      let next = [...filesRef.current, ...loose.map(({ file }) => toEntry(file, "", isZipName(file.name) ? "Hãy chọn chính tệp tài liệu, không phải tệp ZIP" : fileProblem(file)))];
+      let next = [...filesRef.current, ...loose.map(({ file }) => toEntry(file, "", isZipName(file.name) ? t.contribute.notZip : fileProblem(file)))];
       // A new version takes one file: keep the latest valid one.
       const ok = next.filter((x) => !x.err);
       if (ok.length > 1) next = next.filter((x) => x.err || x === ok.at(-1));
@@ -307,7 +312,7 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
     setReading(true);
     try {
       const { added, leftOut: left, unreadable } = await expandPicked(picked, (f) => !fileProblem(f));
-      let next = [...filesRef.current, ...added.map((a) => toEntry(a.file, a.where)), ...unreadable.map((f) => toEntry(f, "", "Không mở được tệp ZIP này"))];
+      let next = [...filesRef.current, ...added.map((a) => toEntry(a.file, a.where)), ...unreadable.map((f) => toEntry(f, "", t.contribute.zipUnreadable))];
       const ok = next.filter((x) => !x.err);
       if (ok.length > MAX_BATCH_FILES) {
         const extra = new Set(ok.slice(MAX_BATCH_FILES));
@@ -427,20 +432,20 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
       // Keep only what still needs sending; the errors show on the files.
       setFiles((list) => list.filter((x) => x.state !== "done"));
       setStep("pick");
-      if (uploaded.length) toast(`Đã gửi ${plural(uploaded.length, "file")}; ${plural(failed, "file")} không tải lên được`, { tone: "warning" });
+      if (uploaded.length) toast(t.contribute.partlySent({ sent: plural(uploaded.length, "file"), failed: plural(failed, "file") }), { tone: "warning" });
       return;
     }
     onClose();
     if (priv) {
-      toast("Đã thêm vào Tệp của tôi", { action: { label: "Mở", onPress: () => router.push("/knowledge/library?tab=files") } });
+      toast(t.contribute.addedToMyFiles, { action: { label: t.contribute.open, onPress: () => router.push("/knowledge/library?tab=files") } });
       return;
     }
-    const message = item ? "Đã gửi duyệt phiên bản mới" : uploaded.length === 1 ? "Đã gửi duyệt" : `Đã gửi duyệt ${plural(uploaded.length, "document")}`;
+    const message = item ? t.contribute.versionSubmitted : uploaded.length === 1 ? t.contribute.submitted : t.contribute.submittedMany({ documents: plural(uploaded.length, "document") });
     const open = uploaded.length === 1 ? uploaded[0].contribution?.name : "";
     toast(message, {
       action: can("contributions.review")
-        ? { label: "Duyệt ngay", onPress: () => router.push("/studio?tab=documents&view=review") }
-        : { label: "Mở", onPress: () => router.push(contributionHref(open)) },
+        ? { label: t.contribute.reviewNow, onPress: () => router.push("/studio?tab=documents&view=review") }
+        : { label: t.contribute.open, onPress: () => router.push(contributionHref(open)) },
     });
   }
 
@@ -459,7 +464,7 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
   const footer = (primary: ReactNode) => (
     <>
       <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-        Hủy
+        {t.common.cancel}
       </Button>
       {primary}
     </>
@@ -475,21 +480,21 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
         onClose={onClose}
         size="lg"
         guard={busy}
-        title="Kiểm tra thông tin"
+        title={t.contribute.checkTitle}
         icon={CheckCheck}
-        description="Hãy sửa những gì chưa đúng. Người duyệt sẽ thấy những gì bạn xác nhận ở đây."
+        description={t.contribute.checkDescription}
         footerStart={
           busy ? null : (
             <Button variant="ghost" onPress={() => setStep("pick")}>
               <ArrowLeft className="i" aria-hidden />
-              Quay lại
+              {t.contribute.back}
             </Button>
           )
         }
         footer={footer(
           <Button variant="primary" onPress={() => void upload()} isPending={busy}>
             <Send className="i" aria-hidden />
-            {checked.length > 1 ? `Gửi duyệt ${checked.length}` : "Gửi duyệt"}
+            {checked.length > 1 ? t.contribute.submitMany(checked.length) : t.contribute.submit}
           </Button>,
         )}
       >
@@ -518,9 +523,9 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
           ))}
         </div>
         <div className="ctb-fields">
-          <Disclosure title="Ghi chú cho người duyệt" icon={StickyNote} summary={shortNote ? (shortNote.length > 40 ? `${shortNote.slice(0, 40)}…` : shortNote) : "Không bắt buộc"}>
-            <TextField value={note} onChange={setNote} maxLength={400} aria-label="Ghi chú cho người duyệt" isDisabled={busy}>
-              <TextArea rows={2} placeholder="Nội dung và đối tượng hữu ích" />
+          <Disclosure title={t.contribute.noteTitle} icon={StickyNote} summary={shortNote ? (shortNote.length > 40 ? `${shortNote.slice(0, 40)}…` : shortNote) : t.contribute.noteOptional}>
+            <TextField value={note} onChange={setNote} maxLength={400} aria-label={t.contribute.noteTitle} isDisabled={busy}>
+              <TextArea rows={2} placeholder={t.contribute.notePlaceholder} />
             </TextField>
           </Disclosure>
         </div>
@@ -528,14 +533,14 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
     );
   }
 
-  const label = item ? "Gửi phiên bản mới" : priv ? (n > 1 ? `Thêm ${n} tệp` : "Thêm vào Tệp của tôi") : "Tiếp tục";
+  const label = item ? t.contribute.submitVersion : priv ? (n > 1 ? t.contribute.addFiles(n) : t.contribute.addToMyFiles) : t.contribute.continue;
   const hint = skipped
-    ? `${plural(skipped, "file")} sẽ bị bỏ qua`
+    ? t.contribute.willSkip({ files: plural(skipped, "file") })
     : priv
-      ? "Chỉ bạn thấy được."
+      ? t.contribute.onlyYouSee
       : twoStep
-        ? "Bạn sẽ kiểm tra lại thông tin trước khi gửi."
-        : "Bạn có thể rút lại khi tài liệu đang chờ duyệt.";
+        ? t.contribute.checkBeforeSending
+        : t.contribute.canWithdraw;
   const version = /\/revisions\/(\d+)$/.exec(baseDoc?.document?.revision ?? "")?.[1] ?? "1";
 
   return (
@@ -544,14 +549,14 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
       onClose={onClose}
       size="lg"
       guard={busy}
-      title={item ? "Gửi phiên bản mới" : priv ? "Tải lên Tệp của tôi" : "Gửi tài liệu"}
+      title={item ? t.contribute.submitVersion : priv ? t.contribute.uploadToMyFiles : t.contribute.contributeTitle}
       icon={priv ? Lock : Upload}
       description={
         item
-          ? "Người duyệt sẽ xem trước khi tài liệu thay thế phiên bản hiện tại."
+          ? t.contribute.versionDescription
           : priv
-            ? "Chỉ bạn thấy các tệp này. Hỏi về chúng trong trò chuyện."
-            : "Chia sẻ điều nhóm bạn nên biết. Người duyệt xem trước khi công bố."
+            ? t.contribute.privateDescription
+            : t.contribute.shareDescription
       }
       footerStart={busy || !personal ? null : hint}
       footer={footer(
@@ -570,7 +575,7 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
               {stemOf(baseDoc.displayName ?? "")}
             </div>
             <div className="t-xs muted">
-              Phiên bản hiện tại v{version}
+              {t.contribute.currentVersion({ version })}
               {baseDoc.ancestors?.[0]?.displayName ? ` · ${baseDoc.ancestors[0].displayName}` : ""}
             </div>
           </div>
@@ -578,26 +583,32 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
       ) : null}
       {!item && !busy && canShare && personal ? (
         <div className="field ctb-dest">
-          <span className="label">Nên đặt ở đâu?</span>
+          <span className="label">{t.contribute.whereTo}</span>
           <ChoiceGroup
-            label="Nên đặt ở đâu?"
+            label={t.contribute.whereTo}
             columns={2}
             value={dest}
             onChange={setDest}
             options={[
-              { value: "share", title: "Gửi tài liệu vào kho tài liệu", description: "Nhóm có thể tìm thấy sau khi người duyệt công bố tài liệu.", icon: Share },
-              { value: "private", title: "Tải lên Tệp của tôi", description: "Chỉ bạn xem được. Hỏi về tài liệu trong trò chuyện.", icon: Lock },
+              { value: "share", title: t.contribute.shareOption, description: t.contribute.shareOptionDescription, icon: Share },
+              { value: "private", title: t.contribute.uploadToMyFiles, description: t.contribute.privateOptionDescription, icon: Lock },
             ]}
           />
         </div>
       ) : null}
       {busy ? (
-        <p className="t-sm muted mb-12">{priv ? "Đang thêm vào Tệp của tôi…" : `Đang tải lên phiên bản mới của ${stemOf(baseDoc?.displayName ?? "tài liệu")}…`}</p>
+        <p className="t-sm muted mb-12">
+          {priv
+            ? t.contribute.addingToMyFiles
+            : baseDoc?.displayName != null
+              ? t.contribute.uploadingVersion({ name: stemOf(baseDoc.displayName) })
+              : t.contribute.uploadingVersionUnnamed}
+        </p>
       ) : null}
       {!personal ? (
         <p className="t-sm muted row gap-6">
           <Lock className="i i-sm" aria-hidden />
-          Bạn không thêm được tệp vào kho tài liệu nào.
+          {t.contribute.noCollection}
         </p>
       ) : busy || full ? null : (
         <>
@@ -619,10 +630,10 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
               <Upload className="i i-lg" aria-hidden />
             </span>
             <span className="medium">
-              {item ? "Thả tệp mới vào đây hoặc" : "Thả tệp hoặc thư mục vào đây, hoặc"} <span className="text-accent">chọn tệp</span>
+              {item ? t.contribute.dropNewFile : t.contribute.dropFiles} <span className="text-accent">{t.contribute.browse}</span>
             </span>
             <span className="description" id="ctb-drop-hint">
-              {item ? "PDF, Word, Excel, PowerPoint, văn bản, Markdown hoặc HTML · tối đa 100 MB" : "PDF, Word, Excel, PowerPoint, văn bản, Markdown, HTML hoặc tệp ZIP · tối đa 100 MB mỗi tệp"}
+              {item ? t.contribute.typesOne : t.contribute.typesMany}
             </span>
           </button>
           {item ? null : (
@@ -631,11 +642,11 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
               {reading ? (
                 <span className="t-sm muted row gap-6" role="status">
                   <Spinner size="sm" />
-                  Đang đọc tệp…
+                  {t.contribute.readingFiles}
                 </span>
               ) : (
                 <LinkButton icon={Folder} onPress={() => folderInput.current?.click()}>
-                  Chọn thư mục
+                  {t.contribute.chooseFolder}
                 </LinkButton>
               )}
             </div>
@@ -690,7 +701,7 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
                   ) : busy || x.state !== "ready" ? (
                     <span className="row gap-8">
                       <span className="grow">
-                        <ProgressBar label="Tiến trình tải lên" value={Math.round(x.progress * 100)} tone={x.state === "done" ? "success" : undefined} />
+                        <ProgressBar label={t.contribute.uploadProgress} value={Math.round(x.progress * 100)} tone={x.state === "done" ? "success" : undefined} />
                       </span>
                       <span className="num t-xs muted ctb-pct">{Math.round(x.progress * 100)}%</span>
                     </span>
@@ -705,12 +716,12 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
                 actions={
                   busy ? (
                     x.err ? (
-                      <span className="t-xs muted">Đã bỏ qua</span>
+                      <span className="t-xs muted">{t.contribute.skipped}</span>
                     ) : x.state === "done" ? (
-                      <CircleCheck className="i text-success" aria-label="Đã tải lên" />
+                      <CircleCheck className="i text-success" aria-label={t.contribute.uploaded} />
                     ) : null
                   ) : (
-                    <IconButton icon={X} tip={`Gỡ ${x.file.name}`} size="sm" onPress={() => setFiles(files.filter((f) => f.id !== x.id))} />
+                    <IconButton icon={X} tip={t.common.remove({ name: x.file.name })} size="sm" onPress={() => setFiles(files.filter((f) => f.id !== x.id))} />
                   )
                 }
               />
@@ -724,13 +735,13 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
           {leftOut.map((l) => (
             <li key={l.source}>
               <Info className="i i-sm" aria-hidden />
-              <span>{`Đã bỏ qua ${plural(l.count, "file")} trong “${l.source}”: định dạng không đọc được, tệp rỗng hoặc tệp quá 100 MB.`}</span>
+              <span>{t.contribute.leftOut({ files: plural(l.count, "file"), source: l.source })}</span>
             </li>
           ))}
           {capped ? (
             <li>
               <Info className="i i-sm" aria-hidden />
-              <span>{`Chỉ thêm ${MAX_BATCH_FILES} tệp đầu tiên. Hãy gửi phần còn lại trong lần khác.`}</span>
+              <span>{t.contribute.capped(MAX_BATCH_FILES)}</span>
             </li>
           ) : null}
         </ul>
@@ -747,9 +758,9 @@ export function ContributeDialog({ isOpen, onClose, mode, collection, folder, it
             isRequired
             isInvalid={!!noteError}
           >
-            <Label>Có gì thay đổi?</Label>
-            <TextArea rows={3} placeholder="VD: Đã sửa mục 2 và cập nhật ngày tháng" />
-            {noteError ? <FieldError>{noteError}</FieldError> : <Description>Người duyệt sẽ thấy nội dung này cạnh phiên bản hiện tại.</Description>}
+            <Label>{t.contribute.whatChanged}</Label>
+            <TextArea rows={3} placeholder={t.contribute.whatChangedPlaceholder} />
+            {noteError ? <FieldError>{noteError}</FieldError> : <Description>{t.contribute.whatChangedHint}</Description>}
           </TextField>
         </div>
       ) : null}

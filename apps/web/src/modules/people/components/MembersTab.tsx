@@ -20,8 +20,10 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import { memberFilter, needsTools, roleGuard } from "../model";
 import { useMemberPages, type Directory, type Person } from "../queries";
@@ -71,6 +73,7 @@ export function MembersTab({
   canAdd: boolean;
 }) {
   const dir = query.data;
+  const t = useMessages(peopleText);
   const actions = useMemberActions(dir);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [sort, setSort] = useState<DataTableSort | null>(null);
@@ -99,7 +102,7 @@ export function MembersTab({
     ? [
         {
           id: "name",
-          header: "Người",
+          header: t.members.person,
           primary: true,
           sortValue: (p) => p.displayName,
           cell: (p) => (
@@ -110,7 +113,7 @@ export function MembersTab({
                   <span className="cell-title truncate" translate="no">
                     {p.displayName}
                   </span>
-                  {p.user === dir.self ? <StatusChip label="Bạn" dot={false} size="sm" /> : p.state === "SUSPENDED" ? <StatusChip kind="member" value="suspended" size="sm" /> : null}
+                  {p.user === dir.self ? <StatusChip label={t.common.you} dot={false} size="sm" /> : p.state === "SUSPENDED" ? <StatusChip kind="member" value="suspended" size="sm" /> : null}
                 </span>
                 <span className="cell-sub truncate" translate="no">
                   {p.email}
@@ -121,13 +124,13 @@ export function MembersTab({
         },
         {
           id: "role",
-          header: "Vai trò",
+          header: t.members.role,
           cell: (p) => {
             const why = roleGuard(p, dir.admins, dir.self);
             const select = (
               <RoleSelect
                 className="ppl-role-select"
-                ariaLabel={`Vai trò của ${p.displayName}`}
+                ariaLabel={t.members.roleOf({ name: p.displayName })}
                 value={p.role}
                 roles={dir.roles}
                 isDisabled={Boolean(why) || !canAdd}
@@ -143,14 +146,14 @@ export function MembersTab({
             );
           },
         },
-        { id: "groups", header: "Nhóm", hideOnMobile: true, className: "hide-md", cell: (p) => <GroupChips ids={p.groups} dir={dir} /> },
+        { id: "groups", header: t.members.groups, hideOnMobile: true, className: "hide-md", cell: (p) => <GroupChips ids={p.groups} dir={dir} /> },
         ...(tracksActivity
           ? [
               {
                 id: "last",
-                header: "Hoạt động lần cuối",
+                header: t.members.lastActive,
                 sortValue: (p: Person) => Date.parse(p.member.lastActiveTime ?? "") || 0,
-                cell: (p: Person) => <span className="ppl-nowrap muted">{p.member.lastActiveTime ? rel(p.member.lastActiveTime) : "Chưa"}</span>,
+                cell: (p: Person) => <span className="ppl-nowrap muted">{p.member.lastActiveTime ? rel(p.member.lastActiveTime) : t.members.notYet}</span>,
               },
             ]
           : []),
@@ -161,17 +164,17 @@ export function MembersTab({
     <>
       {tools ? (
         <div className="toolbar">
-          <SearchInput value={filters.q} onChange={(q) => set({ q })} placeholder="Tìm theo tên hoặc email" label="Tìm kiếm người" />
+          <SearchInput value={filters.q} onChange={(q) => set({ q })} placeholder={t.members.searchPlaceholder} label={t.members.searchLabel} />
           {dir ? (
             <>
-              <FilterButton label="Vai trò" value={filters.role} onChange={(role) => set({ role })} options={dir.roles.map((r) => ({ value: r.name, label: r.label }))} />
+              <FilterButton label={t.members.role} value={filters.role} onChange={(role) => set({ role })} options={dir.roles.map((r) => ({ value: r.name, label: r.label }))} />
               <FilterButton
-                label="Trạng thái"
+                label={t.members.status}
                 value={filters.status}
                 onChange={(status) => set({ status })}
                 options={[
-                  { value: "ACTIVE", label: "Đang hoạt động" },
-                  { value: "SUSPENDED", label: "Đã tạm ngưng" },
+                  { value: "ACTIVE", label: t.members.active },
+                  { value: "SUSPENDED", label: t.members.suspended },
                 ]}
               />
               <ClearFilters isActive={Boolean(filters.role || filters.status)} onClear={() => set({ role: "", status: "" })} />
@@ -184,14 +187,14 @@ export function MembersTab({
         query={{ data: dir && members.data ? members : undefined, isPending: query.isPending || members.isPending, isError: query.isError || members.isError, error: query.error ?? members.error, refetch: () => (query.isError ? query.refetch() : members.refetch()) }}
         skeleton={<SkeletonRows rows={8} />}
         isEmpty={(d) => d.page === 1 && !d.hasNext && (d.rows ?? []).length <= 1 && !filtered}
-        empty={<EmptyState icon={Users} boxed title="Chỉ có bạn ở đây" description="Thêm người đã có tài khoản BoMesh. Họ có thể bắt đầu hỏi ngay." />}
+        empty={<EmptyState icon={Users} boxed title={t.members.emptyTitle} description={t.members.emptyDescription} />}
       >
         {() =>
           !rows.length ? (
-            <NoMatches what="người" onClear={() => set({ q: "", role: "", status: "" })} />
+            <NoMatches what={t.members.noMatches} onClear={() => set({ q: "", role: "", status: "" })} />
           ) : (
             <DataTable
-              label="Thành viên"
+              label={t.members.tableLabel}
               rows={rows}
               columns={columns}
               getRowId={(p) => p.id}
@@ -211,12 +214,12 @@ export function MembersTab({
                   <Dropdown>
                     <Button variant="ghost" size="sm">
                       <Shield className="i" aria-hidden />
-                      Đổi vai trò
+                      {t.members.changeRole}
                     </Button>
                     <Dropdown.Popover placement="top start">
-                      <Dropdown.Menu aria-label="Đổi vai trò thành" onAction={(key) => void actions.setRole(pick(ids), String(key), clear)}>
+                      <Dropdown.Menu aria-label={t.members.changeRoleTo} onAction={(key) => void actions.setRole(pick(ids), String(key), clear)}>
                         <Dropdown.Section>
-                          <Header>Đổi vai trò thành</Header>
+                          <Header>{t.members.changeRoleTo}</Header>
                           {(dir?.roles ?? []).map((r) => (
                             <Dropdown.Item key={r.name} id={r.name} textValue={r.label}>
                               <Label>{r.label}</Label>
@@ -228,7 +231,7 @@ export function MembersTab({
                   </Dropdown>
                   <Button variant="ghost" size="sm" onPress={() => void actions.suspend(pick(ids), clear)}>
                     <Pause className="i" aria-hidden />
-                    Tạm ngưng
+                    {t.members.suspend}
                   </Button>
                 </>
               )}

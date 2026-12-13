@@ -6,6 +6,8 @@ import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { useLazyOptions } from "@/components/ui/useLazyOptions";
+import { knowledgeText } from "@/i18n/messages/knowledge";
+import { useMessages } from "@/lib/i18n";
 
 import {
   assignableConcepts,
@@ -33,22 +35,23 @@ export interface ConceptPickerProps {
   label: string;
   /** Shown when nothing is chosen. */
   empty?: string;
-  /** Also offer whole branches (“{top} · tất cả” adds every assignable concept under a top concept). */
+  /** Also offer whole branches (“{top} · all” adds every assignable concept under a top concept). */
   broad?: boolean;
-  /** Show this many chips and a “+N nữa” toggle (0 = all). */
+  /** Show this many chips and a “+N more” toggle (0 = all). */
   limit?: number;
   /** Neutral chips (a setting, not the document's own metadata). */
   quiet?: boolean;
-  /** Chosen concepts the classifier proposed and nobody confirmed yet: dashed, marked “Chờ duyệt”. */
+  /** Chosen concepts the classifier proposed and nobody confirmed yet: dashed, marked “Awaiting review”. */
   suggested?: readonly string[];
   isDisabled?: boolean;
 }
 
 /**
- * Concepts as removable chips beside an “Thêm…” select (preview `conceptPicker`, core/catalog.js): Contribute's details,
+ * Concepts as removable chips beside an “Add…” select (preview `conceptPicker`, core/catalog.js): Contribute's details,
  * Edit details and the Process dialog. Offers assignable (published) concepts by their path.
  */
 export function ConceptPicker({ value, onChange, taxonomy, scheme, label, empty = "", broad = false, limit = 0, quiet = false, suggested = [], isDisabled }: ConceptPickerProps) {
+  const { concepts: t, common } = useMessages(knowledgeText);
   const [expanded, setExpanded] = useState(false);
   const shown = limit && !expanded && value.length > limit + 1 ? value.slice(0, limit) : value;
   const one = scheme ? schemeByName(taxonomy, scheme) : undefined;
@@ -60,11 +63,11 @@ export function ConceptPicker({ value, onChange, taxonomy, scheme, label, empty 
       const tops = broad
         ? topConcepts(taxonomy, s.name ?? "")
             .filter((t) => narrowerOf(taxonomy, t.name ?? "").length > 1 && !value.includes(t.name ?? ""))
-            .map((t) => [`top:${t.name}`, `${pre}${conceptLabel(taxonomy, t.name)} · tất cả`] as const)
+            .map((tc) => [`top:${tc.name}`, `${pre}${t.wholeBranch({ name: conceptLabel(taxonomy, tc.name) })}`] as const)
         : [];
       return [...tops, ...assignable.filter((c) => !value.includes(c.name ?? "")).map((c) => [c.name ?? "", pre + conceptPathText(taxonomy, c.name ?? "")] as const)];
     });
-  }, [taxonomy, scheme, one, broad, value]);
+  }, [taxonomy, scheme, one, broad, value, t]);
   // The trigger never shows a choice, but a Select with no items refuses to open (and so never asks for its options):
   // keep the first option built while closed.
   const [offered, onOpenChange] = useLazyOptions(options, (o) => o === options[0]);
@@ -77,7 +80,7 @@ export function ConceptPicker({ value, onChange, taxonomy, scheme, label, empty 
     }
     onChange([...new Set([...value, ...picked])]);
   };
-  const addLabel = one ? `Thêm ${schemeLabel(one)}` : "Thêm khái niệm";
+  const addLabel = one ? t.addIn({ scheme: schemeLabel(one) }) : t.add;
 
   return (
     <div className={clsx("concept-pick", quiet && "concept-pick--quiet")} role="group" aria-label={label}>
@@ -92,8 +95,8 @@ export function ConceptPicker({ value, onChange, taxonomy, scheme, label, empty 
               <span className="truncate" translate="no">
                 {name}
               </span>
-              {sug ? <span className="concept-pick__state">Chờ duyệt</span> : null}
-              <button type="button" className="concept-pick__x" aria-label={`Gỡ ${name}`} disabled={isDisabled} onClick={() => onChange(value.filter((x) => x !== c))}>
+              {sug ? <span className="concept-pick__state">{t.suggested}</span> : null}
+              <button type="button" className="concept-pick__x" aria-label={common.remove({ name })} disabled={isDisabled} onClick={() => onChange(value.filter((x) => x !== c))}>
                 <X className="i i-xs" aria-hidden />
               </button>
             </span>
@@ -104,7 +107,7 @@ export function ConceptPicker({ value, onChange, taxonomy, scheme, label, empty 
       ) : null}
       {shown.length < value.length ? (
         <button type="button" className="concept-pick__more" onClick={() => setExpanded(true)}>
-          {`+${value.length - shown.length} nữa`}
+          {t.more(value.length - shown.length)}
         </button>
       ) : null}
       {options.length ? (

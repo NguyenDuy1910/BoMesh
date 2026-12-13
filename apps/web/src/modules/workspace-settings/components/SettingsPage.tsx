@@ -7,9 +7,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { Callout, ChoiceGroup, Disclosure, ErrorState, FormSection, IconButton, Page, PageHeader, SaveBar, SwitchRow, Tip, confirm, dismissConfirm, toast } from "@/components/ui";
+import { LOCALES } from "@/i18n/messages";
+import { workspaceSettingsText } from "@/i18n/messages/workspace-settings";
 import { errorMessage } from "@/lib/api/client";
 import { fmtDate, plural, relInline } from "@/lib/format";
-import { useMessages } from "@/lib/i18n";
+import { useLang, useMessages } from "@/lib/i18n";
 import { sectionTitle, settingsSections, useSection } from "@/lib/navigation";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
 import { isPlatformOperator, useSession } from "@/lib/session";
@@ -24,7 +26,7 @@ import { activateWorkspace, archiveWorkspace, updateSettings, updateWorkspace, t
 import {
   MAX_LISTED_COLLECTIONS,
   MAX_NAME,
-  MODULES,
+  MODULE_KEYS,
   TEMPLATES,
   WORKFLOW_KEYS,
   identityDirty,
@@ -83,6 +85,7 @@ export function SettingsPage() {
 function GeneralTab({ advancedOpen }: { advancedOpen: boolean }) {
   const qc = useQueryClient();
   const { workspace, id } = useWorkspace();
+  const t = useMessages(workspaceSettingsText);
   const current: IdentityDraft = { name: workspace.displayName };
   const [draft, setDraft] = useState<IdentityDraft>(current);
   const [touched, setTouched] = useState<Partial<Record<keyof IdentityDraft, boolean>>>({});
@@ -109,7 +112,7 @@ function GeneralTab({ advancedOpen }: { advancedOpen: boolean }) {
     try {
       const { updateMask, ...body } = identityPatch(draft, current);
       const saved = await updateWorkspace(id, { ...body, etag: workspace.etag }, updateMask);
-      toast("Đã lưu cài đặt");
+      toast(t.general.saved);
       patchWorkspaceContext(qc, { workspace: saved });
     } catch (error) {
       setBusy(false);
@@ -125,8 +128,8 @@ function GeneralTab({ advancedOpen }: { advancedOpen: boolean }) {
     <>
       <ArchiveNotice />
       <div className="set-form">
-        <FormSection title="Tên không gian làm việc" description="Hiển thị trong điều hướng, lời mời và email.">
-          <TextField value={draft.name} onChange={(v) => edit("name", v)} isInvalid={Boolean(show("name"))} aria-label="Tên không gian làm việc" maxLength={MAX_NAME}>
+        <FormSection title={t.general.nameTitle} description={t.general.nameDescription}>
+          <TextField value={draft.name} onChange={(v) => edit("name", v)} isInvalid={Boolean(show("name"))} aria-label={t.general.nameTitle} maxLength={MAX_NAME}>
             <Input id="set-name" onKeyDown={onEnter} translate="no" />
             {show("name") ? (
               <FieldError>{show("name")}</FieldError>
@@ -138,20 +141,20 @@ function GeneralTab({ advancedOpen }: { advancedOpen: boolean }) {
           </TextField>
         </FormSection>
         <LogoSetting />
-        <FormSection title="Địa chỉ web" description="Nơi mọi người đăng nhập vào không gian làm việc này. Địa chỉ được đặt khi tạo không gian làm việc và không thể thay đổi.">
-          <TextField value={workspace.code} isReadOnly aria-label="Địa chỉ web">
+        <FormSection title={t.general.addressTitle} description={t.general.addressDescription}>
+          <TextField value={workspace.code} isReadOnly aria-label={t.general.addressTitle}>
             <InputGroup fullWidth className="set-url">
               <InputGroup.Prefix className="set-url__prefix">{host}/</InputGroup.Prefix>
               <InputGroup.Input id="set-address" spellCheck={false} />
               <InputGroup.Suffix>
                 <IconButton
                   icon={Copy}
-                  tip="Sao chép địa chỉ web"
+                  tip={t.general.copyAddress}
                   size="sm"
                   onPress={() =>
                     void navigator.clipboard.writeText(`${window.location.protocol}//${host}/${workspace.code}`).then(
-                      () => toast("Đã sao chép địa chỉ web"),
-                      () => toast("Không sao chép được. Hãy chọn địa chỉ rồi tự sao chép.", { tone: "danger" }),
+                      () => toast(t.general.addressCopied),
+                      () => toast(t.general.addressCopyFailed, { tone: "danger" }),
                     )
                   }
                 />
@@ -181,6 +184,7 @@ function ArchiveNotice() {
   const qc = useQueryClient();
   const session = useSession();
   const { workspace, id } = useWorkspace();
+  const t = useMessages(workspaceSettingsText);
   const [busy, setBusy] = useState(false);
   if (workspace.state !== "ARCHIVED") return null;
   const since = workspace.updateTime ?? "";
@@ -188,7 +192,7 @@ function ArchiveNotice() {
     setBusy(true);
     try {
       patchWorkspaceContext(qc, { workspace: await activateWorkspace(id) });
-      toast("Đã khôi phục không gian làm việc");
+      toast(t.archived.restored);
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -199,12 +203,12 @@ function ArchiveNotice() {
     <div className="set-notice">
       <Callout
         tone="danger"
-        title="Đã lưu trữ"
-        description={`${workspace.displayName} đã được lưu trữ ${relInline(since)}. Thành viên không thể mở. Quản trị viên nền tảng có thể khôi phục đến ${fmtDate(Date.parse(since) + 30 * 86_400_000)}.`}
+        title={t.archived.title}
+        description={t.archived.description({ name: workspace.displayName, when: relInline(since), until: fmtDate(Date.parse(since) + 30 * 86_400_000) })}
         actions={
           isPlatformOperator(session) ? (
             <Button variant="secondary" size="sm" isPending={busy} onPress={() => void restore()}>
-              Khôi phục không gian làm việc
+              {t.archived.restore}
             </Button>
           ) : undefined
         }
@@ -222,6 +226,7 @@ function WhoCanJoin() {
   const qc = useQueryClient();
   const router = useRouter();
   const { workspace, id, can } = useWorkspace();
+  const t = useMessages(workspaceSettingsText);
   const open = useAllMembersCollections();
   const [busy, setBusy] = useState(false);
   const latest = useRef(workspace);
@@ -238,12 +243,12 @@ function WhoCanJoin() {
     try {
       const saved = await updateWorkspace(id, { visibility: next, etag: latest.current.etag }, "visibility");
       patchWorkspaceContext(qc, { workspace: saved });
-      toast(next === "PUBLIC" ? `${name} đã công khai. Bất kỳ ai có tài khoản đều có thể tham gia với tư cách thành viên.` : `${name} đã chuyển sang riêng tư. Chỉ người được mời mới tham gia được.`, {
+      toast(next === "PUBLIC" ? t.join.madePublic({ name }) : t.join.madePrivate({ name }), {
         undo: () => {
           void updateWorkspace(id, { visibility: previous, etag: latest.current.etag ?? saved.etag }, "visibility").then(
             (restored) => {
               patchWorkspaceContext(qc, { workspace: restored });
-              toast("Đã hoàn tác thay đổi", { tone: "accent" });
+              toast(t.changeUndone, { tone: "accent" });
             },
             (error: unknown) => toast(errorMessage(error), { tone: "danger" }),
           );
@@ -265,34 +270,34 @@ function WhoCanJoin() {
     const ok = await confirm(
       next === "PUBLIC"
         ? {
-            title: `Công khai ${name}?`,
+            title: t.join.publicTitle({ name }),
             tone: "accent",
-            confirmLabel: "Công khai",
+            confirmLabel: t.join.publicConfirm,
             description: (
               <>
-                <span>Bất kỳ ai có tài khoản BoMesh đều có thể tham gia và trở thành thành viên ngay.</span>{" "}
-                <span>{`Thành viên mới đọc được ${plural(open.length, "collection")} mở cho mọi thành viên, gửi tài liệu để duyệt và dùng trợ lý.`}</span>
+                <span>{t.join.publicAnyone}</span>{" "}
+                <span>{t.join.publicReads(open.length)}</span>
                 {open.length && open.length <= MAX_LISTED_COLLECTIONS ? (
                   <span className="set-vis-names" translate="no">
                     {open.map((c) => c.displayName).join(" · ")}
                   </span>
                 ) : null}
                 <span className="set-vis-review">
-                  <span>Nếu có kho nào không nên đến tay người ngoài tổ chức, hãy rà soát quyền truy cập kho tài liệu trước.</span>{" "}
+                  <span>{t.join.publicReview}</span>{" "}
                   <button type="button" className="link link-button" onClick={reviewCollections}>
-                    Rà soát kho tài liệu
+                    {t.join.reviewCollections}
                   </button>
                 </span>
               </>
             ),
           }
         : {
-            title: `Chuyển ${name} sang riêng tư?`,
+            title: t.join.privateTitle({ name }),
             tone: "accent",
-            confirmLabel: "Đặt riêng tư",
+            confirmLabel: t.join.privateConfirm,
             description: (
               <>
-                <span>Người mới sẽ không thể tự tham gia nữa.</span> <span>Những người đã tham gia vẫn là thành viên cho đến khi quản trị viên gỡ họ.</span>
+                <span>{t.join.privateNoNew}</span> <span>{t.join.privateStay}</span>
               </>
             ),
           },
@@ -301,40 +306,40 @@ function WhoCanJoin() {
   }
 
   return (
-    <FormSection title="Ai được tham gia" description="Không gian làm việc công khai cho phép bất kỳ ai có tài khoản BoMesh tự tham gia với tư cách thành viên.">
+    <FormSection title={t.join.title} description={t.join.description}>
       <div className="set-join">
         <ChoiceGroup<Visibility>
-          label="Ai được tham gia"
+          label={t.join.title}
           name="set-vis"
           columns={2}
           value={current}
           isDisabled={busy}
           onChange={(next) => void choose(next)}
           options={[
-            { value: "PRIVATE", title: "Chỉ người được mời", description: "Quản trị viên thêm người hoặc gửi cho họ liên kết mời.", icon: Lock },
-            { value: "PUBLIC", title: "Bất kỳ ai có tài khoản", description: "Họ tự tham gia và trở thành thành viên.", icon: Globe },
+            { value: "PRIVATE", title: t.join.invited, description: t.join.invitedDescription, icon: Lock },
+            { value: "PUBLIC", title: t.join.anyone, description: t.join.anyoneDescription, icon: Globe },
           ]}
         />
         {current === "PUBLIC" ? (
-          <TextField value={link} isReadOnly aria-label="Liên kết tham gia">
-            <Label>Liên kết tham gia</Label>
+          <TextField value={link} isReadOnly aria-label={t.join.link}>
+            <Label>{t.join.link}</Label>
             <InputGroup fullWidth className="set-id">
               <InputGroup.Input className="mono" />
               <InputGroup.Suffix>
                 <IconButton
                   icon={Copy}
-                  tip="Sao chép liên kết tham gia"
+                  tip={t.join.copyLink}
                   size="sm"
                   onPress={() =>
                     void navigator.clipboard.writeText(link).then(
-                      () => toast("Đã sao chép liên kết tham gia"),
-                      () => toast("Không sao chép được. Hãy chọn liên kết rồi sao chép.", { tone: "danger" }),
+                      () => toast(t.join.linkCopied),
+                      () => toast(t.join.linkCopyFailed, { tone: "danger" }),
                     )
                   }
                 />
               </InputGroup.Suffix>
             </InputGroup>
-            <Description>Chia sẻ trên website hoặc trong thông báo. Liên kết mở trang có nút Tham gia; mọi người đăng nhập hoặc tạo tài khoản trước.</Description>
+            <Description>{t.join.linkHint}</Description>
           </TextField>
         ) : null}
       </div>
@@ -346,14 +351,15 @@ function WhoCanJoin() {
 function Advanced({ defaultOpen }: { defaultOpen: boolean }) {
   const qc = useQueryClient();
   const { workspace, id, can } = useWorkspace();
+  const t = useMessages(workspaceSettingsText);
   const [busy, setBusy] = useState(false);
   const canArchive = can("workspaces.archive") && workspace.state !== "ARCHIVED";
 
   async function archive() {
     const ok = await confirm({
-      title: `Lưu trữ ${workspace.displayName}?`,
-      description: "Mọi người mất quyền truy cập và việc đồng bộ nguồn dữ liệu tạm dừng. Quản trị viên nền tảng có thể khôi phục trong 30 ngày.",
-      confirmLabel: "Lưu trữ không gian làm việc",
+      title: t.advanced.archiveTitle({ name: workspace.displayName }),
+      description: t.advanced.archiveDescription,
+      confirmLabel: t.advanced.archive,
       tone: "danger",
       typed: workspace.code,
     });
@@ -361,7 +367,7 @@ function Advanced({ defaultOpen }: { defaultOpen: boolean }) {
     setBusy(true);
     try {
       patchWorkspaceContext(qc, { workspace: await archiveWorkspace(id, workspace.code, workspace.etag) });
-      toast("Đã lưu trữ không gian làm việc", { tone: "accent" });
+      toast(t.advanced.archivedToast, { tone: "accent" });
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -371,33 +377,33 @@ function Advanced({ defaultOpen }: { defaultOpen: boolean }) {
 
   return (
     <div className="set-advanced">
-      <Disclosure icon={Settings} title="Nâng cao" summary={canArchive ? "ID không gian làm việc, lưu trữ" : "ID không gian làm việc"} defaultOpen={defaultOpen}>
-        <TextField value={id} isReadOnly aria-label="ID không gian làm việc">
-          <Label>ID không gian làm việc</Label>
+      <Disclosure icon={Settings} title={t.advanced.title} summary={canArchive ? t.advanced.summaryWithArchive : t.advanced.summary} defaultOpen={defaultOpen}>
+        <TextField value={id} isReadOnly aria-label={t.advanced.id}>
+          <Label>{t.advanced.id}</Label>
           <InputGroup fullWidth className="set-id">
             <InputGroup.Input className="mono" />
             <InputGroup.Suffix>
               <IconButton
                 icon={Copy}
-                tip="Sao chép ID không gian làm việc"
+                tip={t.advanced.copyId}
                 size="sm"
                 onPress={() =>
                   void navigator.clipboard.writeText(id).then(
-                    () => toast("Đã sao chép ID không gian làm việc"),
-                    () => toast("Không sao chép được. Hãy chọn ID rồi tự sao chép.", { tone: "danger" }),
+                    () => toast(t.advanced.idCopied),
+                    () => toast(t.advanced.idCopyFailed, { tone: "danger" }),
                   )
                 }
               />
             </InputGroup.Suffix>
           </InputGroup>
-          <Description>Dùng cho yêu cầu hỗ trợ và lệnh gọi API.</Description>
+          <Description>{t.advanced.idHint}</Description>
         </TextField>
         {canArchive ? (
           <div className="set-archive">
-            <p className="grow t-sm muted">{`Lưu trữ ${workspace.displayName}. Không gian làm việc sẽ biến mất với mọi người; dữ liệu được giữ lại và quản trị viên nền tảng có thể khôi phục trong 30 ngày.`}</p>
+            <p className="grow t-sm muted">{t.advanced.archiveText({ name: workspace.displayName })}</p>
             <Button variant="danger-soft" size="sm" isPending={busy} onPress={() => void archive()}>
               <Archive className="i" aria-hidden />
-              Lưu trữ không gian làm việc
+              {t.advanced.archive}
             </Button>
           </div>
         ) : null}
@@ -439,19 +445,22 @@ function Check({ label, isSelected, isDisabled, onChange }: { label: ReactNode; 
 function SetupTab() {
   const qc = useQueryClient();
   const { workspace, id, settings } = useWorkspace();
+  const t = useMessages(workspaceSettingsText);
+  const lang = useLang();
   const spaces = useSpaces();
   const [busy, setBusy] = useState(false);
-  // Space type names joined in Vietnamese ("Khóa học, Dự án hoặc Nhóm"): one placeholder value the sentence can carry.
-  const list = (labels: string[], type: "conjunction" | "disjunction") => new Intl.ListFormat("vi", { type }).format(labels);
+  // Space type names joined in the interface language ("Courses, Projects or Teams"): one placeholder value the sentence can carry.
+  const list = (labels: string[], type: "conjunction" | "disjunction") => new Intl.ListFormat(LOCALES[lang], { type }).format(labels);
   const latest = useRef(settings);
   latest.current = settings;
 
   if (!settings) {
-    return <ErrorState title="Không tải được cài đặt" description="Hãy thử lại. Cài đặt của bạn chưa thay đổi." onRetry={() => void qc.invalidateQueries({ queryKey: workspaceQueryKey })} />;
+    return <ErrorState title={t.setup.loadFailed} description={t.setup.loadFailedDescription} onRetry={() => void qc.invalidateQueries({ queryKey: workspaceQueryKey })} />;
   }
 
   const tplKey = templateKey(workspace.template);
   const tpl = TEMPLATES[tplKey];
+  const tplLabel = t.templates[tplKey].label;
   const setup = setupOf(settings);
   const changes = setupChanges(setup, tpl);
   const name = workspace.displayName;
@@ -482,25 +491,25 @@ function SetupTab() {
 
   const toggleModule = (key: ModuleKey, label: string) => {
     const on = !setup.modules[key];
-    void apply({ body: { modules: { [key]: on } }, updateMask: `modules.${key}` }, on ? `${label} đã bật cho mọi người trong ${name}` : `${label} đã tắt và ẩn khỏi điều hướng`);
+    void apply({ body: { modules: { [key]: on } }, updateMask: `modules.${key}` }, on ? t.setup.moduleOn({ label, name }) : t.setup.moduleOff({ label }));
   };
 
   const toggleSpaceType = (key: string) => {
     const next = toggled(setup.spaceTypes, key);
-    if (!next) return void toast("Giữ ít nhất một loại cộng đồng khi Cộng đồng đang bật.", { tone: "danger" });
-    const t = spaceType(key, settings);
+    if (!next) return void toast(t.setup.keepSpaceType, { tone: "danger" });
+    const types = spaceType(key, settings).plural.toLowerCase();
     const added = next.length > setup.spaceTypes.length;
     void apply(
       { body: { spaceTypes: spaceTypesWith(settings, next, spaceTypeLabel) }, updateMask: "spaceTypes" },
-      added ? `Mọi người giờ có thể tạo ${t.plural.toLowerCase()}` : `Không tạo được ${t.plural.toLowerCase()} mới. Các mục hiện có được giữ nguyên.`,
+      added ? t.setup.spaceTypeOn({ types }) : t.setup.spaceTypeOff({ types }),
     );
   };
 
   const toggleWorkflow = (key: WorkflowKey, label: string) => {
     const next = toggled(setup.workflows, key);
-    if (!next) return void toast("Giữ ít nhất một quy trình AI khi Công việc đang bật.", { tone: "danger" });
+    if (!next) return void toast(t.setup.keepWorkflow, { tone: "danger" });
     const added = next.length > setup.workflows.length;
-    void apply({ body: { workflows: workflowsWith(next) }, updateMask: "workflows" }, added ? `${label} đã có trong Công việc` : `${label} đã tắt. Công việc đã lưu được giữ nguyên.`);
+    void apply({ body: { workflows: workflowsWith(next) }, updateMask: "workflows" }, added ? t.setup.workflowOn({ label }) : t.setup.workflowOff({ label }));
   };
 
   const spaceCount = (key: string) => spaces.data?.filter((s) => s.spaceType === key).length ?? 0;
@@ -508,19 +517,19 @@ function SetupTab() {
 
   return (
     <div className="set-form set-setup">
-      <FormSection title="Mô-đun" description="Thay đổi áp dụng cho mọi người ngay lập tức. Tắt mô-đun sẽ ẩn nó; không có gì bị xóa.">
+      <FormSection title={t.setup.modulesTitle} description={t.setup.modulesDescription}>
         <div className="set-switches">
           {/* Modules held back for a later phase have no switch: nobody can turn them on yet. */}
-          {MODULES.filter((m) => !LATER_PHASE_MODULES[m.key]).map((m) => (
-            <SwitchRow key={m.key} title={m.label} description={m.desc} isSelected={setup.modules[m.key]} isDisabled={busy} onChange={() => toggleModule(m.key, m.label)} />
+          {MODULE_KEYS.filter((key) => !LATER_PHASE_MODULES[key]).map((key) => (
+            <SwitchRow key={key} title={t.modules[key].label} description={t.modules[key].desc} isSelected={setup.modules[key]} isDisabled={busy} onChange={() => toggleModule(key, t.modules[key].label)} />
           ))}
         </div>
       </FormSection>
       {setup.modules.spaces ? (
-        <FormSection title="Loại cộng đồng" description="Cách mọi người nhóm thành viên, tài liệu và công việc.">
+        <FormSection title={t.setup.spaceTypesTitle} description={t.setup.spaceTypesDescription}>
           <div className="set-checks">
             {spaceTypeKeys(settings).map((key) => {
-              const t = spaceType(key, settings);
+              const type = spaceType(key, settings);
               const n = spaceCount(key);
               return (
                 <Check
@@ -528,7 +537,7 @@ function SetupTab() {
                   isSelected={setup.spaceTypes.includes(key)}
                   isDisabled={busy}
                   onChange={() => toggleSpaceType(key)}
-                  label={<OptionLabel title={t.label} desc={t.desc} meta={n ? plural(n, "space") : undefined} icon={t.icon} />}
+                  label={<OptionLabel title={type.label} desc={type.desc} meta={n ? plural(n, "space") : undefined} icon={type.icon} />}
                 />
               );
             })}
@@ -536,7 +545,7 @@ function SetupTab() {
         </FormSection>
       ) : null}
       {setup.modules.work && !LATER_PHASE_MODULES.work ? (
-        <FormSection title="Quy trình AI" description="Quy trình có hướng dẫn mà mọi người bắt đầu từ Công việc hoặc từ cộng đồng của họ.">
+        <FormSection title={t.setup.workflowsTitle} description={t.setup.workflowsDescription}>
           <div className="set-checks">
             {WORKFLOW_KEYS.map((key) => {
               const wf = workflowOf(key)!;
@@ -544,10 +553,10 @@ function SetupTab() {
               const off = wf.spaceTypes && !(setup.modules.spaces && wf.spaceTypes.some((t) => setup.spaceTypes.includes(t)));
               const why = off
                 ? setup.modules.spaces
-                  ? `Bật cộng đồng ${list(wf.spaceTypes!.map((t) => spaceType(t, settings).label), "disjunction")} để dùng`
-                  : "Bật Cộng đồng để dùng"
+                  ? t.setup.turnOnTypes({ types: list(wf.spaceTypes!.map((type) => spaceType(type, settings).label), "disjunction") })
+                  : t.setup.turnOnSpaces
                 : "";
-              const where = wf.spaceTypes ? list(wf.spaceTypes.map((t) => spaceType(t, settings).plural), "conjunction") : "Mọi nơi";
+              const where = wf.spaceTypes ? list(wf.spaceTypes.map((type) => spaceType(type, settings).plural), "conjunction") : t.setup.everywhere;
               const box = (
                 <Check
                   isSelected={!off && setup.workflows.includes(key)}
@@ -567,25 +576,25 @@ function SetupTab() {
           </div>
         </FormSection>
       ) : null}
-      <FormSection title="Ảnh nền bản đồ" description="Ảnh phía sau bản đồ tài liệu, cho mọi người trong không gian làm việc. Ảnh được làm dịu để bản đồ vẫn dễ đọc.">
+      <FormSection title={t.setup.mapBgTitle} description={t.setup.mapBgDescription}>
         <MapBackgroundSetting />
       </FormSection>
-      <FormSection title="Mẫu" description="Xác định các mô-đun, loại cộng đồng và quy trình AI mà không gian làm việc này bắt đầu với.">
-        <Disclosure icon={TemplateIcon} title="Đổi mẫu" summary={changes ? `${tpl.label} · ${plural(changes, "change")}` : tpl.label}>
+      <FormSection title={t.setup.templateTitle} description={t.setup.templateDescription}>
+        <Disclosure icon={TemplateIcon} title={t.setup.changeTemplate} summary={changes ? `${tplLabel} · ${plural(changes, "change")}` : tplLabel}>
           <ChoiceGroup<TemplateKey>
-            label="Mẫu"
+            label={t.setup.templateTitle}
             name="set-tpl"
             columns={2}
             value={tplKey}
             onChange={() => undefined}
-            options={(Object.keys(TEMPLATES) as TemplateKey[]).map((k) => ({ value: k, title: TEMPLATES[k].label, description: TEMPLATES[k].desc, isDisabled: k !== tplKey }))}
+            options={(Object.keys(TEMPLATES) as TemplateKey[]).map((k) => ({ value: k, title: t.templates[k].label, description: t.templates[k].desc, isDisabled: k !== tplKey }))}
           />
-          <p className="t-xs muted mt-8">Mẫu được chọn khi tạo không gian làm việc.</p>
+          <p className="t-xs muted mt-8">{t.setup.templateNote}</p>
         </Disclosure>
         {changes ? (
           <div className="set-reset">
-            <button type="button" className="link-button" disabled={busy} onClick={() => void apply(resetBody(settings, tpl, spaceTypeLabel), `Quay lại mặc định ${tpl.label}`)}>
-              {`Đặt lại về mặc định ${tpl.label}`}
+            <button type="button" className="link-button" disabled={busy} onClick={() => void apply(resetBody(settings, tpl, spaceTypeLabel), t.setup.resetToast({ template: tplLabel }))}>
+              {t.setup.reset({ template: tplLabel })}
             </button>
           </div>
         ) : null}

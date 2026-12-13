@@ -1,6 +1,7 @@
 import { CircleDashed, Clock, StickyNote, Tag, User, type LucideIcon } from "lucide-react";
 
-import { fmtNum } from "@/lib/format";
+import { curationCoreText } from "@/i18n/messages/curation-core";
+import { textOf } from "@/lib/i18n";
 import type { Concept, Item } from "@/modules/knowledge/api";
 import { fold, type Resource } from "@/modules/knowledge/model";
 import {
@@ -15,6 +16,7 @@ import {
   type Taxonomy,
 } from "@/modules/knowledge/taxonomy";
 
+import { liveEntries, liveRecord } from "./liveText";
 import type { ConceptChange, ConceptLabel, ConceptReclassification, ConceptSchemeViolation, ConceptSchemeWarning, SharedLabel } from "./taxonomyApi";
 
 /**
@@ -26,22 +28,17 @@ import type { ConceptChange, ConceptLabel, ConceptReclassification, ConceptSchem
 const issues = (item: Item) => item.document?.qualityIssues ?? [];
 const hasIssue = (item: Item, kind: string) => issues(item).some((i) => i.kind === kind);
 
-/** One line above each queue: what it finds and what to do about it (counts live on the queue chooser). */
-export const QUEUE_HINT = {
-  reverify: "Xác minh đã hết hạn hoặc chưa từng có. Hãy xác minh những gì vẫn đúng.",
-  details: "Tài liệu thiếu phân loại, người phụ trách hoặc tóm tắt sẽ khó tìm và khó tin cậy hơn. Hãy bổ sung phần còn thiếu.",
-  duplicates: "Các tài liệu gần giống nhau cạnh tranh trong câu trả lời. Hãy so sánh từng cặp và giữ lại một.",
-} as const;
-
 /* ═══════════════ Re-verification due ═══════════════ */
 
 /** A document that changed at its source is a publishing state (Documents → Issues), not a trust check. */
 export type ReasonKey = "expired" | "never";
 
-export const REASONS: Readonly<Record<ReasonKey, { label: string; icon: LucideIcon; rank: number }>> = {
-  expired: { label: "Xác minh đã hết hạn", icon: Clock, rank: 0 },
-  never: { label: "Chưa từng xác minh", icon: CircleDashed, rank: 1 },
-};
+/** The label reads the active language at each access (`./liveText`). */
+export const REASONS: Readonly<Record<ReasonKey, { label: string; icon: LucideIcon; rank: number }>> = liveEntries(
+  { expired: { icon: Clock, rank: 0 }, never: { icon: CircleDashed, rank: 1 } },
+  ["label"],
+  (k) => ({ label: textOf(curationCoreText).reasons[k] }),
+);
 
 export interface ReviewEntry {
   r: Resource;
@@ -73,11 +70,12 @@ export function reviewEntries(pool: readonly Resource[]): ReviewEntry[] {
 
 export type GapKey = "concept" | "owner" | "summary";
 
-export const GAPS: Readonly<Record<GapKey, { label: string; icon: LucideIcon; noun: string }>> = {
-  concept: { label: "Thiếu phân loại", icon: Tag, noun: "phân loại" },
-  owner: { label: "Chưa có chủ sở hữu", icon: User, noun: "chủ sở hữu" },
-  summary: { label: "Chưa có tóm tắt", icon: StickyNote, noun: "tóm tắt" },
-};
+/** The label reads the active language at each access (`./liveText`); the empty state names what's missing. */
+export const GAPS: Readonly<Record<GapKey, { label: string; icon: LucideIcon }>> = liveEntries(
+  { concept: { icon: Tag }, owner: { icon: User }, summary: { icon: StickyNote } },
+  ["label"],
+  (k) => ({ label: textOf(curationCoreText).gaps[k] }),
+);
 
 export const GAP_KEYS = Object.keys(GAPS) as GapKey[];
 
@@ -111,7 +109,7 @@ export function matches(q: string, ...fields: (string | undefined | null)[]): bo
   return !needle || fields.some((f) => !!f && fold(f).includes(needle));
 }
 
-/* ═══════════════ Classification (Studio › Phân loại) ═══════════════ */
+/* ═══════════════ Classification (Studio › Classification) ═══════════════ */
 
 /** Collapses whitespace in a typed name or label. */
 export const cleanLabel = (s: string) => s.trim().replace(/\s+/g, " ");
@@ -139,7 +137,7 @@ export function nameClash(t: Taxonomy, scheme: string, name: string, except = ""
 /** A label's field on Concept, by kind. */
 export const LABEL_FIELD = { PREF: "prefLabels", ALT: "altLabels", HIDDEN: "hiddenLabels" } as const;
 export type LabelKind = keyof typeof LABEL_FIELD;
-export const LABEL_KIND_TEXT: Readonly<Record<LabelKind, string>> = { PREF: "Nhãn chính", ALT: "Nhãn thay thế", HIDDEN: "Nhãn ẩn" };
+export const LABEL_KIND_TEXT: Readonly<Record<LabelKind, string>> = liveRecord(["PREF", "ALT", "HIDDEN"], (k) => textOf(curationCoreText).labelKind[k]);
 
 /** `labels` without the one `{languageCode, text}`. */
 export const withoutLabel = (labels: readonly ConceptLabel[] | undefined, languageCode: string, text: string): ConceptLabel[] =>
@@ -173,46 +171,44 @@ export function sharedLabelsOf(shared: readonly SharedLabel[], scheme: string): 
 
 /** What a working-copy change is called (Publish, Version history; preview `KIND`). */
 export function changeKindText(c: ConceptChange): string {
+  const t = textOf(curationCoreText).changeKind;
   switch (c.kind) {
     case "ADDED":
-      return "Đã thêm";
+      return t.added;
     case "RELABELED":
-      return "Đổi nhãn";
+      return t.relabeled;
     case "REDEFINED":
-      return "Đổi định nghĩa";
+      return t.redefined;
     case "MOVED":
-      return "Đã chuyển";
+      return t.moved;
     case "DEPRECATED":
-      return (c.replacedBy?.length ?? 0) === 1 ? "Đã gộp" : (c.replacedBy?.length ?? 0) > 1 ? "Tách" : "Ngừng dùng";
+      return (c.replacedBy?.length ?? 0) === 1 ? t.merged : (c.replacedBy?.length ?? 0) > 1 ? t.split : t.retired;
     case "THRESHOLDS":
-      return "Đổi ngưỡng";
+      return t.thresholds;
     case "SETTINGS":
-      return "Đổi thiết lập";
+      return t.settings;
     default:
-      return "Đổi nhóm";
+      return t.group;
   }
 }
 export const changeTone = (c: ConceptChange): "success" | "warning" | "default" => (c.kind === "ADDED" ? "success" : c.kind === "DEPRECATED" ? "warning" : "default");
 
 /** A blocking problem, said of its concept (preview `checkScheme` errors). */
-export const VIOLATION_TEXT: Readonly<Record<NonNullable<ConceptSchemeViolation["invariant"]>, string>> = {
-  DEFINITION_REQUIRED: "chưa có định nghĩa hoặc tên tiếng Việt",
-  BROADER_CYCLE: "là tổ tiên của chính nó: các khái niệm cha dẫn ngược về nó",
-  RELATED_IN_HIERARCHY: "liên quan với một khái niệm nằm trên hoặc dưới nó",
-  MAX_DEPTH: "nằm sâu hơn số cấp trục phân loại cho phép",
-  DEPRECATION: "đã ngừng dùng nhưng còn khái niệm con, hoặc được thay bằng một khái niệm đã ngừng dùng hoặc không còn",
-  DISJOINT_LABELS: "dùng cùng một nhãn cho hai loại nhãn",
-};
+export const VIOLATION_TEXT: Readonly<Record<NonNullable<ConceptSchemeViolation["invariant"]>, string>> = liveRecord(
+  ["DEFINITION_REQUIRED", "BROADER_CYCLE", "RELATED_IN_HIERARCHY", "MAX_DEPTH", "DEPRECATION", "DISJOINT_LABELS"],
+  (k) => textOf(curationCoreText).violation[k],
+);
 
 /** Warnings as the Publish dialog lists them: shared labels and missing scope notes gathered into one line each. */
 export function warningLines(t: Taxonomy, scheme: string, warnings: readonly ConceptSchemeWarning[]): { text: string; names?: string; conflicts?: boolean }[] {
   const shared = warnings.filter((w) => w.kind === "SHARED_LABEL").length;
   const noScope = [...new Set(warnings.filter((w) => w.kind === "MISSING_SCOPE_NOTE").flatMap((w) => w.concepts ?? []))];
   const tops = warnings.some((w) => w.kind === "TOP_CONCEPT_COUNT") ? topConcepts(t, scheme).length : 0;
+  const say = textOf(curationCoreText).warnings;
   return [
-    ...(shared ? [{ text: `${fmtNum(shared)} nhãn dùng chung cho hai khái niệm trở lên`, conflicts: true }] : []),
-    ...(noScope.length ? [{ text: "Chưa có phạm vi:", names: noScope.map((c) => conceptLabel(t, c)).join(", ") }] : []),
-    ...(tops ? [{ text: `${fmtNum(tops)} khái niệm gốc; 8–20 sẽ dễ duyệt hơn` }] : []),
+    ...(shared ? [{ text: say.sharedLabels(shared), conflicts: true }] : []),
+    ...(noScope.length ? [{ text: say.noScope, names: noScope.map((c) => conceptLabel(t, c)).join(", ") }] : []),
+    ...(tops ? [{ text: say.topConcepts(tops) }] : []),
   ];
 }
 
@@ -220,16 +216,17 @@ export function warningLines(t: Taxonomy, scheme: string, warnings: readonly Con
 export function impactLines(t: Taxonomy, r: ConceptReclassification | undefined): string[] {
   const name = (c: string | undefined) => `“${conceptLabel(t, c)}”`;
   const names = (cs: readonly string[] | undefined) => (cs ?? []).map((c) => conceptLabel(t, c)).join(", ");
+  const say = textOf(curationCoreText).impact;
   const lines = [
-    r?.remappedCount ? `${fmtNum(r.remappedCount)} nhãn được ánh xạ lại sang khái niệm thay thế` : "",
-    ...(r?.rerank ?? []).map((x) => `Tài liệu của ${name(x.concept)} được phân loại lại giữa ${names(x.among)}`),
-    ...(r?.rerunParents ?? []).map((x) => `Tài liệu của ${name(x.parent)} được xếp lại vào ${names(x.among)} khi phù hợp`),
-    r?.thresholdsChanged ? "Nhãn do máy gán được xếp lại theo ngưỡng mới, không cần hỏi trợ lý" : "",
+    r?.remappedCount ? say.remapped(r.remappedCount) : "",
+    ...(r?.rerank ?? []).map((x) => say.rerank({ concept: name(x.concept), among: names(x.among) })),
+    ...(r?.rerunParents ?? []).map((x) => say.rerunParent({ parent: name(x.parent), among: names(x.among) })),
+    r?.thresholdsChanged ? say.thresholds : "",
   ].filter(Boolean);
-  return lines.length ? lines : ["Không tài liệu nào phải phân loại lại: tên, nhãn và định nghĩa được áp dụng ngay."];
+  return lines.length ? lines : [say.none];
 }
 
-/* ── Gợi ý: labels awaiting review ── */
+/* ── Suggestions: labels awaiting review ── */
 
 /** One card of Labels awaiting review: documents the classifier suggested `concept` for, without those of its narrower
  *  concepts that have their own card (`except`: the facet counts a concept with everything under it). */
