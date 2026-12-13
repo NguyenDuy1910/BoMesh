@@ -534,11 +534,12 @@ function step(id: string, tool: string, fact: ToolFact | undefined, output: stri
 }
 
 /** What a `read_resource` / `inspect_resource` call reads, once its `resource_id` is written out: a skill's
- *  instructions (`/skills/…`; neither the path nor the skill's name shows), a sandbox file (a path), else a document. */
+ *  instructions (`/skills/…`), a document (its id, or its `…/items/…` name), else — a sandbox path or file name, or an
+ *  id not written out yet — a sandbox file: work behind the answer, never shown. */
 function resourceKind(args: string | undefined): StepKind {
   const id = streamedString(args && /"resource_id"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(args)?.[1]) ?? "";
   if (id.startsWith("/skills/")) return "skill";
-  return id.includes("/") ? "view" : "read";
+  return /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(id) || /(^|\/)items\/[^/]+$/.test(id) ? "read" : "view";
 }
 
 /** The first query of a `knowledge_search` call (`{queries: [...]}`), as far as its arguments have streamed: the live
