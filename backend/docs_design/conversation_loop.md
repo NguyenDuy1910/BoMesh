@@ -493,13 +493,42 @@ are generic and the same for every format.
   assistant is working. The last row says "Thinking" when nothing is being
   written or run. A later search adds its own note, action and cards. Cited
   documents' cards carry the answer's source numbers. Once the answer is
-  complete everything before it folds, once, into one line — "Searched your
+  complete everything before it folds into one line — "Searched your
   knowledge · Read Hybrid Work Policy · Created a file" — that opens it again
   (an answer that stops short keeps it open); a search then lists only the
   documents the answer cites, the others it found behind one link, since
-  retrieval returns near matches, not sources. No counts or timings are shown
-  or sent (documents, passages, collections, seconds): the flow names what was
-  done and found, and nothing is aggregated to draw it.
+  retrieval returns near matches, not sources. Nothing the reader sees moves
+  for it: an answer completed in view folds only what is out of view, and the
+  rest as it leaves the view, the scroll position making up for what folded
+  above (a search keeps its cards until it folds; a newer turn folds the rest
+  at once); an answer opened later shows folded at once. No counts or timings
+  are shown or sent (documents, passages, collections, seconds): the flow
+  names what was done and found, and nothing is aggregated to draw it.
+- **Answer reveal.** Text appears in units that are ready — a sentence, a
+  line, a table row, a closed formula — never token by token, each fading in
+  once (160 ms, opacity only; none with reduced motion). What is on screen is
+  always a prefix of the text that means exactly what it shows: it never ends
+  inside syntax, so nothing shown is removed, moved or re-styled as the rest
+  arrives. What a kind of content shows while written follows from its
+  properties in one table (`KINDS`: readable while partial, stable, cost,
+  interactive), never from its name: readable and stable content streams by
+  its natural unit; anything else — a formula, a diagram, any kind not in
+  the table — keeps a placeholder of about its height (`aria-busy`) until it
+  closes, then shows whole; a code block's Copy waits until it closes. The
+  first unit shows as soon as there is one; when the next boundary is slow a
+  unit may end at a clause (250 ms) and then at a word (400 ms), so the screen
+  never stands still for long while text waits. When the stream ends,
+  whatever is left shows at once, and the unit wrappers go (never while text
+  in the answer is selected), leaving exactly the stored DOM. The text is
+  never read out piece by piece: the answer is `aria-busy` while it streams,
+  and how it ended is announced once ("Answer complete", "Stopped", …). The
+  server never batches text for this: every delta is sent as it comes.
+  Formatting: two heading levels, fixed table columns decided by the header
+  (later rows never move a column; long cells wrap), code blocks with their
+  language and Copy, and GitHub alerts (`> [!WARNING]`) as callouts. A
+  `refusal` part is shown as the answer's text. Implementation status: the
+  stored message text skips refusal parts (`MessageItem.text` joins output
+  text only), so a refusal shows while it streams but not after a reload.
 - **One renderer, one dialect.** A streamed answer and the stored one render
   through the same path (the answer cut into the pieces it is written in), so
   a stream ends as exactly the stored answer and replacing the live copy
