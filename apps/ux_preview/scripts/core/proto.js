@@ -142,6 +142,7 @@ function renderProto() {
     ${personasForWs(S.ws).map(v => pb(personaLabel(v), 'proto-persona', { value: v, pressed: S.persona === v })).join('')}
     <span class="proto__sep"></span>
     ${pb(stateable ? ({ live: 'Live', loading: 'Loading', empty: 'Empty', error: 'Error' })[S.navLoading ? 'loading' : S.pageState] : 'State', '', { menu: 'proto-state', icon: 'layers' })}
+    ${pb((S.revealMode || 'new') === 'new' ? 'Answers: new' : 'Answers: current', '', { menu: 'proto-reveal', icon: 'sparkles', tip: 'How an answer appears while it is written' })}
     ${pb('', '', { menu: 'proto-appearance', icon: 'palette', tip: 'Mode and theme' })}
     ${pb('', 'proto-device', { value: 'desktop', icon: 'monitor', pressed: S.device === 'desktop', tip: 'Desktop' })}
     ${pb('', 'proto-device', { value: 'tablet', icon: 'tablet', pressed: S.device === 'tablet', tip: 'Tablet (834 px)' })}
@@ -161,6 +162,12 @@ MENUS['proto-state'] = () => {
   if (!stateable) return [{ section: 'Page state applies to app screens' }];
   return [{ section: 'Force page state' }, ...[['live', 'Live data'], ['loading', 'Loading'], ['empty', 'Empty'], ['error', 'Error']].map(([v, l]) => ({ label: l, checked: S.pageState === v && !S.navLoading, run: () => { S.pageState = v; S.navLoading = false; refresh(); } }))];
 };
+/* Compare how an answer appears while it is written: the new display (ready units, a fade) against today's client. */
+MENUS['proto-reveal'] = () => [
+  { section: 'Answer display' },
+  { label: 'New: ready units, fade in', checked: (S.revealMode || 'new') === 'new', run: () => { S.revealMode = 'new'; refresh(); renderProto(); } },
+  { label: 'Current: word by word', checked: S.revealMode === 'current', run: () => { S.revealMode = 'current'; refresh(); renderProto(); } },
+];
 MENUS['proto-appearance'] = () => [
   ...X.appearance.menuItems(),
   { section: 'Quick themes' },

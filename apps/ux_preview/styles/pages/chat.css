@@ -88,6 +88,40 @@
 .chat-table tr:last-child td { border-bottom: 0; }
 .chat-caret { display: inline-block; width: 8px; height: 16px; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--foreground); animation: chat-blink 1s steps(2, start) infinite; }
 @keyframes chat-blink { to { visibility: hidden; } }
+/* Answer formatting (chat-reveal.js): two heading levels, fixed table columns that wrap, a code block with its
+   language and Copy, callouts that stand out, formulas; quotes read as text, not as muted asides. */
+.chat-answer h3 { margin: 20px 0 8px; font-size: 17px; line-height: 24px; font-weight: 600; }
+.chat-answer h4 { margin-top: 16px; }
+.chat-answer > h3:first-child, .chat-answer > h4:first-child { margin-top: 0; }
+.chat-answer ol { margin: 0 0 12px; padding-left: 22px; list-style: decimal; }
+.chat-answer blockquote { margin: 0 0 12px; padding-left: 12px; border-left: 3px solid var(--separator); }
+.chat-answer :not(pre) > code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--surface-secondary); font-family: var(--font-mono); font-size: .9em; }
+.chat-answer blockquote p { margin: 0; }
+.chat-table.is-fixed { margin: 0 0 12px; }
+.chat-table.is-fixed table { table-layout: fixed; }
+.chat-table.is-fixed th, .chat-table.is-fixed td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.chat-code { margin: 0 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); overflow: hidden; }
+.chat-code__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--separator); font-size: 12px; line-height: 16px; color: var(--muted); }
+.chat-code__copy { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 0; border-radius: var(--radius-md); background: none; font: inherit; color: inherit; cursor: pointer; }
+.chat-code__copy:hover:not(:disabled) { background: var(--default-soft); color: var(--foreground); }
+.chat-code__copy:disabled { opacity: .45; cursor: default; }
+.chat-code pre, .chat-verbatim { margin: 0; padding: 10px 12px; font-family: var(--font-mono); font-size: 13px; line-height: 20px; white-space: pre; overflow-x: auto; }
+.chat-verbatim { margin: 0 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); }
+.chat-callout { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-lg); border-left: 3px solid var(--accent); background: var(--accent-soft); }
+.chat-callout--warning, .chat-callout--caution { border-left-color: var(--warning); background: var(--warning-soft); }
+.chat-callout__title { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
+.chat-callout p { margin: 0; }
+.chat-math { margin: 0 0 12px; text-align: center; font-family: 'Times New Roman', serif; font-size: 18px; line-height: 28px; }
+/* Reveal: a unit fades in once (opacity only, never movement); what shows at the end of a stream appears at once. A held
+   block (a formula, anything not classified) keeps a place of about its height, busy, with a quiet sign of progress. */
+.rv-u { animation: rv-fade .16s ease-out both; }
+.rv-u--now { animation: none; }
+@keyframes rv-fade { from { opacity: 0; } }
+.rv-hold { position: relative; display: flex; align-items: center; margin: 0 0 12px; padding: 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); overflow: hidden; }
+.rv-hold__label { font-size: 12px; color: var(--muted); }
+.rv-hold::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--foreground) 7%, transparent), transparent); transform: translateX(-100%); animation: rv-sweep 1.4s ease-in-out infinite; }
+@keyframes rv-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .rv-u { animation: none; } .rv-hold::after { animation: none; transform: none; opacity: 0; } }
 
 /* Work steps */
 .chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }
