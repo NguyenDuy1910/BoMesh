@@ -1400,6 +1400,7 @@ const I18N_VI = {
 "Instant feedback": "Phản hồi tức thì",
 "Instructions": "Hướng dẫn",
 "Instructions published": "Đã công bố hướng dẫn",
+"Interface language": "Ngôn ngữ giao diện",
 "Interface language (English / Tiếng Việt)": "Ngôn ngữ giao diện (English / Tiếng Việt)",
 "Internal Policies & Guidelines": "Chính sách & Hướng dẫn nội bộ",
 "Internships": "Thực tập",

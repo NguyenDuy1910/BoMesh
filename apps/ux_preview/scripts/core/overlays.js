@@ -263,6 +263,8 @@ function paletteResults(raw) {
     can('user.manage') && { label: 'Add people', icon: 'user-plus', run: () => goThen('/people', () => A['member-add']?.()) },
     { label: resolvedTheme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', icon: resolvedTheme() === 'dark' ? 'sun' : 'moon', run: () => setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark') },
     { label: 'Appearance', icon: 'palette', meta: themeLabel(), run: () => X.appearance.open() },
+    // The other language, named in itself ("Switch to English" / "Chuyển sang Tiếng Việt"): with two, one row switches.
+    ...UI_LANGS.filter(([c]) => c !== S.lang).map(([c, name]) => ({ label: `Switch to ${name}`, icon: 'globe', run: () => setLang(c) })),
   ].filter(Boolean).filter(a => m(a.label) || m(tr(a.label) || '')).map(a => ({ ...a, hit: strong(a.label) }));
   if (!q) {
     add('Go to', goTo);

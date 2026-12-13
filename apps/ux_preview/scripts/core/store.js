@@ -71,6 +71,7 @@ function hydrate() {
   if (D.pWorkspaces.some(w => w.id === c.ws)) S.ws = c.ws;
   if (typeof c.signedIn === 'boolean') S.signedIn = c.signedIn;
   S.expired = S.signedIn && !!c.expired;
+  if (['vi', 'en'].includes(c.lang)) S.lang = c.lang;
   if (['light', 'dark', 'system'].includes(c.theme)) S.theme = c.theme;
   // A named theme is its bundle: a stored BoMesh look always follows the current default definition.
   if (validLook(c.look)) S.look = c.look.theme === 'bomesh' ? { ...DEFAULT_LOOK } : { ...DEFAULT_LOOK, ...c.look };
