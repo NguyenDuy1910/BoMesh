@@ -478,13 +478,16 @@ are generic and the same for every format.
   arrives; it reads like the answer until an action follows it, and then the
   same text settles into a note (a change of style, never of place). Text the
   provider marks `phase: commentary` (it reaches the client unchanged) is a
-  note from its first word and shows once what follows it is known: above an
-  action the reader sees it joins the flow; the note that opens work that is
-  never shown is only the live row's words while that work runs, and a note
-  written in the middle of such work never shows. Only actions the reader can
-  use are rows: a search (its query as the arguments stream, then its
-  documents as cards — `tool_completed.sources`, opening the Original at the
-  found passage, its
+  note from its first word (never sharing an entry with answer text) and
+  joins the flow whole once it is written, wherever it was written — above a
+  search, above work that is never shown, between two steps of it — so the
+  reader always sees what is being done, in the model's words. What a note
+  is about decides, not what follows it: a technical note — code or markup,
+  paths and code file types, the tools and libraries the work runs, commands
+  run again, errors it fixes (web `technicalNote`) — never shows. The live
+  row never carries note text. Only actions the reader can use are rows: a
+  search (its query as the arguments stream, then its documents as cards —
+  `tool_completed.sources`, opening the Original at the found passage, its
   `highlights` marked) and a read of a document. The work behind an answer or
   a file — the sandbox, a skill's instructions, code and its output, looking
   at a sandbox file, exporting it — is never shown: the answer and the file
