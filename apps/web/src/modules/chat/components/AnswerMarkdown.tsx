@@ -4,6 +4,9 @@ import "katex/dist/katex.min.css";
 
 import { memo, startTransition, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
+import { chatText } from "@/i18n/messages/chat";
+import { useMessages } from "@/lib/i18n";
+
 import { sourceLookup } from "../citations";
 import { cancelFrame, onNextFrame } from "../frame";
 import { CitationContext, MarkdownBlock, Segments } from "../markdown-blocks";
@@ -89,9 +92,10 @@ const UnitMarkdown = memo(function UnitMarkdown({ text, streaming, className }: 
 
 /** A held block's place while it is written: about as tall as it will be, busy, with a quiet sign of progress. */
 function HoldPlace({ lines }: { lines: number }) {
+  const t = useMessages(chatText);
   return (
     <div className="rv-hold" aria-busy="true" style={{ height: Math.max(44, lines * 28 + 16) }}>
-      <span className="rv-hold__label">Đang viết…</span>
+      <span className="rv-hold__label">{t.markdown.writing}</span>
     </div>
   );
 }

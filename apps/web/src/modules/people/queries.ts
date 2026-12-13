@@ -3,7 +3,9 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 
+import { peopleText } from "@/i18n/messages/people";
 import { resourceId } from "@/lib/api/client";
+import { textOf, useLang } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
@@ -65,9 +67,12 @@ export function useRolesQuery() {
   const { id } = useWorkspace();
   const predefined = useQuery({ queryKey: peopleKeys.predefinedRoles, queryFn: listPredefinedRoles, staleTime: 30 * 60_000 });
   const custom = useQuery({ queryKey: peopleKeys.roles(id), queryFn: () => listCustomRoles(id) });
+  // Built-in roles are named in the interface language: a switch renames them.
+  const lang = useLang();
   const data = useMemo(
     () => (predefined.data && custom.data ? workspaceRoles(predefined.data, custom.data.map((r) => ({ ...r, includedPermissions: r.includedPermissions ?? [] }))) : undefined),
-    [predefined.data, custom.data],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `lang` re-reads the built-in names
+    [predefined.data, custom.data, lang],
   );
   return {
     data,
@@ -122,7 +127,7 @@ function toPerson(member: Member, policy: Policy | undefined, roleNames: Readonl
     id: resourceId(member.name),
     name: member.name ?? "",
     user: member.user,
-    displayName: member.displayName || member.email || "Ai đó",
+    displayName: member.displayName || member.email || textOf(peopleText).common.someone,
     email: member.email ?? "",
     state: member.state,
     role: primaryRole(held.length ? held : (member.roles ?? [])),

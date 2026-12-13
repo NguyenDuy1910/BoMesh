@@ -3,6 +3,9 @@
 import { Drawer } from "@heroui/react";
 import type { ReactNode } from "react";
 
+import { peopleText } from "@/i18n/messages/people";
+import { useMessages } from "@/lib/i18n";
+
 export interface SideDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -24,11 +27,12 @@ export interface SideDrawerProps {
 
 /** Right-side detail drawer (preview `DR[...]`: lead, title, description, head actions, body, footer start/end). */
 export function SideDrawer({ isOpen, onClose, lead, title, description, headActions, footStart, foot, contentTitle, className, children }: SideDrawerProps) {
+  const t = useMessages(peopleText);
   return (
     <Drawer.Backdrop isOpen={isOpen} onOpenChange={(open) => (open ? undefined : onClose())}>
       <Drawer.Content placement="right">
         <Drawer.Dialog className={className}>
-          <Drawer.CloseTrigger aria-label="Đóng" />
+          <Drawer.CloseTrigger aria-label={t.common.close} />
           <Drawer.Header>
             <div className="row gap-12" style={{ alignItems: "flex-start" }}>
               {lead}

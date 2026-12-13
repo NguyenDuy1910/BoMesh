@@ -2,6 +2,9 @@ import { Globe, Upload } from "lucide-react";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { uiText } from "@/i18n/messages/ui";
+import { textOf } from "@/lib/i18n";
+
 interface AppMeta {
   /** Product name shown to people ("Google Drive"). */
   name: string;
@@ -35,7 +38,10 @@ export const APPS = {
     ),
   },
   upload: {
-    name: "Tải tệp lên",
+    // Not a brand: named in the interface language, read when shown.
+    get name() {
+      return textOf(uiText).apps.upload;
+    },
     glyph: (s) => <Upload className="app-icon__lucide" style={{ width: Math.round(s * 0.8), height: Math.round(s * 0.8) }} aria-hidden />,
   },
   sharepoint: {
@@ -93,8 +99,12 @@ export const APPS = {
     ),
   },
   website: {
-    name: "Trang web",
-    provider: "trang web",
+    get name() {
+      return textOf(uiText).apps.website;
+    },
+    get provider() {
+      return textOf(uiText).apps.websiteProvider;
+    },
     glyph: (s) => <Globe className="app-icon__lucide" style={{ width: Math.round(s * 0.8), height: Math.round(s * 0.8) }} aria-hidden />,
   },
 } as const satisfies Record<string, AppMeta>;

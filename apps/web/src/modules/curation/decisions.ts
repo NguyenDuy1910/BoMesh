@@ -3,7 +3,9 @@
 import { useSyncExternalStore } from "react";
 
 import { closeToast, toast } from "@/components/ui/Toast";
+import { curationCoreText } from "@/i18n/messages/curation-core";
 import { errorMessage } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 /**
  * Review decisions with a real Undo. Approve, Request changes and Decline are terminal in the
@@ -86,7 +88,7 @@ export function holdDecision(o: HoldOptions) {
     duration: UNDO_WINDOW,
     undo: () => {
       if (!held.includes(h)) {
-        toast("Quyết định đã được gửi nên không thể hoàn tác", { tone: "danger" });
+        toast(textOf(curationCoreText).decisionSent, { tone: "danger" });
         return;
       }
       settle(h);

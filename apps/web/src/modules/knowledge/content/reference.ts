@@ -6,8 +6,11 @@
  * or, for a text representation (no highlights), `quote` marked in the text (document_viewer.md "Citations open
  * in the Original").
  *
- * Pure and dependency-free so it runs under `node --test`.
+ * Pure apart from the interface language (`textOf`) so it runs under `node --test` (with the path aliases registered).
  */
+
+import { knowledgeText } from "@/i18n/messages/knowledge";
+import { textOf } from "@/lib/i18n";
 
 import type { components } from "../../../lib/api/schema";
 
@@ -88,9 +91,9 @@ export function highlightPage(highlights: readonly Highlight[] | null | undefine
   return highlights?.find((h) => typeof h.pageNumber === "number" && h.pageNumber >= 1)?.pageNumber;
 }
 
-/** Where the cited blocks are, for people: "13. Ngày phê duyệt · trang 4" (either part may be missing). */
+/** Where the cited blocks are, for people: "13. Approval date · page 4" (either part may be missing). */
 export function locationLabel(reference: { location?: string; highlights?: readonly Highlight[] | null } | null | undefined): string {
   if (!reference) return "";
   const page = highlightPage(reference.highlights);
-  return [reference.location?.trim() ?? "", page ? `trang ${page}` : ""].filter(Boolean).join(" · ");
+  return [reference.location?.trim() ?? "", page ? textOf(knowledgeText).content.page(page) : ""].filter(Boolean).join(" · ");
 }

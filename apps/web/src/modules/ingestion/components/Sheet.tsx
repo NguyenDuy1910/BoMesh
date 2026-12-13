@@ -3,6 +3,9 @@
 import { Drawer } from "@heroui/react";
 import type { ReactNode } from "react";
 
+import { ingestionText } from "@/i18n/messages/ingestion";
+import { useMessages } from "@/lib/i18n";
+
 export interface SheetProps {
   isOpen: boolean;
   onClose: () => void;
@@ -18,11 +21,12 @@ export interface SheetProps {
 
 /** The preview's drawer anatomy (lead, title, description, head actions, body, footer) on HeroUI Drawer. */
 export function Sheet({ isOpen, onClose, title, description, lead, headActions, children, footer }: SheetProps) {
+  const t = useMessages(ingestionText);
   return (
     <Drawer.Backdrop isOpen={isOpen} onOpenChange={(open) => (open ? undefined : onClose())}>
       <Drawer.Content placement="right">
         <Drawer.Dialog>
-          <Drawer.CloseTrigger aria-label="Đóng" />
+          <Drawer.CloseTrigger aria-label={t.common.close} />
           <Drawer.Header>
             <div className="row gap-12">
               {lead}

@@ -1,5 +1,8 @@
 "use client";
 
+import { uiText } from "@/i18n/messages/ui";
+import { useMessages } from "@/lib/i18n";
+
 import { StatusChip } from "./StatusChip";
 
 export interface PreviewChipProps {
@@ -10,6 +13,7 @@ export interface PreviewChipProps {
 }
 
 /** Outline "Preview" chip for headers of pages whose backend contract is still a proposal (design rule 6). */
-export function PreviewChip({ tooltip = "Phần máy chủ của trang này vẫn đang ở dạng đề xuất.", label = "Xem trước" }: PreviewChipProps) {
-  return <StatusChip label={label} variant="outline" dot={false} tooltip={tooltip} />;
+export function PreviewChip({ tooltip, label }: PreviewChipProps) {
+  const t = useMessages(uiText);
+  return <StatusChip label={label ?? t.preview.label} variant="outline" dot={false} tooltip={tooltip ?? t.preview.tooltip} />;
 }

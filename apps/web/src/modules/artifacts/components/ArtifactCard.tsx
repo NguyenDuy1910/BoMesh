@@ -4,7 +4,9 @@ import { Skeleton } from "@heroui/react";
 import clsx from "clsx";
 import type { KeyboardEvent } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { fmtSize } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { FileIcon } from "@/components/ui";
 
 import { fileNameOf, formatLabel, revisionNumber } from "../model";
@@ -24,6 +26,7 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
   const query = useArtifact(name);
   const artifact = query.data;
   const versions = useVersions(name, artifact?.revision);
+  const t = useMessages(artifactsText);
   if (query.isError) return null;
   if (!artifact) {
     return (
@@ -38,7 +41,7 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
   }
   const n = revisionNumber(artifact.revision);
   const current = versions.versions.find((v) => v.n === n) ?? versions.versions.at(-1);
-  const title = artifact.displayName || "Tệp chưa đặt tên";
+  const title = artifact.displayName || t.file.untitled;
   const generating = artifact.state === "GENERATING";
   const open = () => onOpen(artifact.name ?? name);
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -49,17 +52,17 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
     }
   };
   const meta = generating
-    ? "Đang viết…"
+    ? t.card.writing
     : artifact.state === "FAILED"
-      ? "Không viết được"
-      : `Phiên bản ${n || 1} · ${formatLabel(artifact.mimeType)}${current ? ` · ${fmtSize(current.sizeBytes)}` : ""}`;
+      ? t.card.writeFailed
+      : t.card.meta({ n: n || 1, format: formatLabel(artifact.mimeType), size: current ? fmtSize(current.sizeBytes) : null });
   return (
     <div
       className={clsx("wk-card", active && "is-on")}
       role="button"
       tabIndex={0}
       data-artifact={artifact.name}
-      aria-label={`Mở ${title}, phiên bản ${n || 1}`}
+      aria-label={t.card.open({ title, n: n || 1 })}
       onClick={open}
       onKeyDown={onKeyDown}
     >
@@ -81,9 +84,10 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
 
 /** The files of one answer (preview `cards(m)`). */
 export function ArtifactCards({ artifacts, activeArtifact, onOpen }: { artifacts: readonly string[]; activeArtifact?: string | null; onOpen: (artifact: string) => void }) {
+  const t = useMessages(artifactsText);
   if (!artifacts.length) return null;
   return (
-    <div className="wk-cards" role="group" aria-label="Tệp từ câu trả lời này">
+    <div className="wk-cards" role="group" aria-label={t.card.cards}>
       {artifacts.map((name) => (
         <ArtifactCard key={name} artifact={name} active={activeArtifact === name} onOpen={onOpen} />
       ))}

@@ -3,23 +3,7 @@ import test from "node:test";
 
 import "./support/register-aliases.mjs";
 
-import {
-  actionLabel,
-  buildIndexing,
-  indexingAlerts,
-  jobStatus,
-  mergeAuditPage,
-  newWorkspaceErrors,
-  policyDirty,
-  policyErrors,
-  policyForm,
-  policyPatch,
-  slugify,
-  sortIndexing,
-  toCsv,
-  unhealthyComponents,
-  workspaceIdOf,
-} from "../src/modules/platform/model.ts";
+const { actionLabel, buildIndexing, indexingAlerts, jobStatus, mergeAuditPage, newWorkspaceErrors, policyDirty, policyErrors, policyForm, policyPatch, slugify, sortIndexing, toCsv, unhealthyComponents, workspaceIdOf } = await import("../src/modules/platform/model.ts");
 
 const { userFilter } = await import("../src/modules/platform/api.ts");
 

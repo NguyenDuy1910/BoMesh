@@ -5,8 +5,10 @@ import { useMemo } from "react";
 
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/components/ui/Toast";
+import { knowledgeCoreText } from "@/i18n/messages/knowledge-core";
 import { errorMessage, resourceId } from "@/lib/api/client";
-import { fmtDate, plural } from "@/lib/format";
+import { fmtDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useCopyShareLink } from "@/modules/shares/queries";
 
@@ -50,6 +52,7 @@ export function useDocumentOperations() {
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const copyShareLink = useCopyShareLink();
+  const t = useMessages(knowledgeCoreText).operations;
 
   return useMemo(() => {
     const refresh = () => invalidateKnowledge(qc, ws);
@@ -61,7 +64,7 @@ export function useDocumentOperations() {
         else await deleteSavedItem(ws, doc.name);
         void qc.invalidateQueries({ queryKey: knowledgeKeys.saved(ws) });
         if (!quiet) {
-          toast(saved ? `Đã lưu “${doc.title}”` : `Đã bỏ lưu “${doc.title}”`, { undo: () => void setSaved(doc, !saved, { quiet: true }) });
+          toast(saved ? t.saved({ title: doc.title }) : t.unsaved({ title: doc.title }), { undo: () => void setSaved(doc, !saved, { quiet: true }) });
         }
       } catch (error) {
         fail(error);
@@ -72,7 +75,7 @@ export function useDocumentOperations() {
       try {
         await Promise.all(docs.map((d) => undeleteItem(ws, d.name)));
         refresh();
-        toast(docs.length === 1 ? `Đã khôi phục “${docs[0].title}”` : `Đã khôi phục ${plural(docs.length, "document")}`);
+        toast(docs.length === 1 ? t.restoredOne({ title: docs[0].title }) : t.restored(docs.length));
       } catch (error) {
         fail(error);
       }
@@ -88,16 +91,16 @@ export function useDocumentOperations() {
         if (!docs.length) return false;
         const one = docs.length === 1;
         const ok = await confirm({
-          title: one ? `Lưu trữ “${docs[0].title}”?` : `Lưu trữ ${plural(docs.length, "document")}?`,
-          description: `${one ? "Tài liệu" : "Các tài liệu"} sẽ không còn xuất hiện trong câu trả lời và tìm kiếm. Bạn có thể hoàn tác.`,
-          confirmLabel: "Lưu trữ",
+          title: one ? t.archiveOneTitle({ title: docs[0].title }) : t.archiveTitle(docs.length),
+          description: one ? t.archiveOneDescription : t.archiveDescription,
+          confirmLabel: t.archive,
           tone: "danger",
         });
         if (!ok) return false;
         try {
           await Promise.all(docs.map((d) => deleteItem(ws, d.name)));
           refresh();
-          toast(one ? `Đã lưu trữ “${docs[0].title}”` : `Đã lưu trữ ${plural(docs.length, "document")}`, { undo: () => void restore(docs) });
+          toast(one ? t.archivedOne({ title: docs[0].title }) : t.archived(docs.length), { undo: () => void restore(docs) });
           return true;
         } catch (error) {
           refresh();
@@ -110,7 +113,7 @@ export function useDocumentOperations() {
         try {
           await publishItem(ws, doc.name);
           refresh();
-          toast(`Đã công bố “${doc.title}”`, { undo: () => void unpublishItem(ws, doc.name).then(refresh, fail) });
+          toast(t.published({ title: doc.title }), { undo: () => void unpublishItem(ws, doc.name).then(refresh, fail) });
         } catch (error) {
           fail(error);
         }
@@ -120,7 +123,7 @@ export function useDocumentOperations() {
         try {
           await unpublishItem(ws, doc.name);
           refresh();
-          toast(`Đã ngừng công bố “${doc.title}”`, { undo: () => void publishItem(ws, doc.name).then(refresh, fail) });
+          toast(t.unpublished({ title: doc.title }), { undo: () => void publishItem(ws, doc.name).then(refresh, fail) });
         } catch (error) {
           fail(error);
         }
@@ -132,7 +135,7 @@ export function useDocumentOperations() {
           const item = await verifyItem(ws, doc.name);
           refresh();
           const due = item.document?.verification?.nextReviewTime;
-          toast(due ? `Đã xác minh “${doc.title}” đến ${fmtDate(due)}` : `Đã xác minh “${doc.title}”`);
+          toast(due ? t.verifiedUntil({ title: doc.title, date: fmtDate(due) }) : t.verified({ title: doc.title }));
         } catch (error) {
           fail(error);
         }
@@ -143,12 +146,12 @@ export function useDocumentOperations() {
         try {
           await Promise.all(docs.map((d) => moveItem(ws, d.name, destination.name)));
           refresh();
-          toast(`Đã di chuyển ${plural(docs.length, "document")} đến ${destination.displayName}`, {
+          toast(t.moved({ count: docs.length, to: destination.displayName }), {
             undo: from
               ? () =>
                   void Promise.all(docs.map((d) => moveItem(ws, d.name, from))).then(() => {
                     refresh();
-                    toast(`Đã chuyển ${plural(docs.length, "document")} về chỗ cũ`);
+                    toast(t.movedBack(docs.length));
                   }, fail)
               : undefined,
           });
@@ -163,7 +166,7 @@ export function useDocumentOperations() {
       async download(doc: DocRef) {
         try {
           await downloadItem(ws, doc.name, doc.fileName || doc.title);
-          toast(`Đã tải xuống ${doc.fileName || doc.title}`);
+          toast(t.downloaded({ name: doc.fileName || doc.title }));
         } catch (error) {
           fail(error);
         }
@@ -174,5 +177,5 @@ export function useDocumentOperations() {
         await copyShareLink(`workspaces/${ws}/items/${resourceId(doc.name)}`);
       },
     };
-  }, [qc, ws, copyShareLink]);
+  }, [qc, ws, copyShareLink, t]);
 }

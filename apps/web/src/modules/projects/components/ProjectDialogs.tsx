@@ -4,7 +4,9 @@ import { Button, Description, FieldError, Input, Label, TextField } from "@herou
 import { FolderPlus, Pencil, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { projectsText } from "@/i18n/messages/projects";
 import { errorMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 
 import { useProjectActions } from "../actions";
@@ -28,6 +30,7 @@ export function ProjectDialogs() {
 }
 
 function NameDialog({ dialog }: { dialog: ProjectDialog }) {
+  const t = useMessages(projectsText);
   const actions = useProjectActions();
   const projects = useProjects();
   const conversation = dialog.kind === "rename-conversation" ? dialog.conversation : dialog.kind === "new-project" ? dialog.conversation : undefined;
@@ -44,9 +47,9 @@ function NameDialog({ dialog }: { dialog: ProjectDialog }) {
   const value = name.trim();
   const self = dialog.kind === "rename-project" ? dialog.project.id : null;
   const problem = !value
-    ? "Nhập tên."
+    ? t.dialog.nameRequired
     : !renamingConversation && (projects.data ?? []).some((p) => p.id !== self && p.displayName.trim().toLowerCase() === value.toLowerCase())
-      ? "Bạn đã có một dự án với tên này."
+      ? t.dialog.duplicate
       : "";
   const error = (touched ? problem : "") || failure;
 
@@ -68,8 +71,8 @@ function NameDialog({ dialog }: { dialog: ProjectDialog }) {
   }
 
   const creating = dialog.kind === "new-project";
-  const title = renamingConversation ? "Đổi tên cuộc trò chuyện" : creating ? "Tạo dự án" : "Đổi tên dự án";
-  const hint = creating ? (conversation ? `“${conversationTitle(conversation)}” sẽ được chuyển vào dự án này.` : "Chỉ bạn mới thấy các dự án của mình.") : "";
+  const title = renamingConversation ? t.dialog.renameConversation : creating ? t.dialog.create : t.dialog.renameProject;
+  const hint = creating ? (conversation ? t.dialog.moveHint({ title: conversationTitle(conversation) }) : t.dialog.private) : "";
   return (
     <KnowledgeModal
       isOpen
@@ -77,16 +80,16 @@ function NameDialog({ dialog }: { dialog: ProjectDialog }) {
       size="sm"
       icon={creating ? FolderPlus : Pencil}
       title={title}
-      description={creating ? "Gom các cuộc trò chuyện liên quan lại với nhau, cùng tài liệu mà mọi cuộc trò chuyện mới sẽ bắt đầu từ đó." : undefined}
+      description={creating ? t.dialog.createDescription : undefined}
       guard={busy}
       footer={
         <>
           <Button variant="ghost" onPress={closeProjectDialog} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
             {creating ? <Plus className="i" aria-hidden /> : null}
-            {creating ? "Tạo dự án" : "Đổi tên"}
+            {creating ? t.dialog.create : t.common.rename}
           </Button>
         </>
       }
@@ -104,8 +107,8 @@ function NameDialog({ dialog }: { dialog: ProjectDialog }) {
           autoFocus
           fullWidth
         >
-          <Label>Tên</Label>
-          <Input translate="no" placeholder={creating ? "VD: Rà soát quyền truy cập hằng quý" : undefined} />
+          <Label>{t.dialog.name}</Label>
+          <Input translate="no" placeholder={creating ? t.dialog.placeholder : undefined} />
           {hint && !error ? <Description translate={conversation ? "no" : undefined}>{hint}</Description> : null}
           <FieldError>{error}</FieldError>
         </TextField>

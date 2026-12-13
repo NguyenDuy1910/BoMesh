@@ -63,6 +63,7 @@ export interface AtlasCollection {
 export interface CollectionInput {
   name: string;
   parentItem?: string;
+  /** Shown as is: the caller names an untitled collection (this module carries no interface text). */
   displayName?: string;
   description?: string;
   documentCount?: number;
@@ -106,7 +107,7 @@ export function buildCollectionTree(items: readonly CollectionInput[]): {
     return {
       kind: "collection",
       name: i.name,
-      displayName: i.displayName || "Kho tài liệu chưa đặt tên",
+      displayName: i.displayName ?? "",
       description: i.description ?? "",
       tone,
       depth,
@@ -151,7 +152,8 @@ export const unclassifiedName = (scheme: string) => `${scheme}/unclassified`;
 export function buildConceptTree(
   concepts: readonly ConceptInput[],
   counts: ReadonlyMap<string, number>,
-  unclassified: { name: string; count: number },
+  /** Not classified: its container name, documents and the name the caller shows for it. */
+  unclassified: { name: string; count: number; displayName?: string },
   real: Readonly<Record<string, number>> = {},
 ): AtlasCollection[] {
   const drawn = new Map(concepts.filter((c) => (counts.get(c.name) ?? 0) > 0).map((c) => [c.name, c]));
@@ -191,7 +193,7 @@ export function buildConceptTree(
     roots.push({
       kind: "unclassified",
       name: unclassified.name,
-      displayName: "Chưa phân loại",
+      displayName: unclassified.displayName ?? "",
       description: "",
       tone: "",
       depth: 1,

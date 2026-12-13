@@ -1,5 +1,8 @@
+import { LOCALES } from "@/i18n/messages";
+import { requestsText } from "@/i18n/messages/requests";
 import type { Schema } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
+import { activeLang, textOf } from "@/lib/i18n";
 import type { ChipVariant, Tone } from "@/components/ui";
 
 /**
@@ -23,15 +26,15 @@ export const isHandledKind = (r: Request) => r.kind === "SERVICE" || r.kind === 
 /** Preview status keys (`STATUS.svc`). */
 export type RequestStatus = "submitted" | "in_review" | "needs_info" | "approved" | "declined" | "completed" | "withdrawn";
 
-/** `[tone, label, variant?]` — preview `STATUS.svc`, the requester's wording. */
-export const REQUEST_STATUS: Record<RequestStatus, readonly [Tone, string, ChipVariant?]> = {
-  submitted: ["default", "Đã gửi"],
-  in_review: ["accent", "Chờ duyệt"],
-  needs_info: ["warning", "Cần bạn phản hồi"],
-  approved: ["success", "Đã phê duyệt"],
-  declined: ["danger", "Đã từ chối"],
-  completed: ["success", "Xong", "tertiary"],
-  withdrawn: ["default", "Đã rút lại"],
+/** `[tone, variant?]` — preview `STATUS.svc`; the requester's wording is `requestsText.status`. */
+export const REQUEST_STATUS: Record<RequestStatus, readonly [Tone, ChipVariant?]> = {
+  submitted: ["default"],
+  in_review: ["accent"],
+  needs_info: ["warning"],
+  approved: ["success"],
+  declined: ["danger"],
+  completed: ["success", "tertiary"],
+  withdrawn: ["default"],
 };
 
 /** Status of a request in preview terms: an OPEN request someone took is "In review". */
@@ -99,8 +102,9 @@ export const byUpdated = (a: Request, b: Request) => updatedMs(b) - updatedMs(a)
 
 /** What the list shows as the request's name: the question, else the title or the type's name. */
 export function requestTitle(r: Request, type?: RequestType | null): string {
-  if (isQuestion(r)) return (r.question ?? "").trim() || r.title || "Câu hỏi";
-  return r.title || type?.displayName || "Yêu cầu";
+  const t = textOf(requestsText).untitled;
+  if (isQuestion(r)) return (r.question ?? "").trim() || r.title || t.question;
+  return r.title || type?.displayName || t.request;
 }
 
 /** Short human reference for a request (the API ID is a UUID). */
@@ -110,11 +114,12 @@ const MIN = 60_000;
 const HOUR = 3_600_000;
 const DAY = 86_400_000;
 
-/** `12 phút`, `5 giờ`, `3 ngày` (preview `span`). */
+/** `12 min`, `5 hours`, `3 days` (preview `span`). */
 export function span(d: number): string {
-  if (d < HOUR - MIN / 2) return `${Math.max(1, Math.round(d / MIN))} phút`;
-  if (Math.round(d / HOUR) < 24) return `${Math.round(d / HOUR)} giờ`;
-  return `${Math.round(d / DAY)} ngày`;
+  const t = textOf(requestsText).span;
+  if (d < HOUR - MIN / 2) return t.minutes(Math.max(1, Math.round(d / MIN)));
+  if (Math.round(d / HOUR) < 24) return t.hours(Math.round(d / HOUR));
+  return t.days(Math.round(d / DAY));
 }
 
 /** `slaDuration` ("259200s") in whole days, at least 1; `null` without an SLA. */
@@ -128,7 +133,7 @@ export function slaDays(t: RequestType | null | undefined): number | null {
 export function slaUsual(t: RequestType | null | undefined): string | null {
   const d = slaDays(t);
   if (d === null) return null;
-  return d <= 1 ? "Thường vào ngày làm việc tiếp theo" : `Thường ${d} ngày làm việc`;
+  return d <= 1 ? textOf(requestsText).sla.usualNextDay : textOf(requestsText).sla.usualDays(d);
 }
 
 export interface Sla {
@@ -139,25 +144,27 @@ export interface Sla {
 
 /** SLA for staff: due in / overdue / paused while waiting for the requester (preview `sla`). */
 export function slaOf(r: Request, now = Date.now()): Sla {
-  if (!isOpen(r)) return { text: "Đã đóng " + relInline(r.closeTime ?? r.updateTime), tone: "muted" };
-  if (r.state === "NEEDS_INFO") return { text: "Đã tạm dừng", tone: "muted", tip: "Thời gian tạm dừng khi chờ người yêu cầu" };
+  const t = textOf(requestsText).sla;
+  if (!isOpen(r)) return { text: t.closed({ when: relInline(r.closeTime ?? r.updateTime) }), tone: "muted" };
+  if (r.state === "NEEDS_INFO") return { text: t.paused, tone: "muted", tip: t.pausedTip };
   const due = dueMs(r);
-  if (!Number.isFinite(due)) return { text: "Không có thời hạn", tone: "muted" };
+  if (!Number.isFinite(due)) return { text: t.noDue, tone: "muted" };
   const d = due - now;
-  if (d < 0) return { text: "Quá hạn " + span(-d), tone: "danger" };
-  return { text: "Đến hạn sau " + span(d), tone: d < DAY ? "warning" : "" };
+  if (d < 0) return { text: t.overdue({ span: span(-d) }), tone: "danger" };
+  return { text: t.dueIn({ span: span(d) }), tone: d < DAY ? "warning" : "" };
 }
 
 /** "Tue, Nov 8" (preview `fmtDay`). */
 export function fmtDay(value: string | undefined): string {
   const t = ms(value);
   if (!Number.isFinite(t)) return "—";
-  return new Date(t).toLocaleDateString("vi-VN", { weekday: "short", month: "short", day: "numeric" });
+  return new Date(t).toLocaleDateString(LOCALES[activeLang()], { weekday: "short", month: "short", day: "numeric" });
 }
 
 /** "the teaching team" / "the office" / "the team", by space type (preview `teamWord`). */
 export function teamWord(space: Pick<Space, "spaceType"> | null | undefined): string {
-  return space?.spaceType === "course" ? "nhóm giảng dạy" : space?.spaceType === "office" ? "văn phòng" : "nhóm";
+  const t = textOf(requestsText).team;
+  return space?.spaceType === "course" ? t.course : space?.spaceType === "office" ? t.office : t.team;
 }
 
 export const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -173,8 +180,8 @@ export function clip(value: string | null | undefined, n: number): string {
 /** Staff roles of a space member (`roles/spaceLead`, `roles/spaceStaff`). */
 export const STAFF_ROLES = ["roles/spaceLead", "roles/spaceStaff"];
 export function roleLabel(roles: readonly string[] | undefined): string {
-  if (roles?.includes("roles/spaceLead")) return "Trưởng nhóm";
-  if (roles?.includes("roles/spaceStaff")) return "Nhân viên";
+  if (roles?.includes("roles/spaceLead")) return textOf(requestsText).role.lead;
+  if (roles?.includes("roles/spaceStaff")) return textOf(requestsText).role.staff;
   return "";
 }
 
@@ -200,21 +207,20 @@ export interface CheckLine {
  * `eligibility` null means the server could not evaluate yet (`wait`).
  */
 export function checkLines(rules: readonly RequestTypeRule[], eligibility: Request["eligibility"] | null, team: string): CheckLine[] {
+  const t = textOf(requestsText).check;
   const triggered = new Map((eligibility?.results ?? []).map((r) => [r.condition ?? "", r]));
   return rules.map((rule, i) => {
     const label = rule.message || rule.condition;
     const key = `${i}:${rule.condition}`;
-    if (!eligibility) return { key, state: "wait", label, detail: "Điền thông tin để kiểm tra quy tắc này.", cite: rule.policyCitation };
+    if (!eligibility) return { key, state: "wait", label, detail: t.waitDetail, cite: rule.policyCitation };
     const hit = triggered.get(rule.condition);
     if (!hit) return { key, state: "pass", label, cite: rule.policyCitation };
     if (hit.severity === "BLOCK") {
       const fixable = /\bfields\./.test(rule.condition);
-      const consequence = fixable
-        ? `${capital(team)} không thể chấp nhận yêu cầu như hiện tại. Hãy sửa thông tin, hoặc hỏi họ xem có ngoại lệ nào áp dụng cho bạn không.`
-        : `${capital(team)} không chấp nhận được yêu cầu này. Hãy hỏi họ xem có ngoại lệ nào áp dụng cho bạn không.`;
-      return { key, state: "fail", label, detail: "Yêu cầu của bạn chưa đáp ứng quy tắc này.", consequence, cite: hit.policyCitation, fixable };
+      const consequence = fixable ? t.fixable({ team: capital(team) }) : t.blocked({ team: capital(team) });
+      return { key, state: "fail", label, detail: t.failDetail, consequence, cite: hit.policyCitation, fixable };
     }
-    return { key, state: "warn", label, detail: "Bạn vẫn có thể gửi; văn phòng sẽ cân nhắc điều này.", cite: hit.policyCitation };
+    return { key, state: "warn", label, detail: t.warnDetail, cite: hit.policyCitation };
   });
 }
 
@@ -223,7 +229,7 @@ export function sentCheckLines(r: Request): CheckLine[] {
   return (r.eligibility?.results ?? []).map((res, i) => ({
     key: `${i}:${res.condition}`,
     state: res.severity === "BLOCK" ? "fail" : "warn",
-    label: res.message || res.condition || "Quy tắc",
+    label: res.message || res.condition || textOf(requestsText).check.rule,
     cite: res.policyCitation,
   }));
 }
@@ -246,12 +252,13 @@ export function initialValues(fields: readonly RequestTypeField[], query: URLSea
 
 /** Client validation (preview `validate`): required values and whole numbers. */
 export function validateValues(fields: readonly RequestTypeField[], vals: FieldValues): Record<string, string> {
+  const t = textOf(requestsText).invalid;
   const e: Record<string, string> = {};
   for (const f of fields) {
     const v = String(vals[f.key] ?? "").trim();
     if (f.required && (!v || (f.type === "BOOLEAN" && v !== "true")))
-      e[f.key] = f.type === "SELECT" ? "Chọn một tùy chọn." : f.key === "reason" ? "Thêm lý do. Một câu là đủ." : "Trường này là bắt buộc.";
-    else if (f.type === "NUMBER" && v && !Number.isFinite(Number(v))) e[f.key] = "Nhập một số.";
+      e[f.key] = f.type === "SELECT" ? t.chooseOption : f.key === "reason" ? t.addReason : t.required;
+    else if (f.type === "NUMBER" && v && !Number.isFinite(Number(v))) e[f.key] = t.number;
   }
   return e;
 }
@@ -274,10 +281,10 @@ export function toStruct(fields: readonly RequestTypeField[], vals: FieldValues)
 /** A field value as the details card shows it. */
 export function fieldText(f: RequestTypeField | undefined, v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
-  if (typeof v === "boolean") return v ? "Có" : "Không";
+  if (typeof v === "boolean") return v ? textOf(requestsText).yes : textOf(requestsText).no;
   if (f?.type === "DATE" && typeof v === "string") {
     const t = Date.parse(v);
-    if (Number.isFinite(t)) return new Date(t).toLocaleDateString("vi-VN", { year: "numeric", month: "short", day: "numeric" });
+    if (Number.isFinite(t)) return new Date(t).toLocaleDateString(LOCALES[activeLang()], { year: "numeric", month: "short", day: "numeric" });
   }
   return String(v);
 }

@@ -3,6 +3,9 @@
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { knowledgeText } from "@/i18n/messages/knowledge";
+import { useMessages } from "@/lib/i18n";
+
 /** Quick searches show no status line; past these, "Searching…" and then why it can take a while. */
 const SHOW_AFTER_MS = 1_500;
 const SLOW_AFTER_MS = 6_000;
@@ -13,6 +16,7 @@ const SLOW_AFTER_MS = 6_000;
  * backstop) with an error that offers Try again, so this line never stays forever.
  */
 export function SearchProgress({ active }: { active: boolean }) {
+  const t = useMessages(knowledgeText).search;
   const [phase, setPhase] = useState<0 | 1 | 2>(0);
   useEffect(() => {
     setPhase(0);
@@ -28,7 +32,7 @@ export function SearchProgress({ active }: { active: boolean }) {
   return (
     <p className="search-progress" role="status">
       <LoaderCircle className="i spin" aria-hidden />
-      <span>{phase === 1 ? "Đang tìm…" : "Vẫn đang tìm. Tìm theo ý nghĩa có thể mất vài giây."}</span>
+      <span>{phase === 1 ? t.searching : t.slow}</span>
     </p>
   );
 }

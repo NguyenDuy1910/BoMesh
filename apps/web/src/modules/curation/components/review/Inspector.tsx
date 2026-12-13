@@ -25,8 +25,11 @@ import { useState, type ReactNode } from "react";
 
 import { EmptyState, FileIcon, IconButton, LinkButton as TextLink } from "@/components/ui";
 import { toast } from "@/components/ui/Toast";
+import { curationCoreText } from "@/i18n/messages/curation-core";
+import { reviewText } from "@/i18n/messages/review";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { downloadItem } from "@/modules/knowledge/api";
 import { ConceptPicker } from "@/modules/knowledge/components/ConceptPicker";
@@ -49,11 +52,12 @@ import type { Draft, SubView } from "./types";
  */
 export function DocPane({ view: v }: { view: SubView }) {
   const { id: ws } = useWorkspace();
+  const t = useMessages(reviewText).inspector;
   const item = v.sub.item;
   const [counted, setCounted] = useState<{ item: string; pages: number }>();
   const pages = counted && counted.item === item?.name ? counted.pages : 0;
   return (
-    <section className="cur-pane" aria-label="Xem trước">
+    <section className="cur-pane" aria-label={t.preview}>
       <header className="cur-pane__bar">
         <FileIcon name={v.fileName} mime={v.mime} size="sm" />
         <span className="cur-pane__title truncate" title={v.title} translate="no">
@@ -63,7 +67,7 @@ export function DocPane({ view: v }: { view: SubView }) {
           <>
             {pages ? <span className="cur-pane__meta num">{plural(pages, "page")}</span> : null}
             <TextLink href={`/doc/${resourceId(item.name)}`} icon={ExternalLink}>
-              Mở bản xem trước đầy đủ
+              {t.openFullPreview}
             </TextLink>
           </>
         ) : null}
@@ -80,7 +84,7 @@ export function DocPane({ view: v }: { view: SubView }) {
             }
           />
         ) : (
-          <EmptyState icon={FileGlyph} compact title="Chưa có bản xem trước" />
+          <EmptyState icon={FileGlyph} compact title={t.noPreview} />
         )}
       </div>
     </section>
@@ -116,6 +120,7 @@ export interface InspectorProps {
  */
 export function Inspector(p: InspectorProps) {
   const { view: v } = p;
+  const t = useMessages(reviewText).inspector;
   const c = v.sub.contribution;
   const last = lastEvent(c);
   const item = v.sub.item;
@@ -123,7 +128,7 @@ export function Inspector(p: InspectorProps) {
   return (
     <aside className="cur-detail cur-insp" id="cur-detail" aria-label={v.title}>
       <header className="cur-detail__head">
-        <IconButton icon={ArrowLeft} tip="Quay lại hàng chờ" onPress={p.onBack} className="cur-back" />
+        <IconButton icon={ArrowLeft} tip={t.backToQueue} onPress={p.onBack} className="cur-back" />
         <div className="grow">
           <h2 className="cur-detail__title cur-detail__title--doc" translate="no">
             {v.title}
@@ -131,17 +136,17 @@ export function Inspector(p: InspectorProps) {
           {/* Who on the first line, when on the second: no separator dangling where a narrow inspector wraps. */}
           <div className="cur-detail__meta cur-detail__meta--stack">
             <span className="truncate">
-              {v.via ? "Đồng bộ từ" : "Từ"} <span className="medium">{v.via ? <SourceName source={c.source} /> : v.contributor}</span>
+              {v.via ? t.syncedFrom : t.from} <span className="medium">{v.via ? <SourceName source={c.source} /> : v.contributor}</span>
             </span>
-            <span>{`${v.resubmitted ? "Đã gửi lại" : "Đã gửi"} ${relInline(last.at)}`}</span>
+            <span>{v.resubmitted ? t.resubmitted(relInline(last.at)) : t.submitted(relInline(last.at))}</span>
             {v.analyzing ? <LifecycleChip lifecycle="analyzing" size="sm" /> : null}
           </div>
         </div>
-        {item?.name ? <IconButton icon={Eye} tip="Mở bản xem trước đầy đủ" size="sm" className="cur-peek" onPress={() => router.push(`/doc/${resourceId(item.name)}`)} /> : null}
+        {item?.name ? <IconButton icon={Eye} tip={t.openFullPreview} size="sm" className="cur-peek" onPress={() => router.push(`/doc/${resourceId(item.name)}`)} /> : null}
         <div className="cur-detail__nav">
           <span className="t-xs muted num">{`${p.pos + 1}/${p.total}`}</span>
-          <IconButton icon={ChevronUp} tip="Trước (K)" size="sm" onPress={() => p.onStep(-1)} isDisabled={p.pos <= 0} />
-          <IconButton icon={ChevronDown} tip="Tiếp (J)" size="sm" onPress={() => p.onStep(1)} isDisabled={p.pos >= p.total - 1} />
+          <IconButton icon={ChevronUp} tip={t.previous} size="sm" onPress={() => p.onStep(-1)} isDisabled={p.pos <= 0} />
+          <IconButton icon={ChevronDown} tip={t.next} size="sm" onPress={() => p.onStep(1)} isDisabled={p.pos >= p.total - 1} />
         </div>
       </header>
       <div className="cur-insp__body">
@@ -150,7 +155,7 @@ export function Inspector(p: InspectorProps) {
         {item?.document?.assessment?.verdict && item.document.assessment.verdict !== "OK" ? (
           <section className="cur-insp__sec" aria-labelledby="cur-assess-h">
             <h3 className="cur-insp__h" id="cur-assess-h">
-              Đánh giá giá trị
+              {t.valueAssessment}
             </h3>
             <AssessmentBody assessment={item.document.assessment} compact />
           </section>
@@ -165,6 +170,7 @@ export function Inspector(p: InspectorProps) {
 /* ── The contributor's note and what the assistant found ── */
 
 function Context({ view: v, memberNames, onCompare }: { view: SubView; memberNames: ReadonlyMap<string, string>; onCompare: (related: string) => void }) {
+  const t = useMessages(reviewText).inspector;
   const c = v.sub.contribution;
   const last = lastEvent(c);
   const note = last.kind === "RESUBMITTED" && last.message ? last.message : c.note;
@@ -177,7 +183,7 @@ function Context({ view: v, memberNames, onCompare }: { view: SubView; memberNam
       {note ? (
         // The contributor's words, as a quiet quote under who sent it (the caption is for screen readers).
         <figure className="cur-note">
-          <figcaption className="sr-only">Ghi chú cho người duyệt</figcaption>
+          <figcaption className="sr-only">{t.noteCaption}</figcaption>
           <blockquote translate="no">
             <NoteBody note={note} />
           </blockquote>
@@ -187,12 +193,12 @@ function Context({ view: v, memberNames, onCompare }: { view: SubView; memberNam
         <div className="cur-asked">
           <Pencil className="i i-xs" aria-hidden />
           <span>
-            Đã gửi lại sau khi {memberNames.get(asked.actor ?? "") || "một người duyệt"} yêu cầu: “<span translate="no">{asked.message}</span>”
+            {fill(t.resubmittedAfter(memberNames.get(asked.actor ?? "") || t.aReviewer), <span translate="no">{asked.message}</span>)}
           </span>
         </div>
       ) : null}
       {flags.length ? (
-        <ul className="cur-risks" aria-label="Những gì trợ lý phát hiện">
+        <ul className="cur-risks" aria-label={t.found}>
           {flags.map((f) => (
             <RiskRow key={f.type} flag={f} onCompare={onCompare} />
           ))}
@@ -214,7 +220,7 @@ function LinkChip({ link }: { link: NoteLink }) {
   );
 }
 
-/** The note line by line: "Label: URL" alone (an import's "Nguồn: …") is a labelled source; other addresses become chips. */
+/** The note line by line: "Label: URL" alone (an import's source line) is a labelled source; other addresses become chips. */
 function NoteBody({ note }: { note: string }) {
   return noteLines(note).map((line, i) =>
     "label" in line ? (
@@ -225,6 +231,18 @@ function NoteBody({ note }: { note: string }) {
     ) : (
       <p key={i}>{line.segments.map((s, j) => ("link" in s ? <LinkChip key={j} link={s.link} /> : s.text))}</p>
     ),
+  );
+}
+
+/** A catalog sentence with an element where it says `{name}`. */
+function fill(text: string, node: ReactNode): ReactNode {
+  const [before, after = ""] = text.split("{name}");
+  return (
+    <>
+      {before}
+      {node}
+      {after}
+    </>
   );
 }
 
@@ -243,21 +261,19 @@ function Risk({ tone, icon: Icon, title, text, action }: { tone: string; icon: L
 
 /** Risks as compact rows inside the inspector: icon, what was found, its one action — never full-width alert cards. */
 function RiskRow({ flag, onCompare }: { flag: Flag; onCompare: (related: string) => void }) {
+  const t = useMessages(reviewText).inspector;
+  const flagText = useMessages(curationCoreText).flags;
   const related = useItem(flag.type === "duplicate" || flag.type === "version" ? flag.related : null);
   const o = related.data;
   if (flag.type === "duplicate") {
-    if (!flag.related || related.isError) return <Risk tone="warning" icon={Copy} title="Có thể trùng lặp" text="Có vẻ đây là tài liệu bạn không mở được. Hãy hỏi quản trị viên không gian làm việc." />;
+    if (!flag.related || related.isError) return <Risk tone="warning" icon={Copy} title={flagText.duplicate} text={t.duplicateHidden} />;
     return (
       <Risk
         tone="warning"
         icon={Copy}
-        title="Có thể trùng lặp"
-        text={
-          <>
-            Có vẻ giống “<span translate="no">{o?.displayName ?? "…"}</span>”.
-          </>
-        }
-        action={<TextLink onPress={() => onCompare(flag.related!)}>So sánh</TextLink>}
+        title={flagText.duplicate}
+        text={fill(t.looksLike, <span translate="no">{o?.displayName ?? "…"}</span>)}
+        action={<TextLink onPress={() => onCompare(flag.related!)}>{t.compare}</TextLink>}
       />
     );
   }
@@ -268,18 +284,14 @@ function RiskRow({ flag, onCompare }: { flag: Flag; onCompare: (related: string)
       <Risk
         tone="accent"
         icon={History}
-        title={
-          <>
-            Thay thế {ver ? `v${ver} của ` : ""}“<span translate="no">{o.displayName}</span>”
-          </>
-        }
-        text="Phiên bản hiện tại vẫn được công bố cho đến khi bạn duyệt."
-        action={<TextLink href={`/doc/${resourceId(flag.related)}`}>Mở bản hiện tại</TextLink>}
+        title={fill(ver ? t.replacesVersion(ver) : t.replaces, <span translate="no">{o.displayName}</span>)}
+        text={t.stillPublished}
+        action={<TextLink href={`/doc/${resourceId(flag.related)}`}>{t.openCurrent}</TextLink>}
       />
     );
   }
-  if (flag.type === "personal") return <Risk tone="danger" icon={Shield} title="Có thể chứa dữ liệu cá nhân" text="Không nên chia sẻ tên, điểm số hoặc số định danh. Hãy kiểm tra trước khi công bố." />;
-  return <Risk tone="default" icon={FileGlyph} title="Không tra cứu được" text="Loại tệp này không tra cứu được; mọi người chỉ có thể tải xuống." />;
+  if (flag.type === "personal") return <Risk tone="danger" icon={Shield} title={t.personalTitle} text={t.personalText} />;
+  return <Risk tone="default" icon={FileGlyph} title={flagText.format} text={t.formatText} />;
 }
 
 /* ── The form ── */
@@ -299,23 +311,23 @@ function Field({ label, tag, children, help }: { label: string; tag?: ReactNode;
   );
 }
 
-const byContributor = <span className="cur-tag cur-tag--plain">Do người gửi chọn</span>;
-
 /** Document name → Collection (who will see it) → Classification → Summary, under one quiet line saying the assistant
  *  filled them in (preview `suggestionsCard`). */
 function Classification(p: InspectorProps) {
   const { view: v, draft, setDraft } = p;
+  const text = useMessages(reviewText);
+  const say = text.inspector;
   const c = v.sub.contribution;
   const s = c.suggestions ?? {};
   const version = c.kind === "NEW_REVISION";
   const audience = useCollectionAudience(draft?.kb || v.base);
   const processed = !version && v.sub.item?.document?.indexingState === "SUCCEEDED";
   const section = (body: ReactNode) => (
-    <section className="cur-insp__sec cur-sugs" aria-label="Phân loại">
+    <section className="cur-insp__sec cur-sugs" aria-label={say.classification}>
       {processed && draft ? (
         <p className="cur-insp__sub">
           <Sparkles className="i i-xs" aria-hidden />
-          <span>Trợ lý đã điền sẵn các mục dưới đây. Kiểm tra trước khi công bố.</span>
+          <span>{say.prefilled}</span>
         </p>
       ) : null}
       {body}
@@ -325,7 +337,7 @@ function Classification(p: InspectorProps) {
     return section(
       <div className="cur-analyzing">
         <Spinner size="sm" />
-        <span>Đang đọc tệp và đối chiếu với bộ phân loại của bạn…</span>
+        <span>{say.analyzing}</span>
       </div>,
     );
   }
@@ -337,13 +349,13 @@ function Classification(p: InspectorProps) {
   const titleHelp =
     draftTitle && sugTitle && sugTitle !== v.displayName ? (
       <div className="cur-field__help cur-orig">
-        <span className="cur-orig__label">Tên gốc:</span>
+        <span className="cur-orig__label">{say.originalName}</span>
         <span className="cur-orig__name truncate" translate="no" title={v.displayName}>
           {v.displayName}
         </span>
         {draftTitle !== v.displayName ? (
           <TextLink size="sm" onPress={() => setDraft({ title: v.displayName })}>
-            Dùng tên gốc
+            {say.useOriginalName}
           </TextLink>
         ) : null}
       </div>
@@ -353,7 +365,8 @@ function Classification(p: InspectorProps) {
   const aiBase = !c.targetCollection && !!s.collection;
   // The submission's own target (often a folder, named by its path) stays a choice after picking another collection.
   const baseOpts = p.bases.map((b) => [b.name, b.displayName] as const);
-  for (const k of [v.base, draft.kb]) if (k && !baseOpts.some(([n]) => n === k)) baseOpts.push([k, p.baseNames.get(k) || "Kho tài liệu"]);
+  for (const k of [v.base, draft.kb]) if (k && !baseOpts.some(([n]) => n === k)) baseOpts.push([k, p.baseNames.get(k) || text.common.collection]);
+  const byContributor = <span className="cur-tag cur-tag--plain">{say.byContributor}</span>;
   const kbTag = version ? null : aiBase ? (
     <FieldTag value={s.collectionConfidence} edited={draft.kb !== s.collection} suggested />
   ) : draft.kb !== (c.targetCollection ?? "") ? (
@@ -365,17 +378,17 @@ function Classification(p: InspectorProps) {
     !version && !draft.kb ? (
       <div className="cur-field__help cur-field__help--warning">
         <CircleAlert className="i i-xs" aria-hidden />
-        <span>Chọn kho tài liệu để công bố</span>
+        <span>{say.chooseToPublish}</span>
       </div>
     ) : audience ? (
       <div className="cur-field__help">
         <audience.icon className="i i-xs" aria-hidden />
-        <span>{`${version ? "Giống phiên bản hiện tại · " : ""}${audience.label} sẽ thấy`}</span>
+        <span>{version ? say.audienceSameSees(audience.label) : say.audienceSees(audience.label)}</span>
       </div>
     ) : null;
 
   // Classification: one row per classification scheme, in tab order — the assistant's concepts as removable chips
-  // (suggested ones marked Chờ duyệt), each with its confidence and evidence. Reviewers add any published concept of the
+  // (suggested ones marked In review), each with its confidence and evidence. Reviewers add any published concept of the
   // scheme; a scheme that takes at most n concepts drops its oldest to make room.
   const t = p.taxonomy;
   const byName = new Map(docAssignments(t, v.sub.item?.document?.concepts).map((a) => [a.concept ?? "", a]));
@@ -387,12 +400,12 @@ function Classification(p: InspectorProps) {
     setDraft({ concepts: [...draft.concepts.filter((x) => schemeOfConcept(x) !== scheme), ...kept] });
   };
   // A changed classification is learned from (a correction; repeated ones become label proposals a workspace admin
-  // decides in Phân loại › Gợi ý). Unchanged, what's awaiting review is published as it is.
+  // decides in Classification › Suggestions). Unchanged, what's awaiting review is published as it is.
   const decideIn = p.canManageTaxonomy ? (
     <>
       {" "}
       <NextLink className="link" href={taxonomyHref("suggestions")}>
-        Quyết định ở Phân loại → Gợi ý
+        {say.decideInSuggestions}
       </NextLink>
     </>
   ) : null;
@@ -402,7 +415,7 @@ function Classification(p: InspectorProps) {
       <p className="cur-concept-note">
         {changed ? <Sparkles className="i i-xs" aria-hidden /> : <Clock className="i i-xs" aria-hidden />}
         <span>
-          <span>{changed ? "Thay đổi của bạn được dùng để cải thiện phân loại." : "Các khái niệm chờ duyệt được công bố dưới dạng gợi ý."}</span>
+          <span>{changed ? say.changedNote : say.waitingNote}</span>
           {decideIn}
         </span>
       </p>
@@ -414,15 +427,15 @@ function Classification(p: InspectorProps) {
   return section(
     <div className="cur-form">
       {version ? null : (
-        <Field label="Tên tài liệu" tag={titleTag} help={titleHelp}>
-          <TextField value={draft.title} onChange={(title) => setDraft({ title })} maxLength={512} aria-label="Tên tài liệu" isInvalid={!draftTitle}>
+        <Field label={say.documentName} tag={titleTag} help={titleHelp}>
+          <TextField value={draft.title} onChange={(title) => setDraft({ title })} maxLength={512} aria-label={say.documentName} isInvalid={!draftTitle}>
             {/* The whole name stays readable: one line growing to three; Enter never adds a line break. */}
             <TextArea rows={1} className="cur-name" translate="no" onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} />
-            <FieldError>Nhập tên tài liệu.</FieldError>
+            <FieldError>{say.enterName}</FieldError>
           </TextField>
         </Field>
       )}
-      <Field label="Kho tài liệu" tag={kbTag} help={kbHelp}>
+      <Field label={text.common.collection} tag={kbTag} help={kbHelp}>
         {version ? (
           <div className="cur-fixed">
             <span className="truncate" translate="no">
@@ -430,11 +443,11 @@ function Classification(p: InspectorProps) {
             </span>
           </div>
         ) : (
-          <PlainSelect label="Kho tài liệu" value={draft.kb} options={baseOpts} placeholder="Chọn kho tài liệu" onChange={(kb) => setDraft({ kb })} />
+          <PlainSelect label={text.common.collection} value={draft.kb} options={baseOpts} placeholder={say.chooseCollection} onChange={(kb) => setDraft({ kb })} />
         )}
       </Field>
-      <Field label="Phân loại" tag={classTag} help={classNote}>
-        <div className="cur-schemes" role="group" aria-label="Phân loại">
+      <Field label={say.classification} tag={classTag} help={classNote}>
+        <div className="cur-schemes" role="group" aria-label={say.classification}>
           {schemes.length ? (
             schemes.map((scheme) => {
               const name = scheme.name ?? "";
@@ -461,7 +474,7 @@ function Classification(p: InspectorProps) {
                     suggested={ids.filter((id) => byName.get(id)?.state === "SUGGESTED")}
                   />
                   {why.length ? (
-                    <ul className="cur-why" aria-label="Vì sao chọn các khái niệm này">
+                    <ul className="cur-why" aria-label={say.whyConcepts}>
                       {why.map((a) => (
                         <li key={a.concept}>
                           <span className="medium" translate="no">
@@ -484,12 +497,12 @@ function Classification(p: InspectorProps) {
               );
             })
           ) : (
-            <span className="t-sm muted">Chưa có khái niệm</span>
+            <span className="t-sm muted">{say.noConcepts}</span>
           )}
         </div>
       </Field>
-      <Field label="Tóm tắt" tag={<FieldTag value={s.summary ? s.summaryConfidence : null} suggested={!!s.summary} edited={summaryEdited} />}>
-        <TextField value={draft.summary} onChange={(summary) => setDraft({ summary })} maxLength={280} aria-label="Tóm tắt">
+      <Field label={say.summary} tag={<FieldTag value={s.summary ? s.summaryConfidence : null} suggested={!!s.summary} edited={summaryEdited} />}>
+        <TextField value={draft.summary} onChange={(summary) => setDraft({ summary })} maxLength={280} aria-label={say.summary}>
           <TextArea rows={Math.min(8, Math.max(3, Math.ceil(draft.summary.length / 48)))} className="cur-summary" />
         </TextField>
       </Field>
@@ -503,19 +516,20 @@ function Classification(p: InspectorProps) {
  *  keeps approving unavailable shows in the form (the name's error, the collection's helper). Approving publishes only:
  *  processing came before review. */
 function DecisionBar({ view: v, draft, onApprove, onChanges, onDecline }: InspectorProps) {
+  const t = useMessages(reviewText).inspector;
   const version = v.sub.contribution.kind === "NEW_REVISION";
   return (
-    <footer className="cur-decide cur-decide--stack" role="group" aria-label="Quyết định">
+    <footer className="cur-decide cur-decide--stack" role="group" aria-label={t.decision}>
       <Button variant="primary" fullWidth onPress={onApprove} isDisabled={!draft || (!version && (!draft.kb || !cleanName(draft.title)))} isPending={!draft}>
         {draft ? <Check className="i" aria-hidden /> : null}
-        {draft ? "Duyệt và công bố" : "Đang xử lý…"}
+        {draft ? t.approve : t.processing}
       </Button>
       <div className="cur-decide__alt">
         <Button variant="outline" onPress={onChanges}>
-          Yêu cầu chỉnh sửa
+          {t.requestChanges}
         </Button>
         <Button variant="outline" className="cur-decide__decline" onPress={onDecline}>
-          Từ chối
+          {t.decline}
         </Button>
       </div>
     </footer>

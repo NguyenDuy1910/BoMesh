@@ -3,6 +3,8 @@
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
 import { Plug, Plus } from "lucide-react";
 
+import { ingestionText } from "@/i18n/messages/ingestion";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { accountLabel, appName } from "../model";
@@ -25,6 +27,7 @@ export interface AddSourceButtonProps {
  */
 export function AddSourceButton({ collection, variant = "primary", size }: AddSourceButtonProps) {
   const { can } = useWorkspace();
+  const t = useMessages(ingestionText);
   const connections = useConnections();
   if (!can("sources.create")) return null;
   const reusable = (connections.data ?? []).filter((c) => c.state === "ACTIVE");
@@ -34,7 +37,7 @@ export function AddSourceButton({ collection, variant = "primary", size }: AddSo
       <>
         <Button variant={variant} size={size} onPress={() => openWizard({ collection })}>
           <Plus className="i" aria-hidden />
-          Thêm nguồn dữ liệu
+          {t.common.addSource}
         </Button>
         <IngestionDialogs />
       </>
@@ -45,11 +48,11 @@ export function AddSourceButton({ collection, variant = "primary", size }: AddSo
       <Dropdown>
         <Button variant={variant} size={size}>
           <Plus className="i" aria-hidden />
-          Thêm nguồn dữ liệu
+          {t.common.addSource}
         </Button>
         <Dropdown.Popover placement="bottom end">
           <Dropdown.Menu
-            aria-label="Thêm nguồn dữ liệu"
+            aria-label={t.common.addSource}
             onAction={(key) => {
               const id = String(key);
               if (id === "__connect") return openWizard({ collection });
@@ -58,7 +61,7 @@ export function AddSourceButton({ collection, variant = "primary", size }: AddSo
             }}
           >
             <Dropdown.Section>
-              <Header>Dùng tài khoản đã kết nối</Header>
+              <Header>{t.addSource.useConnected}</Header>
               {reusable.map((c) => (
                 <Dropdown.Item key={c.name} id={c.name ?? ""} textValue={accountLabel(c)}>
                   <Label className="grow truncate" translate="no">
@@ -70,9 +73,9 @@ export function AddSourceButton({ collection, variant = "primary", size }: AddSo
             </Dropdown.Section>
             <Separator />
             <Dropdown.Section>
-              <Dropdown.Item id="__connect" textValue="Kết nối tài khoản khác…">
+              <Dropdown.Item id="__connect" textValue={t.addSource.connectAnother}>
                 <Plug className="i" aria-hidden />
-                <Label>Kết nối tài khoản khác…</Label>
+                <Label>{t.addSource.connectAnother}</Label>
               </Dropdown.Item>
             </Dropdown.Section>
           </Dropdown.Menu>

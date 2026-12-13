@@ -7,7 +7,9 @@ import NextLink from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState, ItemIcon, List, ListItem } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 
 import type { UpNextItem, UpNextKind } from "../queries";
 
@@ -21,13 +23,14 @@ function dayDiff(at: number): number {
 
 /** Relative, human wording for an up-next item (preview `when`): "Needs your reply", "Tomorrow, 9:00 AM", "Oldest due in 3 days". */
 export function upNextWhen(item: Pick<UpNextItem, "kind" | "at">): { text: string; tone: "" | "soon" | "danger" } {
-  if (item.kind === "reply") return { text: "Cần bạn phản hồi", tone: "soon" };
+  const t = textOf(spacesText).upNext;
+  if (item.kind === "reply") return { text: t.needsReply, tone: "soon" };
   const at = Date.parse(item.at);
   const due = item.kind === "queue";
-  if (at < Date.now()) return { text: due ? `Quá hạn lâu nhất · ${fmtDate(at)}` : fmtDate(at), tone: due ? "danger" : "" };
+  if (at < Date.now()) return { text: due ? t.oldestOverdue({ date: fmtDate(at) }) : fmtDate(at), tone: due ? "danger" : "" };
   const d = dayDiff(at);
-  const day = d <= 0 ? `hôm nay, ${fmtTime(at)}` : d === 1 ? `ngày mai, ${fmtTime(at)}` : d < 7 ? `sau ${d} ngày` : fmtDate(at);
-  return { text: due ? `Hạn sớm nhất ${day}` : day[0].toUpperCase() + day.slice(1), tone: due && d <= 1 ? "soon" : "" };
+  const day = d <= 0 ? t.today({ time: fmtTime(at) }) : d === 1 ? t.tomorrow({ time: fmtTime(at) }) : d < 7 ? t.inDays(d) : fmtDate(at);
+  return { text: due ? t.oldestDue({ when: day }) : day[0].toUpperCase() + day.slice(1), tone: due && d <= 1 ? "soon" : "" };
 }
 
 export interface UpNextListProps {
@@ -42,12 +45,11 @@ export interface UpNextListProps {
 
 /** List of up-next items, each with one action (preview `X.upNextList`). */
 export function UpNextList({ items, space, empty, renderActions }: UpNextListProps) {
+  const t = useMessages(spacesText);
   if (!items.length)
     return (
       <>
-        {empty ?? (
-          <EmptyState icon={Calendar} title="Bạn đã xử lý hết" description="Hạn chót, bài kiểm tra và yêu cầu cần bạn xử lý sẽ hiển thị ở đây." compact boxed />
-        )}
+        {empty ?? <EmptyState icon={Calendar} title={t.upNext.caughtUp} description={t.upNext.caughtUpDesc} compact boxed />}
       </>
     );
   return (

@@ -1,6 +1,8 @@
 "use client";
 
+import { collectionsText } from "@/i18n/messages/collections";
 import { api, call, listAll, requestId, resourceId, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 import { quote } from "../api";
 import type { AccessRequest, Item, Policy } from "./model";
@@ -97,7 +99,7 @@ export function createAccessRequest(workspace: string, input: { base: Item; role
         kind: "COLLECTION_ACCESS",
         collection: input.base.name,
         requestedRole: input.role === "editor" ? "roles/collectionEditor" : "roles/collectionViewer",
-        title: `Quyền truy cập ${input.base.displayName ?? ""}`.slice(0, 200),
+        title: textOf(collectionsText).requestTitle({ name: input.base.displayName ?? "" }).slice(0, 200),
         question: input.reason,
       },
     }),

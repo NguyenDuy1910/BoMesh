@@ -5,6 +5,8 @@ import { MoreHorizontal, type LucideIcon } from "lucide-react";
 import { Fragment } from "react";
 
 import { IconButton } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
+import { useMessages } from "@/lib/i18n";
 
 export interface MenuAction {
   id: string;
@@ -17,7 +19,9 @@ export interface MenuAction {
 }
 
 /** ⋯ menu (preview `iconBtn('more', …, { menu })`): the rarer actions of a row, drawer or card. */
-export function MoreMenu({ actions, label = "Thao tác khác", size = "sm" }: { actions: readonly MenuAction[]; label?: string; size?: "sm" | "md" }) {
+export function MoreMenu({ actions, label: given, size = "sm" }: { actions: readonly MenuAction[]; label?: string; size?: "sm" | "md" }) {
+  const t = useMessages(peopleText);
+  const label = given ?? t.common.moreActions;
   if (!actions.length) return null;
   return (
     <Dropdown>

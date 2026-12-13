@@ -3,7 +3,9 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useMemo } from "react";
 
+import { mapText } from "@/i18n/messages/map";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useMemberHome } from "@/modules/member-home/queries";
 
@@ -69,6 +71,7 @@ export function useFreshCount({ enabled = true }: { enabled?: boolean } = {}) {
 /** Every shared collection the caller can see (locked roots included; personal ones are never drawn), as roots with their nested collections. */
 export function useAtlasTree({ enabled = true }: { enabled?: boolean } = {}) {
   const { id, visitor } = useWorkspace();
+  const untitled = useMessages(mapText).kinds.untitledCollection;
   const query = useQuery({
     queryKey: visitor ? [...atlasKeys.collections(id), "visitor"] : atlasKeys.collections(id),
     // A visitor reads what all members read: no LOCKED collections (auth_contract.md "Visitor preview").
@@ -81,7 +84,7 @@ export function useAtlasTree({ enabled = true }: { enabled?: boolean } = {}) {
     const input: CollectionInput[] = items.map((i) => ({
       name: i.name ?? "",
       parentItem: i.parentItem ?? "",
-      displayName: i.displayName ?? "",
+      displayName: i.displayName || untitled,
       description: i.collection?.description ?? "",
       documentCount: i.collection?.documentCount ?? 0,
       locked: isLocked(i),
@@ -92,7 +95,7 @@ export function useAtlasTree({ enabled = true }: { enabled?: boolean } = {}) {
       ...buildCollectionTree(input),
       items: new Map(items.map((i) => [i.name ?? "", i])),
     };
-  }, [query.data]);
+  }, [query.data, untitled]);
   return { ...query, ...tree };
 }
 
@@ -193,6 +196,7 @@ const NO_LOCKED: AtlasCollection[] = [];
  */
 export function useAtlasLens(lens: string, real: Readonly<Record<string, number>>): AtlasLensData {
   const taxonomy = useTaxonomy("classification");
+  const unclassifiedLabel = useMessages(mapText).kinds.unclassified;
   const t = taxonomy.data;
   const scheme = lens === COLLECTIONS_LENS ? undefined : schemeByName(t, lens);
   const schemeName = scheme?.name ?? "";
@@ -208,8 +212,11 @@ export function useAtlasLens(lens: string, real: Readonly<Record<string, number>
     [lensCounts.published, t],
   );
   const roots = useMemo(
-    () => (scheme ? buildConceptTree(input, lensCounts.counts, { name: unclassifiedName(schemeName), count: lensCounts.unclassified }, real) : []),
-    [scheme, schemeName, input, lensCounts.counts, lensCounts.unclassified, real],
+    () =>
+      scheme
+        ? buildConceptTree(input, lensCounts.counts, { name: unclassifiedName(schemeName), count: lensCounts.unclassified, displayName: unclassifiedLabel }, real)
+        : [],
+    [scheme, schemeName, input, lensCounts.counts, lensCounts.unclassified, real, unclassifiedLabel],
   );
   const placesOf = useMemo(() => {
     if (!scheme) return parentPlaces;
@@ -250,6 +257,7 @@ export function useAtlasLens(lens: string, real: Readonly<Record<string, number>
   };
 }
 
+// i18n-exempt: Vietnamese overview-style titles are matched in document titles (content), not shown
 const INTRO = /\b(overview|introduction|getting started|start here|read me|readme)\b|giới thiệu|tổng quan|bắt đầu|hướng dẫn chung/i;
 
 /** The standard reading order inside a group: overview-style titles, then the most opened (popular), then by name. */

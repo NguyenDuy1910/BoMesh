@@ -5,8 +5,12 @@
  * (`Source.schedule {cron, timeZone}`); no schedule means Manual. This module
  * converts between that and the preview's form (Manual / Daily / Weekly, day,
  * time on the hour, time zone) and works out the next sync time in the
- * source's own zone. Pure: no React, no API.
+ * source's own zone. No React, no API; words come from the Sources catalog
+ * in the active language.
  */
+
+import { ingestionText } from "@/i18n/messages/ingestion";
+import { textOf } from "@/lib/i18n";
 
 export type Frequency = "manual" | "daily" | "weekly";
 export type Day = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
@@ -25,36 +29,29 @@ export interface ScheduleValue {
   timeZone?: string;
 }
 
-export const DAYS: readonly (readonly [Day, string])[] = [
-  ["Mon", "Thứ Hai"],
-  ["Tue", "Thứ Ba"],
-  ["Wed", "Thứ Tư"],
-  ["Thu", "Thứ Năm"],
-  ["Fri", "Thứ Sáu"],
-  ["Sat", "Thứ Bảy"],
-  ["Sun", "Chủ Nhật"],
-];
+/** Days in form order; their names are `schedule.days[dayKey(day)]` in the Sources catalog. */
+export const DAYS: readonly Day[] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
-/** Short day names ("T2" … "CN") for schedule sentences. */
-const DAY_SHORT: Readonly<Record<Day, string>> = { Mon: "T2", Tue: "T3", Wed: "T4", Thu: "T5", Fri: "T6", Sat: "T7", Sun: "CN" };
+/** A day's key in the Sources catalog (`schedule.days`, `schedule.dayShort`). */
+export const dayKey = (day: Day) => day.toLowerCase() as Lowercase<Day>;
 
-export const TIME_ZONES: readonly (readonly [string, string])[] = [
-  ["Asia/Ho_Chi_Minh", "TP. Hồ Chí Minh (GMT+7)"],
-  ["Asia/Singapore", "Singapore (GMT+8)"],
-  ["Asia/Tokyo", "Tokyo (GMT+9)"],
-  ["Europe/London", "London (GMT+1)"],
-  ["America/New_York", "New York (GMT−4)"],
-  ["UTC", "UTC"],
-];
+/** The offered zones as `[IANA zone, label]`. */
+export function timeZones(): readonly (readonly [string, string])[] {
+  return [
+    ["Asia/Ho_Chi_Minh", textOf(ingestionText).schedule.hoChiMinh],
+    ["Asia/Singapore", "Singapore (GMT+8)"],
+    ["Asia/Tokyo", "Tokyo (GMT+9)"],
+    ["Europe/London", "London (GMT+1)"],
+    ["America/New_York", "New York (GMT−4)"],
+    ["UTC", "UTC"],
+  ];
+}
 
 /** Every hour, "00:00" … "23:00". */
 export const TIMES: readonly string[] = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`);
 
-export const FREQUENCIES: readonly { value: Frequency; label: string }[] = [
-  { value: "manual", label: "Thủ công" },
-  { value: "daily", label: "Hằng ngày" },
-  { value: "weekly", label: "Hằng tuần" },
-];
+/** Frequencies in form order; their labels are `schedule.freq[frequency]` in the Sources catalog. */
+export const FREQUENCIES: readonly Frequency[] = ["manual", "daily", "weekly"];
 
 export const DEFAULT_DRAFT: ScheduleDraft = { freq: "daily", day: "Mon", time: "02:00", tz: "Asia/Ho_Chi_Minh" };
 
@@ -106,14 +103,15 @@ export function draftFrom(schedule: ScheduleValue | undefined | null): { draft: 
 
 /** "Manual", "Daily at 02:00", "Weekly on Mon at 06:00", or "Custom schedule". */
 export function draftText(draft: ScheduleDraft): string {
-  if (draft.freq === "manual") return "Thủ công";
-  if (draft.freq === "daily") return `Hằng ngày lúc ${draft.time}`;
-  return `Hằng tuần vào ${DAY_SHORT[draft.day]} lúc ${draft.time}`;
+  const t = textOf(ingestionText).schedule;
+  if (draft.freq === "manual") return t.freq.manual;
+  if (draft.freq === "daily") return t.dailyAt({ time: draft.time });
+  return t.weeklyOn({ day: t.dayShort[dayKey(draft.day)], time: draft.time });
 }
 
 export function scheduleText(schedule: ScheduleValue | undefined | null): string {
   const { draft, custom } = draftFrom(schedule);
-  return custom ? "Lịch tùy chỉnh" : draftText(draft);
+  return custom ? textOf(ingestionText).schedule.custom : draftText(draft);
 }
 
 /** Whether the form differs from what's saved (time zone and day only count when they apply). */
@@ -127,13 +125,14 @@ export function draftDirty(form: ScheduleDraft, saved: ScheduleDraft): boolean {
 
 /** The offered zones plus any other valid zone (a saved one) the list lacks. */
 export function timeZoneOptions(extra?: string | null): readonly (readonly [string, string])[] {
-  if (!extra || TIME_ZONES.some(([tz]) => tz === extra) || !isTimeZone(extra)) return TIME_ZONES;
-  return [...TIME_ZONES, [extra, extra.replace(/_/g, " ")] as const];
+  const zones = timeZones();
+  if (!extra || zones.some(([tz]) => tz === extra) || !isTimeZone(extra)) return zones;
+  return [...zones, [extra, extra.replace(/_/g, " ")] as const];
 }
 
 /** "Ho Chi Minh City" — the label without its offset. */
 export function tzShort(tz: string): string {
-  return (TIME_ZONES.find(([value]) => value === tz)?.[1] ?? tz).replace(/ \(.*\)$/, "");
+  return (timeZones().find(([value]) => value === tz)?.[1] ?? tz).replace(/ \(.*\)$/, "");
 }
 
 function isTimeZone(tz: string): boolean {

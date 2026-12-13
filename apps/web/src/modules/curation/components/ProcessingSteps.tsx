@@ -6,7 +6,9 @@ import { AlertCircle, Check, CircleDashed, LoaderCircle, Minus, type LucideIcon 
 import { memo, useEffect, useState, type ReactNode } from "react";
 
 import { PopoverSheet, StatusChip } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { fmtDuration, relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { ProcessingChip } from "@/modules/knowledge/components/LifecycleChip";
 
 import type { IngestionTask } from "../api";
@@ -14,18 +16,20 @@ import { processingLine, type DocRow } from "../model";
 import { PROC_STEPS, procStepAt, procSteps, taskElapsed, type StepState, type StepStatus } from "../processingSteps";
 import { useRunTask } from "../queries";
 
+type StepsText = (typeof curationText)["vi"]["steps"];
+
 /** The task's error, user-safe (`IngestionTask.error.message`). */
 const errorOf = (task: IngestionTask) => (task.error as { message?: string } | undefined)?.message || "";
 /** "under a second" rather than "0s": a file that can't be read fails at once. */
-const took = (ms: number) => (ms < 1000 ? "chưa đến một giây" : fmtDuration(ms));
+const took = (ms: number, t: StepsText) => (ms < 1000 ? t.underASecond : fmtDuration(ms));
 
 /** current = the step in flight (spinning); issue = where it stopped (preview `TASK_STEP`). */
-const STEP_LOOK: Readonly<Record<StepState, [cls: string, icon: LucideIcon, tone: string, sr: string]>> = {
-  done: ["done", Check, "success", "Xong"],
-  running: ["current", LoaderCircle, "accent", "Đang xử lý"],
-  failed: ["issue", AlertCircle, "danger", "Lỗi"],
-  skipped: ["skipped", Minus, "", "Đã bỏ qua"],
-  todo: ["todo", CircleDashed, "", "Chưa"],
+const STEP_LOOK: Readonly<Record<StepState, [cls: string, icon: LucideIcon, tone: string]>> = {
+  done: ["done", Check, "success"],
+  running: ["current", LoaderCircle, "accent"],
+  failed: ["issue", AlertCircle, "danger"],
+  skipped: ["skipped", Minus, ""],
+  todo: ["todo", CircleDashed, ""],
 };
 
 /** Re-renders every second while `on`: a running task's times count up between polls (which change nothing). */
@@ -41,12 +45,13 @@ function useSecondTick(on: boolean) {
 /** A task's five steps (preview `taskSteps`): what each does, its time, and the error where it stopped. */
 export function TaskSteps({ task }: { task: IngestionTask }) {
   useSecondTick(task.state === "RUNNING");
+  const t = useMessages(curationText).steps;
   const error = errorOf(task);
-  const text = (s: StepStatus) => (s.state === "skipped" ? s.skipped || "Đã bỏ qua" : s.state === "failed" ? error || "Dừng tại bước này" : s.ocr ? (s.ocrDesc ?? s.desc) : s.desc);
+  const text = (s: StepStatus) => (s.state === "skipped" ? s.skipped || t.state.skipped : s.state === "failed" ? error || t.stoppedHere : s.ocr ? (s.ocrDesc ?? s.desc) : s.desc);
   return (
     <ol className="flow-steps flow-steps--compact">
       {procSteps(task).map((s) => {
-        const [cls, Icon, tone, sr] = STEP_LOOK[s.state];
+        const [cls, Icon, tone] = STEP_LOOK[s.state];
         return (
           <li key={s.id} className={clsx("flow-steps__item", `is-${cls}`, s.state === "running" && "is-busy")}>
             <span className={clsx("flow-steps__dot", tone && `flow-steps__dot--${tone}`)} aria-hidden="true">
@@ -55,7 +60,7 @@ export function TaskSteps({ task }: { task: IngestionTask }) {
             <div className="grow">
               <div className="row gap-8 t-sm">
                 <span className="medium grow">{s.label}</span>
-                <span className="sr-only">{sr}</span>
+                <span className="sr-only">{t.state[s.state]}</span>
                 {s.ms >= 500 && s.state !== "todo" ? <span className="flow-steps__time num">{fmtDuration(s.ms)}</span> : null}
               </div>
               <div className={clsx("flow-steps__text", s.state === "failed" && "cur-ix--bad")}>{text(s)}</div>
@@ -68,18 +73,19 @@ export function TaskSteps({ task }: { task: IngestionTask }) {
 }
 
 /** When it started or how long it took, in one line above the steps (preview `taskWhen`). */
-function taskWhen(task: IngestionTask): string {
+function taskWhen(task: IngestionTask, t: StepsText): string {
   const ms = taskElapsed(task) ?? 0;
-  if (task.state === "QUEUED") return "Đang chờ bộ xử lý có chỗ trống";
-  if (task.state === "RUNNING") return `Bắt đầu ${relInline(task.startTime ?? task.createTime ?? "")} · đã chạy ${fmtDuration(ms)}`;
-  if (task.state === "SUCCEEDED") return `Đã xử lý ${relInline(task.endTime ?? "")}, mất ${took(ms)}`;
-  if (task.state === "FAILED") return `Đã dừng ${relInline(task.endTime ?? "")} sau ${took(ms)}`;
-  return `Đã dừng ${relInline(task.endTime ?? "")}`;
+  if (task.state === "QUEUED") return t.waitingSlot;
+  if (task.state === "RUNNING") return t.started({ when: relInline(task.startTime ?? task.createTime ?? ""), elapsed: fmtDuration(ms) });
+  if (task.state === "SUCCEEDED") return t.processed({ when: relInline(task.endTime ?? ""), took: took(ms, t) });
+  if (task.state === "FAILED") return t.stoppedAfter({ when: relInline(task.endTime ?? ""), took: took(ms, t) });
+  return t.stopped({ when: relInline(task.endTime ?? "") });
 }
 
 function TaskWhen({ task }: { task: IngestionTask }) {
   useSecondTick(task.state === "RUNNING");
-  return <p className="proc-pop__when">{taskWhen(task)}</p>;
+  const t = useMessages(curationText).steps;
+  return <p className="proc-pop__when">{taskWhen(task, t)}</p>;
 }
 
 /**
@@ -88,14 +94,15 @@ function TaskWhen({ task }: { task: IngestionTask }) {
  */
 function StepTrack({ task, parts, bad = false, fix }: { task: IngestionTask; parts: readonly string[]; bad?: boolean; fix?: ReactNode }) {
   const steps = procSteps(task);
+  const t = useMessages(curationText).steps;
   return (
     <PopoverSheet
-      title="Các bước xử lý"
+      title={t.title}
       className="proc-pop"
       footer={fix}
       trigger={
         <Pressable>
-          <button type="button" className={clsx("proc-track", bad && "is-bad")} title="Xem từng bước">
+          <button type="button" className={clsx("proc-track", bad && "is-bad")} title={t.seeEach}>
             <span className="proc-track__bar" aria-hidden="true">
               {steps.map((s) => (
                 <span key={s.id} className={`proc-track__seg is-${s.state}`} />
@@ -120,10 +127,10 @@ function StepTrack({ task, parts, bad = false, fix }: { task: IngestionTask; par
 }
 
 /** The step it's at ("Classify · step 2 of 5") or where it failed. */
-function failedAt(task: IngestionTask): string {
+function failedAt(task: IngestionTask, t: StepsText): string {
   const at = procStepAt(procSteps(task));
   const error = errorOf(task);
-  return at ? `Lỗi ở bước ${at.label}: ${error || "dừng giữa chừng"}` : error || "Dừng giữa chừng";
+  return at ? t.failedAt({ step: at.label, error: error || t.stoppedPartwayInline }) : error || t.stoppedPartway;
 }
 
 /**
@@ -133,6 +140,7 @@ function failedAt(task: IngestionTask): string {
  * processing chip and its line.
  */
 function StateCell({ row, live, fix }: { row: DocRow; live?: IngestionTask; fix?: ReactNode }) {
+  const t = useMessages(curationText).steps;
   const failed = row.processing === "failed" && !live;
   const last = useRunTask(row.item?.document?.lastIngestionRun, row.id, { enabled: failed });
   const task = live ?? (failed ? last.data : undefined);
@@ -144,18 +152,21 @@ function StateCell({ row, live, fix }: { row: DocRow; live?: IngestionTask; fix?
   );
 
   if (task?.state === "QUEUED") {
-    return cell(<StatusChip label="Đang chờ" dot size="sm" tooltip="Đang chờ: sẽ bắt đầu ngay khi đến lượt" />, <span className="cell-sub truncate">Đang chờ xử lý</span>);
+    return cell(<StatusChip label={t.waiting} dot size="sm" tooltip={t.waitingTip} />, <span className="cell-sub truncate">{t.inLine}</span>);
   }
   if (task?.state === "RUNNING") {
     const at = procStepAt(procSteps(task));
-    return cell(<StatusChip label="Đang xử lý" tone="accent" dot live size="sm" />, <StepTrack task={task} parts={at ? [at.label, `bước ${at.n}/${PROC_STEPS.length}`] : ["Đang bắt đầu…"]} />);
+    return cell(
+      <StatusChip label={t.processing} tone="accent" dot live size="sm" />,
+      <StepTrack task={task} parts={at ? [at.label, t.stepOf({ n: at.n, total: PROC_STEPS.length })] : [t.starting]} />,
+    );
   }
   if (task?.state === "FAILED") {
-    return cell(<ProcessingChip state="failed" size="sm" />, <StepTrack task={task} parts={[failedAt(task)]} bad fix={fix} />);
+    return cell(<ProcessingChip state="failed" size="sm" />, <StepTrack task={task} parts={[failedAt(task, t)]} bad fix={fix} />);
   }
   if (task?.state === "SUCCEEDED" && live) {
     return cell(
-      <StatusChip label="Đã xử lý" tone="success" variant="tertiary" dot size="sm" />,
+      <StatusChip label={t.processedChip} tone="success" variant="tertiary" dot size="sm" />,
       <StepTrack task={task} parts={[processingLine({ ...row, processing: "ready" }), fmtDuration(taskElapsed(task) ?? 0)]} />,
     );
   }

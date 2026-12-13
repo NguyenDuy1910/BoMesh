@@ -14,7 +14,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-import { fmtDate, rel, relInline } from "@/lib/format";
+import { libraryText } from "@/i18n/messages/library";
+import { fmtDate, relInline } from "@/lib/format";
+import { textOf } from "@/lib/i18n";
 
 import type { Contribution, Item } from "../api";
 import { lifecycleKey, type LifecycleKey } from "../model";
@@ -112,20 +114,15 @@ export interface ContributionContext {
   published?: Item | null;
 }
 
-const VERB: Readonly<Record<EventKind, string>> = {
-  submitted: "đã gửi",
-  resubmitted: "đã gửi lại",
-  changes: "đã yêu cầu chỉnh sửa",
-  rejected: "đã từ chối",
-  approved: "đã duyệt",
-  withdrawn: "đã rút lại",
-};
+/** The member's name, or "" for the member themself and unknown names (the "by …" of a step). */
+const nameOf = (e: ContributionEventView | undefined, ctx: Pick<ContributionContext, "me" | "names">): string =>
+  (e?.by && e.by !== ctx.me && ctx.names.get(e.by)) || "";
 
-
-/** "Bạn", the member's name, or "Ai đó" when the name isn't known. */
+/** "You", the member's name, or "Someone" when the name isn't known. */
 export function who(by: string, ctx: Pick<ContributionContext, "me" | "names">): string {
-  if (by && by === ctx.me) return "Bạn";
-  return (by && ctx.names.get(by)) || "Ai đó";
+  const t = textOf(libraryText);
+  if (by && by === ctx.me) return t.who.you;
+  return (by && ctx.names.get(by)) || t.who.someone;
 }
 
 /** The reviewer's last message of a kind (state block quotes). */
@@ -140,35 +137,32 @@ export function lastEventAt(c: Contribution): string {
 
 /** One line for lists: the latest thing that happened, in plain language (preview `eventLine`). */
 export function eventLine(c: Contribution, ctx: ContributionContext): string {
+  const t = textOf(libraryText);
   const key = contributionLife(c, ctx.published);
   const events = eventsOf(c);
   const e = lastOf(events)!;
-  const ok = lastOf(events, "approved");
-  const by = ok && ok.by && ok.by !== ctx.me && ctx.names.get(ok.by) ? `do ${ctx.names.get(ok.by)}` : "";
+  const approved = t.line.approved({ by: nameOf(lastOf(events, "approved"), ctx) });
   switch (key) {
     case "published":
     case "update":
     case "stored": {
-      const t = Math.max(Date.parse(ctx.published?.updateTime ?? "") || 0, Date.parse(e.at) || 0);
-      return `Đã công bố · ${fmtDate(t || undefined)}`;
+      const at = Math.max(Date.parse(ctx.published?.updateTime ?? "") || 0, Date.parse(e.at) || 0);
+      return t.line.published({ date: fmtDate(at || undefined) });
     }
     case "merged":
-      return `Đã công bố thành phiên bản mới · ${fmtDate(c.decision?.decideTime ?? e.at)}`;
+      return t.line.merged({ date: fmtDate(c.decision?.decideTime ?? e.at) });
     case "publishing":
-      return `Đã phê duyệt${by ? ` ${by}` : ""} · đang xử lý`;
+      return `${approved} · ${t.line.beingProcessed}`;
     case "queued":
-      return `Đã phê duyệt${by ? ` ${by}` : ""} · chưa xử lý`;
+      return `${approved} · ${t.line.notProcessed}`;
     case "failed":
-      return `Đã phê duyệt${by ? ` ${by}` : ""} · xử lý không thành công`;
+      return `${approved} · ${t.line.processingFailed}`;
     case "analyzing":
-      return `${e.kind === "resubmitted" ? "Đã gửi lại" : "Đã gửi"} · ${relInline(e.at)} · trợ lý đang đọc tệp`;
+      return `${e.kind === "resubmitted" ? t.ownEvent.resubmitted : t.ownEvent.submitted} · ${relInline(e.at)} · ${t.line.assistantReading}`;
   }
-  if (e.kind === "submitted" && (!e.by || e.by === ctx.me)) return `Đã gửi · ${relInline(e.at)}`;
-  if (e.by === ctx.me) {
-    const verb = VERB[e.kind];
-    return `${verb.charAt(0).toUpperCase()}${verb.slice(1)} · ${relInline(e.at)}`;
-  }
-  return `${who(e.by, ctx)} ${VERB[e.kind]} · ${relInline(e.at)}`;
+  if (e.kind === "submitted" && (!e.by || e.by === ctx.me)) return `${t.ownEvent.submitted} · ${relInline(e.at)}`;
+  if (e.by === ctx.me) return `${t.ownEvent[e.kind]} · ${relInline(e.at)}`;
+  return `${t.event[e.kind]({ who: who(e.by, ctx) })} · ${relInline(e.at)}`;
 }
 
 export type StepTone = "" | "success" | "warning" | "danger" | "accent";
@@ -204,34 +198,35 @@ export type TimelineContext = ContributionContext & {
 
 /** What happens next (or happened last) beyond the stored events (preview `tail`). */
 function tail(c: Contribution, ctx: TimelineContext): TimelineStep | null {
+  const t = textOf(libraryText).tail;
   const key = contributionLife(c, ctx.published);
-  const kb = ctx.base || "kho tài liệu";
+  const collection = ctx.base || textOf(libraryText).theCollection;
   switch (key) {
     case "analyzing":
-      return { icon: Sparkles, tone: "accent", title: "Trợ lý đang đọc tệp", desc: "Trợ lý đề xuất khái niệm và kho tài liệu cho người duyệt.", live: true };
+      return { icon: Sparkles, tone: "accent", title: t.analyzing, desc: t.analyzingDesc, live: true };
     case "review":
-      return { icon: Clock, tone: "", title: "Đang chờ người duyệt", desc: `Người duyệt của ${kb} sẽ kiểm tra trước khi công bố.`, next: true };
+      return { icon: Clock, tone: "", title: t.review, desc: t.reviewDesc({ collection }), next: true };
     case "changes":
-      return { icon: Pencil, tone: "", title: ctx.mine ? "Đang chờ bạn sửa đổi" : "Đang chờ bản sửa đổi", next: true };
+      return { icon: Pencil, tone: "", title: ctx.mine ? t.changesMine : t.changes, next: true };
     case "queued":
-      return { icon: Clock, tone: "", title: "Đang chờ xử lý", desc: "Người duyệt quyết định khi nào xử lý. Trước đó, tìm kiếm và trợ lý chưa dùng được tài liệu này.", next: true };
+      return { icon: Clock, tone: "", title: t.queued, desc: t.queuedDesc, next: true };
     case "publishing":
-      return { icon: LoaderCircle, tone: "accent", title: "Đang xử lý", desc: "Tệp sẽ tra cứu được sau vài phút.", live: true };
+      return { icon: LoaderCircle, tone: "accent", title: t.publishing, desc: t.publishingDesc, live: true };
     case "published":
     case "update":
-      return { icon: CircleCheck, tone: "success", title: "Đã công bố", desc: `Tra cứu được trong ${kb}.`, at: ctx.published?.updateTime };
+      return { icon: CircleCheck, tone: "success", title: t.published, desc: t.publishedDesc({ collection }), at: ctx.published?.updateTime };
     case "stored":
-      return { icon: CircleCheck, tone: "success", title: "Đã công bố", desc: "Mọi người có thể tải xuống. Loại tệp này không tra cứu được.", at: ctx.published?.updateTime };
+      return { icon: CircleCheck, tone: "success", title: t.published, desc: t.storedDesc, at: ctx.published?.updateTime };
     case "merged":
       return {
         icon: CircleCheck,
         tone: "success",
-        title: "Đã công bố thành phiên bản mới",
-        desc: ctx.revisedName ? `Tệp đã thay thế phiên bản trước của “${ctx.revisedName}”.` : "",
+        title: t.merged,
+        desc: ctx.revisedName ? t.mergedDesc({ name: ctx.revisedName }) : "",
         at: c.decision?.decideTime,
       };
     case "failed":
-      return { icon: CircleAlert, tone: "danger", title: "Không xử lý được", desc: "Đã thông báo cho người duyệt." };
+      return { icon: CircleAlert, tone: "danger", title: t.failed, desc: t.failedDesc };
     default:
       return null;
   }
@@ -242,13 +237,14 @@ function tail(c: Contribution, ctx: TimelineContext): TimelineStep | null {
  * `quoted`: the event whose message is already shown above (the state alert), so it isn't repeated.
  */
 export function timelineSteps(c: Contribution, ctx: TimelineContext, quoted?: ContributionEventView): TimelineStep[] {
+  const t = textOf(libraryText);
   const steps: TimelineStep[] = eventsOf(c).map((e) => {
     const [icon, tone] = STEP[e.kind] ?? [CircleDashed, ""];
     const same = !!quoted && quoted.kind === e.kind && quoted.at === e.at && quoted.by === e.by;
-    return { icon, tone, title: `${who(e.by, ctx)} ${VERB[e.kind]}`, at: e.at, quote: same ? undefined : e.text || undefined };
+    return { icon, tone, title: t.event[e.kind]({ who: who(e.by, ctx) }), at: e.at, quote: same ? undefined : e.text || undefined };
   });
-  const t = tail(c, ctx);
-  if (t) steps.push(t);
+  const next = tail(c, ctx);
+  if (next) steps.push(next);
   return steps;
 }
 
@@ -267,10 +263,11 @@ export interface ProgressStep {
 
 /** The Studio's document stepper told from the contributor's side. */
 export function progressSteps(c: Contribution, ctx: TimelineContext): ProgressStep[] {
+  const lib = textOf(libraryText);
+  const t = lib.progress;
   const k = contributionLife(c, ctx.published);
-  const base = ctx.base || "kho tài liệu";
+  const collection = ctx.base || lib.theCollection;
   const events = eventsOf(c);
-  const byOf = (e?: ContributionEventView) => (e?.by && e.by !== ctx.me && ctx.names.get(e.by) ? `do ${ctx.names.get(e.by)}` : "");
   const sent = [...events].reverse().find((e) => e.kind === "submitted" || e.kind === "resubmitted");
   const changes = lastOf(events, "changes");
   const rejected = lastOf(events, "rejected");
@@ -281,67 +278,66 @@ export function progressSteps(c: Contribution, ctx: TimelineContext): ProgressSt
   const submitted: Omit<ProgressStep, "label"> = {
     state: "done",
     at: sent?.at || c.createTime,
-    text: `${sent?.kind === "resubmitted" ? "Đã gửi lại" : "Đã gửi"} đến ${base}`,
+    text: sent?.kind === "resubmitted" ? t.resent({ collection }) : t.sent({ collection }),
   };
   const analyzed: Omit<ProgressStep, "label"> =
     k === "analyzing"
-      ? { state: "current", busy: true, text: "Đang đọc tệp và đối chiếu với bộ phân loại…" }
+      ? { state: "current", busy: true, text: t.reading }
       : {
           state: "done",
-          text: ctx.confirmed
-            ? `Khái niệm và kho tài liệu đã được ${ctx.mine ? "bạn" : who(c.contributor ?? "", ctx)} xác nhận`
-            : "Đã đề xuất khái niệm và kho tài liệu",
+          text: ctx.confirmed ? (ctx.mine ? t.confirmedByYou : t.confirmedBy({ name: who(c.contributor ?? "", ctx) })) : t.suggested,
         };
   const review: Omit<ProgressStep, "label"> =
     k === "analyzing"
-      ? { state: "todo", text: `Người duyệt của ${base} sẽ kiểm tra` }
+      ? { state: "todo", text: t.reviewNext({ collection }) }
       : k === "review"
-        ? { state: "current", text: `Đang chờ người duyệt ${base}` }
+        ? { state: "current", text: t.reviewWaiting({ collection }) }
         : k === "changes"
-          ? { state: "issue", text: `Cần chỉnh sửa${byOf(changes) ? ` ${byOf(changes)}` : ""}`, at: changes?.at }
+          ? { state: "issue", text: t.changesRequested({ by: nameOf(changes, ctx) }), at: changes?.at }
           : k === "rejected"
-            ? { state: "issue", text: `Đã từ chối${byOf(rejected) ? ` ${byOf(rejected)}` : ""}`, at: rejected?.at }
-            : { state: "done", text: `Người duyệt của ${base} đã kiểm tra` };
+            ? { state: "issue", text: t.declined({ by: nameOf(rejected, ctx) }), at: rejected?.at }
+            : { state: "done", text: t.reviewed({ collection }) };
   const approved: Omit<ProgressStep, "label"> = open
-    ? { state: "todo", text: "Người duyệt sẽ duyệt hoặc yêu cầu chỉnh sửa" }
+    ? { state: "todo", text: t.approveNext }
     : k === "rejected"
-      ? { state: "skipped", text: "Sẽ không được công bố" }
-      : { state: "done", text: `Đã phê duyệt${byOf(ok) ? ` ${byOf(ok)}` : ""}`, at: ok?.at };
-  const searchable = audience ? `Tra cứu được · ${audience}` : "Tra cứu được";
+      ? { state: "skipped", text: t.wontPublish }
+      : { state: "done", text: lib.line.approved({ by: nameOf(ok, ctx) }), at: ok?.at };
+  const searchable = audience ? t.searchableBy({ audience }) : t.searchable;
   const PUB: Partial<Record<LifecycleKey, Omit<ProgressStep, "label">>> = {
-    queued: { state: "current", text: "Đã công bố · đang chờ xử lý" },
-    publishing: { state: "current", busy: true, text: "Đang xử lý để tìm kiếm thấy được…" },
+    queued: { state: "current", text: t.queued },
+    publishing: { state: "current", busy: true, text: t.publishing },
     published: { state: "done", text: searchable, at: ctx.published?.updateTime },
     update: { state: "done", text: searchable, at: ctx.published?.updateTime },
-    stored: { state: "done", text: "Đã tải lên · mọi người có thể tải xuống; loại tệp này không tra cứu được" },
-    merged: { state: "done", text: "Đã công bố thành phiên bản mới", at: c.decision?.decideTime },
-    failed: { state: "issue", text: "Không xử lý được · đã báo cho người duyệt" },
-    unpublished: { state: "issue", text: "Đã ngừng công bố" },
-    rejected: { state: "skipped", text: "Sẽ không được công bố" },
+    stored: { state: "done", text: t.stored },
+    merged: { state: "done", text: t.merged, at: c.decision?.decideTime },
+    failed: { state: "issue", text: t.failed },
+    unpublished: { state: "issue", text: t.unpublished },
+    rejected: { state: "skipped", text: t.wontPublish },
   };
-  const published = PUB[k] ?? { state: "todo", text: audience ? `${audience} sẽ thấy tài liệu khi được công bố` : "Tra cứu được sau khi công bố" };
+  const published = PUB[k] ?? { state: "todo", text: audience ? t.audienceWillSee({ audience }) : t.searchableOnce };
   return (
     [
-      ["Đã gửi", submitted],
-      ["Đã xử lý", analyzed],
-      ["Chờ duyệt", review],
-      ["Đã duyệt", approved],
-      ["Đã công bố", published],
+      [t.steps.submitted, submitted],
+      [t.steps.analyzed, analyzed],
+      [t.steps.review, review],
+      [t.steps.approved, approved],
+      [t.steps.published, published],
     ] as const
   ).map(([label, s]) => ({ label, ...s }));
 }
 
 /** Contribution flags as the contributor reads them (preview `ai.flags`). */
 export function flagText(kind: string | undefined, related?: string): string {
+  const t = textOf(libraryText).flag;
   switch (kind) {
     case "DUPLICATE":
-      return related ? `Có vẻ giống “${related}”` : "Có vẻ giống một tài liệu đã công bố";
+      return related ? t.duplicateOf({ name: related }) : t.duplicate;
     case "NEW_REVISION":
-      return related ? `Phiên bản mới của “${related}”` : "Có vẻ là phiên bản mới của một tài liệu đã công bố";
+      return related ? t.revisionOf({ name: related }) : t.revision;
     case "PERSONAL_DATA":
-      return "Có thể chứa dữ liệu cá nhân. Hãy kiểm tra trước khi công bố.";
+      return t.personalData;
     case "UNSEARCHABLE_FORMAT":
-      return "Loại tệp này không tra cứu được; mọi người chỉ có thể tải xuống.";
+      return t.unsearchable;
     default:
       return "";
   }

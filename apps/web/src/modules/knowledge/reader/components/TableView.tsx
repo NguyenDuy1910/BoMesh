@@ -5,7 +5,8 @@ import { memo, useEffect, useMemo, useRef, useState, type CSSProperties, type Mo
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { fmtNum } from "@/lib/format";
+import { readerText } from "@/i18n/messages/reader";
+import { useMessages } from "@/lib/i18n";
 
 import { searchNeedles, type MarkRange } from "../marks";
 import { cellKey, columnLetter, inRects, NO_TABLE_MARKS, parseTablePayload, rowGroups, sheetNotice, sheetRects, sheetWidth, tableMarks, tableText, type CellRect, type SheetRect, type TableSheet } from "../table";
@@ -25,6 +26,7 @@ const readTable = async (response: Response) => parseTablePayload(await response
  * brought into view on its sheet. A sheet cut at the engine's bounds says so and offers the original.
  */
 export function TableView({ fileKey, representation, refresh, highlight, regions, focusHit, onMarks, onDownload }: ViewerProps) {
+  const t = useMessages(readerText).viewer;
   const body = useRepresentationBody({ fileKey, representation, refresh }, readTable);
   const payload = body.data;
   const needles = useMemo(() => (payload && highlight?.q ? searchNeedles(highlight.q, tableText(payload), highlight.cited) : []), [payload, highlight?.q, highlight?.cited]);
@@ -46,14 +48,14 @@ export function TableView({ fileKey, representation, refresh, highlight, regions
   }, [focusSheet, focusRects]);
 
   if (body.isPending) return <SkeletonPage />;
-  if (body.isError) return <ErrorState title="Không tải được tệp này" error={body.error} onRetry={() => void body.refetch()} />;
+  if (body.isError) return <ErrorState title={t.fileLoadFailed} error={body.error} onRetry={() => void body.refetch()} />;
   const sheets = payload!.sheets;
   const index = Math.min(active, sheets.length - 1);
   const sheet = sheets[index];
   if (!sheet || (!sheet.rows.length && sheets.length === 1)) {
     return (
       <div className="doc-state">
-        <EmptyState title="Trang tính này trống" />
+        <EmptyState title={t.sheetEmpty} />
       </div>
     );
   }
@@ -69,7 +71,7 @@ export function TableView({ fileKey, representation, refresh, highlight, regions
 
   return (
     <div className="doc-viewer doc-viewer--sheet">
-      <div className="doc-fx" role="group" aria-label="Thanh công thức">
+      <div className="doc-fx" role="group" aria-label={t.formulaBar}>
         <span className="doc-fx__ref">{cell?.ref ?? "A1"}</span>
         <span className="doc-fx__fn" aria-hidden>
           fx
@@ -90,7 +92,7 @@ export function TableView({ fileKey, representation, refresh, highlight, regions
           onSelect={select}
         />
         {sheets.length > 1 ? (
-          <div className="doc-sheet__tabs" role="tablist" aria-label="Trang tính">
+          <div className="doc-sheet__tabs" role="tablist" aria-label={t.sheets}>
             {sheets.map((s, i) => (
               <button
                 key={i}
@@ -110,11 +112,11 @@ export function TableView({ fileKey, representation, refresh, highlight, regions
         ) : null}
       </div>
       {notice?.cut === "rows" ? (
-        <CutNotice onDownload={onDownload}>{`Đang hiển thị ${fmtNum(notice.shown)} hàng đầu tiên trong số ${fmtNum(notice.total)} — tải xuống để xem phần còn lại.`}</CutNotice>
+        <CutNotice onDownload={onDownload}>{t.rowsCut({ shown: notice.shown, total: notice.total })}</CutNotice>
       ) : notice?.cut === "columns" ? (
-        <CutNotice onDownload={onDownload}>{`Đang hiển thị ${fmtNum(notice.shown)} cột đầu tiên trong số ${fmtNum(notice.total)} — tải xuống để xem phần còn lại.`}</CutNotice>
+        <CutNotice onDownload={onDownload}>{t.columnsCut({ shown: notice.shown, total: notice.total })}</CutNotice>
       ) : notice || representation.truncated ? (
-        <CutNotice onDownload={onDownload}>Đang hiển thị một phần của tệp — tải xuống để xem phần còn lại.</CutNotice>
+        <CutNotice onDownload={onDownload}>{t.partCut}</CutNotice>
       ) : null}
     </div>
   );

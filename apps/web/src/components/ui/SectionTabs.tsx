@@ -5,7 +5,9 @@ import type { Key } from "@heroui/react";
 import type { LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useRef } from "react";
+import { uiText } from "@/i18n/messages/ui";
 import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 export interface SectionTab {
   id: string;
@@ -39,7 +41,9 @@ export interface SectionTabsProps {
  * Tabs are links by default so every section is deep-linkable (`?tab=`); pass `onChange` for button tabs.
  * When the row scrolls (phone), the current tab is scrolled into view so it's never cut off at the edge.
  */
-export function SectionTabs({ items, active, base, onChange, variant = "secondary", label = "Mục", className }: SectionTabsProps) {
+export function SectionTabs({ items, active, base, onChange, variant = "secondary", label: labelProp, className }: SectionTabsProps) {
+  const t = useMessages(uiText);
+  const label = labelProp ?? t.sections;
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     ref.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });

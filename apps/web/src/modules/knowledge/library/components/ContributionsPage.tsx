@@ -16,6 +16,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Segmented } from "@/components/ui/Segmented";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
+import { libraryText } from "@/i18n/messages/library";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -46,6 +47,7 @@ export function ContributionsPage() {
   const removing = useRemovingContributions();
   const [seg, setSeg] = useState<ContributionGroup>("all");
   const m = useMessages();
+  const t = useMessages(libraryText);
   const [q, setQ] = useState("");
   const term = useDebounced(q, SEARCH_PAUSE_MS).trim().replace(/\*/g, "");
   const query = useMyContributionPage(seg, term ? `itemDisplayName = ${quote(`*${term}*`)}` : "");
@@ -78,12 +80,8 @@ export function ContributionsPage() {
     body = (
       <EmptyState
         icon={Upload}
-        title="Chưa có tài liệu đã gửi"
-        description={
-          canContribute
-            ? "Chia sẻ tài liệu với nhóm. Bạn kiểm tra đề xuất của trợ lý, sau đó người duyệt sẽ công bố."
-            : "Tài liệu bạn chia sẻ với nhóm sẽ hiển thị ở đây, kèm tình trạng hiện tại."
-        }
+        title={t.contributions.emptyTitle}
+        description={canContribute ? t.contributions.emptyCanContribute : t.contributions.empty}
         boxed
       />
     );
@@ -98,9 +96,9 @@ export function ContributionsPage() {
       <>
         <div className="toolbar lib-bar">
           <div className="lib-ctb-seg">
-            <Segmented value={seg} label="Hiển thị" onChange={setSeg} options={options} />
+            <Segmented value={seg} label={t.contributions.show} onChange={setSeg} options={options} />
           </div>
-          {needsTools(everything, q) ? <SearchInput value={q} onChange={setQ} placeholder="Tìm tài liệu đã gửi" /> : null}
+          {needsTools(everything, q) ? <SearchInput value={q} onChange={setQ} placeholder={t.contributions.search} /> : null}
         </div>
         {rows.length ? (
           <>
@@ -132,7 +130,7 @@ export function ContributionsPage() {
                     v.life === "changes" ? (
                       <Button size="sm" variant="secondary" onPress={() => setOpen({ id: v.id, revise: true })}>
                         <Pencil className="i" aria-hidden />
-                        Sửa đổi
+                        {t.contributions.revise}
                       </Button>
                     ) : null
                   }
@@ -146,7 +144,7 @@ export function ContributionsPage() {
           </>
         ) : (
           <NoMatches
-            what="bài gửi"
+            what={t.contributions.noMatches}
             onClear={() => {
               setQ("");
               setSeg("all");

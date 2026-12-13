@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, ty
 import { useCallback, useMemo } from "react";
 
 import { ApiError, resourceId, type Schema } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { spacesListQuery } from "@/modules/spaces/queries";
 
@@ -169,20 +170,21 @@ export function useContributionTargets() {
  */
 export function useKnowledgeModel(extraCollections?: ReadonlyMap<string, string>) {
   const { id, member } = useWorkspace();
+  const myFiles = useMessages().nav.myFiles;
   const personalCollection = member?.personalCollection;
   const taxonomy = useTaxonomy("classification");
   const bases = useKnowledgeBases();
   const ctx = useMemo<ModelContext>(() => {
     const collectionNames = new Map<string, string>(extraCollections ?? []);
     for (const b of bases.data ?? []) if (b.name) collectionNames.set(b.name, b.displayName ?? "");
-    if (personalCollection) collectionNames.set(personalCollection, "Tệp của tôi");
+    if (personalCollection) collectionNames.set(personalCollection, myFiles);
     return {
       workspaceId: id,
       personalCollection,
       taxonomy: taxonomy.data,
       collectionNames,
     };
-  }, [id, personalCollection, taxonomy.data, bases.data, extraCollections]);
+  }, [id, personalCollection, taxonomy.data, bases.data, extraCollections, myFiles]);
   const map = useCallback((item: Item, extra?: { contribution?: Contribution | null; verifierName?: string }): Resource => toResource(item, ctx, extra), [ctx]);
   return { ctx, toResource: map, taxonomy: taxonomy.data, bases: bases.data ?? [] };
 }

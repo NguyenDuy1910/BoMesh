@@ -7,15 +7,17 @@ import { useState } from "react";
 
 import { IconButton, ItemIcon, List, ListItem, SkeletonRows, toast } from "@/components/ui";
 import { useLazyOptions } from "@/components/ui/useLazyOptions";
+import { sharesText } from "@/i18n/messages/shares";
 import { errorMessage } from "@/lib/api/client";
-import { fmtDate, plural, rel } from "@/lib/format";
+import { fmtDate, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 import { useMemberNames } from "@/modules/knowledge/queries";
 import { Menu } from "@/modules/spaces/components/Menu";
 
 import { createShare, deleteShare, shareKeys, type Share } from "../api";
-import { expireTimeAfter, INVITE_EXPIRY, INVITE_USES, parseTarget, shareUrl, usesLine } from "../model";
+import { expireTimeAfter, inviteExpiry, inviteUses, parseTarget, shareUrl, usesLine } from "../model";
 import { useLiveShares } from "../queries";
 
 /** A role an invite can grant at its scope: `roles/{role}` or `workspaces/{w}/roles/{role}`. */
@@ -40,7 +42,6 @@ export interface InviteLinksDialogProps {
 }
 
 type Step = "list" | "new" | "made";
-const expiresLine = (s: Share) => (s.expireTime ? `Hết hạn ${fmtDate(s.expireTime)}` : "Không hết hạn");
 
 /**
  * Invite links (preview `M['sh-invite']`) for People → Members, a space's People and a collection's Access:
@@ -48,6 +49,7 @@ const expiresLine = (s: Share) => (s.expireTime ? `Hết hạn ${fmtDate(s.expir
  * shown once, since the server keeps only its token's hash.
  */
 export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpen, onClose }: InviteLinksDialogProps) {
+  const t = useMessages(sharesText);
   const { id: ws, workspace } = useWorkspace();
   const invites = useLiveShares(target, "INVITE", { enabled: isOpen });
   const qc = useQueryClient();
@@ -75,13 +77,14 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
   const roleLabel = (name: string | undefined) => roles.find((r) => r.name === name)?.label ?? name?.split("/").pop() ?? "";
   const desc =
     parseTarget(target)?.kind === "workspace"
-      ? `Bất kỳ ai có liên kết đều có thể tham gia ${scopeName} với vai trò bạn chọn. Họ cần đăng nhập hoặc tạo tài khoản trước.`
-      : `Người trong ${workspace.displayName ?? ""} mở liên kết sẽ tham gia ${scopeName} với vai trò bạn chọn.`;
+      ? t.invite.descWorkspace({ scope: scopeName })
+      : t.invite.desc({ workspace: workspace.displayName ?? "", scope: scopeName });
+  const expiresLine = (s: Share) => (s.expireTime ? t.invite.expires({ date: fmtDate(s.expireTime) }) : t.invite.neverExpires);
 
   async function create(body: Pick<Share, "role" | "expireTime" | "maxUses">) {
     const share = await createShare(ws, { kind: "INVITE", target, ...body });
     const url = shareUrl(window.location.origin, share.uri);
-    if (!url) throw new Error("Lời mời không có liên kết.");
+    if (!url) throw new Error(t.invite.noLink);
     setMade({ share, url });
     setStep("made");
   }
@@ -111,15 +114,15 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
     run(async () => {
       await deleteShare(s.name ?? "");
       if (!live.some((x) => x.name !== s.name)) setStep("new");
-      toast("Đã thu hồi liên kết. Liên kết không còn dùng được.");
+      toast(t.invite.revoked);
     });
 
   const copyMade = async () => {
     try {
       await navigator.clipboard.writeText(made?.url ?? "");
-      toast("Đã sao chép liên kết mời");
+      toast(t.invite.copied);
     } catch {
-      toast("Không sao chép được liên kết", { tone: "danger" });
+      toast(t.copy.failed, { tone: "danger" });
     }
   };
 
@@ -131,28 +134,28 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
         onClose={onClose}
         icon={Link}
         tone="success"
-        title="Sao chép liên kết mời"
-        description="Hãy sao chép ngay: để bảo mật, BoMesh chỉ hiển thị liên kết mời một lần. Đặt lại sau để nhận liên kết mới."
+        title={t.invite.madeTitle}
+        description={t.invite.madeDesc}
         footer={
           <>
             <Button variant="ghost" onPress={onClose}>
-              Xong
+              {t.invite.done}
             </Button>
             <Button variant="primary" onPress={() => void copyMade()}>
               <Copy aria-hidden />
-              Sao chép liên kết
+              {t.invite.copyLink}
             </Button>
           </>
         }
       >
-        <TextField value={made.url} isReadOnly aria-label="Liên kết mời">
+        <TextField value={made.url} isReadOnly aria-label={t.invite.link}>
           <InputGroup fullWidth className="sh-url">
             <InputGroup.Input className="mono" />
             <InputGroup.Suffix>
-              <IconButton icon={Copy} tip="Sao chép liên kết" size="sm" onPress={() => void copyMade()} />
+              <IconButton icon={Copy} tip={t.invite.copyLink} size="sm" onPress={() => void copyMade()} />
             </InputGroup.Suffix>
           </InputGroup>
-          <Description>{`${roleLabel(s.role)} · ${s.maxUses ? `Tối đa ${plural(s.maxUses, "person")}` : "Không giới hạn"} · ${expiresLine(s)}`}</Description>
+          <Description>{`${roleLabel(s.role)} · ${s.maxUses ? t.invite.upTo(s.maxUses) : t.invite.noLimit} · ${expiresLine(s)}`}</Description>
         </TextField>
       </KnowledgeModal>
     );
@@ -165,22 +168,22 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
         onClose={onClose}
         guard={busy}
         icon={Link}
-        title="Liên kết mời"
+        title={t.invite.title}
         description={desc}
         footer={
           <>
             <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-              Đóng
+              {t.invite.close}
             </Button>
             <Button variant="primary" onPress={() => setStep("new")} isDisabled={busy || current === null}>
               <Plus aria-hidden />
-              Tạo liên kết
+              {t.invite.create}
             </Button>
           </>
         }
       >
         <div className="field">
-          <span className="label">Liên kết đang dùng</span>
+          <span className="label">{t.invite.active}</span>
           {current === null ? (
             <SkeletonRows rows={2} unboxed />
           ) : (
@@ -193,19 +196,19 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
                   description={
                     <>
                       <span className="sh-line">{`${usesLine(s.useCount, s.maxUses)} · ${expiresLine(s)}`}</span>
-                      <span className="sh-line">{`${creators.get(s.creator ?? "") || "Ai đó"} · ${rel(s.createTime)}`}</span>
+                      <span className="sh-line">{`${creators.get(s.creator ?? "") || t.invite.someone} · ${rel(s.createTime)}`}</span>
                     </>
                   }
                   actions={
                     <Menu
-                      label="Thao tác với liên kết"
+                      label={t.invite.actions}
                       nodes={[
-                        { id: "reset", label: "Đặt lại liên kết", icon: RefreshCw, run: () => void reset(s) },
+                        { id: "reset", label: t.invite.reset, icon: RefreshCw, run: () => void reset(s) },
                         { sep: "revoke" },
-                        { id: "revoke", label: "Thu hồi liên kết", icon: XCircle, danger: true, run: () => void revoke(s) },
+                        { id: "revoke", label: t.invite.revoke, icon: XCircle, danger: true, run: () => void revoke(s) },
                       ]}
                     >
-                      <Button isIconOnly size="sm" variant="ghost" aria-label="Thao tác với liên kết" isDisabled={busy}>
+                      <Button isIconOnly size="sm" variant="ghost" aria-label={t.invite.actions} isDisabled={busy}>
                         <Ellipsis aria-hidden />
                       </Button>
                     </Menu>
@@ -214,7 +217,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
               ))}
             </List>
           )}
-          <div className="description">Liên kết chỉ hiển thị khi vừa tạo. Muốn chia sẻ lại, hãy đặt lại liên kết.</div>
+          <div className="description">{t.invite.shownOnce}</div>
         </div>
       </KnowledgeModal>
     );
@@ -226,37 +229,37 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
       onClose={onClose}
       guard={busy}
       icon={Link}
-      title="Tạo liên kết mời"
+      title={t.invite.newTitle}
       description={desc}
       footer={
         <>
           {live.length ? (
             <Button variant="ghost" onPress={() => setStep("list")} isDisabled={busy}>
-              Quay lại
+              {t.invite.back}
             </Button>
           ) : (
             <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-              Hủy
+              {t.invite.cancel}
             </Button>
           )}
           <Button variant="primary" isPending={busy} isDisabled={!role} onPress={() => void createNew()}>
             <Link aria-hidden />
-            Tạo liên kết
+            {t.invite.create}
           </Button>
         </>
       }
     >
       <div className="sh-form">
         <ChoiceSelect
-          label="Vai trò"
+          label={t.invite.role}
           value={role}
           options={roles.map((r) => [r.name, r.label] as const)}
           onChange={setRole}
           description={roles.find((r) => r.name === role)?.description}
         />
         <div className="sh-form__row">
-          <ChoiceSelect label="Hết hạn sau" value={expiry} options={INVITE_EXPIRY} onChange={setExpiry} />
-          <ChoiceSelect label="Số người có thể tham gia" value={uses} options={INVITE_USES} onChange={setUses} />
+          <ChoiceSelect label={t.invite.expiresAfter} value={expiry} options={inviteExpiry()} onChange={setExpiry} />
+          <ChoiceSelect label={t.invite.whoCanJoin} value={uses} options={inviteUses()} onChange={setUses} />
         </div>
       </div>
     </KnowledgeModal>

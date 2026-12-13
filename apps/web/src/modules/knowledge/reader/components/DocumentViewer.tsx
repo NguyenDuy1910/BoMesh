@@ -5,6 +5,8 @@ import { Minus, Plus } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { readerText } from "@/i18n/messages/reader";
+import { useMessages } from "@/lib/i18n";
 
 import { PAGED_FORMATS, type DocFormat } from "../format";
 
@@ -52,7 +54,8 @@ function PagedViewer({ format, count, bar, scrollRef, children }: Required<Pick<
   const [zoom, setZoom] = useState(1);
   const [where, setWhere] = useState(1);
   const pagesRef = useRef<HTMLDivElement>(null);
-  const label = format === "slide" ? "Trang chiếu" : "Trang";
+  const t = useMessages(readerText).viewer;
+  const shown = Math.min(where, count);
 
   // The page (or slide) in view, like the file's own app: the last one whose top passed a third of the view.
   useEffect(() => {
@@ -78,16 +81,18 @@ function PagedViewer({ format, count, bar, scrollRef, children }: Required<Pick<
     <div className={`doc-viewer doc-viewer--${format}`}>
       {bar ? (
         <div className="doc-viewer__bar">
-          <span className="doc-viewer__where num" aria-live="polite">{`${label} ${Math.min(where, count)} of ${count}`}</span>
-          <div className="doc-viewer__zoom" role="group" aria-label="Thu phóng">
-            <IconButton icon={Minus} tip="Thu nhỏ" size="sm" isDisabled={zi <= 0} onPress={() => setZoom(ZOOMS[Math.max(0, zi - 1)]!)} />
+          <span className="doc-viewer__where num" aria-live="polite">
+            {format === "slide" ? t.slideOf({ n: shown, count }) : t.pageOf({ n: shown, count })}
+          </span>
+          <div className="doc-viewer__zoom" role="group" aria-label={t.zoom}>
+            <IconButton icon={Minus} tip={t.zoomOut} size="sm" isDisabled={zi <= 0} onPress={() => setZoom(ZOOMS[Math.max(0, zi - 1)]!)} />
             <Tooltip>
               <Button variant="ghost" size="sm" className="doc-viewer__pct num" onPress={() => setZoom(1)}>
                 {`${Math.round(zoom * 100)}%`}
               </Button>
-              <Tooltip.Content>Đặt lại thu phóng</Tooltip.Content>
+              <Tooltip.Content>{t.resetZoom}</Tooltip.Content>
             </Tooltip>
-            <IconButton icon={Plus} tip="Phóng to" size="sm" isDisabled={zi >= ZOOMS.length - 1} onPress={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)]!)} />
+            <IconButton icon={Plus} tip={t.zoomIn} size="sm" isDisabled={zi >= ZOOMS.length - 1} onPress={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)]!)} />
           </div>
         </div>
       ) : null}

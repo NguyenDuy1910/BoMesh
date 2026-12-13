@@ -6,7 +6,9 @@ import { BookOpen, ChevronDown, Layers, User, type LucideIcon } from "lucide-rea
 import { useMemo, useState } from "react";
 
 import { PopoverSheet } from "@/components/ui";
+import { chatText } from "@/i18n/messages/chat";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useKnowledgeBases } from "@/modules/knowledge/queries";
 import { spaceType, useMySpaces, type Space } from "@/modules/spaces";
@@ -18,6 +20,8 @@ import type { ConversationScope } from "../api";
  * its button label and icon, and the composer placeholder ("the placeholder says where the question goes").
  */
 export function useScope(scope: ConversationScope) {
+  const m = useMessages();
+  const t = useMessages(chatText);
   const { workspace, hasModule, settings, member } = useWorkspace();
   const personal = member?.personalCollection;
   const bases = useKnowledgeBases();
@@ -35,22 +39,22 @@ export function useScope(scope: ConversationScope) {
   );
   const spaceName = scope.spaces?.[0];
   const space = spaceName && hasModule("spaces") ? ((spaces.data ?? []).find((s) => s.name === spaceName) ?? null) : null;
-  const nameOf = (b: (typeof readable)[number]) => (personal && b.name === personal ? "Tệp của tôi" : (b.displayName ?? ""));
+  const nameOf = (b: (typeof readable)[number]) => (personal && b.name === personal ? m.nav.myFiles : (b.displayName ?? ""));
   const chosen = (scope.collections ?? []).map((c) => readable.find((b) => b.name === c)).filter((b) => !!b);
   const names = chosen.map(nameOf);
-  const wsName = workspace.displayName ?? "không gian làm việc của bạn";
-  const allLabel = `Toàn bộ ${wsName}`;
+  const wsName = workspace.displayName ?? t.composer.yourWorkspace;
+  const allLabel = t.composer.all({ name: wsName });
 
   let label = allLabel;
-  let placeholder = hasModule("spaces") ? `Hỏi bất cứ điều gì trong ${wsName}` : "Hỏi bất cứ điều gì về tài liệu của tổ chức";
+  let placeholder = hasModule("spaces") ? t.composer.askAnythingIn({ name: wsName }) : t.composer.askAnything;
   let icon: LucideIcon = Layers;
   if (space) {
     label = space.displayName;
-    placeholder = `Hỏi về ${space.displayName}`;
+    placeholder = t.composer.askAbout({ name: space.displayName });
     icon = spaceType(space.spaceType, settings ?? undefined).icon;
   } else if (names.length) {
     label = names.length === 1 ? names[0]! : `${names[0]} +${names.length - 1}`;
-    placeholder = names.length === 1 ? `Hỏi về ${names[0]}` : `Hỏi về ${names[0]} và ${names.length - 1} kho tài liệu khác`;
+    placeholder = names.length === 1 ? t.composer.askAbout({ name: names[0]! }) : t.composer.askAboutMore({ name: names[0]!, more: names.length - 1 });
     icon = BookOpen;
   }
   return { readable, readableNames, scopeSpaces, space, chosen, nameOf, allLabel, label, placeholder, icon, on: !!space || names.length > 0 };
@@ -62,6 +66,7 @@ export function useScope(scope: ConversationScope) {
  * with the same name never sit side by side.
  */
 export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onChange: (scope: ConversationScope) => void }) {
+  const t = useMessages(chatText);
   const { settings, member } = useWorkspace();
   const mine = member?.personalCollection;
   const s = useScope(scope);
@@ -105,11 +110,11 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
 
   return (
     <PopoverSheet
-      title="Tìm kiếm trong"
+      title={t.composer.searchIn}
       className="chat-scope-popover"
       onOpenChange={(open) => !open && !s.chosen.length && setPickKbs(false)}
       trigger={
-        <Button variant="ghost" size="sm" id="chat-scope" className={clsx("chat-scope", s.on && "chat-scope--on")} aria-label={`Tìm trong: ${s.label}`}>
+        <Button variant="ghost" size="sm" id="chat-scope" className={clsx("chat-scope", s.on && "chat-scope--on")} aria-label={t.composer.searchInLabel({ label: s.label })}>
           <Icon className="i" aria-hidden />
           <span title={s.label} translate={s.on ? "no" : undefined}>
             {s.label}
@@ -119,15 +124,15 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
       }
     >
       <div className="chat-scope-pop">
-        <div className="chat-scope-pop__group" role="radiogroup" aria-label="Tìm kiếm trong">
+        <div className="chat-scope-pop__group" role="radiogroup" aria-label={t.composer.searchIn}>
           {option("all", Layers, s.allLabel, plural(s.readable.length, "collection"))}
           {s.scopeSpaces.map((sp: Space) =>
-            option(`sp:${sp.name}`, spaceType(sp.spaceType, settings ?? undefined).icon, sp.displayName, `Cộng đồng · ${plural((sp.collections ?? []).filter((c) => s.readableNames.has(c)).length, "collection")}`),
+            option(`sp:${sp.name}`, spaceType(sp.spaceType, settings ?? undefined).icon, sp.displayName, t.composer.spaceMeta({ collections: plural((sp.collections ?? []).filter((c) => s.readableNames.has(c)).length, "collection") })),
           )}
-          {option("kbs", BookOpen, "Chọn kho tài liệu cụ thể", mode === "kbs" && s.chosen.length ? `Đã chọn ${s.chosen.length}` : "Chọn một hoặc nhiều kho tài liệu")}
+          {option("kbs", BookOpen, t.composer.specific, mode === "kbs" && s.chosen.length ? t.composer.selected(s.chosen.length) : t.composer.chooseCollections)}
         </div>
         {mode === "kbs" ? (
-          <div className="chat-scope-pop__kbs" role="group" aria-label="Kho tài liệu">
+          <div className="chat-scope-pop__kbs" role="group" aria-label={t.composer.collections}>
             {[...s.readable].sort((a, b) => Number(!!mine && b.name === mine) - Number(!!mine && a.name === mine)).map((b) => {
               const personal = !!mine && b.name === mine;
               const KbIcon = personal ? User : BookOpen;
@@ -142,7 +147,7 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
                       <span className="chat-opt__label truncate" translate="no">
                         {s.nameOf(b)}
                       </span>
-                      <span className="chat-opt__meta">{personal ? "Chỉ bạn" : plural(b.collection?.documentCount ?? 0, "document")}</span>
+                      <span className="chat-opt__meta">{personal ? t.composer.onlyYou : plural(b.collection?.documentCount ?? 0, "document")}</span>
                     </span>
                   </Checkbox.Content>
                 </Checkbox>

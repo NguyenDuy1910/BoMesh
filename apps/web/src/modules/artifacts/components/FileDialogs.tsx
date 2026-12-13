@@ -6,7 +6,9 @@ import { BookOpen, Lock, Pencil, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { errorMessage, resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { FileIcon, toast } from "@/components/ui";
 import { updateItem } from "@/modules/knowledge/api";
@@ -23,6 +25,7 @@ import { artifactKeys, usePublishTargets } from "../queries";
 export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact; isOpen: boolean; onClose: () => void }) {
   const { id } = useWorkspace();
   const qc = useQueryClient();
+  const t = useMessages(artifactsText);
   const [value, setValue] = useState(artifact.displayName ?? "");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -38,7 +41,7 @@ export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact
   const save = async () => {
     const v = value.trim();
     if (!v) {
-      setError("Nhập tên.");
+      setError(t.rename.enterName);
       return;
     }
     if (v === artifact.displayName) {
@@ -50,7 +53,7 @@ export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact
       const before = artifact.displayName ?? "";
       const updated = await rename(v, artifact.etag);
       onClose();
-      toast("Đã đổi tên tệp", { undo: () => void rename(before, updated.etag).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) });
+      toast(t.rename.renamed, { undo: () => void rename(before, updated.etag).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -64,14 +67,14 @@ export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact
       onClose={onClose}
       size="sm"
       icon={Pencil}
-      title="Đổi tên tệp"
+      title={t.rename.title}
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {t.file.cancel}
           </Button>
           <Button variant="primary" isPending={busy} onPress={() => void save()}>
-            Lưu
+            {t.file.save}
           </Button>
         </>
       }
@@ -85,7 +88,7 @@ export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact
         isInvalid={!!error}
         autoFocus
       >
-        <Label>Tên</Label>
+        <Label>{t.rename.name}</Label>
         <Input
           translate="no"
           onKeyDown={(e) => {
@@ -105,6 +108,8 @@ export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact
 export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact: Artifact; version: number; isOpen: boolean; onClose: () => void }) {
   const { id } = useWorkspace();
   const qc = useQueryClient();
+  const m = useMessages();
+  const t = useMessages(artifactsText);
   const router = useRouter();
   const targets = usePublishTargets({ enabled: isOpen });
   const list = targets.data ?? [];
@@ -118,13 +123,13 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
   const who = !target
     ? ""
     : target.personal
-      ? "Chỉ bạn mới tìm thấy."
-      : `Những người có quyền truy cập ${target.item.displayName ?? "kho tài liệu này"} có thể tìm và trích dẫn.`;
+      ? t.publish.onlyYou
+      : t.publish.withAccess({ place: target.item.displayName ?? t.publish.thisCollection });
 
   const save = async () => {
     const name = docName.trim();
     if (!name) {
-      setError("Nhập tên tài liệu.");
+      setError(t.publish.enterDocumentName);
       return;
     }
     if (!target?.item.name) return;
@@ -135,14 +140,14 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
       if (item && name !== (artifact.displayName ?? "")) await updateItem(id, resourceId(item), { displayName: name }, ["displayName"]);
       invalidateKnowledge(qc, id);
       onClose();
-      const kb = target.item.displayName ?? "knowledge";
+      const kb = target.item.displayName ?? t.publish.knowledge;
       /* Editors manage the collection in Studio; everyone else meets it as a Browse filter. */
       const href = target.personal
         ? "/knowledge/library?tab=files"
         : isEditor(target.item)
           ? `/studio/collections/${resourceId(target.item.name)}`
           : catalogHref({ filters: { kb: [resourceId(target.item.name)] } });
-      toast(`Đã lưu vào ${target.personal ? "Tệp của tôi" : kb}`, { action: { label: "Mở", onPress: () => router.push(href) } });
+      toast(t.publish.savedTo({ place: target.personal ? m.nav.myFiles : kb }), { action: { label: t.publish.open, onPress: () => router.push(href) } });
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -156,16 +161,16 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
       onClose={onClose}
       guard={busy}
       icon={BookOpen}
-      title="Lưu vào kho tài liệu"
-      description="Biến tệp này thành tài liệu mọi người có thể tìm, đọc và đặt câu hỏi."
+      title={t.publish.title}
+      description={t.publish.description}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.file.cancel}
           </Button>
           <Button variant="primary" isPending={busy} isDisabled={!target} onPress={() => void save()}>
             <BookOpen aria-hidden />
-            Lưu vào kho tài liệu
+            {t.publish.title}
           </Button>
         </>
       }
@@ -176,21 +181,21 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
           <div className="chat-ctx__title truncate" translate="no">
             {artifact.displayName}
           </div>
-          <div className="t-xs muted truncate">Phiên bản {version}</div>
+          <div className="t-xs muted truncate">{t.versions.numbered(version)}</div>
         </div>
       </div>
       <div className="stack gap-16">
         <Select value={target?.item.name ?? null} onChange={(v) => setPicked(String(v))} isDisabled={targets.isPending || !list.length}>
-          <Label>Kho tài liệu</Label>
+          <Label>{t.publish.collection}</Label>
           <Select.Trigger>
             <Select.Value />
             <Select.Indicator />
           </Select.Trigger>
           <Select.Popover>
             <ListBox>
-              {list.map((t) => (
-                <ListBox.Item key={t.item.name} id={t.item.name ?? ""} textValue={t.item.displayName ?? ""}>
-                  {t.personal ? "Tệp của tôi" : t.item.displayName}
+              {list.map((option) => (
+                <ListBox.Item key={option.item.name} id={option.item.name ?? ""} textValue={option.personal ? m.nav.myFiles : (option.item.displayName ?? "")}>
+                  {option.personal ? m.nav.myFiles : option.item.displayName}
                   <ListBox.ItemIndicator />
                 </ListBox.Item>
               ))}
@@ -213,7 +218,7 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
           }}
           isInvalid={!!error}
         >
-          <Label>Tên tài liệu</Label>
+          <Label>{t.publish.documentName}</Label>
           <Input translate="no" />
           <FieldError>{error}</FieldError>
         </TextField>

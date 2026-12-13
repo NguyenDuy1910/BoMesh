@@ -5,13 +5,15 @@ import { Download } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ErrorState } from "@/components/ui/ErrorState";
+import { readerText } from "@/i18n/messages/reader";
 import { ApiError } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 
 import type { DocumentCover } from "../../api";
 import { highlightPage, locationLabel, type Highlight, type Reference } from "../../content/reference";
 import { scrollParent } from "../../content/scroll";
 import type { CitedRegions } from "../highlights";
-import { coverFormat, surfaceView, UNAVAILABLE_COPY, type Viewer } from "../preview";
+import { coverFormat, surfaceView, type Viewer } from "../preview";
 import { useItemPreview } from "../queries";
 import { coverPages } from "./CoverPages";
 import { NothingToShow, QuoteCard, SkeletonPage } from "./ReaderParts";
@@ -94,6 +96,7 @@ const SEARCHABLE: Readonly<Partial<Record<Viewer, true>>> = { pdf: true, table: 
  * caller passes it; a citation's Highlights are drawn over the PDF pages or the grid, its quote marked in text.
  */
 export function DocumentSurface({ document: d, revision, variant = "reader", scrollRef, highlight, citation, focusHit = -1, page, onMarks, onPages, onDownload }: DocumentSurfaceProps) {
+  const t = useMessages(readerText);
   const preview = useItemPreview(d.id, revision);
   const p = preview.data;
   const view = p ? surfaceView(p) : undefined;
@@ -175,7 +178,7 @@ export function DocumentSurface({ document: d, revision, variant = "reader", scr
   const downloadButton = (
     <Button variant="tertiary" onPress={onDownload}>
       <Download className="i" aria-hidden />
-      Tải xuống
+      {t.download}
     </Button>
   );
 
@@ -183,20 +186,20 @@ export function DocumentSurface({ document: d, revision, variant = "reader", scr
   if (preview.isPending) body = loading;
   else if (preview.isError) {
     const e = preview.error;
-    if (e instanceof ApiError && e.code === "FAILED_PRECONDITION") body = unavailable("Tệp chưa được tải lên xong", "Quá trình tải lên chưa hoàn tất. Hãy thử lại sau giây lát.", downloadButton);
-    else if (e instanceof ApiError && e.status === 404 && revision) body = unavailable("Phiên bản này không khả dụng", "Có thể phiên bản này đã bị gỡ.", downloadButton);
-    else body = <ErrorState title="Không tải được tài liệu này" error={e} onRetry={() => preview.refetch()} />;
+    if (e instanceof ApiError && e.code === "FAILED_PRECONDITION") body = unavailable(t.surface.notUploaded, t.surface.notUploadedDesc, downloadButton);
+    else if (e instanceof ApiError && e.status === 404 && revision) body = unavailable(t.surface.versionGone, t.surface.versionGoneDesc, downloadButton);
+    else body = <ErrorState title={t.page.loadFailed} error={e} onRetry={() => preview.refetch()} />;
   } else if (!view || view.state === "PREPARING") {
     body = (
       <>
         <p className="doc-gap doc-preparing" role="status">
-          Đang chuẩn bị bản xem trước…
+          {t.surface.preparing}
         </p>
         {loading}
       </>
     );
   } else if (view.state === "UNAVAILABLE") {
-    const copy = UNAVAILABLE_COPY[view.reason];
+    const copy = t.surface.unavailable[view.reason];
     // The revision's own original (an older revision's too), straight from storage.
     const original = p?.original?.uri;
     body = unavailable(
@@ -205,7 +208,7 @@ export function DocumentSurface({ document: d, revision, variant = "reader", scr
       original ? (
         <a className={buttonVariants({ variant: "tertiary" })} href={original} download rel="noopener noreferrer">
           <Download className="i" aria-hidden />
-          Tải xuống
+          {t.download}
         </a>
       ) : (
         downloadButton

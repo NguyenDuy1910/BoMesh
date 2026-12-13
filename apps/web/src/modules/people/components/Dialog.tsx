@@ -5,6 +5,9 @@ import clsx from "clsx";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { peopleText } from "@/i18n/messages/people";
+import { useMessages } from "@/lib/i18n";
+
 export interface DialogProps {
   isOpen: boolean;
   onClose: () => void;
@@ -26,11 +29,12 @@ export interface DialogProps {
 
 /** The preview's modal anatomy on HeroUI Modal: icon tile, heading and description, body, footer with an optional start note. */
 export function Dialog({ isOpen, onClose, title, description, icon: Icon, tone, size = "sm", guard, footerStart, footer, children }: DialogProps) {
+  const t = useMessages(peopleText);
   return (
     <Modal.Backdrop isOpen={isOpen} onOpenChange={(open) => (open || guard ? undefined : onClose())} isDismissable={!guard} isKeyboardDismissDisabled={guard}>
       <Modal.Container size={size} placement="auto" scroll="inside">
         <Modal.Dialog>
-          {guard ? null : <Modal.CloseTrigger aria-label="Đóng" />}
+          {guard ? null : <Modal.CloseTrigger aria-label={t.common.close} />}
           <Modal.Header>
             {Icon ? (
               <span className={clsx("modal__icon", tone && `modal__icon--${tone}`)} aria-hidden>

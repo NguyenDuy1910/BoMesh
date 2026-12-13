@@ -162,7 +162,7 @@ export function matches(tree: ContentTree, id: string, q: string): boolean {
 /**
  * A source's name for one picked node. Confluence pages are named with their
  * space ("People Ops — Policies") and a whole space as "Confluence · People Ops" (a
- * Confluence space is not a BoMesh "cộng đồng"); anything else by its own name. Names in
+ * Confluence space is not a BoMesh Space); anything else by its own name. Names in
  * `taken` get a number ("Pricing 2").
  */
 export function sourceNameFor(tree: ContentTree, id: string, app: string, taken: Iterable<string> = []): string {

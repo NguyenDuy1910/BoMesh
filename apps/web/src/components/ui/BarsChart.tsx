@@ -1,4 +1,8 @@
+"use client";
+
+import { uiText } from "@/i18n/messages/ui";
 import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 export interface BarsChartProps {
   values: readonly number[];
@@ -15,11 +19,12 @@ export interface BarsChartProps {
 }
 
 /** Theme-aware inline SVG bar chart (preview `bars()`): accent bars, the latest one solid. */
-export function BarsChart({ values, height = 120, labels = [], format = fmtNum, highlightLast = true, label = "Biểu đồ cột" }: BarsChartProps) {
+export function BarsChart({ values, height = 120, labels = [], format = fmtNum, highlightLast = true, label }: BarsChartProps) {
+  const t = useMessages(uiText);
   const max = Math.max(...values, 1);
   const w = 100 / Math.max(values.length, 1);
   return (
-    <svg className="chart" viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" height={height} role="img" aria-label={label}>
+    <svg className="chart" viewBox={`0 0 100 ${height}`} preserveAspectRatio="none" height={height} role="img" aria-label={label ?? t.barChart}>
       {values.map((v, i) => {
         const h = Math.max(1.5, (v / max) * (height - 4));
         const solid = !highlightLast || i === values.length - 1;

@@ -3,8 +3,12 @@
 import { Button, Dropdown, Header, Label, type Selection } from "@heroui/react";
 import { ArrowUpDown } from "lucide-react";
 
+import { libraryText } from "@/i18n/messages/library";
+import { useMessages } from "@/lib/i18n";
+
 /** Sort dropdown (preview ghost "sort" button + `MENUS[…-sort]` with a "Sort by" section). */
 export function SortMenu<V extends string>({ value, options, onChange }: { value: V; options: Readonly<Record<V, string>>; onChange: (value: V) => void }) {
+  const t = useMessages(libraryText);
   const select = (keys: Selection) => {
     if (keys === "all") return;
     const next = [...keys][0];
@@ -12,14 +16,14 @@ export function SortMenu<V extends string>({ value, options, onChange }: { value
   };
   return (
     <Dropdown>
-      <Button size="sm" variant="ghost" aria-label={`Sắp xếp: ${options[value]}`}>
+      <Button size="sm" variant="ghost" aria-label={t.sort.current({ value: options[value] })}>
         <ArrowUpDown className="i" aria-hidden />
         {options[value]}
       </Button>
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label="Sắp xếp theo" selectionMode="single" selectedKeys={[value]} disallowEmptySelection onSelectionChange={select}>
+        <Dropdown.Menu aria-label={t.sort.by} selectionMode="single" selectedKeys={[value]} disallowEmptySelection onSelectionChange={select}>
           <Dropdown.Section>
-            <Header>Sắp xếp theo</Header>
+            <Header>{t.sort.by}</Header>
             {(Object.keys(options) as V[]).map((key) => (
               <Dropdown.Item key={key} id={key} textValue={options[key]}>
                 <Label>{options[key]}</Label>

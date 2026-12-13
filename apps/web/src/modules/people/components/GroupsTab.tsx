@@ -5,8 +5,10 @@ import { Check, Pencil, Plus, Users } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
 import { EmptyState, Gate, NoMatches, SearchInput, SkeletonCards, UserAvatar, toast } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 import { errorMessage } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import { createGroup, updateGroup, type Group } from "../api";
 import { groupNameError, memberFilter, needsTools } from "../model";
@@ -17,6 +19,7 @@ import { ALL_MEMBERS_VIA, useKnowledgeAccess } from "./KnowledgeAccess";
 type DirQuery = { data?: Directory; isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
 
 function GroupCard({ group, dir, fresh, onOpen }: { group: Group; dir: Directory; fresh: boolean; onOpen: () => void }) {
+  const t = useMessages(peopleText);
   const count = group.memberCount ?? 0;
   // The card's faces: the group's first four members (its count is the group's own).
   const faces = useMemberPages(dir, memberFilter({ group: group.name ?? "" }), { pageSize: 4, enabled: count > 0 }).rows ?? [];
@@ -38,7 +41,7 @@ function GroupCard({ group, dir, fresh, onOpen }: { group: Group; dir: Directory
         {group.displayName}
       </span>
       <p className="t-sm muted clamp-2 ppl-group__desc" translate={group.description ? "no" : undefined}>
-        {group.description || "Không có mô tả"}
+        {group.description || t.groups.noDescription}
       </p>
       <div className="row between gap-8">
         {count ? (
@@ -51,7 +54,7 @@ function GroupCard({ group, dir, fresh, onOpen }: { group: Group; dir: Directory
             <span className="t-xs muted num">{plural(count, "member")}</span>
           </span>
         ) : (
-          <span className="t-xs muted">Chưa có thành viên</span>
+          <span className="t-xs muted">{t.groups.noMembers}</span>
         )}
         <span className="t-xs muted">{shared ? plural(shared, "collection") : ""}</span>
       </div>
@@ -61,13 +64,14 @@ function GroupCard({ group, dir, fresh, onOpen }: { group: Group; dir: Directory
 
 /** Groups (preview `groupsTab`): reusable teams as cards; New group lives in the page header. */
 export function GroupsTab({ query, fresh, onOpen }: { query: DirQuery; fresh: ReadonlySet<string>; onOpen: (group: Group) => void }) {
+  const t = useMessages(peopleText);
   const [q, setQ] = useState("");
   return (
     <Gate
       query={query}
       skeleton={<SkeletonCards cards={6} />}
       isEmpty={(d) => d.groups.length === 0}
-      empty={<EmptyState icon={Users} boxed title="Chưa có nhóm" description="Nhóm giúp bạn chia sẻ tài liệu với cả nhóm chỉ trong một bước." />}
+      empty={<EmptyState icon={Users} boxed title={t.groups.emptyTitle} description={t.groups.emptyDescription} />}
     >
       {(dir) => {
         const needle = q.trim().toLowerCase();
@@ -76,7 +80,7 @@ export function GroupsTab({ query, fresh, onOpen }: { query: DirQuery; fresh: Re
           <>
             {needsTools(dir.groups.length, Boolean(needle)) ? (
               <div className="toolbar">
-                <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm nhóm" label="Tìm kiếm nhóm" />
+                <SearchInput value={q} onChange={setQ} placeholder={t.groups.search} label={t.groups.search} />
               </div>
             ) : null}
             {rows.length ? (
@@ -86,7 +90,7 @@ export function GroupsTab({ query, fresh, onOpen }: { query: DirQuery; fresh: Re
                 ))}
               </div>
             ) : (
-              <NoMatches what="nhóm" onClear={() => setQ("")} />
+              <NoMatches what={t.groups.noMatches} onClear={() => setQ("")} />
             )}
           </>
         );
@@ -115,6 +119,7 @@ export function GroupFormDialog({
 
 function GroupForm({ group, dir, onClose, onCreated }: { group: Group | null; dir: Directory | undefined; onClose: () => void; onCreated: (group: Group) => void }) {
   const { ws, refresh } = usePeopleClient();
+  const t = useMessages(peopleText);
   const [name, setName] = useState(group?.displayName ?? "");
   const [desc, setDesc] = useState(group?.description ?? "");
   const [touched, setTouched] = useState(false);
@@ -135,12 +140,12 @@ function GroupForm({ group, dir, onClose, onCreated }: { group: Group | null; di
         const saved = await updateGroup(ws, group.name ?? "", { displayName: name.trim(), description: desc.trim() });
         await refresh();
         onClose();
-        toast(`Đã lưu ${saved.displayName}`);
+        toast(t.groups.saved({ name: saved.displayName }));
       } else {
         const created = await createGroup(ws, { displayName: name.trim(), description: desc.trim() });
         await refresh();
         onClose();
-        toast(`Đã tạo ${created.displayName}`);
+        toast(t.groups.created({ name: created.displayName }));
         onCreated(created);
       }
     } catch (error) {
@@ -159,31 +164,31 @@ function GroupForm({ group, dir, onClose, onCreated }: { group: Group | null; di
       onClose={onClose}
       guard={busy}
       icon={group ? Pencil : Users}
-      title={group ? "Sửa thông tin nhóm" : "Tạo nhóm"}
-      description={group ? "Đổi tên hoặc mô tả ai thuộc nhóm. Thành viên và quyền truy cập giữ nguyên." : "Chia sẻ tài liệu với cả nhóm chỉ trong một bước."}
-      footerStart={group ? undefined : "Tiếp theo, bạn sẽ thêm người vào nhóm."}
+      title={group ? t.groups.editTitle : t.groups.createTitle}
+      description={group ? t.groups.editDescription : t.groups.createDescription}
+      footerStart={group ? undefined : t.groups.next}
       footer={
         <>
           <Button variant="ghost" isDisabled={busy} onPress={onClose}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" isPending={busy} onPress={() => void save()}>
             {group ? <Check className="i" aria-hidden /> : <Plus className="i" aria-hidden />}
-            {group ? "Lưu thay đổi" : "Tạo nhóm"}
+            {group ? t.groups.saveChanges : t.groups.create}
           </Button>
         </>
       }
     >
       <TextField value={name} onChange={setName} isRequired isInvalid={Boolean(err)} isDisabled={busy} maxLength={40} autoFocus>
-        <Label>Tên</Label>
-        <Input id="ppl-gn-name" placeholder="VD: Chăm sóc khách hàng" onKeyDown={onEnter} />
+        <Label>{t.common.name}</Label>
+        <Input id="ppl-gn-name" placeholder={t.groups.namePlaceholder} onKeyDown={onEnter} />
         <FieldError>{err}</FieldError>
       </TextField>
       <TextField value={desc} onChange={setDesc} isDisabled={busy} maxLength={80}>
         <Label>
-          Mô tả <span className="label__opt">(không bắt buộc)</span>
+          {t.common.description} <span className="label__opt">{t.common.optional}</span>
         </Label>
-        <Input placeholder="Ai thuộc nhóm này" onKeyDown={onEnter} />
+        <Input placeholder={t.groups.descriptionPlaceholder} onKeyDown={onEnter} />
       </TextField>
     </Dialog>
   );

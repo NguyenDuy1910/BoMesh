@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useCallback } from "react";
 
 import { confirm, toast } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId, statusError } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import {
   commitArtifact,
@@ -63,7 +65,8 @@ export function useStartWork() {
           void qc.invalidateQueries({ queryKey: artifactKeys.all(id) });
           /* The starting page has usually unmounted by now: read where the person is at completion. */
           if (window.location.pathname === `/work/${artifact}` || done.error) return;
-          toast(`“${recipe.title}” đã sẵn sàng`, { action: { label: "Mở", onPress: () => router.push(`/work/${artifact}`) } });
+          const t = textOf(workText).actions;
+          toast(t.ready({ title: recipe.title }), { action: { label: t.open, onPress: () => router.push(`/work/${artifact}`) } });
         })
         .catch(() => undefined);
       return artifact;
@@ -116,7 +119,7 @@ export function useWorkActions(artifact: Artifact): WorkActions {
       const prev = artifact.displayName ?? "";
       try {
         await patch({ displayName: title }, ["displayName"]);
-        toast("Đã đổi tên", { undo: () => void patch({ displayName: prev }, ["displayName"]).catch((e) => toast(errorMessage(e), { tone: "danger" })) });
+        toast(textOf(workText).actions.renamed, { undo: () => void patch({ displayName: prev }, ["displayName"]).catch((e) => toast(errorMessage(e), { tone: "danger" })) });
       } catch (e) {
         toast(errorMessage(e), { tone: "danger" });
       }
@@ -143,12 +146,13 @@ export function useWorkActions(artifact: Artifact): WorkActions {
   /** Unpublished work goes at once (Undo brings it back); a published quiz takes students' results with it, so that asks first. */
   const remove = useCallback(async () => {
     const published = artifact.kind === "QUIZ" && artifact.audience === "SPACE";
+    const t = textOf(workText).actions;
     if (
       published &&
       !(await confirm({
-        title: `Xóa “${artifact.displayName}”?`,
-        description: "Sinh viên sẽ mất quyền truy cập và kết quả của họ bị xóa.",
-        confirmLabel: "Xóa",
+        title: t.deleteTitle({ title: artifact.displayName }),
+        description: t.deletePublishedQuiz,
+        confirmLabel: t.delete,
         tone: "danger",
       }))
     )
@@ -157,7 +161,7 @@ export function useWorkActions(artifact: Artifact): WorkActions {
       await deleteArtifact(id, key);
       refresh();
       router.push("/work");
-      toast(`Đã xóa “${artifact.displayName}”`, {
+      toast(t.deleted({ title: artifact.displayName }), {
         undo: () =>
           void undeleteArtifact(id, key)
             .then((a) => refresh(a))
@@ -191,7 +195,7 @@ export function useWorkActions(artifact: Artifact): WorkActions {
    * GENERATING) meanwhile; a failure is explained in a toast. Resolves true on success.
    */
   const revise = useCallback(
-    async (body: ReviseArtifactRequest, { failure = "Không chỉnh sửa được" }: { failure?: string } = {}): Promise<boolean> => {
+    async (body: ReviseArtifactRequest, { failure = textOf(workText).actions.reviseFailed }: { failure?: string } = {}): Promise<boolean> => {
       try {
         const op = await reviseArtifact(id, key, body);
         refresh();

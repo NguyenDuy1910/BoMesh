@@ -6,7 +6,9 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { FileIcon, StatusChip } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 import { createOverlayStore } from "@/modules/knowledge/components/dialog-store";
 import { useItem, useMemberNames } from "@/modules/knowledge/queries";
@@ -20,15 +22,16 @@ import { assessmentOf, assessmentTone, FLAG_META, NOTE_MAX, VALUE_LABEL, VERDICT
  * published (`acknowledgeAssessment` + `assessmentNote`).
  */
 
-/** A row's tag: the first flag of a document that needs an acknowledgement (+n), "Đã xác nhận" once acknowledged; nothing when it's fine. */
+/** A row's tag: the first flag of a document that needs an acknowledgement (+n), "Confirmed" once acknowledged; nothing when it's fine. */
 export function AssessmentTag({ item }: { item: Item | null | undefined }) {
+  const t = useMessages(curationText).assessment;
   const a = assessmentOf(item);
   if (!a || a.verdict === "OK" || !a.verdict) return null;
   if (a.acknowledged) {
     return (
-      <span className="cur-assess-tag" title={a.acknowledged.note ? `Đã xác nhận công bố: “${a.acknowledged.note}”` : "Đã xác nhận công bố"}>
+      <span className="cur-assess-tag" title={a.acknowledged.note ? t.publishConfirmedNote({ note: a.acknowledged.note }) : t.publishConfirmed}>
         <Check className="i i-xs" aria-hidden />
-        <span>Đã xác nhận</span>
+        <span>{t.confirmed}</span>
       </span>
     );
   }
@@ -51,10 +54,11 @@ export function AssessmentTag({ item }: { item: Item | null | undefined }) {
 /** One near-duplicate as a link with its name (the API returns only those the caller can read). */
 function DuplicateLink({ name }: { name: string }) {
   const item = useItem(name);
+  const t = useMessages(curationText).assessment;
   const id = name.split("/").pop() ?? "";
   return (
     <Link className="link truncate" href={`/doc/${id}`} translate="no" title={item.data?.displayName}>
-      {item.data?.displayName || "Tài liệu trùng lặp"}
+      {item.data?.displayName || t.duplicate}
     </Link>
   );
 }
@@ -63,6 +67,7 @@ function DuplicateLink({ name }: { name: string }) {
 export function AssessmentBody({ assessment: a, compact = false }: { assessment: DocumentAssessment; compact?: boolean }) {
   const ackBy = a.acknowledged?.by;
   const members = useMemberNames(ackBy ? [ackBy] : []);
+  const t = useMessages(curationText).assessment;
   const verdict = a.verdict ? VERDICT_META[a.verdict] : null;
   return (
     <div className="cur-assess">
@@ -71,7 +76,7 @@ export function AssessmentBody({ assessment: a, compact = false }: { assessment:
         {a.value ? <span className="cur-assess__value">{VALUE_LABEL[a.value]}</span> : null}
       </div>
       {a.flags?.length ? (
-        <ul className="cur-assess__flags" aria-label="Cảnh báo">
+        <ul className="cur-assess__flags" aria-label={t.flags}>
           {a.flags.map((f) => (
             <li key={f} className={`cur-assess__flag cur-assess__flag--${FLAG_META[f].tone}`}>
               <Shield className="i i-xs" aria-hidden />
@@ -84,7 +89,7 @@ export function AssessmentBody({ assessment: a, compact = false }: { assessment:
         </ul>
       ) : null}
       {a.reasons?.length ? (
-        <ul className="cur-assess__reasons" aria-label="Lý do">
+        <ul className="cur-assess__reasons" aria-label={t.reasons}>
           {a.reasons.map((r) => (
             <li key={r}>{r}</li>
           ))}
@@ -92,7 +97,7 @@ export function AssessmentBody({ assessment: a, compact = false }: { assessment:
       ) : null}
       {a.duplicates?.length ? (
         <div className="cur-assess__dups">
-          <span className="t-label">Trùng nội dung với</span>
+          <span className="t-label">{t.sameTextAs}</span>
           {a.duplicates.map((d) => (
             <DuplicateLink key={d} name={d} />
           ))}
@@ -103,7 +108,7 @@ export function AssessmentBody({ assessment: a, compact = false }: { assessment:
           <CircleCheck className="i i-sm" aria-hidden />
           <div className="grow">
             <div className="t-sm">
-              {ackBy ? `${members.get(ackBy) || "Người duyệt"} đã xác nhận công bố` : "Đã xác nhận công bố"}
+              {ackBy ? t.confirmedBy({ name: members.get(ackBy) || t.someReviewer }) : t.publishConfirmed}
               {a.acknowledged.time ? <span className="muted"> · {rel(a.acknowledged.time)}</span> : null}
             </div>
             {a.acknowledged.note ? <blockquote className="cur-tl__text">“{a.acknowledged.note}”</blockquote> : null}
@@ -127,12 +132,6 @@ export interface AckRequest {
   onConfirm: (note: string) => Promise<void> | void;
 }
 
-const ACK_MODE: Readonly<Record<AckMode, { title: string; go: string }>> = {
-  publish: { title: "Công bố tài liệu có cảnh báo?", go: "Công bố" },
-  approve: { title: "Duyệt và công bố tài liệu có cảnh báo?", go: "Duyệt và công bố" },
-  release: { title: "Xác nhận và index tài liệu này?", go: "Xác nhận và index" },
-};
-
 const ackStore = createOverlayStore<AckRequest>();
 
 /** Opens the acknowledgement dialog (rendered by `<AckHost/>`, mounted once by the Studio page). */
@@ -144,13 +143,14 @@ export function AckHost() {
 }
 
 function AckDialog({ request, onClose }: { request: AckRequest; onClose: () => void }) {
+  const t = useMessages(curationText);
   const [note, setNote] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const a = assessmentOf(request.item);
-  const m = ACK_MODE[request.mode];
-  const error = tried && !note.trim() ? "Hãy nêu lý do nên công bố. Lý do được lưu cùng tài liệu." : "";
+  const m = t.assessment.modes[request.mode];
+  const error = tried && !note.trim() ? t.assessment.noteRequired : "";
   const doc = request.item.document;
 
   const submit = async () => {
@@ -176,11 +176,11 @@ function AckDialog({ request, onClose }: { request: AckRequest; onClose: () => v
       icon={Shield}
       tone="warning"
       title={m.title}
-      description={`${request.audience || "Người đọc của kho tài liệu"} sẽ tìm và đọc được tài liệu, và trợ lý có thể trích dẫn tài liệu trong câu trả lời.`}
+      description={t.assessment.audience({ who: request.audience || t.common.collectionReaders })}
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void submit()} isPending={busy}>
             <Check className="i" aria-hidden />
@@ -197,9 +197,9 @@ function AckDialog({ request, onClose }: { request: AckRequest; onClose: () => v
       </div>
       {a ? <AssessmentBody assessment={a} compact /> : null}
       <TextField className="field" value={note} onChange={setNote} isRequired isInvalid={!!error} maxLength={NOTE_MAX}>
-        <Label>Vì sao vẫn công bố?</Label>
-        <TextArea ref={ref} rows={3} autoFocus placeholder="VD: Quyết định công khai, chỉ có họ tên và mã số sinh viên theo đúng quy chế." />
-        {error ? <FieldError>{error}</FieldError> : <Description>Được lưu cùng phiên bản này của tài liệu và trong nhật ký kiểm tra. Tối đa 500 ký tự.</Description>}
+        <Label>{t.assessment.why}</Label>
+        <TextArea ref={ref} rows={3} autoFocus placeholder={t.assessment.placeholder} />
+        {error ? <FieldError>{error}</FieldError> : <Description>{t.assessment.noteHelp}</Description>}
       </TextField>
     </KnowledgeModal>
   );

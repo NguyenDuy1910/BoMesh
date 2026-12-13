@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { LinkButton, toast } from "@/components/ui";
+import { authPagesText } from "@/i18n/messages/auth-pages";
 import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { createAccount, emailInUse, signInWithGoogle } from "@/modules/auth/api";
@@ -32,6 +33,7 @@ interface Errors {
 export function SignUpPage() {
   const router = useRouter();
   const m = useMessages();
+  const t = useMessages(authPagesText);
   const params = useSearchParams();
   const next = params.get("next");
   const pending = useGateState().pending;
@@ -59,7 +61,7 @@ export function SignUpPage() {
   async function checkEmail() {
     const value = email.trim();
     if (!EMAIL_RE.test(value)) return;
-    if (await emailInUse(value)) setErrors((e) => ({ ...e, email: "Email này đã được dùng cho một tài khoản.", dup: true }));
+    if (await emailInUse(value)) setErrors((e) => ({ ...e, email: t.signUp.emailUsed, dup: true }));
   }
 
   /** Google creates the account on first sign-in (auth_contract.md › Session creation), so sign-up offers it too; an email
@@ -80,11 +82,11 @@ export function SignUpPage() {
     event.preventDefault();
     if (busy) return;
     const e: Errors = {};
-    if (!name.trim()) e.name = "Nhập tên của bạn.";
-    if (!EMAIL_RE.test(email.trim())) e.email = "Nhập email, ví dụ name@company.com.";
+    if (!name.trim()) e.name = t.signUp.nameRequired;
+    if (!EMAIL_RE.test(email.trim())) e.email = t.validation.emailRequired;
     else if (errors.dup) Object.assign(e, { email: errors.email, dup: true });
-    if (!passwordAcceptable(pw)) e.pw = "Dùng ít nhất 8 ký tự gồm chữ và số.";
-    if (!terms) e.terms = "Hãy chấp nhận điều khoản để tiếp tục.";
+    if (!passwordAcceptable(pw)) e.pw = t.newPassword.tooWeak;
+    if (!terms) e.terms = t.signUp.termsRequired;
     setErrors(e);
     const first = e.name ? "name" : e.email ? "email" : e.pw ? "password" : e.terms ? "terms" : "";
     if (first) return focus(first);
@@ -92,14 +94,14 @@ export function SignUpPage() {
     try {
       await createAccount({ displayName: name, email, password: pw });
       returnToSignIn(router, {}, next);
-      toast("Đã tạo tài khoản", { tone: "success" });
+      toast(t.signUp.created, { tone: "success" });
     } catch (error) {
       setBusy("");
       if (error instanceof ApiError && error.reason === "EMAIL_ALREADY_USED") {
-        setErrors({ email: "Email này đã được dùng cho một tài khoản.", dup: true });
+        setErrors({ email: t.signUp.emailUsed, dup: true });
         focus("email");
       } else if (error instanceof ApiError && error.reason === "USERNAME_ALREADY_USED") {
-        setErrors({ form: "Tên người dùng này đã có người sử dụng." });
+        setErrors({ form: t.signUp.usernameTaken });
       } else if (error instanceof ApiError && error.fieldViolations.some((v) => v.field.includes("password"))) {
         const violation = error.fieldViolations.find((v) => v.field.includes("password"))?.description;
         setErrors({ pw: violation ? fieldMessage(violation) : undefined });
@@ -112,7 +114,7 @@ export function SignUpPage() {
 
   return (
     <AuthLayout art>
-      <h1 className="t-title au-title">Tạo tài khoản</h1>
+      <h1 className="t-title au-title">{t.signUp.title}</h1>
       <p className="muted au-sub">{lead}</p>
       <Form ref={form} onSubmit={submit} method="post" validationBehavior="aria" className="au-form">
         <TextField
@@ -127,8 +129,8 @@ export function SignUpPage() {
           autoFocus
           autoComplete="name"
         >
-          <Label>Họ và tên</Label>
-          <Input placeholder="Nguyễn Văn An" />
+          <Label>{t.signUp.name}</Label>
+          <Input placeholder={t.signUp.namePlaceholder} />
           <FieldError>{errors.name}</FieldError>
         </TextField>
         <TextField
@@ -144,11 +146,11 @@ export function SignUpPage() {
           isInvalid={!!errors.email}
           autoComplete="email"
         >
-          <Label>Email</Label>
+          <Label>{t.email}</Label>
           <Input placeholder="name@company.com" />
           <FieldError>
             {errors.email}{" "}
-            {errors.dup ? <LinkButton onPress={signIn}>Đăng nhập</LinkButton> : null}
+            {errors.dup ? <LinkButton onPress={signIn}>{t.signUp.signInInstead}</LinkButton> : null}
           </FieldError>
         </TextField>
         <TextField
@@ -161,10 +163,10 @@ export function SignUpPage() {
           }}
           isInvalid={!!errors.pw}
         >
-          <Label>Mật khẩu</Label>
+          <Label>{t.password}</Label>
           <PasswordInput autoComplete="new-password" />
           {/* The checklist appears once there's a password to check; before that one line says what's needed. */}
-          {pw ? <PasswordStrength value={pw} /> : errors.pw ? null : <Description>Ít nhất 8 ký tự, gồm chữ và số.</Description>}
+          {pw ? <PasswordStrength value={pw} /> : errors.pw ? null : <Description>{t.newPassword.hint}</Description>}
           <FieldError>{errors.pw}</FieldError>
         </TextField>
         <div className="au-terms">
@@ -181,7 +183,7 @@ export function SignUpPage() {
               <Checkbox.Control>
                 <Checkbox.Indicator />
               </Checkbox.Control>
-              Tôi đồng ý với điều khoản dịch vụ và chính sách quyền riêng tư
+              {t.signUp.terms}
             </Checkbox.Content>
           </Checkbox>
           {errors.terms ? (
@@ -200,13 +202,13 @@ export function SignUpPage() {
           </Alert>
         ) : null}
         <Button type="submit" variant="primary" size="lg" fullWidth isPending={busy === "form"} isDisabled={busy === "google"}>
-          Tạo tài khoản
+          {t.signUp.submit}
         </Button>
       </Form>
       {googleClientId ? (
         <>
           <div className="au-or" role="separator">
-            <span>hoặc</span>
+            <span>{t.or}</span>
           </div>
           <GoogleSignInButton
             clientId={googleClientId}
@@ -214,11 +216,11 @@ export function SignUpPage() {
             onCredential={(credential) => void google(credential)}
             onError={(message) => setErrors({ form: message })}
           />
-          <p className="t-xs muted au-google-terms">Khi tiếp tục với Google, bạn đồng ý với điều khoản dịch vụ và chính sách quyền riêng tư.</p>
+          <p className="t-xs muted au-google-terms">{t.signUp.googleTerms}</p>
         </>
       ) : null}
       <p className="au-foot">
-        Đã có tài khoản? <LinkButton onPress={signIn}>Đăng nhập</LinkButton>
+        {t.signUp.haveAccount} <LinkButton onPress={signIn}>{t.signUp.signIn}</LinkButton>
       </p>
     </AuthLayout>
   );

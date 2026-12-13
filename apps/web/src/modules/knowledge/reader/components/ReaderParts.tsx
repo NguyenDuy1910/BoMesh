@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
 import { SectionTabs } from "@/components/ui/SectionTabs";
+import { readerText } from "@/i18n/messages/reader";
 import { relInline, fmtDateTime } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
@@ -69,9 +70,29 @@ export function useCollapsingHead(scroll: RefObject<HTMLElement | null>, head: R
   return hidden;
 }
 
-/** "Đã cập nhật 2 ngày trước" with the exact time on hover. */
-export function Updated({ at, prefix = "Đã cập nhật" }: { at?: string; prefix?: string }) {
-  return <span title={fmtDateTime(at)}>{`${prefix} ${relInline(at)}`}</span>;
+/** "Updated 2 days ago" (or "Submitted …") with the exact time on hover. */
+export function Updated({ at, kind = "updated" }: { at?: string; kind?: "updated" | "submitted" }) {
+  const t = useMessages(readerText);
+  return <span title={fmtDateTime(at)}>{t.parts[kind]({ when: relInline(at) })}</span>;
+}
+
+/** Interface text holding content values (names): each value kept from page translation (`translate="no"`), in order. */
+export function withNames(text: string, names: readonly string[]): ReactNode {
+  const parts: ReactNode[] = [];
+  let rest = text;
+  for (const name of names) {
+    const at = name ? rest.indexOf(name) : -1;
+    if (at < 0) continue;
+    parts.push(
+      rest.slice(0, at),
+      <span key={parts.length} translate="no">
+        {name}
+      </span>,
+    );
+    rest = rest.slice(at + name.length);
+  }
+  parts.push(rest);
+  return parts;
 }
 
 /** Meta line items joined by the preview's dot. */
@@ -151,16 +172,17 @@ export interface RailProps {
 
 /** Side panel (preview `.rdr-rail`) with its scrim for the overlay layout. */
 export function Rail({ tabs, tab = "", onTab, title, onClose, bodyRef, children, composer }: RailProps) {
+  const t = useMessages(readerText);
   return (
     <>
-      <aside className="rdr-rail" aria-label={title ?? "Bảng tài liệu"}>
+      <aside className="rdr-rail" aria-label={title ?? t.parts.panel}>
         <div className="rdr-rail__head">
           {tabs ? (
-            <SectionTabs items={tabs} active={tab} onChange={(id) => onTab?.(id)} label="Bảng tài liệu" className="tabs" />
+            <SectionTabs items={tabs} active={tab} onChange={(id) => onTab?.(id)} label={t.parts.panel} className="tabs" />
           ) : (
             <h2 className="rdr-rail__title">{title}</h2>
           )}
-          <IconButton icon={X} tip="Đóng bảng" size="sm" onPress={onClose} />
+          <IconButton icon={X} tip={t.parts.closePanel} size="sm" onPress={onClose} />
         </div>
         <div className="rdr-rail__body" id="rdr-rail-body" ref={bodyRef}>
           {children}
@@ -175,8 +197,9 @@ export function Rail({ tabs, tab = "", onTab, title, onClose, bodyRef, children,
 /* ═══════════════ States ═══════════════ */
 
 export function SkeletonPage() {
+  const m = useMessages();
   return (
-    <div className="doc-page" aria-busy="true" aria-label="Đang tải">
+    <div className="doc-page" aria-busy="true" aria-label={m.common.loading}>
       <div className="stack gap-12">
         <span className="skeleton skeleton--title" style={{ width: "55%" }} />
         {[92, 86, 95, 70, 0, 40, 90, 84, 60].map((w, i) =>
@@ -202,8 +225,8 @@ export function RailSkeleton() {
  * `noAccess` without a readable collection: the API answers 403 alike whether or not it exists).
  */
 export function Unavailable({
-  title = "Tài liệu này không khả dụng",
-  description = "Tài liệu có thể đã được lưu trữ hoặc bị gỡ.",
+  title,
+  description,
   locked = false,
   actions,
 }: {
@@ -213,18 +236,19 @@ export function Unavailable({
   actions?: ReactNode;
 }) {
   const msg = useMessages();
+  const t = useMessages(readerText);
   return (
     <>
-      <PageChrome crumbs={[{ label: msg.nav.knowledge, href: "/knowledge" }, { label: "Không khả dụng" }]} />
+      <PageChrome crumbs={[{ label: msg.nav.knowledge, href: "/knowledge" }, { label: t.parts.unavailableCrumb }]} />
       <div className="rdr-msg">
         <EmptyState
           icon={locked ? Lock : File}
-          title={title}
-          description={description}
+          title={title ?? t.parts.unavailable}
+          description={description ?? t.parts.unavailableDesc}
           actions={
             actions ?? (
               <NextLink href="/knowledge" className={buttonVariants({ variant: "primary" })}>
-                Đến Tra cứu
+                {t.parts.goToBrowse}
               </NextLink>
             )
           }
@@ -251,6 +275,8 @@ export interface ProcessingNoteProps {
  * editor gets the run action. Nothing for a processed document.
  */
 export function ProcessingNote({ resource: r, error, canProcess, processing, onProcess }: ProcessingNoteProps) {
+  const text = useMessages(readerText);
+  const t = text.processing;
   const doc = r.item.document;
   const state = doc?.contentState === "FAILED" ? "FAILED" : doc?.indexingState;
   if (state === "SUCCEEDED" || state === "OUTDATED") return null;
@@ -273,42 +299,41 @@ export function ProcessingNote({ resource: r, error, canProcess, processing, onP
   );
   switch (state) {
     case "RUNNING":
-      return note(<LoaderCircle className="i i-sm spin" aria-hidden />, "Đang xử lý", "Sau vài phút, bạn có thể tìm kiếm và đặt câu hỏi về tài liệu này.");
+      return note(<LoaderCircle className="i i-sm spin" aria-hidden />, t.running, t.runningDesc);
     case "UNSUPPORTED":
-      return note(<Info className="i i-sm" aria-hidden />, "Chưa tra cứu được", "Tìm kiếm và Hỏi không đọc được loại tệp này.");
+      return note(<Info className="i i-sm" aria-hidden />, t.unsupported, t.unsupportedDesc);
     case "FAILED":
       return note(
         <CircleAlert className="i i-sm" aria-hidden />,
-        "Không xử lý được",
-        <>
-          {error || "Không đọc được tệp để phục vụ tìm kiếm."}
-          {canProcess ? "" : `Hãy nhờ chủ sở hữu ${r.base?.displayName || "kho tài liệu chứa tài liệu"} sửa lỗi.`}
-        </>,
-        action("Thử lại", RotateCcw),
+        t.failed,
+        canProcess ? error || t.failedDesc : t.askOwner({ error: error || t.failedDesc, collection: r.base?.displayName || t.itsCollection }),
+        action(text.retry, RotateCcw),
         "danger",
       );
     default:
-      return note(<Clock className="i i-sm" aria-hidden />, "Chưa xử lý", "Bạn có thể tìm kiếm và đặt câu hỏi về tài liệu này sau khi được xử lý.", action(r.isPersonal ? "Cho phép tra cứu" : "Xử lý", Play));
+      return note(<Clock className="i i-sm" aria-hidden />, t.pending, t.pendingDesc, action(r.isPersonal ? t.makeSearchable : t.process, Play));
   }
 }
 
 /** A document (or one of its versions) with nothing to draw, and what to do instead. */
-export function NothingToShow({ title = "Không có gì để hiển thị", description = "Tài liệu này chưa có nội dung đọc được.", actions }: { title?: string; description?: string; actions?: ReactNode }) {
+export function NothingToShow({ title, description, actions }: { title?: string; description?: string; actions?: ReactNode }) {
+  const t = useMessages(readerText);
   return (
     <div className="doc-state">
-      <EmptyState icon={FileText} title={title} description={description} actions={actions} />
+      <EmptyState icon={FileText} title={title ?? t.parts.nothingToShow} description={description ?? t.parts.nothingToShowDesc} actions={actions} />
     </div>
   );
 }
 
 /** A representation cut at the engine's bounds: what is shown, and the original's download for the rest. */
 export function CutNotice({ children, onDownload }: { children: ReactNode; onDownload: () => void }) {
+  const t = useMessages(readerText);
   return (
     <p className="doc-gap doc-gap--action">
       <span>{children}</span>
       <Button size="sm" variant="ghost" onPress={onDownload}>
         <Download className="i" aria-hidden />
-        Tải xuống
+        {t.download}
       </Button>
     </p>
   );

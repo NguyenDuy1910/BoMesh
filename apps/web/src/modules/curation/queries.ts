@@ -4,7 +4,9 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClien
 import { Building2, Lock, type LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useRef } from "react";
 
+import { curationCoreText } from "@/i18n/messages/curation-core";
 import { api, call, resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { batchGetItems, getItem, listItems, searchItems, type Concept } from "@/modules/knowledge/api";
@@ -49,7 +51,7 @@ export const curationKeys = {
   activeRuns: (ws: string) => [ws, "ingestionRuns", "active"] as const,
   /** The tasks of the documents on screen in a run in flight (under the active runs, so invalidating them reads them again). */
   runTasks: (ws: string, run: string) => [ws, "ingestionRuns", "active", "tasks", run] as const,
-  /** Classification › Gợi ý: the suggested-label facet and card lists (under items, so any document change refreshes them). */
+  /** Classification › Suggestions: the suggested-label facet and card lists (under items, so any document change refreshes them). */
   suggested: (ws: string) => [ws, "items", "suggested-concepts"] as const,
   /** Classification's side reads, under the taxonomy prefix so a taxonomy edit refreshes them. */
   schemePreview: (ws: string, scheme: string, etag: string) => [ws, "taxonomy", "preview", scheme, etag] as const,
@@ -191,6 +193,7 @@ export function useReviewableBases() {
  */
 export function useCollectionAudience(collection: string | undefined | null): { icon: LucideIcon; label: string } | null {
   const { id, workspace } = useWorkspace();
+  const t = useMessages(curationCoreText).audience;
   const baseId = resourceId(collection);
   const base = useItem(baseId || null);
   const root = base.data?.ancestors?.[0]?.name;
@@ -204,9 +207,9 @@ export function useCollectionAudience(collection: string | undefined | null): { 
   });
   // Nothing until it's known: a placeholder audience would flash before the real one.
   if (!baseId || base.isPending || (policy.isPending && policy.fetchStatus !== "idle")) return null;
-  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: `Mọi thành viên của ${workspace.displayName}` };
+  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: t.everyone(workspace.displayName ?? "") };
   const name = [...(base.data?.ancestors ?? []).map((a) => a.displayName), base.data?.displayName].filter(Boolean).join(" › ");
-  return { icon: Lock, label: name ? `Những người có quyền truy cập ${name}` : "Những người có quyền truy cập" };
+  return { icon: Lock, label: name ? t.withAccessTo(name) : t.withAccess };
 }
 
 export interface DocCountsData extends DocCounts {
@@ -342,7 +345,7 @@ export function useContributionsOf(items: readonly string[]) {
   });
 }
 
-/* ═══════════════ Server-paged document lists (Quality lists, Classification › Gợi ý) ═══════════════ */
+/* ═══════════════ Server-paged document lists (Quality lists, Classification › Suggestions) ═══════════════ */
 
 /**
  * One server page of documents (ListItems FULL, `pageSize` per page) with the page tokens read so far: Previous goes
@@ -355,7 +358,7 @@ export function useItemPages(filter: string, orderBy: string, { pageSize = 20, e
   return { ...query, items: query.data?.items ?? [], pageSize };
 }
 
-/* ═══════════════ Classification (Studio › Phân loại) ═══════════════ */
+/* ═══════════════ Classification (Studio › Classification) ═══════════════ */
 
 /** Refresh the taxonomy and Classification's side reads (a working-copy edit: labels, counts of changes, previews). */
 export function useInvalidateTaxonomy() {
@@ -410,7 +413,7 @@ export function useSharedLabels({ enabled = true }: { enabled?: boolean } = {}) 
   return useQuery({ queryKey: curationKeys.sharedLabels(id), queryFn: () => listSharedLabels(id), enabled, staleTime: 60_000 });
 }
 
-/** Open concept proposals, both kinds (Gợi ý › New concept proposals and Learned from edits). */
+/** Open concept proposals, both kinds (Suggestions › New concept proposals and Learned from edits). */
 export function useOpenProposals({ enabled = true }: { enabled?: boolean } = {}) {
   const { id } = useWorkspace();
   return useQuery({ queryKey: curationKeys.proposals(id), queryFn: () => listOpenProposals(id), enabled, staleTime: 60_000 });
@@ -464,8 +467,8 @@ export interface ClassificationSuggestions {
 }
 
 /**
- * What waits in Classification › Gợi ý for the caller (preview `suggestionCount`): suggestion cards, Not classified pools
- * with documents, open proposals. `count` is the Gợi ý tab's number (and Overview's); `data` is undefined for callers
+ * What waits in Classification › Suggestions for the caller (preview `suggestionCount`): suggestion cards, Not classified pools
+ * with documents, open proposals. `count` is the Suggestions tab's number (and Overview's); `data` is undefined for callers
  * without the section or while it loads.
  */
 export function useClassificationSuggestions(): { data?: ClassificationSuggestions; count?: number; isPending: boolean; isError: boolean; error: unknown; refetch: () => void } {
@@ -502,7 +505,7 @@ export function useClassificationSuggestions(): { data?: ClassificationSuggestio
   };
 }
 
-/** The Gợi ý tab's count, for Overview › Knowledge health (undefined without the section or while it loads). */
+/** The Suggestions tab's count, for Overview › Knowledge health (undefined without the section or while it loads). */
 export function useSuggestionCount(): { data?: number; isPending: boolean } {
   const s = useClassificationSuggestions();
   return { data: s.count, isPending: s.isPending };

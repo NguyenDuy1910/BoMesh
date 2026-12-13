@@ -5,14 +5,15 @@ import { Building2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { ClearFilters, DataTable, EmptyState, FilterButton, Gate, NoMatches, Page, PageHeader, PreviewChip, SearchInput, SkeletonRows, toast, WorkspaceMark } from "@/components/ui";
+import { platformText } from "@/i18n/messages/platform";
 import { fmtNum, plural } from "@/lib/format";
-import { useMessages } from "@/lib/i18n";
+import { textOf, useMessages } from "@/lib/i18n";
 
 import type { Workspace } from "../api";
-import { lastSegment, TEMPLATES, WORKSPACE_STATUS_OPTIONS, workspaceStatus, type TemplateId, type WorkspaceStatus } from "../model";
+import { lastSegment, TEMPLATE_IDS, WORKSPACE_STATUSES, workspaceStatus, type WorkspaceStatus } from "../model";
 import { useIsPlatformAdmin, usePlatformWorkspaces, useUsage } from "../queries";
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
-import { PREVIEW_TIP, useUrlState, workspaceUrl } from "./shared";
+import { useUrlState, workspaceUrl } from "./shared";
 import { TemplateChip, WorkspaceDrawer, WorkspaceStatusChip } from "./WorkspaceDrawer";
 
 /** Search and filters appear once the list is long enough to need them (preview `TOOLS_MIN`). */
@@ -23,21 +24,23 @@ const RANK: Record<WorkspaceStatus, number> = { new: 1, suspended: 2, active: 3,
 
 /** Preview `wsSummary`: how many workspaces, and which ones aren't simply active. */
 function summary(all: readonly Workspace[]): string {
+  const t = textOf(platformText).workspaces;
   const count = (s: WorkspaceStatus) => all.filter((w) => workspaceStatus(w.state) === s).length;
   const suspended = count("suspended");
   const fresh = count("new");
   const archived = count("archived");
   const parts = [plural(all.length, "workspace")];
-  if (suspended) parts.push(`${fmtNum(suspended)} đã tạm ngưng`);
-  if (fresh) parts.push(`${fmtNum(fresh)} đang thiết lập`);
-  if (archived) parts.push(`${fmtNum(archived)} đã lưu trữ`);
-  if (parts.length === 1) parts.push("tất cả đang hoạt động");
+  if (suspended) parts.push(t.summarySuspended(suspended));
+  if (fresh) parts.push(t.summarySettingUp(fresh));
+  if (archived) parts.push(t.summaryArchived(archived));
+  if (parts.length === 1) parts.push(t.summaryAllActive);
   return parts.join(" · ");
 }
 
 /** Preview `P.pWorkspaces`: one table of workspaces (what needs an operator first), drawer, create. */
 export function WorkspacesPage() {
   const m = useMessages();
+  const t = useMessages(platformText);
   const url = useUrlState();
   const isAdmin = useIsPlatformAdmin();
   const workspaces = usePlatformWorkspaces();
@@ -55,15 +58,16 @@ export function WorkspacesPage() {
   const settingUp = (workspaces.data ?? []).filter((w) => w.state === "CREATING");
   useEffect(() => {
     if (!settingUp.length) return;
-    const t = setInterval(() => void refetch(), 2000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => void refetch(), 2000);
+    return () => clearInterval(timer);
   }, [settingUp.length, refetch]);
   useEffect(() => {
     for (const id of [...pending.current]) {
       const w = workspaces.data?.find((x) => lastSegment(x.name) === id);
       if (w && w.state !== "CREATING") {
         pending.current.delete(id);
-        toast(`${w.displayName} đã sẵn sàng`, { action: { label: "Mở", onPress: () => url.set({ open: id }) } });
+        const text = textOf(platformText).workspaces;
+        toast(text.ready(w.displayName ?? ""), { action: { label: text.open, onPress: () => url.set({ open: id }) } });
       }
     }
   });
@@ -74,7 +78,7 @@ export function WorkspacesPage() {
   const createButton = (variant: "primary" | "tertiary") => (
     <Button variant={variant} onPress={() => setCreating(true)}>
       <Plus className="i" aria-hidden />
-      Tạo không gian làm việc
+      {t.workspaces.create}
     </Button>
   );
 
@@ -95,7 +99,7 @@ export function WorkspacesPage() {
     <Page width="wide">
       <PageHeader
         title={m.nav.workspaces}
-        chips={<PreviewChip tooltip={PREVIEW_TIP} />}
+        chips={<PreviewChip tooltip={t.shared.previewTip} />}
         meta={workspaces.data?.length ? summary(workspaces.data) : undefined}
         actions={isAdmin ? createButton("primary") : null}
       />
@@ -106,8 +110,8 @@ export function WorkspacesPage() {
         empty={
           <EmptyState
             icon={Building2}
-            title="Chưa có không gian làm việc"
-            description="Tạo một không gian làm việc cho mỗi khách hàng hoặc nhóm. Quản trị viên đầu tiên sẽ thiết lập phần còn lại."
+            title={t.workspaces.emptyTitle}
+            description={t.workspaces.emptyDescription}
             actions={isAdmin ? createButton("tertiary") : undefined}
             boxed
           />
@@ -127,14 +131,19 @@ export function WorkspacesPage() {
             <>
               {data.length >= TOOLS_MIN || filtered ? (
                 <div className="toolbar">
-                  <SearchInput value={q} onChange={(v) => url.set({ q: v })} placeholder="Tìm kiếm không gian làm việc" />
-                  <FilterButton label="Trạng thái" value={status} onChange={(v) => url.set({ status: v })} options={WORKSPACE_STATUS_OPTIONS} />
+                  <SearchInput value={q} onChange={(v) => url.set({ q: v })} placeholder={t.workspaces.search} />
+                  <FilterButton
+                    label={t.shared.status}
+                    value={status}
+                    onChange={(v) => url.set({ status: v })}
+                    options={WORKSPACE_STATUSES.map((s) => ({ value: s, label: t.workspaceStatus[s] }))}
+                  />
                   {mixed || template ? (
                     <FilterButton
-                      label="Mẫu"
+                      label={t.shared.template}
                       value={template}
                       onChange={(v) => url.set({ template: v })}
-                      options={(Object.keys(TEMPLATES) as TemplateId[]).map((id) => ({ value: id, label: TEMPLATES[id].label }))}
+                      options={TEMPLATE_IDS.map((id) => ({ value: id, label: t.templates[id].label }))}
                     />
                   ) : null}
                   <ClearFilters isActive={Boolean(status || template)} onClear={() => url.set({ status: null, template: null })} />
@@ -142,7 +151,7 @@ export function WorkspacesPage() {
               ) : null}
               {rows.length ? (
                 <DataTable
-                  label="Không gian làm việc"
+                  label={t.shared.workspaces}
                   rows={rows}
                   getRowId={(w) => lastSegment(w.name)}
                   onRowAction={(w) => url.set({ open: lastSegment(w.name) })}
@@ -150,7 +159,7 @@ export function WorkspacesPage() {
                   columns={[
                     {
                       id: "name",
-                      header: "Không gian làm việc",
+                      header: t.shared.workspace,
                       primary: true,
                       sortValue: (w) => w.displayName?.toLowerCase(),
                       cell: (w) => (
@@ -168,16 +177,23 @@ export function WorkspacesPage() {
                         </div>
                       ),
                     },
-                    { id: "members", header: "Thành viên", align: "end", mobileLabel: "Thành viên", sortValue: (w) => w.memberCount ?? 0, cell: (w) => <span className="num">{fmtNum(w.memberCount ?? 0)}</span> },
+                    {
+                      id: "members",
+                      header: t.shared.members,
+                      align: "end",
+                      mobileLabel: t.shared.members,
+                      sortValue: (w) => w.memberCount ?? 0,
+                      cell: (w) => <span className="num">{fmtNum(w.memberCount ?? 0)}</span>,
+                    },
                     {
                       id: "questions",
-                      header: "Câu hỏi, 30 ngày",
+                      header: t.workspaces.questions30,
                       align: "end",
-                      mobileLabel: "Câu hỏi",
+                      mobileLabel: t.shared.questions,
                       sortValue: questions,
                       cell: (w) => (usage.data ? <span className="num">{fmtNum(questions(w))}</span> : <span className="muted">—</span>),
                     },
-                    { id: "status", header: "Trạng thái", cell: (w) => <WorkspaceStatusChip workspace={w} /> },
+                    { id: "status", header: t.shared.status, cell: (w) => <WorkspaceStatusChip workspace={w} /> },
                   ]}
                   footer={
                     filtered ? (
@@ -188,7 +204,7 @@ export function WorkspacesPage() {
                   }
                 />
               ) : (
-                <NoMatches what="không gian làm việc" onClear={() => url.set({ q: null, status: null, template: null })} />
+                <NoMatches what={t.workspaces.noMatches} onClear={() => url.set({ q: null, status: null, template: null })} />
               )}
             </>
           );

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusChip } from "@/components/ui/StatusChip";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { useMessages } from "@/lib/i18n";
 import { librarySections, sectionTitle } from "@/lib/navigation";
 import { useWorkspace } from "@/lib/workspace";
@@ -29,12 +30,13 @@ export function useLibrarySections() {
  */
 export function ContributeButton({ variant = "secondary" }: { variant?: "primary" | "secondary" | "tertiary" }) {
   const { can, member, visitor } = useWorkspace();
+  const t = useMessages(knowledgeText).header;
   const requireMember = useRequireMember();
   if (can("contributions.create")) {
     return (
       <Button variant={variant} onPress={() => requireMember("contribute", () => openContribute())}>
         <Upload className="i" aria-hidden />
-        Gửi tài liệu
+        {t.contribute}
       </Button>
     );
   }
@@ -42,16 +44,17 @@ export function ContributeButton({ variant = "secondary" }: { variant?: "primary
   return (
     <Button variant={variant} onPress={() => requireMember(null, () => openContribute({ mode: "private" }))}>
       <Upload className="i" aria-hidden />
-      Tải lên
+      {t.upload}
     </Button>
   );
 }
 
 /** The fictional-data marker for demo workspaces (preview `X.res.demoChip`). */
 export function DemoChip() {
+  const t = useMessages(knowledgeText).header;
   const { workspace } = useWorkspace();
   if (!workspace.demo) return null;
-  return <StatusChip label="Dữ liệu mẫu" tone="default" dot={false} size="sm" tooltip="Không gian làm việc này chứa nội dung minh họa hư cấu." />;
+  return <StatusChip label={t.demo} tone="default" dot={false} size="sm" tooltip={t.demoTip} />;
 }
 
 export interface KnowledgeHeaderProps {

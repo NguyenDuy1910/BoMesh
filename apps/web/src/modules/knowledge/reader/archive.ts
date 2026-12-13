@@ -3,6 +3,9 @@
  * "Payloads"): the archive's central directory — paths, sizes, folders — up to 10,000 entries.
  */
 
+import { readerText } from "@/i18n/messages/reader";
+import { textOf } from "@/lib/i18n";
+
 export interface ArchiveEntry {
   path: string;
   sizeBytes: number;
@@ -17,7 +20,7 @@ export interface ArchivePayload {
 }
 
 export class ArchivePayloadError extends Error {
-  constructor(message = "Không đọc được danh sách của tệp nén này.") {
+  constructor(message = textOf(readerText).viewer.archiveUnreadable) {
     super(message);
     this.name = "ArchivePayloadError";
   }

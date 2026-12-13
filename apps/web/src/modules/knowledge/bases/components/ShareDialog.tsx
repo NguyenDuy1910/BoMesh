@@ -9,15 +9,17 @@ import { List, ListItem } from "@/components/ui/List";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Segmented } from "@/components/ui/Segmented";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { collectionsText } from "@/i18n/messages/collections";
 import { resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { KnowledgeModal } from "../../components/KnowledgeModal";
 import { useMembersByName } from "../../queries";
 import type { Group, Member } from "../api";
-import { ROLE_DESC, ROLE_LABEL, ROLES, type Share, type ShareRole } from "../model";
+import { ROLES, type Share, type ShareRole } from "../model";
 import { useShareGroups, useShareMemberSearch } from "../queries";
 
 /** Preview `KB_ROLES[role].icon`. */
@@ -31,20 +33,33 @@ export interface SharePrincipal {
   sub: string;
 }
 
-const groupPrincipal = (g: Group): SharePrincipal => ({ principal: `group:${resourceId(g.name)}`, kind: "group", name: g.displayName || "Nhóm", sub: plural(g.memberCount ?? 0, "member") });
-const memberPrincipal = (m: Member): SharePrincipal => ({ principal: `user:${resourceId(m.user)}`, kind: "user", name: m.displayName || m.email || "Ai đó", sub: m.email ?? "" });
+type Fallbacks = { group: string; someone: string };
+
+const groupPrincipal = (g: Group, unnamed: Fallbacks): SharePrincipal => ({
+  principal: `group:${resourceId(g.name)}`,
+  kind: "group",
+  name: g.displayName || unnamed.group,
+  sub: plural(g.memberCount ?? 0, "member"),
+});
+const memberPrincipal = (m: Member, unnamed: Fallbacks): SharePrincipal => ({
+  principal: `user:${resourceId(m.user)}`,
+  kind: "user",
+  name: m.displayName || m.email || unnamed.someone,
+  sub: m.email ?? "",
+});
 
 /** Share principals (`user:{id}` / `group:{id}`) with display names: groups from the workspace's groups, people from one batched member read. */
 export function useSharePeople(principals: readonly string[], { enabled = true }: { enabled?: boolean } = {}): ReadonlyMap<string, SharePrincipal> {
   const { id } = useWorkspace();
+  const unnamed = useMessages(collectionsText).common;
   const groups = useShareGroups({ enabled: enabled && principals.some((p) => p.startsWith("group:")) });
   const users = useMembersByName(enabled ? principals.filter((p) => p.startsWith("user:")).map((p) => `workspaces/${id}/members/${p.slice("user:".length)}`) : []);
   return useMemo(() => {
     const out = new Map<string, SharePrincipal>();
-    for (const g of groups.data ?? []) out.set(`group:${resourceId(g.name)}`, groupPrincipal(g));
-    for (const m of users.values()) out.set(`user:${resourceId(m.user)}`, memberPrincipal(m));
+    for (const g of groups.data ?? []) out.set(`group:${resourceId(g.name)}`, groupPrincipal(g, unnamed));
+    for (const m of users.values()) out.set(`user:${resourceId(m.user)}`, memberPrincipal(m, unnamed));
     return out;
-  }, [groups.data, users]);
+  }, [groups.data, users, unnamed]);
 }
 
 /**
@@ -53,13 +68,14 @@ export function useSharePeople(principals: readonly string[], { enabled = true }
  */
 export function useShareOptions(q: string, taken: ReadonlySet<string>, limit: number, { enabled = true }: { enabled?: boolean } = {}): SharePrincipal[] {
   const term = useDebounced(q.trim(), SEARCH_PAUSE_MS);
+  const unnamed = useMessages(collectionsText).common;
   const groups = useShareGroups({ enabled });
   const members = useShareMemberSearch(term, Math.min(50, limit + taken.size), { enabled });
   return useMemo(() => {
     const needle = term.toLowerCase();
-    const fromGroups = (groups.data ?? []).filter((g) => !needle || (g.displayName ?? "").toLowerCase().includes(needle)).map(groupPrincipal);
-    return [...fromGroups, ...(members.data ?? []).map(memberPrincipal)].filter((o) => !taken.has(o.principal)).slice(0, limit);
-  }, [groups.data, members.data, taken, term, limit]);
+    const fromGroups = (groups.data ?? []).filter((g) => !needle || (g.displayName ?? "").toLowerCase().includes(needle)).map((g) => groupPrincipal(g, unnamed));
+    return [...fromGroups, ...(members.data ?? []).map((m) => memberPrincipal(m, unnamed))].filter((o) => !taken.has(o.principal)).slice(0, limit);
+  }, [groups.data, members.data, taken, term, limit, unnamed]);
 }
 
 /** Lead for a share row: avatar for people, group icon for groups. */
@@ -78,6 +94,8 @@ export interface ShareDialogProps {
 
 /** Preview `M['kb-share']`: pick people or groups, choose a role, share. */
 export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: ShareDialogProps) {
+  const tt = useMessages(collectionsText);
+  const t = tt.share;
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState<SharePrincipal[]>([]);
   const [role, setRole] = useState<ShareRole>("viewer");
@@ -117,7 +135,7 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
     if (ok) close();
   }
 
-  const err = touched && !picked.length ? "Thêm ít nhất một người hoặc nhóm." : "";
+  const err = touched && !picked.length ? tt.common.addAtLeastOne : "";
   return (
     <KnowledgeModal
       isOpen={isOpen}
@@ -126,26 +144,26 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
       icon={UserPlus}
       title={
         <>
-          Chia sẻ <span translate="no">{baseName}</span>
+          {t.title} <span translate="no">{baseName}</span>
         </>
       }
-      description="Cấp quyền cho người hoặc nhóm. Họ mở được ngay."
-      footerStart={<span className="t-xs muted">Quản trị viên luôn quản lý được.</span>}
+      description={t.description}
+      footerStart={<span className="t-xs muted">{t.adminsAlways}</span>}
       footer={
         <>
           <Button variant="ghost" onPress={close} isDisabled={busy}>
-            Hủy
+            {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void share()} isPending={busy}>
             {busy ? null : <UserPlus className="i" aria-hidden />}
-            {picked.length > 1 ? `Chia sẻ với ${picked.length}` : "Chia sẻ"}
+            {picked.length > 1 ? t.shareWith(picked.length) : t.title}
           </Button>
         </>
       }
     >
       <div className="kn-form">
         <div className="field">
-          <span className="label">Người hoặc nhóm</span>
+          <span className="label">{t.peopleOrGroups}</span>
           {picked.length ? (
             <div className="kb-picks">
               {picked.map((p) => {
@@ -153,7 +171,7 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
                 return (
                   <Chip key={p.principal} variant="soft" color="accent" className="kb-pick">
                     {name}
-                    <button type="button" aria-label={`Gỡ ${name}`} disabled={busy} onClick={() => setPicked((all) => all.filter((x) => x.principal !== p.principal))}>
+                    <button type="button" aria-label={tt.common.remove({ name })} disabled={busy} onClick={() => setPicked((all) => all.filter((x) => x.principal !== p.principal))}>
                       <X className="i i-xs" aria-hidden />
                     </button>
                   </Chip>
@@ -165,8 +183,8 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
             className="kb-share-q"
             value={q}
             onChange={setQ}
-            label="Người hoặc nhóm"
-            placeholder="Tìm theo tên hoặc email"
+            label={t.peopleOrGroups}
+            placeholder={t.searchPlaceholder}
             fullWidth
             autoFocus
             onSubmit={() => {
@@ -190,18 +208,18 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
                   description={o.sub}
                   actions={<Plus className="i i-sm muted" aria-hidden />}
                   onPress={() => pick(o)}
-                  label={`Thêm ${o.name}`}
+                  label={tt.common.add({ name: o.name })}
                 />
               ))}
             </List>
           ) : (
-            <p className="kb-share-none">{q.trim() ? `Không có ai tên “${q.trim()}” trong không gian làm việc này.` : "Mọi thành viên đều đã có quyền truy cập."}</p>
+            <p className="kb-share-none">{q.trim() ? tt.common.noOneCalled({ q: q.trim() }) : t.everyoneHasAccess}</p>
           )}
         </div>
         <div className="field">
-          <span className="label">Vai trò</span>
-          <Segmented label="Vai trò" full value={role} onChange={setRole} options={ROLES.map((r) => ({ value: r, label: ROLE_LABEL[r], icon: ROLE_ICON[r] }))} />
-          <div className="description">{ROLE_DESC[role]}</div>
+          <span className="label">{t.role}</span>
+          <Segmented label={t.role} full value={role} onChange={setRole} options={ROLES.map((r) => ({ value: r, label: tt.roles[r].label, icon: ROLE_ICON[r] }))} />
+          <div className="description">{tt.roles[role].desc}</div>
         </div>
       </div>
     </KnowledgeModal>

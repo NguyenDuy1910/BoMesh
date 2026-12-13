@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { ChevronDown, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { browseText } from "@/i18n/messages/browse";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
@@ -58,12 +59,13 @@ function OptionBox({ option, onToggle }: { option: BrowseOption; onToggle: () =>
 
 /** One facet's choices (preview `facetBody`): checkboxes with live counts (the first six, then Show all), or the Updated radio list. */
 function FacetBody({ facet: f, p, options, onApply }: FacetProps & { facet: BrowseFacetDef }) {
+  const t = useMessages(browseText);
   const [more, setMore] = useState(false);
   const name = useFacetName()(f);
   const opts = options[f.id] ?? [];
   if (f.single) {
     const on = opts.find((o) => o.on)?.value ?? "";
-    const rows: BrowseOption[] = [{ value: "", label: "Mọi lúc", ui: true, count: null, on: !on }, ...opts];
+    const rows: BrowseOption[] = [{ value: "", label: t.filters.anyTime, ui: true, count: null, on: !on }, ...opts];
     return (
       <RadioGroup aria-label={name} value={on || "any"} onChange={(v) => onApply({ ...p, filters: { ...p.filters, [f.id]: v === "any" ? [] : [v] } })}>
         {rows.map((o) => (
@@ -79,7 +81,7 @@ function FacetBody({ facet: f, p, options, onApply }: FacetProps & { facet: Brow
       </RadioGroup>
     );
   }
-  if (!opts.length) return <p className="cat-none">Chưa có gì để lọc ở đây.</p>;
+  if (!opts.length) return <p className="cat-none">{t.filters.nothingToFilter}</p>;
   const toggle = (v: string) => {
     const now = p.filters[f.id] ?? [];
     onApply({ ...p, filters: { ...p.filters, [f.id]: now.includes(v) ? now.filter((x) => x !== v) : [...now, v] } });
@@ -92,7 +94,7 @@ function FacetBody({ facet: f, p, options, onApply }: FacetProps & { facet: Brow
       ))}
       {opts.length > FACET_TOP ? (
         <button type="button" className="cat-more" onClick={() => setMore(!more)}>
-          {more ? "Thu gọn" : `Hiện tất cả ${fmtNum(opts.length)}`}
+          {more ? t.showLess : t.showAll(opts.length)}
         </button>
       ) : null}
     </>
@@ -123,6 +125,7 @@ const LiveCount = ({ total }: { total: number }) => (
 
 /** A filter button (preview `popBtn`) opening its light popover of choices; the popover stays open while ticking. */
 function FilterPopover({ label, title, set, className, icon: Icon, footer, children }: { label: ReactNode; title: string; set: boolean; className?: string; icon?: LucideIcon; footer: ReactNode; children: ReactNode }) {
+  const close = useMessages(browseText).close;
   return (
     <Popover>
       <Pressable>
@@ -136,7 +139,7 @@ function FilterPopover({ label, title, set, className, icon: Icon, footer, child
         <Popover.Dialog>
           <div className="popover__header">
             <Popover.Heading className="popover__title">{title}</Popover.Heading>
-            <Button slot="close" isIconOnly size="sm" variant="ghost" aria-label="Đóng" className="popover__close">
+            <Button slot="close" isIconOnly size="sm" variant="ghost" aria-label={close} className="popover__close">
               <X aria-hidden />
             </Button>
           </div>
@@ -163,6 +166,7 @@ export interface FilterBarProps extends FacetProps {
  */
 export function FilterBar({ p, options, onApply, facets, total, own }: FilterBarProps) {
   const [sheet, setSheet] = useState(false);
+  const t = useMessages(browseText).filters;
   const facetName = useFacetName();
   const inline = facets.filter((f) => f.scheme && f.id !== own);
   /** More filters: the other facets that can still narrow the set (two or more values) or hold a selection. */
@@ -173,13 +177,13 @@ export function FilterBar({ p, options, onApply, facets, total, own }: FilterBar
   const clear = (list: readonly BrowseFacetDef[]) =>
     nOn(p, list) ? (
       <Button variant="ghost" size="sm" onPress={() => onApply(clearFacets(p, list))}>
-        Xóa
+        {t.clear}
       </Button>
     ) : null;
   const props = { p, options, onApply };
 
   return (
-    <div className="cat-bar" role="group" aria-label="Lọc">
+    <div className="cat-bar" role="group" aria-label={t.label}>
       <div className="cat-bar__filters">
         {inline.map((f) => {
           const on = p.filters[f.id] ?? [];
@@ -220,8 +224,8 @@ export function FilterBar({ p, options, onApply, facets, total, own }: FilterBar
         })}
         {more.length ? (
           <FilterPopover
-            label={nMore ? `Bộ lọc khác · ${nMore}` : "Bộ lọc khác"}
-            title="Bộ lọc khác"
+            label={nMore ? t.moreCount(nMore) : t.more}
+            title={t.more}
             set={nMore > 0}
             className="cat-fb"
             footer={
@@ -241,15 +245,15 @@ export function FilterBar({ p, options, onApply, facets, total, own }: FilterBar
       </div>
       <button type="button" className={clsx("filter-button cat-fb-all", nAll > 0 && "is-set")} aria-haspopup="dialog" onClick={() => setSheet(true)}>
         <SlidersHorizontal className="i" aria-hidden />
-        <span className="truncate">{nAll ? `Bộ lọc · ${nAll}` : "Bộ lọc"}</span>
+        <span className="truncate">{nAll ? t.allCount(nAll) : t.all}</span>
         <ChevronDown className="i" aria-hidden />
       </button>
 
       <Drawer.Backdrop isOpen={sheet} onOpenChange={setSheet}>
         <Drawer.Content placement="bottom" className="cat-sheet">
-          <Drawer.Dialog aria-label="Bộ lọc">
+          <Drawer.Dialog aria-label={t.all}>
             <Drawer.Header>
-              <Drawer.Heading>Bộ lọc</Drawer.Heading>
+              <Drawer.Heading>{t.all}</Drawer.Heading>
             </Drawer.Header>
             <Drawer.Body>
               <div className="cat-pop cat-pop--groups">
@@ -262,7 +266,7 @@ export function FilterBar({ p, options, onApply, facets, total, own }: FilterBar
               <LiveCount total={total} />
               {clear(all)}
               <Button slot="close" variant="primary" className="popover__done">
-                Xong
+                {t.done}
               </Button>
             </Drawer.Footer>
           </Drawer.Dialog>

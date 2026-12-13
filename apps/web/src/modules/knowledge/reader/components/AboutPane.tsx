@@ -8,8 +8,10 @@ import type { ReactNode } from "react";
 
 import { StatusChip } from "@/components/ui/StatusChip";
 import { toast } from "@/components/ui/Toast";
+import { readerText } from "@/i18n/messages/reader";
 import { resourceId } from "@/lib/api/client";
 import { fmtDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import type { Resource } from "../../model";
 import { useItem, useMemberNames } from "../../queries";
@@ -44,32 +46,33 @@ export interface AboutPaneProps {
 
 /**
  * About tab (preview `aboutPane`): details (type, concepts per classification scheme, owner, collection,
- * source/provenance, trust, version, who can see it, then Thông tin văn bản; Edit for editors), the source link and
+ * source/provenance, trust, version, who can see it, then the document info; Edit for editors), the source link and
  * the collection's access for its owners, then the version history (View an older version → `?v=`).
  */
 export function AboutPane({ resource: r, canEdit, revisions, viewing, current, onView }: AboutPaneProps) {
+  const t = useMessages(readerText).about;
   const base = useItem(r.isPersonal ? null : r.base?.id);
   const owner = base.data?.access === "OWNER" && !r.isPersonal;
   const names = useMemberNames((revisions ?? []).map((v) => v.creator));
   const copySource = async () => {
     try {
       await navigator.clipboard.writeText(r.source.url);
-      toast("Đã sao chép liên kết nguồn");
+      toast(t.copied);
     } catch {
-      toast("Không sao chép được liên kết", { tone: "danger" });
+      toast(t.copyFailed, { tone: "danger" });
     }
   };
   const acts = [
     r.source.url && (
       <Button key="src" size="sm" variant="ghost" onPress={() => void copySource()}>
         <LinkIcon className="i" aria-hidden />
-        Sao chép liên kết nguồn
+        {t.copySource}
       </Button>
     ),
     owner && r.base && (
       <NextLink key="access" href={`/studio/collections/${resourceId(r.base.id)}?tab=access`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
         <Lock className="i" aria-hidden />
-        Quản lý quyền truy cập
+        {t.manageAccess}
       </NextLink>
     ),
   ].filter(Boolean);
@@ -77,12 +80,12 @@ export function AboutPane({ resource: r, canEdit, revisions, viewing, current, o
   return (
     <>
       <RailSection
-        title="Chi tiết"
+        title={t.details}
         extra={
           canEdit ? (
-            <Button size="sm" variant="ghost" aria-label="Sửa chi tiết" onPress={() => openEditDetails(r.name)}>
+            <Button size="sm" variant="ghost" aria-label={t.editDetails} onPress={() => openEditDetails(r.name)}>
               <Pencil className="i" aria-hidden />
-              Chỉnh sửa
+              {t.edit}
             </Button>
           ) : null
         }
@@ -90,7 +93,7 @@ export function AboutPane({ resource: r, canEdit, revisions, viewing, current, o
         <ResourceDetails resource={r} />
       </RailSection>
       {acts.length ? <div className="rdr-acts">{acts}</div> : null}
-      <RailSection title="Lịch sử phiên bản">
+      <RailSection title={t.versionHistory}>
         {revisions?.length ? (
           <ol className="rdr-vers">
             {revisions.map((v) => {
@@ -103,7 +106,7 @@ export function AboutPane({ resource: r, canEdit, revisions, viewing, current, o
                   <span className="rdr-ver__v num">v{n}</span>
                   <span className="rdr-ver__body">
                     <span className="rdr-ver__note" translate={v.changeSummary ? "no" : undefined}>
-                      {v.changeSummary || (n === 1 ? "Phiên bản đầu tiên" : "Đã cập nhật")}
+                      {v.changeSummary || (n === 1 ? t.firstVersion : t.updated)}
                     </span>
                     <span className="rdr-ver__meta">
                       {fmtDate(v.createTime)}
@@ -112,12 +115,12 @@ export function AboutPane({ resource: r, canEdit, revisions, viewing, current, o
                   </span>
                   <span className="rdr-ver__trail">
                     {cur ? (
-                      <StatusChip label="Hiện tại" tone={on ? "accent" : "default"} size="sm" />
+                      <StatusChip label={t.current} tone={on ? "accent" : "default"} size="sm" />
                     ) : on ? (
-                      <StatusChip label="Đang xem" tone="accent" size="sm" />
+                      <StatusChip label={t.viewing} tone="accent" size="sm" />
                     ) : (
                       <button type="button" className="link-button" onClick={() => onView(n)}>
-                        Xem
+                        {t.view}
                       </button>
                     )}
                   </span>
@@ -126,7 +129,7 @@ export function AboutPane({ resource: r, canEdit, revisions, viewing, current, o
             })}
           </ol>
         ) : (
-          <p className="rdr-none">{revisions ? "Chưa có phiên bản trước." : "Đang tải các phiên bản…"}</p>
+          <p className="rdr-none">{revisions ? t.noVersions : t.loadingVersions}</p>
         )}
       </RailSection>
     </>

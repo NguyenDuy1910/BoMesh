@@ -7,7 +7,9 @@
 
 import type { QueryClient } from "@tanstack/react-query";
 
+import { chatText } from "@/i18n/messages/chat";
 import { api, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 import { SseDecoder, parseFrame, type SseFrame } from "./sse.ts";
 import { emptyTurn, endTurn, isTerminalEvent, reduceTurn, type StreamEvent, type Turn } from "./turn.ts";
@@ -149,8 +151,6 @@ export interface ConverseOptions {
  *  means the connection is gone even if it was never closed (a sleeping laptop, a dropped network). */
 const STALL_MS = 45_000;
 
-const CUT_SHORT = "Kết nối bị đóng trước khi câu trả lời hoàn tất.";
-
 /**
  * Send one turn and stream the reply. Resolves with the settled turn: aborting
  * (Stop) resolves it `interrupted` — the server stores the partial answer as
@@ -166,7 +166,7 @@ export async function converse(workspace: string, conversation: string, request:
   });
   let turn = emptyTurn();
   onTurn?.(turn);
-  if (!response.body) return endTurn(turn, "failed", "Câu trả lời đã dừng trước khi hoàn tất.");
+  if (!response.body) return endTurn(turn, "failed", textOf(chatText).ended.failed);
 
   const reader = response.body.getReader();
   const decoder = new SseDecoder();
@@ -199,14 +199,14 @@ export async function converse(workspace: string, conversation: string, request:
       }
     }
   } catch (error) {
-    turn = signal?.aborted ? endTurn(turn, "interrupted") : endTurn(turn, "failed", error instanceof Error && error.message ? error.message : CUT_SHORT);
+    turn = signal?.aborted ? endTurn(turn, "interrupted") : endTurn(turn, "failed", error instanceof Error && error.message ? error.message : textOf(chatText).ended.cutShort);
     onTurn?.(turn);
     return turn;
   } finally {
     clearInterval(watchdog);
   }
   if (turn.status === "streaming") {
-    turn = endTurn(turn, signal?.aborted ? "interrupted" : "failed", signal?.aborted ? undefined : CUT_SHORT);
+    turn = endTurn(turn, signal?.aborted ? "interrupted" : "failed", signal?.aborted ? undefined : textOf(chatText).ended.cutShort);
     onTurn?.(turn);
   }
   return turn;

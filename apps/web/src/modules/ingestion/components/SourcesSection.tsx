@@ -21,8 +21,9 @@ import {
   type DataTableColumn,
   type RowAction,
 } from "@/components/ui";
+import { ingestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
-import { fmtNum, rel } from "@/lib/format";
+import { rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -52,6 +53,7 @@ type View = (typeof VIEWS)[number];
 export function SourcesSection() {
   const { can, name: workspaceName, workspace } = useWorkspace();
   const m = useMessages();
+  const t = useMessages(ingestionText);
   const { params, set } = useParamState();
   const asked = params.get("view");
   const view: View = asked === "history" || asked === "accounts" ? asked : "sources";
@@ -75,13 +77,13 @@ export function SourcesSection() {
 
   // Like Documents' views, a view counts only what needs someone (preview `sourcesTabBody`): expired accounts.
   const expired = (connections.data ?? []).filter((c) => c.state === "REAUTHORIZATION_REQUIRED").length;
-  const counts: Record<View, string> = { sources: "", history: "", accounts: expired ? `${fmtNum(expired)} hết hạn` : "" };
+  const counts: Record<View, string> = { sources: "", history: "", accounts: expired ? t.sources.expired(expired) : "" };
 
   return (
     <>
       <PageHeader
         title={m.nav.sources}
-        chips={workspace.demo ? <PreviewChip label="Dữ liệu mẫu" tooltip="Không gian làm việc này chứa nội dung minh họa hư cấu." /> : null}
+        chips={workspace.demo ? <PreviewChip label={t.sources.demo} tooltip={t.sources.demoTip} /> : null}
         actions={<AddSourceButton />}
       />
       <div className="src-views">
@@ -108,13 +110,6 @@ export function SourcesSection() {
   );
 }
 
-const STATUS_FILTER = [
-  { value: "healthy", label: "Mới nhất" },
-  { value: "partial", label: "Đồng bộ có lỗi" },
-  { value: "syncing", label: "Đang đồng bộ" },
-  { value: "attention", label: "Cần chú ý" },
-  { value: "paused", label: "Đã tạm dừng" },
-];
 
 function SourcesView({
   query,
@@ -129,6 +124,7 @@ function SourcesView({
   actions: SourceActions;
   manage: boolean;
 }) {
+  const t = useMessages(ingestionText);
   const { params, set } = useParamState();
   const collections = useCollectionIndex();
   const syncIndex = useSyncIndex(syncs);
@@ -136,13 +132,20 @@ function SourcesView({
   const status = params.get("status") ?? "";
   const open = (s: Source, focus?: string) => set({ open: resourceId(s.name), focus: focus ?? null, sync: null });
 
-  const empty = <EmptyState icon={Plug} title="Chưa có nguồn dữ liệu" description="Giữ một kho tài liệu đồng bộ với Google Drive hoặc Confluence." boxed actions={<AddSourceButton />} />;
+  const empty = <EmptyState icon={Plug} title={t.common.noSources} description={t.sources.emptyDesc} boxed actions={<AddSourceButton />} />;
+  const statusFilter = [
+    { value: "healthy", label: t.sources.filter.healthy },
+    { value: "partial", label: t.shared.withIssues },
+    { value: "syncing", label: t.sources.filter.syncing },
+    { value: "attention", label: t.sources.filter.attention },
+    { value: "paused", label: t.common.paused },
+  ];
 
   const columns = useMemo<DataTableColumn<Source>[]>(
     () => [
       {
         id: "name",
-        header: "Nguồn",
+        header: t.common.source,
         primary: true,
         sortValue: (s) => sourceName(s).toLowerCase(),
         cell: (s) => (
@@ -153,7 +156,7 @@ function SourcesView({
                 {sourceName(s)}
               </span>
               <span className="cell-sub truncate" translate="no">
-                {connections.get(s.connection) ? scopeText(s) : "Chưa có tài khoản"}
+                {connections.get(s.connection) ? scopeText(s) : t.common.noAccount}
               </span>
             </div>
           </div>
@@ -161,7 +164,7 @@ function SourcesView({
       },
       {
         id: "collection",
-        header: "Kho tài liệu",
+        header: t.common.collection,
         cell: (s) => (
           <div className="stack src-min src-kbcell">
             <CollectionLink name={s.targetCollection} label={collections.byName.get(s.targetCollection)?.displayName} />
@@ -171,14 +174,14 @@ function SourcesView({
       },
       {
         id: "schedule",
-        header: "Lịch",
+        header: t.sources.schedule,
         hideOnMobile: true,
         className: "src-when",
         cell: (s) => <span className={s.state === "PAUSED" ? "muted" : undefined}>{scheduleText(s.schedule)}</span>,
       },
       {
         id: "last",
-        header: "Lần đồng bộ gần nhất",
+        header: t.sources.lastSync,
         hideOnMobile: true,
         sortValue: (s) => (s.lastSync?.endTime ? Date.parse(s.lastSync.endTime) : 0),
         cell: (s) =>
@@ -188,18 +191,18 @@ function SourcesView({
               <span className={`cell-sub ${s.lastSync.state === "FAILED" ? "text-danger" : s.lastSync.failedCount ? "text-warning" : ""}`}>{lastSyncText(s)}</span>
             </div>
           ) : s.lastSync ? (
-            <span className="muted">Đang đồng bộ</span>
+            <span className="muted">{t.common.syncing}</span>
           ) : (
-            <span className="muted">Chưa bao giờ</span>
+            <span className="muted">{t.common.never}</span>
           ),
       },
       {
         id: "status",
-        header: "Trạng thái",
+        header: t.common.status,
         cell: (s) => (sourceStatus(s) === "syncing" ? <SyncingCell source={s} syncs={syncIndex} /> : <SourceStatusChip source={s} syncs={syncIndex} />),
       },
     ],
-    [connections, collections.byName, syncIndex],
+    [connections, collections.byName, syncIndex, t],
   );
 
   /** The one visible row action (preview `rowAction`). */
@@ -209,32 +212,32 @@ function SourcesView({
         return (
           <Button size="sm" variant="secondary" onPress={() => openReconnect(s.connection)}>
             <LogIn className="i" aria-hidden />
-            Kết nối lại
+            {t.common.reconnect}
           </Button>
         );
       case "retry":
         return (
           <Button size="sm" variant="secondary" onPress={() => void actions.syncNow(s)}>
             <RefreshCw className="i" aria-hidden />
-            Thử lại
+            {t.sources.retry}
           </Button>
         );
       case "resume":
         return (
           <Button size="sm" variant="secondary" isDisabled={!canTogglePause(s)} onPress={() => void actions.togglePause(s)}>
             <Play className="i" aria-hidden />
-            Tiếp tục
+            {t.common.resume}
           </Button>
         );
       case "process":
         return (
           <Button size="sm" variant="secondary" onPress={() => void actions.process(s)}>
             <Play className="i" aria-hidden />
-            {`Xử lý ${fmtNum(s.pendingDocumentCount ?? 0)}`}
+            {t.common.process(s.pendingDocumentCount ?? 0)}
           </Button>
         );
       case "sync":
-        return <IconButton icon={RefreshCw} tip="Đồng bộ ngay" size="sm" className="src-quiet" onPress={() => void actions.syncNow(s)} />;
+        return <IconButton icon={RefreshCw} tip={t.common.syncNow} size="sm" className="src-quiet" onPress={() => void actions.syncNow(s)} />;
       default:
         return null;
     }
@@ -246,14 +249,14 @@ function SourcesView({
     const syncing = sourceStatus(s) === "syncing";
     const paused = s.state === "PAUSED";
     const items: RowAction[] = [];
-    if (s.state === "REAUTHORIZATION_REQUIRED") items.push({ id: "reconnect", label: "Kết nối lại", icon: LogIn, onAction: () => openReconnect(s.connection) });
-    else if (shown !== "sync") items.push({ id: "sync", label: "Đồng bộ ngay", icon: RefreshCw, isDisabled: syncing || paused, onAction: () => void actions.syncNow(s) });
-    items.push({ id: "schedule", label: "Sửa lịch", icon: Clock, onAction: () => open(s, "schedule") });
+    if (s.state === "REAUTHORIZATION_REQUIRED") items.push({ id: "reconnect", label: t.common.reconnect, icon: LogIn, onAction: () => openReconnect(s.connection) });
+    else if (shown !== "sync") items.push({ id: "sync", label: t.common.syncNow, icon: RefreshCw, isDisabled: syncing || paused, onAction: () => void actions.syncNow(s) });
+    items.push({ id: "schedule", label: t.sources.editSchedule, icon: Clock, onAction: () => open(s, "schedule") });
     if (shown !== "resume")
-      items.push({ id: "pause", label: paused ? "Tiếp tục" : "Tạm dừng", icon: paused ? Play : Pause, isDisabled: syncing || !canTogglePause(s), onAction: () => void actions.togglePause(s) });
+      items.push({ id: "pause", label: paused ? t.common.resume : t.common.pause, icon: paused ? Play : Pause, isDisabled: syncing || !canTogglePause(s), onAction: () => void actions.togglePause(s) });
     items.push(
-      { id: "history", label: "Xem lịch sử đồng bộ", icon: History, onAction: () => set({ view: "history", source: resourceId(s.name), status: null, page: null, q: null }) },
-      { id: "disconnect", label: "Ngắt kết nối", icon: Trash2, danger: true, onAction: () => void actions.disconnect(s, collections.byName.get(s.targetCollection)?.displayName) },
+      { id: "history", label: t.common.viewHistory, icon: History, onAction: () => set({ view: "history", source: resourceId(s.name), status: null, page: null, q: null }) },
+      { id: "disconnect", label: t.common.disconnect, icon: Trash2, danger: true, onAction: () => void actions.disconnect(s, collections.byName.get(s.targetCollection)?.displayName) },
     );
     return items;
   };
@@ -277,14 +280,14 @@ function SourcesView({
           <>
             {tools ? (
               <div className="toolbar">
-                <SearchInput value={q} onChange={(v) => set({ q: v || null })} placeholder="Tìm kiếm nguồn dữ liệu" />
-                <FilterButton label="Trạng thái" options={STATUS_FILTER} value={status} onChange={(v) => set({ status: v || null })} />
+                <SearchInput value={q} onChange={(v) => set({ q: v || null })} placeholder={t.sources.search} />
+                <FilterButton label={t.common.status} options={statusFilter} value={status} onChange={(v) => set({ status: v || null })} />
                 <ClearFilters isActive={!!status} onClear={() => set({ status: null })} />
               </div>
             ) : null}
             {rows.length ? (
               <DataTable
-                label="Nguồn"
+                label={t.common.source}
                 rows={rows}
                 columns={columns}
                 getRowId={(s) => s.name ?? ""}
@@ -294,7 +297,7 @@ function SourcesView({
                 actionsClassName="src-actions"
               />
             ) : (
-              <NoMatches what="nguồn dữ liệu" onClear={() => set({ q: null, status: null })} />
+              <NoMatches what={t.sources.noMatches} onClear={() => set({ q: null, status: null })} />
             )}
           </>
         );

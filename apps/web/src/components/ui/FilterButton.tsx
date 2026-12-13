@@ -4,7 +4,9 @@ import { Dropdown, Label } from "@heroui/react";
 import type { Selection } from "@heroui/react";
 import { ChevronDown, Filter } from "lucide-react";
 import clsx from "clsx";
+import { uiText } from "@/i18n/messages/ui";
 import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 export interface FilterOption {
   value: string;
@@ -45,6 +47,7 @@ const ANY = "__any__";
  */
 export function FilterButton(props: FilterButtonProps) {
   const { label, options, className } = props;
+  const t = useMessages(uiText);
   const selected = props.selectionMode === "multiple" ? props.value : props.value ? [props.value] : [];
   const isSet = selected.length > 0;
   const first = options.find((o) => o.value === selected[0]);
@@ -58,7 +61,7 @@ export function FilterButton(props: FilterButtonProps) {
 
   return (
     <Dropdown>
-      <Dropdown.Trigger className={clsx("filter-button", isSet && "is-set", className)} aria-label={isSet ? undefined : `Lọc theo ${label.toLowerCase()}`}>
+      <Dropdown.Trigger className={clsx("filter-button", isSet && "is-set", className)} aria-label={isSet ? undefined : t.filter.by({ label })}>
         {isSet ? null : <Filter className="i" aria-hidden />}
         {label}
         {summary}
@@ -73,8 +76,8 @@ export function FilterButton(props: FilterButtonProps) {
           onSelectionChange={onSelectionChange}
         >
           {props.selectionMode === "multiple" ? null : (
-            <Dropdown.Item id={ANY} textValue={`${label}: tất cả`}>
-              <Label>{`${label}: tất cả`}</Label>
+            <Dropdown.Item id={ANY} textValue={t.filter.any({ label })}>
+              <Label>{t.filter.any({ label })}</Label>
               <Dropdown.ItemIndicator className="filter-menu__check" />
             </Dropdown.Item>
           )}

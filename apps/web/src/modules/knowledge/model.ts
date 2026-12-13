@@ -25,7 +25,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { knowledgeCoreText } from "@/i18n/messages/knowledge-core";
 import { fmtDate } from "@/lib/format";
+import { textOf } from "@/lib/i18n";
 
 import type {
   ConceptScheme,
@@ -39,7 +41,7 @@ import type {
   SearchItemsResult,
 } from "./api";
 import { locationLabel, referenceOf, type Reference } from "./content/reference";
-import { DOC_TYPE_LABELS, docTypeOf, fileClassOf, itemTypeOf, type DocTypeId } from "./fileClass";
+import { DOC_TYPE_IDS, docTypeOf, fileClassOf, itemTypeOf, type DocTypeId } from "./fileClass";
 import { acceptedConcepts, classSchemes, conceptNameOf, conceptsOf, resourceKey as lastSegment, schemeOfConcept, type Taxonomy } from "./taxonomy";
 import { readableTitle } from "./title";
 
@@ -79,15 +81,33 @@ const DOC_TYPE_ICONS: Readonly<Record<DocTypeId, LucideIcon>> = {
 
 const DOC_TYPE_TONES: Readonly<Partial<Record<DocTypeId, DocTypeMeta["tone"]>>> = { pdf: "danger", word: "accent", spreadsheet: "success", presentation: "warning" };
 
+/** Each type's look; its `label` reads the catalog in the active language. */
 export const DOC_TYPES = Object.fromEntries(
-  (Object.keys(DOC_TYPE_LABELS) as DocTypeId[]).map((id) => [id, { label: DOC_TYPE_LABELS[id], icon: DOC_TYPE_ICONS[id], tone: DOC_TYPE_TONES[id] }]),
+  DOC_TYPE_IDS.map((id) => [
+    id,
+    {
+      get label() {
+        return textOf(knowledgeCoreText).docTypes[id];
+      },
+      icon: DOC_TYPE_ICONS[id],
+      tone: DOC_TYPE_TONES[id],
+    },
+  ]),
 ) as Readonly<Record<DocTypeId, DocTypeMeta>>;
 
 /** Type options for a filter over the given documents' classes, by label. */
 export const docTypeOptions = (types: Iterable<DocTypeId>): [DocTypeId, string][] =>
   [...new Set(types)].map((t): [DocTypeId, string] => [t, DOC_TYPES[t].label]).sort((a, b) => a[1].localeCompare(b[1]));
 
-export const LANGS: Readonly<Record<string, string>> = { en: "Tiếng Anh", vi: "Tiếng Việt" };
+/** Content languages people pick for a document, named in the active language. */
+export const LANGS: Readonly<Record<string, string>> = {
+  get en() {
+    return textOf(knowledgeCoreText).languages.en;
+  },
+  get vi() {
+    return textOf(knowledgeCoreText).languages.vi;
+  },
+};
 export const languageName = (code: string) => LANGS[code.split("-")[0]] ?? code;
 
 /* ═══════════════ Trust (verification + freshness) ═══════════════ */
@@ -117,20 +137,28 @@ export interface Trust {
 /** Trust of a document. Outdated at the source or past its review date → Re-verification due. */
 export function trustOf(item: Item, { personal = false, verifierName }: { personal?: boolean; verifierName?: string } = {}): Trust {
   if (personal) return { state: "personal", note: "" };
+  const t = textOf(knowledgeCoreText).trust;
   const doc = item.document;
   const v = doc?.verification;
-  const who = verifierName || "chủ sở hữu";
   const base = { verifier: v?.verifier, verifyTime: v?.verifyTime, nextReviewTime: v?.nextReviewTime };
   if (doc?.indexingState === "OUTDATED") {
-    return { state: "review", ...base, note: "Bản gốc đã thay đổi tại nguồn. Câu trả lời dùng phiên bản trước cho đến khi được xử lý lại." };
+    return { state: "review", ...base, note: t.outdated };
   }
   const expired = v?.nextReviewTime && Date.parse(v.nextReviewTime) < Date.now();
   if (v?.state === "REVIEW_DUE" || (v?.state === "VERIFIED" && expired)) {
-    return { state: "review", ...base, note: v?.nextReviewTime ? `Xác minh đã hết hạn ${fmtDate(v.nextReviewTime)}.` : "" };
+    return { state: "review", ...base, note: v?.nextReviewTime ? t.expired({ date: fmtDate(v.nextReviewTime) }) : "" };
   }
   if (v?.state === "VERIFIED") {
-    const due = v.nextReviewTime ? ` · xác minh lại vào ${fmtDate(v.nextReviewTime)}` : "";
-    return { state: "verified", ...base, note: `Đã được ${who} xác minh vào ${fmtDate(v.verifyTime)}${due}.` };
+    const on = fmtDate(v.verifyTime);
+    const due = v.nextReviewTime ? fmtDate(v.nextReviewTime) : "";
+    const note = verifierName
+      ? due
+        ? t.verifiedByUntil({ who: verifierName, on, due })
+        : t.verifiedBy({ who: verifierName, on })
+      : due
+        ? t.verifiedByOwnerUntil({ on, due })
+        : t.verifiedByOwner({ on });
+    return { state: "verified", ...base, note };
   }
   return { state: "unverified", note: "" };
 }
@@ -286,7 +314,7 @@ function baseOf(item: Item, ctx: ModelContext): Resource["base"] {
   if (!name) return null;
   const mine = name === ctx.personalCollection;
   const personal = mine || item.document?.collectionKind === "PERSONAL";
-  const displayName = ctx.collectionNames?.get(name) || (personal && !mine ? "Tệp cá nhân" : root?.displayName) || "";
+  const displayName = ctx.collectionNames?.get(name) || (personal && !mine ? textOf(knowledgeCoreText).personalFiles : root?.displayName) || "";
   return { name, id: lastSegment(name), displayName, personal };
 }
 
@@ -313,7 +341,7 @@ export function toResource(item: Item, ctx: ModelContext, extra: { contribution?
     typeMeta: DOC_TYPES[type],
     assignments: doc?.concepts ?? [],
     concepts: acceptedConcepts(doc?.concepts),
-    base: base && isPersonal ? { ...base, displayName: base.displayName || "Tệp của tôi" } : base,
+    base: base && isPersonal ? { ...base, displayName: base.displayName || textOf().nav.myFiles } : base,
     isPersonal,
     owner: doc?.owner,
     source: {
@@ -400,7 +428,18 @@ export const UPDATED_WINDOWS: ReadonlyArray<readonly [UpdatedWindow, number]> = 
   ["365d", 365],
 ];
 
-export const SORTS_CATALOG = { relevance: "Phù hợp nhất", updated: "Mới cập nhật", title: "Tiêu đề A–Z" } as const;
+/** Browse's sort orders, each named in the active language. */
+export const SORTS_CATALOG: Readonly<Record<"relevance" | "updated" | "title", string>> = {
+  get relevance() {
+    return textOf(knowledgeCoreText).sorts.relevance;
+  },
+  get updated() {
+    return textOf(knowledgeCoreText).sorts.updated;
+  },
+  get title() {
+    return textOf(knowledgeCoreText).sorts.title;
+  },
+};
 export type CatalogSort = keyof typeof SORTS_CATALOG;
 
 export interface CatalogParams {
@@ -560,6 +599,7 @@ export function facetOptions(
   defs: readonly FacetDef[] = FACETS,
 ): Partial<Record<FacetId, FacetOption[]>> {
   const out: Partial<Record<FacetId, FacetOption[]>> = {};
+  const named = textOf(knowledgeCoreText).facetValues;
   for (const def of defs) {
     const counts = new Map<string, { label: string; count: number }>();
     const add = (value: string, label: string, count: number) => {
@@ -571,7 +611,7 @@ export function facetOptions(
         if (f.field === def.field)
           for (const v of f.values ?? []) {
             const key = lastSegment(v.value);
-            if (v.value && schemeOfConcept(v.value) === def.scheme && !counts.has(key)) add(key, v.displayName || "Khái niệm chưa đặt tên", v.documentCount ?? 0);
+            if (v.value && schemeOfConcept(v.value) === def.scheme && !counts.has(key)) add(key, v.displayName || named.untitledConcept, v.documentCount ?? 0);
           }
     }
     const api = def.scheme ? undefined : facets?.find((f) => f.field === def.field);
@@ -580,13 +620,13 @@ export function facetOptions(
       const n = v.documentCount ?? 0;
       switch (def.id as StaticFacetId) {
         case "kb":
-          add(lastSegment(raw), v.displayName || "Chưa đặt tên", n);
+          add(lastSegment(raw), v.displayName || named.untitled, n);
           break;
         case "owner":
-          add(raw ? lastSegment(raw) : "—", raw ? labels.owner?.(raw) || v.displayName || "Chủ sở hữu" : "Chưa có chủ sở hữu", n);
+          add(raw ? lastSegment(raw) : "—", raw ? labels.owner?.(raw) || v.displayName || named.owner : named.noOwner, n);
           break;
         case "src":
-          add(raw ? lastSegment(raw) : "upload", raw ? labels.source?.(raw) || v.displayName || "Nguồn dữ liệu" : "Tệp đã tải lên", n);
+          add(raw ? lastSegment(raw) : "upload", raw ? labels.source?.(raw) || v.displayName || named.source : named.uploaded, n);
           break;
         case "type": {
           const key = docTypeOf(raw);
@@ -695,14 +735,16 @@ export function snippetOf(result: SearchItemsResult): string | null {
 /** A snippet without its match marks, for plain-text surfaces that highlight locally. */
 export const plainSnippet = (s: string | null) => (s ? s.replace(/<\/?(?:b|mark|em|strong)>/gi, "") : null);
 
-/** The best content reference of a search hit, with its location label ("13. Ngày phê duyệt · trang 4"). */
+/** The best content reference of a search hit, with its location label (heading and page). */
 export function referenceOfResult(result: SearchItemsResult): { reference: Reference; where: string } | null {
   const reference = referenceOf(result.references?.[0]);
   return reference ? { reference, where: locationLabel(reference) } : null;
 }
 
+// i18n-exempt: diacritic folding of content (an example and the one letter NFD doesn't decompose)
 /** Lowercase and strip diacritics ("Lịch" → "lich"); used for local highlighting. */
 export const fold = (s: string) =>
+  // i18n-exempt: "đ" is content folding, not interface text
   s.toLowerCase().replace(/[^\u0000-\u007f]/g, (c) => (c === "đ" ? "d" : c.normalize("NFD").replace(/[\u0300-\u036f]/g, "").charAt(0) || c));
 
 const STOPWORDS = new Set(
@@ -753,10 +795,11 @@ export const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
 
 /** Why a file can't be contributed, or "" when it can. */
 export function fileProblem(file: { name: string; size: number }): string {
+  const t = textOf(knowledgeCoreText).fileProblem;
   const ext = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase() : "";
-  if (!(CONTRIBUTE_TYPES as readonly string[]).includes(ext)) return "Loại tệp này không được hỗ trợ";
-  if (file.size > MAX_UPLOAD_BYTES) return "Lớn hơn 100 MB";
-  if (!file.size) return "Tệp này trống";
+  if (!(CONTRIBUTE_TYPES as readonly string[]).includes(ext)) return t.unsupported;
+  if (file.size > MAX_UPLOAD_BYTES) return t.tooLarge;
+  if (!file.size) return t.empty;
   return "";
 }
 

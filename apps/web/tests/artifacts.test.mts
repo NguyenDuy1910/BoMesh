@@ -1,18 +1,16 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { diffLines, diffMarkdown, diffNodes, diffSheet, sheetHasChanges } from "../src/modules/artifacts/diff.ts";
-import { htmlToMarkdown, type MarkdownSourceNode } from "../src/modules/artifacts/html-markdown.ts";
-import {
-  downloadOptions,
-  fileNameOf,
-  fileViewOf,
-  formatLabel,
-  revisionNumber,
-  toDelimited,
-  versionsOf,
-} from "../src/modules/artifacts/model.ts";
-import { columnLetter, parseDelimited, sheetFromDelimited, type Sheet } from "../src/modules/artifacts/sheet.ts";
+import type { MarkdownSourceNode } from "../src/modules/artifacts/html-markdown.ts";
+import type { Sheet } from "../src/modules/artifacts/sheet.ts";
+
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { diffLines, diffMarkdown, diffNodes, diffSheet, sheetHasChanges } = await import("../src/modules/artifacts/diff.ts");
+const { htmlToMarkdown } = await import("../src/modules/artifacts/html-markdown.ts");
+const { downloadOptions, fileNameOf, fileViewOf, formatLabel, revisionNumber, toDelimited, versionsOf } = await import("../src/modules/artifacts/model.ts");
+const { columnLetter, parseDelimited, sheetFromDelimited } = await import("../src/modules/artifacts/sheet.ts");
 
 test("Markdown changes are compared block by block, ignoring how a bullet is written", () => {
   const changes = diffMarkdown(

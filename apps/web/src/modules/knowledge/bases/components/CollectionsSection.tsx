@@ -17,7 +17,8 @@ import { SearchInput } from "@/components/ui/SearchInput";
 import { SkeletonCards } from "@/components/ui/SkeletonCards";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { Tip } from "@/components/ui/Tip";
-import { fmtNum, plural } from "@/lib/format";
+import { collectionsText } from "@/i18n/messages/collections";
+import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -30,8 +31,7 @@ import { BaseMark } from "./BaseMark";
 import { CreateCollectionDialog } from "./CreateCollectionDialog";
 import { AccessChip } from "./parts";
 
-const SORTS = { updated: "Mới cập nhật", name: "Tên", docs: "Nhiều tài liệu nhất" } as const;
-type SortKey = keyof typeof SORTS;
+type SortKey = keyof (typeof collectionsText)["vi"]["list"]["sorts"];
 
 function sortCollections(rows: Item[], by: SortKey) {
   const cmp: Record<SortKey, (a: Item, b: Item) => number> = {
@@ -50,6 +50,7 @@ function sortCollections(rows: Item[], by: SortKey) {
 export function CollectionsSection() {
   const { can, workspace } = useWorkspace();
   const m = useMessages();
+  const t = useMessages(collectionsText).list;
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
@@ -91,7 +92,7 @@ export function CollectionsSection() {
   const create = canCreate ? (
     <Button variant="primary" onPress={() => setCreating(true)}>
       <Plus className="i" aria-hidden />
-      Tạo kho tài liệu
+      {t.create}
     </Button>
   ) : null;
 
@@ -99,13 +100,13 @@ export function CollectionsSection() {
     <EmptyState
       icon={BookOpen}
       boxed
-      title="Tạo kho tài liệu đầu tiên"
-      description="Kho tài liệu quyết định ai được đọc tài liệu của một nhóm hay bộ phận. Tài liệu từ nguồn dữ liệu và tệp tải lên đều được đưa vào một kho tài liệu."
+      title={t.emptyTitle}
+      description={t.emptyDescription}
       actions={
         canCreate ? (
           <Button variant="primary" onPress={() => setCreating(true)}>
             <Plus className="i" aria-hidden />
-            Tạo kho tài liệu
+            {t.create}
           </Button>
         ) : null
       }
@@ -117,15 +118,15 @@ export function CollectionsSection() {
 
   return (
     <>
-      <PageHeader title={m.nav.collections} chips={workspace.demo ? <PreviewChip label="Dữ liệu mẫu" tooltip="Không gian làm việc này chứa nội dung minh họa hư cấu." /> : null} actions={create} />
+      <PageHeader title={m.nav.collections} chips={workspace.demo ? <PreviewChip label={t.sampleData} tooltip={t.sampleDataTip} /> : null} actions={create} />
       <Gate query={collections} skeleton={<SkeletonCards cards={6} columns="cols-3" />} isEmpty={(data) => !data.length} empty={empty}>
         {tools ? (
           <div className="toolbar">
-            <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm kho tài liệu" label="Tìm kiếm kho tài liệu" />
-            <FilterButton label="Quyền truy cập" options={accessOptions} value={access} onChange={setAccess} />
+            <SearchInput value={q} onChange={setQ} placeholder={t.search} label={t.search} />
+            <FilterButton label={t.access} options={accessOptions} value={access} onChange={setAccess} />
             <ClearFilters isActive={!!access} onClear={() => setAccess("")} />
             <div className="toolbar__end">
-              <SortMenu value={sort} options={SORTS} onChange={setSort} />
+              <SortMenu value={sort} options={t.sorts} onChange={setSort} />
             </div>
           </div>
         ) : null}
@@ -137,7 +138,7 @@ export function CollectionsSection() {
           </div>
         ) : (
           <NoMatches
-            what="kho tài liệu"
+            what={t.noMatches}
             onClear={() => {
               setQ("");
               setAccess("");
@@ -155,6 +156,7 @@ function CollectionCard({ collection, policy, requests }: { collection: Item; po
   const access: AccessKey | null = generalAccessOf(collection, policy);
   const linked = collection.collection?.shortcutCount ?? 0;
   const folders = useFolderCount(collection.name);
+  const t = useMessages(collectionsText).list;
   return (
     <Card<"a"> className="card--action kb-card" render={(props) => <NextLink {...props} href={collectionHref(collection.name)} />}>
       <div className="kb-card__top">
@@ -172,7 +174,7 @@ function CollectionCard({ collection, policy, requests }: { collection: Item; po
             {collection.collection.description}
           </div>
         ) : (
-          <div className="kb-card__desc">Không có mô tả</div>
+          <div className="kb-card__desc">{t.noDescription}</div>
         )}
       </div>
       <div className="kb-card__foot">
@@ -181,8 +183,8 @@ function CollectionCard({ collection, policy, requests }: { collection: Item; po
           {plural(collection.collection?.documentCount ?? 0, "document")}
           {folders ? <span className="muted">{` · ${plural(folders, "folder")}`}</span> : null}
           {linked ? (
-            <Tip content="Tài liệu từ kho tài liệu khác hiển thị ở đây mà không cần sao chép">
-              <span className="muted">{` · ${fmtNum(linked)} liên kết`}</span>
+            <Tip content={t.linkedTip}>
+              <span className="muted">{` · ${t.linked(linked)}`}</span>
             </Tip>
           ) : null}
         </span>

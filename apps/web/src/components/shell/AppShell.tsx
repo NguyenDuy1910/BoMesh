@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { messages } from "@/i18n/messages";
+import { useMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
 import { LANDING_PATH, matchRoute, routeGate, studioSections, visitorAddress, type RouteInfo, type ShellMode } from "@/lib/navigation";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
@@ -138,7 +138,8 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
     return () => document.removeEventListener("scroll", onScroll, true);
   }, []);
 
-  const title = chrome.title || route.title(messages);
+  const m = useMessages();
+  const title = chrome.title || route.title(m);
   useEffect(() => {
     document.title = `${title} · BoMesh`;
   }, [title]);

@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { AppIcon, Callout, List, ListItem, StatusChip, toast } from "@/components/ui";
+import { ingestionText } from "@/i18n/messages/ingestion";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { connectConfluence, isCancelled, signInAgain, signInNew, TokenRejected } from "../accounts";
@@ -24,13 +25,17 @@ export const CONFLUENCE = "connectors/confluence";
 export const connectable = (connectors: readonly Connector[] | undefined) => (connectors ?? []).filter((c) => c.state === "ACTIVE");
 
 /** "Site and API token" / "Sign in with Google". */
-export const authHint = (connector: string) => (connector === CONFLUENCE ? "Địa chỉ trang và API token" : `Đăng nhập bằng ${providerOf(connector)}`);
+export const authHint = (connector: string) => {
+  const t = textOf(ingestionText);
+  return connector === CONFLUENCE ? t.confluence.hint : t.common.signInWith({ provider: providerOf(connector) });
+};
 
 /** After a failed submit, focus the first invalid field in the open dialog (preview validate-on-submit). */
 export const focusInvalid = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.modal__dialog [aria-invalid="true"]')?.focus());
 
 /** Site, email and API token (preview `confForm`). The token is never shown again. */
 export function ConfluenceFields({ value, errors, onChange, onSubmit, isDisabled }: { value: ConfluenceInput; errors: ConfluenceErrors; onChange: (value: ConfluenceInput, field: keyof ConfluenceInput) => void; onSubmit: () => void; isDisabled?: boolean }) {
+  const t = useMessages(ingestionText).confluence;
   const field = (key: keyof ConfluenceInput, label: string, placeholder: string, type: string, description?: string) => (
     <TextField
       className="field"
@@ -56,9 +61,9 @@ export function ConfluenceFields({ value, errors, onChange, onSubmit, isDisabled
   );
   return (
     <div className="stack gap-12">
-      {field("site", "Địa chỉ site", "yourcompany.atlassian.net", "text")}
-      {field("email", "Email", "you@company.com", "email")}
-      {field("token", "Mã API", "Dán mã", "password", "Tạo mã trong cài đặt tài khoản Atlassian. BoMesh lưu mã ở dạng mã hóa và sẽ không hiển thị lại.")}
+      {field("site", t.site, "yourcompany.atlassian.net", "text")}
+      {field("email", t.email, "you@company.com", "email")}
+      {field("token", t.token, t.tokenPlaceholder, "password", t.tokenDesc)}
     </div>
   );
 }
@@ -91,6 +96,7 @@ export function usePendingSignIn() {
 
 export function ConnectAccountDialog({ connector: fixed }: { connector?: string }) {
   const { id } = useWorkspace();
+  const t = useMessages(ingestionText);
   const connectors = useConnectors();
   const connections = useConnections();
   const refresh = useInvalidateIngestion();
@@ -108,7 +114,7 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
   const done = (connection: Connection) => {
     refresh();
     closeIngestionOverlay();
-    toast(`Đã kết nối ${accountLabel(connection)}`, { action: { label: "Thêm nguồn dữ liệu", onPress: () => openWizard({ connector: connection.connector, connection: connection.name }) } });
+    toast(t.common.connected({ name: accountLabel(connection) }), { action: { label: t.common.addSource, onPress: () => openWizard({ connector: connection.connector, connection: connection.name }) } });
   };
 
   async function go() {
@@ -145,13 +151,13 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
     }
   }
 
-  const title = fixed ? `Kết nối tài khoản ${appName(fixed)}` : "Kết nối tài khoản";
+  const title = fixed ? t.accountDialog.titleFor({ app: appName(fixed) }) : t.accounts.connect;
   const waiting = phase === "waiting";
   return (
     <Modal.Backdrop isOpen isDismissable={!waiting && !busy} isKeyboardDismissDisabled={waiting || busy} onOpenChange={(o) => !o && closeIngestionOverlay()}>
       <Modal.Container size="md" scroll="inside">
         <Modal.Dialog>
-          {waiting ? null : <Modal.CloseTrigger aria-label="Đóng" />}
+          {waiting ? null : <Modal.CloseTrigger aria-label={t.common.close} />}
           <Modal.Header>
             {fixed ? (
               <AppIcon app={appKey(fixed)} size="lg" className="modal__icon" />
@@ -162,20 +168,20 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
             )}
             <div className="grow">
               <Modal.Heading>{title}</Modal.Heading>
-              {waiting ? null : <p className="modal__description">Các nguồn dữ liệu dùng tài khoản này để đọc các thư mục và cộng đồng bạn chọn.</p>}
+              {waiting ? null : <p className="modal__description">{t.accountDialog.desc}</p>}
             </div>
           </Modal.Header>
           <Modal.Body>
             {waiting ? (
-              <WaitingState title={`Hoàn tất đăng nhập bằng ${provider}`} description={`Một cửa sổ ${provider} đã mở. Hãy quay lại đây khi hoàn tất.`} />
+              <WaitingState title={t.common.finishSignIn({ provider })} description={t.common.windowOpened({ provider })} />
             ) : (
               <div className="stack gap-16">
-                {phase === "error" ? <Callout tone="danger" description={`${provider} chưa xác nhận đăng nhập. Hãy thử lại.`} /> : null}
+                {phase === "error" ? <Callout tone="danger" description={t.signIn.providerNotConfirmed({ provider })} /> : null}
                 {fixed ? null : (
                   <div className="field">
-                    <span className="label">Ứng dụng</span>
+                    <span className="label">{t.common.app}</span>
                     <RadioGroup
-                      aria-label="Ứng dụng"
+                      aria-label={t.common.app}
                       value={current}
                       isDisabled={busy}
                       onChange={(v) => {
@@ -218,9 +224,7 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
                 ) : (
                   <div className="acc-note">
                     <ShieldCheck className="i i-sm" aria-hidden />
-                    <span>
-                      Bạn sẽ đăng nhập {provider} trong một cửa sổ mới. BoMesh chỉ đọc các {current === "connectors/google_drive" ? "thư mục" : "nội dung"} bạn chọn.
-                    </span>
+                    <span>{current === "connectors/google_drive" ? t.accountDialog.noteFolders({ provider }) : t.accountDialog.noteContent({ provider })}</span>
                   </div>
                 )}
               </div>
@@ -229,21 +233,21 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
           <Modal.Footer>
             {waiting ? (
               <Button variant="ghost" onPress={() => pending.current?.cancel()}>
-                Hủy
+                {t.common.cancel}
               </Button>
             ) : (
               <>
                 <Button slot="close" variant="ghost" isDisabled={busy}>
-                  Hủy
+                  {t.common.cancel}
                 </Button>
                 {current === CONFLUENCE ? (
                   <Button variant="primary" isPending={busy} onPress={() => void go()}>
                     {busy ? null : <Check className="i" aria-hidden />}
-                    Xác minh và kết nối
+                    {t.accountDialog.verifyConnect}
                   </Button>
                 ) : (
                   <Button variant="primary" isDisabled={!current} onPress={() => void go()}>
-                    Tiếp tục với {provider}
+                    {t.common.continueWith({ provider })}
                     <ExternalLink className="i" aria-hidden />
                   </Button>
                 )}
@@ -260,6 +264,7 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
 
 export function ReconnectDialog({ connection: name }: { connection: string }) {
   const { id } = useWorkspace();
+  const t = useMessages(ingestionText);
   const router = useRouter();
   const connections = useConnections();
   const sources = useSources();
@@ -270,7 +275,7 @@ export function ReconnectDialog({ connection: name }: { connection: string }) {
   const used = (sources.data ?? []).filter((s) => s.connection === name);
   const app = appName(connection?.connector);
   const provider = providerOf(connection?.connector);
-  const title = `Kết nối lại ${app}`;
+  const title = t.accountDialog.reconnectTitle({ app });
 
   async function go() {
     if (!connection) return;
@@ -297,10 +302,10 @@ export function ReconnectDialog({ connection: name }: { connection: string }) {
     await Promise.all(fixed.map((s) => createSync(id, s.name ?? "").catch(() => null)));
     refresh();
     closeIngestionOverlay();
-    if (!fixed.length) toast(`Đã kết nối lại ${app}`);
+    if (!fixed.length) toast(t.common.reconnected({ app }));
     else
-      toast(`Đã kết nối lại ${app}. Đang đồng bộ ${sourceName(fixed[0]!)}${fixed.length > 1 ? ` và ${plural(fixed.length - 1, "nguồn khác")}` : ""}…`, {
-        action: { label: "Mở", onPress: () => router.push(sourceHref(fixed[0]!.name)) },
+      toast(fixed.length > 1 ? t.accountDialog.reconnectedSyncingMore({ app, source: sourceName(fixed[0]!), more: fixed.length - 1 }) : t.accountDialog.reconnectedSyncing({ app, source: sourceName(fixed[0]!) }), {
+        action: { label: t.common.open, onPress: () => router.push(sourceHref(fixed[0]!.name)) },
       });
   }
 
@@ -310,19 +315,19 @@ export function ReconnectDialog({ connection: name }: { connection: string }) {
       <Modal.Backdrop isOpen onOpenChange={(o) => !o && closeIngestionOverlay()}>
         <Modal.Container size="sm" scroll="inside">
           <Modal.Dialog>
-            <Modal.CloseTrigger aria-label="Đóng" />
+            <Modal.CloseTrigger aria-label={t.common.close} />
             <Modal.Header>
               <span className="modal__icon modal__icon--default" aria-hidden>
                 <KeyRound />
               </span>
               <div className="grow">
-                <Modal.Heading>Đã gỡ tài khoản</Modal.Heading>
-                <p className="modal__description">Tài khoản đã bị ngắt kết nối trong lúc đó.</p>
+                <Modal.Heading>{t.accountDialog.removed}</Modal.Heading>
+                <p className="modal__description">{t.accountDialog.removedDesc}</p>
               </div>
             </Modal.Header>
             <Modal.Footer>
               <Button slot="close" variant="primary">
-                Đóng
+                {t.common.close}
               </Button>
             </Modal.Footer>
           </Modal.Dialog>
@@ -333,29 +338,29 @@ export function ReconnectDialog({ connection: name }: { connection: string }) {
     <Modal.Backdrop isOpen isDismissable={!waiting} isKeyboardDismissDisabled={waiting} onOpenChange={(o) => !o && closeIngestionOverlay()}>
       <Modal.Container size="md" scroll="inside">
         <Modal.Dialog>
-          {waiting ? null : <Modal.CloseTrigger aria-label="Đóng" />}
+          {waiting ? null : <Modal.CloseTrigger aria-label={t.common.close} />}
           <Modal.Header>
             <AppIcon app={appKey(connection.connector)} size="lg" className="modal__icon" />
             <div className="grow">
               <Modal.Heading>{title}</Modal.Heading>
-              {waiting ? null : <p className="modal__description">{`Đăng nhập lại bằng ${accountUser(connection)} để tiếp tục đồng bộ. Tài liệu đã đồng bộ vẫn tra cứu được.`}</p>}
+              {waiting ? null : <p className="modal__description">{t.accountDialog.reconnectDesc({ user: accountUser(connection) })}</p>}
             </div>
           </Modal.Header>
           <Modal.Body>
             {waiting ? (
-              <WaitingState title={`Hoàn tất đăng nhập bằng ${provider}`} description={`Đăng nhập bằng ${accountUser(connection)}, sau đó quay lại đây.`} />
+              <WaitingState title={t.common.finishSignIn({ provider })} description={t.accountDialog.signInAs({ user: accountUser(connection) })} />
             ) : (
               <>
                 {phase === "error" ? (
                   <div className="mb-12">
-                    <Callout tone="danger" description={`${provider} chưa xác nhận đăng nhập. Hãy thử lại.`} />
+                    <Callout tone="danger" description={t.signIn.providerNotConfirmed({ provider })} />
                   </div>
                 ) : null}
                 <List>
                   <ListItem
                     title={accountLabel(connection)}
                     contentTitle
-                    description={used.length ? `${used.map(sourceName).join(", ")} đang sử dụng` : "Không có nguồn dữ liệu nào sử dụng"}
+                    description={used.length ? t.accountDialog.usedBy({ names: used.map(sourceName).join(", ") }) : t.accountDialog.unused}
                     actions={<StatusChip kind="account" value={accountStatus(connection)} />}
                   />
                 </List>
@@ -365,15 +370,15 @@ export function ReconnectDialog({ connection: name }: { connection: string }) {
           <Modal.Footer>
             {waiting ? (
               <Button variant="ghost" onPress={() => pending.current?.cancel()}>
-                Hủy
+                {t.common.cancel}
               </Button>
             ) : (
               <>
                 <Button slot="close" variant="ghost">
-                  Hủy
+                  {t.common.cancel}
                 </Button>
                 <Button variant="primary" onPress={() => void go()}>
-                  {phase === "error" ? "Thử lại" : `Tiếp tục với ${provider}`}
+                  {phase === "error" ? t.common.tryAgain : t.common.continueWith({ provider })}
                   <ExternalLink className="i" aria-hidden />
                 </Button>
               </>

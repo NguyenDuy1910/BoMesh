@@ -4,7 +4,9 @@ import { Button, Input } from "@heroui/react";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import { diffSheet } from "../diff";
 import { isNumeric } from "../model";
@@ -158,6 +160,7 @@ function FormulaBar({
   counts: string;
   onSave: (value: string) => void;
 }) {
+  const t = useMessages(artifactsText);
   const [draft, setDraft] = useState(value);
   const inputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -172,13 +175,13 @@ function FormulaBar({
       <span className="wk-fbar__ref mono">{refLabel}</span>
       <span className="wk-fbar__val">
         {!hasSelection ? (
-          <span className="muted">Chọn một ô để xem hoặc sửa giá trị</span>
+          <span className="muted">{t.sheet.selectCell}</span>
         ) : editable ? (
           <Input
             ref={inputRef}
             className="wk-fbar__input"
             fullWidth
-            aria-label={`Giá trị của ${refLabel}`}
+            aria-label={t.sheet.valueOf(refLabel)}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -194,7 +197,7 @@ function FormulaBar({
       </span>
       {hasSelection && editable ? (
         <Button size="sm" variant="tertiary" isPending={isSaving} onPress={() => onSave(draft)}>
-          Lưu
+          {t.file.save}
         </Button>
       ) : (
         <span className="t-xs muted num none">{counts}</span>

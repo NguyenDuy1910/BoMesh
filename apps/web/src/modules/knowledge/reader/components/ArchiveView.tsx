@@ -5,7 +5,9 @@ import { useEffect, useMemo, type CSSProperties } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
-import { fmtNum, fmtSize } from "@/lib/format";
+import { readerText } from "@/i18n/messages/reader";
+import { fmtSize } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import { archiveRows, parseArchivePayload } from "../archive";
 import { CutNotice, SkeletonPage } from "./ReaderParts";
@@ -18,6 +20,7 @@ const readArchive = async (response: Response) => parseArchivePayload(await resp
  * compact tree of folders and files with their sizes.
  */
 export function ArchiveView({ fileKey, representation, refresh, onMarks, onDownload }: ViewerProps) {
+  const t = useMessages(readerText).viewer;
   const body = useRepresentationBody({ fileKey, representation, refresh }, readArchive);
   const rows = useMemo(() => (body.data ? archiveRows(body.data.entries) : []), [body.data]);
   const done = !body.isPending;
@@ -26,11 +29,11 @@ export function ArchiveView({ fileKey, representation, refresh, onMarks, onDownl
   }, [done, onMarks]);
 
   if (body.isPending) return <SkeletonPage />;
-  if (body.isError) return <ErrorState title="Không tải được tệp này" error={body.error} onRetry={() => void body.refetch()} />;
+  if (body.isError) return <ErrorState title={t.fileLoadFailed} error={body.error} onRetry={() => void body.refetch()} />;
   if (!rows.length) {
     return (
       <div className="doc-state">
-        <EmptyState title="Tệp nén này trống" />
+        <EmptyState title={t.archiveEmpty} />
       </div>
     );
   }
@@ -47,7 +50,7 @@ export function ArchiveView({ fileKey, representation, refresh, onMarks, onDownl
         ))}
       </ul>
       {truncated || representation.truncated ? (
-        <CutNotice onDownload={onDownload}>{`Đang hiển thị ${fmtNum(entries.length)} trong số ${fmtNum(totalEntries)} mục — tải xuống để xem phần còn lại.`}</CutNotice>
+        <CutNotice onDownload={onDownload}>{t.archiveCut({ shown: entries.length, total: totalEntries })}</CutNotice>
       ) : null}
     </article>
   );

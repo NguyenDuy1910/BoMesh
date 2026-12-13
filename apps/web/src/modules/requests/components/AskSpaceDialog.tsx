@@ -6,7 +6,9 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { toast, UserAvatar } from "@/components/ui";
+import { requestsText } from "@/i18n/messages/requests";
 import { errorMessage, resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 import { useSpaceStaff } from "@/modules/spaces/queries";
 
@@ -36,6 +38,7 @@ export function AskSpaceDialog(props: AskSpaceDialogProps) {
 }
 
 function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, assistantAnswer }: AskSpaceDialogProps) {
+  const t = useMessages(requestsText);
   const router = useRouter();
   const [text, setText] = useState(initialQuestion ?? "");
   const [error, setError] = useState("");
@@ -43,12 +46,12 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
   const staff = useSpaceStaff(resourceId(space.name));
   const team = staff.data?.members ?? [];
   const course = space.spaceType === "course";
-  const note = course ? "Nhóm giảng dạy trả lời tại đây; bạn sẽ nhận câu trả lời trong Hộp thư." : `${space.displayName} trả lời tại đây; bạn sẽ nhận câu trả lời trong Hộp thư.`;
+  const note = course ? t.ask.noteCourse : t.ask.note({ space: space.displayName ?? "" });
 
   const send = () => {
     const question = text.trim();
     if (!question) {
-      setError("Nhập câu hỏi của bạn.");
+      setError(t.ask.empty);
       return;
     }
     setError("");
@@ -57,7 +60,7 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
       {
         onSuccess: (r) => {
           onClose();
-          toast(`Đã gửi câu hỏi đến ${teamWord(space)}`, { action: { label: "Mở", onPress: () => router.push(`/requests/${resourceId(r.name)}`) } });
+          toast(t.ask.sent({ team: teamWord(space) }), { action: { label: t.open, onPress: () => router.push(`/requests/${resourceId(r.name)}`) } });
         },
         onError: (e) => toast(errorMessage(e), { tone: "danger" }),
       },
@@ -72,7 +75,7 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
       guard={create.isPending}
       size="md"
       icon={MessageSquare}
-      title={course ? `Hỏi nhóm giảng dạy ${space.displayName}` : `Hỏi ${space.displayName}`}
+      title={course ? t.ask.titleCourse({ space: space.displayName ?? "" }) : t.ask.title({ space: space.displayName ?? "" })}
       description={note}
       footerStart={
         team.length ? (
@@ -83,7 +86,7 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
               ))}
             </span>
             <span className="truncate" translate="no">
-              {names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.join(" và ")}
+              {names.length > 2 ? `${names.slice(0, 2).join(", ")} +${names.length - 2}` : names.length === 2 ? t.ask.pair({ a: names[0], b: names[1] }) : names[0]}
             </span>
           </span>
         ) : undefined
@@ -91,25 +94,25 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={create.isPending}>
-            Hủy
+            {t.cancel}
           </Button>
           <Button variant="primary" onPress={send} isPending={create.isPending}>
             <Send className="i" aria-hidden />
-            Gửi câu hỏi
+            {t.ask.send}
           </Button>
         </>
       }
     >
       <TextField className="field" value={text} onChange={(v) => (setText(v), error && setError(""))} isRequired isInvalid={!!error}>
-        <Label>Câu hỏi của bạn</Label>
-        <TextArea rows={5} placeholder="Bạn muốn biết điều gì?" autoFocus translate="no" />
-        {error ? <FieldError>{error}</FieldError> : <Description>{about ?? "Hãy nêu những gì bạn đã thử để họ trả lời một lần là đủ."}</Description>}
+        <Label>{t.ask.label}</Label>
+        <TextArea rows={5} placeholder={t.ask.placeholder} autoFocus translate="no" />
+        {error ? <FieldError>{error}</FieldError> : <Description>{about ?? t.ask.hint}</Description>}
       </TextField>
       {assistantAnswer ? (
         <div className="rq-ai mt-16">
           <Sparkles className="i i-sm" aria-hidden />
           <div className="grow">
-            <div className="rq-ai__label">Gửi kèm: thông tin trợ lý tìm được</div>
+            <div className="rq-ai__label">{t.ask.sentAlong}</div>
             <p translate="no">{clip(assistantAnswer, 280)}</p>
           </div>
         </div>

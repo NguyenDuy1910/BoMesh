@@ -4,12 +4,14 @@ import { History } from "lucide-react";
 import { useMemo } from "react";
 
 import { ClearFilters, DataTable, EmptyState, FilterButton, Gate, NoMatches, Pager, SkeletonRows, StatusChip, type DataTableColumn } from "@/components/ui";
+import { ingestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
 import { fmtDateTime, fmtDuration } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import type { Item } from "@/modules/knowledge/bases/model";
 
 import { sourceOfSync, type Connection, type Source, type Sync } from "../api";
-import { RUN_STATUS_OPTIONS, sourceName, syncDeltaText, syncDuration, syncStatus, syncTotals, TRIGGER_LABEL, type RunStatus } from "../model";
+import { RUN_STATUSES, sourceName, syncDeltaText, syncDuration, syncStatus, syncTotals, triggerLabel, type RunStatus } from "../model";
 import { useSyncPages } from "../queries";
 import { SourceAppIcon, SyncProgress, useParamState } from "./shared";
 
@@ -35,6 +37,7 @@ export function HistoryTab({
   collections: ReadonlyMap<string, Item>;
   onOpen: (sync: Sync) => void;
 }) {
+  const t = useMessages(ingestionText);
   const { params, set } = useParamState();
   const sourceFilter = params.get("source") ?? "";
   const status = params.get("status") ?? "";
@@ -45,7 +48,7 @@ export function HistoryTab({
     () => [
       {
         id: "source",
-        header: "Nguồn",
+        header: t.common.source,
         primary: true,
         cell: (sync) => {
           const source = byId.get(resourceId(sourceOfSync(sync)));
@@ -54,7 +57,7 @@ export function HistoryTab({
               <SourceAppIcon source={source} connections={connections} />
               <div className="stack src-min">
                 <span className="cell-title truncate" translate="no">
-                  {source ? sourceName(source) : "Đã gỡ nguồn dữ liệu"}
+                  {source ? sourceName(source) : t.common.removedSource}
                 </span>
                 <span className="cell-sub truncate" translate="no">
                   {source ? (collections.get(source.targetCollection)?.displayName ?? "") : ""}
@@ -66,14 +69,14 @@ export function HistoryTab({
       },
       {
         id: "trigger",
-        header: "Kích hoạt",
+        header: t.history.trigger,
         hideOnMobile: true,
-        cell: (sync) => (sync.trigger ? TRIGGER_LABEL[sync.trigger] : "—"),
+        cell: (sync) => (sync.trigger ? triggerLabel(sync.trigger) : "—"),
       },
-      { id: "started", header: "Bắt đầu", className: "num", cell: (sync) => fmtDateTime(sync.startTime) },
+      { id: "started", header: t.history.started, className: "num", cell: (sync) => fmtDateTime(sync.startTime) },
       {
         id: "duration",
-        header: "Thời lượng",
+        header: t.history.duration,
         hideOnMobile: true,
         className: "num muted",
         cell: (sync) => {
@@ -83,21 +86,21 @@ export function HistoryTab({
       },
       {
         id: "documents",
-        header: "Tài liệu",
+        header: t.history.documents,
         cell: (sync) => {
           if (sync.state === "RUNNING") {
-            const t = syncTotals(sync);
-            return <SyncProgress label={`${t.added + t.updated} cho đến nay`} />;
+            const totals = syncTotals(sync);
+            return <SyncProgress label={t.common.soFar(totals.added + totals.updated)} />;
           }
           return <span className={sync.failedCount ? "text-warning" : undefined}>{syncDeltaText(sync)}</span>;
         },
       },
-      { id: "status", header: "Trạng thái", cell: (sync) => <StatusChip kind="run" value={syncStatus(sync)} /> },
+      { id: "status", header: t.common.status, cell: (sync) => <StatusChip kind="run" value={syncStatus(sync)} /> },
     ],
-    [byId, connections, collections],
+    [byId, connections, collections, t],
   );
 
-  const none = <EmptyState icon={History} title="Chưa có lần đồng bộ nào" description="Các lần đồng bộ sẽ hiển thị ở đây khi nguồn dữ liệu chạy." boxed />;
+  const none = <EmptyState icon={History} title={t.history.empty} description={t.history.emptyDesc} boxed />;
 
   return (
     <Gate query={syncs} skeleton={<SkeletonRows rows={6} />} isEmpty={(d) => !sourceFilter && !status && !d.syncs?.length} empty={none}>
@@ -111,15 +114,15 @@ export function HistoryTab({
             {tools ? (
               <div className="toolbar">
                 {sourceOptions.length > 1 || sourceFilter ? (
-                  <FilterButton label="Nguồn" options={sourceOptions} value={sourceFilter} onChange={(v) => set({ source: v || null, page: null })} />
+                  <FilterButton label={t.common.source} options={sourceOptions} value={sourceFilter} onChange={(v) => set({ source: v || null, page: null })} />
                 ) : null}
-                <FilterButton label="Trạng thái" options={RUN_STATUS_OPTIONS} value={status} onChange={(v) => set({ status: v || null, page: null })} />
+                <FilterButton label={t.common.status} options={RUN_STATUSES.map((value) => ({ value, label: t.run[value] }))} value={status} onChange={(v) => set({ status: v || null, page: null })} />
                 <ClearFilters isActive={!!(sourceFilter || status)} onClear={() => set({ source: null, status: null, page: null })} />
               </div>
             ) : null}
             {rows.length ? (
               <DataTable
-                label="Lịch sử đồng bộ"
+                label={t.history.label}
                 rows={rows}
                 columns={columns}
                 getRowId={(s) => s.name ?? ""}
@@ -127,7 +130,7 @@ export function HistoryTab({
                 footer={<Pager page={syncs.page} pageSize={PAGE_SIZE} total={syncs.total} pageCount={rows.length} hasNext={syncs.hasNext} onPageChange={syncs.setPage} />}
               />
             ) : (
-              <NoMatches what="lần đồng bộ" onClear={() => set({ source: null, status: null, page: null })} />
+              <NoMatches what={t.history.noMatches} onClear={() => set({ source: null, status: null, page: null })} />
             )}
           </>
         );

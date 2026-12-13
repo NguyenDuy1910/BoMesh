@@ -7,8 +7,10 @@ import { AlertCircle, AlertTriangle, Building2, ImageIcon, Pencil, Trash2, Uploa
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
 
 import { toast } from "@/components/ui";
+import { mapText } from "@/i18n/messages/map";
 import { errorMessage } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { patchWorkspaceContext, useWorkspace } from "@/lib/workspace";
 import { Dialog } from "@/modules/people/components/Dialog";
 import { updateMapBackground, uploadMapBackground, type WorkspaceSettings } from "@/modules/workspace-settings/api";
@@ -82,6 +84,7 @@ export function MapBackgroundDialog({ isOpen, onClose }: { isOpen: boolean; onCl
 }
 
 function MapBackgroundForm({ onClose }: { onClose: () => void }) {
+  const t = useMessages(mapText).background;
   const qc = useQueryClient();
   const ws = useWorkspace();
   const saved = ws.settings?.branding?.mapBackground;
@@ -112,7 +115,7 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
     try {
       setDraft(await toBackground(file));
     } catch {
-      setErr("Không đọc được ảnh này. Hãy thử tệp khác.");
+      setErr(t.unreadable);
     } finally {
       setReading(false);
     }
@@ -166,24 +169,24 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       size="md"
       icon={ImageIcon}
-      title="Ảnh nền bản đồ"
-      description={`Hiển thị phía sau bản đồ tài liệu cho mọi người trong ${name}. Ảnh được làm dịu để bản đồ vẫn dễ đọc.`}
+      title={t.title}
+      description={t.description({ workspace: name })}
       guard={saving}
       footerStart={
         draft ? (
           <Button variant="ghost" size="sm" isDisabled={saving} onPress={() => (setDraft(null), setErr(""))}>
             <Trash2 className="i" aria-hidden />
-            Gỡ
+            {t.remove}
           </Button>
         ) : null
       }
       footer={
         <>
           <Button variant="ghost" isDisabled={saving} onPress={onClose}>
-            Hủy
+            {t.cancel}
           </Button>
           <Button variant="primary" isPending={saving} isDisabled={reading} onPress={() => void save()}>
-            Lưu
+            {t.save}
           </Button>
         </>
       }
@@ -219,10 +222,10 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
           ) : (
             <div className="mapbg-preview__empty">
               <ImageIcon className="i" aria-hidden />
-              <span>Thả ảnh vào đây</span>
+              <span>{t.dropHere}</span>
               <Button size="sm" variant="tertiary" onPress={() => picker.current?.click()}>
                 <Upload className="i" aria-hidden />
-                Chọn ảnh
+                {t.choose}
               </Button>
             </div>
           )}
@@ -242,26 +245,26 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
           <div className="mapbg-file">
             <ImageIcon className="i-sm" aria-hidden />
             <span className="truncate" translate="no">
-              {draft.name || "Ảnh nền"}
+              {draft.name || t.image}
             </span>
             {draft.w ? <span className="muted num none">{`${draft.w} × ${draft.h}`}</span> : null}
             <span className="grow" />
             <Button variant="ghost" size="sm" isDisabled={reading || saving} onPress={() => picker.current?.click()}>
               <Upload className="i" aria-hidden />
-              Thay thế
+              {t.replace}
             </Button>
           </div>
         ) : null}
         {small ? (
           <p className="mapbg-warn">
             <AlertTriangle className="i-sm" aria-hidden />
-            <span>{`Ảnh này rộng ${draft.w} px nên có thể bị mờ trên màn hình lớn.`}</span>
+            <span>{t.tooSmall({ width: draft.w })}</span>
           </p>
         ) : null}
         {draft ? (
           <Slider minValue={0} maxValue={100} step={5} value={strength} onChange={(v) => setStrength(strengthOf(v))} isDisabled={saving}>
             <div className="row">
-              <Label className="grow">Độ đậm</Label>
+              <Label className="grow">{t.strength}</Label>
               <Slider.Output className="num t-sm muted">{`${strength}%`}</Slider.Output>
             </div>
             <Slider.Track>
@@ -269,12 +272,12 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
               <Slider.Thumb />
             </Slider.Track>
             <div className="slider__ends" aria-hidden>
-              <span>Nhẹ nhàng</span>
-              <span>Rõ nét</span>
+              <span>{t.subtle}</span>
+              <span>{t.vivid}</span>
             </div>
           </Slider>
         ) : (
-          <p className="description">Ảnh chụp hoặc hình minh họa khổ ngang, rộng ít nhất 1600 px. JPG, PNG, WebP hoặc SVG, tối đa 10 MB.</p>
+          <p className="description">{t.hint}</p>
         )}
       </div>
     </Dialog>
@@ -283,6 +286,7 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
 
 /** Settings → Workspace setup → Map background (preview `mapbg-setting`): what's set, who changed it and when. */
 export function MapBackgroundSetting() {
+  const t = useMessages(mapText).background;
   const { settings } = useWorkspace();
   const bg = settings?.branding?.mapBackground;
   const updater = useMember(bg?.updater);
@@ -294,27 +298,27 @@ export function MapBackgroundSetting() {
       <span className="mapbg-thumb">{bg?.imageUri ? <MapBackdrop src={bg.imageUri} strength={bg.strength} /> : <ImageIcon className="i" aria-hidden />}</span>
       <div className="grow" style={{ minWidth: 0 }}>
         <div className="medium truncate" translate={bg ? "no" : undefined}>
-          {bg ? bg.fileName || "Ảnh nền" : "Chưa có ảnh nền"}
+          {bg ? bg.fileName || t.image : t.none}
         </div>
         <div className="t-xs muted">
           {bg ? (
             <>
-              <span>{`Độ đậm ${strengthOf(bg.strength)}%`}</span>
+              <span>{t.strengthValue(strengthOf(bg.strength))}</span>
               {when ? (
                 <>
                   <span> · </span>
-                  <span>{by ? `${by} đã cập nhật ${when}` : `cập nhật ${when}`}</span>
+                  <span>{by ? t.updatedBy({ by, when }) : t.updated({ when })}</span>
                 </>
               ) : null}
             </>
           ) : (
-            "Sơ đồ dùng nền trơn."
+            t.plain
           )}
         </div>
       </div>
       <Button size="sm" variant="tertiary" onPress={() => setOpen(true)}>
         {bg ? <Pencil className="i" aria-hidden /> : <ImageIcon className="i" aria-hidden />}
-        {bg ? "Thay đổi" : "Thêm ảnh nền"}
+        {bg ? t.change : t.add}
       </Button>
       <MapBackgroundDialog isOpen={open} onClose={() => setOpen(false)} />
     </div>

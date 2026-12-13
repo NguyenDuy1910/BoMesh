@@ -4,6 +4,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
 import { toast } from "@/components/ui";
+import { artifactsText } from "@/i18n/messages/artifacts";
+import { textOf } from "@/lib/i18n";
 
 import { getArtifact } from "./api";
 import { fileNameOf, revisionNumber } from "./model";
@@ -50,5 +52,6 @@ export async function showNewVersion(qc: QueryClient, workspace: string, artifac
   const n = revisionNumber(updated.revision);
   const title = fileNameOf(updated);
   showInPanel(artifact, { rev: n, tab: "changes" });
-  toast(`${title} đang ở phiên bản ${n}`, { action: { label: "Xem lại thay đổi", onPress: () => showInPanel(artifact, { rev: n, tab: "changes" }) } });
+  const t = textOf(artifactsText).revised;
+  toast(t.onVersion({ title, n }), { action: { label: t.reviewChanges, onPress: () => showInPanel(artifact, { rev: n, tab: "changes" }) } });
 }

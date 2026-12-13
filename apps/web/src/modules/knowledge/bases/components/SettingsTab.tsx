@@ -8,8 +8,9 @@ import { useRef, useState } from "react";
 import { FormSection } from "@/components/ui/FormSection";
 import { SaveBar } from "@/components/ui/SaveBar";
 import { toast } from "@/components/ui/Toast";
+import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { updateItem } from "../../api";
@@ -21,6 +22,8 @@ import { useCollectionOperations } from "../operations";
 export function SettingsTab({ base }: { base: Item }) {
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
+  const tt = useMessages(collectionsText);
+  const t = tt.settings;
   const bases = useKnowledgeBases({ showLocked: true });
   const ops = useCollectionOperations();
   const savedName = base.displayName ?? "";
@@ -30,8 +33,8 @@ export function SettingsTab({ base }: { base: Item }) {
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const err = nameError(name, bases.data ?? [], base.name);
-  const shown = touched || (name.trim() && err.includes("exists")) ? err : "";
+  const { error: err, taken } = nameError(name, bases.data ?? [], base.name);
+  const shown = touched || taken ? err : "";
   const dirty = name.trim() !== savedName || desc.trim() !== savedDesc;
   const n = base.collection?.documentCount ?? 0;
 
@@ -57,7 +60,7 @@ export function SettingsTab({ base }: { base: Item }) {
       setDesc(item.collection?.description ?? "");
       setTouched(false);
       invalidateKnowledge(qc, ws);
-      toast("Đã lưu thay đổi");
+      toast(t.saved);
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -68,9 +71,9 @@ export function SettingsTab({ base }: { base: Item }) {
   return (
     <div className="kb-narrow stack gap-16">
       <Card className="card--lg">
-        <FormSection title="Chi tiết" description="Hiển thị trong bộ lọc Tra cứu và khi mọi người chọn phạm vi để hỏi.">
+        <FormSection title={tt.common.details} description={t.detailsDescription}>
           <TextField value={name} onChange={setName} isRequired isInvalid={!!shown} isDisabled={busy} maxLength={NAME_MAX}>
-            <Label>Tên</Label>
+            <Label>{tt.common.name}</Label>
             <Input
               ref={nameRef}
               onKeyDown={(e) => {
@@ -90,7 +93,7 @@ export function SettingsTab({ base }: { base: Item }) {
           </TextField>
           <TextField className="field" value={desc} onChange={setDesc} isDisabled={busy} maxLength={DESC_MAX}>
             <Label>
-              Mô tả <span className="label__opt">(không bắt buộc)</span>
+              {tt.common.description} <span className="label__opt">{tt.common.optional}</span>
             </Label>
             <TextArea rows={3} />
             <div className="row between gap-12">
@@ -103,14 +106,11 @@ export function SettingsTab({ base }: { base: Item }) {
         </FormSection>
       </Card>
       <Card className="card--lg">
-        <FormSection
-          title="Lưu trữ kho tài liệu"
-          description={`${n ? `Gỡ kho tài liệu này và ${plural(n, "document")} khỏi câu trả lời và tìm kiếm cho mọi người.` : "Gỡ với mọi người."} Bạn có thể hoàn tác ngay sau đó.`}
-        >
+        <FormSection title={t.archive} description={t.archiveDescription(n)}>
           <div>
             <Button variant="danger-soft" onPress={() => void ops.archive(base)}>
               <Archive className="i" aria-hidden />
-              Lưu trữ kho tài liệu
+              {t.archive}
             </Button>
           </div>
         </FormSection>

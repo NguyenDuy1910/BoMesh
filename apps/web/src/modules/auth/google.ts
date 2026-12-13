@@ -1,3 +1,5 @@
+import type { Lang } from "@/i18n/messages";
+
 interface GoogleCredentialResponse {
   credential?: string;
 }
@@ -32,9 +34,22 @@ declare global {
 
 const scriptId = "google-identity-services";
 
+/** Why Google sign-in failed; the button says it in the interface language. */
+export type GoogleFailure = "load" | "unsupported" | "clientId" | "noCredential";
+
+export class GoogleSignInError extends Error {
+  readonly failure: GoogleFailure;
+
+  constructor(failure: GoogleFailure) {
+    super(`Google sign-in failed: ${failure}`);
+    this.name = "GoogleSignInError";
+    this.failure = failure;
+  }
+}
+
 interface GoogleCallbacks {
   onCredential: (credential: string) => void;
-  onError: (message: string) => void;
+  onError: (failure: GoogleFailure) => void;
 }
 
 let initialization: { clientId: string; promise: Promise<GoogleIdentityApi> } | null = null;
@@ -47,8 +62,9 @@ export async function renderGoogleSignInButton(
   host: HTMLElement,
   clientId: string,
   onCredential: (credential: string) => void,
-  onError: (message: string) => void,
+  onError: (failure: GoogleFailure) => void,
   dark = false,
+  lang: Lang = "vi",
 ): Promise<void> {
   const identity = await initializeGoogleIdentity(clientId);
   currentCallbacks = { onCredential, onError };
@@ -61,15 +77,15 @@ export async function renderGoogleSignInButton(
     shape: "pill",
     logo_alignment: "left",
     width: Math.min(400, Math.max(240, Math.floor(host.getBoundingClientRect().width))),
-    // The interface is Vietnamese; Google would otherwise follow the browser.
-    locale: "vi",
+    // The interface language; Google would otherwise follow the browser.
+    locale: lang,
   });
 }
 
 async function initializeGoogleIdentity(clientId: string): Promise<GoogleIdentityApi> {
   if (initialization) {
     if (initialization.clientId !== clientId) {
-      throw new Error("Không thể dùng nhiều client ID của Google trên cùng một trang.");
+      throw new GoogleSignInError("clientId");
     }
     return initialization.promise;
   }
@@ -85,7 +101,7 @@ async function initializeGoogleIdentity(clientId: string): Promise<GoogleIdentit
             currentCallbacks?.onCredential(response.credential);
             return;
           }
-          currentCallbacks?.onError("Google không trả về thông tin đăng nhập. Hãy thử lại.");
+          currentCallbacks?.onError("noCredential");
         },
       });
       return identity;
@@ -105,7 +121,7 @@ async function loadGoogleIdentity(): Promise<GoogleIdentityApi> {
     const existing = document.getElementById(scriptId) as HTMLScriptElement | null;
     if (existing) {
       existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(new Error("Không tải được đăng nhập bằng Google.")), { once: true });
+      existing.addEventListener("error", () => reject(new GoogleSignInError("load")), { once: true });
       return;
     }
     const script = document.createElement("script");
@@ -113,10 +129,10 @@ async function loadGoogleIdentity(): Promise<GoogleIdentityApi> {
     script.src = "https://accounts.google.com/gsi/client";
     script.async = true;
     script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Không tải được đăng nhập bằng Google."));
+    script.onerror = () => reject(new GoogleSignInError("load"));
     document.head.append(script);
   });
   const identity = window.google?.accounts?.id;
-  if (!identity) throw new Error("Trình duyệt này không hỗ trợ đăng nhập bằng Google.");
+  if (!identity) throw new GoogleSignInError("unsupported");
   return identity;
 }

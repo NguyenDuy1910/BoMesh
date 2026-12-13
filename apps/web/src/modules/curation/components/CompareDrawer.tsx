@@ -4,7 +4,9 @@ import { Button } from "@heroui/react";
 import { GitCompare } from "lucide-react";
 
 import { EmptyState, FileIcon, ItemIcon, KeyValue } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { fmtDateTime, fmtSize } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import type { Item } from "@/modules/knowledge/api";
 import { ResourceDetails } from "@/modules/knowledge/components/ResourceDetails";
 import { clip, DOC_TYPES, docTypeOf } from "@/modules/knowledge/model";
@@ -29,6 +31,7 @@ export function CompareDrawer({
   baseName: string;
   onClose: () => void;
 }) {
+  const t = useMessages(curationText);
   const other = useItem(submission ? related : null);
   const o = other.data;
   const d = submission?.item;
@@ -40,20 +43,20 @@ export function CompareDrawer({
       onClose={onClose}
       size="xl"
       lead={<ItemIcon icon={GitCompare} tone="warning" />}
-      title={unavailable ? "Không so sánh được" : "So sánh"}
-      description={unavailable ? undefined : "Tài liệu chờ duyệt và tài liệu đã công bố tương tự."}
+      title={unavailable ? t.compare.unavailableTitle : t.compare.title}
+      description={unavailable ? undefined : t.compare.description}
       footer={
         <Button variant="secondary" onPress={onClose}>
-          Đóng
+          {t.common.close}
         </Button>
       }
     >
       {unavailable ? (
-        <EmptyState icon={GitCompare} title="Một trong các tài liệu này không khả dụng" description="Có thể tài liệu đã được lưu trữ hoặc đã có quyết định." />
+        <EmptyState icon={GitCompare} title={t.compare.unavailable.title} description={t.compare.unavailable.description} />
       ) : submission && d ? (
         <div className="cur-cmp">
           <SubmissionColumn submission={submission} item={d} contributor={contributor} baseName={baseName} />
-          {o ? <PublishedColumn item={o} label={`Đã công bố${ver ? ` · v${ver}` : ""}`} /> : <div className="cur-cmp__col" />}
+          {o ? <PublishedColumn item={o} label={t.compare.publishedVersion({ v: ver })} /> : <div className="cur-cmp__col" />}
         </div>
       ) : null}
     </CurationDrawer>
@@ -61,15 +64,17 @@ export function CompareDrawer({
 }
 
 function Excerpt({ item }: { item: Item }) {
+  const t = useMessages(curationText).compare;
   const page = useFirstPageText(item);
   const text = clip(page.data ?? "", 420);
-  return <p className="cur-cmp__text">{text ? <span translate="no">{text}</span> : <span className="muted">Không có nội dung để hiển thị.</span>}</p>;
+  return <p className="cur-cmp__text">{text ? <span translate="no">{text}</span> : <span className="muted">{t.noText}</span>}</p>;
 }
 
 function SubmissionColumn({ submission, item, contributor, baseName }: { submission: Submission; item: Item; contributor: string; baseName: string }) {
+  const t = useMessages(curationText);
   return (
     <div className="cur-cmp__col">
-      <div className="t-label">Tài liệu chờ duyệt</div>
+      <div className="t-label">{t.compare.submission}</div>
       <div className="row gap-8">
         <FileIcon name={item.document?.fileName} mime={item.document?.mimeType} />
         <span className="medium cur-cmp__name" translate="no">
@@ -79,11 +84,11 @@ function SubmissionColumn({ submission, item, contributor, baseName }: { submiss
       <Excerpt item={item} />
       <KeyValue
         pairs={[
-          ["Loại", DOC_TYPES[docTypeOf(item.itemType)].label],
-          ["Kho tài liệu", baseName ? <span translate="no">{baseName}</span> : "—"],
-          ["Người gửi", contributor ? <span translate="no">{contributor}</span> : "—"],
-          ["Đã gửi", fmtDateTime(submission.contribution.createTime)],
-          ["Kích thước", fmtSize(item.document?.sizeBytes)],
+          [t.common.type, DOC_TYPES[docTypeOf(item.itemType)].label],
+          [t.common.collection, baseName ? <span translate="no">{baseName}</span> : "—"],
+          [t.common.contributor, contributor ? <span translate="no">{contributor}</span> : "—"],
+          [t.compare.submitted, fmtDateTime(submission.contribution.createTime)],
+          [t.common.size, fmtSize(item.document?.sizeBytes)],
         ]}
       />
     </div>

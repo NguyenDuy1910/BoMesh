@@ -8,6 +8,7 @@ import { Fragment, useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { confirm, EmptyState, ErrorState, ItemIcon, KeyValue, Page, PageHeader, SkeletonRows, SwitchRow, toast, UserAvatar } from "@/components/ui";
+import { requestsText } from "@/i18n/messages/requests";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { fmtDateTime, plural, rel, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -48,6 +49,7 @@ import { RuleChecks } from "./RuleChecks";
 /** /requests/:id — resolve one request (preview `P.requestItem`). */
 export function RequestDetailPage({ requestId }: { requestId: string }) {
   const msg = useMessages();
+  const tx = useMessages(requestsText);
   const request = useRequest(requestId);
   if (request.isError && !request.data) {
     const e = request.error;
@@ -55,15 +57,15 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
       const denied = e.status === 403;
       return (
         <Page>
-          <PageChrome crumbs={[{ label: msg.nav.requests, href: "/requests" }, { label: denied ? shortIdOf(requestId) : "Không tìm thấy" }]} />
+          <PageChrome crumbs={[{ label: msg.nav.requests, href: "/requests" }, { label: denied ? shortIdOf(requestId) : tx.detail.notFound }]} />
           <EmptyState
             icon={denied ? Lock : ClipboardList}
             boxed
-            title={denied ? "Bạn không thể mở yêu cầu này" : "Yêu cầu này không tồn tại"}
-            description={denied ? "Chỉ người gửi và nhân viên xử lý mới xem được." : "Liên kết có thể đã cũ hoặc bị nhập sai."}
+            title={denied ? tx.detail.deniedTitle : tx.detail.goneTitle}
+            description={denied ? tx.detail.deniedDesc : tx.detail.goneDesc}
             actions={
               <ButtonLink href="/requests" variant="primary">
-                Đến mục yêu cầu
+                {tx.detail.goToRequests}
               </ButtonLink>
             }
           />
@@ -93,6 +95,7 @@ type People = Map<string, { name: string; roles: string[] }>;
 
 function RequestView({ request: r }: { request: Request }) {
   const msg = useMessages();
+  const tx = useMessages(requestsText);
   const { member } = useWorkspace();
   const spaceId = resourceId(r.space);
   const type = useRequestType(r.requestType).data ?? null;
@@ -110,26 +113,26 @@ function RequestView({ request: r }: { request: Request }) {
 
   const people: People = new Map([...named].map(([name, displayName]) => [name, { name: displayName, roles: [] as string[] }]));
   for (const m of spaceStaff.data?.members ?? []) if (m.member) people.set(m.member, { name: m.displayName ?? "", roles: m.roles ?? [] });
-  const requesterName = requester?.displayName || people.get(r.requester ?? "")?.name || "Ai đó";
-  const nameOf = (who: string | undefined) => (who === r.requester ? requesterName : (people.get(who ?? "")?.name ?? (member && who === member.name ? (member.displayName ?? "Bạn") : "Ai đó")));
+  const requesterName = requester?.displayName || people.get(r.requester ?? "")?.name || tx.someone;
+  const nameOf = (who: string | undefined) => (who === r.requester ? requesterName : (people.get(who ?? "")?.name ?? (member && who === member.name ? (member.displayName ?? tx.you) : tx.someone)));
   const title = requestTitle(r, type);
 
   const withdraw = async () => {
     const ok = await confirm({
-      title: "Rút yêu cầu này?",
-      description: `${sp?.displayName || "Văn phòng"} sẽ ngừng xử lý yêu cầu. Bạn có thể gửi yêu cầu mới sau.`,
-      confirmLabel: "Rút lại",
+      title: tx.detail.withdrawTitle,
+      description: tx.detail.withdrawDesc({ space: sp?.displayName || tx.officeFallback }),
+      confirmLabel: tx.detail.withdrawConfirm,
       tone: "danger",
     });
     if (!ok) return;
-    action.mutate({ type: "withdraw" }, { onSuccess: () => toast("Đã rút yêu cầu"), onError: (e) => toast(errorMessage(e), { tone: "danger" }) });
+    action.mutate({ type: "withdraw" }, { onSuccess: () => toast(tx.detail.withdrawn), onError: (e) => toast(errorMessage(e), { tone: "danger" }) });
   };
 
   // Where it was sent and when it's due sit under the title; the request ID is in the trail.
   const sub: ReactNode[] = [
-    isQuestion(r) ? "Câu hỏi" : null,
+    isQuestion(r) ? tx.question : null,
     sp?.displayName ? <span translate="no">{sp.displayName}</span> : null,
-    isOpen(r) && r.dueTime ? staff && !isReq ? <SlaText request={r} /> : `Dự kiến trước ${fmtDay(r.dueTime)}` : null,
+    isOpen(r) && r.dueTime ? staff && !isReq ? <SlaText request={r} /> : tx.detail.expectedBy({ date: fmtDay(r.dueTime) }) : null,
   ].filter(Boolean);
 
   return (
@@ -155,14 +158,14 @@ function RequestView({ request: r }: { request: Request }) {
         actions={
           isReq && isActive(r) ? (
             <Dropdown>
-              <Dropdown.Trigger aria-label="Thêm" className="button button--ghost button--icon-only button--muted">
+              <Dropdown.Trigger aria-label={tx.detail.more} className="button button--ghost button--icon-only button--muted">
                 <MoreHorizontal className="i" aria-hidden />
               </Dropdown.Trigger>
               <Dropdown.Popover placement="bottom end">
-                <Dropdown.Menu aria-label="Thêm" onAction={(key) => key === "withdraw" && void withdraw()}>
-                  <Dropdown.Item id="withdraw" textValue="Rút yêu cầu" variant="danger">
+                <Dropdown.Menu aria-label={tx.detail.more} onAction={(key) => key === "withdraw" && void withdraw()}>
+                  <Dropdown.Item id="withdraw" textValue={tx.detail.withdraw} variant="danger">
                     <Undo2 className="i" aria-hidden />
-                    <Label>Rút yêu cầu</Label>
+                    <Label>{tx.detail.withdraw}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
               </Dropdown.Popover>
@@ -176,7 +179,7 @@ function RequestView({ request: r }: { request: Request }) {
           <Thread request={r} type={type} space={sp} messages={messages.data ?? []} isPending={messages.isPending} isError={messages.isError} onRetry={() => void messages.refetch()} nameOf={nameOf} people={people} />
           <Composer request={r} space={sp} isReq={isReq} staff={staff} can={decider.can} requesterName={requesterName} assigneeName={r.assignee ? nameOf(r.assignee) : undefined} onAsk={() => setAsking(true)} />
         </div>
-        <aside className="rq-side" aria-label="Chi tiết yêu cầu">
+        <aside className="rq-side" aria-label={tx.detail.side}>
           <SideCards request={r} isReq={isReq} staff={staff} canAssign={decider.can("requests.update")} requesterName={requesterName} requesterEmail={requester?.email} people={people} nameOf={nameOf} />
         </aside>
       </div>
@@ -223,8 +226,9 @@ function Thread({
   nameOf: (who: string | undefined) => string;
   people: People;
 }) {
+  const tx = useMessages(requestsText);
   const { member } = useWorkspace();
-  const you = (who: string | undefined) => (who && who === member?.name ? "Bạn" : nameOf(who));
+  const you = (who: string | undefined) => (who && who === member?.name ? tx.you : nameOf(who));
   const lastStaff = [...messages].reverse().find((m) => m.author !== r.requester);
   // What was asked sits right under "submitted": staff read it before they decide, requesters see what they sent.
   const answers = isQuestion(r) ? [] : (t?.fields ?? []).map((f) => [f.displayName || f.key, fieldText(f, (r.fields ?? {})[f.key])] as const);
@@ -234,7 +238,7 @@ function Thread({
     at: r.createTime ?? "",
     node: (
       <>
-        <Event icon={Send} who={you(r.requester)} text={isQuestion(r) ? `đã hỏi ${teamWord(sp)}` : "đã gửi yêu cầu này"} at={r.createTime} />
+        <Event icon={Send} who={you(r.requester)} text={isQuestion(r) ? tx.thread.askedTeam({ team: teamWord(sp) }) : tx.thread.submittedThis} at={r.createTime} />
         {answers.length ? (
           <dl className="rq-answers rq-answers--thread">
             {answers.map(([k, v]) => (
@@ -249,7 +253,7 @@ function Thread({
           <div className="rq-ai rq-ai--thread">
             <Sparkles className="i i-sm" aria-hidden />
             <div className="grow">
-              <div className="rq-ai__label">Những gì trợ lý phát hiện</div>
+              <div className="rq-ai__label">{tx.thread.assistantFound}</div>
               <p translate="no">{clip(r.assistantContext.answer, 280)}</p>
             </div>
           </div>
@@ -260,7 +264,7 @@ function Thread({
   for (const m of messages) {
     const staffMsg = m.author !== r.requester;
     const step = stepOf(r, m, lastStaff);
-    const role = m.internal ? "Ghi chú nội bộ" : staffMsg ? roleLabel(people.get(m.author ?? "")?.roles) : "";
+    const role = m.internal ? tx.thread.internalNote : staffMsg ? roleLabel(people.get(m.author ?? "")?.roles) : "";
     const faq = step === "completed" && r.faqItem;
     entries.push({
       key: m.name ?? m.createTime ?? "",
@@ -299,7 +303,16 @@ function Thread({
   const st = requestStatus(r);
   const decidedByMessage = messages.some((m) => stepOf(r, m, lastStaff) === st);
   if (r.closeTime && !decidedByMessage && (st === "withdrawn" || st === "completed" || st === "approved" || st === "declined")) {
-    const text = st === "withdrawn" ? "đã rút yêu cầu này" : st === "completed" ? (isQuestion(r) ? "Câu hỏi này đã được trả lời" : "Yêu cầu này đã được đánh dấu hoàn tất") : st === "approved" ? "Yêu cầu này đã được phê duyệt" : "Yêu cầu này đã bị từ chối";
+    const text =
+      st === "withdrawn"
+        ? tx.thread.withdrewThis
+        : st === "completed"
+          ? isQuestion(r)
+            ? tx.thread.questionAnswered
+            : tx.thread.markedCompleted
+          : st === "approved"
+            ? tx.thread.approved
+            : tx.thread.declined;
     entries.push({
       key: "closed",
       at: r.closeTime,
@@ -309,7 +322,7 @@ function Thread({
   }
   entries.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   return (
-    <section className="card rq-thread" aria-label="Nhật ký hoạt động">
+    <section className="card rq-thread" aria-label={tx.thread.label}>
       {entries.map((e) => (
         <Fragment key={e.key}>{e.node}</Fragment>
       ))}
@@ -345,12 +358,13 @@ function Event({ icon: Icon, who, text, at }: { icon: typeof Send; who: string; 
 const faqHref = (item: string, answer?: string) => `/doc/${resourceId(item)}${answer ? `?q=${encodeURIComponent(clip(answer, 120))}&page=1` : ""}`;
 
 function FaqLink({ item, answer, course }: { item: string; answer?: string; course: boolean }) {
+  const tx = useMessages(requestsText);
   const doc = useItem(item);
   if (doc.isError || doc.data?.state === "DELETED") return null;
   return (
     <NextLink className="rq-faq-link" href={faqHref(item, answer)} title={doc.data?.displayName}>
       <BookOpen className="i i-sm" aria-hidden />
-      <span className="truncate">{course ? "Đã thêm vào Câu hỏi thường gặp của môn học" : "Đã thêm vào Câu hỏi thường gặp"}</span>
+      <span className="truncate">{course ? tx.thread.faqAddedCourse : tx.thread.faqAdded}</span>
     </NextLink>
   );
 }
@@ -380,6 +394,7 @@ function Composer({
   assigneeName?: string;
   onAsk: () => void;
 }) {
+  const tx = useMessages(requestsText);
   const { member } = useWorkspace();
   const router = useRouter();
   const action = useRequestAction(resourceId(r.name));
@@ -398,7 +413,7 @@ function Composer({
     return (
       <div className="rq-closed">
         <Eye className="i i-sm" aria-hidden />
-        <span>{`Bạn xem được yêu cầu này, nhưng chỉ ${sp?.displayName || "nhân viên phụ trách"} mới xử lý được.`}</span>
+        <span>{tx.composer.readOnly({ space: sp?.displayName || tx.composer.staffFallback })}</span>
       </div>
     );
   // APPROVED takes no messages (CreateRequestMessage → FAILED_PRECONDITION); staff can only mark it completed.
@@ -406,15 +421,15 @@ function Composer({
     return isReq ? (
       <div className="rq-closed">
         <CheckCircle2 className="i i-sm" aria-hidden />
-        <span className="grow">{`Yêu cầu này đã được phê duyệt ${relInline(r.closeTime ?? r.updateTime)}. ${sp?.displayName || "Văn phòng"} sẽ đánh dấu hoàn tất.`}</span>
+        <span className="grow">{tx.composer.approvedNote({ when: relInline(r.closeTime ?? r.updateTime), space: sp?.displayName || tx.officeFallback })}</span>
       </div>
     ) : can("requests.close") ? (
       <div className="card rq-composer">
         <div className="rq-composer__actions">
           <div className="rq-composer__btns">
-            <Button variant="primary" onPress={() => void action.mutateAsync({ type: "close" }).then(() => toast("Đã đánh dấu hoàn tất"), (e: unknown) => toast(errorMessage(e), { tone: "danger" }))} isPending={action.isPending}>
+            <Button variant="primary" onPress={() => void action.mutateAsync({ type: "close" }).then(() => toast(tx.composer.markedCompleted), (e: unknown) => toast(errorMessage(e), { tone: "danger" }))} isPending={action.isPending}>
               <Check className="i" aria-hidden />
-              Đánh dấu hoàn tất
+              {tx.composer.markCompleted}
             </Button>
           </div>
         </div>
@@ -446,23 +461,23 @@ function Composer({
   const asking = ask && !needsInfo;
 
   const reply = () => {
-    if (!body) return need("Hãy viết tin nhắn trước.");
-    void run({ type: "message", text: body }, () => toast(isReq ? `Đã gửi. ${assigneeName || "Văn phòng"} sẽ thấy trong hàng đợi` : `Đã gửi cho ${requesterName}`));
+    if (!body) return need(tx.composer.writeMessage);
+    void run({ type: "message", text: body }, () => toast(isReq ? tx.composer.sentToQueue({ name: assigneeName || tx.officeFallback }) : tx.composer.sentTo({ name: requesterName })));
   };
   const askInfo = () => {
-    if (!body) return need(`Hãy nói rõ bạn cần gì từ ${requesterName}.`);
-    void run({ type: "sendBack", message: body }, () => toast(`Đã hỏi ${requesterName} thêm thông tin. Thời hạn SLA tạm dừng cho đến khi họ phản hồi`));
+    if (!body) return need(tx.composer.sayWhatYouNeed({ name: requesterName }));
+    void run({ type: "sendBack", message: body }, () => toast(tx.composer.askedForInfo({ name: requesterName })));
   };
-  const approve = () => void run({ type: "approve", message: body || undefined }, () => toast(`Đã phê duyệt. ${requesterName} sẽ được thông báo`));
+  const approve = () => void run({ type: "approve", message: body || undefined }, () => toast(tx.composer.approved({ name: requesterName })));
   const kbName = faqCollection.data?.displayName;
   const canFaq = staff && !isReq && isQuestion(r) && !!kbName && faqPerms.can("items.create");
   const answer = () => {
-    if (!body) return need("Hãy viết câu trả lời trước.");
+    if (!body) return need(tx.composer.writeAnswer);
     const publish = faq && canFaq ? faqTarget : undefined;
     void run({ type: "answer", answer: body, publishToCollection: publish }, (updated) => {
       const doc = updated?.faqItem;
-      if (doc) toast(course ? "Đã gửi câu trả lời và thêm vào Câu hỏi thường gặp của môn học" : "Đã gửi câu trả lời và thêm vào Câu hỏi thường gặp", { action: { label: "Mở Câu hỏi thường gặp", onPress: () => router.push(faqHref(doc, body)) } });
-      else toast(`Đã gửi câu trả lời cho ${requesterName}`);
+      if (doc) toast(course ? tx.composer.answerSentFaqCourse : tx.composer.answerSentFaq, { action: { label: tx.composer.openFaq, onPress: () => router.push(faqHref(doc, body)) } });
+      else toast(tx.composer.answerSentTo({ name: requesterName }));
     });
   };
 
@@ -470,53 +485,53 @@ function Composer({
     // Staff Send: a plain message, or — with "Ask … for information" ticked — a request for information that pauses the SLA.
     <Button variant={variant} onPress={asking ? askInfo : reply} isPending={busy}>
       <Send className="i" aria-hidden />
-      Gửi
+      {tx.composer.send}
     </Button>
   );
   let label: string;
   let placeholder: string;
   let decide: ReactNode;
   if (isReq) {
-    label = needsInfo ? "Phản hồi của bạn" : "Thêm tin nhắn";
-    placeholder = needsInfo ? "Trả lời câu hỏi ở trên." : `Thêm thông tin cho ${sp?.displayName || "văn phòng"}.`;
+    label = needsInfo ? tx.composer.yourReply : tx.composer.addMessage;
+    placeholder = needsInfo ? tx.composer.replyPlaceholder : tx.composer.addDetails({ space: sp?.displayName || tx.team.office });
     // Prominent only when the office is waiting on the requester; otherwise there's nothing to do but wait.
     decide = (
       <Button variant={needsInfo ? "primary" : "secondary"} onPress={reply} isPending={busy}>
         <Send className="i" aria-hidden />
-        {needsInfo ? "Gửi phản hồi" : "Gửi"}
+        {needsInfo ? tx.composer.sendReply : tx.composer.send}
       </Button>
     );
   } else if (isQuestion(r)) {
-    label = "Câu trả lời của bạn";
-    placeholder = asking ? `Bạn cần gì từ ${requesterName}?` : `Trả lời ${requesterName}. Hãy dẫn trang chiếu hoặc tài liệu nếu có thể.`;
+    label = tx.composer.yourAnswer;
+    placeholder = asking ? tx.composer.whatYouNeed({ name: requesterName }) : tx.composer.answerPlaceholder({ name: requesterName });
     decide =
       asking || !can("requests.answer") ? (
         send("primary")
       ) : (
         <Button variant="primary" onPress={answer} isPending={busy}>
           <Send className="i" aria-hidden />
-          Câu trả lời
+          {tx.composer.answer}
         </Button>
       );
   } else if (asking) {
-    label = `Tin nhắn cho ${requesterName}`;
-    placeholder = `Bạn cần gì từ ${requesterName}?`;
+    label = tx.composer.messageTo({ name: requesterName });
+    placeholder = tx.composer.whatYouNeed({ name: requesterName });
     decide = send("primary");
   } else {
-    label = `Tin nhắn cho ${requesterName}`;
-    placeholder = `Viết cho ${requesterName}, hoặc thêm ghi chú cho quyết định của bạn.`;
+    label = tx.composer.messageTo({ name: requesterName });
+    placeholder = tx.composer.writeTo({ name: requesterName });
     decide = (
       <>
         {send("secondary")}
         {can("requests.deny") ? (
           <Button variant="danger-soft" onPress={() => setDeclining(true)} isDisabled={busy}>
-            Từ chối
+            {tx.composer.decline}
           </Button>
         ) : null}
         {can("requests.approve") ? (
           <Button variant="primary" onPress={approve} isPending={busy}>
             <Check className="i" aria-hidden />
-            Phê duyệt
+            {tx.composer.approve}
           </Button>
         ) : null}
       </>
@@ -532,8 +547,8 @@ function Composer({
       </TextField>
       {canFaq && !asking ? (
         <SwitchRow
-          title={course ? "Thêm câu trả lời này vào Câu hỏi thường gặp của môn học" : "Thêm câu trả lời này vào Câu hỏi thường gặp"}
-          description={`Lưu vào ${kbName} để lần sau trợ lý có thể trả lời câu hỏi này.`}
+          title={course ? tx.composer.faqCourse : tx.composer.faq}
+          description={tx.composer.faqDesc({ collection: kbName ?? "" })}
           isSelected={faq}
           onChange={setFaq}
         />
@@ -553,7 +568,7 @@ function Composer({
                 <Checkbox.Indicator />
               </Checkbox.Control>
               <span>
-                {`Hỏi ${requesterName} thêm thông tin`} <span className="muted">(tạm dừng SLA)</span>
+                {tx.composer.askForInfo({ name: requesterName })} <span className="muted">{tx.composer.pausesSla}</span>
               </span>
             </Checkbox.Content>
           </Checkbox>
@@ -570,7 +585,7 @@ function Composer({
         onDecline={(reason) =>
           void run({ type: "deny", message: reason }, () => {
             setDeclining(false);
-            toast(`Đã từ chối. ${requesterName} sẽ thấy lý do của bạn`);
+            toast(tx.composer.declined({ name: requesterName }));
           })
         }
         isPending={busy}
@@ -584,11 +599,12 @@ function DeclineDialog({ isOpen, ...props }: { isOpen: boolean; requester: strin
 }
 
 function DeclineForm({ requester, initial, onClose, onDecline, isPending }: { requester: string; initial: string; onClose: () => void; onDecline: (reason: string) => void; isPending: boolean }) {
+  const tx = useMessages(requestsText);
   const [text, setText] = useState(initial);
   const [err, setErr] = useState("");
   const submit = () => {
     const reason = text.trim();
-    if (!reason) return setErr("Thêm lý do để người yêu cầu biết cần làm gì tiếp theo.");
+    if (!reason) return setErr(tx.decline.empty);
     onDecline(reason);
   };
   return (
@@ -599,54 +615,55 @@ function DeclineForm({ requester, initial, onClose, onDecline, isPending }: { re
       size="md"
       icon={XCircle}
       tone="danger"
-      title="Từ chối yêu cầu này?"
-      description={`${requester} sẽ thấy lý do của bạn và có thể gửi yêu cầu mới.`}
+      title={tx.decline.title}
+      description={tx.decline.desc({ name: requester })}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={isPending}>
-            Hủy
+            {tx.cancel}
           </Button>
           <Button variant="danger" onPress={submit} isPending={isPending}>
             <XCircle className="i" aria-hidden />
-            Từ chối yêu cầu
+            {tx.decline.confirm}
           </Button>
         </>
       }
     >
       <TextField className="field" value={text} onChange={(v) => (setText(v), err && setErr(""))} isRequired isInvalid={!!err}>
-        <Label>Lý do</Label>
-        <TextArea rows={4} placeholder="Ví dụ: việc này cần quản lý của bạn phê duyệt trước." autoFocus translate="no" />
-        {err ? <FieldError>{err}</FieldError> : <Description>Nêu lý do và họ có thể làm gì thay thế.</Description>}
+        <Label>{tx.decline.reason}</Label>
+        <TextArea rows={4} placeholder={tx.decline.placeholder} autoFocus translate="no" />
+        {err ? <FieldError>{err}</FieldError> : <Description>{tx.decline.hint}</Description>}
       </TextField>
     </KnowledgeModal>
   );
 }
 
 function ClosedNote({ request: r, space: sp, isReq, onAsk }: { request: Request; space: Space | null; isReq: boolean; onAsk: () => void }) {
+  const tx = useMessages(requestsText);
   const st = requestStatus(r);
   // Whole sentences per outcome, so each translates as one string.
   const when = relInline(r.closeTime ?? r.updateTime);
   const said =
     st === "completed"
       ? isQuestion(r)
-        ? `Yêu cầu này đã được trả lời ${when}.`
-        : `Yêu cầu này đã hoàn tất ${when}.`
+        ? tx.closedNote.answered({ when })
+        : tx.closedNote.completed({ when })
       : st === "declined"
-        ? `Yêu cầu này đã bị từ chối ${when}.`
+        ? tx.closedNote.declined({ when })
         : st === "withdrawn"
-          ? `Yêu cầu này đã được rút lại ${when}.`
-          : `Yêu cầu này đã đóng ${when}.`;
+          ? tx.closedNote.withdrawn({ when })
+          : tx.closedNote.closed({ when });
   const Icon = st === "declined" ? XCircle : st === "withdrawn" ? Undo2 : CheckCircle2;
   const action = !isReq ? null : isQuestion(r) && st === "completed" ? (
     sp ? (
       <Button size="sm" variant="secondary" onPress={onAsk}>
         <MessageCircle className="i" aria-hidden />
-        Hỏi tiếp
+        {tx.closedNote.askFollowUp}
       </Button>
     ) : null
   ) : st !== "completed" && r.requestType ? (
     <ButtonLink size="sm" href={`/requests/new?space=${resourceId(r.space)}&type=${resourceId(r.requestType)}`}>
-      Gửi yêu cầu mới
+      {tx.closedNote.sendNew}
     </ButtonLink>
   ) : null;
   return (
@@ -679,6 +696,7 @@ function SideCards({
   people: People;
   nameOf: (who: string | undefined) => string;
 }) {
+  const tx = useMessages(requestsText);
   const { member } = useWorkspace();
   // The requester's open requests (one count); this one is among them while it is open.
   const open = useRequestCount(`requester = ${literal(r.requester ?? "")} AND ${OPEN_FILTER}`, { enabled: staff && !isReq && !!r.requester });
@@ -694,7 +712,7 @@ function SideCards({
       { type: "assign", assignee },
       {
         onSuccess: () =>
-          toast(assignee && assignee === member?.name ? "Được giao cho bạn" : assignee ? `Đã giao cho ${nameOf(assignee)}` : "Đã bỏ giao", {
+          toast(assignee && assignee === member?.name ? tx.side.assignedToYou : assignee ? tx.side.assignedTo({ name: nameOf(assignee) }) : tx.side.unassigned, {
             undo: () => action.mutate({ type: "assign", assignee: before }),
           }),
         onError: (e) => toast(errorMessage(e), { tone: "danger" }),
@@ -706,33 +724,33 @@ function SideCards({
     <span className="row gap-6" style={{ minWidth: 0 }}>
       <UserAvatar name={nameOf(r.assignee)} size="xs" />
       <span className="truncate" translate="no">
-        {r.assignee && r.assignee === member?.name ? "Bạn" : nameOf(r.assignee)}
+        {r.assignee && r.assignee === member?.name ? tx.you : nameOf(r.assignee)}
       </span>
     </span>
   ) : (
-    <span className="muted">Chưa được giao</span>
+    <span className="muted">{tx.side.notAssigned}</span>
   );
   const assignCtl =
     staff && canAssign && isOpen(r) ? (
       <span className="row gap-4 none">
         {r.assignee !== member?.name ? (
           <Button variant="tertiary" size="sm" onPress={() => assign(member?.name ?? "")} isDisabled={action.isPending}>
-            Giao cho tôi
+            {tx.assignToMe}
           </Button>
         ) : null}
         <Dropdown>
-          <Dropdown.Trigger aria-label="Giao cho người khác" className="button button--ghost button--sm button--icon-only button--muted">
+          <Dropdown.Trigger aria-label={tx.side.assignOther} className="button button--ghost button--sm button--icon-only button--muted">
             <Users className="i" aria-hidden />
           </Dropdown.Trigger>
           <Dropdown.Popover placement="bottom end">
-            <Dropdown.Menu aria-label="Giao cho" selectionMode="single" selectedKeys={r.assignee ? [r.assignee] : []} onAction={(key) => assign(key === "__none__" ? null : String(key))}>
+            <Dropdown.Menu aria-label={tx.side.assignTo} selectionMode="single" selectedKeys={r.assignee ? [r.assignee] : []} onAction={(key) => assign(key === "__none__" ? null : String(key))}>
               <Dropdown.Section>
-                <Dropdown.Item id="__label__" isDisabled textValue="Giao cho">
-                  <Label className="t-xs muted">Giao cho</Label>
+                <Dropdown.Item id="__label__" isDisabled textValue={tx.side.assignTo}>
+                  <Label className="t-xs muted">{tx.side.assignTo}</Label>
                 </Dropdown.Item>
                 {staffPeople.map(([name, p]) => (
                   <Dropdown.Item key={name} id={name} textValue={p.name}>
-                    <Label translate="no">{p.name + (name === member?.name ? " (bạn)" : "")}</Label>
+                    <Label translate="no">{p.name + (name === member?.name ? tx.side.youSuffix : "")}</Label>
                     <Description>{roleLabel(p.roles)}</Description>
                     <Dropdown.ItemIndicator />
                   </Dropdown.Item>
@@ -740,9 +758,9 @@ function SideCards({
               </Dropdown.Section>
               {r.assignee ? (
                 <Dropdown.Section>
-                  <Dropdown.Item id="__none__" textValue="Bỏ giao">
+                  <Dropdown.Item id="__none__" textValue={tx.side.unassign}>
                     <X className="i" aria-hidden />
-                    <Label>Bỏ giao</Label>
+                    <Label>{tx.side.unassign}</Label>
                   </Dropdown.Item>
                 </Dropdown.Section>
               ) : null}
@@ -757,12 +775,12 @@ function SideCards({
 
   return (
     <>
-      <RqCard className="rq-side-card" title="Chi tiết">
+      <RqCard className="rq-side-card" title={tx.details}>
         <KeyValue
           pairs={[
-            ["Đã gửi", fmtDateTime(r.createTime)],
+            [tx.submitted, fmtDateTime(r.createTime)],
             [
-              "Người phụ trách",
+              tx.assignee,
               <span className="rq-assignee">
                 {assigneeNode}
                 {assignCtl}
@@ -772,7 +790,7 @@ function SideCards({
         />
       </RqCard>
       {staff && !isReq ? (
-        <RqCard className="rq-side-card" title="Người yêu cầu">
+        <RqCard className="rq-side-card" title={tx.requester}>
           <div className="rq-person">
             <UserAvatar name={requesterName} size="lg" />
             <div className="grow" style={{ minWidth: 0 }}>
@@ -782,11 +800,11 @@ function SideCards({
               <div className="t-sm muted truncate">{requesterEmail ?? ""}</div>
             </div>
           </div>
-          {others ? <KeyValue pairs={[["Khác đang mở", plural(others, "request")]]} /> : null}
+          {others ? <KeyValue pairs={[[tx.side.otherOpen, plural(others, "request")]]} /> : null}
         </RqCard>
       ) : null}
       {checks.length ? (
-        <RqCard className="rq-side-card" title="Đã kiểm tra trước khi gửi" description={`Trợ lý đã kiểm tra các quy tắc này lúc ${fmtDateTime(r.createTime)}.`}>
+        <RqCard className="rq-side-card" title={tx.side.checkedBefore} description={tx.side.checkedAt({ time: fmtDateTime(r.createTime) })}>
           <RuleChecks lines={checks} />
         </RqCard>
       ) : null}

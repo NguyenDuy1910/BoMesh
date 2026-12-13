@@ -28,6 +28,9 @@ import remarkRehype from "remark-rehype";
 import remend, { type RemendOptions } from "remend";
 import { unified, type PluggableList, type Processor } from "unified";
 
+import { chatText } from "@/i18n/messages/chat";
+import { useMessages } from "@/lib/i18n";
+
 import { locationLabel } from "../knowledge/content/reference.ts";
 import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
 import { policyOf } from "./reveal/kinds.ts";
@@ -48,6 +51,7 @@ export const CitationContext = createContext<CitationRendering>({ lookup: new Ma
  *  source shown there. Only a number the answer cites becomes one; a source the reader can't open renders nothing. */
 function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElement>) {
   const { lookup, activeN, onCite } = useContext(CitationContext);
+  const t = useMessages(chatText);
   const raw = (properties as Record<string, unknown>)[CITATION_NUMBER_PROP];
   const n = typeof raw === "string" ? Number(raw) : Number.NaN;
   const source = Number.isFinite(n) ? lookup.get(n) : undefined;
@@ -55,7 +59,7 @@ function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElemen
   if (!source) return h(Fragment, null, children);
   if (!source.available) return null;
   const where = locationLabel(source.references[0]);
-  const label = `Nguồn ${n}: ${source.title || "Tài liệu"}${where ? `, ${where}` : ""}`;
+  const label = t.markdown.citation({ n, title: `${source.title || t.common.document}${where ? `, ${where}` : ""}` });
   return h("button", { type: "button", className: "cite", "aria-pressed": activeN === source.n, "aria-label": label, onClick: () => onCite?.(n) }, n);
 }
 
@@ -78,6 +82,7 @@ function textOf(node: HastNode): string {
   return node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join("");
 }
 
+// i18n-exempt: the letters and words quoted below are examples of answer content, not interface text.
 /**
  * A formula as KaTeX markup; one KaTeX cannot read stays its TeX, in a quiet code span (`.math-error`). KaTeX's own
  * error rendering is not used: it is red, and it prints "undefined" for any expression containing î, ï, í or ì
@@ -182,6 +187,7 @@ const LOCK_UNTIL_CLOSED = policyOf("code").lock;
 /** A code block (preview `.chat-code`): its language and Copy above the code. */
 function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement> & { node?: unknown }) {
   const open = useContext(OpenFence);
+  const t = useMessages(chatText);
   const pre = useRef<HTMLPreElement>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -202,25 +208,22 @@ function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement>
     h(
       "div",
       { className: "chat-code__head" },
-      h("span", { className: "chat-code__lang" }, language ?? "Mã"),
-      h("button", { type: "button", className: "chat-code__copy", disabled: locked, "aria-disabled": locked || undefined, onClick: copy }, h(copied ? Check : Copy, { className: "i i-sm", "aria-hidden": true }), copied ? "Đã sao chép" : "Sao chép"),
+      h("span", { className: "chat-code__lang" }, language ?? t.markdown.code),
+      h("button", { type: "button", className: "chat-code__copy", disabled: locked, "aria-disabled": locked || undefined, onClick: copy }, h(copied ? Check : Copy, { className: "i i-sm", "aria-hidden": true }), copied ? t.common.copied : t.common.copy),
     ),
     h("pre", { ref: pre, ...props }, children),
   );
 }
 
 /** A GitHub alert (`> [!WARNING]`): a callout with its kind's title (preview `.chat-callout`). */
-const CALLOUTS: Record<string, [string, LucideIcon]> = {
-  note: ["Ghi chú", Info],
-  tip: ["Mẹo", Sparkles],
-  important: ["Quan trọng", Info],
-  warning: ["Cảnh báo", TriangleAlert],
-  caution: ["Thận trọng", TriangleAlert],
-};
+const CALLOUT_ICONS = { note: Info, tip: Sparkles, important: Info, warning: TriangleAlert, caution: TriangleAlert } satisfies Record<string, LucideIcon>;
+type CalloutKind = keyof typeof CALLOUT_ICONS;
 function Callout({ children, ...props }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
-  const type = String((props as Record<string, unknown>)["data-type"] ?? "note");
-  const [title, Icon] = CALLOUTS[type] ?? CALLOUTS.note!;
-  return h("div", { className: `chat-callout chat-callout--${type}`, role: "note" }, h("div", { className: "chat-callout__title" }, h(Icon, { className: "i i-sm", "aria-hidden": true }), title), children);
+  const t = useMessages(chatText);
+  const named = String((props as Record<string, unknown>)["data-type"] ?? "note");
+  const type: CalloutKind = Object.hasOwn(CALLOUT_ICONS, named) ? (named as CalloutKind) : "note";
+  const Icon = CALLOUT_ICONS[type];
+  return h("div", { className: `chat-callout chat-callout--${named}`, role: "note" }, h("div", { className: "chat-callout__title" }, h(Icon, { className: "i i-sm", "aria-hidden": true }), t.markdown.callout[type]), children);
 }
 
 const COMPONENTS: Components = { h1: Section, h2: Section, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation, callout: Callout } as Components;

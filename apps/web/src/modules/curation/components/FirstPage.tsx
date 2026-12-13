@@ -2,7 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 
+import { curationText } from "@/i18n/messages/curation";
 import { resourceId } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { getItemPreview, type Item } from "@/modules/knowledge/api";
 import { loadPdfJs, pdfSource } from "@/modules/knowledge/reader/pdf";
@@ -23,7 +25,7 @@ const FIRST_LINES = 60;
 
 async function readRepresentation(uri: string): Promise<Response> {
   const response = await fetch(uri);
-  if (!response.ok) throw new Error(`Không đọc được bản xem trước (${response.status}).`);
+  if (!response.ok) throw new Error(textOf(curationText).previewError({ status: response.status }));
   return response;
 }
 

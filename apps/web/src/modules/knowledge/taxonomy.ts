@@ -1,3 +1,5 @@
+import { knowledgeCoreText } from "@/i18n/messages/knowledge-core";
+import { textOf } from "@/lib/i18n";
 import { categoryColor } from "@/lib/tones";
 
 import type { Concept, ConceptScheme, DocumentApplicability, DocumentConcept } from "./api";
@@ -65,7 +67,7 @@ export const authoritySchemes = (t: Taxonomy) => t.schemes.filter((s) => s.purpo
 /** A scheme by full name or bare ID. */
 export const schemeByName = (t: Taxonomy, scheme: string | undefined): ConceptScheme | undefined =>
   scheme ? t.schemes.find((s) => s.name === scheme || lastSegment(s.name) === scheme) : undefined;
-export const schemeLabel = (s: ConceptScheme | undefined) => s?.displayName || "Trục phân loại";
+export const schemeLabel = (s: ConceptScheme | undefined) => s?.displayName || textOf(knowledgeCoreText).taxonomy.scheme;
 
 /** Icon names (`conceptIcon.ts`) per well-known scheme ID; others draw layers. */
 const SCHEME_ICONS: Readonly<Record<string, string>> = {
@@ -87,7 +89,7 @@ const isLive = (c: Concept) => c.state !== "DEPRECATED" && c.state !== "DELETED"
 /** A concept's preferred label (Vietnamese first): content, never translated. */
 export function conceptLabel(t: Taxonomy, name: string | undefined): string {
   const c = name ? t.byName.get(name) : undefined;
-  if (!c) return "Khái niệm chưa đặt tên";
+  if (!c) return textOf(knowledgeCoreText).taxonomy.untitledConcept;
   return c.displayName || c.prefLabels?.find((l) => l.languageCode === "vi")?.text || c.prefLabels?.[0]?.text || lastSegment(c.name);
 }
 
@@ -130,7 +132,7 @@ export function descendantsOf(t: Taxonomy, name: string): string[] {
 /** A concept with everything broader: a document filed under it counts under each of them. */
 export const conceptLineage = (t: Taxonomy, name: string) => [name, ...ancestorsOf(t, name)];
 
-/** The path through each concept's first parent, top first: ["IT", "AI & học máy", "Thị giác máy tính"]. */
+/** The path through each concept's first parent, top first: ["IT", "AI & machine learning", "Computer vision"]. */
 export function conceptPath(t: Taxonomy, name: string): string[] {
   const out: string[] = [];
   const seen = new Set<string>();
@@ -196,6 +198,7 @@ export const conceptLabels = (c: Concept | undefined): LabelOf[] =>
         ...(c.hiddenLabels ?? []).map((l) => ({ kind: "HIDDEN" as const, ...l })),
       ];
 
+// i18n-exempt: an example of content labels compared with their diacritics
 /** The label key the backend compares (`normalized`): NFC, lower case, collapsed whitespace, surrounding punctuation
  *  stripped; diacritics kept (khoa ≠ khóa). */
 export const normLabel = (s: string) =>
@@ -236,19 +239,32 @@ export function assignmentsByScheme(t: Taxonomy, concepts: readonly DocumentConc
   }));
 }
 
-/* ── Thông tin văn bản: `document.issuance` + `document.applicability` ── */
+/* ── Document information: `document.issuance` + `document.applicability` ── */
 
-export const APPLICABILITY_LEVELS: Readonly<Record<NonNullable<DocumentApplicability["level"]>, string>> = {
-  INSTITUTION: "Toàn trường",
-  UNIT: "Đơn vị",
-  PROGRAM: "Ngành",
-  COHORT: "Khóa",
+type ApplicabilityLevel = NonNullable<DocumentApplicability["level"]>;
+
+/** Each applicability level named in the active language. */
+export const APPLICABILITY_LEVELS: Readonly<Record<ApplicabilityLevel, string>> = {
+  get INSTITUTION() {
+    return textOf(knowledgeCoreText).applicability.INSTITUTION;
+  },
+  get UNIT() {
+    return textOf(knowledgeCoreText).applicability.UNIT;
+  },
+  get PROGRAM() {
+    return textOf(knowledgeCoreText).applicability.PROGRAM;
+  },
+  get COHORT() {
+    return textOf(knowledgeCoreText).applicability.COHORT;
+  },
 };
 
-/** Who a document applies to, in words: “Toàn trường”, “Khoa CNTT, Khoa Cơ khí”, “Công nghệ thông tin · khóa 2022”. */
+/** Who a document applies to, in words: “Whole institution”, “Faculty of IT, Faculty of Mechanical Engineering”,
+ *  “Information technology · cohort 2022”. */
 export function applicabilityText(t: Taxonomy, a: DocumentApplicability | undefined): string {
   if (!a?.level) return "";
   if (a.level === "INSTITUTION") return APPLICABILITY_LEVELS.INSTITUTION;
   const names = [...(a.units ?? []), ...(a.programs ?? [])].map((n) => conceptLabel(t, n));
-  return [names.join(", "), a.cohorts?.length ? `khóa ${a.cohorts.join(", ")}` : ""].filter(Boolean).join(" · ");
+  const cohorts = a.cohorts?.length ? textOf(knowledgeCoreText).applicability.cohorts({ years: a.cohorts.join(", ") }) : "";
+  return [names.join(", "), cohorts].filter(Boolean).join(" · ");
 }

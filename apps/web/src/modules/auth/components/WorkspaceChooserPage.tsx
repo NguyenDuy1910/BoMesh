@@ -9,13 +9,14 @@ import { useEffect, useMemo, useState } from "react";
 import { SessionExpiredDialog } from "@/components/shell/SessionExpiredDialog";
 import { welcomesOnArrival } from "@/components/shell/tour";
 import { EmptyState, ErrorState, List, ListItem, NoMatches, SkeletonRows, StatusChip, toast, WorkspaceMark } from "@/components/ui";
+import { authPagesText } from "@/i18n/messages/auth-pages";
 import { api, call, errorMessage, resourceId, type Schema } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { LANDING_PATH } from "@/lib/navigation";
 import { isPlatformOperator, useSession, useSessionExpired } from "@/lib/session";
 import { joinWorkspace, listMyWorkspaces, listPublicWorkspaces, workspaceQueryKey } from "@/lib/workspace";
-import { openWorkspace, roleDisplayName, signOut, TEMPLATE_LABEL, workspacesOpened } from "@/modules/auth/api";
+import { customRoleName, openWorkspace, roleLabel, signOut, workspacesOpened } from "@/modules/auth/api";
 import { AuthLayout, AuthMark } from "@/modules/auth/components/AuthLayout";
 import { SignInGateHost, useOpenSignIn } from "@/modules/auth/gate";
 
@@ -25,7 +26,9 @@ const TOOLS_MIN = 7;
 interface Choice {
   id: string;
   workspace: Schema<"Workspace">;
-  role: string;
+  roles: string[] | undefined;
+  /** A custom role's name; built-in roles are named when shown (`roleLabel`). */
+  customRole: string | null;
   opened: number;
 }
 
@@ -38,7 +41,7 @@ async function loadChoices(): Promise<Choice[]> {
       const member = await call(
         api.GET("/api/v1/workspaces/{workspace}/members/{member}", { params: { path: { workspace: id, member: "me" } } }),
       ).catch(() => null);
-      return { id, workspace, role: await roleDisplayName(id, member?.roles), opened: opened[id] ?? 0 };
+      return { id, workspace, roles: member?.roles, customRole: await customRoleName(id, member?.roles), opened: opened[id] ?? 0 };
     }),
   );
   return choices.sort((a, b) => b.opened - a.opened || a.workspace.displayName.localeCompare(b.workspace.displayName));
@@ -77,6 +80,8 @@ function Welcome() {
 
 function Chooser() {
   const router = useRouter();
+  const m = useMessages();
+  const t = useMessages(authPagesText);
   const next = useSearchParams().get("next");
   const session = useSession();
   const expired = useSessionExpired();
@@ -107,15 +112,15 @@ function Chooser() {
 
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
-    const all = query.data ?? [];
+    const all = (query.data ?? []).map((c) => ({ ...c, role: c.customRole ?? roleLabel(c.roles) }));
     if (!term) return all;
     return all.filter((c) =>
-      [c.workspace.displayName, c.workspace.code, c.role, c.workspace.template ? TEMPLATE_LABEL[c.workspace.template] : ""]
+      [c.workspace.displayName, c.workspace.code, c.role, c.workspace.template ? t.chooser.template[c.workspace.template] : ""]
         .join(" ")
         .toLowerCase()
         .includes(term),
     );
-  }, [query.data, q]);
+  }, [query.data, q, t]);
 
   if (!hydrated) return null;
   if (!session) return publicQuery.isPending || previewable ? null : <Welcome />;
@@ -156,21 +161,21 @@ function Chooser() {
     const path = await openWorkspace(id, next);
     router.replace(path);
     // A new member landing on Knowledge gets its welcome card, which confirms the join in place of the toast.
-    if (!welcomesOnArrival(id, path)) toast(`Bạn đã tham gia ${workspace.displayName}`);
+    if (!welcomesOnArrival(id, path)) toast(m.auth.gate.joined({ workspace: workspace.displayName }));
   }
 
   async function checkAgain() {
     const result = await query.refetch();
     const found = result.data ?? [];
-    if (found.length) toast(`Bạn đã được thêm vào ${found[0].workspace.displayName}`, { tone: "success" });
-    else toast("Chưa có. Chưa không gian làm việc nào thêm hoặc mời bạn.", { tone: "accent" });
+    if (found.length) toast(t.chooser.added({ workspace: found[0].workspace.displayName }), { tone: "success" });
+    else toast(t.chooser.notYet, { tone: "accent" });
   }
 
   // Back to where BoMesh opens, signed out.
   async function leave() {
     await signOut();
     router.replace("/");
-    toast("Đã đăng xuất", { tone: "accent" });
+    toast(m.auth.signedOut, { tone: "accent" });
   }
 
   // The template only helps tell workspaces apart when they differ.
@@ -180,7 +185,7 @@ function Chooser() {
    *  page as "Join a workspace" (preview `publicGroup`). */
   const publicGroup = toJoin.length ? (
     <div className={fresh ? "au-group au-group--lead" : "au-group"}>
-      <div className="t-label au-group__label">{fresh ? "Tham gia không gian làm việc" : "Không gian làm việc công khai"}</div>
+      <div className="t-label au-group__label">{fresh ? t.chooser.joinTitle : t.chooser.publicTitle}</div>
       <List>
         {toJoin.map((w) => (
           <ListItem
@@ -191,13 +196,13 @@ function Chooser() {
             description={plural(w.memberCount ?? 0, "member")}
             actions={
               <Button variant="secondary" size="sm" isPending={joining === resourceId(w.name)} isDisabled={Boolean(joining)} onPress={() => void join(w)}>
-                Tham gia
+                {t.chooser.join}
               </Button>
             }
           />
         ))}
       </List>
-      <p className="t-xs muted au-group__note">Bất kỳ ai có tài khoản BoMesh đều có thể tham gia các không gian làm việc này và trở thành thành viên.</p>
+      <p className="t-xs muted au-group__note">{t.chooser.publicNote}</p>
     </div>
   ) : null;
 
@@ -211,10 +216,10 @@ function Chooser() {
       <>
         {publicGroup}
         <div className="au-wait">
-          <span>Đang chờ quản trị viên thêm bạn?</span>
+          <span>{t.chooser.waiting}</span>
           <Button variant="ghost" size="sm" isPending={query.isFetching} onPress={() => void checkAgain()}>
             <RefreshCw className="i" aria-hidden />
-            Kiểm tra lại
+            {t.chooser.checkAgain}
           </Button>
         </div>
       </>
@@ -223,12 +228,12 @@ function Chooser() {
     body = (
       <EmptyState
         icon={Building}
-        title="Bạn chưa ở trong không gian làm việc nào"
-        description="Khi quản trị viên thêm hoặc mời bạn, không gian làm việc sẽ hiện ở đây."
+        title={t.chooser.emptyTitle}
+        description={t.chooser.emptyDescription}
         actions={
           <Button variant="primary" isPending={query.isFetching} onPress={() => void checkAgain()}>
             <RefreshCw className="i" aria-hidden />
-            Kiểm tra lại
+            {t.chooser.checkAgain}
           </Button>
         }
         boxed
@@ -239,10 +244,10 @@ function Chooser() {
       <>
         {all.length >= TOOLS_MIN || q ? (
           <div className="mb-12">
-            <SearchField value={q} onChange={setQ} aria-label="Tìm kiếm không gian làm việc" fullWidth>
+            <SearchField value={q} onChange={setQ} aria-label={t.chooser.search} fullWidth>
               <SearchField.Group>
                 <SearchField.SearchIcon />
-                <SearchField.Input placeholder="Tìm kiếm không gian làm việc" />
+                <SearchField.Input placeholder={t.chooser.search} />
                 <SearchField.ClearButton />
               </SearchField.Group>
             </SearchField>
@@ -258,8 +263,8 @@ function Chooser() {
                   lead={<WorkspaceMark name={c.workspace.displayName} logo={c.workspace.logoUri} size={36} />}
                   title={c.workspace.displayName}
                   contentTitle
-                  titleExtra={<StatusChip label="Đã lưu trữ" tone="default" size="sm" />}
-                  description="Đã lưu trữ. Hãy nhờ quản trị viên nền tảng khôi phục."
+                  titleExtra={<StatusChip label={t.chooser.archived} tone="default" size="sm" />}
+                  description={t.chooser.archivedNote}
                 />
               ) : (
                 <ListItem
@@ -267,9 +272,9 @@ function Chooser() {
                   lead={<WorkspaceMark name={c.workspace.displayName} logo={c.workspace.logoUri} size={36} />}
                   title={c.workspace.displayName}
                   contentTitle
-                  titleExtra={mixed && c.workspace.template ? <Chip size="sm">{TEMPLATE_LABEL[c.workspace.template]}</Chip> : undefined}
+                  titleExtra={mixed && c.workspace.template ? <Chip size="sm">{t.chooser.template[c.workspace.template]}</Chip> : undefined}
                   description={`${c.role} · ${plural(c.workspace.memberCount ?? 0, "member")}`}
-                  meta={c.opened ? `Mở lần cuối ${relInline(c.opened)}` : undefined}
+                  meta={c.opened ? t.chooser.lastOpened({ when: relInline(c.opened) }) : undefined}
                   actions={<ChevronRight className="i au-chev" aria-hidden />}
                   onPress={() => void open(c.id)}
                 />
@@ -277,7 +282,7 @@ function Chooser() {
             )}
           </List>
         ) : (
-          <NoMatches what="không gian làm việc" onClear={() => setQ("")} />
+          <NoMatches what={t.chooser.noMatch} onClear={() => setQ("")} />
         )}
       </>
     );
@@ -285,23 +290,23 @@ function Chooser() {
 
   return (
     <AuthLayout innerClassName="au-ws">
-      <h1 className="t-title au-title">{fresh ? "Chào mừng bạn đến với BoMesh" : "Chọn không gian làm việc"}</h1>
+      <h1 className="t-title au-title">{fresh ? m.auth.welcome.title : m.nav.chooseWorkspace}</h1>
       <div className="au-sub au-who">
         <p className="au-who__text">
-          <span className="t-xs muted">Đã đăng nhập bằng</span>
+          <span className="t-xs muted">{t.signedInAs}</span>
           <span className="medium au-who__email" translate="no">
             {session.user.email}
           </span>
         </p>
         <Button variant="tertiary" size="sm" onPress={() => void leave()}>
           <LogOut className="i" aria-hidden />
-          Đăng xuất
+          {t.chooser.signOut}
         </Button>
       </div>
       {body}
       {isPlatformOperator(session) ? (
         <div className="au-group">
-          <div className="t-label au-group__label">Quản trị</div>
+          <div className="t-label au-group__label">{t.chooser.administration}</div>
           <List>
             <ListItem
               lead={
@@ -309,8 +314,8 @@ function Chooser() {
                   <Layers className="i i-sm" aria-hidden />
                 </span>
               }
-              title="Bảng điều khiển nền tảng"
-              description="Không gian làm việc, người dùng, trình kết nối và tình trạng hệ thống"
+              title={m.nav.platformConsole}
+              description={t.chooser.consoleDescription}
               actions={<ChevronRight className="i au-chev" aria-hidden />}
               href="/p/workspaces"
             />

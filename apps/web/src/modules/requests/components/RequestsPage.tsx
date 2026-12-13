@@ -5,6 +5,7 @@ import { ClipboardList, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { EmptyState, ErrorState, List, Page, PageHeader, Pager, Section, SectionTabs, SkeletonRows } from "@/components/ui";
+import { requestsText } from "@/i18n/messages/requests";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
@@ -20,19 +21,20 @@ const PAGE = 20;
 
 /** New request: a link for a member; a visitor signs in first, then the form opens. */
 function NewRequestButton() {
+  const t = useMessages(requestsText);
   const { visitor } = useWorkspace();
   const router = useRouter();
   const requireMember = useRequireMember();
   if (!visitor)
     return (
       <ButtonLink href="/requests/new" variant="primary" icon={Plus}>
-        Tạo yêu cầu
+        {t.page.newRequest}
       </ButtonLink>
     );
   return (
     <Button variant="primary" onPress={() => requireMember("request", () => router.push("/requests/new"))}>
       <Plus className="i" aria-hidden />
-      Tạo yêu cầu
+      {t.page.newRequest}
     </Button>
   );
 }
@@ -40,6 +42,7 @@ function NewRequestButton() {
 /** /requests — My requests and, for staff, the Queue (preview `P.requests`). A visitor has none (nothing is read). */
 export function RequestsPage() {
   const m = useMessages();
+  const t = useMessages(requestsText);
   const { member, visitor } = useWorkspace();
   const params = useSearchParams();
   const catalog = useCatalog();
@@ -59,7 +62,7 @@ export function RequestsPage() {
   const spaceOptions = catalog.staffSpaces.map((s) => ({ value: s.name ?? "", label: s.displayName }));
   const typeOptions = [
     ...catalog.groups.filter((g) => staffSpaces.has(g.space.name)).flatMap((g) => g.types.map((t) => ({ value: t.name ?? "", label: t.displayName }))),
-    { value: "question", label: "Câu hỏi" },
+    { value: "question", label: t.question },
   ];
 
   return (
@@ -71,8 +74,8 @@ export function RequestsPage() {
             base="/requests"
             active={tab}
             items={[
-              { id: "mine", label: "Yêu cầu của tôi", count: mineOpen.data || null },
-              { id: "queue", label: "Hàng đợi", count: waiting.data || null, alert: (overdue.data ?? 0) > 0 },
+              { id: "mine", label: t.page.mine, count: mineOpen.data || null },
+              { id: "queue", label: t.page.queue, count: waiting.data || null, alert: (overdue.data ?? 0) > 0 },
             ]}
           />
         ) : null}
@@ -93,21 +96,22 @@ export function RequestsPage() {
 }
 
 function MineView({ me, empty }: { me: string; empty: boolean }) {
+  const t = useMessages(requestsText);
   if (empty)
     return (
       <EmptyState
         icon={ClipboardList}
         boxed
-        title="Chưa có yêu cầu"
-        description="Gửi yêu cầu đến nhóm hoặc văn phòng phụ trách. Trợ lý sẽ kiểm tra quy định trước khi bạn gửi."
+        title={t.page.emptyTitle}
+        description={t.page.emptyDesc}
         actions={<NewRequestButton />}
       />
     );
   return (
     <>
-      <MineSection title="Cần bạn phản hồi" className="rq-list rq-list--attn" filter={`requester = ${me} AND state = "NEEDS_INFO"`} />
-      <MineSection title="Đang xử lý" className="rq-list" filter={`requester = ${me} AND (state = "OPEN" OR state = "APPROVED")`} />
-      <MineSection title="Đã đóng" className="rq-list" filter={`requester = ${me} AND ${CLOSED_FILTER}`} />
+      <MineSection title={t.page.needsReply} className="rq-list rq-list--attn" filter={`requester = ${me} AND state = "NEEDS_INFO"`} />
+      <MineSection title={t.page.inProgress} className="rq-list" filter={`requester = ${me} AND (state = "OPEN" OR state = "APPROVED")`} />
+      <MineSection title={t.closed} className="rq-list" filter={`requester = ${me} AND ${CLOSED_FILTER}`} />
     </>
   );
 }

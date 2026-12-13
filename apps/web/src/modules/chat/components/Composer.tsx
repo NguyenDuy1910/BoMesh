@@ -5,6 +5,8 @@ import clsx from "clsx";
 import { ArrowUp, Square } from "lucide-react";
 import { memo, useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
 
+import { chatText } from "@/i18n/messages/chat";
+import { useMessages } from "@/lib/i18n";
 import { AttachMenu, AttachmentChip, type ComposerAttachments } from "@/modules/artifacts";
 
 import type { ConversationScope } from "../api";
@@ -68,6 +70,7 @@ const SIZES_ITSELF = typeof CSS !== "undefined" && CSS.supports("field-sizing", 
  * re-renders only it.
  */
 export const Composer = memo(function Composer({ draftKey, attachments, scope, onScopeChange, placeholder, onSend, streaming, onStop, lg, autoFocus = true, chips, hideScope }: ComposerProps) {
+  const t = useMessages(chatText);
   const input = useRef<HTMLTextAreaElement>(null);
   const draft = useDraft(draftKey);
   const canSend = !!draft.trim() && attachments.ready;
@@ -123,17 +126,17 @@ export const Composer = memo(function Composer({ draftKey, attachments, scope, o
         {attachments.files.length ? <span className="t-xs muted num chat-composer__count">{attachments.files.length}/5</span> : null}
         {streaming ? (
           <Tooltip>
-            <Button isIconOnly variant="tertiary" aria-label="Dừng trả lời" className="chat-composer__send" onPress={onStop}>
+            <Button isIconOnly variant="tertiary" aria-label={t.composer.stop} className="chat-composer__send" onPress={onStop}>
               <Square className="i" aria-hidden />
             </Button>
-            <Tooltip.Content>Dừng trả lời</Tooltip.Content>
+            <Tooltip.Content>{t.composer.stop}</Tooltip.Content>
           </Tooltip>
         ) : (
           <Tooltip>
-            <Button isIconOnly variant="primary" aria-label="Gửi" id="chat-send" className="chat-composer__send" isDisabled={!canSend} onPress={send}>
+            <Button isIconOnly variant="primary" aria-label={t.common.send} id="chat-send" className="chat-composer__send" isDisabled={!canSend} onPress={send}>
               <ArrowUp className="i" aria-hidden />
             </Button>
-            <Tooltip.Content>Gửi</Tooltip.Content>
+            <Tooltip.Content>{t.common.send}</Tooltip.Content>
           </Tooltip>
         )}
       </div>

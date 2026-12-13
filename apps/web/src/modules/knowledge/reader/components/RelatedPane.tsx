@@ -2,7 +2,9 @@
 
 import { ErrorState } from "@/components/ui/ErrorState";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
+import { readerText } from "@/i18n/messages/reader";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 
 import type { Resource } from "../../model";
 import { useKnowledgeModel } from "../../queries";
@@ -15,14 +17,15 @@ import { RailSection } from "./AboutPane";
  * "Cited in your conversations" is omitted: the API has no query for conversations citing an item.
  */
 export function RelatedPane({ resource: r }: { resource: Resource }) {
+  const t = useMessages(readerText).related;
   const { toResource } = useKnowledgeModel();
   const related = useRelated(r.id, { enabled: r.readable });
   const rows = (related.data?.results ?? []).flatMap((x) => (x.item && resourceId(x.item.name) !== r.id ? [toResource(x.item)] : []));
 
   return (
-    <RailSection title="Tài liệu liên quan">
+    <RailSection title={t.title}>
       {!r.readable ? (
-        <p className="rdr-none">Chưa có nội dung liên quan.</p>
+        <p className="rdr-none">{t.none}</p>
       ) : related.isPending ? (
         <SkeletonRows rows={3} />
       ) : related.isError ? (
@@ -34,7 +37,7 @@ export function RelatedPane({ resource: r }: { resource: Resource }) {
           ))}
         </ResourceList>
       ) : (
-        <p className="rdr-none">Chưa có nội dung liên quan.</p>
+        <p className="rdr-none">{t.none}</p>
       )}
     </RailSection>
   );

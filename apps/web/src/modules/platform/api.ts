@@ -5,7 +5,9 @@
  * `waitForOperation` polls until done.
  */
 
+import { platformText } from "@/i18n/messages/platform";
 import { api, ApiError, call, listAll, resourceId, statusError, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 import { DAY, lastSegment, mergeAuditPage, PLATFORM_WORKSPACE_ACTIONS, POLICY_MASK, type AuditCursor } from "./model";
 
@@ -37,7 +39,7 @@ export async function waitForOperation<T>(operation: Operation, { interval = 800
   let op = operation;
   const started = Date.now();
   while (!op.done) {
-    if (Date.now() - started > timeout) throw new Error("Việc này lâu hơn dự kiến. Hãy kiểm tra lại sau một phút.");
+    if (Date.now() - started > timeout) throw new Error(textOf(platformText).api.operationTimeout);
     await sleep(interval);
     op = await call(api.GET("/api/v1/operations/{operation}", { params: { path: { operation: resourceId(op.name) } } }));
   }
@@ -137,7 +139,7 @@ export async function summarizeUsage(window: UsageWindow): Promise<WorkspaceUsag
 export async function exportUsage(window: UsageWindow): Promise<string> {
   const op = await call(api.POST("/api/v1/workspaces:exportUsage", { body: { window } }));
   const result = await waitForOperation<Schema<"WorkspaceExportResponse">>(op);
-  if (!result.downloadUri) throw new Error("Đã xuất xong nhưng không có tệp. Hãy thử lại.");
+  if (!result.downloadUri) throw new Error(textOf(platformText).api.exportWithoutFile);
   return result.downloadUri;
 }
 

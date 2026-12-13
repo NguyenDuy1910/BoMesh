@@ -26,6 +26,7 @@ import {
   UserAvatar,
   WorkspaceMark,
 } from "@/components/ui";
+import { platformText } from "@/i18n/messages/platform";
 import { errorMessage } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtNum, rel } from "@/lib/format";
@@ -33,24 +34,18 @@ import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 
 import { activateUser, suspendUser, updatePlatformRole, userFilter, type User } from "../api";
-import { lastSegment, ROLE_OPTIONS, userName, type PlatformRole } from "../model";
+import { lastSegment, PLATFORM_ROLES, userName, type PlatformRole } from "../model";
 import { pk, useInvalidatePlatform, useIsPlatformAdmin, usePlatformUser, useReadableMemberships, useUserPages } from "../queries";
-import { MoreMenu, PlatformDrawer, PREVIEW_TIP, useUrlState, workspaceUrl } from "./shared";
-
-const STATUS_OPTIONS = [
-  { value: "ACTIVE", label: "Đang hoạt động" },
-  { value: "SUSPENDED", label: "Đã tạm ngưng" },
-];
+import { MoreMenu, PlatformDrawer, useUrlState, workspaceUrl } from "./shared";
 
 /** Search and filters appear once the list is long enough to need them (preview `TOOLS_MIN`). */
 const TOOLS_MIN = 7;
 const PAGE = 50;
 
-const lastActive = (u: User) => (u.lastActiveTime ? rel(u.lastActiveTime) : "Chưa bao giờ");
-
 function RoleChip({ role }: { role: User["platformRole"] }) {
-  if (role === "ADMIN") return <StatusChip label="Quản trị viên nền tảng" tone="accent" icon={Shield} size="sm" />;
-  if (role === "OPERATOR") return <StatusChip label="Người vận hành nền tảng" tone="default" icon={Shield} size="sm" />;
+  const t = useMessages(platformText);
+  if (role === "ADMIN") return <StatusChip label={t.roles.ADMIN} tone="accent" icon={Shield} size="sm" />;
+  if (role === "OPERATOR") return <StatusChip label={t.roles.OPERATOR} tone="default" icon={Shield} size="sm" />;
   return null;
 }
 
@@ -59,6 +54,7 @@ function RoleChip({ role }: { role: User["platformRole"] }) {
  * everything else is reversible and applies at once with Undo (preview `toggleAdmin` / `suspendUser`).
  */
 function useUserActions() {
+  const t = useMessages(platformText).users;
   const invalidate = useInvalidatePlatform();
 
   const run = async (work: () => Promise<User>, message: string, undo: (updated: User) => Promise<User>) => {
@@ -82,21 +78,23 @@ function useUserActions() {
     if (role === before) return;
     if (role === "ADMIN") {
       const ok = await confirm({
-        title: `Đặt ${name} làm quản trị viên nền tảng?`,
-        description: "Người này sẽ quản lý mọi không gian làm việc, người dùng và trình kết nối trên bản triển khai này.",
-        confirmLabel: "Đặt làm quản trị viên nền tảng",
+        title: t.makeAdminTitle(name),
+        description: t.makeAdminDescription,
+        confirmLabel: t.makeAdminConfirm,
         tone: "accent",
       });
       if (!ok) return;
     }
     const message =
       role === "ADMIN"
-        ? `${name} giờ là quản trị viên nền tảng`
+        ? t.nowAdmin(name)
         : role === "OPERATOR"
           ? before === "ADMIN"
-            ? `${name} không còn là quản trị viên nền tảng`
-            : `${name} giờ là người vận hành nền tảng`
-          : `${name} không còn là ${before === "ADMIN" ? "quản trị viên" : "người vận hành"} nền tảng`;
+            ? t.noLongerAdmin(name)
+            : t.nowOperator(name)
+          : before === "ADMIN"
+            ? t.noLongerAdmin(name)
+            : t.noLongerOperator(name);
     await run(() => updatePlatformRole(u, role), message, (updated) => updatePlatformRole(updated, before));
   };
 
@@ -105,7 +103,7 @@ function useUserActions() {
     const on = u.state !== "SUSPENDED";
     return run(
       () => (on ? suspendUser(u) : activateUser(u)),
-      on ? `Đã tạm ngưng ${name}. Họ không đăng nhập được vào không gian làm việc nào.` : `Đã kích hoạt lại ${name}`,
+      on ? t.suspended(name) : t.reactivated(name),
       (updated) => (on ? activateUser(updated) : suspendUser(updated)),
     );
   };
@@ -115,6 +113,7 @@ function useUserActions() {
 
 /** Preview `DR['pf-user']`: status, last active, workspaces, platform role; suspend in ⋯, reactivate in the footer. */
 function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () => void }) {
+  const t = useMessages(platformText);
   const session = useSession();
   const isAdmin = useIsPlatformAdmin();
   const actions = useUserActions();
@@ -124,8 +123,8 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
   const u = user.data;
   if (!u) {
     return (
-      <PlatformDrawer isOpen onClose={onClose} title={user.isPending ? "Đang tải tài khoản" : "Không tìm thấy tài khoản"}>
-        {user.isPending ? <SkeletonRows rows={3} /> : <EmptyState icon={UserIcon} title="Tài khoản này không còn tồn tại" compact />}
+      <PlatformDrawer isOpen onClose={onClose} title={user.isPending ? t.users.loading : t.users.notFound}>
+        {user.isPending ? <SkeletonRows rows={3} /> : <EmptyState icon={UserIcon} title={t.users.gone} compact />}
       </PlatformDrawer>
     );
   }
@@ -140,16 +139,16 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
       isOpen
       onClose={onClose}
       lead={<UserAvatar name={name} size="lg" />}
-      title={self ? `${name} (bạn)` : name}
+      title={self ? t.users.you(name) : name}
       description={u.email}
       headActions={
-        manage && !suspended ? <MoreMenu items={[{ id: "suspend", label: "Tạm ngưng tài khoản", icon: Pause, danger: true, onAction: () => void actions.toggleSuspend(u) }]} /> : null
+        manage && !suspended ? <MoreMenu items={[{ id: "suspend", label: t.users.suspend, icon: Pause, danger: true, onAction: () => void actions.toggleSuspend(u) }]} /> : null
       }
       footer={
         manage && suspended ? (
           <Button variant="primary" onPress={() => void actions.toggleSuspend(u)}>
             <Play className="i" aria-hidden />
-            Kích hoạt lại tài khoản
+            {t.users.reactivate}
           </Button>
         ) : null
       }
@@ -157,21 +156,21 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
       <div className="drawer__section">
         <KeyValue
           pairs={[
-            ["Trạng thái", <StatusChip key="s" kind="member" value={suspended ? "suspended" : "active"} />],
-            ["Hoạt động lần cuối", lastActive(u)],
-            !isAdmin && role !== "NONE" && ["Vai trò nền tảng", <RoleChip key="r" role={role} />],
+            [t.shared.status, <StatusChip key="s" kind="member" value={suspended ? "suspended" : "active"} />],
+            [t.users.lastActive, u.lastActiveTime ? rel(u.lastActiveTime) : t.users.never],
+            !isAdmin && role !== "NONE" && [t.users.platformRole, <RoleChip key="r" role={role} />],
           ]}
         />
       </div>
       <div className="drawer__section">
         <div className="pf-sec-head">
-          <h3 className="drawer__section-title">Không gian làm việc</h3>
+          <h3 className="drawer__section-title">{t.shared.workspaces}</h3>
           <span className="t-xs muted num">{mships ? fmtNum(mships.length) : ""}</span>
         </div>
         {memberships.isPending ? (
           <SkeletonRows rows={2} />
         ) : memberships.isError ? (
-          <p className="t-sm muted">Không tải được các không gian làm việc.</p>
+          <p className="t-sm muted">{t.users.workspacesFailed}</p>
         ) : mships?.length ? (
           <List>
             {mships.map(({ workspace: w, roles, suspended: off }) => (
@@ -181,31 +180,31 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
                 title={<span translate="no">{w.displayName}</span>}
                 label={w.displayName}
                 description={<span className="mono">{workspaceUrl(w)}</span>}
-                meta={off ? "Đã tạm ngưng" : roles.includes("roles/workspaceAdmin") ? "Quản trị" : "Thành viên"}
+                meta={off ? t.users.membershipSuspended : roles.includes("roles/workspaceAdmin") ? t.users.membershipAdmin : t.users.membershipMember}
                 actions={<ChevronRight className="i i-sm muted" aria-hidden />}
                 href={`/p/workspaces?open=${lastSegment(w.name)}`}
               />
             ))}
           </List>
         ) : memberships.data?.hidden ? (
-          <p className="t-sm muted">Không thuộc không gian làm việc nào mà bạn tham gia.</p>
+          <p className="t-sm muted">{t.users.notInYours}</p>
         ) : (
-          <EmptyState icon={Building2} title="Không thuộc không gian làm việc nào" description="Quản trị viên nền tảng có thể quản lý không gian làm việc mà không cần tham gia." compact boxed />
+          <EmptyState icon={Building2} title={t.users.noWorkspacesTitle} description={t.users.noWorkspacesDescription} compact boxed />
         )}
-        {memberships.data?.hidden ? <p className="t-xs muted mt-8">Chỉ liệt kê các không gian làm việc bạn tham gia. Bảng điều khiển nền tảng không thấy thành viên của không gian làm việc khác.</p> : null}
+        {memberships.data?.hidden ? <p className="t-xs muted mt-8">{t.users.hiddenNote}</p> : null}
       </div>
       {isAdmin ? (
         <div className="drawer__section">
           <SwitchRow
-            title="Quản trị viên nền tảng"
-            description={self ? "Bạn không thể thay đổi vai trò nền tảng của chính mình." : "Có thể quản lý mọi không gian làm việc, người dùng và trình kết nối."}
+            title={t.roles.ADMIN}
+            description={self ? t.users.ownRole : t.users.adminDescription}
             isSelected={role === "ADMIN"}
             isDisabled={self}
             onChange={(on) => void actions.setRole(u, on ? "ADMIN" : "NONE")}
           />
           <SwitchRow
-            title="Người vận hành nền tảng"
-            description={role === "ADMIN" ? "Đã bao gồm trong quyền quản trị viên nền tảng." : "Có thể xem mọi không gian làm việc, người dùng và tác vụ lập chỉ mục mà không thay đổi chúng."}
+            title={t.roles.OPERATOR}
+            description={role === "ADMIN" ? t.users.includedInAdmin : t.users.operatorDescription}
             isSelected={role !== "NONE"}
             isDisabled={self || role === "ADMIN"}
             onChange={(on) => void actions.setRole(u, on ? "OPERATOR" : "NONE")}
@@ -219,6 +218,7 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
 /** Preview `P.pUsers`: every account on the deployment; status and platform role sit next to the name. */
 export function UsersPage() {
   const m = useMessages();
+  const t = useMessages(platformText);
   const url = useUrlState();
   const session = useSession();
   const q = url.get("q");
@@ -230,12 +230,12 @@ export function UsersPage() {
 
   return (
     <Page width="wide">
-      <PageHeader title={m.nav.users} chips={<PreviewChip tooltip={PREVIEW_TIP} />} />
+      <PageHeader title={m.nav.users} chips={<PreviewChip tooltip={t.shared.previewTip} />} />
       <Gate
         query={users}
         skeleton={<SkeletonRows rows={8} />}
         isEmpty={(data) => !filtered && !data.users?.length}
-        empty={<EmptyState icon={Users} title="Chưa có tài khoản" description="Mọi người sẽ hiển thị tại đây khi đăng ký hoặc được mời vào không gian làm việc." boxed />}
+        empty={<EmptyState icon={Users} title={t.users.emptyTitle} description={t.users.emptyDescription} boxed />}
       >
         {(data) => {
           const rows = data.users ?? [];
@@ -243,22 +243,35 @@ export function UsersPage() {
             <>
               {(users.total ?? 0) >= TOOLS_MIN || users.hasNext || filtered ? (
                 <div className="toolbar">
-                  <SearchInput value={q} onChange={(v) => url.set({ q: v })} placeholder="Tìm theo tên hoặc email" />
-                  <FilterButton label="Vai trò nền tảng" value={role} onChange={(v) => url.set({ role: v })} options={ROLE_OPTIONS} />
-                  <FilterButton label="Trạng thái" value={status} onChange={(v) => url.set({ status: v })} options={STATUS_OPTIONS} />
+                  <SearchInput value={q} onChange={(v) => url.set({ q: v })} placeholder={t.users.search} />
+                  <FilterButton
+                    label={t.users.platformRole}
+                    value={role}
+                    onChange={(v) => url.set({ role: v })}
+                    options={PLATFORM_ROLES.map((r) => ({ value: r, label: t.roles[r] }))}
+                  />
+                  <FilterButton
+                    label={t.shared.status}
+                    value={status}
+                    onChange={(v) => url.set({ status: v })}
+                    options={[
+                      { value: "ACTIVE", label: t.users.statusActive },
+                      { value: "SUSPENDED", label: t.users.statusSuspended },
+                    ]}
+                  />
                   <ClearFilters isActive={Boolean(role || status)} onClear={() => url.set({ role: null, status: null })} />
                 </div>
               ) : null}
               {rows.length ? (
                 <DataTable
-                  label="Người dùng"
+                  label={t.users.tableLabel}
                   rows={rows}
                   getRowId={(u) => lastSegment(u.name)}
                   onRowAction={(u) => url.set({ open: lastSegment(u.name) })}
                   columns={[
                     {
                       id: "name",
-                      header: "Người",
+                      header: t.users.person,
                       primary: true,
                       sortValue: (u) => userName(u).toLowerCase(),
                       cell: (u) => (
@@ -268,7 +281,7 @@ export function UsersPage() {
                             <span className="cell-title row gap-8 wrap">
                               <span className="truncate">
                                 {userName(u)}
-                                {u.name === session?.user.name ? <span className="muted t-sm"> (bạn)</span> : null}
+                                {u.name === session?.user.name ? <span className="muted t-sm"> {t.users.youTag}</span> : null}
                               </span>
                               {u.state === "SUSPENDED" ? <StatusChip kind="member" value="suspended" size="sm" /> : null}
                               <RoleChip role={u.platformRole} />
@@ -280,17 +293,17 @@ export function UsersPage() {
                     },
                     {
                       id: "last",
-                      header: "Hoạt động lần cuối",
+                      header: t.users.lastActive,
                       className: "hide-md",
                       hideOnMobile: true,
                       sortValue: (u) => Date.parse(u.lastActiveTime ?? "") || 0,
-                      cell: (u) => <span className="muted">{lastActive(u)}</span>,
+                      cell: (u) => <span className="muted">{u.lastActiveTime ? rel(u.lastActiveTime) : t.users.never}</span>,
                     },
                   ]}
                   footer={<Pager page={users.page} pageSize={PAGE} total={users.total} pageCount={rows.length} hasNext={users.hasNext} onPageChange={users.setPage} />}
                 />
               ) : (
-                <NoMatches what="người" onClear={() => url.set({ q: null, role: null, status: null })} />
+                <NoMatches what={t.users.noMatches} onClear={() => url.set({ q: null, role: null, status: null })} />
               )}
             </>
           );

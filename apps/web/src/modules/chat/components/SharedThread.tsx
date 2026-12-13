@@ -5,8 +5,10 @@ import { useMemo, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout } from "@/components/ui/Callout";
+import { chatText } from "@/i18n/messages/chat";
 import { resourceId } from "@/lib/api/client";
 import { rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useMember } from "@/modules/knowledge/queries";
 
 import type { Conversation, Message } from "../api";
@@ -34,8 +36,9 @@ export interface SharedThreadProps {
 }
 
 export function SharedThread({ conversation, messages, title, loading, error }: SharedThreadProps) {
+  const t = useMessages(chatText);
   const owner = useMember(conversation.owner).data;
-  const ownerName = owner?.displayName || owner?.email || "Ai đó";
+  const ownerName = owner?.displayName || owner?.email || t.common.someone;
 
   const rows = useMemo(
     () =>
@@ -65,7 +68,7 @@ export function SharedThread({ conversation, messages, title, loading, error }: 
   const updated = conversation.lastMessageTime || conversation.updateTime;
   return (
     <div className="split chat-split">
-      <PageChrome title={title} meta={`Được chia sẻ bởi ${ownerName}${updated ? ` · ${rel(updated)}` : ""}`} />
+      <PageChrome title={title} meta={`${t.shared.sharedBy({ name: ownerName })}${updated ? ` · ${rel(updated)}` : ""}`} />
       <div className="split__main chat-main">
         <div className="chat-scroll" id="chat-scroll">
           {error ? (
@@ -81,7 +84,7 @@ export function SharedThread({ conversation, messages, title, loading, error }: 
               if (row.kind === "withheld") {
                 return (
                   <div key={row.key} className="chat-msg chat-msg--ai">
-                    <Callout icon={Lock} title="Câu trả lời này dùng tài liệu bạn không có quyền truy cập" description="Hãy hỏi quản trị viên không gian làm việc nếu bạn cần." />
+                    <Callout icon={Lock} title={t.message.noAccessTitle} description={t.shared.noAccessHint} />
                   </div>
                 );
               }
@@ -111,7 +114,7 @@ export function SharedThread({ conversation, messages, title, loading, error }: 
           <div className="chat-dock__inner">
             <p className="chat-hint chat-hint--readonly">
               <Lock className="i i-xs" aria-hidden />
-              <span>{`Chỉ đọc. Chỉ ${ownerName} mới tiếp tục được cuộc trò chuyện này.`}</span>
+              <span>{t.shared.readOnly({ name: ownerName })}</span>
             </p>
           </div>
         </div>

@@ -10,6 +10,7 @@ import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout } from "@/components/ui/Callout";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { KeyValue } from "@/components/ui/KeyValue";
+import { readerText } from "@/i18n/messages/reader";
 import { resourceId } from "@/lib/api/client";
 import { fmtDateTime, fmtSize } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -25,7 +26,7 @@ import { useDocumentOperations } from "../../operations";
 import { useItem, useMemberNames } from "../../queries";
 import { RailSection } from "./AboutPane";
 import { DocumentSurface } from "./DocumentSurface";
-import { Meta, Rail, Updated } from "./ReaderParts";
+import { Meta, Rail, Updated, withNames } from "./ReaderParts";
 
 /**
  * A document that isn't knowledge yet (preview `submissionView`): in review, changes requested,
@@ -35,6 +36,8 @@ import { Meta, Rail, Updated } from "./ReaderParts";
 export function SubmissionView({ resource: r, contribution: c }: { resource: Resource; contribution: Contribution | null }) {
   const { member, can } = useWorkspace();
   const m = useMessages();
+  const t = useMessages(readerText);
+  const s = t.submission;
   const ops = useDocumentOperations();
   const me = member?.name ?? "";
   const contributor = c?.contributor || r.owner || "";
@@ -47,7 +50,8 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
   const life = lifecycleKey({ item: r.item, contribution: c });
   const stage = life === "analyzing" || life === "review" ? "review" : life;
   const track = contributionHref(c ? resourceId(c.name) : null);
-  const contributorName = mine ? "bạn" : names.get(contributor) || "người gửi";
+  const contributorName = mine ? s.you : names.get(contributor) || s.contributor;
+  const collection = base || s.itsCollection;
 
   /* The file as submitted: viewable whether or not it has been processed. */
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -60,43 +64,43 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
   const meta = [
     r.typeMeta.label,
     base && <span translate="no">{base}</span>,
-    mine ? "Do bạn gửi" : <span>Người gửi {names.get(contributor) || "ai đó"}</span>,
-    c?.createTime && <Updated key="s" at={c.createTime} prefix="Đã gửi" />,
+    mine ? s.contributedByYou : <span>{s.contributedBy({ name: names.get(contributor) || s.someone })}</span>,
+    c?.createTime && <Updated key="s" at={c.createTime} kind="submitted" />,
   ];
   // One primary: Review (reviewers) or Revise (the contributor, when changes were asked for — it opens the same place as Track).
   const main =
     reviewer && stage === "review" && c ? (
       <NextLink href={`/studio?tab=documents&view=review&sel=${resourceId(c.name)}`} className={buttonVariants({ variant: "primary" })}>
         <CheckCheck className="i" aria-hidden />
-        Duyệt
+        {s.review}
       </NextLink>
     ) : mine && stage === "changes" ? (
       <NextLink href={track} className={buttonVariants({ variant: "primary" })}>
         <Pencil className="i" aria-hidden />
-        Sửa đổi
+        {s.revise}
       </NextLink>
     ) : null;
   const trackBtn =
     mine && stage !== "changes" ? (
       <NextLink href={track} className={buttonVariants({ variant: main ? "secondary" : "primary" })}>
         <History className="i" aria-hidden />
-        Theo dõi
+        {s.track}
       </NextLink>
     ) : null;
   const more = (
     <Dropdown>
-      <Button isIconOnly size="md" variant="ghost" aria-label="Thao tác khác" className="button--muted">
+      <Button isIconOnly size="md" variant="ghost" aria-label={s.more} className="button--muted">
         <Ellipsis aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label="Thao tác khác" onAction={(key) => (key === "details" ? setOpen(!open) : void ops.download(r))}>
-          <Dropdown.Item id="details" textValue={open ? "Ẩn chi tiết và lịch sử" : "Chi tiết và lịch sử"}>
+        <Dropdown.Menu aria-label={s.more} onAction={(key) => (key === "details" ? setOpen(!open) : void ops.download(r))}>
+          <Dropdown.Item id="details" textValue={open ? s.hideDetails : s.showDetails}>
             <Info className="i" aria-hidden />
-            <Label>{open ? "Ẩn chi tiết và lịch sử" : "Chi tiết và lịch sử"}</Label>
+            <Label>{open ? s.hideDetails : s.showDetails}</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="download" textValue="Tải xuống">
+          <Dropdown.Item id="download" textValue={t.download}>
             <Download className="i" aria-hidden />
-            <Label>Tải xuống</Label>
+            <Label>{t.download}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -104,31 +108,38 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
   );
 
   /* Banner: why only some people can see it, and what happens next */
-  const byName = (e?: ContributionEventView) => (e?.by === me && me ? "Bạn" : (e?.by && names.get(e.by)) || "Một người duyệt");
+  const byName = (e?: ContributionEventView) => (e?.by === me && me ? s.who.you : (e?.by && names.get(e.by)) || s.aReviewer);
   const quote = (e?: ContributionEventView) =>
     e?.text ? (
       <blockquote className="rdr-sub-quote" translate="no">
         {e.text}
       </blockquote>
     ) : null;
-  const audience = (
-    <>
-      Chỉ {mine ? "bạn" : <span translate="no">{contributorName}</span>} và người duyệt của <span translate="no">{base || "kho tài liệu chứa tài liệu"}</span> xem được tệp này.
-    </>
-  );
+  const audience = withNames(s.audience({ name: contributorName, collection }), [mine ? "" : contributorName, collection]);
   let banner: React.ReactNode;
   if (stage === "review") {
-    banner = <Callout tone="accent" icon={EyeOff} title={life === "analyzing" ? "Chờ duyệt · trợ lý đang đọc" : "Chờ duyệt"} description={<>{audience} Tệp chưa tra cứu được.</>} />;
+    banner = (
+      <Callout
+        tone="accent"
+        icon={EyeOff}
+        title={life === "analyzing" ? s.inReviewReading : s.inReview}
+        description={
+          <>
+            {audience} {s.notSearchable}
+          </>
+        }
+      />
+    );
   } else if (stage === "changes") {
     const e = c ? lastEvent(c, "changes") : undefined;
     banner = (
       <Callout
         tone="warning"
-        title={`${byName(e)} đã yêu cầu chỉnh sửa`}
+        title={s.changesBy({ who: byName(e) })}
         description={
           <>
             {quote(e)}
-            {audience} Tệp chưa tra cứu được.
+            {audience} {s.notSearchable}
           </>
         }
       />
@@ -142,13 +153,24 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
         description={
           <>
             {quote(e)}
-            Tệp sẽ không được công bố. {audience}
+            {s.wontPublish} {audience}
           </>
         }
       />
     );
   } else if (stage === "unpublished") {
-    banner = <Callout tone="default" icon={EyeOff} title={m.state.lifecycle.unpublished.label} description={<>Một người duyệt đã gỡ tệp khỏi tìm kiếm và câu trả lời. {audience}</>} />;
+    banner = (
+      <Callout
+        tone="default"
+        icon={EyeOff}
+        title={m.state.lifecycle.unpublished.label}
+        description={
+          <>
+            {s.unpublished} {audience}
+          </>
+        }
+      />
+    );
   } else {
     banner = <Callout tone="default" title={<LifecycleChip lifecycle={life} noTip />} description={audience} />;
   }
@@ -195,32 +217,32 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
           {canvas}
         </div>
         {open ? (
-          <Rail title="Về tài liệu đã gửi" onClose={() => setOpen(false)}>
+          <Rail title={s.about} onClose={() => setOpen(false)}>
             <section className="rdr-sec">
               <KeyValue
                 pairs={[
-                  ["Trạng thái", <LifecycleChip key="s" lifecycle={life} size="sm" />],
-                  ["Kho tài liệu", <span translate="no">{base || "—"}</span>],
-                  ["Người gửi", mine ? "Bạn" : names.get(contributor) ? <span translate="no">{names.get(contributor)}</span> : "Ai đó"],
-                  c?.createTime ? ["Đã gửi", fmtDateTime(c.createTime)] : null,
+                  [s.status, <LifecycleChip key="s" lifecycle={life} size="sm" />],
+                  [s.collection, <span translate="no">{base || "—"}</span>],
+                  [s.contributorLabel, mine ? s.who.you : names.get(contributor) ? <span translate="no">{names.get(contributor)}</span> : s.who.someone],
+                  c?.createTime ? [s.submitted, fmtDateTime(c.createTime)] : null,
                   c?.replacesItem
                     ? [
-                        "Phiên bản mới của",
+                        s.newVersionOf,
                         original.data ? (
                           <NextLink className="link" href={`/doc/${resourceId(original.data.name)}`} translate="no">
                             {original.data.displayName}
                           </NextLink>
                         ) : (
-                          "Một tài liệu trước đó"
+                          s.earlierDocument
                         ),
                       ]
                     : null,
-                  ["Tệp", `${(r.ext || "tệp").toUpperCase()} · ${fmtSize(r.sizeBytes)}`],
+                  [s.file, `${(r.ext || s.fileKind).toUpperCase()} · ${fmtSize(r.sizeBytes)}`],
                 ]}
               />
             </section>
             {c ? (
-              <RailSection title="Lịch sử">
+              <RailSection title={s.history}>
                 <ContributionTimeline contribution={c} compact />
               </RailSection>
             ) : null}

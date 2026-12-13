@@ -8,8 +8,10 @@ import { createPortal } from "react-dom";
 
 import { openPreferences } from "@/components/shell/overlays";
 import { EmptyState, IconButton, ItemIcon, LinkButton, List, ListItem, SkeletonRows, toast } from "@/components/ui";
+import { inboxText } from "@/i18n/messages/inbox";
 import { errorMessage } from "@/lib/api/client";
 import { fmtDateTime, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import type { Notification } from "../api";
@@ -27,10 +29,11 @@ const WIDTH = 400;
  * Needs you (longest waiting first), then Updates (newest first); Mark all read and Notification settings in its footer.
  */
 export function InboxBell() {
+  const t = useMessages(inboxText);
   const open = useInboxOpen();
   const unread = useUnreadNotificationCount().data ?? 0;
   const bell = useRef<HTMLButtonElement>(null);
-  const label = unread ? `Thông báo, ${unread} chưa đọc` : "Thông báo";
+  const label = unread ? t.unread({ n: unread }) : t.title;
   return (
     <>
       <Tooltip>
@@ -54,7 +57,7 @@ export function InboxBell() {
             </span>
           ) : null}
         </Button>
-        <Tooltip.Content>Thông báo</Tooltip.Content>
+        <Tooltip.Content>{t.title}</Tooltip.Content>
       </Tooltip>
       {open ? <InboxPopover anchor={bell} /> : null}
     </>
@@ -62,6 +65,7 @@ export function InboxBell() {
 }
 
 function InboxPopover({ anchor }: { anchor: RefObject<HTMLButtonElement | null> }) {
+  const t = useMessages(inboxText);
   const panel = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<{ sheet: boolean; style: CSSProperties }>({ sheet: false, style: { visibility: "hidden" } });
 
@@ -122,7 +126,7 @@ function InboxPopover({ anchor }: { anchor: RefObject<HTMLButtonElement | null> 
         className={place.sheet ? "shell-popover shell-popover--sheet" : "shell-popover"}
         style={place.style}
         role="dialog"
-        aria-label="Thông báo"
+        aria-label={t.title}
         tabIndex={-1}
       >
         <InboxPanel sheet={place.sheet} onClose={close} />
@@ -134,6 +138,7 @@ function InboxPopover({ anchor }: { anchor: RefObject<HTMLButtonElement | null> 
 
 /** On phones (`sheet`) the panel drops its × and ends the footer with Done (preview `popoverHtml()` on a phone). */
 function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boolean) => void }) {
+  const t = useMessages(inboxText);
   const { can, hasModule, member } = useWorkspace();
   const query = useNotificationList();
   const all = query.notifications ?? [];
@@ -149,14 +154,14 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
 
   const markAll = () =>
     m.markAllRead.mutate(undefined, {
-      onSuccess: () => toast("Đã đánh dấu tất cả là đã đọc"),
+      onSuccess: () => toast(t.markedAll),
       onError: (e) => toast(errorMessage(e), { tone: "danger" }),
     });
 
-  const what = [hasModule("spaces") && "hạn chót và thông báo", hasModule("requests") && "requests", admin ? "đồng bộ và yêu cầu quyền truy cập" : "tài liệu được chia sẻ"].filter(
+  const topics = [hasModule("spaces") && t.topic.spaces, hasModule("requests") && t.topic.requests, admin ? t.topic.admin : t.topic.shared].filter(
     (w): w is string => Boolean(w),
   );
-  const caughtUp = `Cập nhật về ${what.length > 1 ? `${what.slice(0, -1).join(", ")} và ${what.at(-1)}` : what[0]} sẽ hiện ở đây.`;
+  const caughtUp = t.caughtUp({ topics });
   const list = (items: typeof rows) => (
     <List plain className="inbox-list">
       {items.map(({ n, view }) => (
@@ -168,28 +173,28 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
   return (
     <>
       <div className="popover__header">
-        <h2 className="popover__title">Thông báo</h2>
-        {sheet ? null : <IconButton icon={X} tip="Đóng" size="sm" onPress={() => onClose(true)} />}
+        <h2 className="popover__title">{t.title}</h2>
+        {sheet ? null : <IconButton icon={X} tip={t.close} size="sm" onPress={() => onClose(true)} />}
       </div>
       <div className="popover__body">
         <div className="inbox-pop">
           {query.isPending ? (
             <SkeletonRows rows={3} />
           ) : query.isError ? (
-            <EmptyState compact tone="danger" title="Không tải được nội dung này" description={errorMessage(query.error)} actions={<Button size="sm" onPress={() => void query.refetch()}>Thử lại</Button>} />
+            <EmptyState compact tone="danger" title={t.loadFailed} description={errorMessage(query.error)} actions={<Button size="sm" onPress={() => void query.refetch()}>{t.retry}</Button>} />
           ) : !all.length ? (
-            <EmptyState compact icon={CheckCircle2} tone="success" title="Bạn đã xử lý hết" description={caughtUp} />
+            <EmptyState compact icon={CheckCircle2} tone="success" title={t.caughtUpTitle} description={caughtUp} />
           ) : !needs.length ? (
             list(updates)
           ) : (
             <>
-              <section className="inbox-pop__group" aria-label="Cần bạn">
-                <h3 className="inbox-pop__label">Cần bạn</h3>
+              <section className="inbox-pop__group" aria-label={t.needsYou}>
+                <h3 className="inbox-pop__label">{t.needsYou}</h3>
                 {list(needs)}
               </section>
               {updates.length ? (
-                <section className="inbox-pop__group" aria-label="Cập nhật">
-                  <h3 className="inbox-pop__label">Cập nhật</h3>
+                <section className="inbox-pop__group" aria-label={t.updates}>
+                  <h3 className="inbox-pop__label">{t.updates}</h3>
                   {list(updates)}
                 </section>
               ) : null}
@@ -207,18 +212,18 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
               openPreferences("notifications");
             }}
           >
-            Cài đặt thông báo
+            {t.settings}
           </LinkButton>
         </span>
         {unread ? (
           <Button size="sm" variant="ghost" onPress={markAll} isPending={m.markAllRead.isPending}>
             <CheckCheck className="i" aria-hidden />
-            Đánh dấu tất cả đã đọc
+            {t.markAll}
           </Button>
         ) : null}
         {sheet ? (
           <Button variant="primary" className="popover__done" onPress={() => onClose(true)}>
-            Xong
+            {t.done}
           </Button>
         ) : null}
       </div>
@@ -227,6 +232,7 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
 }
 
 function InboxRow({ notification: n, view, onClose }: { notification: Notification; view: InboxView; onClose: (refocus: boolean) => void }) {
+  const t = useMessages(inboxText);
   const router = useRouter();
   const m = useInboxMutations();
   const read = () => {
@@ -241,7 +247,7 @@ function InboxRow({ notification: n, view, onClose }: { notification: Notificati
   // mutateAsync: the row unmounts once dismissed, which would drop per-call mutate callbacks. Undo restores silently.
   const dismiss = () =>
     m.dismiss.mutateAsync(n).then(
-      () => toast("Đã bỏ qua thông báo", { undo: () => void m.restore.mutateAsync(n).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
+      () => toast(t.dismissed, { undo: () => void m.restore.mutateAsync(n).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
       (e: unknown) => toast(errorMessage(e), { tone: "danger" }),
     );
   const decide = (approve: boolean) => {
@@ -250,7 +256,7 @@ function InboxRow({ notification: n, view, onClose }: { notification: Notificati
     m.decide.mutate(
       { request: view.action.request, approve },
       {
-        onSuccess: () => toast(approve ? "Đã phê duyệt yêu cầu" : "Đã từ chối yêu cầu", { tone: approve ? "success" : "accent" }),
+        onSuccess: () => toast(approve ? t.approved : t.declined, { tone: approve ? "success" : "accent" }),
         onError: (e) => toast(errorMessage(e), { tone: "danger" }),
       },
     );
@@ -263,16 +269,16 @@ function InboxRow({ notification: n, view, onClose }: { notification: Notificati
     a.kind === "decide" ? (
       <span className="inbox-decide">
         <Button size="sm" variant="secondary" onPress={() => decide(true)} isDisabled={pending}>
-          Phê duyệt
+          {t.approve}
         </Button>
         <Button size="sm" variant="ghost" onPress={() => decide(false)} isDisabled={pending}>
-          Từ chối
+          {t.decline}
         </Button>
       </span>
     ) : a.kind === "reconnect" ? (
       <span className="inbox-decide">
         <Button size="sm" variant="secondary" onPress={() => open(a.href)}>
-          Kết nối lại
+          {t.reconnect}
         </Button>
       </span>
     ) : null;
@@ -300,7 +306,7 @@ function InboxRow({ notification: n, view, onClose }: { notification: Notificati
       }
       actions={
         <span className="reveal-on-hover">
-          <IconButton icon={X} tip="Bỏ qua" size="sm" onPress={dismiss} />
+          <IconButton icon={X} tip={t.dismiss} size="sm" onPress={dismiss} />
         </span>
       }
     />

@@ -31,6 +31,8 @@ import {
   toast,
   WorkspaceMark,
 } from "@/components/ui";
+import { platformText } from "@/i18n/messages/platform";
+import { platformOpsText } from "@/i18n/messages/platform-ops";
 import { errorMessage } from "@/lib/api/client";
 import { fmtDate, fmtDateTime, fmtDuration, fmtNum, plural, rel } from "@/lib/format";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -50,12 +52,11 @@ import {
   jobStatus,
   lastSegment,
   MAX_FILE_MB,
-  PHASE_LABEL,
   policyDirty,
   policyErrors,
   policyForm,
   policyPatch,
-  RETENTION_OPTIONS,
+  RETENTION_DAYS,
   sortIndexing,
   taskDuration,
   userName,
@@ -78,14 +79,15 @@ import {
   useTask,
   useTaskPages,
 } from "../queries";
-import { PlatformDrawer, PREVIEW_TIP, useUrlState, type UrlState } from "./shared";
+import { PlatformDrawer, useUrlState, type UrlState } from "./shared";
 
 const JOBS_PAGE = 12;
 /** Latest jobs listed in the workspace drawer. */
 const RECENT_JOBS = 6;
 
 function WsName({ workspace }: { workspace?: Workspace }) {
-  if (!workspace) return <span className="muted">Không gian làm việc đã gỡ</span>;
+  const p = useMessages(platformText);
+  if (!workspace) return <span className="muted">{p.shared.removedWorkspace}</span>;
   return (
     <span className="row gap-8 pix-min">
       <WorkspaceMark name={workspace.displayName ?? ""} logo={workspace.logoUri} size={20} />
@@ -96,48 +98,51 @@ function WsName({ workspace }: { workspace?: Workspace }) {
   );
 }
 
-const WS_CHIP: Record<IndexStatus, { tone: "success" | "warning" | "default"; label: string; variant: "tertiary" | "soft" }> = {
-  healthy: { tone: "success", label: "Ổn định", variant: "tertiary" },
-  degraded: { tone: "warning", label: "Suy giảm", variant: "soft" },
-  paused: { tone: "default", label: "Đã tạm dừng", variant: "soft" },
+/** Chip look of each indexing status (labels: `platformOpsText.indexing.status`). */
+const WS_CHIP: Record<IndexStatus, { tone: "success" | "warning" | "default"; variant: "tertiary" | "soft" }> = {
+  healthy: { tone: "success", variant: "tertiary" },
+  degraded: { tone: "warning", variant: "soft" },
+  paused: { tone: "default", variant: "soft" },
 };
 
 function IndexChip({ status }: { status: IndexStatus }) {
+  const t = useMessages(platformOpsText).indexing;
   const c = WS_CHIP[status];
   return status === "paused" ? (
-    <StatusChip label={c.label} tone={c.tone} variant={c.variant} icon={Pause} dot={false} size="sm" />
+    <StatusChip label={t.status[status]} tone={c.tone} variant={c.variant} icon={Pause} dot={false} size="sm" />
   ) : (
-    <StatusChip label={c.label} tone={c.tone} variant={c.variant} size="sm" />
+    <StatusChip label={t.status[status]} tone={c.tone} variant={c.variant} size="sm" />
   );
 }
 
 function JobChip({ task, paused }: { task: IngestionTask; paused: boolean }) {
+  const p = useMessages(platformText);
+  const t = useMessages(platformOpsText).indexing;
   const st = jobStatus(task, paused);
   if (st === "failed") {
-    const e = ERROR_CLASSES[errorClassOf(task.errorClass)];
+    const e = p.errorClasses[errorClassOf(task.errorClass)];
     return <StatusChip label={e.label} tone="danger" icon={AlertCircle} tooltip={e.hint} size="sm" />;
   }
-  const j = JOB_STATUS[st];
   return (
     <StatusChip
-      label={j.label}
-      tone={j.tone}
+      label={p.jobStatus[st]}
+      tone={JOB_STATUS[st].tone}
       variant={st === "done" ? "tertiary" : "soft"}
       dot={st !== "held"}
       live={st === "running"}
-      tooltip={st === "held" ? "Đã tạm dừng lập chỉ mục cho không gian làm việc này" : undefined}
+      tooltip={st === "held" ? t.heldTip : undefined}
       size="sm"
     />
   );
 }
 
 /** The job's short ID (task IDs are item IDs: long and opaque). */
-const jobId = (t: IngestionTask) => lastSegment(t.name).slice(0, 8);
+const jobId = (task: IngestionTask) => lastSegment(task.name).slice(0, 8);
 
 /** Running time so far, or the finished duration; null when there is nothing to show. */
-function jobDuration(t: IngestionTask): number | null {
-  if (t.state === "RUNNING" && t.startTime) return Date.now() - Date.parse(t.startTime);
-  return t.state === "QUEUED" ? null : taskDuration(t);
+function jobDuration(task: IngestionTask): number | null {
+  if (task.state === "RUNNING" && task.startTime) return Date.now() - Date.parse(task.startTime);
+  return task.state === "QUEUED" ? null : taskDuration(task);
 }
 
 /**
@@ -145,6 +150,7 @@ function jobDuration(t: IngestionTask): number | null {
  * likewise. Retrying starts a run over the workspace's failed documents; Undo cancels that run.
  */
 function useIndexingActions() {
+  const t = useMessages(platformOpsText).indexing;
   const invalidate = useInvalidatePlatform();
   const refresh = () => invalidate(pk.workspaces, pk.indexing, pk.tasks);
   const undoWith = (work: () => Promise<unknown>) => () =>
@@ -157,7 +163,7 @@ function useIndexingActions() {
     try {
       const updated = await (pause ? pauseIngestion(w) : resumeIngestion(w));
       await refresh();
-      toast(pause ? `Đã tạm dừng lập chỉ mục cho ${w.displayName}. Tệp mới chờ trong hàng đợi.` : `Đã tiếp tục lập chỉ mục cho ${w.displayName}. Các tác vụ trong hàng đợi bắt đầu ngay.`, {
+      toast(pause ? t.paused(w.displayName ?? "") : t.resumed(w.displayName ?? ""), {
         undo: undoWith(() => (pause ? resumeIngestion(updated) : pauseIngestion(updated))),
       });
     } catch (error) {
@@ -169,14 +175,13 @@ function useIndexingActions() {
     const n = row?.retryable ?? 0;
     const skipped = (row?.failed ?? 0) - n;
     if (!n) {
-      toast(skipped ? `Không tác vụ nào trong số này thử lại được. ${plural(skipped, "job")} cần không gian làm việc thay tệp.` : "Không có tác vụ lỗi để thử lại", { tone: "accent" });
+      toast(skipped ? t.noneRetryable(skipped) : t.noFailedToRetry, { tone: "accent" });
       return;
     }
     try {
       const run = await retryFailed(lastSegment(w.name));
       await refresh();
-      const held = w.ingestionState === "PAUSED" ? " · sẽ chạy khi tiếp tục lập chỉ mục" : "";
-      toast(`Đang thử lại ${plural(run.counts?.totalCount ?? n, "job")}${held}${skipped > 0 ? ` · ${skipped} không thử lại được` : ""}`, { undo: undoWith(() => cancelIngestionRun(run.name ?? "")) });
+      toast(t.retrying({ count: run.counts?.totalCount ?? n, held: w.ingestionState === "PAUSED", skipped }), { undo: undoWith(() => cancelIngestionRun(run.name ?? "")) });
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     }
@@ -193,6 +198,8 @@ function showJobs(url: UrlState, f: { ws?: string; status?: string; err?: string
 /* ── By workspace ── */
 
 function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexing[]; byId: Map<string, Workspace>; url: UrlState }) {
+  const p = useMessages(platformText);
+  const t = useMessages(platformOpsText).indexing;
   const actions = useIndexingActions();
   const isAdmin = useIsPlatformAdmin();
   const failed = new Map<ErrorClass, { count: number; workspaces: number }>();
@@ -207,19 +214,19 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
   return (
     <>
       <DataTable
-        label="Lập chỉ mục theo không gian làm việc"
+        label={t.byWorkspace}
         rows={sortIndexing(rows)}
         getRowId={(r) => r.workspaceId}
         onRowAction={(r) => url.set({ open: r.workspaceId })}
         columns={[
-          { id: "name", header: "Không gian làm việc", primary: true, cell: (r) => <WsName workspace={byId.get(r.workspaceId)} /> },
-          { id: "status", header: "Trạng thái", cell: (r) => <IndexChip status={r.status} /> },
-          { id: "queue", header: "Hàng đợi", align: "end", mobileLabel: "Hàng đợi", cell: (r) => <span className="num">{fmtNum(r.queue)}</span> },
+          { id: "name", header: p.shared.workspace, primary: true, cell: (r) => <WsName workspace={byId.get(r.workspaceId)} /> },
+          { id: "status", header: p.shared.status, cell: (r) => <IndexChip status={r.status} /> },
+          { id: "queue", header: t.queue, align: "end", mobileLabel: t.queue, cell: (r) => <span className="num">{fmtNum(r.queue)}</span> },
           {
             id: "fail",
-            header: "Tỷ lệ lỗi",
+            header: t.failureRate,
             align: "end",
-            mobileLabel: "Tỷ lệ lỗi",
+            mobileLabel: t.failureRate,
             cell: (r) => <span className={`num ${r.failureRate >= DEGRADED_FAILURE_RATE ? "text-warning medium" : ""}`}>{fmtRate(r.failureRate)}</span>,
           },
         ]}
@@ -229,7 +236,7 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
           return w && r.paused && isAdmin ? (
             <Button size="sm" variant="tertiary" onPress={() => void actions.togglePause(w)}>
               <Play className="i" aria-hidden />
-              Tiếp tục
+              {t.resume}
             </Button>
           ) : null;
         }}
@@ -238,33 +245,33 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
           if (!w) return [];
           return [
             ...(isAdmin
-              ? [{ id: "retry", label: r.retryable ? `Thử lại ${plural(r.retryable, "tác vụ lỗi")}` : "Thử lại tác vụ lỗi", icon: RotateCw, isDisabled: !r.retryable, onAction: () => void actions.retry(w, r) }]
+              ? [{ id: "retry", label: r.retryable ? t.retryCount(r.retryable) : t.retryFailed, icon: RotateCw, isDisabled: !r.retryable, onAction: () => void actions.retry(w, r) }]
               : []),
-            { id: "jobs", label: "Hiện tác vụ", icon: ListIcon, onAction: () => showJobs(url, { ws: r.workspaceId }) },
-            ...(isAdmin ? [{ id: "pause", label: r.paused ? "Tiếp tục lập chỉ mục" : "Tạm dừng lập chỉ mục", icon: r.paused ? Play : Pause, onAction: () => void actions.togglePause(w) }] : []),
+            { id: "jobs", label: t.showJobs, icon: ListIcon, onAction: () => showJobs(url, { ws: r.workspaceId }) },
+            ...(isAdmin ? [{ id: "pause", label: r.paused ? t.resumeIndexing : t.pauseIndexing, icon: r.paused ? Play : Pause, onAction: () => void actions.togglePause(w) }] : []),
           ];
         }}
       />
-      <Section title="Lỗi" description="Tác vụ lỗi trong 24 giờ qua, theo nguyên nhân.">
+      <Section title={t.errors} description={t.errorsDescription}>
         {errorList.length ? (
           <List className="pix-errs">
             {errorList.map((k) => {
-              const e = ERROR_CLASSES[k];
+              const e = p.errorClasses[k];
               const agg = failed.get(k) ?? { count: 0, workspaces: 0 };
               return (
                 <ListItem
                   key={k}
-                  lead={<ItemIcon icon={AlertCircle} tone={e.retry ? "warning" : "danger"} size="sm" />}
+                  lead={<ItemIcon icon={AlertCircle} tone={ERROR_CLASSES[k].retry ? "warning" : "danger"} size="sm" />}
                   title={e.label}
                   titleExtra={<span className="num muted"> · {fmtNum(agg.count)}</span>}
                   description={
                     <>
-                      {e.hint} <span className="muted">Trong {plural(agg.workspaces, "workspace")}.</span>
+                      {e.hint} <span className="muted">{t.errorsIn(agg.workspaces)}</span>
                     </>
                   }
                   actions={
                     <Button variant="ghost" size="sm" onPress={() => showJobs(url, { err: k, status: "failed" })}>
-                      Hiện tác vụ
+                      {t.showJobs}
                     </Button>
                   }
                 />
@@ -272,7 +279,7 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
             })}
           </List>
         ) : (
-          <EmptyState icon={CheckCircle2} tone="success" title="Không có tác vụ lỗi trong 24 giờ qua" compact boxed />
+          <EmptyState icon={CheckCircle2} tone="success" title={t.noFailedTitle} compact boxed />
         )}
       </Section>
     </>
@@ -292,7 +299,9 @@ const STATUS_FILTER: Record<JobStatus, string> = {
 };
 
 function JobsSection({ byId, url }: { byId: Map<string, Workspace>; url: UrlState }) {
-  const isPaused = (t: IngestionTask) => byId.get(workspaceIdOf(t.name))?.ingestionState === "PAUSED";
+  const p = useMessages(platformText);
+  const t = useMessages(platformOpsText).indexing;
+  const isPaused = (task: IngestionTask) => byId.get(workspaceIdOf(task.name))?.ingestionState === "PAUSED";
   const q = url.get("q");
   const ws = url.get("ws");
   const status = url.get("status");
@@ -312,47 +321,47 @@ function JobsSection({ byId, url }: { byId: Map<string, Workspace>; url: UrlStat
   return (
     <>
       <div className="toolbar">
-        <SearchInput value={q} onChange={(v) => url.set({ q: v, page: null })} placeholder="Tìm ID tác vụ" />
-        <FilterButton label="Không gian làm việc" value={ws} onChange={(v) => url.set({ ws: v, page: null })} options={wsOptions} />
+        <SearchInput value={q} onChange={(v) => url.set({ q: v, page: null })} placeholder={t.searchJobs} />
+        <FilterButton label={p.shared.workspace} value={ws} onChange={(v) => url.set({ ws: v, page: null })} options={wsOptions} />
         <FilterButton
-          label="Trạng thái"
+          label={p.shared.status}
           value={status}
           onChange={(v) => url.set({ status: v, page: null })}
-          options={(Object.keys(JOB_STATUS) as JobStatus[]).map((k) => ({ value: k, label: JOB_STATUS[k].label }))}
+          options={(Object.keys(JOB_STATUS) as JobStatus[]).map((k) => ({ value: k, label: p.jobStatus[k] }))}
         />
         <FilterButton
-          label="Lỗi"
+          label={t.error}
           value={err}
           onChange={(v) => url.set({ err: v, page: null })}
-          options={(Object.keys(ERROR_CLASSES) as ErrorClass[]).map((k) => ({ value: k, label: ERROR_CLASSES[k].label }))}
+          options={(Object.keys(ERROR_CLASSES) as ErrorClass[]).map((k) => ({ value: k, label: p.errorClasses[k].label }))}
         />
         <ClearFilters isActive={Boolean(ws || status || err)} onClear={() => url.set({ ws: null, status: null, err: null, page: null })} />
       </div>
-      <p className="t-sm muted pix-note">Chỉ siêu dữ liệu tác vụ. Tên và nội dung vẫn nằm trong không gian làm việc.</p>
+      <p className="t-sm muted pix-note">{t.metadataNote}</p>
       {tasks.isError && !tasks.data ? (
         <ErrorState error={tasks.error} onRetry={tasks.refetch} />
       ) : tasks.isPending ? (
         <SkeletonRows rows={6} />
       ) : rows.length ? (
         <DataTable
-          label="Tác vụ gần đây"
+          label={t.recentJobs}
           rows={rows}
-          getRowId={(t) => t.name ?? ""}
-          onRowAction={(t) => url.set({ job: t.name ?? null })}
+          getRowId={(task) => task.name ?? ""}
+          onRowAction={(task) => url.set({ job: task.name ?? null })}
           columns={[
             {
               id: "job",
-              header: "Tác vụ",
+              header: t.job,
               primary: true,
-              cell: (t) => {
-                const ms = jobDuration(t);
-                const sub = [t.phase ? PHASE_LABEL[t.phase] : "", ms === null ? "" : fmtDuration(ms)].filter(Boolean).join(" · ");
+              cell: (task) => {
+                const ms = jobDuration(task);
+                const sub = [task.phase ? p.phases[task.phase] : "", ms === null ? "" : fmtDuration(ms)].filter(Boolean).join(" · ");
                 return (
                   <div className="row gap-12">
                     <ItemIcon icon={FileText} size="sm" />
                     <div className="stack">
-                      <span className="mono pix-job" title={lastSegment(t.name)}>
-                        {jobId(t)}
+                      <span className="mono pix-job" title={lastSegment(task.name)}>
+                        {jobId(task)}
                       </span>
                       {sub ? <span className="cell-sub num">{sub}</span> : null}
                     </div>
@@ -360,16 +369,16 @@ function JobsSection({ byId, url }: { byId: Map<string, Workspace>; url: UrlStat
                 );
               },
             },
-            { id: "ws", header: "Không gian làm việc", cell: (t) => <WsName workspace={byId.get(workspaceIdOf(t.name))} /> },
-            { id: "status", header: "Trạng thái", cell: (t) => <JobChip task={t} paused={isPaused(t)} /> },
+            { id: "ws", header: p.shared.workspace, cell: (task) => <WsName workspace={byId.get(workspaceIdOf(task.name))} /> },
+            { id: "status", header: p.shared.status, cell: (task) => <JobChip task={task} paused={isPaused(task)} /> },
             {
               id: "when",
-              header: "Thời điểm",
+              header: p.shared.when,
               align: "end",
               className: "pix-nowrap",
-              cell: (t) => (
-                <Tip content={fmtDateTime(t.createTime)}>
-                  <span className="muted num">{rel(t.createTime)}</span>
+              cell: (task) => (
+                <Tip content={fmtDateTime(task.createTime)}>
+                  <span className="muted num">{rel(task.createTime)}</span>
                 </Tip>
               ),
             },
@@ -377,7 +386,7 @@ function JobsSection({ byId, url }: { byId: Map<string, Workspace>; url: UrlStat
           footer={<Pager page={tasks.page} pageSize={JOBS_PAGE} total={tasks.total} pageCount={rows.length} hasNext={tasks.hasNext} onPageChange={tasks.setPage} />}
         />
       ) : (
-        <NoMatches what="tác vụ" onClear={() => url.set({ q: null, ws: null, status: null, err: null, page: null })} />
+        <NoMatches what={t.noMatches} onClear={() => url.set({ q: null, ws: null, status: null, err: null, page: null })} />
       )}
     </>
   );
@@ -386,6 +395,8 @@ function JobsSection({ byId, url }: { byId: Map<string, Workspace>; url: UrlStat
 /* ── Policies ── */
 
 function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: boolean }) {
+  const p = useMessages(platformText);
+  const t = useMessages(platformOpsText).indexing;
   const invalidate = useInvalidatePlatform();
   const saved = policyForm(policy);
   const [form, setForm] = useState<PolicyForm>(saved);
@@ -393,7 +404,7 @@ function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: 
   const [busy, setBusy] = useState(false);
   const errors = tried ? policyErrors(form) : {};
   const dirty = policyDirty(form, saved);
-  const patch = (p: Partial<PolicyForm>) => setForm((f) => ({ ...f, ...p }));
+  const patch = (next: Partial<PolicyForm>) => setForm((f) => ({ ...f, ...next }));
   const lastChange = useLastPolicyChange();
   const changer = usePlatformUser(lastChange.data?.actor ? lastSegment(lastChange.data.actor) : null).data;
 
@@ -410,7 +421,7 @@ function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: 
       const updated = await updateIngestionPolicy(policyPatch(form, policy));
       await invalidate(pk.policy);
       setTried(false);
-      toast("Đã lưu chính sách lập chỉ mục. Tác vụ mới áp dụng ngay.", {
+      toast(t.policySaved, {
         undo: () =>
           void updateIngestionPolicy({ ...policyPatch(policyForm(before), updated), allowedMimeTypes: before.allowedMimeTypes })
             .then(() => invalidate(pk.policy))
@@ -424,28 +435,33 @@ function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: 
   };
 
   const n = Object.keys(errors).length;
+  const retention = RETENTION_DAYS.map((days) => ({ value: days as string, label: p.periods[days] }));
   return (
-    <section className="pix-policy" id="pix-policies" aria-label="Chính sách lập chỉ mục">
+    <section className="pix-policy" id="pix-policies" aria-label={t.policies}>
       <p className="t-sm muted pix-policy__note">
-        <span>Áp dụng cho mọi không gian làm việc trên bản triển khai này.</span>
+        <span>{t.appliesEverywhere}</span>
         {lastChange.data ? (
-          <span>{changer ? `${userName(changer)} thay đổi lần cuối · ${fmtDate(lastChange.data.createTime)}` : `Thay đổi lần cuối ${fmtDate(lastChange.data.createTime)}`}</span>
+          <span>
+            {changer
+              ? t.lastChangedBy({ name: userName(changer), date: fmtDate(lastChange.data.createTime) })
+              : t.lastChanged(fmtDate(lastChange.data.createTime))}
+          </span>
         ) : null}
       </p>
-      <FormSection title="Loại tệp" description="Các loại khác vẫn được lưu nhưng không tra cứu được.">
-        <div className="pix-types" role="group" aria-label="Loại tệp được phép">
+      <FormSection title={t.fileTypes} description={t.fileTypesDescription}>
+        <div className="pix-types" role="group" aria-label={t.allowedTypes}>
           {FILE_TYPE_GROUPS.map((g) => (
             <Checkbox
               key={g.id}
               isSelected={form.types.includes(g.id)}
               isDisabled={!isAdmin}
-              onChange={(on) => patch({ types: on ? [...form.types, g.id] : form.types.filter((t) => t !== g.id) })}
+              onChange={(on) => patch({ types: on ? [...form.types, g.id] : form.types.filter((type) => type !== g.id) })}
             >
               <Checkbox.Content>
                 <Checkbox.Control>
                   <Checkbox.Indicator />
                 </Checkbox.Control>
-                {g.label}
+                {p.fileTypes[g.id]}
               </Checkbox.Content>
             </Checkbox>
           ))}
@@ -457,47 +473,35 @@ function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: 
           </div>
         ) : null}
       </FormSection>
-      <FormSection title="Kích thước">
+      <FormSection title={t.size}>
         <TextField value={form.maxMb} onChange={(v) => patch({ maxMb: v })} isInvalid={Boolean(errors.maxMb)} isDisabled={!isAdmin} type="number">
-          <Label>Kích thước tệp tối đa</Label>
+          <Label>{t.maxSize}</Label>
           <div className="pix-size">
             <Input id="pix-maxmb" min={1} max={MAX_FILE_MB} step={1} inputMode="numeric" />
             <span className="t-sm muted">MB</span>
           </div>
-          {errors.maxMb ? null : <Description>Tệp lớn hơn sẽ không tải lên được và báo lỗi “Quá lớn”.</Description>}
+          {errors.maxMb ? null : <Description>{t.tooLarge}</Description>}
           <FieldError>{errors.maxMb}</FieldError>
         </TextField>
       </FormSection>
-      <FormSection title="Đọc tệp">
-        <SwitchRow title="Đọc PDF được quét (OCR)" description="Chậm hơn. Cần cho bản quét và ảnh chụp trang." isSelected={form.ocr} isDisabled={!isAdmin} onChange={(on) => patch({ ocr: on })} />
-        <SwitchRow
-          title="Phân tích bảng tính"
-          description="Đọc trang tính và hàng để câu trả lời có thể trích dẫn ô. Tắt: bảng tính chỉ được lưu dưới dạng tệp."
-          isSelected={form.sheets}
-          isDisabled={!isAdmin}
-          onChange={(on) => patch({ sheets: on })}
-        />
+      <FormSection title={t.reading}>
+        <SwitchRow title={t.ocr} description={t.ocrDescription} isSelected={form.ocr} isDisabled={!isAdmin} onChange={(on) => patch({ ocr: on })} />
+        <SwitchRow title={t.sheets} description={t.sheetsDescription} isSelected={form.sheets} isDisabled={!isAdmin} onChange={(on) => patch({ sheets: on })} />
       </FormSection>
-      <FormSection title="Duyệt">
-        <SwitchRow
-          title="Tệp tải lên cần được duyệt trước khi công bố"
-          description="Luôn bật. Tệp tải lên chỉ tra cứu được sau khi người duyệt trong không gian làm việc duyệt; với tệp đồng bộ, mỗi không gian làm việc tự chọn theo từng nguồn dữ liệu."
-          isSelected
-          isDisabled
-          onChange={() => undefined}
-        />
+      <FormSection title={t.review}>
+        <SwitchRow title={t.reviewUploads} description={t.reviewUploadsDescription} isSelected isDisabled onChange={() => undefined} />
       </FormSection>
-      <FormSection title="Lưu giữ">
+      <FormSection title={t.retention}>
         <Select fullWidth value={form.retention} isDisabled={!isAdmin} onChange={(key) => key && patch({ retention: String(key) })}>
-          <Label>Xóa tài liệu bị từ chối sau</Label>
+          <Label>{t.deleteDeclined}</Label>
           <Select.Trigger>
             <Select.Value />
             <Select.Indicator />
           </Select.Trigger>
-          <Description>Áp dụng cho mọi không gian làm việc. Cài đặt này không bao giờ xóa tài liệu đã duyệt.</Description>
+          <Description>{t.retentionDescription}</Description>
           <Select.Popover>
             <ListBox>
-              {(RETENTION_OPTIONS.some((o) => o.value === form.retention) ? RETENTION_OPTIONS : [...RETENTION_OPTIONS, { value: form.retention, label: plural(Number(form.retention), "day") }]).map((o) => (
+              {(retention.some((o) => o.value === form.retention) ? retention : [...retention, { value: form.retention, label: plural(Number(form.retention), "day") }]).map((o) => (
                 <ListBox.Item key={o.value} id={o.value} textValue={o.label}>
                   {o.label}
                   <ListBox.ItemIndicator />
@@ -515,7 +519,7 @@ function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: 
           setForm(saved);
           setTried(false);
         }}
-        message={`Có thay đổi chưa lưu${tried && n ? ` · ${plural(n, "field")} cần sửa` : ""}`}
+        message={t.unsaved(tried ? n : 0)}
       />
     </section>
   );
@@ -525,14 +529,16 @@ function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: 
 
 /** Preview `DR['pix-ws']`: one workspace's indexing health, errors and recent jobs; pause/resume and retry. */
 function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | undefined; row: WorkspaceIndexing | undefined; url: UrlState }) {
+  const p = useMessages(platformText);
+  const t = useMessages(platformOpsText).indexing;
   const actions = useIndexingActions();
   const isAdmin = useIsPlatformAdmin();
   const tasks = useTaskPages({ workspace: row?.workspaceId ?? "", filter: "" }, RECENT_JOBS, !!row);
   const close = () => url.set({ open: null });
   if (!workspace || !row) {
     return (
-      <PlatformDrawer isOpen onClose={close} title="Không tìm thấy không gian làm việc" footer={<Button onPress={close}>Đóng</Button>}>
-        <EmptyState icon={Database} title="Không gian làm việc này không còn tồn tại" compact />
+      <PlatformDrawer isOpen onClose={close} title={t.workspaceNotFound} footer={<Button onPress={close}>{p.shared.close}</Button>}>
+        <EmptyState icon={Database} title={t.workspaceGone} compact />
       </PlatformDrawer>
     );
   }
@@ -543,21 +549,21 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
       onClose={close}
       lead={<WorkspaceMark name={workspace.displayName ?? ""} logo={workspace.logoUri} size={36} />}
       title={<span translate="no">{workspace.displayName}</span>}
-      description="Chỉ siêu dữ liệu tác vụ"
+      description={t.metadataOnly}
       footer={
         isAdmin ? (
           <>
             <Button variant="tertiary" onPress={() => void actions.togglePause(workspace)}>
               {row.paused ? <Play className="i" aria-hidden /> : <Pause className="i" aria-hidden />}
-              {row.paused ? "Tiếp tục lập chỉ mục" : "Tạm dừng lập chỉ mục"}
+              {row.paused ? t.resumeIndexing : t.pauseIndexing}
             </Button>
             {/* Retry shows only when something failed; disabled (with the reason) when none of the failures can be retried. */}
             {row.failed ? (
-              <Tip content={row.retryable ? "" : "Các tác vụ này cần không gian làm việc thay tệp"}>
+              <Tip content={row.retryable ? "" : t.needsReplace}>
                 <span>
                   <Button variant="primary" isDisabled={!row.retryable} onPress={() => void actions.retry(workspace, row)}>
                     <RotateCw className="i" aria-hidden />
-                    {row.retryable ? `Thử lại ${plural(row.retryable, "tác vụ lỗi")}` : "Thử lại tác vụ lỗi"}
+                    {row.retryable ? t.retryCount(row.retryable) : t.retryFailed}
                   </Button>
                 </span>
               </Tip>
@@ -569,60 +575,60 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
       <section className="drawer__section">
         {row.paused ? (
           <div className="mb-16">
-            <Callout icon={Pause} title="Đã tạm dừng lập chỉ mục" description="Tệp mới và tệp đã thay đổi chờ trong hàng đợi." />
+            <Callout icon={Pause} title={t.pausedTitle} description={t.pausedDescription} />
           </div>
         ) : null}
         <KeyValue
           pairs={[
-            ["Trạng thái", <IndexChip key="s" status={row.status} />],
-            ["Hàng đợi", <span key="q" className="num">{plural(row.queue, "job")}</span>],
-            ["Đã công bố, 24 giờ", <span key="p" className="num">{fmtNum(row.published24)}</span>],
-            ["Tỷ lệ lỗi", <span key="f" className={`num ${row.failureRate >= DEGRADED_FAILURE_RATE ? "text-warning medium" : ""}`}>{fmtRate(row.failureRate)}</span>],
-            ["Thời gian trung vị", row.medianMs ? fmtDuration(row.medianMs) : "—"],
+            [p.shared.status, <IndexChip key="s" status={row.status} />],
+            [t.queue, <span key="q" className="num">{plural(row.queue, "job")}</span>],
+            [t.published24, <span key="p" className="num">{fmtNum(row.published24)}</span>],
+            [t.failureRate, <span key="f" className={`num ${row.failureRate >= DEGRADED_FAILURE_RATE ? "text-warning medium" : ""}`}>{fmtRate(row.failureRate)}</span>],
+            [t.medianTime, row.medianMs ? fmtDuration(row.medianMs) : "—"],
           ]}
         />
       </section>
       <section className="drawer__section">
-        <h3 className="drawer__section-title">Lỗi, 24 giờ qua</h3>
+        <h3 className="drawer__section-title">{t.errors24}</h3>
         {row.errors.length ? (
           <List>
             {row.errors.map((e) => (
               <ListItem
                 key={e.errorClass}
                 lead={<ItemIcon icon={AlertCircle} tone={ERROR_CLASSES[e.errorClass].retry ? "warning" : "danger"} size="sm" />}
-                title={ERROR_CLASSES[e.errorClass].label}
-                description={ERROR_CLASSES[e.errorClass].hint}
+                title={p.errorClasses[e.errorClass].label}
+                description={p.errorClasses[e.errorClass].hint}
                 meta={<span className="num medium">{fmtNum(e.count)}</span>}
               />
             ))}
           </List>
         ) : (
-          <p className="t-sm muted">Không có tác vụ lỗi trong 24 giờ qua.</p>
+          <p className="t-sm muted">{t.noFailed24}</p>
         )}
       </section>
       <section className="drawer__section">
         <div className="row between gap-8">
-          <h3 className="drawer__section-title">Tác vụ gần đây</h3>
+          <h3 className="drawer__section-title">{t.recentJobs}</h3>
           <Button variant="ghost" size="sm" onPress={() => showJobs(url, { ws: row.workspaceId })}>
-            Hiển thị tất cả
+            {t.showAll}
           </Button>
         </div>
         {recent.length ? (
           <List>
-            {recent.map((t) => (
+            {recent.map((task) => (
               <ListItem
-                key={t.name}
+                key={task.name}
                 lead={<ItemIcon icon={FileText} size="sm" />}
-                title={<span className="mono">{jobId(t)}</span>}
-                label={`Tác vụ ${lastSegment(t.name)}`}
-                description={`${t.phase ? PHASE_LABEL[t.phase] : "—"} · ${rel(t.createTime)}`}
-                actions={<JobChip task={t} paused={row.paused} />}
-                onPress={() => url.set({ job: t.name ?? null })}
+                title={<span className="mono">{jobId(task)}</span>}
+                label={t.jobLabel(lastSegment(task.name))}
+                description={`${task.phase ? p.phases[task.phase] : "—"} · ${rel(task.createTime)}`}
+                actions={<JobChip task={task} paused={row.paused} />}
+                onPress={() => url.set({ job: task.name ?? null })}
               />
             ))}
           </List>
         ) : (
-          <p className="t-sm muted">Chưa có tác vụ.</p>
+          <p className="t-sm muted">{t.noJobs}</p>
         )}
       </section>
     </PlatformDrawer>
@@ -631,49 +637,52 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
 
 /** Preview `DR['pix-job']`: one job, metadata only; the workspace is one link away. */
 function JobDrawer({ task, workspace, url }: { task: IngestionTask | undefined; workspace: Workspace | undefined; url: UrlState }) {
+  const p = useMessages(platformText);
+  const t = useMessages(platformOpsText).indexing;
   const close = () => url.set({ job: null });
   if (!task) {
     return (
-      <PlatformDrawer isOpen onClose={close} title="Không tìm thấy tác vụ">
-        <EmptyState icon={Database} title="Tác vụ này không còn trong nhật ký" compact />
+      <PlatformDrawer isOpen onClose={close} title={t.jobNotFound}>
+        <EmptyState icon={Database} title={t.jobGone} compact />
       </PlatformDrawer>
     );
   }
   const paused = workspace?.ingestionState === "PAUSED";
   const st = jobStatus(task, paused);
-  const e = ERROR_CLASSES[errorClassOf(task.errorClass)];
+  const errorClass = errorClassOf(task.errorClass);
+  const e = p.errorClasses[errorClass];
   const ms = jobDuration(task);
   return (
-    <PlatformDrawer isOpen onClose={close} lead={<ItemIcon icon={FileText} />} title={<span className="mono">{jobId(task)}</span>} description="Chỉ siêu dữ liệu tác vụ">
+    <PlatformDrawer isOpen onClose={close} lead={<ItemIcon icon={FileText} />} title={<span className="mono">{jobId(task)}</span>} description={t.metadataOnly}>
       {st === "failed" ? (
         <section className="drawer__section">
-          <Callout tone={e.retry ? "warning" : "danger"} icon={AlertCircle} title={e.label} description={e.hint} />
+          <Callout tone={ERROR_CLASSES[errorClass].retry ? "warning" : "danger"} icon={AlertCircle} title={e.label} description={e.hint} />
         </section>
       ) : st === "held" ? (
         <section className="drawer__section">
-          <Callout icon={Pause} title="Đang chờ" description="Lập chỉ mục đang tạm dừng cho không gian làm việc này. Tác vụ sẽ chạy khi tiếp tục." />
+          <Callout icon={Pause} title={t.heldTitle} description={t.heldDescription} />
         </section>
       ) : null}
       <section className="drawer__section">
         <KeyValue
           pairs={[
-            ["Trạng thái", <JobChip key="s" task={task} paused={paused} />],
+            [p.shared.status, <JobChip key="s" task={task} paused={paused} />],
             [
-              "Không gian làm việc",
+              p.shared.workspace,
               workspace ? (
                 <button key="w" type="button" className="link-button pf-link" onClick={() => url.set({ job: null, open: lastSegment(workspace.name) })}>
                   {workspace.displayName}
                 </button>
               ) : (
                 <span key="w" className="muted">
-                  Không gian làm việc đã gỡ
+                  {p.shared.removedWorkspace}
                 </span>
               ),
             ],
-            ["Giai đoạn", task.phase ? PHASE_LABEL[task.phase] : "—"],
-            ["Thời lượng", ms === null ? "—" : fmtDuration(ms)],
-            ["Bắt đầu", fmtDateTime(task.startTime ?? task.createTime)],
-            ["Mã tác vụ", <span key="id" className="mono t-sm">{lastSegment(task.name)}</span>],
+            [t.stage, task.phase ? p.phases[task.phase] : "—"],
+            [t.duration, ms === null ? "—" : fmtDuration(ms)],
+            [t.started, fmtDateTime(task.startTime ?? task.createTime)],
+            [t.jobId, <span key="id" className="mono t-sm">{lastSegment(task.name)}</span>],
           ]}
         />
       </section>
@@ -688,6 +697,8 @@ export function IndexingPage() {
   const url = useUrlState();
   const tab = useSection(indexingSections, "workspaces");
   const m = useMessages();
+  const p = useMessages(platformText);
+  const t = useMessages(platformOpsText).indexing;
   const isAdmin = useIsPlatformAdmin();
   const workspaces = usePlatformWorkspaces();
   const summaries = useIngestionSummaries();
@@ -701,10 +712,11 @@ export function IndexingPage() {
   /** One sentence: what needs attention right now. */
   const summary = () => {
     if (!rows) return undefined;
-    const attention = rows.filter((r) => r.status !== "healthy").length;
-    const queued = rows.reduce((a, r) => a + r.queue, 0);
-    const failed = rows.reduce((a, r) => a + r.failed, 0);
-    return `${attention ? `${plural(attention, "workspace")} cần chú ý` : "Mọi không gian làm việc đều ổn định"} · ${plural(queued, "job")} đang chờ · ${plural(failed, "tác vụ lỗi")} trong 24 giờ qua.`;
+    return t.summary({
+      attention: rows.filter((r) => r.status !== "healthy").length,
+      queued: rows.reduce((a, r) => a + r.queue, 0),
+      failed: rows.reduce((a, r) => a + r.failed, 0),
+    });
   };
 
   const body = () => {
@@ -714,16 +726,16 @@ export function IndexingPage() {
       return <SkeletonRows rows={6} />;
     }
     const error = workspaces.error ?? summaries.error;
-    if (error && !rows) return <ErrorState title="Không tải được trạng thái lập chỉ mục" error={error} onRetry={() => void Promise.all([workspaces.refetch(), summaries.refetch()])} />;
+    if (error && !rows) return <ErrorState title={t.loadFailed} error={error} onRetry={() => void Promise.all([workspaces.refetch(), summaries.refetch()])} />;
     if (!rows) return <SkeletonRows rows={8} />;
-    if (!rows.length) return <EmptyState icon={Database} title="Chưa có tác vụ lập chỉ mục" description="Tác vụ sẽ xuất hiện khi các không gian làm việc thêm tài liệu." boxed />;
+    if (!rows.length) return <EmptyState icon={Database} title={t.emptyTitle} description={t.emptyDescription} boxed />;
     return tab === "jobs" ? <JobsSection byId={byId} url={url} /> : <WorkspacesSection rows={rows} byId={byId} url={url} />;
   };
 
   const open = url.get("open");
   return (
     <Page width="wide">
-      <PageHeader title={sectionTitle(indexingSections, tab, m)} chips={<PreviewChip tooltip={PREVIEW_TIP} />} meta={tab === "workspaces" ? summary() : undefined} />
+      <PageHeader title={sectionTitle(indexingSections, tab, m)} chips={<PreviewChip tooltip={p.shared.previewTip} />} meta={tab === "workspaces" ? summary() : undefined} />
       <div className="pix">{body()}</div>
       {open && rows ? <WorkspaceIndexDrawer workspace={byId.get(open)} row={rows.find((r) => r.workspaceId === open)} url={url} /> : null}
       {job && !jobTask.isPending ? <JobDrawer task={jobTask.data} workspace={byId.get(workspaceIdOf(job))} url={url} /> : null}

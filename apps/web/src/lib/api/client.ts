@@ -2,10 +2,11 @@
 
 import createClient, { type Middleware } from "openapi-fetch";
 
+import { libText } from "@/i18n/messages/lib";
 import type { components, paths } from "@/lib/api/schema";
 import { getApiUrl } from "@/lib/api/config";
-import { BY_REASON, BY_STATUS, UNKNOWN_ERROR, type DescribedError } from "@/lib/errors";
-import { tr } from "@/lib/i18n";
+import { byReason, byStatus, unknownError, type DescribedError } from "@/lib/errors";
+import { textOf, tr } from "@/lib/i18n";
 import { getExpiredSession, handleUnauthenticated, sessionToken } from "@/lib/session";
 
 /**
@@ -56,7 +57,7 @@ export class ApiError extends Error {
 /** The network or the API address failed before any status came back. */
 export class ApiUnreachableError extends Error {
   constructor() {
-    super("Không kết nối được BoMesh. Hãy kiểm tra kết nối mạng rồi thử lại.");
+    super(textOf(libText).api.unreachable);
     this.name = "ApiUnreachableError";
   }
 }
@@ -75,7 +76,7 @@ export function toApiError(status: number, payload: unknown): ApiError {
   const info = details.find((d) => d["@type"]?.endsWith("google.rpc.ErrorInfo"));
   const badRequest = details.find((d) => d["@type"]?.endsWith("google.rpc.BadRequest"));
   return new ApiError(
-    error.message || `Yêu cầu không thành công (${status}).`,
+    error.message || textOf(libText).api.requestFailed(status),
     status,
     error.status || "UNKNOWN",
     info?.reason,
@@ -96,7 +97,7 @@ export function statusError(status: { code?: number; message?: string; details?:
 
 /** A field violation's description in Vietnamese when the dictionary has it, else a plain "check this field". */
 export function fieldMessage(description: string): string {
-  return tr(description) ?? "Giá trị này chưa hợp lệ. Hãy kiểm tra lại.";
+  return tr(description) ?? textOf(libText).api.invalidValue;
 }
 
 /** Public methods (`security: []`) keep working while the session is expired: they are how a person signs in again. */
@@ -108,7 +109,7 @@ const PUBLIC_METHODS: Record<string, true> = {
 };
 
 /** google.rpc.Status for requests made while the session is expired (never sent). */
-const EXPIRED = { error: { code: 401, status: "UNAUTHENTICATED", message: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục." } };
+const expired = () => ({ error: { code: 401, status: "UNAUTHENTICATED", message: textOf(libText).errors.status.UNAUTHENTICATED } });
 
 const auth: Middleware = {
   onRequest({ request, schemaPath }) {
@@ -121,7 +122,7 @@ const auth: Middleware = {
     }
     // Expired: nothing goes out until the person signs in again, so no 401 storm and nothing for retries to repeat.
     if (getExpiredSession() && !PUBLIC_METHODS[`${request.method} ${schemaPath}`]) {
-      return new Response(JSON.stringify(EXPIRED), { status: 401, headers: { "Content-Type": "application/json" } });
+      return new Response(JSON.stringify(expired()), { status: 401, headers: { "Content-Type": "application/json" } });
     }
     return request;
   },
@@ -169,7 +170,7 @@ export async function call<T>(
  */
 export async function rawFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = sessionToken();
-  if (!token && getExpiredSession()) throw toApiError(401, EXPIRED);
+  if (!token && getExpiredSession()) throw toApiError(401, expired());
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let response: Response;
@@ -202,19 +203,19 @@ const INPUT = new Set(["INVALID_ARGUMENT", "OUT_OF_RANGE"]);
  * `load`: the failure of a read nobody typed anything for (an error state), never "check what you entered".
  */
 export function describeError(error: unknown, { load = false }: { load?: boolean } = {}): DescribedError {
-  if (error instanceof ApiUnreachableError) return BY_STATUS.UNAVAILABLE!;
+  if (error instanceof ApiUnreachableError) return byStatus("UNAVAILABLE")!;
   if (error instanceof ApiError) {
-    const known = error.reason ? BY_REASON[error.reason] : undefined;
+    const known = error.reason ? byReason(error.reason) : undefined;
     if (known) return known;
     const translated = SPECIFIC.has(error.code) && !load ? tr(error.message) : null;
     if (translated) return { message: translated, action: "none" };
     if (process.env.NODE_ENV !== "production") console.warn("[errors] not in the catalog:", error.code, error.reason ?? "(no reason)", error.message);
-    if (load && INPUT.has(error.code)) return UNKNOWN_ERROR;
-    return BY_STATUS[error.code] ?? (error.status >= 500 ? UNKNOWN_ERROR : { ...UNKNOWN_ERROR, action: "none" });
+    if (load && INPUT.has(error.code)) return unknownError();
+    return byStatus(error.code) ?? (error.status >= 500 ? unknownError() : { ...unknownError(), action: "none" });
   }
-  // Errors the app throws itself carry a message written for the person (Vietnamese, or English the dictionary knows).
+  // Errors the app throws itself carry a message written for the person (interface language, or English the dictionary knows).
   if (error instanceof Error && error.message) return { message: tr(error.message) ?? error.message, action: "retry" };
-  return UNKNOWN_ERROR;
+  return unknownError();
 }
 
 /** Plain-language message for any thrown value, for error states and toasts. */

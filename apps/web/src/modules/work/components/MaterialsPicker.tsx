@@ -5,7 +5,9 @@ import { Files } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { EmptyState, ErrorState, FileIcon, Pager, SearchInput, SkeletonRows, StatusChip } from "@/components/ui";
-import { fmtNum, fmtSize } from "@/lib/format";
+import { workText } from "@/i18n/messages/work";
+import { fmtSize } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import type { Item } from "@/modules/knowledge/api";
 
 import { docStatus, isUsableDoc, type DocGroup } from "../queries";
@@ -57,14 +59,15 @@ function DocCheckbox({ doc, isSelected, onToggle }: { doc: Item; isSelected: boo
 
 /** Checklist of documents grouped by collection, with search and Select all (preview `sourcePicker`). */
 export function MaterialsPicker({ groups, isPending, error, onRetry, selected, onChange, q, onQ, spaceName, max, pager }: Props) {
+  const t = useMessages(workText).picker;
   if (isPending) return <SkeletonRows rows={4} />;
   if (error) return <ErrorState error={error} onRetry={onRetry} />;
   if (!groups?.length && !q)
     return (
       <EmptyState
         icon={Files}
-        title="Chưa có tài liệu ở đây"
-        description={spaceName ? `${spaceName} không có tài liệu bạn có thể đọc.` : "Hãy thêm tài liệu vào kho tài liệu trước."}
+        title={t.emptyTitle}
+        description={spaceName ? t.emptySpace({ space: spaceName }) : t.emptyAny}
         boxed
         compact
       />
@@ -75,7 +78,7 @@ export function MaterialsPicker({ groups, isPending, error, onRetry, selected, o
   const pickable = shown.flatMap((g) => g.docs).filter(isUsableDoc);
   const n = selected.size;
   const over = !!max && n > max;
-  const count = max ? `${n ? `Đã chọn ${fmtNum(n)}` : "Chưa chọn"} · tối đa ${fmtNum(max)}` : n ? `Đã chọn ${fmtNum(n)}` : "Chưa chọn";
+  const count = max ? t.selectedOfMax({ selected: t.selected(n), max }) : t.selected(n);
   const on = pickable.filter((d) => selected.has(d.name ?? "")).length;
   const toggle = (name: string) => {
     const next = new Set(selected);
@@ -97,8 +100,8 @@ export function MaterialsPicker({ groups, isPending, error, onRetry, selected, o
   if (shown.length)
     body = shown.map((g) => (
       <div key={g.collection} className="work-pick__group">
-        <div className="t-label" translate="no">
-          {g.label}
+        <div className="t-label" translate={g.personal || !g.label ? undefined : "no"}>
+          {g.personal ? t.myFiles : g.label || t.unnamedGroup}
         </div>
         <div className="work-pick__list">
           {g.docs.map((d) => (
@@ -107,12 +110,12 @@ export function MaterialsPicker({ groups, isPending, error, onRetry, selected, o
         </div>
       </div>
     ));
-  else body = <div className="t-sm muted work-pick__none">{`Không có tài liệu khớp với “${q}”.`}</div>;
+  else body = <div className="t-sm muted work-pick__none">{t.noMatch({ q })}</div>;
 
   return (
     <div className="work-pick">
       <div className="work-pick__bar">
-        {(pager.total ?? 0) >= TOOLS_MIN || pager.hasNext || q ? <SearchInput value={q} onChange={onQ} placeholder="Tìm kiếm tài liệu" label="Tìm kiếm tài liệu" /> : null}
+        {(pager.total ?? 0) >= TOOLS_MIN || pager.hasNext || q ? <SearchInput value={q} onChange={onQ} placeholder={t.search} label={t.search} /> : null}
         <span className="grow" />
         <span className={`t-sm num ${over ? "work-pick__over" : "muted"}`} aria-live="polite">
           {count}
@@ -125,7 +128,7 @@ export function MaterialsPicker({ groups, isPending, error, onRetry, selected, o
               <Checkbox.Control>
                 <Checkbox.Indicator />
               </Checkbox.Control>
-              <span className="checkbox__label">{needle ? "Chọn tất cả kết quả khớp" : "Chọn tất cả"}</span>
+              <span className="checkbox__label">{needle ? t.selectMatches : t.selectAll}</span>
             </Checkbox.Content>
           </Checkbox>
         </div>

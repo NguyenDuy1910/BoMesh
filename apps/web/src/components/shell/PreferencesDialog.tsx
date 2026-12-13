@@ -8,11 +8,15 @@ import { useEffect, useRef, useState } from "react";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { SwitchRow } from "@/components/ui/SwitchRow";
 import { toast } from "@/components/ui/Toast";
+import { shellText } from "@/i18n/messages/shell";
+import { uiText } from "@/i18n/messages/ui";
 import { api, call, errorMessage, type Schema } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { updateSessionUser, useSession } from "@/lib/session";
 import { accentColor, accentOf, fontById, MODE_LABEL, themeLabel } from "@/lib/theme";
 import { useOptionalWorkspace } from "@/lib/workspace";
 
+import { LanguageField } from "./LanguagePicker";
 import { closeOverlay, openAppearance, useShellOverlays } from "./overlays";
 import { updateMyPreferences, useMyPreferences } from "./preferences";
 import { useAppearance } from "./useAppearance";
@@ -22,20 +26,21 @@ type Notifications = Schema<"UserEmailNotifications">;
 /** Current theme summary with a Change button (opens the Appearance drawer). */
 function AppearanceRow() {
   const a = useAppearance();
+  const t = useMessages(shellText);
   return (
     <div className="field">
-      <span className="label">Giao diện</span>
+      <span className="label">{t.appearance}</span>
       <div className="pref-look">
         <span className="theme-dot" style={{ background: accentColor(a.look, a.dark) }} aria-hidden />
         <span className="grow">
           <span className="medium">{themeLabel(a.look)}</span>
           <span className="t-xs muted" style={{ display: "block" }}>
-            {`Chế độ ${MODE_LABEL[a.mode]} · màu nhấn ${accentOf(a.look).label} · ${fontById(a.look.font).label}`}
+            {t.preferences.look({ mode: MODE_LABEL[a.mode], accent: accentOf(a.look).label, font: fontById(a.look.font).label })}
           </span>
         </span>
         <Button size="sm" variant="tertiary" onPress={openAppearance}>
           <Palette className="i" aria-hidden />
-          Thay đổi
+          {t.preferences.change}
         </Button>
       </div>
     </div>
@@ -52,6 +57,8 @@ function PreferencesForm({ prefs }: { prefs: Schema<"UserPreferences"> | undefin
   const queryClient = useQueryClient();
   const ws = useOptionalWorkspace();
   const { prefsFocus } = useShellOverlays();
+  const t = useMessages(shellText).preferences;
+  const ui = useMessages(uiText);
   const admin = ws?.can("workspaces.updateSettings") ?? false;
   const saved = session?.user.displayName ?? "";
   const [name, setName] = useState(saved);
@@ -84,14 +91,14 @@ function PreferencesForm({ prefs }: { prefs: Schema<"UserPreferences"> | undefin
   const commitName = () => {
     const displayName = name.trim();
     if (!displayName) {
-      setError("Nhập tên hiển thị.");
+      setError(t.enterName);
       return;
     }
     setError("");
     if (displayName === saved) return;
     const before = saved;
     saveName(displayName).then(
-      () => toast("Đã cập nhật tên hiển thị", { undo: () => void saveName(before).then(() => setName(before), (e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
+      () => toast(t.nameUpdated, { undo: () => void saveName(before).then(() => setName(before), (e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
       (e: unknown) => toast(errorMessage(e), { tone: "danger" }),
     );
   };
@@ -102,7 +109,7 @@ function PreferencesForm({ prefs }: { prefs: Schema<"UserPreferences"> | undefin
       return updateMyPreferences(queryClient, { showWorkSteps: v }, "showWorkSteps");
     };
     save(on).then(
-      () => toast(on ? "Đã hiện các bước trả lời" : "Đã ẩn các bước trả lời", { undo: () => void save(!on).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
+      () => toast(on ? t.steps.shown : t.steps.hidden, { undo: () => void save(!on).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
       (e: unknown) => {
         setSteps(!on);
         toast(errorMessage(e), { tone: "danger" });
@@ -117,7 +124,7 @@ function PreferencesForm({ prefs }: { prefs: Schema<"UserPreferences"> | undefin
       return updateMyPreferences(queryClient, { emailNotifications: next }, "emailNotifications");
     };
     save(on).then(
-      () => toast(on ? "Đã bật thông báo email" : "Đã tắt thông báo email", { undo: () => void save(!on).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
+      () => toast(on ? t.notifications.on : t.notifications.off, { undo: () => void save(!on).catch((e: unknown) => toast(errorMessage(e), { tone: "danger" })) }),
       (e: unknown) => {
         setNotif((n) => ({ ...n, [key]: !on }));
         toast(errorMessage(e), { tone: "danger" });
@@ -145,55 +152,56 @@ function PreferencesForm({ prefs }: { prefs: Schema<"UserPreferences"> | undefin
             isInvalid={Boolean(error)}
             autoFocus={!prefsFocus}
           >
-            <Label>Tên hiển thị</Label>
+            <Label>{t.displayName}</Label>
             <Input autoComplete="name" />
-            {error ? <FieldError>{error}</FieldError> : <Description>Nhấn Enter để lưu.</Description>}
+            {error ? <FieldError>{error}</FieldError> : <Description>{t.pressEnter}</Description>}
           </TextField>
           <TextField fullWidth value={session?.user.email ?? ""} isReadOnly>
-            <Label>Email</Label>
+            <Label>{t.email}</Label>
             <Input translate="no" />
-            <Description>Do nhà cung cấp dịch vụ đăng nhập quản lý.</Description>
+            <Description>{t.emailManaged}</Description>
           </TextField>
+          <LanguageField />
           <AppearanceRow />
         </div>
         <div className="mt-16">
-          <SwitchRow title="Hiện cách tìm ra câu trả lời" description="Hiện các bước tìm kiếm và phân tích phía trên mỗi câu trả lời." isSelected={steps} onChange={flipSteps} />
+          <SwitchRow title={t.steps.title} description={t.steps.description} isSelected={steps} onChange={flipSteps} />
         </div>
         <h3 className="t-subheading mt-16" id="pref-notif" ref={notifHead}>
-          Thông báo qua email
+          {t.notifications.title}
         </h3>
         {admin && (
           <>
             <SwitchRow
-              title="Một nguồn dữ liệu ngừng đồng bộ"
-              description="Để tài liệu không lỗi thời mà không ai hay."
+              title={t.notifications.sourceFailures.title}
+              description={t.notifications.sourceFailures.description}
               isSelected={notif.sourceFailures !== false}
               onChange={toggle("sourceFailures")}
             />
             <SwitchRow
-              title="Có người yêu cầu quyền truy cập"
-              description="Cho các kho tài liệu bạn sở hữu."
+              title={t.notifications.accessRequests.title}
+              description={t.notifications.accessRequests.description}
               isSelected={notif.accessRequests !== false}
               onChange={toggle("accessRequests")}
             />
           </>
         )}
         <SwitchRow
-          title="Tài liệu tôi dùng thay đổi"
-          description="Khi một nguồn được trích dẫn trong cuộc trò chuyện của bạn được cập nhật."
+          title={t.notifications.citedDocumentChanges.title}
+          description={t.notifications.citedDocumentChanges.description}
           isSelected={notif.citedDocumentChanges !== false}
           onChange={toggle("citedDocumentChanges")}
         />
         <SwitchRow
-          title="Tóm tắt hằng tuần"
-          description={admin ? "Câu hỏi, khoảng trống tài liệu và tình trạng đồng bộ." : "Tài liệu mới được chia sẻ với bạn."}
+          title={t.notifications.weeklySummary.title}
+          description={admin ? t.notifications.weeklySummary.admin : t.notifications.weeklySummary.member}
           isSelected={notif.weeklySummary !== false}
           onChange={toggle("weeklySummary")}
         />
       </Modal.Body>
       <Modal.Footer>
         <Button slot="close" variant="primary">
-          Xong
+          {ui.done}
         </Button>
       </Modal.Footer>
     </>
@@ -204,19 +212,21 @@ function PreferencesForm({ prefs }: { prefs: Schema<"UserPreferences"> | undefin
 export function PreferencesDialog() {
   const { open } = useShellOverlays();
   const prefs = useMyPreferences();
+  const t = useMessages(shellText).preferences;
+  const ui = useMessages(uiText);
   const ready = !prefs.isPending || prefs.fetchStatus === "idle";
   return (
     <Modal.Backdrop isOpen={open === "preferences"} onOpenChange={(o) => !o && closeOverlay()}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog>
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={ui.close} />
           <Modal.Header>
             <Modal.Icon aria-hidden>
               <Settings className="i" />
             </Modal.Icon>
             <div className="grow min-w-0">
-              <Modal.Heading>Tùy chọn</Modal.Heading>
-              <p className="modal__description">Thay đổi được áp dụng ngay và lưu cho bạn.</p>
+              <Modal.Heading>{t.title}</Modal.Heading>
+              <p className="modal__description">{t.description}</p>
             </div>
           </Modal.Header>
           {open === "preferences" &&

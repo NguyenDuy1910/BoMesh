@@ -3,11 +3,12 @@
 import { Button } from "@heroui/react";
 import { AlertCircle, RotateCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { describeError } from "@/lib/api/client";
-import { EmptyState } from "./EmptyState";
 
-const DEFAULT_TITLE = "Không tải được nội dung này";
-const DEFAULT_DESCRIPTION = "Kiểm tra kết nối và thử lại. Không có dữ liệu nào bị mất.";
+import { uiText } from "@/i18n/messages/ui";
+import { describeError } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
+
+import { EmptyState } from "./EmptyState";
 
 export interface ErrorStateProps {
   /** The failure: its sentence and whether trying again can help come from the error catalog (`lib/errors.ts`). */
@@ -24,10 +25,11 @@ export interface ErrorStateProps {
 }
 
 /** Load failure (preview `errorState()`): danger icon tile, plain copy, and "Try again" when trying again can help. */
-export function ErrorState({ error, onRetry, title = DEFAULT_TITLE, description, actions, boxed = true, compact }: ErrorStateProps) {
+export function ErrorState({ error, onRetry, title, description, actions, boxed = true, compact }: ErrorStateProps) {
+  const t = useMessages(uiText);
   const [retrying, setRetrying] = useState(false);
   const described = error == null ? null : describeError(error, { load: true });
-  const detail = description ?? described?.message ?? DEFAULT_DESCRIPTION;
+  const detail = description ?? described?.message ?? t.error.description;
   // Without access or with nothing there, the same request answers the same: no "Try again".
   const retryable = !described || described.action === "retry" || described.action === "reload";
   const retry = async () => {
@@ -42,7 +44,7 @@ export function ErrorState({ error, onRetry, title = DEFAULT_TITLE, description,
     <EmptyState
       icon={AlertCircle}
       tone="danger"
-      title={title}
+      title={title === undefined ? t.error.title : title}
       description={detail}
       boxed={boxed}
       compact={compact}
@@ -52,7 +54,7 @@ export function ErrorState({ error, onRetry, title = DEFAULT_TITLE, description,
             {onRetry && retryable ? (
               <Button variant="tertiary" isPending={retrying} onPress={retry}>
                 <RotateCw aria-hidden />
-                {described?.action === "reload" ? "Tải lại" : "Thử lại"}
+                {described?.action === "reload" ? t.error.reload : t.error.retry}
               </Button>
             ) : null}
             {actions}

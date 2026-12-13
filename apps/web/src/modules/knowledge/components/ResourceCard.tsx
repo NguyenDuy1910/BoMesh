@@ -4,6 +4,8 @@ import NextLink from "next/link";
 import { useState, type MouseEvent, type ReactNode } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
+import { knowledgeText } from "@/i18n/messages/knowledge";
+import { useMessages } from "@/lib/i18n";
 
 import type { DocumentCover } from "../api";
 import { clip, conceptOrder, type Resource } from "../model";
@@ -37,6 +39,7 @@ export interface ResourceCardProps {
  * and the Reader.
  */
 export function ResourceCard({ resource: r, q = "", match, hideConcept = false, onOpen, from }: ResourceCardProps) {
+  const t = useMessages(knowledgeText);
   const { taxonomy } = useKnowledgeModel();
   const open = () => (onOpen ? onOpen(r) : openDocumentPreview({ item: r.name, listed: r.item, q: q || undefined, from }));
   /** A plain click opens the preview; modified and middle clicks keep the link's own behaviour (the Reader in a new tab). */
@@ -55,7 +58,7 @@ export function ResourceCard({ resource: r, q = "", match, hideConcept = false, 
       <div className="doc-card__media" aria-hidden>
         {preview ?? <TypeTile resource={r} />}
       </div>
-      <SaveButton resource={r} className="doc-card__save" name="Lưu tài liệu" />
+      <SaveButton resource={r} className="doc-card__save" name={t.actions.saveDocument} />
       <div className="doc-card__body">
         <div className="doc-card__head">
           <FileIcon type={r.ext} mime={r.mime} size="sm" />

@@ -5,20 +5,30 @@
  * bundle these; any change after picking one makes a custom theme.
  * `applyTheme()` writes the CSS variables `tokens.css` derives every colour
  * from. Status and evidence colours stay fixed: they carry meaning, not brand.
- * Ported from the UX preview (`scripts/core/theme.js`).
+ * Ported from the UX preview (`scripts/core/theme.js`). The numbers and the
+ * painter live in `lib/theme-paint.ts` (server-safe, for the boot script);
+ * here every entry is named in the interface language, read when shown.
  */
+import { libText } from "@/i18n/messages/lib";
+import { textOf } from "@/lib/i18n";
+import {
+  ACCENT_PAINT,
+  APPEARANCE_STORAGE_KEY,
+  BASE_PAINT,
+  DEFAULT_LOOK,
+  DEFAULT_MODE,
+  FONT_PAINT,
+  paint,
+  RADIUS_PAINT,
+  type AccentPaint,
+} from "@/lib/theme-paint";
+
+export { APPEARANCE_STORAGE_KEY, DEFAULT_LOOK, DEFAULT_MODE } from "@/lib/theme-paint";
 
 export type ThemeMode = "light" | "dark" | "system";
 
-export interface Accent {
-  id: string;
+export interface Accent extends AccentPaint {
   label: string;
-  /** OKLCH lightness (%), chroma, hue. */
-  l: number;
-  c: number;
-  h: number;
-  /** Text on the accent. */
-  ink: "light" | "dark";
 }
 
 export interface Look {
@@ -44,90 +54,104 @@ export interface NamedTheme {
   font: string;
 }
 
+/** The appearance names in the interface language (read when shown, never stored). */
+const names = () => textOf(libText).theme;
+
 /** Accent palette. */
-export const ACCENTS: readonly Accent[] = [
-  { id: "sage", label: "Xanh xô thơm", l: 54, c: 0.115, h: 156, ink: "light" },
-  { id: "green", label: "Xanh lá", l: 62.04, c: 0.195, h: 139.21, ink: "light" },
-  { id: "emerald", label: "Ngọc lục bảo", l: 60, c: 0.145, h: 163, ink: "light" },
-  { id: "teal", label: "Xanh mòng két", l: 58, c: 0.105, h: 186, ink: "light" },
-  { id: "cyan", label: "Xanh lơ", l: 60, c: 0.115, h: 215, ink: "light" },
-  { id: "sky", label: "Bầu trời", l: 62, c: 0.15, h: 238, ink: "light" },
-  { id: "blue", label: "Xanh dương", l: 62.04, c: 0.195, h: 253.83, ink: "light" },
-  { id: "indigo", label: "Chàm", l: 54, c: 0.2, h: 275, ink: "light" },
-  { id: "violet", label: "Tím violet", l: 56, c: 0.235, h: 292, ink: "light" },
-  { id: "purple", label: "Tím", l: 55, c: 0.245, h: 305, ink: "light" },
-  { id: "fuchsia", label: "Hồng tím", l: 59, c: 0.25, h: 322, ink: "light" },
-  { id: "pink", label: "Hồng", l: 62, c: 0.215, h: 355, ink: "light" },
-  { id: "rose", label: "Hồng đào", l: 61, c: 0.215, h: 15, ink: "light" },
-  { id: "red", label: "Đỏ", l: 58, c: 0.215, h: 27, ink: "light" },
-  { id: "orange", label: "Cam", l: 65, c: 0.19, h: 45, ink: "light" },
-  { id: "amber", label: "Hổ phách", l: 78, c: 0.16, h: 75, ink: "dark" },
-  { id: "yellow", label: "Vàng", l: 86, c: 0.17, h: 95, ink: "dark" },
-  { id: "lime", label: "Xanh chanh", l: 79, c: 0.2, h: 130, ink: "dark" },
-  { id: "graphite", label: "Than chì", l: 26, c: 0.012, h: 286, ink: "light" },
-];
+export const ACCENTS: readonly Accent[] = ACCENT_PAINT.map((a) => ({
+  ...a,
+  get label() {
+    return names().accent[a.id];
+  },
+}));
 
 /** Base: multiplier on the export's neutral chroma (Theme Builder "base" 0.02 = 1). */
-export const BASES = [
-  { id: "none", label: "Trung tính", tint: 0 },
-  { id: "subtle", label: "Nhẹ nhàng", tint: 0.5 },
-  { id: "default", label: "Phủ màu", tint: 1 },
-  { id: "rich", label: "Đậm", tint: 1.8 },
-] as const;
+export const BASES = BASE_PAINT.map((b) => ({
+  ...b,
+  get label() {
+    return names().base[b.id];
+  },
+}));
 
 /** Radius (HeroUI --radius in rem; form fields get 1.5×). */
-export const RADII = [
-  { id: "none", label: "Không có", rem: 0 },
-  { id: "sm", label: "Nhỏ", rem: 0.25 },
-  { id: "md", label: "Vừa", rem: 0.5 },
-  { id: "lg", label: "Lớn", rem: 0.75 },
-  { id: "xl", label: "Rất lớn", rem: 1 },
-] as const;
+export const RADII = RADIUS_PAINT.map((r) => ({
+  ...r,
+  get label() {
+    return names().radius[r.id];
+  },
+}));
 
 /** Fonts: CSS stack over the self-hosted font's variable (app/fonts.ts); its files download once a stack uses it. */
-export const FONTS = [
-  { id: "google", label: "Google Sans", stack: 'var(--font-google), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: "inter", label: "Inter", stack: 'var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: "vietnam", label: "Be Vietnam Pro", stack: 'var(--font-vietnam), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: "plex", label: "IBM Plex Sans", stack: 'var(--font-plex), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: "manrope", label: "Manrope", stack: 'var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
-  { id: "system", label: "Theo hệ thống", stack: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
-] as const;
+export const FONTS = FONT_PAINT.map((f) => ({
+  ...f,
+  get label() {
+    return names().font[f.id];
+  },
+}));
+
+type ThemeId = keyof (typeof libText)["vi"]["theme"]["themes"];
+
+/** A named theme; `pitch` only for the default. */
+function named(id: ThemeId, accent: string, base: string, radius: string, font: string): NamedTheme {
+  return {
+    id,
+    get label() {
+      return names().themes[id].label;
+    },
+    get note() {
+      return names().themes[id].note;
+    },
+    get pitch() {
+      return id === DEFAULT_LOOK.theme ? names().defaultPitch : undefined;
+    },
+    accent,
+    base,
+    radius,
+    font,
+  };
+}
 
 /** Named themes: complete looks people can pick in one click. */
 export const THEMES: readonly NamedTheme[] = [
-  { id: "ink", label: "Mực", note: "Đen trên nền trung tính dịu", pitch: "Sắc mực đen trên nền trung tính dịu. Dễ chịu cho mắt suốt cả ngày.", accent: "graphite", base: "subtle", radius: "md", font: "vietnam" },
-  { id: "bomesh", label: "BoMesh", note: "Xanh xô thơm dịu", accent: "sage", base: "subtle", radius: "md", font: "google" },
-  { id: "crm", label: "Xanh lá tươi", note: "Xanh lá HeroUI CRM", accent: "green", base: "default", radius: "md", font: "google" },
-  { id: "heroui", label: "HeroUI", note: "Xanh dương trên nền xám trung tính", accent: "blue", base: "none", radius: "md", font: "inter" },
-  { id: "ocean", label: "Đại dương", note: "Xanh lơ dịu", accent: "cyan", base: "subtle", radius: "lg", font: "inter" },
-  { id: "sky", label: "Bầu trời", note: "Sáng và thoáng", accent: "sky", base: "subtle", radius: "md", font: "google" },
-  { id: "forest", label: "Rừng xanh", note: "Ngọc lục bảo đậm", accent: "emerald", base: "rich", radius: "md", font: "google" },
-  { id: "teal", label: "Đầm phá", note: "Xanh mòng két dịu", accent: "teal", base: "default", radius: "md", font: "vietnam" },
-  { id: "midnight", label: "Nửa đêm", note: "Chàm, đẹp ở chế độ tối", accent: "indigo", base: "subtle", radius: "md", font: "plex" },
-  { id: "lavender", label: "Oải hương", note: "Tím violet, bo tròn", accent: "violet", base: "default", radius: "lg", font: "manrope" },
-  { id: "plum", label: "Mận", note: "Tím đậm", accent: "purple", base: "rich", radius: "lg", font: "manrope" },
-  { id: "orchid", label: "Phong lan", note: "Hồng tím", accent: "fuchsia", base: "subtle", radius: "xl", font: "inter" },
-  { id: "sakura", label: "Hoa anh đào", note: "Hồng, bo tròn nhiều", accent: "pink", base: "default", radius: "xl", font: "vietnam" },
-  { id: "rose", label: "Hồng đào", note: "Hồng ấm", accent: "rose", base: "subtle", radius: "lg", font: "manrope" },
-  { id: "crimson", label: "Đỏ thẫm", note: "Đỏ tươi", accent: "red", base: "none", radius: "sm", font: "plex" },
-  { id: "sunset", label: "Hoàng hôn", note: "Cam", accent: "orange", base: "default", radius: "lg", font: "google" },
-  { id: "amber", label: "Hổ phách", note: "Ấm áp và vàng óng", accent: "amber", base: "rich", radius: "md", font: "vietnam" },
-  { id: "lemon", label: "Vàng chanh", note: "Vàng với chữ tối", accent: "yellow", base: "subtle", radius: "md", font: "inter" },
-  { id: "lime", label: "Xanh chanh", note: "Xanh chanh tươi", accent: "lime", base: "subtle", radius: "sm", font: "inter" },
-  { id: "graphite", label: "Than chì", note: "Đơn sắc", accent: "graphite", base: "none", radius: "sm", font: "inter" },
+  named("ink", "graphite", "subtle", "md", "vietnam"),
+  named("bomesh", "sage", "subtle", "md", "google"),
+  named("crm", "green", "default", "md", "google"),
+  named("heroui", "blue", "none", "md", "inter"),
+  named("ocean", "cyan", "subtle", "lg", "inter"),
+  named("sky", "sky", "subtle", "md", "google"),
+  named("forest", "emerald", "rich", "md", "google"),
+  named("teal", "teal", "default", "md", "vietnam"),
+  named("midnight", "indigo", "subtle", "md", "plex"),
+  named("lavender", "violet", "default", "lg", "manrope"),
+  named("plum", "purple", "rich", "lg", "manrope"),
+  named("orchid", "fuchsia", "subtle", "xl", "inter"),
+  named("sakura", "pink", "default", "xl", "vietnam"),
+  named("rose", "rose", "subtle", "lg", "manrope"),
+  named("crimson", "red", "none", "sm", "plex"),
+  named("sunset", "orange", "default", "lg", "google"),
+  named("amber", "amber", "rich", "md", "vietnam"),
+  named("lemon", "yellow", "subtle", "md", "inter"),
+  named("lime", "lime", "subtle", "sm", "inter"),
+  named("graphite", "graphite", "none", "sm", "inter"),
 ];
 
-export const DEFAULT_LOOK: Look = { theme: "ink", accent: "graphite", hue: 200, base: "subtle", radius: "md", font: "vietnam" };
-export const DEFAULT_MODE: ThemeMode = "light";
-
-export const MODE_LABEL: Record<ThemeMode, string> = { light: "Sáng", dark: "Tối", system: "Theo hệ thống" };
+export const MODE_LABEL: Readonly<Record<ThemeMode, string>> = {
+  get light() {
+    return names().mode.light;
+  },
+  get dark() {
+    return names().mode.dark;
+  },
+  get system() {
+    return names().mode.system;
+  },
+};
 
 /* ── Pure colour helpers ── */
 
 /** The resolved accent; `custom` uses the look's hue at a balanced lightness and chroma. */
 export function accentOf(look: Look): Accent {
-  if (look.accent === "custom") return { id: "custom", label: "Tùy chỉnh", l: 60, c: 0.17, h: Number(look.hue) || 0, ink: "light" };
+  if (look.accent === "custom") return { id: "custom", label: names().custom, l: 60, c: 0.17, h: Number(look.hue) || 0, ink: "light" };
   return ACCENTS.find((a) => a.id === look.accent) ?? ACCENTS[0];
 }
 
@@ -158,7 +182,7 @@ export function accentHex(look: Look, dark: boolean): string {
 }
 
 export const themeById = (id: string) => THEMES.find((t) => t.id === id);
-export const themeLabel = (look: Look) => themeById(look.theme)?.label ?? "Tùy chỉnh";
+export const themeLabel = (look: Look) => themeById(look.theme)?.label ?? names().custom;
 export const fontById = (id: string) => FONTS.find((f) => f.id === id) ?? FONTS[0];
 
 /** Keep a stored look only if every part is still known. */
@@ -192,61 +216,7 @@ export function themePreview(t: Partial<Look>, dark: boolean) {
   };
 }
 
-/* ── Painting (shared by the pre-paint boot script and the live app) ── */
-
-/** Registry data the self-contained painter needs. */
-const PAINT_DATA = {
-  accents: ACCENTS,
-  bases: BASES,
-  radii: RADII,
-  fonts: FONTS,
-};
-type PaintData = typeof PAINT_DATA;
-
-/**
- * Writes the theme into CSS variables on <html>. Self-contained (no outer
- * references) so the boot script can embed it with `Function#toString`.
- */
-function paintAppearance(mode: string, look: Look, data: PaintData): void {
-  const html = document.documentElement;
-  const dark = mode === "dark" || (mode === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
-  let a: Accent = data.accents[0];
-  if (look.accent === "custom") a = { id: "custom", label: "Tùy chỉnh", l: 60, c: 0.17, h: Number(look.hue) || 0, ink: "light" };
-  else for (const x of data.accents) if (x.id === look.accent) a = x;
-  const mono = a.c < 0.03;
-  let l = a.l;
-  let ink = a.ink;
-  if (dark) {
-    if (mono) {
-      l = 92;
-      ink = "dark";
-    } else l = Math.max(a.l, 64);
-  }
-  let tint: number = data.bases[2].tint;
-  for (const b of data.bases) if (b.id === look.base) tint = b.tint;
-  let radius: number = data.radii[2].rem;
-  for (const r of data.radii) if (r.id === look.radius) radius = r.rem;
-  let font: string = data.fonts[0].stack;
-  for (const f of data.fonts) if (f.id === look.font) font = f.stack;
-  const st = html.style;
-  html.dataset.theme = dark ? "dark" : "light";
-  html.style.colorScheme = dark ? "dark" : "light";
-  st.setProperty("--accent-l", l + "%");
-  st.setProperty("--accent-c", String(a.c));
-  st.setProperty("--accent-h", String(a.h));
-  st.setProperty("--accent-fg", ink === "dark" ? "var(--eclipse)" : "var(--snow)");
-  // Light accents (amber, yellow, lime) need more foreground in soft text to stay readable on light canvases.
-  st.setProperty("--accent-ink", dark ? "73%" : ink === "dark" ? "40%" : "70%");
-  st.setProperty("--base-hue", String(mono ? 286 : a.h));
-  st.setProperty("--tint", String(tint));
-  st.setProperty("--radius", radius + "rem");
-  st.setProperty("--field-radius", radius * 1.5 + "rem");
-  st.setProperty("--font-sans", font);
-}
-
 /* ── Store (persisted on this device) ── */
-
-export const APPEARANCE_STORAGE_KEY = "bomesh.appearance";
 
 export interface AppearanceState {
   mode: ThemeMode;
@@ -294,7 +264,7 @@ export function resolvedMode(mode: ThemeMode = getAppearance().mode): "light" | 
 
 /** Paint the current appearance (or a given one) onto <html>. */
 export function applyTheme(next: AppearanceState = getAppearance()): void {
-  paintAppearance(next.mode, next.look, PAINT_DATA);
+  paint(next.mode, next.look);
 }
 
 /**
@@ -472,15 +442,4 @@ export function fromRemoteAppearance(r: RemoteAppearance | undefined): Appearanc
   const match = look.accent !== "custom" && THEMES.find((t) => t.accent === look.accent && t.base === look.base && t.radius === look.radius && t.font === look.font);
   if (match) look.theme = match.id;
   return { mode, look };
-}
-
-/* ── Boot script: applies the stored appearance before first paint ── */
-
-/**
- * Inline `<head>` script for the root layout. Reads the device's appearance from localStorage and paints it before
- * React hydrates, so there is no flash of the default theme. It also drops the retired interface-language key
- * (`bomesh.language`): the interface is Vietnamese only for now.
- */
-export function appearanceBootScript(): string {
-  return `(function(){try{var s=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEY)})||"null")||{};var d=${JSON.stringify(DEFAULT_LOOK)};var l=s.look&&typeof s.look==="object"?s.look:{};for(var k in d)if(l[k]===undefined)l[k]=d[k];(${paintAppearance.toString()})(s.mode||${JSON.stringify(DEFAULT_MODE)},l,${JSON.stringify(PAINT_DATA)});localStorage.removeItem("bomesh.language");}catch(e){}})();`;
 }

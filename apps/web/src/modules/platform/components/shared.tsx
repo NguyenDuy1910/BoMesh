@@ -6,10 +6,9 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { toast, WorkspaceMark } from "@/components/ui";
+import { platformText } from "@/i18n/messages/platform";
 import type { Schema } from "@/lib/api/client";
-
-/** Every platform page is a proposal on top of the API; each header carries one Preview chip (SCREEN_INVENTORY). */
-export const PREVIEW_TIP = "Bảng điều khiển nền tảng là bản đề xuất thiết kế; một số số liệu trong bản xem trước chưa có trong API.";
+import { textOf, useMessages } from "@/lib/i18n";
 
 /** Query-string state of a console page (`useUrlState`). */
 export interface UrlState {
@@ -60,14 +59,15 @@ export function workspaceUrl(w: Pick<Schema<"Workspace">, "code">): string {
 }
 
 /** Preview `wsCell`: mark + name, or the platform marker when the row belongs to no workspace. */
-export function WsCell({ workspace, size = 20, platform = "Nền tảng" }: { workspace?: Schema<"Workspace"> | null; size?: number; platform?: string }) {
+export function WsCell({ workspace, size = 20, platform }: { workspace?: Schema<"Workspace"> | null; size?: number; platform?: string }) {
+  const t = useMessages(platformText);
   if (!workspace) {
     return (
       <span className="row gap-8">
         <span className="pf-plat">
           <Layers className="i i-xs" aria-hidden />
         </span>
-        <span className="muted">{platform}</span>
+        <span className="muted">{platform ?? t.shared.platform}</span>
       </span>
     );
   }
@@ -96,11 +96,12 @@ export interface PlatformDrawerProps {
 
 /** Right-side drawer with the preview's anatomy: lead mark, title, description, body sections, split footer. */
 export function PlatformDrawer({ isOpen, onClose, title, lead, description, headActions, footerStart, footer, children }: PlatformDrawerProps) {
+  const t = useMessages(platformText);
   return (
     <Drawer.Backdrop isOpen={isOpen} onOpenChange={(open) => !open && onClose()}>
       <Drawer.Content placement="right">
         <Drawer.Dialog>
-          <Drawer.CloseTrigger aria-label="Đóng" />
+          <Drawer.CloseTrigger aria-label={t.shared.close} />
           <Drawer.Header>
             <div className="row gap-12 pf-drawer__head">
               {lead}
@@ -136,15 +137,17 @@ export interface MoreMenuItem {
 }
 
 /** Preview `iconBtn('more', 'More actions', { menu })`: a ⋯ button with a short menu of rare actions. */
-export function MoreMenu({ items, label = "Thao tác khác" }: { items: readonly MoreMenuItem[]; label?: string }) {
+export function MoreMenu({ items, label }: { items: readonly MoreMenuItem[]; label?: string }) {
+  const t = useMessages(platformText);
   if (!items.length) return null;
+  const name = label ?? t.shared.moreActions;
   return (
     <Dropdown>
-      <Button isIconOnly size="sm" variant="ghost" aria-label={label} className="button--muted">
+      <Button isIconOnly size="sm" variant="ghost" aria-label={name} className="button--muted">
         <MoreHorizontal className="i" aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label={label} onAction={(key) => items.find((i) => i.id === key)?.onAction()} disabledKeys={items.filter((i) => i.isDisabled).map((i) => i.id)}>
+        <Dropdown.Menu aria-label={name} onAction={(key) => items.find((i) => i.id === key)?.onAction()} disabledKeys={items.filter((i) => i.isDisabled).map((i) => i.id)}>
           {items.flatMap((item) => [
             ...(item.separator ? [<Separator key={`sep-${item.id}`} />] : []),
             <Dropdown.Item key={item.id} id={item.id} textValue={item.label} variant={item.danger ? "danger" : undefined}>
@@ -164,7 +167,7 @@ export async function copyText(text: string, message: string) {
     await navigator.clipboard.writeText(text);
     toast(message);
   } catch {
-    toast("Không sao chép được. Hãy chọn văn bản và tự sao chép.", { tone: "danger" });
+    toast(textOf(platformText).shared.copyFailed, { tone: "danger" });
   }
 }
 

@@ -3,19 +3,24 @@
 import { useQueries } from "@tanstack/react-query";
 
 import { List, ListItem, SkeletonRows } from "@/components/ui";
+import { peopleText, type PeopleText } from "@/i18n/messages/people";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useKnowledgeBases } from "@/modules/knowledge/queries";
 import { baseColor } from "@/modules/knowledge/bases/model";
 
 import { analyzePolicy, type IamAnalysis } from "../api";
-import { ACCESS_LABEL, topCollectionRole } from "../model";
+import { accessLabel, topCollectionRole } from "../model";
 import { peopleKeys } from "../queries";
 
-/** `via` of a collection every member can open (general access All members). */
-export const ALL_MEMBERS_VIA = "Mọi thành viên";
+/** `via` of a collection every member can open (general access All members): the principal, not display text. */
+export const ALL_MEMBERS_VIA = "workspaceMembers";
 /** `via` of a collection shared with the principal itself. */
-export const DIRECT_VIA = "Chia sẻ trực tiếp";
+export const DIRECT_VIA = "direct";
+
+/** How access comes, as the interface says it: All members, Shared directly, or the group names. */
+export const viaText = (via: string, t: PeopleText) => (via === ALL_MEMBERS_VIA ? t.access.allMembers : via === DIRECT_VIA ? t.access.direct : via);
 
 export interface BaseAccess {
   /** Bare item ID of the collection. */
@@ -76,8 +81,9 @@ export function BaseDot({ id }: { id: string }) {
 
 /** `showVia` explains where access comes from (member drawer); a group's own list omits it. */
 export function KnowledgeAccessList({ access, empty, linkTab, showVia = true }: { access: { data?: BaseAccess[]; isPending: boolean; isError: boolean }; empty: string; linkTab?: string; showVia?: boolean }) {
+  const t = useMessages(peopleText);
   if (access.isPending) return <SkeletonRows rows={2} />;
-  if (access.isError || !access.data) return <p className="t-sm muted">Không tải được quyền truy cập tài liệu.</p>;
+  if (access.isError || !access.data) return <p className="t-sm muted">{t.common.knowledgeAccessFailed}</p>;
   if (!access.data.length) return <p className="t-sm muted">{empty}</p>;
   return (
     <List>
@@ -87,8 +93,8 @@ export function KnowledgeAccessList({ access, empty, linkTab, showVia = true }: 
           lead={<BaseDot id={a.id} />}
           title={a.name}
           contentTitle
-          description={showVia ? <span translate={a.via === DIRECT_VIA || a.via === ALL_MEMBERS_VIA ? undefined : "no"}>{a.via}</span> : undefined}
-          meta={ACCESS_LABEL[a.role] ?? "Người xem"}
+          description={showVia ? <span translate={a.via === DIRECT_VIA || a.via === ALL_MEMBERS_VIA ? undefined : "no"}>{viaText(a.via, t)}</span> : undefined}
+          meta={accessLabel(a.role)}
           href={`/studio/collections/${a.id}${linkTab ? `?tab=${linkTab}` : ""}`}
         />
       ))}

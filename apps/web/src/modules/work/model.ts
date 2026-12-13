@@ -1,5 +1,7 @@
+import { workText } from "@/i18n/messages/work";
 import type { Schema } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { textOf } from "@/lib/i18n";
 
 import { kindMeta, type WorkKind, type WorkflowId } from "./kinds";
 
@@ -30,11 +32,12 @@ export interface WorkStatus {
  * teaching team, and a staff quiz still private is a Draft. `null` = no chip.
  */
 export function workStatus(a: Artifact, { staffQuiz = false }: { staffQuiz?: boolean } = {}): WorkStatus | null {
-  if (a.state === "GENERATING") return { label: "Đang tạo", tone: "accent", variant: "soft", live: true };
-  if (a.state === "FAILED") return { label: "Lỗi", tone: "danger" };
+  const t = textOf(workText).status;
+  if (a.state === "GENERATING") return { label: t.generating, tone: "accent", variant: "soft", live: true };
+  if (a.state === "FAILED") return { label: t.failed, tone: "danger" };
   const shared = a.audience === "SPACE";
-  if (a.kind === "DRAFT") return shared ? { label: "Chờ duyệt", tone: "accent" } : { label: "Bản nháp", tone: "default" };
-  if (a.kind === "QUIZ" && staffQuiz) return shared ? { label: "Đã công bố", tone: "accent" } : { label: "Bản nháp", tone: "default" };
+  if (a.kind === "DRAFT") return shared ? { label: t.inReview, tone: "accent" } : { label: t.draft, tone: "default" };
+  if (a.kind === "QUIZ" && staffQuiz) return shared ? { label: t.published, tone: "accent" } : { label: t.draft, tone: "default" };
   return null;
 }
 
@@ -43,8 +46,7 @@ export function workSummary(a: Artifact, { kind = true }: { kind?: boolean } = {
   const meta = kindMeta(a.kind);
   if (a.kind === "EVIDENCE_REVIEW") {
     const r = a.evidenceReview;
-    const synth = r?.synthesis ? "· đã tổng hợp" : "";
-    return `${plural(r?.options?.length ?? 0, "source")} · ${plural(r?.criteria?.length ?? 0, "criterion")}${synth}`;
+    return textOf(workText).reviewSummary({ sources: r?.options?.length ?? 0, criteria: r?.criteria?.length ?? 0, synthesized: !!r?.synthesis });
   }
   const n = a.sourceItems?.length ?? 0;
   return [kind ? meta.label : "", n ? plural(n, "source") : ""].filter(Boolean).join(" · ");
@@ -63,8 +65,7 @@ export function reviewSources(a: Artifact): { compared: string[]; context: strin
 export function sourceLine(a: Artifact): string {
   if (a.kind === "EVIDENCE_REVIEW") {
     const n = a.evidenceReview?.options?.length ?? 0;
-    const c = reviewSources(a).context.length;
-    return `${plural(n, "source")} compared${c ? ` · ${plural(c, "tài liệu ngữ cảnh")}` : ""}`;
+    return textOf(workText).reviewSourceLine(n, reviewSources(a).context.length);
   }
   return plural((a.sourceItems?.length ?? 0) + (a.hiddenSourceCount ?? 0), "source");
 }
@@ -76,14 +77,17 @@ export const docHref = (item: string) => `/doc/${tail(item)}`;
 /* ═══════════════ Evidence review ═══════════════ */
 
 /* Defaults follow the space: research groups and courses compare papers; teams and projects compare options. */
-const RESEARCH_CRITERIA = ["Phương thức", "Tập dữ liệu", "Kết quả", "Hạn chế"] as const;
-const OPTION_CRITERIA = ["Chi phí", "Công sức vận hành", "Rủi ro"] as const;
-const MORE_CRITERIA = ["Lưu trú dữ liệu", "Bảo mật", "Hỗ trợ từ nhà cung cấp"] as const;
 const comparesPapers = (spaceType: string | undefined) => spaceType === "research" || spaceType === "course";
 /** The criteria a new review starts with in a space of this type (preview `criteriaFor`). */
-export const criteriaFor = (spaceType: string | undefined): string[] => [...(comparesPapers(spaceType) ? RESEARCH_CRITERIA : OPTION_CRITERIA)];
+export function criteriaFor(spaceType: string | undefined): string[] {
+  const c = textOf(workText).criteria;
+  return [...(comparesPapers(spaceType) ? c.research : c.option)];
+}
 /** More criteria to offer (preview `suggestionsFor`). */
-export const suggestionsFor = (spaceType: string | undefined): string[] => [...new Set([...(comparesPapers(spaceType) ? OPTION_CRITERIA : RESEARCH_CRITERIA), ...MORE_CRITERIA])];
+export function suggestionsFor(spaceType: string | undefined): string[] {
+  const c = textOf(workText).criteria;
+  return [...new Set([...(comparesPapers(spaceType) ? c.option : c.research), ...c.more])];
+}
 /** A comparison stays readable up to this many rows; the New work flow says so before generating. */
 export const MAX_REVIEW_SOURCES = 8;
 
@@ -111,7 +115,7 @@ export function criteriaOf(labels: readonly string[]): ReviewEntry[] {
 }
 
 /** A matrix row per document; the key is the item ID so a row links back to its document. */
-export const optionOf = (doc: { name?: string; displayName?: string }): ReviewEntry => ({ key: tail(doc.name), displayName: doc.displayName || "Chưa đặt tên" });
+export const optionOf = (doc: { name?: string; displayName?: string }): ReviewEntry => ({ key: tail(doc.name), displayName: doc.displayName || textOf(workText).untitled });
 
 /** The document a row stands for, when its key is one of the review's source items. */
 export function optionDoc(a: Artifact, key: string): string | null {
@@ -127,40 +131,30 @@ export const reviewGenerating = (a: Artifact) => (a.evidenceReview?.cells ?? [])
 /* ═══════════════ Draft options ═══════════════ */
 
 export type DraftType = "decision" | "proposal" | "litreview" | "announcement" | "email";
-export const DRAFT_TYPES: ReadonlyArray<readonly [DraftType, string, string]> = [
-  ["decision", "Hồ sơ quyết định", "Bối cảnh, phương án, quyết định và hệ quả — như một ADR."],
-  ["proposal", "Đề xuất", "Bối cảnh, mục tiêu và kế hoạch dựa trên các nguồn bạn chọn."],
-  ["litreview", "Tóm tắt bằng chứng", "Nội dung các nguồn nói gì, so sánh song song."],
-  ["announcement", "Thông báo", "Thông báo rõ ràng cho một nhóm, dự án hoặc khóa học."],
-  ["email", "Email", "Một tin nhắn ngắn tóm tắt các nguồn bạn chọn."],
-];
-export const draftTypeLabel = (t: string) => (DRAFT_TYPES.find((x) => x[0] === t) ?? DRAFT_TYPES[0])[1];
+/** Draft types in picker order; labels and descriptions are `workText.draftTypes`. */
+export const DRAFT_TYPES: readonly DraftType[] = ["decision", "proposal", "litreview", "announcement", "email"];
+const isDraftType = (t: string): t is DraftType => (DRAFT_TYPES as readonly string[]).includes(t);
+export const draftTypeLabel = (t: string) => textOf(workText).draftTypes[isDraftType(t) ? t : DRAFT_TYPES[0]].label;
 /** The noun the generation instructions name a draft type by (`Write a {noun}:`); stable, never the display label, so saved recipes keep parsing. */
 const DRAFT_NOUN: Readonly<Record<DraftType, string>> = { decision: "decision record", proposal: "proposal", litreview: "evidence summary", announcement: "announcement", email: "email" };
 /** The draft type this device asked for (from the stored recipe's instructions); the API doesn't keep it. */
 export function recipeDraftType(artifact: string | undefined): DraftType | undefined {
   const text = artifact ? (loadRecipe(artifact)?.instructions ?? "") : "";
-  return DRAFT_TYPES.find(([id]) => text.startsWith(`Write a ${DRAFT_NOUN[id]}:`))?.[0];
+  return DRAFT_TYPES.find((id) => text.startsWith(`Write a ${DRAFT_NOUN[id]}:`));
 }
-/** Quick "Ask for changes" chips per draft type (preview `drRender`). */
+/** Quick "Ask for changes" chips per draft type (preview `drRender`): the person's ask, in the interface language. */
 export function draftQuickAsks(type: DraftType | undefined): readonly string[] {
-  if (type === "proposal") return ["Ngắn hơn", "Trang trọng hơn", "Thêm bảng phân tích chi phí"];
-  if (type === "decision") return ["Ngắn hơn", "Dài hơn", "Thêm lộ trình triển khai"];
-  if (type === "announcement" || type === "email") return ["Ngắn hơn", "Thân thiện hơn", "Trang trọng hơn"];
-  return ["Ngắn hơn", "Dài hơn", "Trang trọng hơn"];
+  const q = textOf(workText).quickAsks;
+  if (type === "proposal") return [q.shorter, q.moreFormal, q.costBreakdown];
+  if (type === "decision") return [q.shorter, q.longer, q.rolloutTimeline];
+  if (type === "announcement" || type === "email") return [q.shorter, q.friendlier, q.moreFormal];
+  return [q.shorter, q.longer, q.moreFormal];
 }
-export const TONES = [
-  ["formal", "Trang trọng"],
-  ["neutral", "Trung tính"],
-  ["friendly", "Thân thiện"],
-] as const;
-export const LENGTHS = [
-  ["short", "Ngắn gọn"],
-  ["medium", "Vừa"],
-  ["long", "Dài"],
-] as const;
-export type Tone = (typeof TONES)[number][0];
-export type Length = (typeof LENGTHS)[number][0];
+/** Tones and lengths in picker order; labels are `workText.tones` / `workText.lengths`. */
+export const TONES = ["formal", "neutral", "friendly"] as const;
+export const LENGTHS = ["short", "medium", "long"] as const;
+export type Tone = (typeof TONES)[number];
+export type Length = (typeof LENGTHS)[number];
 
 /** Default draft type for a space type (preview `defaultType`). */
 export function defaultDraftType(spaceType: string | undefined, docNames: readonly string[] = []): DraftType {
@@ -199,8 +193,8 @@ export interface WorkOptions {
 export function generationInstructions(kind: WorkKind, o: WorkOptions, { staffQuiz = false, extra = "" }: { staffQuiz?: boolean; extra?: string } = {}): string | undefined {
   const lines: string[] = [];
   if (kind === "DRAFT") {
-    const t = DRAFT_TYPES.find((x) => x[0] === (o.type ?? "email")) ?? DRAFT_TYPES[4];
-    lines.push(`Write a ${DRAFT_NOUN[t[0]]}: ${t[2]}`, `Tone: ${o.tone ?? "formal"}. Length: ${o.length ?? "medium"}.`);
+    const type = o.type && isDraftType(o.type) ? o.type : "email";
+    lines.push(`Write a ${DRAFT_NOUN[type]}: ${textOf(workText).draftTypes[type].desc}`, `Tone: ${o.tone ?? "formal"}. Length: ${o.length ?? "medium"}.`);
   } else if (kind === "STUDY_GUIDE") {
     const sections = ["## In one paragraph", "## Key terms", ...(o.depth === "quick" ? [] : ["## Worked example"]), ...(o.check === false ? [] : ["## Check yourself"])];
     lines.push(
@@ -237,11 +231,12 @@ function subjectsLine(names: readonly string[]) {
 }
 
 export function defaultTitle(kind: WorkKind, { spaceName, docNames, options, staffQuiz }: { spaceName?: string; docNames: readonly string[]; options: WorkOptions; staffQuiz?: boolean }): string {
-  if (kind === "EVIDENCE_REVIEW") return spaceName ? `${spaceName} — tổng hợp bằng chứng` : "Tổng hợp bằng chứng";
+  const titles = textOf(workText).titles;
+  if (kind === "EVIDENCE_REVIEW") return spaceName ? titles.review(spaceName) : kindMeta(kind).label;
   if (kind === "DRAFT") return `${draftTypeLabel(options.type ?? "email")}${spaceName ? ` — ${spaceName}` : ""}`;
   if (!docNames.length) return kindMeta(kind).label;
-  if (kind === "STUDY_GUIDE") return `${subjectsLine(docNames)} — tài liệu ôn tập`;
-  return staffQuiz ? `Bài kiểm tra — ${subjectsLine(docNames)}` : `Luyện tập — ${subjectsLine(docNames)}`;
+  if (kind === "STUDY_GUIDE") return titles.studyGuide(subjectsLine(docNames));
+  return staffQuiz ? titles.quiz(subjectsLine(docNames)) : titles.practice(subjectsLine(docNames));
 }
 
 /* ═══════════════ Retry recipe ═══════════════ */

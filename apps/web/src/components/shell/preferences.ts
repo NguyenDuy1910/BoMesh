@@ -3,7 +3,9 @@
 import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { isLang } from "@/i18n/messages";
 import { api, call, type Schema } from "@/lib/api/client";
+import { hasStoredLanguage, onLanguageChange, setLanguage } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import {
   fromRemoteAppearance,
@@ -16,9 +18,9 @@ import {
 import { preferencesQuery, preferencesQueryKey } from "@/lib/workspace";
 
 /**
- * The caller's account preferences (`users/me/preferences`): appearance, work steps and email notifications.
- * Appearance applies on this device at once and is saved to the account, so a new device starts with it. The
- * interface is Vietnamese only for now, so `languageCode` is neither read nor written here.
+ * The caller's account preferences (`users/me/preferences`): language, appearance, work steps and email
+ * notifications. Language and appearance apply on this device at once and are saved to the account, so a new device
+ * starts with them; a device's own choice wins.
  */
 export type UserPreferences = Schema<"UserPreferences">;
 
@@ -49,8 +51,9 @@ export async function updateMyPreferences(
 let appearanceTimer: number | undefined;
 
 /**
- * Keeps device and account in step: a device without its own appearance adopts the account's; changes the person
- * makes are saved back (debounced, since the hue slider and theme cards change it often). Off for a visitor.
+ * Keeps device and account in step: a device without its own language or appearance adopts the account's; changes
+ * the person makes are saved back (appearance debounced, since the hue slider and theme cards change it often). Off
+ * for a visitor.
  */
 export function usePreferencesSync(enabled: boolean): void {
   const queryClient = useQueryClient();
@@ -61,6 +64,18 @@ export function usePreferencesSync(enabled: boolean): void {
     const remote = fromRemoteAppearance(data.appearance);
     if (remote) setAppearance(remote, "sync");
   }, [enabled, data]);
+
+  useEffect(() => {
+    if (!enabled || !data || hasStoredLanguage()) return;
+    if (isLang(data.languageCode)) setLanguage(data.languageCode, "sync");
+  }, [enabled, data]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    return onLanguageChange((lang, source) => {
+      if (source === "person") void updateMyPreferences(queryClient, { languageCode: lang }, "languageCode").catch(() => undefined);
+    });
+  }, [enabled, queryClient]);
 
   useEffect(() => {
     if (!enabled) return;

@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ChoiceGroup, Disclosure, SkeletonRows, SwitchRow, toast } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createMaterial } from "@/modules/knowledge/api";
 import { createBase } from "@/modules/knowledge/bases/api";
@@ -20,11 +22,12 @@ import { inSentence, MAX_NAME, spaceType, spaceTypesOf, type Space } from "../ty
 
 /** Name rule shared by Create and Settings (preview `nameError`). */
 export function spaceNameError(name: string, spaces: readonly Space[], self?: string): string {
+  const t = textOf(spacesText).createSpace;
   const n = name.trim();
-  if (!n) return "Nhập tên.";
-  if (n.length > MAX_NAME) return `Dùng tối đa ${MAX_NAME} ký tự.`;
+  if (!n) return t.nameRequired;
+  if (n.length > MAX_NAME) return t.nameTooLong(MAX_NAME);
   const dup = spaces.find((s) => s.name !== self && (s.displayName ?? "").trim().toLowerCase() === n.toLowerCase());
-  return dup ? `“${dup.displayName}” đã tồn tại. Hãy chọn tên khác.` : "";
+  return dup ? t.nameTaken({ name: dup.displayName ?? "" }) : "";
 }
 
 export interface CreateSpaceDialogProps {
@@ -40,6 +43,8 @@ export function CreateSpaceDialog({ isOpen, onClose, type }: CreateSpaceDialogPr
 }
 
 function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen">) {
+  const t = useMessages(spacesText);
+  const m = useMessages();
   const { id: ws, settings, can } = useWorkspace();
   const router = useRouter();
   const qc = useQueryClient();
@@ -76,7 +81,7 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
         links.push(
           createBase(ws, {
             displayName: name.trim(),
-            description: desc.trim() || `Tài liệu học tập cho ${name.trim()}.`,
+            description: desc.trim() || t.createSpace.baseDesc({ name: name.trim() }),
             discoverable: true,
           }).then((base) => createMaterial(ws, space.name ?? "", base.name ?? "")),
         );
@@ -87,8 +92,8 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
       onClose();
       router.push(`/space/${resourceId(space.name)}`);
       const failed = results.filter((r) => r.status === "rejected").length;
-      if (failed) toast(`Đã tạo “${name.trim()}”, nhưng không liên kết được ${failed === 1 ? "một kho tài liệu" : `${failed} kho tài liệu`}`, { tone: "warning" });
-      else toast(`Đã tạo “${name.trim()}”`);
+      if (failed) toast(t.createSpace.createdLinkFailed({ name: name.trim(), failed }), { tone: "warning" });
+      else toast(t.createSpace.created({ name: name.trim() }));
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
       setBusy(false);
@@ -102,17 +107,17 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
       guard={busy}
       size="lg"
       icon={Users}
-      title="Tạo cộng đồng"
-      description="Nơi chung cho con người, tài liệu và công việc. Bạn có thể thay đổi mọi thứ sau."
-      footerStart={<span>{`Bạn sẽ là ${lead} của cộng đồng.`}</span>}
+      title={t.spacesPage.create}
+      description={t.createSpace.desc}
+      footerStart={<span>{t.createSpace.youllBe({ role: lead })}</span>}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void submit()} isPending={busy}>
             <Plus aria-hidden />
-            Tạo cộng đồng
+            {t.spacesPage.create}
           </Button>
         </>
       }
@@ -126,9 +131,9 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
       >
         {types.length ? (
           <div className="field sp-types">
-            <span className="label">Loại cộng đồng nào?</span>
+            <span className="label">{t.createSpace.typeQuestion}</span>
             <ChoiceGroup
-              label="Loại cộng đồng nào?"
+              label={t.createSpace.typeQuestion}
               value={kind}
               onChange={setKind}
               isDisabled={busy}
@@ -138,24 +143,24 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
           </div>
         ) : null}
         <TextField value={name} onChange={setName} isRequired isInvalid={!!error} maxLength={MAX_NAME} isDisabled={busy} autoFocus>
-          <Label>Tên</Label>
-          <Input placeholder={def.key === "course" ? "VD: Thị giác máy tính" : "VD: Robot thực địa"} />
+          <Label>{t.common.name}</Label>
+          <Input placeholder={def.key === "course" ? t.createSpace.namePlaceholderCourse : t.createSpace.namePlaceholder} />
           <FieldError>{error}</FieldError>
         </TextField>
         <TextField value={desc} onChange={setDesc} maxLength={140} isDisabled={busy}>
           <Label>
-            Mô tả ngắn <span className="label__opt">(không bắt buộc)</span>
+            {t.createSpace.shortDesc} <span className="label__opt">{t.common.optional}</span>
           </Label>
-          <Input placeholder="Mô tả hoạt động ở đây trong một dòng" />
+          <Input placeholder={t.createSpace.descPlaceholder} />
         </TextField>
         {canCreateBase || linkable.length || bases.isPending ? (
           <div className="field">
-            <span className="label">Tài liệu</span>
+            <span className="label">{m.nav.knowledge}</span>
             <div className="stack gap-8 mt-8">
               {canCreateBase ? (
                 <SwitchRow
-                  title="Tạo kho tài liệu mới cho cộng đồng này"
-                  description="Mang tên cộng đồng, do bạn sở hữu. Thành viên gửi tài liệu vào đó."
+                  title={t.createSpace.newBase}
+                  description={t.createSpace.newBaseDesc}
                   isSelected={newBase}
                   onChange={setNewBase}
                   isDisabled={busy}
@@ -164,9 +169,9 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
               {bases.isPending ? <SkeletonRows rows={2} /> : null}
               {linkable.length ? (
                 <Disclosure
-                  title="Liên kết kho tài liệu có sẵn"
+                  title={t.common.linkExistingCollections}
                   icon={LinkIcon}
-                  summary={linked.length ? (linked.length === 1 ? <span translate="no">{linked[0].base.displayName}</span> : plural(linked.length, "collection")) : "Chưa có"}
+                  summary={linked.length ? (linked.length === 1 ? <span translate="no">{linked[0].base.displayName}</span> : plural(linked.length, "collection")) : t.createSpace.noneLinked}
                 >
                   <div className="stack gap-4">
                     {linkable.map(({ base }) => (

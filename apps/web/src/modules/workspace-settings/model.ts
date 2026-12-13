@@ -5,7 +5,9 @@
  * `WorkspaceSettings`. Pure; covered by `tests/workspace-settings.test.mts`.
  */
 
+import { workspaceSettingsText } from "@/i18n/messages/workspace-settings";
 import type { Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 type Settings = Schema<"WorkspaceSettings">;
 export type SpaceTypeEntry = NonNullable<Settings["spaceTypes"]>[number];
@@ -29,8 +31,9 @@ export type IdentityErrors = Partial<Record<keyof IdentityDraft, string>>;
 export function identityErrors(draft: IdentityDraft): IdentityErrors {
   const errors: IdentityErrors = {};
   const name = draft.name.trim();
-  if (!name) errors.name = "Nhập tên không gian làm việc.";
-  else if (name.length > MAX_NAME) errors.name = `Tên tối đa ${MAX_NAME} ký tự.`;
+  const t = textOf(workspaceSettingsText).identity;
+  if (!name) errors.name = t.nameEmpty;
+  else if (name.length > MAX_NAME) errors.name = t.nameTooLong(MAX_NAME);
   return errors;
 }
 
@@ -45,11 +48,8 @@ export function identityPatch(draft: IdentityDraft, current: IdentityDraft): { d
 
 /* ── Workspace setup ── */
 
-export const MODULES: readonly { key: ModuleKey; label: string; desc: string }[] = [
-  { key: "spaces", label: "Cộng đồng", desc: "Tổ chức mọi người, tài liệu và công việc theo nhóm, dự án, văn phòng hoặc khóa học." },
-  { key: "work", label: "Công việc", desc: "Quy trình AI tạo bản tổng hợp, bản nháp, tài liệu ôn tập và bài kiểm tra." },
-  { key: "requests", label: "Yêu cầu", desc: "Mọi người gửi yêu cầu đến nhóm dịch vụ và văn phòng; nhân viên xử lý theo hàng đợi." },
-];
+/** Optional modules, in display order; their names and descriptions are in the catalog (`modules`). */
+export const MODULE_KEYS: readonly ModuleKey[] = ["spaces", "work", "requests"];
 
 /** Known space type keys in preview order (`SPACE_TYPES`); custom keys follow. */
 export const SPACE_TYPE_KEYS = ["course", "research", "office", "team", "project"] as const;
@@ -64,23 +64,14 @@ export interface Setup {
   workflows: WorkflowKey[];
 }
 
-export interface Template extends Setup {
-  label: string;
-  desc: string;
-}
-
-/** Preview `TEMPLATES`: what a workspace starts with. The API stores the template, not its defaults. */
-export const TEMPLATES: Readonly<Record<TemplateKey, Template>> = {
+/** Preview `TEMPLATES`: what a workspace starts with (names in the catalog, `templates`). The API stores the template, not its defaults. */
+export const TEMPLATES: Readonly<Record<TemplateKey, Setup>> = {
   ENTERPRISE: {
-    label: "Doanh nghiệp",
-    desc: "Tài liệu doanh nghiệp với nguồn dữ liệu và quyền truy cập được quản lý.",
     modules: { spaces: false, work: false, requests: false },
     spaceTypes: ["team", "project"],
     workflows: ["EVIDENCE_REVIEW", "DRAFT"],
   },
   CAMPUS: {
-    label: "Trường học",
-    desc: "Khóa học, nhóm nghiên cứu và văn phòng: học tập, nghiên cứu và dịch vụ sinh viên trong một không gian làm việc.",
     modules: { spaces: true, work: true, requests: true },
     spaceTypes: ["course", "research", "office"],
     workflows: ["STUDY_GUIDE", "QUIZ", "EVIDENCE_REVIEW", "DRAFT"],
@@ -104,12 +95,12 @@ export function setupOf(settings: Settings | null | undefined): Setup {
 const diff = (a: readonly string[], b: readonly string[]) => a.filter((x) => !b.includes(x)).length + b.filter((x) => !a.includes(x)).length;
 
 /** Whether a module differs from the template default. */
-export const moduleChanged = (setup: Setup, template: Template, key: ModuleKey) => setup.modules[key] !== template.modules[key];
+export const moduleChanged = (setup: Setup, template: Setup, key: ModuleKey) => setup.modules[key] !== template.modules[key];
 
 /** How many settings differ from the template defaults (preview `setupChanges`; 0 hides "Reset to … defaults"). */
-export function setupChanges(setup: Setup, template: Template): number {
+export function setupChanges(setup: Setup, template: Setup): number {
   return (
-    MODULES.filter((m) => moduleChanged(setup, template, m.key)).length +
+    MODULE_KEYS.filter((key) => moduleChanged(setup, template, key)).length +
     (setup.modules.spaces ? diff(setup.spaceTypes, template.spaceTypes) : 0) +
     (setup.modules.work ? diff(setup.workflows, template.workflows) : 0)
   );
@@ -156,7 +147,7 @@ export function setupBody(snapshot: Pick<Settings, "modules" | "spaceTypes" | "w
 }
 
 /** The settings body that resets modules, space types and workflows to the template defaults. */
-export function resetBody(settings: Settings | null | undefined, template: Template, label: (key: string) => { displayName: string; icon: string }) {
+export function resetBody(settings: Settings | null | undefined, template: Setup, label: (key: string) => { displayName: string; icon: string }) {
   return setupBody({
     modules: { ...template.modules },
     spaceTypes: spaceTypesWith(settings, template.spaceTypes, label),
@@ -186,8 +177,9 @@ export const strengthOf = (v: unknown): number => {
 
 /** Why a picked file can't be used, in the preview's words; null when it can. */
 export function mapBgFileError(file: { type: string; size: number }): string | null {
-  if (!(MAP_BG.types as readonly string[]).includes(file.type)) return "Hãy dùng ảnh JPG, PNG, WebP hoặc SVG.";
-  if (file.size > MAP_BG.maxBytes) return "Ảnh lớn hơn 10 MB. Hãy chọn ảnh nhỏ hơn.";
+  const t = textOf(workspaceSettingsText).mapBg;
+  if (!(MAP_BG.types as readonly string[]).includes(file.type)) return t.badType;
+  if (file.size > MAP_BG.maxBytes) return t.tooLarge;
   return null;
 }
 
@@ -216,8 +208,10 @@ export function mapBgPlan(saved: MapBackground | undefined, draft: { isNew: bool
   return strength !== current ? { remove: false, upload: false, strength } : null;
 }
 
-export const mapBgToast = (before: MapBackground | undefined, after: MapBackground | undefined) =>
-  after ? (before ? "Đã cập nhật ảnh nền bản đồ" : "Đã thêm ảnh nền bản đồ") : "Đã gỡ ảnh nền bản đồ";
+export function mapBgToast(before: MapBackground | undefined, after: MapBackground | undefined): string {
+  const t = textOf(workspaceSettingsText).mapBg;
+  return after ? (before ? t.updated : t.added) : t.removed;
+}
 
 /* ── Logo (preview `features/settings.js` `logoHtml`): WorkspaceSettings.branding.logo, shown by WorkspaceMark ── */
 
@@ -226,12 +220,16 @@ export const LOGO = { types: ["image/png", "image/jpeg", "image/webp"], maxBytes
 
 /** Why a picked file can't be the logo, in the preview's words; null when it can. */
 export function logoFileError(file: { type: string; size: number }): string | null {
-  if (!(LOGO.types as readonly string[]).includes(file.type)) return "Hãy dùng ảnh PNG, JPEG hoặc WebP.";
-  if (file.size > LOGO.maxBytes) return "Logo phải có dung lượng tối đa 1 MB. Hãy chọn ảnh nhỏ hơn.";
+  const t = textOf(workspaceSettingsText).logo;
+  if (!(LOGO.types as readonly string[]).includes(file.type)) return t.badType;
+  if (file.size > LOGO.maxBytes) return t.tooLarge;
   return null;
 }
 
-export const logoToast = (before: boolean, after: boolean) => (after ? (before ? "Đã cập nhật logo" : "Đã thêm logo") : "Đã xóa logo");
+export function logoToast(before: boolean, after: boolean): string {
+  const t = textOf(workspaceSettingsText).logo;
+  return after ? (before ? t.updated : t.added) : t.removed;
+}
 
 /* ── Who can join (preview `joinHtml`) and leaving (preview `canLeave`) ── */
 

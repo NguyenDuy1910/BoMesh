@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { DOC_TYPE_LABELS, docTypeOf, fileClassOf, itemTypeOf } from "../src/modules/knowledge/fileClass.ts";
+import { DOC_TYPE_IDS, docTypeOf, fileClassOf, itemTypeOf } from "../src/modules/knowledge/fileClass.ts";
 
 test("a document's type is its itemType, read as a file class", () => {
   assert.equal(docTypeOf("PDF"), "pdf");
   assert.equal(docTypeOf("PLAIN_TEXT"), "plain_text");
-  assert.equal(DOC_TYPE_LABELS[docTypeOf("PRESENTATION")], "Bản trình chiếu");
+  assert.equal(docTypeOf("PRESENTATION"), "presentation");
+  assert.ok(DOC_TYPE_IDS.includes(docTypeOf("PRESENTATION")));
 });
 
 test("collection classes and missing types fall back to Other", () => {

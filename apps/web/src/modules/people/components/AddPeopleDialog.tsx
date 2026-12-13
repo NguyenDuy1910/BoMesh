@@ -6,8 +6,10 @@ import { AlertCircle, UserPlus, Users, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { Disclosure, Tip, UserAvatar, toast } from "@/components/ui";
+import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { batchGetMembers } from "@/modules/knowledge/api";
 
@@ -32,6 +34,7 @@ export function AddPeopleDialog({ isOpen, onClose, dir, onAdded }: { isOpen: boo
 
 function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () => void; onAdded: (ids: string[]) => void }) {
   const { workspace } = useWorkspace();
+  const t = useMessages(peopleText);
   const { ws, refresh } = usePeopleClient();
   const qc = useQueryClient();
   const input = useRef<HTMLInputElement>(null);
@@ -57,14 +60,14 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
 
   /** Why an email can't be added ('' when it can, null while its account or membership is being looked up). */
   const problem = (e: string): string | null => {
-    if (!EMAIL_RE.test(e)) return "Địa chỉ email không hợp lệ";
+    if (!EMAIL_RE.test(e)) return t.addPeople.invalidEmail;
     const lookup = accountOf.get(e);
     if (!lookup || lookup.isPending) return null;
     if (lookup.isError) return errorMessage(lookup.error);
-    if (!lookup.data) return "Không có tài khoản BoMesh nào với email này";
+    if (!lookup.data) return t.addPeople.noAccount;
     if (existing.isError) return errorMessage(existing.error);
     if (!existing.data) return null;
-    return existing.data.has(resourceId(lookup.data.name)) ? "Đã là thành viên" : "";
+    return existing.data.has(resourceId(lookup.data.name)) ? t.addPeople.alreadyMember : "";
   };
   const checks = emails.map((e) => [e, problem(e)] as const);
   const bad = checks.filter(([, why]) => why);
@@ -146,7 +149,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
     onAdded(added.map((m) => m.name?.split("/").pop() ?? ""));
     onClose();
     const names = added.map((m) => m.displayName || m.email || "");
-    toast(added.length <= 2 ? `Đã thêm ${joinNames(names)}` : `Đã thêm ${added.length} người`, {
+    toast(added.length <= 2 ? t.addPeople.added({ names: joinNames(names) }) : t.addPeople.addedMany(added.length), {
       undo: () =>
         void Promise.all(added.map((m) => deleteMember(ws, m.name ?? "")))
           .catch((error: unknown) => toast(errorMessage(error), { tone: "danger" }))
@@ -156,14 +159,14 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
 
   return (
     <>
-      <Modal.CloseTrigger aria-label="Đóng" />
+      <Modal.CloseTrigger aria-label={t.common.close} />
       <Modal.Header>
         <span className="modal__icon" aria-hidden>
           <UserPlus />
         </span>
         <div className="grow" style={{ minWidth: 0 }}>
-          <Modal.Heading>Thêm người</Modal.Heading>
-          <p className="modal__description">{`Họ sẽ tham gia ${workspace.displayName} ngay lập tức.`}</p>
+          <Modal.Heading>{t.addPeople.title}</Modal.Heading>
+          <p className="modal__description">{t.addPeople.description({ workspace: workspace.displayName })}</p>
         </div>
       </Modal.Header>
       <Modal.Body className="stack gap-16">
@@ -182,7 +185,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
                   <button
                     type="button"
                     className="ppl-chip__x"
-                    aria-label={`Gỡ ${e}`}
+                    aria-label={t.addPeople.removeEmail({ email: e })}
                     onClick={(event) => {
                       event.stopPropagation();
                       setEmails((cur) => cur.filter((x) => x !== e));
@@ -207,7 +210,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
               className="ppl-chipin__input"
               type="text"
               value={draft}
-              placeholder={emails.length ? "Thêm người khác" : "name@company.com"}
+              placeholder={emails.length ? t.addPeople.addAnother : "name@company.com"}
               onChange={(event) => onInput(event.target.value)}
               onKeyDown={onKeyDown}
               onBlur={() => {
@@ -227,14 +230,14 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
               autoComplete="off"
               spellCheck={false}
               autoFocus
-              aria-label="Địa chỉ email"
+              aria-label={t.addPeople.emailLabel}
               aria-invalid={bad.length > 0 || none}
             />
           </div>
           {none ? (
             <div className="field-error" role="alert">
               <AlertCircle className="i" aria-hidden />
-              <span>Thêm ít nhất một địa chỉ email.</span>
+              <span>{t.addPeople.needOne}</span>
             </div>
           ) : bad.length ? (
             <div className="stack gap-4" role="alert">
@@ -252,20 +255,20 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
               ))}
             </div>
           ) : (
-            <div className="description">Dán hoặc nhập email, cách nhau bằng dấu phẩy. Mỗi người cần có tài khoản BoMesh.</div>
+            <div className="description">{t.addPeople.hint}</div>
           )}
         </div>
-        <RoleSelect label="Vai trò" value={role} roles={dir.roles} onChange={setRole} description={roleDef?.description} fullWidth />
+        <RoleSelect label={t.addPeople.role} value={role} roles={dir.roles} onChange={setRole} description={roleDef?.description} fullWidth />
         {dir.groups.length ? (
           <Disclosure
             icon={Users}
-            title="Thêm vào nhóm"
+            title={t.addPeople.addToGroups}
             summary={
               groups.length
                 ? groups.length <= 2
                   ? groups.map((g) => dir.groupByName.get(g)?.displayName ?? "").join(", ")
                   : plural(groups.length, "group")
-                : "Không có"
+                : t.addPeople.noGroups
             }
           >
             <GroupChecks groups={dir.groups} value={groups} onChange={setGroups} />
@@ -273,13 +276,13 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
         ) : null}
       </Modal.Body>
       <Modal.Footer>
-        <span className="grow t-sm muted">Bạn có thể đổi vai trò và nhóm sau.</span>
+        <span className="grow t-sm muted">{t.addPeople.later}</span>
         <Button variant="ghost" slot="close">
-          Hủy
+          {t.common.cancel}
         </Button>
         <Button variant="primary" isPending={busy} onPress={() => void submit()}>
           <UserPlus className="i" aria-hidden />
-          {n > 1 ? `Thêm ${n} người` : n === 1 ? "Thêm người" : "Thêm người"}
+          {t.addPeople.submit(n)}
         </Button>
       </Modal.Footer>
     </>

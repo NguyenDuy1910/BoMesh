@@ -5,6 +5,8 @@ import { Check, Plus } from "lucide-react";
 import { useState } from "react";
 
 import { Callout, ChoiceGroup, Segmented, SwitchRow } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
+import { useMessages } from "@/lib/i18n";
 
 import type { WorkKind } from "../kinds";
 import { criteriaFor, DRAFT_TYPES, LENGTHS, suggestionsFor, TONES, type DraftType, type Length, type Tone, type WorkOptions } from "../model";
@@ -20,28 +22,29 @@ interface Props {
 
 /** Kind-specific options in the new-work flow (preview `kind.options(f, ctx)`). */
 export function NewWorkOptions({ kind, opts, onChange, staffQuiz, spaceType }: Props) {
+  const t = useMessages(workText).options;
   if (kind === "EVIDENCE_REVIEW") return <ReviewOptions opts={opts} onChange={onChange} spaceType={spaceType} />;
   if (kind === "DRAFT") return <DraftOptions opts={opts} onChange={onChange} />;
   if (kind === "STUDY_GUIDE")
     return (
       <>
         <div className="field">
-          <span className="label">Độ chi tiết</span>
+          <span className="label">{t.depth}</span>
           <Segmented
-            label="Độ chi tiết"
+            label={t.depth}
             value={opts.depth ?? "full"}
             options={[
-              { value: "quick", label: "Tóm tắt nhanh" },
-              { value: "full", label: "Hướng dẫn đầy đủ" },
+              { value: "quick", label: t.quick },
+              { value: "full", label: t.full },
             ]}
             onChange={(depth) => onChange({ depth })}
           />
-          <div className="description">{opts.depth === "quick" ? "Một đoạn văn và các thuật ngữ chính." : "Tóm tắt, thuật ngữ chính và một ví dụ minh họa."}</div>
+          <div className="description">{opts.depth === "quick" ? t.quickHelp : t.fullHelp}</div>
         </div>
         <div className="field">
           <SwitchRow
-            title="Kèm câu hỏi tự kiểm tra"
-            description="Một vài câu hỏi mở để kiểm tra mức độ hiểu bài."
+            title={t.checkTitle}
+            description={t.checkHelp}
             isSelected={opts.check !== false}
             onChange={(check) => onChange({ check })}
           />
@@ -51,36 +54,36 @@ export function NewWorkOptions({ kind, opts, onChange, staffQuiz, spaceType }: P
   return (
     <>
       <div className="field">
-        <span className="label">Số câu hỏi</span>
+        <span className="label">{t.count}</span>
         <Segmented
-          label="Số câu hỏi"
+          label={t.count}
           value={String(opts.count ?? (staffQuiz ? 8 : 5))}
           options={["5", "8", "10"].map((v) => ({ value: v, label: v }))}
           onChange={(v) => onChange({ count: Number(v) })}
         />
       </div>
       <div className="field">
-        <span className="label">Độ khó</span>
+        <span className="label">{t.difficulty}</span>
         <Segmented
-          label="Độ khó"
+          label={t.difficulty}
           value={opts.mix ?? "balanced"}
           options={[
-            { value: "easy", label: "Phần lớn dễ" },
-            { value: "balanced", label: "Cân bằng" },
-            { value: "hard", label: "Thử thách" },
+            { value: "easy", label: t.easy },
+            { value: "balanced", label: t.balanced },
+            { value: "hard", label: t.hard },
           ]}
           onChange={(mix) => onChange({ mix })}
         />
       </div>
       <div className="field">
-        <span className="label">Loại câu hỏi</span>
-        <div className="t-sm">Trắc nghiệm · 4 đáp án · một đáp án đúng</div>
+        <span className="label">{t.questionType}</span>
+        <div className="t-sm">{t.questionTypeValue}</div>
       </div>
       <div className="field">
         {staffQuiz ? (
-          <Callout tone="accent" title="Dành cho sinh viên — công bố khi sẵn sàng" description="Bạn duyệt và chỉnh sửa từng câu hỏi trước. Sinh viên sẽ không thấy gì cho đến khi bạn công bố." />
+          <Callout tone="accent" title={t.staffTitle} description={t.staffText} />
         ) : (
-          <Callout title="Luyện tập riêng" description="Chỉ bạn nhìn thấy. Mỗi câu trả lời được chấm ngay, kèm nguồn." />
+          <Callout title={t.practiceTitle} description={t.practiceText} />
         )}
       </div>
     </>
@@ -88,6 +91,7 @@ export function NewWorkOptions({ kind, opts, onChange, staffQuiz, spaceType }: P
 }
 
 function ReviewOptions({ opts, onChange, spaceType }: { opts: WorkOptions; onChange: (patch: Partial<WorkOptions>) => void; spaceType?: string }) {
+  const t = useMessages(workText).options;
   const [draft, setDraft] = useState("");
   const criteria = opts.criteria ?? criteriaFor(spaceType);
   const all = [...new Set([...criteriaFor(spaceType), ...suggestionsFor(spaceType), ...criteria])];
@@ -101,9 +105,9 @@ function ReviewOptions({ opts, onChange, spaceType }: { opts: WorkOptions; onCha
   return (
     <div className="field">
       <span className="label" id="rv-opt-label">
-        So sánh các nguồn theo
+        {t.compareOn}
       </span>
-      <div className="description">Mỗi tiêu chí thành một cột. Mỗi ô đều trích dẫn đoạn văn gốc.</div>
+      <div className="description">{t.compareHelp}</div>
       <div className="rv-chips" role="group" aria-labelledby="rv-opt-label">
         {all.map((label) => {
           const on = criteria.includes(label);
@@ -116,9 +120,9 @@ function ReviewOptions({ opts, onChange, spaceType }: { opts: WorkOptions; onCha
         })}
       </div>
       <div className="row gap-8 mt-8">
-        <TextField aria-label="Tự thêm tiêu chí" value={draft} onChange={setDraft} className="grow">
+        <TextField aria-label={t.ownCriterion} value={draft} onChange={setDraft} className="grow">
           <Input
-            placeholder="Tự thêm, ví dụ: Thời gian chuyển đổi"
+            placeholder={t.ownCriterionPlaceholder}
             onKeyDown={(e) => {
               if (e.key === "Enter") {
                 e.preventDefault();
@@ -128,7 +132,7 @@ function ReviewOptions({ opts, onChange, spaceType }: { opts: WorkOptions; onCha
           />
         </TextField>
         <Button size="sm" onPress={add}>
-          Thêm
+          {t.add}
         </Button>
       </div>
     </div>
@@ -136,25 +140,26 @@ function ReviewOptions({ opts, onChange, spaceType }: { opts: WorkOptions; onCha
 }
 
 function DraftOptions({ opts, onChange }: { opts: WorkOptions; onChange: (patch: Partial<WorkOptions>) => void }) {
+  const t = useMessages(workText);
   return (
     <div className="stack gap-16">
       <div className="field">
-        <span className="label">Bạn đang viết gì?</span>
+        <span className="label">{t.options.writing}</span>
         <ChoiceGroup
-          label="Bạn đang viết gì?"
+          label={t.options.writing}
           value={opts.type ?? "email"}
-          options={DRAFT_TYPES.map(([value, title, description]) => ({ value, title, description }))}
+          options={DRAFT_TYPES.map((value) => ({ value, title: t.draftTypes[value].label, description: t.draftTypes[value].desc }))}
           onChange={(type: DraftType) => onChange({ type })}
         />
       </div>
       <div className="dr-optrow">
         <div className="field">
-          <span className="label">Giọng điệu</span>
-          <Segmented label="Giọng điệu" value={opts.tone ?? "formal"} options={TONES.map(([value, label]) => ({ value, label }))} onChange={(tone: Tone) => onChange({ tone })} />
+          <span className="label">{t.options.tone}</span>
+          <Segmented label={t.options.tone} value={opts.tone ?? "formal"} options={TONES.map((value) => ({ value, label: t.tones[value] }))} onChange={(tone: Tone) => onChange({ tone })} />
         </div>
         <div className="field">
-          <span className="label">Độ dài</span>
-          <Segmented label="Độ dài" value={opts.length ?? "medium"} options={LENGTHS.map(([value, label]) => ({ value, label }))} onChange={(length: Length) => onChange({ length })} />
+          <span className="label">{t.options.length}</span>
+          <Segmented label={t.options.length} value={opts.length ?? "medium"} options={LENGTHS.map((value) => ({ value, label: t.lengths[value] }))} onChange={(length: Length) => onChange({ length })} />
         </div>
       </div>
     </div>

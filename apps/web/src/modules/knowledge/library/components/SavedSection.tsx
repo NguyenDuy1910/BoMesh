@@ -13,8 +13,9 @@ import { NoMatches } from "@/components/ui/NoMatches";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { toast } from "@/components/ui/Toast";
+import { libraryText } from "@/i18n/messages/library";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { createSavedItem, deleteSavedItem } from "../../api";
@@ -24,8 +25,7 @@ import { knowledgeKeys, useItemsByName, useKnowledgeModel, useSavedItems } from 
 import { originParam } from "../../reader/links";
 import { needsTools, SortMenu } from "./parts";
 
-const SAVED_SORTS = { saved: "Mới lưu", updated: "Mới cập nhật", title: "Tiêu đề A–Z" } as const;
-type SavedSort = keyof typeof SAVED_SORTS;
+type SavedSort = keyof (typeof libraryText)["vi"]["saved"]["sorts"];
 
 /** Every search word appears in the title, summary, type or collection (preview `scoreRes > 0`). */
 export function matchesWords(r: Resource, words: readonly string[]): boolean {
@@ -40,6 +40,7 @@ export function matchesWords(r: Resource, words: readonly string[]): boolean {
  */
 export function SavedSection() {
   const { id: ws } = useWorkspace();
+  const t = useMessages(libraryText);
   const qc = useQueryClient();
   const saved = useSavedItems();
   const items = useItemsByName((saved.data ?? []).map((s) => s.item));
@@ -81,7 +82,7 @@ export function SavedSection() {
     try {
       await Promise.all(ids.map((id) => deleteSavedItem(ws, id)));
       void qc.invalidateQueries({ queryKey: knowledgeKeys.saved(ws) });
-      toast(`Đã bỏ lưu ${plural(ids.length, "resource")}`, {
+      toast(t.saved.removed(ids.length), {
         undo: () =>
           void Promise.all(ids.map((id) => createSavedItem(ws, id))).then(
             () => qc.invalidateQueries({ queryKey: knowledgeKeys.saved(ws) }),
@@ -101,11 +102,11 @@ export function SavedSection() {
     return (
       <EmptyState
         icon={Bookmark}
-        title="Chưa lưu mục nào"
-        description="Lưu những tài liệu bạn hay xem lại để mở nhanh từ đây."
+        title={t.saved.emptyTitle}
+        description={t.saved.empty}
         actions={
           <NextLink href="/knowledge" className={buttonVariants({ variant: "primary" })}>
-            Tra cứu tài liệu
+            {t.saved.browse}
           </NextLink>
         }
         boxed
@@ -117,9 +118,9 @@ export function SavedSection() {
     <>
       {tools ? (
         <div className="toolbar">
-          <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm mục đã lưu" />
+          <SearchInput value={q} onChange={setQ} placeholder={t.saved.search} />
           <div className="toolbar__end">
-            <SortMenu value={sort} options={SAVED_SORTS} onChange={setSort} />
+            <SortMenu value={sort} options={t.saved.sorts} onChange={setSort} />
           </div>
         </div>
       ) : null}
@@ -137,12 +138,12 @@ export function SavedSection() {
           ))}
         </ResourceList>
       ) : (
-        <NoMatches what="tài nguyên đã lưu" onClear={() => setQ("")} />
+        <NoMatches what={t.saved.noMatches} onClear={() => setQ("")} />
       )}
       <BulkBar count={sel.length} onClear={() => setSelected(new Set())}>
         <Button size="sm" variant="ghost" onPress={() => void unsave()}>
           <Bookmark className="i" aria-hidden />
-          Bỏ lưu
+          {t.saved.unsave}
         </Button>
       </BulkBar>
     </>

@@ -5,6 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
 import { ClearFilters, EmptyState, ErrorState, FilterButton, List, NoMatches, Page, PageHeader, Pager, SearchInput, SectionTabs, SkeletonRows } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural } from "@/lib/format";
@@ -26,6 +27,7 @@ const TOOLS_MIN = 7;
  *  read): the first run, each workflow asking them to sign in first. */
 export function WorkListPage() {
   const m = useMessages();
+  const t = useMessages(workText).list;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -77,9 +79,9 @@ export function WorkListPage() {
 
   const toolbar = tools ? (
     <div className="toolbar">
-      <SearchInput value={q} onChange={search} placeholder="Tìm kiếm công việc" label="Tìm kiếm công việc" />
-      {kindOpts.length > 1 ? <FilterButton label="Loại" options={kindOpts} value={kind} onChange={(v) => setParam({ kind: v })} /> : null}
-      {spaceOpts.length > 1 && hasModule("spaces") ? <FilterButton label="Cộng đồng" options={spaceOpts} value={space} onChange={(v) => setParam({ space: v })} /> : null}
+      <SearchInput value={q} onChange={search} placeholder={t.search} label={t.search} />
+      {kindOpts.length > 1 ? <FilterButton label={t.type} options={kindOpts} value={kind} onChange={(v) => setParam({ kind: v })} /> : null}
+      {spaceOpts.length > 1 && hasModule("spaces") ? <FilterButton label={t.space} options={spaceOpts} value={space} onChange={(v) => setParam({ space: v })} /> : null}
       <ClearFilters isActive={!!(kind || space)} onClear={() => setParam({ kind: "", space: "" })} />
       {/* The tab (or the list itself) already shows how many there are; a count only helps while filtering. */}
       {filtering ? <span className="toolbar__end t-sm muted num">{plural(list.total ?? rows.length, "item")}</span> : null}
@@ -95,7 +97,7 @@ export function WorkListPage() {
       tab === "mine" ? (
         <FirstRun flows={flows} />
       ) : (
-        <EmptyState icon={Users} title="Chưa có gì được chia sẻ với bạn" description="Bài kiểm tra, hướng dẫn và bài ôn tập được chia sẻ vào cộng đồng của bạn sẽ xuất hiện ở đây." boxed />
+        <EmptyState icon={Users} title={t.sharedEmptyTitle} description={t.sharedEmptyDescription} boxed />
       );
   else
     body = (
@@ -117,7 +119,7 @@ export function WorkListPage() {
             })}
           </List>
         ) : (
-          <NoMatches what="công việc" onClear={clear} />
+          <NoMatches what={t.noMatchesWhat} onClear={clear} />
         )}
         {list.page > 1 || list.hasNext ? <Pager page={list.page} pageSize={WORK_PAGE} total={list.total} hasNext={list.hasNext} onPageChange={list.setPage} /> : null}
       </>
@@ -129,8 +131,8 @@ export function WorkListPage() {
         {showTabs ? (
           <SectionTabs
             items={[
-              { id: "mine", label: "Của tôi", count: mineCount.data || null },
-              { id: "shared", label: "Được chia sẻ với tôi", count: sharedCount.data || null },
+              { id: "mine", label: t.mine, count: mineCount.data || null },
+              { id: "shared", label: t.shared, count: sharedCount.data || null },
             ]}
             active={tab}
             base="/work"

@@ -1,8 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { parseFrame, SseDecoder } from "../src/modules/chat/sse.ts";
-import { emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, technicalNote, type FlowEntry, type StreamEvent, type Turn, type WireAnnotation } from "../src/modules/chat/turn.ts";
+import type { FlowEntry, StreamEvent, Turn, WireAnnotation } from "../src/modules/chat/turn.ts";
+
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { parseFrame, SseDecoder } = await import("../src/modules/chat/sse.ts");
+const { emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, technicalNote } = await import("../src/modules/chat/turn.ts");
 
 // --- SSE framing ----------------------------------------------------------
 

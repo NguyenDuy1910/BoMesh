@@ -4,7 +4,9 @@ import { Button, Dropdown, Header, Label } from "@heroui/react";
 import { BookOpen, Paperclip, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useRequireMember } from "@/modules/auth/gate";
 
 import { MAX_ATTACHMENTS, type ComposerAttachments } from "../attachments";
@@ -17,31 +19,32 @@ export function AttachMenu({ composer }: { composer: ComposerAttachments }) {
   const [picking, setPicking] = useState(false);
   const [open, setOpen] = useState(false);
   const requireMember = useRequireMember();
+  const t = useMessages(artifactsText).attach;
   return (
     <>
       <Dropdown isOpen={open} onOpenChange={(next) => (next ? requireMember(null, () => setOpen(true)) : setOpen(false))}>
-        <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label="Đính kèm tệp">
+        <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={t.attach}>
           <Paperclip aria-hidden />
         </Button>
         <Dropdown.Popover placement="bottom start">
           <Dropdown.Menu
-            aria-label="Đính kèm tệp"
+            aria-label={t.attach}
             onAction={(key) => {
               if (key === "upload") input.current?.click();
               else setPicking(true);
             }}
           >
             <Dropdown.Section>
-              <Header>Thêm vào tin nhắn này</Header>
-              <Dropdown.Item id="upload" textValue="Tải lên từ máy tính…">
+              <Header>{t.addToMessage}</Header>
+              <Dropdown.Item id="upload" textValue={t.upload}>
                 <Upload className="i" aria-hidden />
-                <Label>Tải lên từ máy tính…</Label>
-                <span className="t-xs muted ms-auto">Vào Tệp của tôi</span>
+                <Label>{t.upload}</Label>
+                <span className="t-xs muted ms-auto">{t.toMyFiles}</span>
               </Dropdown.Item>
-              <Dropdown.Item id="knowledge" textValue="Thêm từ kho tài liệu…">
+              <Dropdown.Item id="knowledge" textValue={t.fromKnowledge}>
                 <BookOpen className="i" aria-hidden />
-                <Label>Thêm từ kho tài liệu…</Label>
-                <span className="t-xs muted ms-auto">Đọc tại chỗ</span>
+                <Label>{t.fromKnowledge}</Label>
+                <span className="t-xs muted ms-auto">{t.readInPlace}</span>
               </Dropdown.Item>
             </Dropdown.Section>
           </Dropdown.Menu>
@@ -52,7 +55,7 @@ export function AttachMenu({ composer }: { composer: ComposerAttachments }) {
         type="file"
         multiple
         hidden
-        aria-label="Chọn tệp để đính kèm"
+        aria-label={t.chooseFiles}
         onChange={(e) => {
           const files = e.target.files ? Array.from(e.target.files) : [];
           e.target.value = "";
@@ -62,11 +65,11 @@ export function AttachMenu({ composer }: { composer: ComposerAttachments }) {
       <KnowledgePicker
         isOpen={picking}
         onOpenChange={setPicking}
-        title="Thêm từ kho tài liệu"
-        description="Trợ lý đọc các tài liệu này ngay tại chỗ. Không có gì bị sao chép; quy tắc truy cập vẫn được áp dụng."
+        title={t.pickerTitle}
+        description={t.pickerDescription}
         exclude={composer.files.map((f) => resourceId(f.item)).filter(Boolean)}
         room={MAX_ATTACHMENTS - composer.count}
-        roomFullText={`Tin nhắn này đã có ${MAX_ATTACHMENTS} tệp.`}
+        roomFullText={t.messageFull(MAX_ATTACHMENTS)}
         onAdd={composer.addRefs}
       />
     </>
@@ -83,6 +86,7 @@ export function useFileDrop(composer: ComposerAttachments): {
 } {
   const [over, setOver] = useState(false);
   const requireMember = useRequireMember();
+  const t = useMessages(artifactsText).attach;
   // Signing in re-renders the composer with the member's "My files": the files go to the composer as it is then.
   const latest = useRef(composer);
   latest.current = composer;
@@ -108,8 +112,8 @@ export function useFileDrop(composer: ComposerAttachments): {
     overlay: over ? (
       <div className="wk-drop" aria-hidden="true">
         <Upload className="i i-lg" />
-        <span className="medium">Thả tệp để đính kèm</span>
-        <span className="t-xs muted">PDF, Office, văn bản và CSV · tối đa 100 MB</span>
+        <span className="medium">{t.drop}</span>
+        <span className="t-xs muted">{t.dropHint}</span>
       </div>
     ) : null,
   };

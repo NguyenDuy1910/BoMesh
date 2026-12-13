@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { deleteItem, listItems, moveItem, quote, undeleteItem, updateItem } from "../api";
@@ -35,7 +36,7 @@ export function useCollectionOperations() {
           await deleteItem(ws, collection.name ?? "", { force: true });
           refresh();
           router.push(COLLECTIONS_HREF);
-          toast(`Đã lưu trữ “${name}”`, {
+          toast(textOf(collectionsText).operations.archived({ name }), {
             undo: () => {
               undeleteItem(ws, collection.name ?? "").then(() => {
                 refresh();
@@ -77,7 +78,8 @@ export function useFolderOperations() {
         try {
           const folder = await createFolder(ws, parent, values);
           refresh();
-          toast(`Đã tạo “${folder.displayName}”`, { action: { label: "Mở", onPress: () => onOpen(folder) } });
+          const t = textOf(collectionsText);
+          toast(t.common.created({ name: folder.displayName ?? "" }), { action: { label: t.common.open, onPress: () => onOpen(folder) } });
           return true;
         } catch (error) {
           fail(error);
@@ -93,7 +95,7 @@ export function useFolderOperations() {
         try {
           await updateItem(ws, name, { displayName: values.displayName, collection: { description: values.description } }, mask);
           refresh();
-          toast("Đã lưu thư mục", { undo: () => void updateItem(ws, name, before, mask).then(refresh, fail) });
+          toast(textOf(collectionsText).operations.folderSaved, { undo: () => void updateItem(ws, name, before, mask).then(refresh, fail) });
           return true;
         } catch (error) {
           fail(error);
@@ -108,7 +110,7 @@ export function useFolderOperations() {
         try {
           await moveItem(ws, name, to);
           refresh();
-          toast(`Đã di chuyển “${folder.displayName}” đến ${destination}`, { undo: () => void moveItem(ws, name, from).then(refresh, fail) });
+          toast(textOf(collectionsText).operations.moved({ name: folder.displayName ?? "", to: destination }), { undo: () => void moveItem(ws, name, from).then(refresh, fail) });
           return true;
         } catch (error) {
           fail(error);
@@ -136,8 +138,7 @@ export function useFolderOperations() {
           refresh();
           const docs = kids.filter((k) => k.itemKind === "DOCUMENT").length;
           const folders = kids.length - docs;
-          const what = [docs && plural(docs, "document"), folders && plural(folders, "folder")].filter(Boolean).join(" và ");
-          toast(`Đã xóa “${folder.displayName}”${what ? `. ${what} trong đó đã được chuyển sang ${upName}` : ""}`, {
+          toast(textOf(collectionsText).operations.removed({ name: folder.displayName ?? "", docs, folders, to: upName }), {
             undo: () =>
               void undeleteItem(ws, name)
                 .then(() => moveAll(kids.map((k) => k.name ?? ""), name))
@@ -164,7 +165,8 @@ export function useFolderOperations() {
           await setShares(name, shares);
           if (!own) await setInherit(name, false);
           refresh();
-          toast(own ? "Đã lưu quyền truy cập" : `Giờ chỉ những người bạn thêm mới đọc được “${folder.displayName}”`, {
+          const t = textOf(collectionsText).operations;
+          toast(own ? t.accessSaved : t.restricted({ name: folder.displayName ?? "" }), {
             undo: () => void (own ? setShares(name, before) : setInherit(name, true).then(() => setShares(name, []))).then(refresh, fail),
           });
           return true;
@@ -183,7 +185,7 @@ export function useFolderOperations() {
           await setInherit(name, true);
           await setShares(name, []);
           refresh();
-          toast(`“${folder.displayName}” lại có cùng quyền truy cập với ${sameAs}: ${who}`, {
+          toast(textOf(collectionsText).operations.inherited({ name: folder.displayName ?? "", sameAs, who }), {
             undo: () => void setShares(name, before).then(() => setInherit(name, false)).then(refresh, fail),
           });
           return true;

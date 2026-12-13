@@ -7,8 +7,10 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ChoiceGroup, Disclosure, FormSection, ItemIcon, List, ListItem, SaveBar, Segmented, SkeletonRows, SwitchRow, confirm, toast } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createMaterial, deleteMaterial, materialsOf } from "@/modules/knowledge/api";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
@@ -45,12 +47,13 @@ export function SettingsTab({ view }: { view: SpaceView }) {
 
 /** One collection to link (preview `kbRow`): a collection among the space's materials. */
 function CollectionSwitch({ entry, on, disabled, onChange }: { entry: LinkableBase; on: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
+  const t = useMessages(spacesText);
   const { base, readable } = entry;
   return (
     <SwitchRow
       title={<span translate="no">{base.displayName}</span>}
       label={base.displayName}
-      description={readable ? plural(base.collection?.documentCount ?? 0, "document") : "Bạn không thể đọc mục này"}
+      description={readable ? plural(base.collection?.documentCount ?? 0, "document") : t.settings.cantRead}
       isDisabled={disabled}
       isSelected={on}
       onChange={onChange}
@@ -59,6 +62,8 @@ function CollectionSwitch({ entry, on, disabled, onChange }: { entry: LinkableBa
 }
 
 function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
+  const t = useMessages(spacesText);
+  const m = useMessages();
   const { id: ws, workspace, hasModule } = useWorkspace();
   const router = useRouter();
   const qc = useQueryClient();
@@ -84,18 +89,11 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
   // Same pattern as Create: a Switch per collection, linked ones first.
   const toggleBase = (name: string, on: boolean) => setF({ ...f, bases: on ? [...f.bases, name] : f.bases.filter((b) => b !== name) });
   const takesRequests = hasModule("requests") && type.key !== "course";
+  const vis = t.settings.visibility;
   const visibility: { value: Visibility; title: string; description: string }[] = [
-    {
-      value: "open",
-      title: "Mở",
-      description: `Mọi thành viên trong ${workspace.displayName ?? "không gian làm việc"} đều có thể mở${catalog.data?.length ? " và gửi yêu cầu" : ""}.`,
-    },
-    { value: "discoverable", title: "Tìm thấy được", description: "Bất kỳ ai cũng có thể tìm thấy và yêu cầu tham gia." },
-    {
-      value: "members",
-      title: "Hiển thị công khai, chỉ thành viên",
-      description: type.join === "enrolled" ? "Mọi người có thể tìm thấy; chỉ thành viên đã đăng ký mới vào được." : "Mọi người có thể tìm thấy; chỉ thành viên mới vào được.",
-    },
+    { value: "open", title: vis.open, description: vis.openDesc({ workspace: workspace.displayName, requests: !!catalog.data?.length }) },
+    { value: "discoverable", title: vis.discoverable, description: vis.discoverableDesc },
+    { value: "members", title: vis.members, description: type.join === "enrolled" ? vis.membersEnrolledDesc : vis.membersDesc },
   ];
 
   async function save() {
@@ -123,7 +121,7 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
       ]);
       await invalidateSpaces(qc, ws);
       void qc.invalidateQueries({ queryKey: [ws, "items"] });
-      toast("Đã cập nhật cộng đồng");
+      toast(t.settings.updated);
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -134,9 +132,9 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
   // Archiving hides the space from everyone who depends on it, so it asks first (no typed name: that's for workspaces).
   async function archive() {
     const ok = await confirm({
-      title: `Lưu trữ ${space.displayName}?`,
-      description: "Thành viên sẽ mất trang cộng đồng, thông báo và hàng đợi. Kho tài liệu được liên kết và công việc đã lưu vẫn giữ nguyên.",
-      confirmLabel: "Lưu trữ cộng đồng",
+      title: t.settings.archiveTitle({ name: space.displayName ?? "" }),
+      description: t.settings.archiveDesc,
+      confirmLabel: t.settings.archiveSpace,
       tone: "danger",
     });
     if (!ok) return;
@@ -144,7 +142,7 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
       await deleteSpace(ws, sid, space.etag);
       await invalidateSpaces(qc, ws);
       router.push("/spaces");
-      toast(`Đã lưu trữ ${space.displayName}`, {
+      toast(t.settings.archived({ name: space.displayName ?? "" }), {
         undo: () =>
           void undeleteSpace(ws, sid)
             .then(() => invalidateSpaces(qc, ws))
@@ -158,27 +156,27 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
   return (
     <>
       <div className="sp-settings">
-        <FormSection title="Chi tiết" description="Hiển thị trên trang cộng đồng, trong Cộng đồng và trong tìm kiếm.">
+        <FormSection title={t.common.details} description={t.settings.detailsDesc}>
           <TextField value={f.name} onChange={(name) => setF({ ...f, name })} isRequired isInvalid={!!nameErr} maxLength={MAX_NAME}>
-            <Label>Tên</Label>
+            <Label>{t.common.name}</Label>
             <Input />
             <FieldError>{nameErr}</FieldError>
           </TextField>
           <TextField value={f.desc} onChange={(desc) => setF({ ...f, desc })} maxLength={200}>
             <Label>
-              Mô tả <span className="label__opt">(không bắt buộc)</span>
+              {t.settings.description} <span className="label__opt">{t.common.optional}</span>
             </Label>
             <TextArea rows={2} />
           </TextField>
         </FormSection>
-        <FormSection title="Tài liệu" description="Thành viên có thể đọc và hỏi về kho tài liệu được liên kết. Quyền truy cập của từng kho tài liệu vẫn được áp dụng.">
+        <FormSection title={m.nav.knowledge} description={t.settings.knowledgeDesc}>
           <div className="stack gap-4">
             {saved.map((b) => (
               <CollectionSwitch key={b.base.name} entry={b} on={f.bases.includes(b.base.name ?? "")} disabled={busy} onChange={(on) => toggleBase(b.base.name ?? "", on)} />
             ))}
             {rest.length ? (
               <div className="mt-8">
-                <Disclosure title="Liên kết kho tài liệu có sẵn" icon={LinkIcon} summary={picked ? `Đã chọn ${fmtNum(picked)}` : `${fmtNum(rest.length)} có thể liên kết`}>
+                <Disclosure title={t.common.linkExistingCollections} icon={LinkIcon} summary={picked ? t.common.selected(fmtNum(picked)) : t.settings.linkable(fmtNum(rest.length))}>
                   <div className="stack gap-4">
                     {rest.map((b) => (
                       <CollectionSwitch key={b.base.name} entry={b} on={f.bases.includes(b.base.name ?? "")} disabled={busy} onChange={(on) => toggleBase(b.base.name ?? "", on)} />
@@ -187,18 +185,18 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
                 </Disclosure>
               </div>
             ) : null}
-            {!cands.length ? <p className="t-sm muted">Chưa có kho tài liệu để liên kết.</p> : null}
+            {!cands.length ? <p className="t-sm muted">{t.settings.noCollections}</p> : null}
           </div>
         </FormSection>
         {takesRequests ? (
-          <FormSection title="Yêu cầu" description="Những gì mọi người có thể yêu cầu và bạn thường trả lời trong bao lâu. Thay đổi áp dụng ngay.">
+          <FormSection title={m.nav.requests} description={t.settings.requestsDesc}>
             <RequestTypes view={view} types={catalog.data} />
           </FormSection>
         ) : null}
-        <FormSection title="Ai có thể tìm thấy">
-          <ChoiceGroup label="Ai có thể tìm thấy" value={f.visibility} onChange={(visibility) => setF({ ...f, visibility })} options={visibility} isDisabled={busy} />
+        <FormSection title={t.settings.whoCanFind}>
+          <ChoiceGroup label={t.settings.whoCanFind} value={f.visibility} onChange={(visibility) => setF({ ...f, visibility })} options={visibility} isDisabled={busy} />
         </FormSection>
-        <FormSection title="Lưu trữ">
+        <FormSection title={t.settings.archive}>
           {view.can("spaces.delete") ? (
             <div className="card sp-danger">
               <div className="card__header">
@@ -206,44 +204,44 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
                   <Archive className="i" />
                 </span>
                 <div className="grow">
-                  <h3 className="card__title">Lưu trữ cộng đồng</h3>
-                  <p className="card__description">Ẩn với mọi người. Kho tài liệu được liên kết và công việc đã lưu vẫn giữ nguyên.</p>
+                  <h3 className="card__title">{t.settings.archiveSpace}</h3>
+                  <p className="card__description">{t.settings.archiveCardDesc}</p>
                 </div>
                 <Button variant="danger-soft" onPress={() => void archive()}>
                   <Archive aria-hidden />
-                  Lưu trữ
+                  {t.settings.archive}
                 </Button>
               </div>
             </div>
           ) : (
-            <p className="t-sm muted">Chỉ trưởng cộng đồng mới lưu trữ được cộng đồng này.</p>
+            <p className="t-sm muted">{t.settings.onlyLeads}</p>
           )}
         </FormSection>
       </div>
-      <SaveBar isDirty={dirty} isSaving={busy} saveLabel="Lưu thay đổi" onSave={() => void save()} onDiscard={() => setF(initial)} />
+      <SaveBar isDirty={dirty} isSaving={busy} saveLabel={t.common.saveChanges} onSave={() => void save()} onDiscard={() => setF(initial)} />
     </>
   );
 }
 
-const slaWords = (d: number | null) => (d === null ? "" : d <= 1 ? "Ngày làm việc tiếp theo" : `${d} ngày làm việc`);
-
 /** Request types (preview `requestTypesSection`): what people can ask this office or team for. Delete is immediate with Undo. */
 function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] | undefined }) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
+  const slaWords = (d: number | null) => (d === null ? "" : d <= 1 ? t.settings.nextWorkingDay : t.settings.workingDays(d));
   const [editing, setEditing] = useState<{ type?: RequestType } | null>(null);
   const canCreate = view.can("requestTypes.create");
   const canEdit = view.can("requestTypes.update");
   const canDelete = view.can("requestTypes.delete");
   if (!types) return <SkeletonRows rows={2} />;
 
-  async function remove(t: RequestType) {
+  async function remove(rt: RequestType) {
     try {
-      await deleteRequestType(t.name ?? "", t.etag);
+      await deleteRequestType(rt.name ?? "", rt.etag);
       void invalidateSpaces(qc, ws);
-      toast(`Đã xóa “${t.displayName}”`, {
+      toast(t.settings.deleted({ name: rt.displayName ?? "" }), {
         undo: () =>
-          void undeleteRequestType(t.name ?? "")
+          void undeleteRequestType(rt.name ?? "")
             .then(() => invalidateSpaces(qc, ws))
             .catch((e) => toast(errorMessage(e), { tone: "danger" })),
       });
@@ -255,7 +253,7 @@ function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] |
   const add = canCreate ? (
     <Button variant="tertiary" onPress={() => setEditing({})}>
       <Plus aria-hidden />
-      Loại yêu cầu mới
+      {t.settings.newRequestType}
     </Button>
   ) : null;
 
@@ -264,25 +262,25 @@ function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] |
       {types.length ? (
         <>
           <List>
-            {types.map((t) => (
+            {types.map((rt) => (
               <ListItem
-                key={t.name}
+                key={rt.name}
                 lead={<ItemIcon icon={ClipboardList} size="sm" />}
-                title={t.displayName}
+                title={rt.displayName}
                 contentTitle
-                description={[slaWords(slaDays(t)), plural(t.fields?.length ?? 0, "field"), t.rules?.length ? plural(t.rules.length, "quy tắc kiểm tra") : ""].filter(Boolean).join(" · ")}
+                description={[slaWords(slaDays(rt)), plural(rt.fields?.length ?? 0, "field"), rt.rules?.length ? plural(rt.rules.length, "validation rule") : ""].filter(Boolean).join(" · ")}
                 actions={
                   canEdit || canDelete ? (
                     <span className="reveal-on-hover">
                       <Menu
-                        label={`Tùy chọn cho ${t.displayName}`}
+                        label={t.settings.optionsFor({ name: rt.displayName ?? "" })}
                         nodes={[
-                          ...(canEdit ? [{ id: "edit", label: "Chỉnh sửa", icon: Pencil, run: () => setEditing({ type: t }) }] : []),
+                          ...(canEdit ? [{ id: "edit", label: t.common.edit, icon: Pencil, run: () => setEditing({ type: rt }) }] : []),
                           ...(canEdit && canDelete ? [{ sep: "1" }] : []),
-                          ...(canDelete ? [{ id: "delete", label: "Xóa", icon: Trash2, danger: true, run: () => void remove(t) }] : []),
+                          ...(canDelete ? [{ id: "delete", label: t.common.delete, icon: Trash2, danger: true, run: () => void remove(rt) }] : []),
                         ]}
                       >
-                        <Button isIconOnly size="sm" variant="ghost" aria-label={`Tùy chọn cho ${t.displayName}`} className="button--muted">
+                        <Button isIconOnly size="sm" variant="ghost" aria-label={t.settings.optionsFor({ name: rt.displayName ?? "" })} className="button--muted">
                           <MoreHorizontal aria-hidden />
                         </Button>
                       </Menu>
@@ -296,7 +294,7 @@ function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] |
         </>
       ) : (
         <div className="stack gap-12">
-          <p className="t-sm muted">{`${view.space.displayName} chưa nhận yêu cầu. Thêm một loại và nó sẽ xuất hiện trong Yêu cầu → Yêu cầu mới.`}</p>
+          <p className="t-sm muted">{t.settings.noRequestTypes({ space: view.space.displayName ?? "" })}</p>
           {add ? <div>{add}</div> : null}
         </div>
       )}
@@ -305,15 +303,11 @@ function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] |
   );
 }
 
-const SLA_OPTS = [
-  { value: "1", label: "Ngày hôm sau" },
-  { value: "2", label: "2 ngày" },
-  { value: "3", label: "3 ngày" },
-  { value: "5", label: "5 ngày" },
-];
+const SLA_DAYS = ["1", "2", "3", "5"];
 
 /** New or edit request type (preview `M['sp-rt']`). */
 function RequestTypeDialog({ view, type, onClose }: { view: SpaceView; type?: RequestType; onClose: () => void }) {
+  const t = useMessages(spacesText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
   const [name, setName] = useState(type?.displayName ?? "");
@@ -321,8 +315,9 @@ function RequestTypeDialog({ view, type, onClose }: { view: SpaceView; type?: Re
   const [sla, setSla] = useState(String(slaDays(type) ?? 2));
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
-  const err = tried && !name.trim() ? "Đặt tên cho điều mọi người có thể yêu cầu." : "";
-  const kept = type ? [plural(type.fields?.length ?? 0, "field"), type.rules?.length ? plural(type.rules.length, "quy tắc kiểm tra") : ""].filter(Boolean).join(" · ") : "";
+  const err = tried && !name.trim() ? t.settings.typeNameRequired : "";
+  const kept = type ? [plural(type.fields?.length ?? 0, "field"), type.rules?.length ? plural(type.rules.length, "validation rule") : ""].filter(Boolean).join(" · ") : "";
+  const slaOptions = SLA_DAYS.map((value) => ({ value, label: value === "1" ? t.settings.nextDay : t.settings.days(Number(value)) }));
 
   async function save() {
     setTried(true);
@@ -333,10 +328,10 @@ function RequestTypeDialog({ view, type, onClose }: { view: SpaceView; type?: Re
     try {
       if (type?.name) {
         await updateRequestType(type.name, { ...data, etag: type.etag }, ["displayName", "description", "slaDuration"]);
-        toast("Đã cập nhật loại yêu cầu");
+        toast(t.settings.typeUpdated);
       } else {
-        const made = await createRequestType(ws, view.sid, { ...data, fields: [{ key: "details", displayName: "Chi tiết", type: "TEXT", required: true }] });
-        toast(`Mọi người giờ có thể yêu cầu “${n}”`, {
+        const made = await createRequestType(ws, view.sid, { ...data, fields: [{ key: "details", displayName: t.common.details, type: "TEXT", required: true }] });
+        toast(t.settings.nowRequestable({ name: n }), {
           undo: () =>
             void deleteRequestType(made.name ?? "", made.etag)
               .then(() => invalidateSpaces(qc, ws))
@@ -358,41 +353,39 @@ function RequestTypeDialog({ view, type, onClose }: { view: SpaceView; type?: Re
       guard={busy}
       size="md"
       icon={ClipboardList}
-      title={type ? "Sửa loại yêu cầu" : "Loại yêu cầu mới"}
-      description="Loại này xuất hiện trong Yêu cầu → Yêu cầu mới, và các yêu cầu sẽ vào hàng chờ của cộng đồng này."
+      title={type ? t.settings.editRequestType : t.settings.newRequestType}
+      description={t.settings.requestTypeDesc}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
             {type ? <Check aria-hidden /> : <Plus aria-hidden />}
-            {type ? "Lưu thay đổi" : "Thêm loại yêu cầu"}
+            {type ? t.common.saveChanges : t.settings.addRequestType}
           </Button>
         </>
       }
     >
       <div className="stack gap-16">
         <TextField value={name} onChange={setName} isRequired isInvalid={!!err} maxLength={60} autoFocus>
-          <Label>Tên</Label>
-          <Input placeholder="VD: Laptop mới" />
+          <Label>{t.common.name}</Label>
+          <Input placeholder={t.settings.typePlaceholder} />
           <FieldError>{err}</FieldError>
         </TextField>
         <TextField value={desc} onChange={setDesc} maxLength={160}>
           <Label>
-            Dùng để làm gì <span className="label__opt">(không bắt buộc)</span>
+            {t.settings.whatFor} <span className="label__opt">{t.common.optional}</span>
           </Label>
-          <TextArea rows={2} placeholder="Một dòng mọi người đọc trước khi chọn." />
+          <TextArea rows={2} placeholder={t.settings.whatForPlaceholder} />
         </TextField>
         <div className="field">
-          <span className="label">Thời gian xử lý thường lệ</span>
-          <Segmented label="Thời gian xử lý thường lệ" value={sla} onChange={setSla} options={SLA_OPTS} />
-          <div className="description">Ngày làm việc. Nhân viên thấy đây là SLA trong hàng chờ.</div>
+          <span className="label">{t.settings.turnaround}</span>
+          <Segmented label={t.settings.turnaround} value={sla} onChange={setSla} options={slaOptions} />
+          <div className="description">{t.settings.turnaroundHint}</div>
         </div>
         <p className="t-sm muted">
-          {type
-            ? `${kept} giữ nguyên.`
-            : "Mọi người mô tả nhu cầu trong một trường Chi tiết. Trợ lý kiểm tra chính sách của cộng đồng trước khi gửi."}
+          {type ? t.settings.kept({ what: kept }) : t.settings.newTypeHint}
         </p>
       </div>
     </KnowledgeModal>

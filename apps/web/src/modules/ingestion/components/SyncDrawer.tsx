@@ -6,13 +6,14 @@ import { CircleCheck, CircleX, Clock, History, RotateCcw, Square, TriangleAlert,
 import clsx from "clsx";
 
 import { Callout, EmptyState, FileIcon, List, ListItem, SkeletonRows, StatusChip, toast } from "@/components/ui";
-import { fmtDateTime, fmtDuration, fmtNum, plural } from "@/lib/format";
-import { serverText } from "@/lib/i18n";
+import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
+import { fmtDateTime, fmtDuration, fmtNum } from "@/lib/format";
+import { serverText, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import type { SourceActions } from "../actions";
 import { getSync, type Connection, type Source, type Sync } from "../api";
-import { appName, isReviewFirst, sourceName, syncDuration, syncStatus, syncTotals, TRIGGER_LABEL } from "../model";
+import { appName, isReviewFirst, sourceName, syncDuration, syncStatus, syncTotals, triggerLabel } from "../model";
 import { openReconnect } from "../overlays";
 import { ingestionKeys, useSource } from "../queries";
 import { Sheet, SheetSection } from "./Sheet";
@@ -33,43 +34,45 @@ const STEP_ICON: Record<Exclude<StepState, "active">, LucideIcon> = { done: Circ
  * changes; making them searchable is a separate processing run, so the last
  * step reflects what the source still has waiting or in review.
  */
-function syncSteps(sync: Sync, source: Source | undefined, app: string): Step[] {
-  const t = syncTotals(sync);
-  const changed = t.added + t.updated + t.removed;
+function syncSteps(sync: Sync, source: Source | undefined, app: string, t: IngestionText): Step[] {
+  const c = syncTotals(sync);
+  const s = t.sync.step;
+  const changed = c.added + c.updated + c.removed;
   const elapsed = syncDuration(sync);
-  if (sync.state === "FAILED" && !changed && !t.failed) {
+  if (sync.state === "FAILED" && !changed && !c.failed) {
     return [
-      { label: "Tìm thay đổi", state: "failed", note: `Không mở được ${app}`, ms: elapsed },
-      { label: "Đọc tài liệu", state: "pending", note: "Chưa bắt đầu" },
-      { label: "Cho phép tra cứu", state: "pending", note: "Chưa bắt đầu" },
+      { label: s.find, state: "failed", note: s.couldntOpen({ app }), ms: elapsed },
+      { label: s.read, state: "pending", note: s.notStarted },
+      { label: s.searchable, state: "pending", note: s.notStarted },
     ];
   }
   if (sync.state === "RUNNING") {
     return [
-      { label: "Tìm thay đổi", state: "active", note: `Đã tìm thấy ${plural(changed + t.failed, "tài liệu đã thay đổi")} cho đến nay` },
-      { label: "Đọc tài liệu", state: changed ? "active" : "pending", note: `Đã đọc ${t.added + t.updated}` },
-      { label: "Cho phép tra cứu", state: "pending", note: "Đang chờ" },
+      { label: s.find, state: "active", note: s.foundSoFar(changed + c.failed) },
+      { label: s.read, state: changed ? "active" : "pending", note: s.readCount(c.added + c.updated) },
+      { label: s.searchable, state: "pending", note: s.waiting },
     ];
   }
   const waiting = source?.pendingDocumentCount ?? 0;
   const review = source?.inReviewCount ?? 0;
   const last = !source
-    ? "Đã ngắt kết nối nguồn dữ liệu"
+    ? t.common.sourceDisconnected
     : review && isReviewFirst(source)
-      ? `${plural(review, "document")} đang chờ duyệt`
+      ? s.inReview(review)
       : waiting
-        ? `${plural(waiting, "document")} đang chờ xử lý`
-        : `${fmtNum(t.added + t.updated)} sẵn sàng cho câu hỏi`;
+        ? t.common.waitingToProcess(waiting)
+        : s.ready(c.added + c.updated);
   return [
-    { label: "Tìm thay đổi", state: "done", note: `Đã tìm thấy ${plural(changed + t.failed, "tài liệu đã thay đổi")}` },
-    { label: "Đọc tài liệu", state: t.failed ? "warn" : "done", note: `Đã đọc ${t.added + t.updated}${t.failed ? ` · Không đọc được ${t.failed}` : ""}`, ms: elapsed },
-    { label: "Cho phép tra cứu", state: waiting || (review && source && isReviewFirst(source)) ? "pending" : "done", note: last },
+    { label: s.find, state: "done", note: s.found(changed + c.failed) },
+    { label: s.read, state: c.failed ? "warn" : "done", note: c.failed ? s.readWithFailures({ read: c.added + c.updated, failed: c.failed }) : s.readCount(c.added + c.updated), ms: elapsed },
+    { label: s.searchable, state: waiting || (review && source && isReviewFirst(source)) ? "pending" : "done", note: last },
   ];
 }
 
 /** The sync drawer (preview `DR['src-run']`), opened by `?sync=<source id>.<sync id>`. */
 export function SyncDrawer({ param, connections, actions }: { param: string | null; connections: ReadonlyMap<string, Connection>; actions: SourceActions }) {
   const { id, name: workspace, can } = useWorkspace();
+  const t = useMessages(ingestionText);
   const { set } = useParamState();
   const [sourceId = "", syncId = ""] = (param ?? "").split(".");
   const syncName = param ? `${workspace}/sources/${sourceId}/syncs/${syncId}` : "";
@@ -87,8 +90,8 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
   const sync = query.data;
   if (!sync) {
     return (
-      <Sheet isOpen onClose={close} title={query.isError ? "Không tìm thấy lần đồng bộ" : "Đồng bộ"}>
-        {query.isError ? <EmptyState icon={History} title="Lần đồng bộ này không còn khả dụng" /> : <SkeletonRows rows={5} />}
+      <Sheet isOpen onClose={close} title={query.isError ? t.sync.notFound : t.sync.title}>
+        {query.isError ? <EmptyState icon={History} title={t.sync.gone} /> : <SkeletonRows rows={5} />}
       </Sheet>
     );
   }
@@ -97,22 +100,22 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
   const connection = source ? connections.get(source.connection) : undefined;
   const app = appName(connection?.connector);
   const manage = can("sources.create");
-  const t = syncTotals(sync);
+  const c = syncTotals(sync);
   const elapsed = syncDuration(sync);
   const status = syncStatus(sync);
-  const who = sync.trigger ? TRIGGER_LABEL[sync.trigger] : "";
+  const who = sync.trigger ? triggerLabel(sync.trigger) : "";
 
   let top = null;
   if (sync.state === "FAILED")
     top = (
       <Callout
         tone="danger"
-        title={`Không kết nối được tới ${app}`}
-        description={sync.error?.message ? serverText(sync.error.message) : "Lần đồng bộ đã dừng trước khi hoàn tất."}
+        title={t.sync.couldntReach({ app })}
+        description={sync.error?.message ? serverText(sync.error.message) : t.sync.stoppedEarly}
         actions={
           connection && connection.state !== "ACTIVE" && manage ? (
             <Button size="sm" variant="primary" onPress={() => openReconnect(connection.name ?? "")}>
-              Kết nối lại
+              {t.common.reconnect}
             </Button>
           ) : null
         }
@@ -121,16 +124,16 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
   if (sync.state === "RUNNING")
     top = (
       <Card variant="secondary" className="src-live">
-        <span className="medium">{plural(t.added + t.updated, "document")} cho đến nay</span>
+        <span className="medium">{t.common.documentsSoFar(c.added + c.updated)}</span>
       </Card>
     );
 
   const tiles: ["added" | "updated" | "failed" | "removed", string, number][] = [
-    ["added", "Đã thêm", t.added],
-    ["updated", "Đã cập nhật", t.updated],
-    ["failed", "Lỗi", t.failed],
+    ["added", t.sync.added, c.added],
+    ["updated", t.sync.updated, c.updated],
+    ["failed", t.sync.failed, c.failed],
   ];
-  if (t.removed) tiles.push(["removed", "Đã gỡ", t.removed]);
+  if (c.removed) tiles.push(["removed", t.sync.removed, c.removed]);
 
   const failures = sync.failures ?? [];
   const syncing = source?.lastSync?.state === "RUNNING";
@@ -138,7 +141,7 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
     if (!source) return;
     const next = await actions.syncNow(source);
     if (!next) return;
-    toast(`Đang thử lại ${plural(failures.length, "document")}…`, { tone: "accent" });
+    toast(t.sync.retrying(failures.length), { tone: "accent" });
     set({ sync: `${sourceId}.${next.name?.split("/").pop() ?? ""}` });
   };
 
@@ -147,18 +150,18 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
       isOpen
       onClose={close}
       lead={<SourceAppIcon source={source} connections={connections} size="lg" />}
-      title={source ? sourceName(source) : "Đã gỡ nguồn dữ liệu"}
+      title={source ? sourceName(source) : t.common.removedSource}
       description={`${fmtDateTime(sync.startTime)}${who ? ` · ${who}` : ""}`}
       footer={
         source ? (
           <>
             <Button variant="secondary" onPress={() => set({ sync: null, open: sourceId })}>
-              Mở bản gốc
+              {t.sync.openSource}
             </Button>
             {manage && failures.length ? (
               <Button variant="primary" isDisabled={syncing} onPress={() => void retry()}>
                 <RotateCcw className="i" aria-hidden />
-                Thử lại mục lỗi
+                {t.sync.retryFailed}
               </Button>
             ) : null}
           </>
@@ -168,7 +171,7 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
       <section className="drawer__section">
         <div className="row gap-8 wrap mb-16">
           <StatusChip kind="run" value={status} />
-          {sync.state !== "RUNNING" && elapsed ? <span className="t-sm muted">Mất {fmtDuration(elapsed)}</span> : null}
+          {sync.state !== "RUNNING" && elapsed ? <span className="t-sm muted">{t.sync.took({ duration: fmtDuration(elapsed) })}</span> : null}
         </div>
         {top ? <div className="mb-16">{top}</div> : null}
         {sync.state === "RUNNING" ? null : (
@@ -182,9 +185,9 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
           </div>
         )}
       </section>
-      <SheetSection title="Các bước">
+      <SheetSection title={t.sync.steps}>
         <ol className="src-timeline">
-          {syncSteps(sync, source, app).map((step) => {
+          {syncSteps(sync, source, app, t).map((step) => {
             const Icon = step.state === "active" ? null : STEP_ICON[step.state];
             return (
               <li key={step.label} className={`src-timeline__step src-timeline__step--${step.state}`}>
@@ -200,10 +203,10 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
         </ol>
       </SheetSection>
       {failures.length ? (
-        <SheetSection title="Không đọc được">
+        <SheetSection title={t.sync.unreadable}>
           <List>
             {failures.map((f, i) => (
-              <ListItem key={`${f.resourceId}-${i}`} lead={<FileIcon name={f.displayName} size="sm" />} title={f.displayName || f.resourceId || "Tệp"} contentTitle description={f.message ? serverText(f.message) : "Không đọc được tệp này."} />
+              <ListItem key={`${f.resourceId}-${i}`} lead={<FileIcon name={f.displayName} size="sm" />} title={f.displayName || f.resourceId || t.sync.file} contentTitle description={f.message ? serverText(f.message) : t.sync.fileUnreadable} />
             ))}
           </List>
         </SheetSection>

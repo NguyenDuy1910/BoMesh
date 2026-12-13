@@ -3,7 +3,9 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { resourceId } from "@/lib/api/client";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { listRootCollections, testItemPermissions, type Item } from "@/modules/knowledge/api";
 
@@ -44,7 +46,8 @@ export function useVersions(artifact: string | null | undefined, current: string
     queryFn: () => listRevisions(id, key),
     enabled: !!key,
   });
-  const versions = useMemo(() => versionsOf(query.data ?? []), [query.data]);
+  const t = useMessages(artifactsText);
+  const versions = useMemo(() => versionsOf(query.data ?? [], t), [query.data, t]);
   return { ...query, versions };
 }
 
@@ -84,7 +87,7 @@ export function usePublishTargets({ enabled = true }: { enabled?: boolean } = {}
       const targets = roots.filter((_, i) => allowed[i]).map((item) => ({ item, personal: item.itemType === "PERSONAL" }));
       const personal = member?.personalCollection;
       if (personal && !targets.some((t) => t.item.name === personal)) {
-        targets.push({ item: { name: personal, displayName: "Tệp của tôi", itemKind: "COLLECTION", itemType: "PERSONAL", collection: {} }, personal: true });
+        targets.push({ item: { name: personal, displayName: textOf().nav.myFiles, itemKind: "COLLECTION", itemType: "PERSONAL", collection: {} }, personal: true });
       }
       return targets.sort((a, b) => Number(a.personal) - Number(b.personal));
     },

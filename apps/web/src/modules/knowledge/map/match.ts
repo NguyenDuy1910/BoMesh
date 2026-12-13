@@ -1,3 +1,4 @@
+// i18n-exempt: examples of matching Vietnamese content (diacritics), not interface text
 /**
  * Find in the map (preview `features/atlas.js`): every typed word must start a word of the name. Words typed with
  * Vietnamese marks match those marks exactly ("đơn" finds "Đơn xin…", not "động"); words typed without marks match any
@@ -11,6 +12,7 @@ const lower = (s: string) => s.normalize("NFC").toLowerCase();
 /** Lower-case, mark-free; one character per character so match offsets map back to the original. */
 export const fold = (s: string) =>
   lower(s).replace(/[^\u0000-\u007f]/g, (ch) =>
+    // i18n-exempt: "đ" is diacritic folding of content
     ch === "đ"
       ? "d"
       : ch
