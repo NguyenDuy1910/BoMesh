@@ -376,10 +376,13 @@ test("a commentary note never enters the flow before work the reader never sees,
   assert.deepEqual(placed(turn), { "text-0": "status" }, "it waits until what follows is known");
   turn = run([call(1, "c1", "knowledge_search")], turn);
   assert.deepEqual(placed(turn), { "text-0": "flow" }, "above a search it joins the flow");
-
   turn = run([...note(2, "Tôi sẽ tạo bảng tính."), call(3, "c2", "run_shell")], turn);
   assert.equal(placed(turn)["text-2"], "status", "above hidden work it is only the live row's words");
-  turn = run([{ type: "response.output_item.done", output_index: 4, item: { type: "function_call_output", call_id: "c2", output: JSON.stringify({ results: [{ exit_code: 0 }] }) } }], turn);
+  turn = run([{ type: "response.output_item.done", output_index: 4, item: { type: "function_call_output", call_id: "c2", output: JSON.stringify({ results: [{ exit_code: 1 }] }) } }, ...note(5, "Tên trang tính có dấu “/”; tôi sẽ sửa rồi chạy lại."), call(6, "c3", "run_shell")], turn);
+  assert.equal(placed(turn)["text-5"], "gone", "a note in the middle of hidden work never shows, not even in the live row");
+  assert.equal(placed(turn)["text-2"], "status", "the note that opened the work stays the live row's words while it runs");
+  turn = run([{ type: "response.output_item.done", output_index: 7, item: { type: "function_call_output", call_id: "c3", output: JSON.stringify({ results: [{ exit_code: 0 }] }) } }, ...note(8, "Tôi sẽ tìm thêm quy định liên quan."), call(9, "c4", "knowledge_search")], turn);
   assert.equal(placed(turn)["text-2"], "gone", "and goes with that work");
+  assert.equal(placed(turn)["text-8"], "flow", "a note above a search after hidden work joins the flow");
   assert.equal(placed(turn)["text-0"], "flow", "a note already in the flow stays");
 });

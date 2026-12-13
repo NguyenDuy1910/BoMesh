@@ -479,11 +479,12 @@ are generic and the same for every format.
   same text settles into a note (a change of style, never of place). Text the
   provider marks `phase: commentary` (it reaches the client unchanged) is a
   note from its first word and shows once what follows it is known: above an
-  action the reader sees it joins the flow; above work that is never shown it
-  is only the live row's words while that work runs. Only actions the
-  reader can use are rows: a search (its query as the arguments stream, then
-  its documents as cards —
-  `tool_completed.sources`, opening the Original at the found passage, its
+  action the reader sees it joins the flow; the note that opens work that is
+  never shown is only the live row's words while that work runs, and a note
+  written in the middle of such work never shows. Only actions the reader can
+  use are rows: a search (its query as the arguments stream, then its
+  documents as cards — `tool_completed.sources`, opening the Original at the
+  found passage, its
   `highlights` marked) and a read of a document. The work behind an answer or
   a file — the sandbox, a skill's instructions, code and its output, looking
   at a sandbox file, exporting it — is never shown: the answer and the file

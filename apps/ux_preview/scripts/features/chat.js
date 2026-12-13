@@ -658,9 +658,18 @@ function flowHtml(m, ctx) {
   // rest as it leaves the view: foldOutOfView); the summary line takes the first item's place when that one folds.
   const pending = revealNew() ? folding.get(m.id) : null;
   const isFolded = si => done && !open && (!pending || pending.has(si));
-  // A note waits until what follows it is known: above a step the reader sees it joins the flow; above work that is
-  // never shown it is only the live row's words while that work runs, then gone with it.
-  const placeNote = si => { const next = work[si + 1]; if (!next) return streaming ? 'status' : 'flow'; if (!visibleWork(next)) return next.live ? 'status' : 'gone'; return 'flow'; };
+  // A note shows once what is around it is known (web `notePlacement`): above a step the reader sees it joins the flow;
+  // a note that opens work the reader never sees is the live row's words while that work runs, then gone with it; a
+  // note in the middle of such work (after a hidden step) never shows.
+  const hiddenAt = i => !!work[i] && work[i].k !== 'note' && !visibleWork(work[i]);
+  const placeNote = si => {
+    const next = work[si + 1];
+    if ((next && !hiddenAt(si + 1)) || (!next && !streaming)) return 'flow';
+    if (hiddenAt(si - 1)) return 'gone';
+    let j = si + 1;
+    while (j < work.length && (hiddenAt(j) || work[j].k === 'note')) j += 1;
+    return work.slice(si + 1, j).some(s => s.live && s.k !== 'note') || (streaming && j === work.length) ? 'status' : 'gone';
+  };
   const inFlow = (s, si) => (s.k === 'note' ? placeNote(si) === 'flow' : visibleWork(s));
   const said = work.map((s, si) => (s.k === 'note' && !s.live && placeNote(si) === 'status' ? s.text : '')).filter(Boolean).at(-1);
   const items = [];
