@@ -144,6 +144,7 @@ function renderProto() {
     ${pb(stateable ? ({ live: 'Live', loading: 'Loading', empty: 'Empty', error: 'Error' })[S.navLoading ? 'loading' : S.pageState] : 'State', '', { menu: 'proto-state', icon: 'layers' })}
     ${pb((S.revealMode || 'new') === 'new' ? 'Answers: new' : 'Answers: current', '', { menu: 'proto-reveal', icon: 'sparkles', tip: 'How an answer appears while it is written' })}
     ${pb('', '', { menu: 'proto-appearance', icon: 'palette', tip: 'Mode and theme' })}
+    ${pb(S.lang.toUpperCase(), '', { menu: 'lang', icon: 'globe', tip: 'Interface language' })}
     ${pb('', 'proto-device', { value: 'desktop', icon: 'monitor', pressed: S.device === 'desktop', tip: 'Desktop' })}
     ${pb('', 'proto-device', { value: 'tablet', icon: 'tablet', pressed: S.device === 'tablet', tip: 'Tablet (834 px)' })}
     ${pb('', 'proto-device', { value: 'phone', icon: 'smartphone', pressed: S.device === 'phone', tip: 'Phone (390 px)' })}

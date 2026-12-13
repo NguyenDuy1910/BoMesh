@@ -1,20 +1,21 @@
 'use strict';
-/* Interface language: Vietnamese only, for now (a later phase designs multilingual support; the web client writes
-   its Vietnamese directly in the code). The prototype's screens are still written in English and a MutationObserver
+/* Interface language: Vietnamese (the default) or English, a personal preference (localization-standards §12).
+   The prototype's screens are written in English, the English UI copy. In Vietnamese a MutationObserver
    localizes every rendered node before paint using scripts/i18n/vi.js:
      exact:    "Save"                → "Lưu"
      patterns: "Updated {0}"         → "Cập nhật {0}" ({n} captures runtime values,
                                         which are themselves localized when known)
    Text nodes plus placeholder / aria-label / title / data-tip / alt are
    covered. Numbers, dates, relative times and "N things" counters come from
-   util.js formatters (uiLocale, rel, plural). There is no language switch anywhere.
+   util.js formatters (uiLocale, rel, plural). Switching (setLang) re-renders at once with an Undo toast.
    Content is never translated: documents, answers, quotes, user input and
    workspace data (collection, concept and document names) stay in the
    language they were written in. Mark extra content with translate="no". */
 
-/** [code, native name, English name]. */
-const UI_LANGS = [['vi', 'Tiếng Việt', 'Vietnamese']];
+/** [code, native name]: each language is named in itself, so a reader finds theirs whatever the interface shows. */
+const UI_LANGS = [['vi', 'Tiếng Việt'], ['en', 'English']];
 S.lang = 'vi';
+const langName = code => UI_LANGS.find(([c]) => c === code)?.[1] || code;
 
 const SKIP_SEL = '[translate="no"], .chat-answer, .chat-bubble, .doc-page, .doc-note, .pv-quote, .chat-starter__prompt, script, style, textarea, code, pre, [contenteditable="true"]';
 const ATTRS = ['placeholder', 'aria-label', 'title', 'data-tip', 'alt'];
@@ -117,3 +118,12 @@ new MutationObserver(muts => {
     label is defined, as the web catalog does (localization-standards §3), instead of by the shared dictionary. */
 const inLang = (en, vi) => (S.lang === 'vi' ? vi : en);
 function applyLang() { document.documentElement.lang = S.lang; }
+/** Switch the interface language: everything re-renders in it at once; the toast offers Undo. */
+function setLang(lang, { undo = true } = {}) {
+  if (lang === S.lang || !UI_LANGS.some(([c]) => c === lang)) return;
+  const before = S.lang;
+  S.lang = lang; applyLang(); persist();
+  if (S.menu) closeMenu(false);
+  render(); if (S.modal) refreshLayer(); renderProto();
+  if (undo) toast(`Language changed to ${langName(lang)}`, { action: { label: 'Undo', run: () => setLang(before, { undo: false }) } });
+}
