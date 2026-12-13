@@ -538,6 +538,17 @@ const STEPS = { search: { icon: 'search', live: 'Searching your knowledge' }, re
 const stepShown = s => !!STEPS[s.k];
 /** Flow entries the reader sees: notes, limits and the steps shown. */
 const visibleWork = s => s.k === 'note' || s.k === 'limit' || stepShown(s);
+/** A note about the work behind the answer rather than for the reader (web `technicalNote`, same patterns): code or
+    markup, paths and code file types, the tools and libraries the work runs, the commands it runs again, the errors
+    it fixes. Such a note never shows; every other note does. */
+const TECHNICAL_NOTE = [
+  /`|[{}]|=>|==|\w\(\)/u,
+  /(?:^|[\s("“'])(?:~|\.{1,2})?\/[\w.-]+\/[\w./-]*/u,
+  /sandbox:|file:\/\/|\.(?:py|js|ts|sh|json|ipynb|log)\b/iu,
+  /\b(?:python|pip|openpyxl|pandas|numpy|matplotlib|libreoffice|soffice|reportlab|bash|shell|terminal|sandbox|script|stderr|stdout|traceback|exit code|run_shell|read_resource|inspect_resource|materialize_sandbox_resource|export_sandbox_file|knowledge_search)\b/iu,
+  /(?:đường dẫn|thư mục|câu lệnh|dòng lệnh|chạy lệnh|chạy mã|chạy code|chạy lại|mã nguồn|thư viện|biến môi trường|cú pháp|bị lỗi|gặp lỗi|báo lỗi|sửa lỗi|không cho phép|không hợp lệ|không hỗ trợ|file path|command|run again|rerun|run the code|syntax error|library|not allowed|invalid|not supported)/iu,
+];
+const technicalNote = text => TECHNICAL_NOTE.some(p => p.test(text || ''));
 /** A limit the turn ran into (`runtime_limit`), by its kind: one quiet row where it happened. An unknown kind shows nothing. */
 const LIMIT_NOTE = {
   steps: 'Stopped: reached the step limit',
@@ -660,20 +671,11 @@ function flowHtml(m, ctx) {
   // rest as it leaves the view: foldOutOfView); the summary line takes the first item's place when that one folds.
   const pending = revealNew() ? folding.get(m.id) : null;
   const isFolded = si => done && !open && (!pending || pending.has(si));
-  // A note shows once what is around it is known (web `notePlacement`): above a step the reader sees it joins the flow;
-  // a note that opens work the reader never sees is the live row's words while that work runs, then gone with it; a
-  // note in the middle of such work (after a hidden step) never shows.
-  const hiddenAt = i => !!work[i] && work[i].k !== 'note' && !visibleWork(work[i]);
-  const placeNote = si => {
-    const next = work[si + 1];
-    if ((next && !hiddenAt(si + 1)) || (!next && !streaming)) return 'flow';
-    if (hiddenAt(si - 1)) return 'gone';
-    let j = si + 1;
-    while (j < work.length && (hiddenAt(j) || work[j].k === 'note')) j += 1;
-    return work.slice(si + 1, j).some(s => s.live && s.k !== 'note') || (streaming && j === work.length) ? 'status' : 'gone';
-  };
+  // A note shows whole once written, wherever it was written, unless it is technical (web `notePlacement`,
+  // `technicalNote`): what it is about decides, not what follows it — a note above work the reader never sees still
+  // tells them what is being done.
+  const placeNote = si => (work[si].live ? 'wait' : technicalNote(work[si].text) ? 'gone' : 'flow');
   const inFlow = (s, si) => (s.k === 'note' ? placeNote(si) === 'flow' : visibleWork(s));
-  const said = work.map((s, si) => (s.k === 'note' && !s.live && placeNote(si) === 'status' ? s.text : '')).filter(Boolean).at(-1);
   const items = [];
   const first = work.findIndex(inFlow);
   if (done && first >= 0 && show && (open || isFolded(first))) {
@@ -687,12 +689,12 @@ function flowHtml(m, ctx) {
     if (s.k === 'note') { if (inFlow(s, si)) items.push(tag(textItem(`<div class="chat-answer chat-answer--note">${X.reveal.html(s.text, inlineOf({ cite: () => '' }))}</div>`, { note: true, folded: hide }), si)); }
     else if (s.k === 'limit') { if (show && !hide && LIMIT_NOTE[s.limit]) items.push(tag(limitRow(s), si)); }
     else if (show && !hide && stepShown(s)) items.push(tag(actionRow(m, s, si), si));
-    else if (s.live && streaming) items.push(liveRow(said || liveLabel(s)));
+    else if (s.live && streaming) items.push(liveRow(liveLabel(s)));
   });
   const writing = streaming && m.phase === 'write';
   const busy = work.some(s => s.live && s.k !== 'note');
   // A finished answer is the last word: nothing is being thought while the turn is stored.
-  if (streaming && !writing && !busy && !m.text) items.push(liveRow(said || 'Thinking'));
+  if (streaming && !writing && !busy && !m.text) items.push(liveRow('Thinking'));
   if (revealNew()) { if (m.text || X.reveal.get(`${m.id}:a`, m.text || '')) items.push(textItem(revealHtml(`${m.id}:a`, m.text || '', ctx, 'chat-answer'), { note: false, k: `${m.id}:a` })); }
   else if (m.text || writing) items.push(textItem(`<div class="chat-answer">${writing ? currentHtml(m.text || '', ctx) : X.reveal.html(m.text, inlineOf(ctx))}</div>`, { note: false, k: `${m.id}:a` }));
   return items.length ? `<div class="chat-flow">${items.join('')}</div>` : '';

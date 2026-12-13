@@ -489,8 +489,10 @@ function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] 
       const words = it.parts.map((p) => p.text).join("");
       const note = i <= lastAction || it.phase === "commentary";
       const live = streaming && !it.done;
-      if (open) {
-        open.text += words;
+      // Consecutive items of one kind are one entry (a paragraph break between them); commentary and answer text
+      // never share one, so a note keeps its own placement.
+      if (open && open.commentary === (it.phase === "commentary")) {
+        open.text += `\n\n${words}`;
         open.note ||= note;
         open.live ||= live;
       } else {
@@ -513,36 +515,36 @@ function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] 
   return flow.filter((e) => e.kind !== "text" || e.text.trim());
 }
 
-/** Where a note the model marked as commentary goes: into the flow, as the live row's words, or nowhere. */
-export type NotePlacement = "flow" | "status" | "gone";
+/** Where a note the model marked as commentary goes: into the flow, nowhere yet (still being written), or nowhere. */
+export type NotePlacement = "flow" | "wait" | "gone";
 
 /**
- * Each commentary note's place, decided by what is around it so nothing on screen is ever taken back. Above a step the
- * reader sees, or a limit or text, it joins the flow. A note that opens work the reader never sees is the live row's
- * words for as long as that work runs (every hidden step and note after it), then is gone with it; a note written in
- * the middle of such work (it follows a hidden step: the model talking to itself about files, errors, checks) never
- * shows at all. Until what follows is known a note waits as the live row's words — unless it is in the middle of hidden
- * work. A turn that ended with a note last shows it in the flow. The answer (`answerId`) is never a note.
+ * What makes a note technical — about the work behind the answer rather than for the reader: code or markup, paths
+ * and file types of code, the tools and libraries the work runs, the commands it runs again and the errors it fixes.
+ * The tools' own names come from {@link TOOL_KIND}. Everything else the model says about what it does is for the reader.
  */
-export function notePlacement(entries: readonly FlowEntry[], answerId: string | undefined, streaming: boolean): Map<string, NotePlacement> {
+const TECHNICAL_NOTE: readonly RegExp[] = [
+  /`|[{}]|=>|==|\w\(\)/u,
+  /(?:^|[\s("“'])(?:~|\.{1,2})?\/[\w.-]+\/[\w./-]*/u,
+  /sandbox:|file:\/\/|\.(?:py|js|ts|sh|json|ipynb|log)\b/iu,
+  /\b(?:python|pip|openpyxl|pandas|numpy|matplotlib|libreoffice|soffice|reportlab|bash|shell|terminal|sandbox|script|stderr|stdout|traceback|exit code)\b/iu,
+  /(?:đường dẫn|thư mục|câu lệnh|dòng lệnh|chạy lệnh|chạy mã|chạy code|chạy lại|mã nguồn|thư viện|biến môi trường|cú pháp|bị lỗi|gặp lỗi|báo lỗi|sửa lỗi|không cho phép|không hợp lệ|không hỗ trợ|file path|command|run again|rerun|run the code|syntax error|library|not allowed|invalid|not supported)/iu,
+];
+const TOOL_NAMES = new RegExp(`\\b(?:${Object.keys(TOOL_KIND).join("|")})\\b`, "u");
+export const technicalNote = (text: string): boolean => TOOL_NAMES.test(text) || TECHNICAL_NOTE.some((pattern) => pattern.test(text));
+
+/**
+ * Each commentary note's place. A note shows once it is written, whole, where it was written (a note is one short unit:
+ * shown before it ends, a later word could still make it technical and take it back); a technical one never shows.
+ * What it is about, not what follows it, decides: a note above work the reader never sees still tells them what is
+ * being done. The answer (`answerId`) is never a note.
+ */
+export function notePlacement(entries: readonly FlowEntry[], answerId: string | undefined): Map<string, NotePlacement> {
   const placed = new Map<string, NotePlacement>();
-  const hidden = (e: FlowEntry | undefined) => e?.kind === "step" && !e.step.shown;
-  const isNote = (e: FlowEntry | undefined) => e?.kind === "text" && e.commentary && e.id !== answerId;
-  entries.forEach((e, k) => {
-    if (!isNote(e)) return;
-    const inside = hidden(entries[k - 1]);
-    const next = entries[k + 1];
-    if (next && !hidden(next)) return placed.set(e.id, "flow");
-    if (!next && !streaming) return placed.set(e.id, "flow");
-    if (inside) return placed.set(e.id, "gone");
-    // The hidden work it opens: every hidden step and note after it. It runs on while a step of it runs, or while the
-    // turn streams and nothing visible has come after it yet.
-    let j = k + 1;
-    while (j < entries.length && (hidden(entries[j]) || isNote(entries[j]))) j += 1;
-    const run = entries.slice(k + 1, j);
-    const open = run.some((r) => r.kind === "step" && r.step.live) || (streaming && j === entries.length);
-    placed.set(e.id, open ? "status" : "gone");
-  });
+  for (const e of entries) {
+    if (e.kind !== "text" || !e.commentary || e.id === answerId) continue;
+    placed.set(e.id, e.live ? "wait" : technicalNote(e.text) ? "gone" : "flow");
+  }
   return placed;
 }
 

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { parseFrame, SseDecoder } from "../src/modules/chat/sse.ts";
-import { emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, type FlowEntry, type StreamEvent, type Turn, type WireAnnotation } from "../src/modules/chat/turn.ts";
+import { emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, technicalNote, type FlowEntry, type StreamEvent, type Turn, type WireAnnotation } from "../src/modules/chat/turn.ts";
 
 // --- SSE framing ----------------------------------------------------------
 
@@ -363,26 +363,34 @@ test("code and sandbox work never shows, but a failed command still marks the tu
   assert.equal(step(JSON.stringify({ results: [{ timed_out: true }] })).bad, true, "a timeout is a failure");
 });
 
-test("a commentary note never enters the flow before work the reader never sees, so nothing shown is taken back", () => {
+test("a commentary note shows once written, wherever it was written, unless it is technical; nothing shown is taken back", () => {
   const note = (index: number, text: string): StreamEvent[] => [
     { type: "response.output_item.added", output_index: index, item: { type: "message", role: "assistant", phase: "commentary", content: [] } },
     { type: "response.output_text.delta", output_index: index, content_index: 0, delta: text },
     { type: "response.output_item.done", output_index: index, item: { type: "message", role: "assistant", phase: "commentary", content: [{ type: "output_text", text }] } },
   ];
   const call = (index: number, id: string, name: string): StreamEvent => ({ type: "response.output_item.added", output_index: index, item: { type: "function_call", call_id: id, name, arguments: "{}" } });
-  const placed = (turn: Turn) => Object.fromEntries(notePlacement(turn.flow, undefined, turn.status === "streaming"));
+  const output = (index: number, id: string, exit: number): StreamEvent => ({ type: "response.output_item.done", output_index: index, item: { type: "function_call_output", call_id: id, output: JSON.stringify({ results: [{ exit_code: exit }] }) } });
+  const placed = (turn: Turn) => Object.fromEntries(notePlacement(turn.flow, undefined));
 
-  let turn = run(note(0, "Tôi sẽ tìm quy định học vụ."));
-  assert.deepEqual(placed(turn), { "text-0": "status" }, "it waits until what follows is known");
-  turn = run([call(1, "c1", "knowledge_search")], turn);
-  assert.deepEqual(placed(turn), { "text-0": "flow" }, "above a search it joins the flow");
-  turn = run([...note(2, "Tôi sẽ tạo bảng tính."), call(3, "c2", "run_shell")], turn);
-  assert.equal(placed(turn)["text-2"], "status", "above hidden work it is only the live row's words");
-  turn = run([{ type: "response.output_item.done", output_index: 4, item: { type: "function_call_output", call_id: "c2", output: JSON.stringify({ results: [{ exit_code: 1 }] }) } }, ...note(5, "Tên trang tính có dấu “/”; tôi sẽ sửa rồi chạy lại."), call(6, "c3", "run_shell")], turn);
-  assert.equal(placed(turn)["text-5"], "gone", "a note in the middle of hidden work never shows, not even in the live row");
-  assert.equal(placed(turn)["text-2"], "status", "the note that opened the work stays the live row's words while it runs");
-  turn = run([{ type: "response.output_item.done", output_index: 7, item: { type: "function_call_output", call_id: "c3", output: JSON.stringify({ results: [{ exit_code: 0 }] }) } }, ...note(8, "Tôi sẽ tìm thêm quy định liên quan."), call(9, "c4", "knowledge_search")], turn);
-  assert.equal(placed(turn)["text-2"], "gone", "and goes with that work");
-  assert.equal(placed(turn)["text-8"], "flow", "a note above a search after hidden work joins the flow");
-  assert.equal(placed(turn)["text-0"], "flow", "a note already in the flow stays");
+  let turn = run(note(0, "Tôi sẽ tìm quy định học vụ.").slice(0, 2));
+  assert.deepEqual(placed(turn), { "text-0": "wait" }, "while it is written it shows nowhere: a later word could make it technical");
+  turn = run([note(0, "Tôi sẽ tìm quy định học vụ.")[2]!, call(1, "c1", "knowledge_search")], turn);
+  assert.deepEqual(placed(turn), { "text-0": "flow" }, "once written it joins the flow");
+  turn = run([...note(2, "Mình sẽ tạo bản tổng hợp dạng PDF, chỉ dùng các thông tin đã xác nhận trong tài liệu."), call(3, "c2", "run_shell")], turn);
+  assert.equal(placed(turn)["text-2"], "flow", "a note above work the reader never sees still tells them what is being done");
+  turn = run([output(4, "c2", 1), ...note(5, "Tên trang tính có dấu “/”; tôi sẽ sửa rồi chạy lại."), call(6, "c3", "run_shell")], turn);
+  assert.equal(placed(turn)["text-5"], "gone", "a technical note (fixing and running again) never shows");
+  turn = run([output(7, "c3", 0), ...note(8, "Bảng đã có đủ 4 subnet; mình sẽ kiểm tra lại số liệu trước khi gửi."), call(9, "c4", "run_shell")], turn);
+  assert.equal(placed(turn)["text-8"], "flow", "a note in the middle of hidden work shows when it is for the reader");
+  assert.equal(placed(turn)["text-2"], "flow", "and what joined the flow stays");
+});
+
+test("a note is technical when it is about the work behind the answer, not what it does for the reader", () => {
+  for (const text of ["Đường dẫn đầu ra cần mở rộng dấu “~”.", "Lỗi cú pháp ở dòng 3, mình sửa lại.", "Chạy lại script với openpyxl.", "Ghi vào /home/sandbox/out/bang.xlsx.", "Mình sẽ gọi run_shell.", "Dùng `pandas` để đọc.", "Tên trang Excel không cho phép dấu “/”; tôi sẽ đổi tên trang và kiểm tra lại file."]) {
+    assert.ok(technicalNote(text), text);
+  }
+  for (const text of ["Mình sẽ tạo bản tổng hợp dạng PDF, chỉ dùng các thông tin đã xác nhận trong tài liệu.", "Tôi sẽ tạo bảng Excel chia 10.0.0.0/26 thành các subnet /28.", "Mình sẽ so sánh PDF/Word để chọn định dạng phù hợp.", "Tôi sẽ tìm thêm quy định liên quan."]) {
+    assert.ok(!technicalNote(text), text);
+  }
 });

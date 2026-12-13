@@ -174,8 +174,9 @@ interface FlowTextProps {
 }
 
 /** Text the assistant wrote, where it wrote it: becoming a note changes its style, never its place. */
-const FlowText = memo(function FlowText({ text, note, live, folded, foldKey, sources, activeN, onCite }: FlowTextProps) {
-  const [fresh] = useState(live);
+const FlowText = memo(function FlowText({ text, note, live, appear, folded, foldKey, sources, activeN, onCite }: FlowTextProps & { appear: boolean }) {
+  // Text that joins the flow while the turn streams eases in once (a note joins whole, once written).
+  const [fresh] = useState(appear);
   return (
     <div className={clsx("chat-flow__item chat-flow__text", note && "is-work is-note", fresh && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
       <AnswerMarkdown text={text} sources={sources} streaming={live} activeN={activeN} onCite={onCite} className={note ? "chat-answer chat-answer--note" : "chat-answer"} />
@@ -209,9 +210,9 @@ const ENDED: Partial<Record<AnswerState, string>> = { COMPLETED: "Đã trả l�
 /**
  * The turn as it happens, in output order on one column (preview `flowHtml`, conversation_loop.md "Clients see what
  * matters to the reader"): what the assistant says, what it does that the reader can use (searches and their
- * documents, documents read), then the answer written below them. The work behind an answer or a file never shows:
- * a note the model marks as commentary waits until what follows it is known — it joins the flow above a step the
- * reader sees, and above work that is never shown it is only the live row's words while that work runs. While it works
+ * documents, documents read), then the answer written below them. The work behind an answer or a file never shows,
+ * but what the assistant says about it does: a note the model marks as commentary joins the flow whole once it is
+ * written, wherever it was written, unless it is technical (code, paths, commands, errors: `technicalNote`). While it works
  * nothing on screen moves: entries are keyed by their flow id, new output only appends, and text that turns out to be
  * a note only changes style. The row last names what runs or says "Thinking". Once the answer is complete everything
  * before it folds under the summary line (it stays mounted, so opening it again shows it where it was) — but nothing
@@ -245,9 +246,8 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
   const answerId = answer?.id ?? (text.trim() ? "text-final" : undefined);
   const steps = entries.flatMap((e) => (e.kind === "step" ? [e.step] : []));
   const liveStep = [...steps].reverse().find((s) => s.live);
-  const placed = notePlacement(entries, answerId, streaming);
+  const placed = notePlacement(entries, answerId);
   const inFlow = (e: FlowEntry) => (e.kind === "text" ? (placed.get(e.id) ?? "flow") === "flow" : e.kind !== "step" || e.step.shown);
-  const said = [...entries].reverse().find((e) => e.kind === "text" && placed.get(e.id) === "status" && !e.live);
   const writing = streaming && entries.some((e) => e.kind === "text" && e.live && inFlow(e));
   // What the reader sees before the answer: notes, limits and the steps shown (the work behind them never shows).
   const shown = entries.filter((e) => e.id !== answerId && inFlow(e) && (e.kind === "text" || show));
@@ -321,7 +321,7 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
     const folded = !isAnswer && isFolded(e.id);
     const foldKey = !isAnswer && folds && pending && !pending.has(e.id) ? e.id : undefined;
     if (e.kind === "text") {
-      items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} folded={folded} foldKey={foldKey} sources={sources} activeN={activeCite} onCite={onCite} />);
+      items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} appear={streaming} folded={folded} foldKey={foldKey} sources={sources} activeN={activeCite} onCite={onCite} />);
     } else if (show && e.kind === "step") {
       // Until it folds out of view a search keeps the cards on screen: narrowing them to the cited ones would move
       // everything below.
@@ -337,7 +337,7 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
     items.push(
       <div key="thinking" className={clsx("chat-flow__item", show ? "is-work chat-step is-live" : "chat-steps__live")} role="status" aria-live="polite">
         <Thinking />
-        <span className="chat-steps__label truncate">{(said?.kind === "text" && said.text.trim()) || liveStep?.label || "Đang suy nghĩ"}</span>
+        <span className="chat-steps__label truncate">{liveStep?.label || "Đang suy nghĩ"}</span>
       </div>,
     );
   }
