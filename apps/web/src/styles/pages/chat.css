@@ -119,6 +119,17 @@
 .chat-table tr:last-child td { border-bottom: 0; }
 .chat-caret { display: inline-block; width: 8px; height: 16px; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--foreground); animation: chat-blink 1s steps(2, start) infinite; }
 @keyframes chat-blink { to { visibility: hidden; } }
+/* Reveal (conversation_loop.md "Answer reveal"): a unit fades in once (opacity only, never movement); once the stream
+   ended nothing fades (`rv-ended`). A held block (a formula, anything not classified) keeps a place of about its
+   height, busy, with a quiet sign of progress. */
+.rv-u { animation: rv-fade .16s ease-out both; }
+.rv-ended .rv-u { animation: none; }
+@keyframes rv-fade { from { opacity: 0; } }
+.rv-hold { position: relative; display: flex; align-items: center; margin: 0 0 12px; padding: 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); overflow: hidden; }
+.rv-hold__label { font-size: 12px; color: var(--muted); }
+.rv-hold::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--foreground) 7%, transparent), transparent); transform: translateX(-100%); animation: rv-sweep 1.4s ease-in-out infinite; }
+@keyframes rv-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .rv-u { animation: none; } .rv-hold::after { animation: none; transform: none; opacity: 0; } }
 
 /* Work steps */
 .chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }

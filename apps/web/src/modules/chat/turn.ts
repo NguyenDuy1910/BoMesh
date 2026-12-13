@@ -44,6 +44,8 @@ export interface WireAnnotation {
 export interface WirePart {
   type?: string;
   text?: string;
+  /** A `refusal` part's text: shown as the answer's text, revealed like any other. */
+  refusal?: string;
   annotations?: WireAnnotation[];
 }
 
@@ -79,8 +81,9 @@ export type StreamEvent =
   | { type: "response.failed"; response: WireResponse; error?: WireStatus }
   | { type: "response.output_item.added" | "response.output_item.done"; output_index: number; item: WireItem }
   | { type: "response.content_part.added" | "response.content_part.done"; output_index: number; content_index: number; part: WirePart }
-  | { type: "response.output_text.delta"; output_index: number; content_index: number; delta: string }
+  | { type: "response.output_text.delta" | "response.refusal.delta"; output_index: number; content_index: number; delta: string }
   | { type: "response.output_text.done"; output_index: number; content_index: number; text: string }
+  | { type: "response.refusal.done"; output_index: number; content_index: number; refusal: string }
   | { type: "response.output_text.annotation.added"; output_index: number; content_index: number; annotation_index: number; annotation: WireAnnotation }
   | { type: "response.function_call_arguments.delta"; output_index: number; delta: string }
   | { type: "response.function_call_arguments.done"; output_index: number; arguments: string }
@@ -242,18 +245,22 @@ export function reduceTurn(turn: Turn, event: StreamEvent, now = Date.now()): Tu
     case "response.content_part.added":
     case "response.content_part.done": {
       const e = event;
+      const text = partText(e.part);
       return derive(withPart(turn, e.output_index, e.content_index, (p) => ({
-        text: typeof e.part?.text === "string" && (e.type.endsWith("done") || !p.text) ? e.part.text : p.text,
+        text: text !== undefined && (e.type.endsWith("done") || !p.text) ? text : p.text,
         annotations: mergeAnnotations(p.annotations, e.part?.annotations ?? []),
       })));
     }
-    case "response.output_text.delta": {
+    case "response.output_text.delta":
+    case "response.refusal.delta": {
       const e = event;
       return derive(withPart(turn, e.output_index, e.content_index, (p) => ({ ...p, text: p.text + (e.delta ?? "") })));
     }
-    case "response.output_text.done": {
+    case "response.output_text.done":
+    case "response.refusal.done": {
       const e = event;
-      return derive(withPart(turn, e.output_index, e.content_index, (p) => ({ ...p, text: e.text ?? p.text })));
+      const text = e.type === "response.refusal.done" ? e.refusal : e.text;
+      return derive(withPart(turn, e.output_index, e.content_index, (p) => ({ ...p, text: text ?? p.text })));
     }
     case "response.output_text.annotation.added": {
       const e = event;
@@ -314,11 +321,17 @@ function settle(turn: Turn, status: TurnStatus, now: number, error?: string, rea
   return { ...turn, status, error, reason, flow, finishedAt: now };
 }
 
+/** A content part's text: an output text's, or a refusal's (shown as the answer). */
+function partText(part: WirePart | undefined): string | undefined {
+  return typeof part?.text === "string" ? part.text : typeof part?.refusal === "string" ? part.refusal : undefined;
+}
+
 function foldItem(previous: FoldedItem | undefined, item: WireItem, done: boolean): FoldedItem {
   const parts = Array.isArray(item.content)
     ? item.content.map((part, i) => {
         const before = previous?.parts[i];
-        const text = typeof part.text === "string" && (done || !before?.text) ? part.text : before?.text ?? "";
+        const own = partText(part);
+        const text = own !== undefined && (done || !before?.text) ? own : before?.text ?? "";
         return { text, annotations: mergeAnnotations(before?.annotations ?? [], part.annotations ?? []) };
       })
     : previous?.parts ?? [];
