@@ -61,6 +61,8 @@ const CLAIMS = [
 const ANSWERS = [
   ...CAMPUS_ANSWERS,   // UTE's admissions answers (data/campus.js); each applies in UTE only
   { k: /\bmars\b/i, none: true },
+  // A lab walk-through that uses every kind of content the answer display handles (prototype: no sources).
+  { k: /\bvlan\b|\btrunk\b|packet tracer/i, live: () => ({ text: VLAN_LAB, citations: [], activity: [], files: false }) },
   { k: /reimburse|claims?\b/i, from: 'c2' },
   { k: /approval limit|purchase order|\bpo\b|procure/i,
     text: 'Purchases follow the approval limits matrix [1]:\n\n| Amount | Approver |\n|---|---|\n| Up to $5,000 | Budget owner |\n| $5,000–$25,000 | Department VP |\n| $25,000–$100,000 | CFO |\n| Over $100,000 | CEO and CFO |\n\nRaise a purchase order **before** you commit to a vendor — invoices without one are returned [2].',
@@ -94,6 +96,39 @@ const ANSWERS = [
     text: 'Use this checklist for a new vendor security review [1]:\n- Ask for a current **SOC 2 Type II** report or ISO 27001 certificate [1].\n- Confirm where data is stored and that it is encrypted at rest and in transit [1].\n- Sign a data processing agreement before sharing any personal data [1].\n- Get Security sign-off if the vendor will handle Confidential data [1].\n- Add the vendor in the procurement system only after Security approves [2].',
     cites: [{ item: 'd-hr-security', highlights: [{ pageNumber: 9 }], quote: 'Vendors that will process Confidential data must provide a current SOC 2 Type II report or ISO 27001 certificate and sign a data processing agreement.' }, { item: 'd-fin-vendor', highlights: [{ pageNumber: 1 }], quote: 'Add a new vendor in the procurement system only after Security has approved the review.' }] },
 ];
+const VLAN_LAB = [
+  'Tạo cùng 3 VLAN trên cả hai switch, đặt cổng nối giữa hai switch ở chế độ **trunk**, rồi gán cổng PC vào VLAN tương ứng. Cấu hình dưới đây dùng switch 2960 trong Packet Tracer.',
+  '',
+  '## Cấu hình SW1',
+  '',
+  '```cisco',
+  'enable', 'configure terminal', 'hostname SW1', 'vlan 10', ' name CNTT', 'vlan 20', ' name TTTH', 'vlan 30', ' name TTCLC',
+  'interface fa0/1', ' switchport mode trunk', 'interface range fa0/2 - 4', ' switchport mode access', ' switchport access vlan 10', 'end',
+  '```',
+  '',
+  'SW2 cấu hình giống hệt, chỉ đổi `hostname SW2`.',
+  '',
+  '### Địa chỉ PC',
+  '',
+  '| VLAN | PC trên SW1 | PC trên SW2 | Gateway |',
+  '|---|---|---|---|',
+  '| 10 | 192.168.10.1/26 | 192.168.10.2/26 | 192.168.10.62 |',
+  '| 20 | 192.168.20.1/26 | 192.168.20.2/26 | 192.168.20.62 |',
+  '| 30 | 192.168.30.1/26 | 192.168.30.2/26 | 192.168.30.62 |',
+  '',
+  'Mỗi mạng /26 có số host dùng được là:',
+  '',
+  '$$', '2^{32-26} - 2 = 62', '$$',
+  '',
+  '> [!WARNING]',
+  '> PC khác VLAN sẽ không ping được nhau cho tới khi có router hoặc switch Layer 3 định tuyến giữa các VLAN.',
+  '',
+  '```mermaid', 'graph LR', '  PC1 --- SW1', '  SW1 -- trunk --- SW2', '  SW2 --- PC2', '```',
+  '',
+  '1. Kiểm tra bằng `show vlan brief`: VLAN 10, 20 và 30 phải có trên cả hai switch.',
+  '2. Chạy `show interfaces trunk`: cổng Fa0/1 phải ở trạng thái trunking, và cho phép VLAN 10, 20, 30 đi qua.',
+  '3. Ping giữa hai PC cùng VLAN; nếu không được, xem lại cổng Fa0/1 ở cả hai đầu, vì một đầu để access sẽ chặn toàn bộ VLAN.',
+].join('\n');
 const STOP = new Set('what when where which with that this from have does about into your their there would could should please tell show give make find draft summarize latest list every explain passage'.split(' '));
 /* Canonical answers, copied at load so deleting c1/c2 never breaks the engine. */
 const CANON = Object.fromEntries(['c1', 'c2'].map(id => [id, clone(convById(id)?.messages.find(m => m.role === 'assistant') || {})]));
@@ -370,7 +405,7 @@ function lastLine(conv) {
 
 /* ═══════════════ Markdown subset ═══════════════ */
 function inline(s, ctx) {
-  return esc(s).replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a class="chat-link" href="#$2">$1</a>')
+  return esc(s).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a class="chat-link" href="#$2">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>')
     .replace(/\s?\[(\d+)\]/g, (m, n) => { const h = ctx.cite(+n); return h ? (m[0] === '[' ? '' : ' ') + h : ''; });
 }
@@ -591,8 +626,25 @@ const limitRow = s => `<div class="chat-flow__item is-work chat-step">${ic('info
 /** Text the assistant writes, in place. While it is being written it reads like the answer (nothing tells yet whether
     an action follows); once its action starts it settles into a quiet note on the rail — a change of style, never of
     place. */
-function textItem(html, { note, folded = false }) {
-  return `<div class="${cx('chat-flow__item chat-flow__text', note && 'is-work is-note', folded && 'is-folded')}">${html}</div>`;
+function textItem(html, { note, folded = false, k = '' }) {
+  return `<div class="${cx('chat-flow__item chat-flow__text', note && 'is-work is-note', folded && 'is-folded')}"${k ? ` data-k="${k}"` : ''}>${html}</div>`;
+}
+/* Answer display (prototype bar → Answers): `new` reveals ready units (chat-reveal.js); `current` is the client as it is
+   today — every word re-renders the answer, unfinished syntax closed, a caret at the end. Both format the same way. */
+const revealNew = () => (S.revealMode || 'new') === 'new';
+const inlineOf = ctx => s => inline(s, ctx);
+/** Today's client while it writes: the text so far with its open syntax closed (as `remend` does), then a caret. */
+function currentHtml(text, ctx) {
+  let t = text;
+  if ((t.match(/^\s*```/gm) || []).length % 2) t += '\n```';
+  if ((t.match(/^\s*\$\$\s*$/gm) || []).length % 2) t = t.replace(/^(\s*)\$\$\s*$(?![\s\S]*^\s*\$\$\s*$)/m, '$1```tex');
+  if ((t.match(/\*\*/g) || []).length % 2) t += '**';
+  if ((t.match(/`/g) || []).length % 2) t += '`';
+  return X.reveal.html(t + '\u2063', inlineOf(ctx)).replace('\u2063', CARET);
+}
+/** An answer's text: live while it streams here (`data-reveal`, put back after every repaint), else at once. */
+function revealHtml(key, text, ctx, cls) {
+  return X.reveal.get(key, text) ? `<div class="${cls}" data-reveal="${key}"></div>` : `<div class="${cls}">${X.reveal.html(text, inlineOf(ctx))}</div>`;
 }
 /**
  * The turn as it happens, in order on one column (conversation_loop.md "Clients see what ran"): what the assistant
@@ -607,20 +659,27 @@ function textItem(html, { note, folded = false }) {
 function flowHtml(m, ctx) {
   const work = m.work || [], streaming = m.state === 'streaming', show = prefShowSteps();
   const done = (m.state || 'done') === 'done';
-  const folded = done && !cui().open[m.id];
+  const open = !!cui().open[m.id];
+  // New display: what is on screen never moves, so a just-finished answer folds only what is out of view (and the
+  // rest as it leaves the view: foldOutOfView); the summary line takes the first item's place when that one folds.
+  const pending = revealNew() && m.foldPending ? m.foldDone || new Set() : null;
+  const isFolded = si => done && !open && (!pending || pending.has(si));
   const items = [];
-  if (done && work.length && show) {
-    const open = !!cui().open[m.id];
-    const f = appear(m.foldedAt);
-    items.push(`<div class="chat-flow__item chat-steps${f.cls}"${f.style}><button type="button" class="chat-steps__toggle" data-act="chat-steps" data-msg="${m.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate">${esc(stepsSummary(m) || 'How this answer was found')}</span></button></div>`);
+  if (done && work.length && show && (open || isFolded(0))) {
+    const f = revealNew() ? { cls: '', style: '' } : appear(m.foldedAt);
+    items.push(`<div class="chat-flow__item chat-steps${f.cls}"${f.style} data-k="${m.id}:sum"><button type="button" class="chat-steps__toggle" data-act="chat-steps" data-msg="${m.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate">${esc(stepsSummary(m) || 'How this answer was found')}</span></button></div>`);
   }
+  const tag = (html, si) => html.replace(/^<div /, `<div data-k="${m.id}:${si}"${pending && !pending.has(si) && done ? ' data-fold' : ''} `);
   work.forEach((s, si) => {
-    const hide = done && (folded || !show);
+    const hide = done && (isFolded(si) || (!show && (!pending || pending.has(si))));
     if (s.k === 'note') {
       const writing = s.live && streaming;
-      items.push(textItem(`<div class="${cx('chat-answer', !writing && 'chat-answer--note')}"><p translate="no">${esc(s.text)}${writing ? CARET : ''}</p></div>`, { note: !writing, folded: hide }));
-    } else if (s.k === 'limit') { if (show && !hide && LIMIT_NOTE[s.limit]) items.push(limitRow(s)); }
-    else if (show && !hide) items.push(actionRow(m, s, si));
+      const html = revealNew()
+        ? revealHtml(`${m.id}:n${si}`, s.text, { cite: () => '' }, 'chat-answer chat-answer--note')
+        : `<div class="${cx('chat-answer', !writing && 'chat-answer--note')}"><p translate="no">${esc(s.text)}${writing ? CARET : ''}</p></div>`;
+      items.push(tag(textItem(html, { note: revealNew() || !writing, folded: hide }), si));
+    } else if (s.k === 'limit') { if (show && !hide && LIMIT_NOTE[s.limit]) items.push(tag(limitRow(s), si)); }
+    else if (show && !hide) items.push(tag(actionRow(m, s, si), si));
     else if (!show && s.live && streaming) items.push(`<div class="chat-flow__item chat-steps__live" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">${esc(clean(liveLabel(s)))}</span></div>`);
   });
   const writing = streaming && m.phase === 'write';
@@ -628,9 +687,36 @@ function flowHtml(m, ctx) {
   if (streaming && !writing && !busy) {
     items.push(`<div class="${cx('chat-flow__item', show ? 'is-work chat-step is-live' : 'chat-steps__live')}" role="status" aria-live="polite">${THINK}<span class="chat-steps__label truncate">Thinking</span></div>`);
   }
-  const txt = (m.text || '') + (writing ? '\u2063' : '');
-  if (txt) items.push(textItem(`<div class="chat-answer">${md(txt, ctx)}</div>`, { note: false }));
+  if (revealNew()) { if (m.text || X.reveal.get(`${m.id}:a`, m.text || '')) items.push(textItem(revealHtml(`${m.id}:a`, m.text || '', ctx, 'chat-answer'), { note: false, k: `${m.id}:a` })); }
+  else if (m.text || writing) items.push(textItem(`<div class="chat-answer">${writing ? currentHtml(m.text || '', ctx) : X.reveal.html(m.text, inlineOf(ctx))}</div>`, { note: false, k: `${m.id}:a` }));
   return items.length ? `<div class="chat-flow">${items.join('')}</div>` : '';
+}
+/** Fold, out of view, what a just-finished answer folds: never anything on screen, and the reader's place stays put. */
+function foldOutOfView(sc) {
+  const conv = S.cur?.r.page === 'chatThread' && convById(S.cur.params.id);
+  if (!sc || !conv) return;
+  const view = sc.getBoundingClientRect();
+  for (const m of conv.messages) {
+    if (!m.foldPending) continue;
+    const all = [...sc.querySelectorAll(`[data-k^="${m.id}:"][data-fold]`)];
+    const out = all.filter(el => { const r = el.getBoundingClientRect(); return r.bottom <= view.top || r.top >= view.bottom; });
+    if (!out.length) continue;
+    keepPlace(sc, () => {
+      m.foldDone ??= new Set();
+      out.forEach(el => m.foldDone.add(+el.dataset.k.split(':')[1]));
+      if (m.foldDone.size >= (m.work || []).length) m.foldPending = false;
+      paint(m);
+    });
+  }
+}
+/** Run `change`, then scroll by however much it moved the first thing in view, so nothing the reader sees moves. */
+function keepPlace(sc, change) {
+  const view = sc.getBoundingClientRect();
+  const anchor = [...sc.querySelectorAll('[data-k]')].find(el => el.getBoundingClientRect().bottom > view.top + 1);
+  const key = anchor?.dataset.k, before = anchor?.getBoundingClientRect().top;
+  change();
+  const after = key && sc.querySelector(`[data-k="${CSS.escape(key)}"]`);
+  if (after) sc.scrollTop += after.getBoundingClientRect().top - before;
 }
 A['chat-docs-more'] = el => { const u = cui(); u.open[el.dataset.k] = !u.open[el.dataset.k]; const { m } = findMsg(el.dataset.msg); m ? paint(m) : refresh(); };
 /* Next steps an answer suggests: actions, not documents — their own labelled row of secondary buttons, apart from the quiet source chips. */
@@ -666,7 +752,7 @@ function aiInner(conv, m) {
     const kb = kbById(docById(all[0].item)?.kb); const locked = kbRole(kb) === 'none';
     return alertBox('default', 'This answer uses knowledge you can’t access', locked ? `It comes from ${esc(kb.name)}. Request access to see it.` : 'Ask a workspace admin if you need it, or ask again to search only what you can access.', locked ? btn('Request access', { v: 'secondary', size: 'sm', act: 'chat-request', data: { kb: kb.id } }) : btn('Ask again with what I can access', { v: 'secondary', size: 'sm', icon: 'retry', act: 'chat-unscope', data: { msg: m.id } }), { icon: 'lock' });
   }
-  const ctx = { cite: n => { if (!visN.has(n)) return ''; const c = vis.find(x => x.n === n); return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}" aria-label="${esc(citeLabel(c))}">${n}</button>`; } };
+  const ctx = citeCtx(m);
   let h = ((m.state || 'done') === 'done' ? freshnessHtml(conv, m) : '') + flowHtml(m, ctx);
   if (m.state === 'stopped') {
     // Quiet status, then one action: Continue picks up from what was written (the assistant reads it); Retry, secondary,
@@ -706,10 +792,30 @@ function sourcesHtml(m, vis) {
     return `<button type="button" class="chat-source" data-act="cite-open" data-msg="${m.id}" data-n="${ns[0]}" aria-label="${ns.length > 1 ? 'Sources' : 'Source'} ${ns.join(', ')}: ${esc(label)}" data-tip="${esc([d.name, where].filter(Boolean).join(' · '))}"><span class="chat-source__ns" aria-hidden="true">${ns.map(n => `<span class="chat-source__n">${n}</span>`).join('')}</span>${fileIcon(d.type, 'sm')}<span class="truncate">${esc(d.name)}</span></button>`;
   }).join('')}</div>`;
 }
+/** Citation markers as buttons, for the sources this person can open. */
+function citeCtx(m) {
+  const vis = visCites(m), visN = new Set(vis.map(c => c.n));
+  return { cite: n => { if (!visN.has(n)) return ''; const c = vis.find(x => x.n === n); return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}" aria-label="${esc(citeLabel(c))}">${n}</button>`; } };
+}
 function paint(m) {
   const el = document.getElementById('msg-' + m.id); if (!el) return;
   const { conv } = findMsg(m.id); el.innerHTML = aiInner(conv, m);
+  X.reveal.attach(el);
   const sc = $('#chat-scroll'); if (sc) fitTail(sc);
+}
+/** The model's text as it arrives: small pieces at about 350 characters a second, in network bursts, with one pause in
+ *  the middle (a slow boundary the new display steps down for). False when the answer was stopped. */
+async function feed(onText, text, alive) {
+  const pauseAt = Math.floor(text.length * (0.3 + Math.random() * 0.3));
+  let at = 0, paused = false;
+  while (at < text.length) {
+    if (!alive()) return false;
+    await sleep(40);
+    if (!paused && at >= pauseAt) { paused = true; await sleep(700); if (!alive()) return false; }
+    at = Math.min(text.length, at + 8 + Math.floor(Math.random() * 12));
+    onText(text.slice(0, at));
+  }
+  return true;
 }
 /** A reload mid-stream leaves 'streaming' messages behind; show them as stopped. */
 function settleStale(conv) { conv.messages.forEach(m => { if (m.state === 'streaming' && run?.msg !== m.id) { m.state = 'stopped'; m.phase = null; (m.work || []).forEach(s => (s.live = false)); } }); }
@@ -819,6 +925,12 @@ AFTER.chatThread = ({ params, changed }) => {
     else if (changed) sc.scrollTop = sc.scrollHeight;
   }
   X.chatFiles?.after?.();
+  if (sc) {
+    X.reveal.attach(sc);
+    // A finished answer folds what came before it as that leaves the view (never while it is on screen).
+    let queued = false;
+    sc.addEventListener('scroll', () => { if (!queued) { queued = true; requestAnimationFrame(() => { queued = false; foldOutOfView(sc); }); } }, { passive: true });
+  }
   afterComposer(changed);
 };
 
@@ -840,7 +952,8 @@ async function stream(conv, am, fail) {
   const plan = (X.chatFiles?.plan || basicPlan)(am.q, conv, files, am.mod, am.edit); am.mod = null;
   const refreshed = am.refreshing || null; delete am.refreshing;
   delete am.activity; delete am.artifact;
-  Object.assign(am, { text: '', citations: [], work: [], artifacts: [], noResults: null, partial: false, next: null, lowConf: false, feedback: null, reason: null, state: 'streaming', phase: 'work', refreshed });
+  Object.assign(am, { text: '', citations: [], work: [], artifacts: [], noResults: null, partial: false, next: null, lowConf: false, feedback: null, reason: null, state: 'streaming', phase: 'work', refreshed, foldPending: false, foldDone: null });
+  X.reveal.drop(am.id + ':');
   // The flow shows open while the turn works and folds once the answer is complete (an earlier opening is forgotten).
   delete cui().open[am.id];
   refresh();
@@ -851,13 +964,20 @@ async function stream(conv, am, fail) {
     if (!alive()) return end(r, am, 'stopped');
     if (st.k === 'limit') { am.work.push({ ...st, at: Date.now() }); paint(am); continue; }
     if (st.k === 'note') {
-      // A note streams like the answer, word by word.
       const step = { ...st, text: '', live: true, at: Date.now() }; am.work.push(step);
-      const words = st.text.split(/(\s+)/);
-      for (let i = 0; i < words.length; i += 2) {
-        if (!alive()) return end(r, am, 'stopped');
-        step.text = words.slice(0, i + 1).join(''); paint(am);
-        await sleep(30);
+      if (revealNew()) {
+        const rv = X.reveal.start(`${am.id}:n${am.work.length - 1}`, { className: 'chat-answer chat-answer--note', inline: inlineOf({ cite: () => '' }) });
+        paint(am);
+        if (!(await feed(t => { step.text = t; rv.push(t); }, st.text, alive))) return end(r, am, 'stopped');
+        rv.finish(st.text);
+      } else {
+        // A note streams like the answer, word by word.
+        const words = st.text.split(/(\s+)/);
+        for (let i = 0; i < words.length; i += 2) {
+          if (!alive()) return end(r, am, 'stopped');
+          step.text = words.slice(0, i + 1).join(''); paint(am);
+          await sleep(30);
+        }
       }
       step.live = false; paint(am);
       await sleep(250);
@@ -878,12 +998,19 @@ async function stream(conv, am, fail) {
   await sleep(plan.work.length ? 300 : 700);
   if (!alive()) return end(r, am, 'stopped');
   Object.assign(am, { phase: 'write', citations: plan.citations });
-  const parts = (plan.text || '').split(/(\s+)/), failAt = fail ? Math.floor(parts.length * 0.45) : Infinity;
-  for (let i = 0; i < parts.length; i += 2) {
-    if (!alive()) return end(r, am, 'stopped');
-    if (i >= failAt) return end(r, am, 'error');
-    am.text = parts.slice(0, i + 1).join(''); paint(am);
-    await sleep(22);
+  if (revealNew()) {
+    const text = plan.text || '', failAt = fail ? Math.floor(text.length * 0.45) : Infinity;
+    const rv = X.reveal.start(`${am.id}:a`, { className: 'chat-answer', inline: inlineOf(citeCtx(am)) });
+    paint(am);
+    if (!(await feed(t => { am.text = t; rv.push(t); }, text, () => alive() && am.text.length < failAt))) return end(r, am, alive() ? 'error' : 'stopped');
+  } else {
+    const parts = (plan.text || '').split(/(\s+)/), failAt = fail ? Math.floor(parts.length * 0.45) : Infinity;
+    for (let i = 0; i < parts.length; i += 2) {
+      if (!alive()) return end(r, am, 'stopped');
+      if (i >= failAt) return end(r, am, 'error');
+      am.text = parts.slice(0, i + 1).join(''); paint(am);
+      await sleep(22);
+    }
   }
   Object.assign(am, { text: plan.text, noResults: plan.noResults, partial: plan.partial, next: plan.next || null, lowConf: !!plan.lowConf, at: Date.now() });
   if (plan.gap && !am.gapLogged) { recordGap(plan.gap); am.gapLogged = true; }
@@ -895,11 +1022,17 @@ async function stream(conv, am, fail) {
 }
 function end(r, am, st) {
   am.state = st; am.phase = null; (am.work || []).forEach(s => (s.live = false)); if (run === r) run = null;
+  // Whatever is still on its way shows now, without a fade.
+  X.reveal.finishAll(am.id + ':');
   // A complete answer folds what came before it, once; one that stopped short leaves its flow open: what was found is
-  // all there is to go on.
-  if (st === 'done') am.foldedAt = Date.now();
+  // all there is to go on. The new display folds only what is out of view (foldOutOfView).
+  if (st === 'done') { if (revealNew()) Object.assign(am, { foldPending: true, foldDone: new Set() }); else am.foldedAt = Date.now(); }
   else if (prefShowSteps()) cui().open[am.id] = true;
   refresh();
+  if (revealNew()) {
+    X.reveal.announce(st === 'done' ? 'Answer complete' : st === 'stopped' ? 'Stopped' : 'The answer stopped before it finished');
+    foldOutOfView($('#chat-scroll'));
+  }
 }
 /** Add a user turn to a conversation and stream the answer. edit: the id of an open file the question asks to change. */
 function ask(conv, q, files = [], { edit = null } = {}) {
@@ -943,6 +1076,7 @@ function sendComposer() {
 /** A suggestion fills the box (the person sees and can change the question before sending). */
 A['chat-starter'] = el => { composer(composerKey()).draft = el.dataset.prompt; refresh(); focusComposer(); };
 A['chat-stop'] = () => { if (run) run.stop = true; };
+A['chat-code-copy'] = el => { const code = el.closest('.chat-code')?.querySelector('code')?.textContent || ''; navigator.clipboard?.writeText(code.replace(/\n$/, '')); toast('Copied'); };
 function retry(msgId, mod) {
   if (run) return; const { conv, m } = findMsg(msgId); if (!m) return;
   m.q ??= conv.messages[conv.messages.indexOf(m) - 1]?.text || conv.title;
