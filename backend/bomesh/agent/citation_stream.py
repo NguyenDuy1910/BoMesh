@@ -19,7 +19,10 @@ from bomesh.knowledge import CitationResolver
 
 _PartKey = tuple[int, int]
 _CITATION_PREFIX = "[[cite:"
-_MAX_MARKER_LENGTH = 256
+#: The longest model marker held back while it may still close (``[[cite:`` plus a
+#: 36-character id plus ``]]`` fits): a longer run is shown as text at once, so the
+#: projection never holds the stream back for more than a few deltas.
+_MAX_MARKER_LENGTH = 64
 
 
 class CitationProjection:
@@ -113,15 +116,24 @@ class CitationProjection:
         trailing = self._buffers.pop(key, "")
         if not trailing:
             return ()
-        self._text.setdefault(key, []).append(trailing)
-        return (
-            ResponseOutputTextDeltaEvent(
-                item_id=event.item_id,
-                output_index=event.output_index,
-                content_index=event.content_index,
-                delta=trailing,
-            ),
+        # The text ended: a marker still open (``[[cite:ref_1`` or ``[[cite:ref_1]``) is
+        # read as written, never shown as a marker.
+        fragments, _ = _process_citation_buffer(trailing, self._evidence, final=True)
+        self._used_evidence_ids.update(evidence_id for _, evidence_id in fragments if evidence_id)
+        delta = ResponseOutputTextDeltaEvent(
+            item_id=event.item_id,
+            output_index=event.output_index,
+            content_index=event.content_index,
+            delta="",
         )
+        events: list[ResponseStreamEvent] = []
+        for visible_text, evidence_id in fragments:
+            if visible_text:
+                self._text.setdefault(key, []).append(visible_text)
+                events.append(delta.model_copy(update={"delta": visible_text}))
+            if evidence_id:
+                events.extend(self._citation_events(delta, key, evidence_id))
+        return tuple(events)
 
     def _push(self, key: _PartKey, delta: str) -> list[tuple[str, str | None]]:
         fragments, self._buffers[key] = _process_citation_buffer(
@@ -248,60 +260,78 @@ def _document_citation(
 
 
 def _process_citation_buffer(
-    buffer: str, evidence: Mapping[str, Evidence]
+    buffer: str, evidence: Mapping[str, Evidence], *, final: bool = False
 ) -> tuple[list[tuple[str, str | None]], str]:
+    """Split ``buffer`` into visible text and cited evidence ids, plus what to hold.
+
+    Only a run that can still close as a marker is held: ``[[`` then reference
+    characters, at most ``_MAX_MARKER_LENGTH`` long. Any other character ends it at
+    once — a closing ``]]``, a single ``]`` the model sometimes writes instead
+    (``[[cite:ref_1]`` followed by text), or prose (``[[a b]]`` stays text). With
+    ``final`` (the text ended) nothing is held.
+    """
+
     remaining = buffer
     emitted: list[tuple[str, str | None]] = []
     while remaining:
         start = remaining.find("[[")
         if start < 0:
-            if remaining.endswith("["):
-                emitted.append((remaining[:-1], None))
+            if remaining.endswith("[") and not final:
+                if remaining[:-1]:
+                    emitted.append((remaining[:-1], None))
                 return emitted, "["
             emitted.append((remaining, None))
             return emitted, ""
-        before, candidate = remaining[:start], remaining[start:]
-        end = candidate.find("]]", 2)
-        if end < 0:
-            if _may_become_marker(candidate):
-                if before:
-                    emitted.append((before, None))
+        if start:
+            emitted.append((remaining[:start], None))
+        candidate = remaining[start:]
+        end = 2
+        while end < len(candidate) and _is_reference_character(candidate[end]):
+            end += 1
+        if end < len(candidate) and candidate[end] != "]":
+            # Prose between double brackets: shown as written.
+            emitted.append((candidate[:end], None))
+            remaining = candidate[end:]
+            continue
+        if end == len(candidate) or (end + 1 == len(candidate) and not final):
+            # Still open (``[[cite:ref_1`` or ``[[cite:ref_1]``): held while it may close.
+            if final:
+                fragment = _resolve(candidate, candidate[2:].removesuffix("]"), evidence)
+                emitted.append(fragment)
+                return emitted, ""
+            if len(candidate) <= _MAX_MARKER_LENGTH:
                 return emitted, candidate
-            emitted.append((remaining, None))
+            emitted.append((candidate, None))
             return emitted, ""
-        marker, remaining = candidate[: end + 2], candidate[end + 2 :]
-        if before:
-            emitted.append((before, None))
-        body = marker[2:-2]
-        evidence_id = body.removeprefix(_CITATION_PREFIX[2:])
-        if body.startswith(_CITATION_PREFIX[2:]):
-            # A citation marker only grounds anything when retrieval issued the
-            # reference. An invented or stale one is dropped rather than shown:
-            # the reader must never see an internal marker as prose, and it
-            # must never become a clickable citation.
-            if evidence_id in evidence and _is_reference(evidence_id):
-                emitted.append(("", evidence_id))
-        elif evidence_id in evidence and _is_reference(evidence_id):
-            # The model sometimes drops the ``cite:`` of the marker; an issued
-            # reference between brackets can only mean that citation.
-            emitted.append(("", evidence_id))
-        else:
-            emitted.append((marker, None))
+        close = end + 2 if candidate[end + 1 : end + 2] == "]" else end + 1
+        emitted.append(_resolve(candidate[:close], candidate[2:end], evidence))
+        remaining = candidate[close:]
     return emitted, ""
 
 
+def _resolve(marker: str, body: str, evidence: Mapping[str, Evidence]) -> tuple[str, str | None]:
+    """One closed marker: the citation it names, dropped, or its text."""
+
+    evidence_id = body.removeprefix(_CITATION_PREFIX[2:])
+    if body.startswith(_CITATION_PREFIX[2:]):
+        # A citation marker only grounds anything when retrieval issued the
+        # reference. An invented or stale one is dropped rather than shown:
+        # the reader must never see an internal marker as prose, and it
+        # must never become a clickable citation.
+        return ("", evidence_id) if evidence_id in evidence and _is_reference(evidence_id) else ("", None)
+    if evidence_id in evidence and _is_reference(evidence_id):
+        # The model sometimes drops the ``cite:`` of the marker; an issued
+        # reference between brackets can only mean that citation.
+        return "", evidence_id
+    return marker, None
+
+
+def _is_reference_character(character: str) -> bool:
+    return character.isalnum() or character in "_.:-"
+
+
 def _is_reference(text: str) -> bool:
-    return bool(text) and all(character.isalnum() or character in "_.:-" for character in text)
-
-
-def _may_become_marker(candidate: str) -> bool:
-    """Whether an unclosed ``[[…`` could still end as a marker, so it is held instead of shown."""
-
-    if len(candidate) > _MAX_MARKER_LENGTH:
-        return False
-    if _CITATION_PREFIX.startswith(candidate) or candidate.startswith(_CITATION_PREFIX):
-        return True
-    return _is_reference(candidate[2:].removesuffix("]"))
+    return bool(text) and all(_is_reference_character(character) for character in text)
 
 
 __all__ = ["CitationProjection"]
