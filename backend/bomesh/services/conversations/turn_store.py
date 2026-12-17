@@ -20,7 +20,7 @@ from bomesh.agent import ResourceRef
 from bomesh.agent.models import ConversationMessage
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Conversation, Item, Message, MessageCitation, MessageItem
-from bomesh.document_structure import CitationTarget
+from bomesh.services.conversations.records import AnswerCitation
 from bomesh.errors import AlreadyExists, FailedPrecondition, InvalidArgument
 from bomesh.iam import ItemRef, WorkspaceAccess
 from bomesh.iam.visibility import visible_items
@@ -101,7 +101,7 @@ class ConversationService:
         message_id: UUID,
         content: str,
         state: GenerationState,
-        citations: Sequence[CitationTarget],
+        citations: Sequence[AnswerCitation],
         artifact_ids: Iterable[UUID],
     ) -> Message:
         """Store the answer ``message_id`` to ``question_id``, the message ``start_turn`` stored.
@@ -149,13 +149,14 @@ class ConversationService:
                 MessageCitation(
                     message_id=message.id,
                     position=position,
-                    item_id=citation.item_id,
-                    revision_number=citation.revision_number,
-                    structure_version=citation.structure_version,
-                    refs=list(citation.refs),
-                    quote=citation.quote,
-                    location=citation.location,
-                    highlights=[highlight.to_json() for highlight in citation.highlights],
+                    item_id=citation.target.item_id,
+                    revision_number=citation.target.revision_number,
+                    structure_version=citation.target.structure_version,
+                    refs=list(citation.target.refs),
+                    quote=citation.target.quote,
+                    location=citation.target.location,
+                    highlights=[highlight.to_json() for highlight in citation.target.highlights],
+                    markers=list(citation.markers),
                 )
                 for position, citation in enumerate(citations)
             )

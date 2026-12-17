@@ -12,6 +12,7 @@ from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Item, Message, MessageCitation
 from bomesh.document_structure import CitationTarget, Highlight
 from bomesh.services.conversations.citations import message_citations
+from bomesh.services.conversations.records import AnswerCitation
 from conftest import Chat
 from conversations_support import (
     STRUCTURE_VERSION,
@@ -125,7 +126,7 @@ async def test_citations_are_rechecked_on_every_read(chat: Chat) -> None:
     after = (await (await chat.api()).get(f"/api/v1/{name}")).json()
 
     assert before["citations"][0]["available"] is True
-    assert after["citations"] == [{"available": False}]
+    assert after["citations"] == [{"available": False, "markers": [17]}]
 
 
 async def test_stored_citations_round_trip_their_targets(chat: Chat) -> None:
@@ -161,17 +162,20 @@ async def test_stored_citations_round_trip_their_targets(chat: Chat) -> None:
     async with transaction_scope(chat.sessions) as session:
         stored = await message_citations(session, [answer_id])
 
-    # The answer's own citation is the evidence's target, stored as is.
+    # The answer's own citation is the evidence's target, stored as is, with the marker it stands behind.
     assert stored == {
         answer_id: (
-            CitationTarget(
-                item_id=chat.policy.id,
-                revision_number=1,
-                structure_version=STRUCTURE_VERSION,
-                refs=("texts/0",),
-                quote="Remote work needs manager approval.",
+            AnswerCitation(
+                target=CitationTarget(
+                    item_id=chat.policy.id,
+                    revision_number=1,
+                    structure_version=STRUCTURE_VERSION,
+                    refs=("texts/0",),
+                    quote="Remote work needs manager approval.",
+                ),
+                markers=(17,),
             ),
-            located,
+            AnswerCitation(target=located),
         )
     }
     message = (await (await chat.api()).get(f"/api/v1/{name}")).json()
@@ -252,7 +256,7 @@ async def test_citations_of_a_merged_duplicate_are_unavailable(chat: Chat) -> No
 
     message = (await _list(chat, code)).json()["messages"][1]
 
-    assert message["citations"] == [{"available": False}]
+    assert message["citations"] == [{"available": False, "markers": [17]}]
 
 
 async def test_answers_citing_a_revised_document_are_outdated_until_updated(chat: Chat) -> None:
@@ -318,4 +322,4 @@ async def test_unreadable_or_deleted_sources_are_never_outdated(chat: Chat) -> N
 
     assert readable == [item_name(chat.policy)]
     assert unpublished == [] and after_delete == []
-    assert message["citations"] == [{"available": False}]
+    assert message["citations"] == [{"available": False, "markers": [17]}]

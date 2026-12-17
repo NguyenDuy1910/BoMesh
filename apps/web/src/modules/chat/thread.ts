@@ -5,9 +5,9 @@
  */
 
 import type { Message } from "./api";
-import { sourcesFromCitations } from "./citations";
+import { markersFromCitations, sourcesFromCitations } from "./citations";
 import { attemptsBefore, filesOfAnswer, workOfAnswer, type AnswerAttempt, type LiveShape, type LiveTurn, type SentFile } from "./runtime";
-import type { AnswerSource, FlowEntry } from "./turn";
+import type { AnswerMarker, AnswerSource, FlowEntry } from "./turn";
 
 export type AnswerState = "streaming" | "COMPLETED" | "INTERRUPTED" | "FAILED";
 
@@ -22,6 +22,8 @@ export interface AnswerView {
   questionText: string;
   text: string;
   sources: AnswerSource[];
+  /** The answer's markers in text order: each opens what was cited at it. */
+  markers: AnswerMarker[];
   artifacts: string[];
   /** What the turn wrote and ran, in order (its last text entry is the answer); empty for a turn not streamed here. */
   flow: FlowEntry[];
@@ -95,6 +97,7 @@ function storedView(m: Message, question: Message | undefined): AnswerView {
     questionText: questionOf(question?.text ?? ""),
     text,
     sources: sourcesFromCitations(text, m.citations ?? []),
+    markers: markersFromCitations(text, m.citations ?? []),
     artifacts: m.artifacts ?? [],
     flow: work?.flow ?? NO_FLOW,
     state: m.state ?? "COMPLETED",
@@ -116,6 +119,7 @@ export function liveAnswer(live: LiveTurn, question: Message | undefined): Answe
     questionText: questionOf(live.question),
     text: t.text,
     sources: t.sources,
+    markers: t.markers,
     artifacts: t.artifacts,
     flow: t.flow,
     state: t.status === "streaming" ? "streaming" : t.status === "completed" ? "COMPLETED" : t.status === "interrupted" ? "INTERRUPTED" : "FAILED",

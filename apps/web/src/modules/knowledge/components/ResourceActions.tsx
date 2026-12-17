@@ -33,7 +33,7 @@ import { useRequireMember } from "@/modules/auth/gate";
 import type { Resource } from "../model";
 import { useDocumentOperations } from "../operations";
 import { useItemPermissions, useSavedItems } from "../queries";
-import { readerHref } from "../reader/links";
+import { askHref } from "../reader/links";
 import { openContribute } from "./contribute-store";
 import { openEditDetails, openLinkToSpaces, openMoveItems } from "./dialogs";
 
@@ -143,8 +143,6 @@ export interface ResourceMenuProps {
   context?: "reader" | "peek";
   /** Surface-specific reading entries, appended to the reading group (e.g. the Reader's panels). */
   extra?: readonly MenuEntry[];
-  /** Query Ask should start from. */
-  q?: string;
 }
 
 const entryItem = (e: MenuEntry): ReactNode => (
@@ -159,7 +157,7 @@ const entryItem = (e: MenuEntry): ReactNode => (
  * Use in, then Manage for editors, Archive last — at most 8 entries; when Manage would push it past 8 it
  * becomes one "Manage…" entry with its own menu. Item permissions load when the menu first opens. A visitor has none.
  */
-export function ResourceMenu({ resource: r, size = "sm", context, extra = [], q = "" }: ResourceMenuProps) {
+export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: ResourceMenuProps) {
   const router = useRouter();
   const { actions: t, common } = useMessages(knowledgeText);
   const { can, hasModule, memberId, member, visitor } = useWorkspace();
@@ -175,7 +173,7 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [], q 
   const askShown = context === "reader" || context === "peek";
 
   const reading = [
-    !askShown && r.readable && { id: "ask", label: common.askAboutDocument, icon: Sparkles, run: () => router.push(readerHref({ item: r.id, ask: true, q: q || undefined })) },
+    !askShown && r.readable && { id: "ask", label: common.askAboutDocument, icon: Sparkles, run: () => router.push(askHref(r.id)) },
     { id: "link", label: t.copyLink, icon: Link, run: () => void ops.copyLink(r) },
     { id: "download", label: common.download, icon: Download, run: () => void ops.download(r) },
     ...extra,

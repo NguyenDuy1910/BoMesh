@@ -949,6 +949,15 @@ with `replaceFromMessage` = the answer's question: the new answer cites the
 current revisions, so the flag clears. The old answer keeps opening the
 revision and Structured Document it quoted.
 
+**Citation markers.** A message citation also carries `markers`: the
+offsets (code points) of the `[n]` markers of the answer text it stands
+behind. The reader-facing number is per document (`[1]` for every passage of
+one file), so a marker opens the passages cited at it — the row of the table,
+the article of the regulation that states its claim — and steps on from there
+through the answer's other citations. A message lists one citation per cited
+passage and quote; its `quote` is the part of the passage that states the
+claim (conversation_loop.md "Citations in an answer").
+
 **Artifact** `…/artifacts/{artifact}` — every assistant-made file and Work
 output; its own Assistant resource (stored on an Item row in a hidden system
 collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, `EVIDENCE_REVIEW`,
@@ -1072,7 +1081,7 @@ FAILED, a revision returns it to ACTIVE). **Component** `components/{component}`
 | Browse | SearchItems (facets, snippets) over the workspace's public knowledge only: `document.collectionKind = STANDARD AND document.publicationState = PUBLISHED AND (document.indexingState = SUCCEEDED OR document.indexingState = OUTDATED)` — members' My files, unpublished documents and documents not yet processed never appear (a contribution shows up once approved and processed); ListItems (`parentItem=""` + `showLocked` for knowledge bases), ListSpaces, ListMembers |
 | ⌘K, `/search` | SearchItems (facets, snippets) over everything the caller can read, My files included; `/search` matches conversation titles client-side (accent-insensitive) in one ListConversations page (`pageSize=200`, `orderBy=lastMessageTime desc`) |
 | Knowledge base / folder view, breadcrumbs, move | ListItems(`parentItem=…`), GetItem(`view=FULL` → `ancestors`), CreateItem (collection), MoveItem, DeleteItem/UndeleteItem |
-| Reader, document preview | GetItem, GetItemPreview (the Original: the file through one of six representations, processed or not; `?q=` matches and a citation's `highlights` marked there; `?revision=` for a citation of an older revision), ListItemRevisions, SearchItems(`relatedItem`), CreateSavedItem, UpdateRecentItem(`allowMissing`), Converse (attachments) |
+| Reader, document preview | GetItem, GetItemPreview (the Original: the file through one of six representations, processed or not; `?q=` matches and a citation's `highlights` marked there; `?revision=` for a citation of an older revision), ListItemRevisions, SearchItems(`relatedItem`), CreateSavedItem, UpdateRecentItem(`allowMissing`). Asking about the document is New chat's (CreateConversation + Converse with the document in `attachments`); the Reader has no conversation of its own |
 | My library | List saved / recent / saved searches, ListContributions(`contributor=me`), ListItems(`parentItem=` the member's `personalCollection`) |
 | Contribute, contributions, review | CreateItem (personal collection) → CreateContribution; Documents → Processing: CreateIngestionRun (`items[]` = the candidates; analyzes them and refreshes their suggestions and assessment); Documents → Review: Approve (indexing starts; a flagged candidate needs `acknowledgeAssessment` + note)/RequestChanges/Reject (Withdraw/Resubmit by the contributor); a NEW_REVISION is processed after approval |
 | Manage → Documents (all, quality, taxonomy) | Every view is one server-paged list and every count the same filter with `pageSize=1` (`totalSize`); nothing reads a whole queue. Review = ListContributions (open, candidate analyzed or a new version); Processing = ListContributions (members' submissions not analyzed) then ListItems (`document.indexingState` PENDING, RUNNING, FAILED, OUTDATED); Needs review ("Cần duyệt") = ListItems(`(document.assessment.verdict = REVIEW OR document.assessment.verdict = REJECT) AND NOT document.assessment.acknowledged:*`, narrowed by `document.assessment.flags:` and the `document.assessment.flags` facet; held documents are `document.indexingState = HELD`), acted on with PublishItem `acknowledgeAssessment` + `assessmentNote`, UnpublishItem or DeleteItem; All and Quality = ListItems(`filter`) with the page's contributions read by `item`; Suggestions to review = one SearchItems `document.suggestedConcepts` facet per scheme (each concept's documents read when shown; Confirm/RejectConceptAssignments act on a whole concept); Publish/Unpublish/Verify/Merge/Delete/Undelete, CreateIngestionRun; Studio › Classification: ConceptScheme, Concept, ConceptGroup, ConceptRule and ConceptProposal methods, ListSharedLabels, PublishConceptScheme (`validateOnly` for the publish dialog) |

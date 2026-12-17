@@ -10355,7 +10355,7 @@ components:
           readOnly: true
         available:
           type: boolean
-          description: False when the reader can no longer open the document; then only `available` is set.
+          description: False when the reader can no longer open the document; then only `available` (and, on a message citation, `markers`) is set.
           readOnly: true
         outdated:
           type: boolean
@@ -10366,6 +10366,14 @@ components:
           format: date-time
           readOnly: true
           description: When the cited document's current revision was created.
+        markers:
+          type: array
+          readOnly: true
+          items:
+            type: integer
+            format: int32
+            minimum: 0
+          description: 'The `[n]` markers of `Message.text` this citation is attached to, as character offsets (Unicode code points) of each marker''s `[`, ascending: a reader''s marker opens what was cited at it, not its document''s first passage. A message has one citation per cited passage and quote, so one document cited for several claims is several citations. Set on message citations only (also when unavailable); absent on answers stored before it was kept.'
     Highlight:
       type: object
       readOnly: true

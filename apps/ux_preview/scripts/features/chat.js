@@ -407,7 +407,15 @@ function lastLine(conv) {
 function inline(s, ctx) {
   return esc(s).replace(/&lt;br\s*\/?&gt;/gi, '<br>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\((\/[^)\s]*)\)/g, '<a class="chat-link" href="#$2">$1</a>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/\*([^*\s][^*]*)\*/g, '<em>$1</em>')
-    .replace(/\s?\[(\d+)\]/g, (m, n) => { const h = ctx.cite(+n); return h ? (m[0] === '[' ? '' : ' ') + h : ''; });
+    .replace(/\s?\[(\d+)(?:\uE000(\d+))?\]/g, (m, n, k) => { const h = ctx.cite(+n, k === undefined ? null : +k); return h ? (m[0] === '[' ? '' : ' ') + h : ''; });
+}
+/** An answer's text as shown: when its citations name the markers they stand behind (`markers`), each `[n]` is numbered
+    by its order in the text (`[n\uE000k]`, never shown) so the marker opens the passage cited at it; an answer without
+    them keeps its text, and a marker opens its document's first passage. */
+function answerText(m, text = m.text || '') {
+  if (!(m.citations || []).some(c => c.markers)) return text;
+  let k = 0;
+  return text.replace(/\[(\d+)\]/g, (s, n) => `[${n}\uE000${k++}]`);
 }
 function md(text, ctx) {
   const L = text.split('\n'); let h = '', i = 0;
@@ -695,8 +703,9 @@ function flowHtml(m, ctx) {
   const busy = work.some(s => s.live && s.k !== 'note');
   // A finished answer is the last word: nothing is being thought while the turn is stored.
   if (streaming && !writing && !busy && !m.text) items.push(liveRow('Thinking'));
-  if (revealNew()) { if (m.text || X.reveal.get(`${m.id}:a`, m.text || '')) items.push(textItem(revealHtml(`${m.id}:a`, m.text || '', ctx, 'chat-answer'), { note: false, k: `${m.id}:a` })); }
-  else if (m.text || writing) items.push(textItem(`<div class="chat-answer">${writing ? currentHtml(m.text || '', ctx) : X.reveal.html(m.text, inlineOf(ctx))}</div>`, { note: false, k: `${m.id}:a` }));
+  const shown = answerText(m);
+  if (revealNew()) { if (m.text || X.reveal.get(`${m.id}:a`, shown)) items.push(textItem(revealHtml(`${m.id}:a`, shown, ctx, 'chat-answer'), { note: false, k: `${m.id}:a` })); }
+  else if (m.text || writing) items.push(textItem(`<div class="chat-answer">${writing ? currentHtml(shown, ctx) : X.reveal.html(shown, inlineOf(ctx))}</div>`, { note: false, k: `${m.id}:a` }));
   return items.length ? `<div class="chat-flow">${items.join('')}</div>` : '';
 }
 /** Answers finished in this page whose flow still folds: message id → the items already folded. Not stored, so an
@@ -798,15 +807,21 @@ function sourcesHtml(m, vis) {
   const groups = [];
   vis.forEach(c => { let g = groups.find(x => x.item === c.item); if (!g) groups.push(g = { item: c.item, cites: [] }); g.cites.push(c); });
   return `<div class="chat-sources" role="group" aria-label="Sources">${groups.map(g => {
-    const d = docById(g.item), ns = g.cites.map(c => c.n), where = [...new Set(g.cites.map(c => X.cite.where(c)).filter(Boolean))].join('; ');
+    const d = docById(g.item), ns = [...new Set(g.cites.map(c => c.n))], where = [...new Set(g.cites.map(c => X.cite.where(c)).filter(Boolean))].join('; ');
     const label = [d.name, where].filter(Boolean).join(', ');
     return `<button type="button" class="chat-source" data-act="cite-open" data-msg="${m.id}" data-n="${ns[0]}" aria-label="${ns.length > 1 ? 'Sources' : 'Source'} ${ns.join(', ')}: ${esc(label)}" data-tip="${esc([d.name, where].filter(Boolean).join(' · '))}"><span class="chat-source__ns" aria-hidden="true">${ns.map(n => `<span class="chat-source__n">${n}</span>`).join('')}</span>${fileIcon(d.type, 'sm')}<span class="truncate">${esc(d.name)}</span></button>`;
   }).join('')}</div>`;
 }
-/** Citation markers as buttons, for the sources this person can open. */
+/** An inline marker as a button, for a source this person can open. A marker numbered by its order (`k`, answerText) is
+    the citation standing behind it — its own passage and its own location in the label; else the document's first. */
+function citeChip(m, vis, n, k) {
+  const c = (k != null && vis.find(x => x.markers?.includes(k))) || (k == null ? vis.find(x => x.n === n) : null);
+  if (!c) return '';
+  return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}"${k != null ? ` data-k="${k}"` : ''} aria-label="${esc(citeLabel(c))}">${n}</button>`;
+}
 function citeCtx(m) {
-  const vis = visCites(m), visN = new Set(vis.map(c => c.n));
-  return { cite: n => { if (!visN.has(n)) return ''; const c = vis.find(x => x.n === n); return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}" aria-label="${esc(citeLabel(c))}">${n}</button>`; } };
+  const vis = visCites(m);
+  return { cite: (n, k) => citeChip(m, vis, n, k) };
 }
 function paint(m) {
   const el = document.getElementById('msg-' + m.id); if (!el) return;
@@ -835,11 +850,12 @@ function settleStale(conv) { conv.messages.forEach(m => { if (m.state === 'strea
 /** "Source 1: Travel & Expense Policy.pdf, Per diem · page 4" — what an inline marker reads out. */
 const citeLabel = c => { const d = docById(c.item), where = X.cite.where(c); return `Source ${c.n}: ${d?.name || ''}${where ? `, ${where}` : ''}`; };
 /** A citation (inline number or source chip) opens the shared document preview (preview.js) over the conversation on the
-    document's Original, the cited passage marked, stepping through every passage this answer cites; Open full document goes to the Reader. */
+    document's Original, the cited passage marked, stepping through every passage this answer cites; Open full document goes to the Reader.
+    An inline marker opens on the passage cited at it (`k`); a source chip on its document's first. */
 A['cite-open'] = el => {
-  const { msg, n } = el.dataset; const { conv, m } = findMsg(msg); if (!conv) return;
+  const { msg, n, k } = el.dataset; const { conv, m } = findMsg(msg); if (!conv) return;
   const vis = visCites(m); if (!vis.length) return;
-  X.openCitation(vis, { n: +n || vis[0].n, from: conv.id });
+  X.openCitation(vis, { n: +n || vis[0].n, k: k == null ? null : +k, from: conv.id });
 };
 function closePanel() { cui().panel = null; refresh(); focusComposer(); }
 A['chat-panel-close'] = () => { if (X.chatFiles?.leaveEdit && !X.chatFiles.leaveEdit(closePanel)) return; closePanel(); };
@@ -1001,7 +1017,7 @@ async function stream(conv, am, fail) {
     const text = plan.text || '', failAt = fail ? Math.floor(text.length * 0.45) : Infinity;
     const rv = X.reveal.start(`${am.id}:a`, { className: 'chat-answer', inline: inlineOf(citeCtx(am)) });
     paint(am);
-    if (!(await feed(t => { am.text = t; rv.push(t); }, text, () => alive() && am.text.length < failAt))) return end(r, am, alive() ? 'error' : 'stopped');
+    if (!(await feed(t => { am.text = t; rv.push(answerText(am, t)); }, text, () => alive() && am.text.length < failAt))) return end(r, am, alive() ? 'error' : 'stopped');
   } else {
     const parts = (plan.text || '').split(/(\s+)/), failAt = fail ? Math.floor(parts.length * 0.45) : Infinity;
     for (let i = 0; i < parts.length; i += 2) {
@@ -1142,7 +1158,7 @@ A['chat-copy'] = async el => {
 A['chat-variant'] = el => { const { m } = findMsg(el.dataset.msg); if (!m?.variants || run) return; m.vi = Math.max(0, Math.min(m.variants.length - 1, (m.vi ?? m.variants.length - 1) + +el.dataset.d)); Object.assign(m, clone(m.variants[m.vi])); refresh(); };
 A['chat-steps'] = el => { const u = cui(); u.open[el.dataset.msg] = !u.open[el.dataset.msg]; refresh(); };
 
-/** Shared entry point: start a new conversation with question q, optionally scoped to a collection or a space (its knowledge), with one resource (doc) or several (docs, comma list) attached as references. Empty q opens New chat's composer with that scope chosen. A visitor signs in before a question is sent. */
+/** Shared entry point: start a new conversation with question q, optionally scoped to a collection or a space (its knowledge), with one resource (doc) or several (docs, comma list) attached as references. Empty q opens New chat's composer with that scope chosen and those documents attached ("Ask about this document" from anywhere lands here). A visitor signs in before a question is sent. */
 A['chat-ask'] = el => {
   const ds = { ...(el?.dataset || {}) };
   if (ds.q?.trim()) requireMember('ask', () => askWith(ds)); else askWith(ds);
@@ -1152,9 +1168,14 @@ function askWith({ q = '', kb, space, doc, docs }) {
   const spKbs = readableKbsOf(sp);
   const scope = kb && canReadKb(kbById(kb)) ? [kb] : spKbs;
   const spaceId = sp && spKbs.length ? sp.id : null;
-  if (!q.trim()) { Object.assign(composer('new'), { scope, space: spaceId }); A['chat-new'](); return; }
-  if (run) run.stop = true;
   const refs = [...new Set([doc, ...String(docs || '').split(',')].filter(Boolean))].map(docById).filter(d => d && canDoc(d)).slice(0, 10);
+  if (!q.trim()) {
+    const c = Object.assign(composer('new'), { scope, space: spaceId });
+    refs.forEach(d => { if (c.files.length < 5 && !c.files.some(f => f.doc === d.id)) c.files.push({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true }); });
+    A['chat-new']();
+    return;
+  }
+  if (run) run.stop = true;
   start(q.trim(), { scope, space: spaceId, files: refs.map(d => ({ name: d.name, type: d.type, kind: 'ref', doc: d.id })) });
 }
 
@@ -1306,11 +1327,11 @@ A['chat-share-stop'] = () => {
    you on every read — an answer built only from knowledge you can't open is withheld, sources you can't open are dropped.
    No composer, feedback, retry, next steps or files (files are shared on their own); only the owner continues it. */
 function sharedAnswer(m) {
-  const all = m.citations || [], vis = visCites(m), visN = new Set(vis.map(c => c.n));
+  const all = m.citations || [], vis = visCites(m);
   if (all.length && !vis.length) return `<p class="chat-hint">${ic('lock', 'i-xs')}<span>This answer uses knowledge you can’t open, so it isn’t shown.</span></p>`;
   if (!m.text) return '';
-  const ctx = { cite: n => { if (!visN.has(n)) return ''; const c = vis.find(x => x.n === n); return `<button type="button" class="cite" data-act="cite-open" data-msg="${m.id}" data-n="${n}" aria-label="${esc(citeLabel(c))}">${n}</button>`; } };
-  return `<div class="chat-answer">${md(m.text, ctx)}</div>`
+  const ctx = { cite: (n, k) => citeChip(m, vis, n, k) };
+  return `<div class="chat-answer">${md(answerText(m), ctx)}</div>`
     + (vis.length < all.length ? `<p class="chat-hint">${ic('lock', 'i-xs')}<span>Some sources are hidden because you can’t open them.</span></p>` : '')
     + (vis.length ? sourcesHtml(m, vis) : '');
 }

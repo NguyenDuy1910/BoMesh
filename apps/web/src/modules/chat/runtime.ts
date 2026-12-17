@@ -24,7 +24,7 @@ import type { ComposerFile } from "@/modules/artifacts";
 import { chatKeys, converse, invalidateConversationLists, listMessages, type ConverseRequest, type Message } from "./api";
 import { onNextFrame } from "./frame.ts";
 import { settledMessages, withSettled } from "./settle.ts";
-import { emptyTurn, endTurn, type AnswerSource, type FlowEntry, type Turn } from "./turn.ts";
+import { emptyTurn, endTurn, type AnswerMarker, type AnswerSource, type FlowEntry, type Turn } from "./turn.ts";
 
 /** What a composer attached, for the optimistic question bubble (a ChatFiles `ChipFile`). */
 export interface SentFile {
@@ -78,6 +78,7 @@ export interface AnswerAttempt {
   message?: string;
   text: string;
   sources: AnswerSource[];
+  markers: AnswerMarker[];
   artifacts: string[];
   state: "COMPLETED" | "INTERRUPTED" | "FAILED";
   rating?: "HELPFUL" | "UNHELPFUL";

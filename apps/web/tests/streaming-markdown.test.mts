@@ -9,7 +9,8 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 const { RevealPacer, crossReferencesOf, openMathAsCode, rehypeCaret, segmentMarkdown, snapToBoundary } = await import("../src/modules/chat/streaming-markdown.ts");
-const { Segments } = await import("../src/modules/chat/markdown-blocks.ts");
+const { CitationContext, Segments } = await import("../src/modules/chat/markdown-blocks.ts");
+const { markedText, sourceLookup } = await import("../src/modules/chat/citations.ts");
 type Segment = import("../src/modules/chat/streaming-markdown.ts").Segment;
 
 /** The answer's Markdown with the writing caret, as the chat renders it while streaming. */
@@ -112,6 +113,24 @@ test("a blank line before a later item never changes the items already shown", (
   assert.equal(after.slice(0, before.indexOf("</ul>")), before.slice(0, before.indexOf("</ul>")));
   // An item with a paragraph of its own is loose by itself.
   assert.match(after, /<li><p>Bước ba sau dòng trống<\/p><p>với đoạn thêm<\/p><\/li>/);
+});
+
+test("a marker standing for its own citations renders as its chip, never as a footnote number or a mark", () => {
+  const answer = "USD 75 a day [1].\n\n- First day 75% [1]\n- Footnote too[^n]\n\n[^n]: Note.";
+  const reference = (location: string) => ({ item: "workspaces/w/items/a", revision: "workspaces/w/items/a/revisions/1", structureVersion: "0123456789abcdef", refs: ["texts/1"], quote: location, location, highlights: [] });
+  const markers = [
+    { at: answer.indexOf("[1]"), n: 1, references: [reference("Per diem")], available: true },
+    { at: answer.lastIndexOf("[1]"), n: 1, references: [reference("First and last day")], available: true },
+  ];
+  const sources = [{ n: 1, item: "workspaces/w/items/a", title: "Travel policy", references: markers.flatMap((m) => m.references), available: true }];
+  const shown = markedText(answer, markers);
+  const markup = html(createElement(CitationContext.Provider, { value: { lookup: sourceLookup(sources), markers } }, createElement(Segments, { segments: segmentMarkdown(shown, false), open: false, refs: crossReferencesOf(shown) })));
+
+  const chips = [...markup.matchAll(/<button[^>]*class="cite"[^>]*aria-label="([^"]*)"[^>]*>1<\/button>/g)].map((m) => m[1]);
+  assert.equal(chips.length, 2);
+  assert.ok(chips[0]!.includes("Per diem") && chips[1]!.includes("First and last day"), "each chip names its own passage");
+  assert.ok(!/[\uE000-\uF8FF]/.test(markup), "no private-use mark reaches the page");
+  assert.equal((markup.match(/<sup/g) ?? []).length, 2, "only the footnote call and its definition are superscripts");
 });
 
 test("a footnote shows as its number from the moment it is written, and its definition as that number and text", () => {

@@ -180,7 +180,9 @@ class MessageCitation(Base):
 
     The target names blocks (``refs``) of one revision's Structured Document;
     ``quote``, ``location`` and ``highlights`` (``Highlight.to_json`` forms) were
-    read from those blocks.
+    read from those blocks; ``quote`` is the part of them that states the claim.
+    ``markers`` are the character offsets (code points) in ``messages.content``
+    of the ``[n]`` markers the citation is attached to.
     """
 
     __tablename__ = "message_citations"
@@ -195,6 +197,9 @@ class MessageCitation(Base):
     quote: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     location: Mapped[str] = mapped_column(Text, nullable=False, default="", server_default="")
     highlights: Mapped[list[Any]] = json_array()
+    markers: Mapped[list[int]] = mapped_column(
+        ARRAY(Integer), nullable=False, default=list, server_default="{}"
+    )
 
 
 class Artifact(Base):

@@ -12,9 +12,10 @@ import { useMessages } from "@/lib/i18n";
 import { useMember } from "@/modules/knowledge/queries";
 
 import type { Conversation, Message } from "../api";
-import { sourcesFromCitations } from "../citations";
+import { markersFromCitations, sourcesFromCitations } from "../citations";
 import { openAnswerCitation } from "../open";
 import type { AnswerView } from "../thread";
+import type { AnswerMarker } from "../turn";
 import { Answer, UserMessage } from "./ThreadMessages";
 
 const noop = () => {};
@@ -54,6 +55,7 @@ export function SharedThread({ conversation, messages, title, loading, error }: 
             questionText: "",
             text,
             sources: sourcesFromCitations(text, m.citations ?? []),
+            markers: markersFromCitations(text, m.citations ?? []),
             artifacts: [],
             flow: [],
             state: "COMPLETED",
@@ -98,7 +100,7 @@ export function SharedThread({ conversation, messages, title, loading, error }: 
                   scoped={false}
                   activeCite={null}
                   activeArtifact={null}
-                  onCite={(n: number, answer: AnswerView) => openAnswerCitation(answer.sources, n, resourceId(conversation.name ?? ""))}
+                  onCite={(n: number, answer: AnswerView, marker?: AnswerMarker) => openAnswerCitation(answer.sources, n, resourceId(conversation.name ?? ""), marker)}
                   onOpenArtifact={noop}
                   onRetry={noop}
                   onFeedback={noop}

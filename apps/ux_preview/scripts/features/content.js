@@ -18,7 +18,7 @@
    X.cite:    resolve(c) · data(c) · parse(str) · where(c) · whereHtml(c) · fromChunk(doc, chunk) · highlightsOf(doc, chunk)
               · best(doc, q) · quoteCard(c) · href(c, from)
    X.content: pane(content) · reveal(scroller, el, smooth)
-   X.openCitation(cites, { n, from }) — the one way every surface opens a citation (the shared preview, preview.js).
+   X.openCitation(cites, { n, k, from }) — the one way every surface opens a citation (the shared preview, preview.js).
    Prefix: cv-. */
 (() => {
   'use strict';
@@ -99,10 +99,11 @@
       return '/doc/' + c.item + (q ? '?' + q : '');
     },
   };
-  /** Every surface opens a citation the same way: the shared preview, on the Original with the passage marked. */
-  X.openCitation = (cites, { n, from } = {}) => {
+  /** Every surface opens a citation the same way: the shared preview, on the Original with the passage marked; `k` (an
+      answer's marker, by order) opens on the citation standing behind it, `n` on its document's first. */
+  X.openCitation = (cites, { n, k, from } = {}) => {
     const list = (Array.isArray(cites) ? cites : [cites]).filter(c => c?.item).map(resolve);
-    if (list.length) X.preview.open({ cites: list, n, from });
+    if (list.length) X.preview.open({ cites: list, n, k, from });
   };
 
   /* ═══════════════ DocumentRenderer (artifact revisions) ═══════════════

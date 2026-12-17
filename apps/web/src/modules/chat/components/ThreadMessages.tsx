@@ -40,7 +40,7 @@ import { answerFreshness, type Freshness } from "../citations";
 import { copyRich, copyText, downloadPdf, downloadWord } from "../download";
 import { useLiveTurn, type SentFile } from "../runtime";
 import { liveAnswer, type AnswerView } from "../thread";
-import type { AnswerSource, FoundSource } from "../turn";
+import type { AnswerMarker, AnswerSource, FoundSource } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 import { AnswerFlow } from "./AnswerFlow";
 
@@ -150,7 +150,8 @@ export interface AnswerProps {
   /** The source the panel shows, when it shows one of this answer. */
   activeCite: number | null;
   activeArtifact: string | null;
-  onCite: (n: number, answer: AnswerView) => void;
+  /** A marker (or a source chip, without `marker`) was pressed: open what it cites. */
+  onCite: (n: number, answer: AnswerView, marker?: AnswerMarker) => void;
   onOpenArtifact: (artifact: string) => void;
   onRetry: (answer: AnswerView, mode: RetryMode) => void;
   /** Set on the latest answer only: a stopped answer goes on in a new turn that reads what was written. */
@@ -167,6 +168,7 @@ interface Shown {
   message?: string;
   text: string;
   sources: AnswerView["sources"];
+  markers: AnswerView["markers"];
   artifacts: string[];
   state: AnswerView["state"];
   rating?: "HELPFUL" | "UNHELPFUL";
@@ -212,7 +214,7 @@ export const Answer = memo(function Answer(props: AnswerProps) {
 
   const fileWork = answer.flow.some((e) => e.kind === "step" && e.step.bad);
   const settled = shown.state === "COMPLETED";
-  const cite = (n: number) => onCite(n, { ...answer, sources: shown.sources });
+  const cite = (n: number, marker?: AnswerMarker) => onCite(n, { ...answer, sources: shown.sources, markers: shown.markers }, marker);
   /** The answer as rendered (not the notes before it). */
   const answerNode = () => [...(answerRef.current?.querySelectorAll<HTMLElement>(".chat-answer:not(.chat-answer--note)") ?? [])].at(-1) ?? null;
 
@@ -317,9 +319,9 @@ export const Answer = memo(function Answer(props: AnswerProps) {
     <div className="chat-msg chat-msg--ai" id={`msg-${answer.key}`} ref={answerRef}>
       <FreshnessNotice freshness={freshness} busy={busy} onUpdate={() => onRetry(answer, "again")} onLatest={() => setIndex(attempts.length - 1)} onPrevious={() => setIndex(attempts.length - 2)} />
       {index === attempts.length - 1 ? (
-        <AnswerFlow flow={answer.flow} text={shown.text} sources={shown.sources} state={shown.state} show={showSteps} files={shown.artifacts.length > 0} latest={latest} cited={cited} activeCite={activeCite} onCite={cite} onOpenSource={onOpenSource} />
+        <AnswerFlow flow={answer.flow} text={shown.text} sources={shown.sources} markers={shown.markers} state={shown.state} show={showSteps} files={shown.artifacts.length > 0} latest={latest} cited={cited} activeCite={activeCite} onCite={cite} onOpenSource={onOpenSource} />
       ) : shown.text ? (
-        <AnswerMarkdown text={shown.text} sources={shown.sources} activeN={activeCite} onCite={cite} />
+        <AnswerMarkdown text={shown.text} sources={shown.sources} markers={shown.markers} activeN={activeCite} onCite={cite} />
       ) : null}
       {shown.state === "INTERRUPTED" ? (
         // Quiet status and one action (preview `chat-stopped`): Continue when this is the latest answer and has text,

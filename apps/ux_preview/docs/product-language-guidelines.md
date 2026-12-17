@@ -251,7 +251,7 @@ Feature-level names, moved here from DESIGN_SYSTEM.md (this file is now their on
 | Containers | **Collection** (where documents live and who may read them; Studio section **Collections**, action **New collection**). Never "knowledge base" |
 | Creating | Header and menu buttons that create say **New X** (New collection, New group, New role, New request, New project); the dialog's confirm says **Create …** |
 | Find vs answer | **Search documents** (→ Browse with `q`) · **Ask AI** (cited answer). Ask AI ranks first only for question-like text (`isQuestion`) |
-| Ask about one document | **Ask about this document** → Reader with the Ask panel (`/doc/:id?ask=1`); the Reader's own button is **Ask** |
+| Ask about one document | **Ask about this document** → New chat (`/chat`) with the document attached in the composer; the Reader's own button is **Ask** (same destination) |
 | Ask about several | **Ask about these** · **Ask AI** → new conversation |
 | Chat | Place **New chat** (`/chat`: the composer; the sidebar row is named for what it does); list **Recent** (the sidebar's conversations, pinned first, then **Show more** · *Xem thêm*; never "All conversations" or a Recent page); object **Conversation**; menu **Pin** · **Unpin** (*Ghim* · *Bỏ ghim*: keeps it atop Recent), **Delete conversation**; action **Update answer** (an answer whose sources changed) |
 | Personal work | Sidebar group **Your work**: **Projects** · **Spaces** · **My contributions** (what you submitted; never a Knowledge section); conversations are the sidebar's **Recent** group |

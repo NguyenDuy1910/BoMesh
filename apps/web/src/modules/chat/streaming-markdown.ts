@@ -485,9 +485,12 @@ export function openMathAsCode(source: string): string {
    full or collapsed reference (`[text][label]`) is a link once its definition is complete and, until then, the same
    text, locked; a shortcut reference (`[label]`) stays text, since a later definition would turn it into a link. */
 
-/** Marks the renderer turns into elements (`rehypeCrossReferences`): a footnote number, a locked reference. */
+/** Marks the renderer turns into elements (`rehypeCrossReferences`): a footnote number, a locked reference. Every
+ *  private-use mark of the answer's text is listed here, so no two mean the same characters. */
 export const NOTE_MARK = ["\uE000", "\uE001"] as const;
 export const LOCKED_MARK = ["\uE002", "\uE003"] as const;
+/** A citation marker standing for its own citations (`citations.ts` `markedText`, `rehypeCitationMarkers`). */
+export const CITATION_MARK = ["\uE004", "\uE005"] as const;
 
 export interface CrossReferences {
   /** Footnote ids by first appearance. */
