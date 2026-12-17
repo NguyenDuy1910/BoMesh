@@ -7,12 +7,12 @@ import { memo, startTransition, useEffect, useMemo, useRef, useState, type RefOb
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
 
-import { sourceLookup } from "../citations";
+import { markedText, sourceLookup } from "../citations";
 import { cancelFrame, onNextFrame } from "../frame";
 import { CitationContext, MarkdownBlock, Segments } from "../markdown-blocks";
 import { CommitEngine, type Hold } from "../reveal/commit";
 import { crossReferencesOf, RevealPacer, segmentMarkdown, snapToBoundary } from "../streaming-markdown";
-import type { AnswerSource } from "../turn";
+import type { AnswerMarker, AnswerSource } from "../turn";
 
 /**
  * An answer's Markdown with inline citation markers (preview `md()` + `.chat-answer`).
@@ -20,25 +20,31 @@ import type { AnswerSource } from "../turn";
  * A streamed answer renders as the pieces it is written in — blocks, and the items and rows of lists and tables —
  * each parsed once when it is finished, plus the piece being written (`streaming-markdown.ts`, `markdown-blocks.ts`).
  * It appears in units that are ready (`reveal/commit.ts`, conversation_loop.md "Answer reveal"); each unit fades in
- * once. `[n]` becomes a citation marker only when the answer cites `n`; numbers of documents the reader can't open
- * render nothing; any other `[n]` stays literal.
+ * once. A marker a citation stands behind (`markers`) opens what was cited there; in an answer stored before markers
+ * were kept, `[n]` becomes a marker when the answer cites `n`. Markers of documents the reader can't open render
+ * nothing; any other `[n]` stays literal.
  */
 export interface AnswerMarkdownProps {
   text: string;
   sources: readonly AnswerSource[];
+  /** The answer's markers in text order (`Turn.markers`, `markersFromCitations`). */
+  markers?: readonly AnswerMarker[];
   streaming?: boolean;
   /** The source shown in the panel (its markers are pressed). */
   activeN?: number | null;
-  onCite?: (n: number) => void;
+  onCite?: (n: number, marker?: AnswerMarker) => void;
   className?: string;
 }
 
-export function AnswerMarkdown({ text, sources, streaming = false, activeN, onCite, className }: AnswerMarkdownProps) {
+const NO_MARKERS: readonly AnswerMarker[] = [];
+
+export function AnswerMarkdown({ text, sources, markers = NO_MARKERS, streaming = false, activeN, onCite, className }: AnswerMarkdownProps) {
   const lookup = useMemo(() => sourceLookup(sources), [sources]);
-  const value = useMemo(() => ({ lookup, activeN, onCite }), [lookup, activeN, onCite]);
+  const value = useMemo(() => ({ lookup, markers, activeN, onCite }), [lookup, markers, activeN, onCite]);
+  const shown = useMemo(() => markedText(text, markers), [text, markers]);
   return (
     <CitationContext.Provider value={value}>
-      {LEGACY ? <LegacyMarkdown text={text} streaming={streaming} className={className ?? "chat-answer"} /> : <UnitMarkdown text={text} streaming={streaming} className={className ?? "chat-answer"} />}
+      {LEGACY ? <LegacyMarkdown text={shown} streaming={streaming} className={className ?? "chat-answer"} /> : <UnitMarkdown text={shown} streaming={streaming} className={className ?? "chat-answer"} />}
     </CitationContext.Provider>
   );
 }

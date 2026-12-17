@@ -126,7 +126,10 @@ async def source_message_context(
         message_id=message.id,
         role="ASSISTANT" if message.role == "assistant" else "USER",
         answer=message.content,
-        citations=(await message_citations(session, (message.id,))).get(message.id, ()),
+        citations=tuple(
+            citation.target
+            for citation in (await message_citations(session, (message.id,))).get(message.id, ())
+        ),
     )
 
 

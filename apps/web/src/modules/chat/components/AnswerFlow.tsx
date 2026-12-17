@@ -13,7 +13,7 @@ import { locationLabel } from "@/modules/knowledge/content/reference";
 
 import { announce } from "@/lib/announce";
 import type { AnswerState } from "../thread";
-import { notePlacement, stepLabel, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
+import { notePlacement, stepLabel, type AnswerMarker, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
 /** Icons of the steps the flow shows (`WorkStep.shown`). */
@@ -179,17 +179,19 @@ interface FlowTextProps {
   /** Folds once it is out of view (`AnswerFlow`). */
   foldKey?: string;
   sources: readonly AnswerSource[];
+  /** The answer's markers (its own text only; a note has none). */
+  markers?: readonly AnswerMarker[];
   activeN?: number | null;
-  onCite?: (n: number) => void;
+  onCite?: (n: number, marker?: AnswerMarker) => void;
 }
 
 /** Text the assistant wrote, where it wrote it: becoming a note changes its style, never its place. */
-const FlowText = memo(function FlowText({ text, note, live, appear, folded, foldKey, sources, activeN, onCite }: FlowTextProps & { appear: boolean }) {
+const FlowText = memo(function FlowText({ text, note, live, appear, folded, foldKey, sources, markers, activeN, onCite }: FlowTextProps & { appear: boolean }) {
   // Text that joins the flow while the turn streams eases in once (a note joins whole, once written).
   const [fresh] = useState(appear);
   return (
     <div className={clsx("chat-flow__item chat-flow__text", note && "is-work is-note", fresh && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
-      <AnswerMarkdown text={text} sources={sources} streaming={live} activeN={activeN} onCite={onCite} className={note ? "chat-answer chat-answer--note" : "chat-answer"} />
+      <AnswerMarkdown text={text} sources={sources} markers={markers} streaming={live} activeN={activeN} onCite={onCite} className={note ? "chat-answer chat-answer--note" : "chat-answer"} />
     </div>
   );
 });
@@ -200,6 +202,8 @@ export interface AnswerFlowProps {
   /** The answer: the flow's last text when it is not a note, else written after the flow. */
   text: string;
   sources: readonly AnswerSource[];
+  /** The answer's markers in text order. */
+  markers?: readonly AnswerMarker[];
   state: AnswerState;
   /** "Show how answers were found". */
   show: boolean;
@@ -210,7 +214,7 @@ export interface AnswerFlowProps {
   /** Source numbers of each cited document, by item name. */
   cited: ReadonlyMap<string, number[]>;
   activeCite?: number | null;
-  onCite?: (n: number) => void;
+  onCite?: (n: number, marker?: AnswerMarker) => void;
   onOpenSource?: (source: FoundSource) => void;
 }
 
@@ -231,7 +235,7 @@ const ENDED: Partial<Record<AnswerState, keyof ChatText["ended"]>> = { COMPLETED
  * short keeps its flow open. With "Show how answers were found" off, the notes and the live line show while it works
  * and fold away with nothing to open. No counts or timings.
  */
-export function AnswerFlow({ flow, text, sources, state, show, files = false, latest = true, cited, activeCite, onCite, onOpenSource }: AnswerFlowProps) {
+export function AnswerFlow({ flow, text, sources, markers, state, show, files = false, latest = true, cited, activeCite, onCite, onOpenSource }: AnswerFlowProps) {
   const t = useMessages(chatText);
   const streaming = state === "streaming";
   const answered = state === "COMPLETED";
@@ -332,7 +336,7 @@ export function AnswerFlow({ flow, text, sources, state, show, files = false, la
     const folded = !isAnswer && isFolded(e.id);
     const foldKey = !isAnswer && folds && pending && !pending.has(e.id) ? e.id : undefined;
     if (e.kind === "text") {
-      items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} appear={streaming} folded={folded} foldKey={foldKey} sources={sources} activeN={activeCite} onCite={onCite} />);
+      items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} appear={streaming} folded={folded} foldKey={foldKey} sources={sources} markers={isAnswer ? markers : undefined} activeN={activeCite} onCite={onCite} />);
     } else if (show && e.kind === "step") {
       // Until it folds out of view a search keeps the cards on screen: narrowing them to the cited ones would move
       // everything below.

@@ -6,7 +6,7 @@ import type { StoredCitation } from "../src/modules/chat/citations.ts";
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { answerFreshness, CITATION_ELEMENT, CITATION_NUMBER_PROPERTY, markerNumbers, rehypeCitationMarkers, sourceLookup, sourcesFromCitations, splitCitationMarkers } = await import("../src/modules/chat/citations.ts");
+const { answerFreshness, CITATION_ELEMENT, CITATION_MARKER_PROPERTY, CITATION_NUMBER_PROPERTY, markedText, markerNumbers, markersFromCitations, rehypeCitationMarkers, sourceLookup, sourcesFromCitations, splitCitationMarkers } = await import("../src/modules/chat/citations.ts");
 
 function text(value: string) {
   return { type: "text", value };
@@ -158,6 +158,42 @@ test("a document's repeated reference is kept once; one without blocks keeps the
 
 test("marker numbers come out once each, in reading order", () => {
   assert.deepEqual(markerNumbers("x [2] y [1] z [2] `[9]`"), [2, 1, 9]);
+});
+
+// --- markers of stored answers ----------------------------------------------
+
+test("each marker of a stored answer opens the passage cited at it", () => {
+  const answer = "Rate is USD 75 [1]. First day 75% [1]. Receipts in 30 days [2].";
+  const citations = [
+    cited("a", "texts/1", { quote: "USD 75 per day", markers: [15] }),
+    cited("a", "texts/1", { quote: "75% on the first day", markers: [34] }),
+    cited("b", "texts/9", { markers: [59] }),
+  ];
+  const markers = markersFromCitations(answer, citations);
+  assert.deepEqual(markers.map((m) => [m.n, m.references.map((r) => r.quote)]), [[1, ["USD 75 per day"]], [1, ["75% on the first day"]], [2, ["quote texts/9"]]]);
+  // One source per number still steps through every passage of its document.
+  assert.deepEqual(sourcesFromCitations(answer, citations).map((s) => [s.n, s.references.length]), [[1, 2], [2, 1]]);
+
+  const tree = element("root", [element("p", [text(markedText(answer, markers))])]);
+  rehypeCitationMarkers()(tree as never);
+  const paragraph = tree.children[0] as ReturnType<typeof element>;
+  const chips = (paragraph.children as Array<{ tagName?: string; properties?: Record<string, string> }>).filter((c) => c.tagName === CITATION_ELEMENT);
+  assert.deepEqual(chips.map((c) => c.properties?.[CITATION_MARKER_PROPERTY]), ["0", "1", "2"]);
+});
+
+test("numbers come from the text when citations name their markers, unreadable ones included", () => {
+  // Two passages of an unreadable document: one number, no document; the readable one keeps the number its text shows.
+  const answer = "Closed [1]. Closed again [1]. Open [2].";
+  const citations: StoredCitation[] = [{ available: false, markers: [7] }, { available: false, markers: [25] }, cited("a", "texts/1", { markers: [35] })];
+  assert.deepEqual(sourcesFromCitations(answer, citations).map((s) => [s.n, s.available, s.item]), [[1, false, ""], [2, true, `${ws}/a`]]);
+  assert.deepEqual(markersFromCitations(answer, citations).map((m) => [m.n, m.available]), [[1, false], [1, false], [2, true]]);
+});
+
+test("a [n] no citation stands behind is not marked; a marker off its offset is never guessed", () => {
+  const answer = "Rule [1]. See table [2] in the form.";
+  const markers = markersFromCitations(answer, [cited("a", "texts/1", { markers: [5, 30] })]);
+  assert.deepEqual(markers.map((m) => m.at), [5]);
+  assert.equal(markedText(answer, markers), "Rule \uE0040\uE005. See table [2] in the form.");
 });
 
 // --- living answers -------------------------------------------------------

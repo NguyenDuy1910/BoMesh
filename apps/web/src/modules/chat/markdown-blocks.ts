@@ -32,35 +32,42 @@ import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
 
 import { locationLabel } from "../knowledge/content/reference.ts";
-import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
+import { CITATION_MARKER_PROP, CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
 import { policyOf } from "./reveal/kinds.ts";
 import { LOCKED_MARK, NOTE_MARK, openMathAsCode, rehypeCaret, tableCells, withCrossReferences, type CrossReferences, type Segment } from "./streaming-markdown.ts";
-import type { AnswerSource } from "./turn.ts";
+import type { AnswerMarker, AnswerSource } from "./turn.ts";
 
 /* ═══════════════ Citations ═══════════════ */
 
 export interface CitationRendering {
   lookup: ReadonlyMap<number, AnswerSource>;
+  /** The answer's markers (`markedText`): each chip opens the references cited at it. Empty for answers stored before
+   *  markers were kept, whose `[n]` open their document. */
+  markers?: readonly AnswerMarker[];
   activeN?: number | null;
-  onCite?: (n: number) => void;
+  onCite?: (n: number, marker?: AnswerMarker) => void;
 }
 
 export const CitationContext = createContext<CitationRendering>({ lookup: new Map() });
 
-/** An inline evidence marker (preview `.cite`): opens the shared preview at the cited blocks; `pressed` marks the
- *  source shown there. Only a number the answer cites becomes one; a source the reader can't open renders nothing. */
+/** An inline evidence marker (preview `.cite`): opens the shared preview at the passage cited there; `pressed` marks
+ *  the source shown there. A marker standing for its own citations reads and opens those; a `[n]` no citation stands
+ *  behind stays the reader's text; a source the reader can't open renders nothing. */
 function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElement>) {
-  const { lookup, activeN, onCite } = useContext(CitationContext);
+  const { lookup, markers = [], activeN, onCite } = useContext(CitationContext);
   const t = useMessages(chatText);
-  const raw = (properties as Record<string, unknown>)[CITATION_NUMBER_PROP];
-  const n = typeof raw === "string" ? Number(raw) : Number.NaN;
+  const props = properties as Record<string, unknown>;
+  const index = typeof props[CITATION_MARKER_PROP] === "string" ? Number(props[CITATION_MARKER_PROP]) : Number.NaN;
+  const marker = Number.isFinite(index) ? markers[index] : undefined;
+  const raw = props[CITATION_NUMBER_PROP];
+  const n = marker?.n ?? (typeof raw === "string" && !markers.length ? Number(raw) : Number.NaN);
   const source = Number.isFinite(n) ? lookup.get(n) : undefined;
   // Never a citation of this answer: keep the reader's text.
   if (!source) return h(Fragment, null, children);
-  if (!source.available) return null;
-  const where = locationLabel(source.references[0]);
+  if (!source.available || (marker && !marker.available)) return null;
+  const where = locationLabel(marker?.references[0] ?? source.references[0]);
   const label = t.markdown.citation({ n, title: `${source.title || t.common.document}${where ? `, ${where}` : ""}` });
-  return h("button", { type: "button", className: "cite", "aria-pressed": activeN === source.n, "aria-label": label, onClick: () => onCite?.(n) }, n);
+  return h("button", { type: "button", className: "cite", "aria-pressed": activeN === source.n, "aria-label": label, onClick: () => onCite?.(n, marker) }, n);
 }
 
 /* ═══════════════ Math ═══════════════ */

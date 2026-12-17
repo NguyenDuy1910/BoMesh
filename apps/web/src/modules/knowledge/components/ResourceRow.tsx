@@ -183,7 +183,7 @@ export function ResourceRow({
         <span className="reveal-on-hover">
           {reveal}
           <SaveButton resource={r} />
-          <ResourceMenu resource={r} q={q} />
+          <ResourceMenu resource={r} />
         </span>
       </span>
     </div>

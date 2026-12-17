@@ -158,7 +158,7 @@ export function QuoteCard({ quote, where }: { quote: string; where?: string }) {
 }
 
 export interface RailProps {
-  /** Ask · About · Related; omitted for a single titled panel. */
+  /** About · Related; omitted for a single titled panel. */
   tabs?: { id: string; label: string }[];
   tab?: string;
   onTab?: (id: string) => void;
@@ -167,11 +167,10 @@ export interface RailProps {
   onClose: () => void;
   bodyRef?: RefObject<HTMLDivElement | null>;
   children: ReactNode;
-  composer?: ReactNode;
 }
 
 /** Side panel (preview `.rdr-rail`) with its scrim for the overlay layout. */
-export function Rail({ tabs, tab = "", onTab, title, onClose, bodyRef, children, composer }: RailProps) {
+export function Rail({ tabs, tab = "", onTab, title, onClose, bodyRef, children }: RailProps) {
   const t = useMessages(readerText);
   return (
     <>
@@ -187,7 +186,6 @@ export function Rail({ tabs, tab = "", onTab, title, onClose, bodyRef, children,
         <div className="rdr-rail__body" id="rdr-rail-body" ref={bodyRef}>
           {children}
         </div>
-        {composer}
       </aside>
       <div className="rdr-scrim" onClick={onClose} aria-hidden />
     </>

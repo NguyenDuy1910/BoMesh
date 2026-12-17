@@ -63,6 +63,7 @@ from bomesh.errors import (
     rpc_status,
 )
 from bomesh.iam import WorkspaceAccess
+from bomesh.services.conversations.records import AnswerCitation
 from bomesh.services.conversations.turn_store import (
     ConversationService,
     GenerationState,
@@ -271,6 +272,7 @@ class _Reply:
         self._partial: list[str] = []
         self._answer = ""
         self._annotations: tuple[Any, ...] = ()
+        self._leading = 0
         self._finished = False
         self._failure: ServiceError | None = None
         self._incomplete: str | None = None
@@ -288,19 +290,27 @@ class _Reply:
         return self._answer if self.state == "completed" else "".join(self._partial)
 
     @property
-    def citations(self) -> list[CitationTarget]:
-        """The targets the stored answer cites, once each, in citation order."""
+    def citations(self) -> list[AnswerCitation]:
+        """The stored answer's citations, in first-use order: one per target and quote, with
+        the character offsets (code points) of the ``[n]`` markers of the stored text it is
+        attached to."""
 
         if self.state != "completed":
             return []
-        stored: dict[tuple[object, ...], CitationTarget] = {}
+        stored: dict[tuple[object, ...], tuple[CitationTarget, list[int]]] = {}
         for annotation in self._annotations:
             citation = annotation.get("citation")
             if annotation.get("type") != DOCUMENT_CITATION_TYPE or not isinstance(citation, dict):
                 continue
             target = _annotation_target(citation)
-            stored.setdefault(target.key, target)
-        return list(stored.values())
+            _, markers = stored.setdefault((target.key, target.quote), (target, []))
+            start = annotation.get("start_index")
+            if isinstance(start, int) and 0 <= start - self._leading < len(self._answer):
+                markers.append(start - self._leading)
+        return [
+            AnswerCitation(target=target, markers=tuple(sorted(set(markers))))
+            for target, markers in stored.values()
+        ]
 
     def created(self) -> AgentStreamEvent:
         return self._stamp(ResponseCreatedEvent(response=self._response("in_progress")))
@@ -316,10 +326,13 @@ class _Reply:
             self._partial.clear()
             return None
         if isinstance(event, ResponseCompletedEvent):
-            answer = event.response.final_answer_text.strip()
+            raw = event.response.final_answer_text
+            answer = raw.strip()
             if answer:
                 self._answer = answer
-                self._annotations = event.response.output_annotations
+                # Offsets of the stored text, which is stripped.
+                self._leading = len(raw) - len(raw.lstrip())
+                self._annotations = event.response.final_answer_annotations
             return None
         if isinstance(event, ResponseIncompleteEvent):
             details = event.response.incomplete_details

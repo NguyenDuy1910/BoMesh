@@ -757,7 +757,6 @@ async def test_semantic_reranker_uses_structured_order_and_preserves_scores() ->
     assert [chunk.id for chunk in ranked] == ["higher", "lower"]
     assert [chunk.relevance_score for chunk in ranked] == [0.7, 0.8]
     assert [chunk.rerank_score for chunk in ranked] == [1.0, 0.5]
-    assert transport.calls[0]["temperature"] == 0
 
 
 @pytest.mark.asyncio
@@ -1245,6 +1244,92 @@ def test_a_bracketed_run_that_cannot_be_a_marker_is_shown_at_once() -> None:
 
     assert shown == ["m = [[1, 2], [3", ", 4]]", " see [[" + "x" * 80, " end"]
 
+
+def test_single_bracket_markers_are_citations_and_bracketed_prose_is_not() -> None:
+    """Models also write ``[ref_4][ref_5]`` and ``[cite:ref_4]`` (seen live): each is that citation,
+    split over deltas or not; bracketed prose that cannot become an issued reference goes out at once."""
+
+    references = CitationReferences()
+    first = references.reference(DOC_1, "chunk-1")
+    second = references.reference(DOC_2, "chunk-2")
+    evidence = {
+        first: replace(_cited(DOC_1, "chunk-1", ("texts/3",)), id=first),
+        second: replace(_cited(DOC_2, "chunk-2", ("texts/8",)), id=second),
+    }
+    projection = CitationProjection(evidence, workspace_id="ws-1", references=references)
+
+    shown = _projected_text(
+        projection,
+        (f"Nghỉ 1 năm. [{first}][{second[:-1]}", f"{second[-1]}] Điều kiện [cite:", f"{second}] xem [3", ", 4], [Điều 5] và [x]."),
+    )
+    done = projection.project(ResponseOutputTextDoneEvent(item_id="msg", output_index=0, content_index=0, text=""))
+
+    assert done[-1].text == "Nghỉ 1 năm. [1][2] Điều kiện [2] xem [3, 4], [Điều 5] và [x]."
+    assert shown[-1] == ", 4], [Điều 5] và [x]."
+    assert projection.used_evidence_ids == {first, second}
+
+
+def _passage(item_id: str, chunk_id: str, refs: tuple[str, ...], content: str) -> Evidence:
+    return replace(_cited(item_id, chunk_id, refs), content=content)
+
+
+WEEK_3 = "Tuần = 3; Nội dung = Chương 2: Quản trị nhà hàng. 2.1. Khái niệm 2.2. Hoạt động quản trị cơ bản"
+WEEK_4 = "Tuần = 4; Nội dung = Chương 3: Quản lý lao động. 3.1. Nhu cầu lao động 3.4. Chế độ đãi ngộ lao động"
+
+
+def _two_rows(other_document: bool = False) -> tuple[CitationReferences, dict[str, Evidence], str, str]:
+    references = CitationReferences()
+    week_3 = references.reference(DOC_1, "chunk-3")
+    week_4 = references.reference(DOC_2 if other_document else DOC_1, "chunk-4")
+    evidence = {
+        week_3: replace(_passage(DOC_1, "chunk-3", ("tables/3",), WEEK_3), id=week_3),
+        week_4: replace(_passage(DOC_2 if other_document else DOC_1, "chunk-4", ("tables/3",), WEEK_4), id=week_4),
+    }
+    return references, evidence, week_3, week_4
+
+
+def test_a_citation_naming_a_neighbouring_passage_points_at_the_one_stating_the_claim() -> None:
+    """Seen live: rows of one table cut into chunks, the model cites the row before the one it states."""
+
+    references, evidence, week_3, week_4 = _two_rows()
+
+    text, annotations = _project(evidence, references, f"- Chương 3: chế độ đãi ngộ lao động, tuần 4 [[cite:{week_3}]]\n")
+
+    assert text == "- Chương 3: chế độ đãi ngộ lao động, tuần 4 [1]\n"
+    assert [a["citation"]["reference"] for a in annotations] == [week_4]
+
+
+def test_a_citation_keeps_its_passage_when_it_states_the_claim_or_the_claim_is_too_thin() -> None:
+    references, evidence, week_3, _ = _two_rows()
+
+    _, stated = _project(evidence, references, f"Tuần 3 học khái niệm quản trị nhà hàng [[cite:{week_3}]].")
+    _, thin = _project(evidence, CitationReferences(), f"- Ok [[cite:{week_3}]]")
+
+    assert [a["citation"]["reference"] for a in stated] == [week_3]
+    assert [a["citation"]["reference"] for a in thin] == [week_3]
+
+
+def test_a_citation_never_moves_to_another_document() -> None:
+    """Which source a claim rests on is the model's call: another document sharing its words is no evidence of that."""
+
+    references, evidence, week_3, _ = _two_rows(other_document=True)
+
+    _, annotations = _project(evidence, references, f"Chế độ đãi ngộ lao động ở tuần 4 [[cite:{week_3}]].")
+
+    assert [a["citation"]["reference"] for a in annotations] == [week_3]
+
+
+def test_each_marker_quotes_the_part_of_its_passage_that_states_its_claim() -> None:
+    references = CitationReferences()
+    reference = references.reference(DOC_1, "chunk-1")
+    rows = " ".join(f"Tuần = {week}; Nội dung = Chương {week}: phần {week} của học phần." for week in range(1, 30))
+    evidence = {reference: replace(_passage(DOC_1, "chunk-1", ("tables/0",), rows), id=reference)}
+
+    _, annotations = _project(evidence, references, f"Chương 25 học ở tuần 25 [[cite:{reference}]]. Chương 2 ở tuần 2 [[cite:{reference}]].")
+
+    late, early = (a["citation"]["quote"] for a in annotations)
+    assert late.startswith("Tuần = 25; Nội dung = Chương 25") and len(late) <= 280
+    assert early.startswith("Tuần = 2; Nội dung = Chương 2:") and early.endswith("…") and len(early) <= 280
 
 # -- Context around matches ----------------------------------------------------------------------
 

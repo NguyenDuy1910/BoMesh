@@ -149,14 +149,37 @@ class Response(ProtocolModel):
         ``phase``, which is how a provider that predates the field behaves.
         """
 
+        return "".join(item.text for item in self._final_answer_messages())
+
+    @property
+    def final_answer_annotations(self) -> tuple[Annotation, ...]:
+        """The annotations of :attr:`final_answer_text`, their ``start_index`` and
+        ``end_index`` moved from their part's text into that concatenated text."""
+
+        annotations: list[Annotation] = []
+        offset = 0
+        for item in self._final_answer_messages():
+            for part in item.content:
+                if not isinstance(part, OutputText):
+                    continue
+                for annotation in part.annotations:
+                    moved = dict(annotation)
+                    for field in ("start_index", "end_index"):
+                        if isinstance(moved.get(field), int):
+                            moved[field] += offset
+                    annotations.append(moved)
+                offset += len(part.text)
+        return tuple(annotations)
+
+    def _final_answer_messages(self) -> tuple[MessageItem, ...]:
         answers = tuple(
             item for item in self.messages if item.phase == "final_answer"
         )
         if answers:
-            return "".join(item.text for item in answers)
+            return answers
         if any(item.phase == "commentary" for item in self.messages):
-            return ""
-        return self.output_text
+            return ()
+        return self.messages
 
     @property
     def commentary_text(self) -> str:

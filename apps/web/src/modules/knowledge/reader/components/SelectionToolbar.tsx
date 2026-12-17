@@ -19,8 +19,8 @@ interface Selected {
 }
 
 /**
- * Selection toolbar (preview `#doc-sel`): after selecting 12–800 characters on a page, Ask (answers
- * in the side panel; absent on an older version or a document that can't be asked) or Copy.
+ * Selection toolbar (preview `#doc-sel`): after selecting 12–800 characters on a page, Ask (the passage asked
+ * about in a new chat; absent on an older version or a document that can't be asked) or Copy.
  * Scrolling, Escape or a new address dismisses it.
  */
 export function SelectionToolbar({ root, onAsk }: { root: RefObject<HTMLElement | null>; onAsk?: (text: string) => void }) {

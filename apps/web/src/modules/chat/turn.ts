@@ -25,7 +25,7 @@
 import { chatText, type ChatText } from "@/i18n/messages/chat";
 import { textOf } from "@/lib/i18n";
 
-import { referenceOfWire, sameReference, type Reference, type WireReferenceFields } from "../knowledge/content/reference.ts";
+import { referenceOfWire, samePassage, type Reference, type WireReferenceFields } from "../knowledge/content/reference.ts";
 
 /* ═══════════════ Wire events (the subset the client reads) ═══════════════ */
 
@@ -117,6 +117,19 @@ export interface AnswerSource {
   updateTime?: string;
 }
 
+/**
+ * One `[n]` marker of an answer: where it is in the answer text (`at`, the UTF-16 offset of its `[`), the number it
+ * shows, and the references cited at it — what the marker opens, not its document's first passage. Built from the
+ * stream's annotations (their `start_index`) or a stored answer's `Citation.markers`.
+ */
+export interface AnswerMarker {
+  at: number;
+  n: number;
+  references: Reference[];
+  /** False when the reader can no longer open what it cites: the marker shows nothing. */
+  available: boolean;
+}
+
 export type StepKind = "search" | "read" | "view" | "skill" | "prepare" | "code" | "export" | "tool";
 
 /** What a `runtime_limit` event names: the turn's steps, tool calls or time ran out, or one command timed out or ran out
@@ -176,9 +189,12 @@ export interface Turn {
   reason?: string;
   /** The answer, with `[n]` markers. */
   text: string;
-  /** The answer's annotations (citations, artifacts), in arrival order: what its stored copy is built from. */
+  /** The answer's annotations (citations, artifacts), in arrival order, offsets into `text` (code points, as the server
+   *  counts): what its stored copy is built from. */
   annotations: WireAnnotation[];
   sources: AnswerSource[];
+  /** The answer's markers in text order, each with the references cited at it. */
+  markers: AnswerMarker[];
   /** Artifact names (`workspaces/{w}/artifacts/{a}`) the turn saved. */
   artifacts: string[];
   /** Everything the turn wrote and ran, in output order (see {@link FlowEntry}). */
@@ -223,7 +239,7 @@ interface LimitFact {
 }
 
 export function emptyTurn(startedAt = Date.now()): Turn {
-  return { status: "streaming", text: "", annotations: [], sources: [], artifacts: [], flow: [], startedAt, items: {}, tools: {}, limits: [] };
+  return { status: "streaming", text: "", annotations: [], sources: [], markers: [], artifacts: [], flow: [], startedAt, items: {}, tools: {}, limits: [] };
 }
 
 const TERMINAL = new Set(["response.completed", "response.incomplete", "response.failed", "error"]);
@@ -375,19 +391,27 @@ function mergeAnnotations(current: WireAnnotation[], next: WireAnnotation[]): Wi
   return out;
 }
 
-/** Recompute the answer text, sources, artifacts and flow from the folded items. */
+/** Recompute the answer text, sources, markers, artifacts and flow from the folded items. */
 function derive(turn: Turn): Turn {
   const indexes = Object.keys(turn.items).map(Number).sort((a, b) => a - b);
   const lastAction = lastActionIndex(turn, indexes);
   const answerItems = indexes.filter((i) => i > lastAction).map((i) => turn.items[i]!).filter((it) => isAssistantText(it) && it.phase !== "commentary");
-  const text = answerItems.flatMap((it) => it.parts.map((p) => p.text)).join("");
-  const annotations = answerItems.flatMap((it) => it.parts.flatMap((p) => p.annotations));
+  const parts = answerItems.flatMap((it) => it.parts);
+  const text = parts.map((p) => p.text).join("");
+  // A part's annotations count from its own start: move them into the answer's text (code points, like the server).
+  const annotations: WireAnnotation[] = [];
+  let base = 0;
+  for (const p of parts) {
+    for (const a of p.annotations) annotations.push(base && typeof a.start_index === "number" ? { ...a, start_index: a.start_index + base, end_index: (a.end_index ?? a.start_index) + base } : a);
+    base += codePointLength(p.text);
+  }
   const sources = sourcesFromAnnotations(annotations);
+  const markers = markersFromAnnotations(text, annotations);
   let artifacts = turn.artifacts;
   for (const it of indexes.map((i) => turn.items[i]!)) {
     for (const p of it.parts) for (const a of p.annotations) if (a.type === "bomesh:artifact" && a.artifact?.id) artifacts = addArtifact(artifacts, artifactName(turn.message, a.artifact.id));
   }
-  return { ...turn, text, annotations, sources, artifacts, flow: flowOf(turn, indexes, lastAction) };
+  return { ...turn, text, annotations, sources, markers, artifacts, flow: flowOf(turn, indexes, lastAction) };
 }
 
 /** The last output index an action covers: a call, or the items before a limit the turn ran into. Text up to it is a
@@ -425,9 +449,52 @@ export function sourcesFromAnnotations(annotations: readonly WireAnnotation[]): 
       source = { n: c.number, item: reference.item, title: c.title ?? "", references: [], available: true };
       byNumber.set(c.number, source);
     }
-    if (!source.references.some((r) => sameReference(r, reference))) source.references.push(reference);
+    if (!source.references.some((r) => samePassage(r, reference))) source.references.push(reference);
   }
   return [...byNumber.values()].sort((a, b) => a.n - b.n);
+}
+
+/** The markers of a streamed answer, from its annotations (offsets into `text`, code points): each `[n]` with the
+ *  references cited at it, in text order. An annotation that does not land on its marker is left out (the marker then
+ *  stays text), never guessed. */
+export function markersFromAnnotations(text: string, annotations: readonly WireAnnotation[]): AnswerMarker[] {
+  const cited = annotations.filter((a) => a.type === "bomesh:document_citation" && typeof a.citation?.number === "number" && typeof a.start_index === "number");
+  const offsets = utf16Offsets(text, cited.map((a) => a.start_index!));
+  const byAt = new Map<number, AnswerMarker>();
+  cited.forEach((a, i) => {
+    const at = offsets[i]!;
+    const n = a.citation!.number!;
+    if (!text.startsWith(`[${n}]`, at)) return;
+    let marker = byAt.get(at);
+    if (!marker) byAt.set(at, (marker = { at, n, references: [], available: true }));
+    const reference = referenceOfWire(a.citation);
+    if (reference && !marker.references.some((r) => samePassage(r, reference))) marker.references.push(reference);
+  });
+  return [...byAt.values()].sort((a, b) => a.at - b.at);
+}
+
+/** How many code points `text` has (the server's offsets count code points; a JS string indexes UTF-16 units). */
+export function codePointLength(text: string): number {
+  let n = 0;
+  for (const _ of text) n++;
+  return n;
+}
+
+/** The UTF-16 offsets in `text` of code-point offsets, in one pass (the same numbers when `text` has no surrogate pair). */
+export function utf16Offsets(text: string, codePoints: readonly number[]): number[] {
+  if (!/[\uD800-\uDFFF]/.test(text)) return [...codePoints];
+  const order = codePoints.map((cp, i) => [cp, i] as const).sort((a, b) => a[0] - b[0]);
+  const out = new Array<number>(codePoints.length);
+  let units = 0;
+  let cp = 0;
+  let k = 0;
+  for (const ch of text) {
+    while (k < order.length && order[k]![0] <= cp) out[order[k++]![1]] = units;
+    units += ch.length;
+    cp++;
+  }
+  while (k < order.length) out[order[k++]![1]] = units;
+  return out;
 }
 
 /* ═══════════════ Work steps ═══════════════ */

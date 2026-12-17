@@ -156,6 +156,7 @@ class CitationMessage(ProtoMessage):
     available: bool
     outdated: bool | None = None
     update_time: Timestamp | None = None
+    markers: list[int] | None = None
 
 
 class MessageFeedbackMessage(ProtoMessage):
@@ -190,8 +191,9 @@ class SubmitMessageFeedbackRequest(ProtoMessage):
 
 
 def citation_message(record: CitationRecord) -> CitationMessage:
+    markers = list(record.markers) or None
     if not record.available:
-        return CitationMessage(available=False)
+        return CitationMessage(available=False, markers=markers)
     return CitationMessage(
         item=record.item,
         revision=record.revision,
@@ -204,6 +206,7 @@ def citation_message(record: CitationRecord) -> CitationMessage:
         available=True,
         outdated=record.outdated,
         update_time=record.update_time,
+        markers=markers,
     )
 
 

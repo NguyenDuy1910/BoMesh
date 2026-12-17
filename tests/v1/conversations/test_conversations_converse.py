@@ -115,12 +115,34 @@ async def test_stream_is_one_openresponses_reply_with_block_citations(chat: Chat
             "available": True,
             "outdated": False,
             "updateTime": ANY,
+            "markers": [21],
         }
     ]
     conversation = (await (await chat.api()).get(conversation_url(chat.workspace, code))).json()
     assert conversation["displayName"] == "How much leave carries over?"
     assert "lastMessageTime" in conversation
     assert conversation["outdatedSources"] == []
+
+
+async def test_stored_citations_name_the_markers_of_the_stored_text(chat: Chat) -> None:
+    """Each citation says which ``[n]`` of the stored (stripped) answer it stands behind, so a
+    reader's marker opens what was cited there, not its document's first passage."""
+
+    await chat.index(chat.policy, "Up to five days of annual leave carry over.")
+    script_model(
+        chat.runtime,
+        chat.fakes,
+        search("annual leave carry over"),
+        answer("\n  Five days carry over ", "[[cite:ref_1]]. Leave carries over ", "[[cite:ref_1]]."),
+    )
+    code = _code(await chat.conversation())
+
+    assert (await _converse(chat, code, message="How much leave carries over?")).status_code == 200
+
+    stored = (await _messages(chat, code))[1]
+    assert stored["text"] == "Five days carry over [1]. Leave carries over [1]."
+    (citation,) = stored["citations"]
+    assert [stored["text"][at : at + 3] for at in citation["markers"]] == ["[1]", "[1]"]
 
 
 async def test_history_is_server_owned_and_replace_from_message_supersedes(chat: Chat) -> None:

@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, Input, TextField } from "@heroui/react";
+import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, Send, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
+import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -12,28 +12,24 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { Tip } from "@/components/ui/Tip";
 import { readerText } from "@/i18n/messages/reader";
-import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
+import { ApiError } from "@/lib/api/client";
 import { fmtDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
-import { converse, createConversation } from "@/modules/chat/api";
-import type { AnswerSource } from "@/modules/chat/turn";
 
-import { locationLabel, type Reference } from "../../content/reference";
+import { locationLabel } from "../../content/reference";
 import { indexStatusOf, type Resource } from "../../model";
 import { useDocumentOperations } from "../../operations";
 import { useItemPermissions, useKnowledgeModel, useListItems, useMember, useRecordRecent } from "../../queries";
 import { DemoChip } from "../../components/KnowledgeHeader";
 import { ResourceMenu, SaveButton, type MenuEntry } from "../../components/ResourceActions";
 import { TrustChip, useTrust } from "../../components/TrustChip";
-import { citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, readerHref, revisionNumber, type ReaderTarget } from "../links";
+import { askHref, citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
 import { useCanProcess, useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useSubmission } from "../queries";
 import { AboutPane } from "./AboutPane";
-import { AskPane, type AskTurn } from "./AskPane";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "./DocumentSurface";
 import { Meta, ProcessingNote, RAIL_MIN, Rail, RailSkeleton, ReaderHead, SkeletonPage, Unavailable, Updated, useCollapsingHead, useWidth } from "./ReaderParts";
 import { RelatedPane } from "./RelatedPane";
@@ -46,8 +42,9 @@ import { useOriginCrumbs } from "./useOriginCrumbs";
  * the trail (back to where it was opened from) and Ask · Save · ⋯; the head below is the document's identity and the
  * reading bar. A citation (the address's, or those the conversation in `?from=` cites here) opens the Original of its
  * revision with its Highlights drawn — boxes over the PDF pages, cell ranges in the grid — or its quote marked in
- * text, and the reading bar steps through them; `?q=` marks a search. The side panel (Ask · About · Related) opens
- * on demand. Deep links: `?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=&ask=1` (`../links`).
+ * text, and the reading bar steps through them; `?q=` marks a search. Ask (the header's, or a selected passage's) goes
+ * to New chat with the document attached (`askHref`). The side panel (About · Related) opens on demand from ⋯.
+ * Deep links: `?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=` (`../links`).
  * A visitor sees what Browse shows of it and signs in to read it ({@link VisitorDocument}).
  */
 export function ReaderPage({ itemId }: { itemId: string }) {
@@ -167,17 +164,16 @@ function ReaderSkeleton() {
   );
 }
 
-type Tab = "ask" | "about" | "related";
+type Tab = "about" | "related";
 
 /** The address's query keys the Reader rewrites in place. */
-type QueryKey = "q" | "page" | "from" | "v" | "ask" | "rev" | "ver" | "ref" | "quote" | "loc" | "hl";
+type QueryKey = "q" | "page" | "from" | "v" | "rev" | "ver" | "ref" | "quote" | "loc" | "hl";
 
 function Reader({ resource: r }: { resource: Resource }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const query = useMemo(() => parseReaderQuery(params), [params]);
-  const { id: ws } = useWorkspace();
   const ops = useDocumentOperations();
   const perms = useItemPermissions(r.name);
   const canEdit = perms.can("items.update");
@@ -271,74 +267,13 @@ function Reader({ resource: r }: { resource: Resource }) {
   const width = useWidth(rootRef);
   const narrow = width > 0 && width < RAIL_MIN;
   const collapsed = useCollapsingHead(scrollRef, headRef, r.id);
-  const [open, setOpen] = useState(query.ask && askable);
-  const [tab, setTab] = useState<Tab>("ask");
-  const activeTab: Tab = !askable && tab === "ask" ? "about" : tab;
-  const focusComposer = () => requestAnimationFrame(() => document.getElementById("rdr-ask-q")?.focus());
-
-  // ?ask=1 ("Ask about this document" from anywhere): opens the Ask panel once, then leaves the address.
-  useEffect(() => {
-    if (!query.ask) return;
-    if (askable) {
-      setOpen(true);
-      setTab("ask");
-      focusComposer();
-    }
-    setQuery({ ask: "" });
-  }, [query.ask, askable, setQuery]);
-
-  /* ── Ask (in place, through the conversation API) ── */
-  const [thread, setThread] = useState<AskTurn[]>([]);
-  const [draft, setDraft] = useState("");
-  const conversation = useRef<string | null>(null);
-  const seq = useRef(0);
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("about");
   const railBody = useRef<HTMLDivElement>(null);
-  const asking = thread.some((t) => !t.error && (!t.turn || t.turn.status === "streaming"));
-  const stick = () => requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = railBody.current.scrollHeight));
-  const update = (id: number, patch: Partial<AskTurn>) => setThread((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-  const ask = async (q: string) => {
-    const question = q.trim();
-    if (!question || asking || !askable) return;
-    const id = ++seq.current;
-    setThread((list) => [...list, { id, q: question }]);
-    setDraft("");
-    setOpen(true);
-    setTab("ask");
-    stick();
-    try {
-      const first = !conversation.current;
-      if (!conversation.current) {
-        const scope = r.base && !r.isPersonal ? { collections: [r.base.name] } : undefined;
-        const conv = await createConversation(ws, { displayName: question.slice(0, 80), scope });
-        conversation.current = resourceId(conv.name);
-      }
-      await converse(ws, conversation.current, { message: question, attachments: first ? [r.name] : undefined }, {
-        onTurn: (turn) => {
-          update(id, { turn });
-          stick();
-        },
-      });
-    } catch (error) {
-      update(id, { error: errorMessage(error) });
-    }
-    stick();
-  };
-  const continueInChat = () => {
-    const last = thread.at(-1);
-    if (conversation.current) router.push(`/chat/${conversation.current}`);
-    else router.push(`/chat?${new URLSearchParams({ q: last?.q ?? "", doc: r.id, ...(r.base && !r.isPersonal ? { scope: r.base.id } : {}) })}`);
-  };
-  // A citation in the panel: marks its passage in the Original (closes the overlay panel on narrow screens).
-  const showReference = (reference: Reference) => {
-    if (narrow) setOpen(false);
-    setHit(0);
-    setQuery({ q: "", page: "", ...citationParams(reference) });
-  };
-  const openSource = (s: AnswerSource) => router.push(readerHref({ item: s.item, reference: s.references[0], from: conversation.current ?? undefined }));
   const openPane = (t: Tab) => {
     setOpen(true);
     setTab(t);
-    requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = t === "ask" ? railBody.current.scrollHeight : 0));
+    requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = 0));
   };
 
   // Escape closes the overlay panel on narrow screens (the selection toolbar handles its own).
@@ -373,22 +308,11 @@ function Reader({ resource: r }: { resource: Resource }) {
       <DemoChip />
     </>
   );
-  const pressed = open && activeTab === "ask";
   const panels: MenuEntry[] = [{ id: "about", label: t.page.aboutThis, icon: Info, run: () => openPane("about") }];
   const actions = (
     <>
       {askable ? (
-        <Button
-          variant="primary"
-          className="rdr-ask-btn"
-          aria-pressed={pressed}
-          aria-label={t.askAbout}
-          onPress={() => {
-            if (pressed) return setOpen(false);
-            openPane("ask");
-            focusComposer();
-          }}
-        >
+        <Button variant="primary" className="rdr-ask-btn" aria-label={t.askAbout} onPress={() => router.push(askHref(r.id))}>
           <Sparkles className="i" aria-hidden />
           <span>{t.ask}</span>
         </Button>
@@ -503,53 +427,19 @@ function Reader({ resource: r }: { resource: Resource }) {
     />
   );
 
-  /* ── Side panel: closed by default; Tabs Ask · About · Related ── */
-  const tabs = [...(askable ? [{ id: "ask", label: t.page.tabs.ask }] : []), { id: "about", label: t.page.tabs.about }, { id: "related", label: t.page.tabs.related }];
+  /* ── Side panel: closed by default; Tabs About · Related ── */
+  const tabs = [
+    { id: "about", label: t.page.tabs.about },
+    { id: "related", label: t.page.tabs.related },
+  ];
   const pane =
-    activeTab === "ask" ? (
-      <AskPane
-        itemName={r.name}
-        thread={thread}
-        onAsk={(q) => void ask(q)}
-        onRetry={(t) => {
-          setThread((list) => list.filter((x) => x.id !== t.id));
-          void Promise.resolve().then(() => ask(t.q));
-        }}
-        onShowReference={showReference}
-        onOpenSource={openSource}
-        onContinue={continueInChat}
-        onClear={() => {
-          setThread([]);
-          conversation.current = null;
-        }}
-      />
-    ) : activeTab === "related" ? (
+    tab === "related" ? (
       <RelatedPane resource={r} />
     ) : perms.isPending ? (
       <RailSkeleton />
     ) : (
       <AboutPane resource={r} canEdit={canEdit} revisions={revisions.data} viewing={viewing} current={current} onView={(v) => setQuery({ v: v ? String(v) : "" })} />
     );
-  const composer =
-    activeTab === "ask" && askable ? (
-      <form
-        className="rdr-composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(draft);
-          focusComposer();
-        }}
-      >
-        <TextField aria-label={t.askAbout} value={draft} onChange={setDraft} className="rdr-composer__field">
-          <Input id="rdr-ask-q" placeholder={t.askAbout} autoComplete="off" />
-        </TextField>
-        <Tip content={t.ask}>
-          <Button type="submit" isIconOnly variant="primary" aria-label={t.ask} isPending={asking} isDisabled={asking || !draft.trim()}>
-            <Send aria-hidden />
-          </Button>
-        </Tip>
-      </form>
-    ) : null;
 
   return (
     <div className={clsx("rdr", collapsed && "is-collapsed")} ref={rootRef}>
@@ -580,12 +470,12 @@ function Reader({ resource: r }: { resource: Resource }) {
           />
         </div>
         {open ? (
-          <Rail tabs={tabs} tab={activeTab} onTab={(t) => openPane(t as Tab)} onClose={() => setOpen(false)} bodyRef={railBody} composer={composer}>
+          <Rail tabs={tabs} tab={tab} onTab={(t) => openPane(t as Tab)} onClose={() => setOpen(false)} bodyRef={railBody}>
             {pane}
           </Rail>
         ) : null}
       </div>
-      {readable ? <SelectionToolbar root={rootRef} onAsk={askable ? (t) => void ask(explainPassagePrompt(t)) : undefined} /> : null}
+      {readable ? <SelectionToolbar root={rootRef} onAsk={askable ? (t) => router.push(askHref(r.id, explainPassagePrompt(t))) : undefined} /> : null}
     </div>
   );
 }

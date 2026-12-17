@@ -3,7 +3,7 @@ import test from "node:test";
 
 import "./support/register-aliases.mjs";
 
-const { citationParams, explainPassagePrompt, highlightParam, originParam, parseHighlightParam, parseOrigin, parseReaderQuery, readerHref, revisionNumber } = await import(
+const { askHref, citationParams, explainPassagePrompt, highlightParam, originParam, parseHighlightParam, parseOrigin, parseReaderQuery, readerHref, revisionNumber } = await import(
   "../src/modules/knowledge/reader/links.ts"
 );
 
@@ -62,9 +62,7 @@ test("deep-link parameters parse back, ignoring junk", () => {
     target: { revision: 2, structureVersion: "0123456789abcdef", refs: ["texts/1", "texts/2"], quote: "", location: "Mục 1", highlights: [] },
     from: "k",
     v: undefined,
-    ask: false,
   });
-  assert.equal(parseReaderQuery(query("/doc/x?ask=1")).ask, true);
   assert.equal(parseReaderQuery(query("/doc/x?page=two&v=2")).v, 2);
   assert.equal(parseReaderQuery(query("/doc/x?page=two")).page, undefined);
   // A partial or malformed reference is no target: the reader opens the document without a highlight.
@@ -86,11 +84,20 @@ test("asking about a selection quotes it, collapsed and cut to a readable length
   assert.ok(quote.length <= 241);
 });
 
+test("asking about a document opens New chat with it attached; a question is sent at once", () => {
+  assert.equal(askHref("workspaces/w/items/d1"), "/chat?doc=d1");
+  const params = query(askHref("d1", "  Explain this  "));
+  assert.equal(params.get("doc"), "d1");
+  assert.equal(params.get("q"), "Explain this");
+  assert.equal(params.get("send"), "1");
+  assert.equal(askHref("d1", "   "), "/chat?doc=d1");
+});
+
 test("the reader's origin round-trips through from=", () => {
   assert.deepEqual(parseOrigin("k9"), { kind: "conversation", id: "k9" });
   assert.deepEqual(parseOrigin("map"), { kind: "map" });
   assert.deepEqual(parseOrigin(originParam({ kind: "space", id: "workspaces/w/spaces/s1" })), { kind: "space", id: "s1" });
   assert.deepEqual(parseOrigin(originParam({ kind: "library", tab: "saved" })), { kind: "library", tab: "saved" });
   assert.equal(parseOrigin(""), null);
-  assert.equal(new URL(readerHref({ item: "d", from: "space:s1", ask: true }), "http://x").search, "?from=space%3As1&ask=1");
+  assert.equal(new URL(readerHref({ item: "d", from: "space:s1" }), "http://x").search, "?from=space%3As1");
 });

@@ -31,7 +31,7 @@ import { useConversation, useMessages, useShareSummary } from "../queries";
 import { openAnswerCitation, openFoundSource } from "../open";
 import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
-import type { FoundSource, Turn } from "../turn";
+import type { AnswerMarker, FoundSource, Turn } from "../turn";
 import { Composer, setDraft } from "./Composer";
 import { SharedThread } from "./SharedThread";
 import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
@@ -212,7 +212,7 @@ export function ChatThread({ id }: { id: string }) {
     }
     const current: AnswerAttempt[] =
       answer.message && answer.state !== "streaming"
-        ? [{ message: answer.message, text: answer.text, sources: answer.sources, artifacts: answer.artifacts, state: answer.state, rating: answer.rating }]
+        ? [{ message: answer.message, text: answer.text, sources: answer.sources, markers: answer.markers, artifacts: answer.artifacts, state: answer.state, rating: answer.rating }]
         : [];
     send({
       message: answer.questionText + RETRY_SUFFIX[mode],
@@ -296,8 +296,8 @@ export function ChatThread({ id }: { id: string }) {
   });
   const rowHandlers = useMemo(
     () => ({
-      /* A citation opens the shared document preview on the cited blocks (preview `chat.js` → `X.openCitation`). */
-      cite: (n: number, answer: AnswerView) => openAnswerCitation(answer.sources, n, id),
+      /* A citation opens the shared document preview on the cited blocks (preview `chat.js` → `X.openCitation`); a marker on what was cited at it. */
+      cite: (n: number, answer: AnswerView, marker?: AnswerMarker) => openAnswerCitation(answer.sources, n, id, marker),
       openFile: (artifact: string) => void latest.current?.openFile(artifact),
       retry: (answer: AnswerView, mode: RetryMode) => void latest.current?.onRetry(answer, mode),
       feedback: (message: string, rating: "HELPFUL" | "UNHELPFUL" | null, reason?: string) => void latest.current?.onFeedback(message, rating, reason),

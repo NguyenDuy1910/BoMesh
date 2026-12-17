@@ -18,7 +18,7 @@ import { TrustChip, useTrust } from "../components/TrustChip";
 import { locationLabel } from "../content/reference";
 import type { Resource } from "../model";
 import { useDocumentOperations } from "../operations";
-import { readerHref, revisionNumber } from "../reader/links";
+import { askHref, readerHref, revisionNumber } from "../reader/links";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "../reader/components/DocumentSurface";
 import { QuoteCard } from "../reader/components/ReaderParts";
 import { useItem, useKnowledgeModel } from "../queries";
@@ -237,7 +237,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
   const t = useMessages(knowledgeText);
   const ops = useDocumentOperations();
   const citations = request.citations ?? [];
-  const start = Math.max(0, request.n ? citations.findIndex((c) => c.n === request.n) : 0);
+  const start = request.start ?? Math.max(0, request.n ? citations.findIndex((c) => c.n === request.n) : 0);
   const [index, setIndex] = useState(start);
   const [hit, setHit] = useState(0);
   const [total, setTotal] = useState(0);
@@ -333,7 +333,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
               </Button>
             ) : null}
             {r?.readable ? (
-              <Button variant="secondary" className="pv-act" aria-label={t.common.askAboutDocument} onPress={() => open(readerHref({ item: show.item, from: show.from, ask: true }))}>
+              <Button variant="secondary" className="pv-act" aria-label={t.common.askAboutDocument} onPress={() => open(askHref(show.item))}>
                 <Sparkles className="i" aria-hidden />
                 <span>{t.common.askAboutDocument}</span>
               </Button>

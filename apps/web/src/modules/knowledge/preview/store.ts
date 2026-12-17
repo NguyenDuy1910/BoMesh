@@ -38,6 +38,8 @@ export interface PreviewRequest {
   citations?: readonly PreviewCitation[];
   /** Which citation to open on (its `n`); defaults to the first. */
   n?: number;
+  /** Which citation to open on, by its index in `citations` (a marker's own passage); wins over `n`. */
+  start?: number;
   /** Where the preview was opened from (a conversation ID or an encoded Reader origin, `reader/links`
    *  `originParam`), so "Open full document" keeps the way back. */
   from?: string;

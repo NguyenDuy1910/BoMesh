@@ -675,25 +675,52 @@ session, and no follow-up chips.
   document, the `revision` it read, the `structure_version` of its Structured
   Document, the block `refs`, the plain-text `quote` (≤280 characters), the
   `location` label and the `page` (only when the parsed bytes are the bytes
-  the Original preview shows). A `[[cite:…]]` marker naming no issued
-  reference is dropped; a bare `[[ref_N]]` naming an issued one (the model
-  sometimes drops `cite:`) is that citation, and so is a marker closed with
-  one bracket (`[[cite:ref_N]` followed by text); any other bracketed text is
-  prose. The stream holds back only a run that can still close as a marker
-  (`[[` then reference characters, ≤ 64 characters): any other character
-  releases it at once, so rewriting markers never stalls the answer and then
-  bursts. A marker still open when the text ends is read as written.
+  the Original preview shows). A marker is one or two `[`, an optional
+  `cite:`, a reference and one or two `]`: the model is asked for
+  `[[cite:ref_N]]`, but models also write `[[ref_N]]`, `[cite:ref_N]`,
+  `[ref_N]` or close a double bracket with one, and each of these naming an
+  issued reference is that citation. A `cite:` marker naming no issued
+  reference is dropped; any other bracketed text is prose. The stream holds
+  back only a run that can still become a marker (brackets then a prefix of
+  `cite:` or of an issued reference, ≤ 64 characters): any other character
+  releases it at once (`[3`, `[Điều 5]`), so rewriting markers never stalls
+  the answer and then bursts. A marker still open when the text ends is read
+  as written.
+- **The claim decides what a citation shows.** The claim a marker closes is
+  the answer text since the previous marker on its line (a line too short to
+  say anything takes the line before; markers written back to back share one
+  claim). Two generic steps compare its words with the issued passages, with
+  no model call and nothing tied to a language or document type (words
+  weighted by rarity among the turn's passages, numbers and codes double):
+  the citation moves to another issued passage *of the same document* when
+  that one states clearly more of the claim (≥ 50 % of its weight and 25
+  points more than the named one) — the model often names the chunk next to
+  the one stating it (rows of a table cut into chunks); the document itself
+  stays the model's choice. Its `quote` is then the window of the passage
+  (≤ 280 characters, from the start of its sentence) that states most of the
+  claim, not the passage's first characters.
 - **Stream and storage.** Each marker becomes a `bomesh:document_citation`
   annotation `{id, reference, number, item, title, revision,
-  structure_version, refs, quote, location, page, original_url}`; the stored
-  answer keeps the same target in `message_citations` (`Citation` in the API),
-  so a reload shows exactly what streamed. The target is immutable: processing
-  the document again or adding revisions never moves it.
+  structure_version, refs, quote, location, page, original_url}` whose
+  `start_index` is the marker's `[` in its part; the stored answer keeps one
+  `message_citations` row per cited passage and quote (`Citation` in the
+  API) with `markers`, the offsets (code points) in the stored, trimmed text
+  of the markers it stands behind (counted across the answer's parts), so a
+  reload shows and opens exactly what streamed. The target is immutable:
+  processing the document again or adding revisions never moves it.
 - **One number per document.** The reader-facing `[n]` is assigned per
   *document* on first use (`CitationReferences`). Several passages of one
   file are one source: they share its number, and a passage cited right after
   another of the same file adds no second visible marker — its annotation
   points at the marker already shown, yet carries its own `refs`.
+- **A marker opens what was cited at it.** Clients place each marker's
+  citations by offset (the stream's `start_index`, a stored citation's
+  `markers`; code points, converted to the client's string units) and never
+  by number alone: pressing a marker opens the document's Original preview at
+  the passage cited there, its label names that passage's location, and the
+  panel steps on through the answer's other citations. A `[n]` no citation
+  stands behind stays text. Answers stored before `markers` was kept open
+  their document's first passage.
 - **Clients group by document.** The sources list shows each cited document
   once with its cited passages (`quote`, `location`), shown without a request.
   Clicking one opens the document's Original preview of the cited revision

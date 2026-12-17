@@ -1175,9 +1175,10 @@ Table message_citations {
   revision_number int [not null, note: 'item_revisions.revision_number the answer read (Citation.revision)']
   structure_version char(16) [not null, note: 'Fingerprint of the Structured Document the refs point into (exports.structure.fingerprint; Citation.structureVersion)']
   refs text[] [not null, note: 'Block ids of that Structured Document (texts/31, tables/0, groups/4 …), at least one']
-  quote text [not null, default: '', note: 'Plain text of the cited blocks, at most 280 characters; a copy of an immutable target, so ListMessages never reads object storage']
+  quote text [not null, default: '', note: 'Plain text of the cited blocks, at most 280 characters: the part of them that states the claim the citation is attached to (conversation_loop.md "Citations in an answer"); a copy of an immutable target, so ListMessages never reads object storage']
   location text [not null, default: '', note: 'Where the blocks are, computed at ingestion: heading path, sheet, slide or PDF page']
   highlights jsonb [not null, default: '[]', note: 'Citation.highlights: regions of the revision Original preview the blocks occupy ([{page, boxes:[[l,t,r,b]]}] fractions of the page, or [{sheet, range}] A1), computed at ingestion; a copy of an immutable target, read and written whole, never filtered']
+  markers int[] [not null, default: `{}`, note: 'Citation.markers: character offsets (Unicode code points) in messages.content of the [n] markers this citation is attached to, ascending; one row per cited passage and quote, so each marker opens what was cited at it']
   indexes {
     (message_id, position) [pk]
     item_id

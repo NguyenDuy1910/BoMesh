@@ -319,9 +319,28 @@ test("citation annotations without blocks, revision or version are dropped; sour
   ]);
 });
 
-test("the same blocks cited twice under one number are one reference", () => {
-  const [source] = sourcesFromAnnotations([cite(1, "doc-a", "texts/1", 0), cite(1, "doc-a", "texts/1", 10, { quote: "quote again" }), cite(1, "doc-a", "texts/1", 20, { structure_version: "fedcba9876543210" })]);
-  assert.deepEqual(source!.references.map((r) => r.structureVersion), ["0123456789abcdef", "fedcba9876543210"]);
+test("one passage cited twice under one number is one reference; another quote or version is another passage", () => {
+  const [source] = sourcesFromAnnotations([cite(1, "doc-a", "texts/1", 0), cite(1, "doc-a", "texts/1", 10), cite(1, "doc-a", "texts/1", 20, { quote: "another row" }), cite(1, "doc-a", "texts/1", 30, { structure_version: "fedcba9876543210" })]);
+  assert.deepEqual(source!.references.map((r) => [r.quote, r.structureVersion]), [["quote", "0123456789abcdef"], ["another row", "0123456789abcdef"], ["quote", "fedcba9876543210"]]);
+});
+
+test("each marker opens the passages cited at it, across parts and characters outside the BMP", () => {
+  // Offsets count code points from their part's start: the second part follows an emoji (two UTF-16 units).
+  const turn = run([
+    { type: "response.created", response: { metadata: { message: msg } } },
+    { type: "response.output_text.delta", output_index: 0, content_index: 0, delta: "Rate 🙂 [1]. " },
+    { type: "response.output_text.annotation.added", output_index: 0, content_index: 0, annotation_index: 0, annotation: cite(1, "doc-a", "texts/1", 7, { quote: "USD 75" }) },
+    { type: "response.output_text.delta", output_index: 0, content_index: 1, delta: "First day 75% [1] [2]" },
+    { type: "response.output_text.annotation.added", output_index: 0, content_index: 1, annotation_index: 0, annotation: cite(1, "doc-a", "texts/2", 14, { quote: "75% first day" }) },
+    { type: "response.output_text.annotation.added", output_index: 0, content_index: 1, annotation_index: 1, annotation: cite(2, "doc-b", "texts/9", 18) },
+    { type: "response.output_text.annotation.added", output_index: 0, content_index: 1, annotation_index: 2, annotation: cite(2, "doc-b", "texts/9", 99) },
+  ]);
+  assert.equal(turn.text, "Rate 🙂 [1]. First day 75% [1] [2]");
+  assert.deepEqual(
+    turn.markers.map((m) => [turn.text.slice(m.at, m.at + 3), m.references.map((r) => r.quote)]),
+    [["[1]", ["USD 75"]], ["[1]", ["75% first day"]], ["[2]", ["quote"]]],
+    "an annotation that does not land on its marker is left out",
+  );
 });
 
 test("artifact annotations and progress become artifact names once each", () => {

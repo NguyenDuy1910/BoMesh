@@ -1,14 +1,14 @@
-/* Reader — the universal resource reader (/doc/:id?anchor&q&page&from&v&ask).
+/* Reader — the universal resource reader (/doc/:id?anchor&q&page&from&v).
    The document's Original fills the reader — the one rendering of a document (backend document_viewer.md "Reading (web)"):
    PDF pages (Word and slides as their printed pages) with a slim viewer bar, a spreadsheet grid, or a flowing text view. One
    header row carries Ask (primary), Save and ⋯ (on phones it shrinks to title + icons and slides away while reading down);
    editors rename the document by clicking its title. Citations open here marked where indexing located them
    ("Citations open in the Original"): boxes over the PDF pages, tinted cells in the grid, the quote in a text view — ?anchor
    (a passage of this document) or every passage a conversation cites in it (?from), stepped through one at a time; ?q marks a
-   search's words, ?page opens a page. One side panel opens on demand with Tabs Ask · About · Related: Ask answers in place
-   from the document's own chunks and cites their passages (the header's Ask, the selection toolbar, and ?ask=1 — "Ask about
-   this document" from anywhere); About holds details and versions (⋯ → About this document); Related lists resources and
-   conversations. ?v= shows an older revision: the header and trust follow it, Ask and Save stay with the current one. Back
+   search's words, ?page opens a page. Ask (the header's, and the selection toolbar's for a passage) goes to New chat with the
+   document attached — one place to ask, never a second chat beside the document. One side panel opens on demand with Tabs
+   About · Related: About holds details and versions (⋯ → About this document); Related lists resources and conversations.
+   ?v= shows an older revision: the header and trust follow it, Ask and Save stay with the current one. Back
    appears only when the breadcrumb doesn't lead where the reader came from.
    Documents that aren't published (submissions, changes requested, declined,
    unpublished) open as a preview for their contributor and the base's reviewers
@@ -20,16 +20,13 @@
 
   const RAIL_MIN = 1024;
   const frameW = () => $('#frame')?.clientWidth || innerWidth;
-  /** Content first: the side panel (Ask · About · Related) opens on demand and closes when another document opens. */
-  const rdrUi = () => ui('rdr', { rail: false, tab: 'ask', hit: 0, hitKey: '', doc: '' });
+  /** Content first: the side panel (About · Related) opens on demand and closes when another document opens. */
+  const rdrUi = () => ui('rdr', { rail: false, tab: 'about', hit: 0, hitKey: '', doc: '' });
   const railOpen = u => !!u.rail;
   /** A new document starts with the panel closed. */
-  const forDoc = (u, id) => { if (u.doc !== id) Object.assign(u, { doc: id, rail: false, tab: 'ask', renaming: '', cleared: '' }); return u; };
-  /** Ask thread per document (transient view state). */
-  const askUi = id => ui('rdrAsk-' + id, { q: '', thread: [] });
+  const forDoc = (u, id) => { if (u.doc !== id) Object.assign(u, { doc: id, rail: false, tab: 'about', renaming: '', cleared: '' }); return u; };
   const dot = '<span class="res-dot" aria-hidden="true">·</span>';
   const clip = (s, n = 240) => (s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s);
-  const firstSentence = s => clip(String(s).split(/(?<=[.!?])\s+(?=[A-ZĐ“"(\d])/)[0] || String(s));
 
   /* Where "Back" goes: the page the reader was opened from (captured before the router renders). */
   let origin = '';
@@ -170,162 +167,6 @@
     });
   }
   window.addEventListener('resize', () => { fit($('#rdr-scroll')); fit($('#layer .pv-doc')); });
-
-  /* ═══════════════ Ask: answers grounded in the document's passages ═══════════════ */
-  const PROMPTS = {
-    policy: ['What are the deadlines?', 'Who does this apply to?', 'What do I need to do?', 'Summarize this'],
-    procedure: ['What do I need to do?', 'What are the deadlines?', 'Summarize this'],
-    form: ['What do I need to do?', 'Summarize this'],
-    calendar: ['What are the key dates?', 'Summarize this'],
-    announcement: ['What do I need to do?', 'What are the deadlines?', 'Summarize this'],
-    guide: ['What are the key steps?', 'What are the deadlines?', 'Summarize this'],
-    lecture: ['Explain the key idea simply', 'Give me 3 practice questions', 'Summarize this'],
-    syllabus: ['How is the course assessed?', 'What are the learning outcomes?', 'Summarize this'],
-    lab: ['What do I need to prepare?', 'What are the safety rules?', 'Summarize this'],
-    paper: ['What’s the method and main result?', 'What are the limitations?', 'Summarize this'],
-    dataset: ['What’s in the dataset?', 'How can I use it?', 'Summarize this'],
-    default: ['Summarize this', 'What do I need to do?'],
-  };
-  Object.assign(PROMPTS, { handbook: PROMPTS.guide, thesis: PROMPTS.paper, report: PROMPTS.paper, protocol: PROMPTS.procedure, exam: PROMPTS.lecture, assignment: PROMPTS.procedure });
-  const promptsFor = doc => PROMPTS[res(doc).kind] || PROMPTS.default;
-
-  const stem = w => { let s = w.length > 4 ? w.replace(/(ations?|ments?|ings?|als?|ies|ied|es|ed|s|y)$/, '') : w; if (s.length < 4) s = w.replace(/s$/, ''); return s; };
-  const TIME_G = /\b(week \d+|weeks \d+|\d+ (working )?days?|within|no later than|before|by the end|deadline|until|closes?|opens?|january|february|march|april|may|june|july|august|september|october|november|december|\d{1,2}\/\d{1,2})\b|tuần \d+|trước (ngày|cuối)/gi;
-  const STRONG_TIME = /no later than|deadline|within \d|by the end|before|until|closes|trước/i;
-  const WHO_RE = /appl(y|ies) to|eligib|who can|enrolled|full-time|all (students|employees|staff|undergraduate)/i;
-  const ACT_RE = /\b(must|should|need to|submit|send|request|pay|register|complete|bring|book|arrive)\b|mang theo|có mặt|nộp|đăng ký|báo cho|hoàn thành/i;
-  const INTENT = { time: new Set(['deadlin', 'date', 'due', 'time', 'key', 'when']), who: new Set(['appl', 'eligibl']) };
-  const timeScore = text => { const n = (String(text).match(TIME_G) || []).length; return n ? 0.5 + Math.min(n, 3) * 0.2 + (STRONG_TIME.test(text) ? 0.5 : 0) : 0; };
-
-  /** A cited passage of the answer: the chunk as a citation (its refs and the highlights indexing located), what it says. */
-  const cite = (doc, b, n) => ({ n, ...X.cite.fromChunk(doc, b), text: b.text, kind: b.kind });
-  /** Table rows read as one passage: "Final exam 40%, Midterm exam 20%". */
-  const rowValues = b => b.text.split(' · ').map(p => p.split(': ').slice(1).join(': ')).join(' ');
-  function mergeRows(picks, blocks) {
-    const out = [];
-    picks.forEach(b => {
-      if (b.kind !== 'row') { if (!out.includes(b)) out.push(b); return; }
-      if (out.some(x => x.kind === 'row' && x.refs[0] === b.refs[0])) return;
-      const rows = blocks.filter(x => x.kind === 'row' && x.refs[0] === b.refs[0]);
-      // The rows read as one passage are located as all of them: one range of the sheet (first row's first cell to the last
-      // row's last), or every row's box on the page.
-      const a = rows[0].at, z = rows.at(-1).at;
-      const at = a?.cellRange && z?.cellRange ? { sheet: a.sheet, cellRange: `${a.cellRange.split(':')[0]}:${z.cellRange.split(':').at(-1)}` } : { boxes: rows.map(x => x.at?.box).filter(Boolean) };
-      out.push({ ...b, text: rows.map(rowValues).join(', '), quote: rows[0].quote, at });
-    });
-    return out;
-  }
-
-  /** Mock answer engine: intent → the document's chunks → a short lead plus cited bullets, or an honest miss. */
-  function answer(doc, q) {
-    const m = X.docModel(doc), blocks = m.chunks.filter(b => ['p', 'li', 'row'].includes(b.kind) && b.text.trim()), r = res(doc);
-    if (!blocks.length) return { none: true };
-    const mk = (b, n) => cite(doc, b, n);
-    /** A cited answer: a short lead (from the first passage unless given) and the passages as numbered quotes. leadFrom marks the
-        quote the lead was taken from, so it isn't shown twice. */
-    const result = (mode, picks, lead) => {
-      const cites = picks.map((b, i) => mk(b, i + 1)), first = cites.find(c => c.kind !== 'row') || cites[0];
-      return { mode, lead: lead || (first.kind === 'row' ? `${first.location}: ${first.text}.` : firstSentence(first.text)), leadCite: first.n, leadFrom: lead ? 0 : first.n, quotes: cites.map(c => c.n), cites };
-    };
-    // Sections: the headings the chunks sit under (the document's title isn't a section).
-    const title = X.plainOf(m.nodes.find(n => n.kind === 'HEADING')?.runs || []);
-    const sections = [...new Set(blocks.map(b => b.location))].filter(t => t && t !== title).map(t => ({ title: t, blocks: blocks.filter(b => b.location === t) }));
-    const passage = q.match(/^Explain this passage:\s*“([\s\S]+)”$/);
-    if (passage) {
-      const sel = fold(passage[1].replace(/…$/, '')).slice(0, 60);
-      const i = blocks.findIndex(b => fold(b.text).includes(sel) || sel.includes(fold(b.text).slice(0, 40)));
-      if (i >= 0) {
-        const b = blocks[i], next = blocks[i + 1] && blocks[i + 1].location === b.location ? blocks[i + 1] : null;
-        const point = b.kind === 'row' ? rowValues(b) : firstSentence(b.text);
-        const page = X.cite.highlightsOf(doc, b).find(h => h.pageNumber)?.pageNumber;
-        return result('explain', [b, ...(next ? [next] : [])], page ? `This is from “${b.location}” on page ${page}. The key point: ${point}` : `This is from “${b.location}”. The key point: ${point}`);
-      }
-      q = passage[1];
-    }
-    if (/summar|overview|tl;?dr|main points|what is this( about)?\??$/i.test(q)) {
-      const picks = sections.length ? sections.slice(0, 5).map(s => s.blocks[0]) : blocks.slice(0, 3);
-      const cites = picks.map((b, i) => mk(b, i + 1));
-      return { mode: 'summary', lead: r.summary, list: cites.map(c => ({ text: (sections.length ? `${c.location}: ` : '') + (c.kind === 'row' ? rowValues(c) : firstSentence(c.text)), n: c.n })), cites };
-    }
-    if (/practice|quiz|test me|self-check|exam questions/i.test(q)) {
-      const self = sections.find(s => /self-check|questions/i.test(s.title));
-      const T = [h => `Explain “${h}” in your own words.`, h => `What is the most important rule or idea in “${h}”, and why?`, h => `Give an example that applies “${h}”.`];
-      const items = self ? self.blocks.slice(0, 3).map(b => ({ text: b.text, b }))
-        : sections.filter(s => !/^(contact|questions|where to get help|references?|purpose|overview)$/i.test(s.title)).slice(0, 3).map((s, i) => ({ text: T[i](s.title), b: s.blocks[0] }));
-      if (!items.length) return { none: true };
-      const cites = items.map((x, i) => mk(x.b, i + 1));
-      return { mode: 'practice', lead: `Here are ${items.length} practice questions from this document:`, list: items.map((x, i) => ({ text: x.text, n: i + 1 })), ordered: true, cites };
-    }
-    if (/explain|key idea|simply|in simple/i.test(q)) {
-      const s = [/key idea/i, /overview|purpose|abstract|description|introduction/i].map(re => sections.find(x => re.test(x.title))).find(Boolean) || sections[0];
-      if (s) {
-        const after = sections[sections.indexOf(s) + 1];
-        const picks = mergeRows([...s.blocks.slice(0, 2), ...(after ? [after.blocks[0]] : [])], blocks);
-        const res0 = result('explain', picks);
-        return { ...res0, lead: `In short: ${res0.lead}` };
-      }
-    }
-    if (/what do i (need|have) to do|next steps|what should i do|action/i.test(q)) {
-      const ranked = blocks.map((b, i) => ({ b, i, s: (ACT_RE.test(b.text) ? 1 : 0) + (b.kind === 'li' ? 0.6 : 0) + (/\b(must|need to|should)\b/i.test(b.text) ? 0.4 : 0) }))
-        .filter(x => x.s >= 1).sort((a, c) => c.s - a.s || a.i - c.i).slice(0, 3).sort((a, c) => a.i - c.i).map(x => x.b);
-      if (ranked.length) {
-        const cites = ranked.map((b, i) => mk(b, i + 1));
-        return { mode: 'action', lead: 'Here’s what this document asks you to do:', list: cites.map(c => ({ text: firstSentence(c.text), n: c.n })), cites };
-      }
-    }
-    // Retrieval: rare query words count more (idf), headings mark the section, intent boosts dates or audience.
-    const time = /\b(when|deadlines?|due|dates?|how long|by when)\b/i.test(q), who = /\bwho\b|appl(y|ies) to|eligib/i.test(q);
-    const toks = [...new Set(tokens(q).map(stem))].filter(t => !(time && INTENT.time.has(t)) && !(who && INTENT.who.has(t)));
-    const need = Math.max(1, Math.ceil(toks.length * 0.5));
-    const folded = blocks.map(b => [fold(b.text), fold(b.location)]);
-    const idf = Object.fromEntries(toks.map(t => [t, Math.log(1 + blocks.length / Math.max(1, folded.filter(([x, h]) => x.includes(t) || h.includes(t)).length))]));
-    const scored = blocks.map((b, i) => {
-      const [text, head] = folded[i]; let hits = 0, s = 0;
-      toks.forEach(t => { const inT = text.includes(t), inH = head.includes(t); if (inT || inH) hits++; s += idf[t] * ((inT ? 1 : 0) + (inH ? 0.8 : 0)); });
-      if (doc.summary && b.text === doc.summary) s *= 0.6;
-      const boost = (time ? timeScore(b.text) : 0) + (who && (WHO_RE.test(b.text) || /scope|who|eligib/i.test(b.location)) ? 1.2 : 0);
-      return { b, i, hits, s: s + boost, boost };
-    });
-    let qual = toks.length ? scored.filter(x => x.hits >= need) : [];
-    if (time || who) { const boosted = qual.filter(x => x.boost > 0); qual = boosted.length ? boosted : qual.length ? qual : scored.filter(x => x.boost > 0); }
-    if (!qual.length) return { none: true };
-    qual.sort((a, c) => c.s - a.s || a.i - c.i);
-    const best = qual[0].s;
-    return result('answer', mergeRows(qual.filter(x => x.s >= best * 0.6).slice(0, 3).map(x => x.b), blocks));
-  }
-
-  /** A passage marker in an answer: marks that passage on the document beside the panel. */
-  const citeBtn = c => `<button type="button" class="rdr-cite" data-act="rdr-cite" data-cite="${esc(X.cite.data(c))}" data-tip="${esc(X.cite.where(c) || 'Show passage')}" aria-label="Show passage ${c.n}">${c.n}</button>`;
-  function answerHtml(t) {
-    const a = t.a;
-    if (a.none) return `<div class="rdr-a"><p class="rdr-a__lead">This document doesn’t cover that.</p><div class="rdr-a__actions">${btn('Search all knowledge', { size: 'sm', icon: 'search', act: 'rdr-ask-all', data: { q: t.q } })}</div></div>`;
-    const byN = n => a.cites.find(c => c.n === n);
-    const list = a.list?.length ? `<${a.ordered ? 'ol' : 'ul'} class="rdr-a__list">${a.list.map(x => `<li>${esc(x.text)} ${citeBtn(byN(x.n))}</li>`).join('')}</${a.ordered ? 'ol' : 'ul'}>` : '';
-    // The lead already says what its passage says (with its marker): that passage isn't repeated as a quote card.
-    const lead = fold(a.lead);
-    const said = c => c.n === a.leadFrom || lead.includes(fold(firstSentence(c.text)).slice(0, 60));
-    const shown = (a.quotes || []).map(byN).filter(c => c && !said(c));
-    const quotes = shown.length ? `<div class="rdr-quotes">${shown.map(c => `<button type="button" class="rdr-quote" data-act="rdr-cite" data-cite="${esc(X.cite.data(c))}"><span class="rdr-quote__n">${c.n}</span><span class="rdr-quote__body"><span class="rdr-quote__text" translate="no">“${esc(clip(c.text, 280))}”</span>${X.cite.where(c) ? `<span class="rdr-quote__meta">${X.cite.whereHtml(c)}</span>` : ''}</span></button>`).join('')}</div>` : '';
-    return `<div class="rdr-a"><p class="rdr-a__lead">${esc(a.lead)}${a.leadCite ? ' ' + citeBtn(byN(a.leadCite)) : ''}</p>${list}${quotes}</div>`;
-  }
-  function askPane(doc) {
-    const a = askUi(doc.id);
-    if (!a.thread.length) return `<div class="rdr-ask-empty"><div class="rdr-ask-empty__title">Try asking</div>
-      <div class="rdr-prompts">${promptsFor(doc).map(p => `<button type="button" class="rdr-prompt" data-act="rdr-ask-prompt" data-q="${esc(p)}"><span>${esc(p)}</span>${ic('arrow-right', 'i-xs')}</button>`).join('')}</div></div>`;
-    const done = !a.thread.some(t => t.pending);
-    return `<div class="rdr-thread" aria-live="polite">${a.thread.map(t => `<div class="rdr-turn"><div class="rdr-q">${esc(t.q)}</div>${t.pending
-      ? `<div class="rdr-typing" role="status"><span class="rdr-dots" aria-hidden="true"><i></i><i></i><i></i></span>Reading the document…</div>`
-      : answerHtml(t)}</div>`).join('')}
-      ${done ? `<div class="rdr-ask-foot">${btn('Continue in chat', { size: 'sm', icon: 'message', act: 'rdr-ask-chat' })}${btn('Clear', { size: 'sm', v: 'ghost', act: 'rdr-ask-clear' })}</div>` : ''}</div>`;
-  }
-  let stick = false;
-  function ask(doc, q) {
-    q = String(q || '').trim(); if (!q || !doc) return;
-    const a = askUi(doc.id), u = rdrUi(); if (a.thread.some(t => t.pending)) return;
-    const turn = { q, pending: true }; a.thread.push(turn); a.q = '';
-    u.rail = true; u.tab = 'ask'; stick = true; refresh();
-    setTimeout(() => { turn.a = answer(doc, q); turn.pending = false; stick = true; if (S.cur?.r.page === 'docViewer') refresh(); }, 600);
-  }
 
   /* ═══════════════ Rail panes ═══════════════ */
   const railSec = (title, body, extra = '') => `<section class="rdr-sec"><div class="rdr-sec__head"><h3 class="rdr-sec__title">${esc(title)}</h3>${extra}</div>${body}</section>`;
@@ -574,9 +415,6 @@
     // An older version (?v=): the header, trust and Ask follow it — Ask and Save work on the current version only.
     const vq = +query.v, ver = vq && vq !== r.version ? r.versions.find(x => x.v === vq) : null;
     const askable = readable && !ver;
-    // ?ask=1 (Ask about this document from anywhere): open the Ask panel once; AFTER drops the flag from the address.
-    if (query.ask && askable) { u.rail = true; u.tab = 'ask'; }
-    if (!askable && u.tab === 'ask') u.tab = 'about';
     const open = railOpen(u);
 
     /* What's marked: the citations of this document in reading order, stepped through one at a time; else a search's matches. */
@@ -601,9 +439,8 @@
       ? `<span>Version ${ver.v} · ${esc(fmtDate(ver.at))}</span>`
       : `<span data-tip="${esc(fmtDateTime(doc.updated))}">Updated ${esc(rel(doc.updated).replace(/^(Just now|Yesterday)$/, s => s.toLowerCase()))}</span>`;
     const meta = [r.owner && `Owned by ${esc(r.owner)}`, when].filter(Boolean).join(dot);
-    const asking = open && u.tab === 'ask';
     const actions = [
-      askable ? btn('Ask', { v: 'primary', icon: 'sparkles', act: 'rdr-ask-open', cls: 'rdr-ask-btn', aria: `aria-pressed="${asking}" aria-label="Ask about this document"` }) : '',
+      askable ? btn('Ask', { v: 'primary', icon: 'sparkles', act: 'rdr-ask', data: { id: doc.id }, cls: 'rdr-ask-btn', aria: 'aria-label="Ask about this document"' }) : '',
       ver ? '' : X.res.saveBtn(doc, { label: true, size: 'md' }),
       X.res.moreBtn(doc, 'md'),
     ].join('');
@@ -645,13 +482,12 @@
       error: () => errorState({ title: 'This document didn’t load' }),
     });
 
-    /* Side panel: closed by default; once open, Tabs switch between Ask · About · Related (Ask from the header, About from ⋯). */
-    const paneTabs = [askable && { id: 'ask', label: 'Ask' }, { id: 'about', label: 'About' }, { id: 'related', label: 'Related' }].filter(Boolean);
-    const paneBody = () => (u.tab === 'ask' ? askPane(doc) : u.tab === 'related' ? relatedPane(doc) : aboutPane(doc, query));
+    /* Side panel: closed by default; once open, Tabs switch between About · Related (About from ⋯). */
+    const paneTabs = [{ id: 'about', label: 'About' }, { id: 'related', label: 'Related' }];
+    const paneBody = () => (u.tab === 'related' ? relatedPane(doc) : aboutPane(doc, query));
     const railBody = gate({ ok: paneBody, empty: paneBody, loading: railSkel, error: () => errorState({ boxed: false }) });
-    const composer = u.tab === 'ask' && askable ? `<div class="rdr-composer">${input({ id: 'rdr-ask-q', bind: `rdrAsk-${doc.id}.q`, value: askUi(doc.id).q, placeholder: 'Ask about this document', onEnter: 'rdr-ask-send', attrs: 'aria-label="Ask about this document"' })}${btn('', { v: 'primary', icon: 'send', tip: 'Ask', act: 'rdr-ask-send', loading: askUi(doc.id).thread.some(x => x.pending) })}</div>` : '';
     const rail = open ? `<aside class="rdr-rail" aria-label="Document panel"><div class="rdr-rail__head">${tabs(paneTabs, u.tab, '', { act: 'rdr-tab' })}${iconBtn('x', 'Close panel', { size: 'sm', act: 'rdr-rail' })}</div>
-      <div class="rdr-rail__body" id="rdr-rail-body" data-keep-scroll>${railBody}</div>${composer}</aside><div class="rdr-scrim" data-act="rdr-rail" aria-hidden="true"></div>` : '';
+      <div class="rdr-rail__body" id="rdr-rail-body" data-keep-scroll>${railBody}</div></aside><div class="rdr-scrim" data-act="rdr-rail" aria-hidden="true"></div>` : '';
 
     return `<div class="${cx('rdr', headHidden && 'is-collapsed')}">${head}<div class="${cx('rdr-body', open && 'has-rail')}"><div class="rdr-canvas doc-fixed" id="rdr-scroll" data-keep-scroll>${banners}${canvas}</div>${rail}</div></div>`;
   };
@@ -660,7 +496,6 @@
   AFTER.docViewer = ({ params, changed }) => {
     const doc = docById(params.id);
     if (changed && doc && canOpenRes(doc)) trackRecent(doc.id);
-    if (stick) { stick = false; const rb = $('#rdr-rail-body'); if (rb) rb.scrollTop = rb.scrollHeight; }
     const sc = $('#rdr-scroll'); if (!sc) return;
     if (changed) lastScrolled = '';
     const u = rdrUi(), v = view;
@@ -695,13 +530,6 @@
     };
     sc.onscroll = () => { collapse(); if (pages.length) trackPage(); };
     if (pages.length) trackPage();
-    // ?ask=1 opened the Ask panel (P.docViewer); keep the address clean and put the cursor in the question box.
-    if (S.cur.query.ask) {
-      const q = { ...S.cur.query }; delete q.ask; const qs = new URLSearchParams(q).toString();
-      history.replaceState(null, '', '#' + S.cur.path + (qs ? '?' + qs : ''));
-      S.cur.query = q;
-      requestAnimationFrame(() => $('#rdr-ask-q')?.focus());
-    }
   };
   A['rdr-zoom'] = el => {
     const d = curDoc(); if (!d) return;
@@ -724,10 +552,10 @@
   /** Clear highlights: the anchor and the search leave the address; a conversation's passages stop being marked (Back stays). */
   A['rdr-clear'] = () => { const u = rdrUi(); u.cleared = S.cur.query.from || ''; u.pin = null; setQuery({ q: '', anchor: '' }); };
   A['rdr-rail'] = () => { const u = rdrUi(); u.rail = !railOpen(u); refresh(); };
-  /** Open the side panel on one view: Ask from the header, About and Related from ⋯. */
+  /** Open the side panel on one view: About and Related from ⋯. */
   function openPane(tab) {
     const u = rdrUi(); u.rail = true; u.tab = tab; refresh();
-    const rb = $('#rdr-rail-body'); if (rb) rb.scrollTop = tab === 'ask' ? rb.scrollHeight : 0;
+    const rb = $('#rdr-rail-body'); if (rb) rb.scrollTop = 0;
   }
   A['rdr-version'] = el => setQuery({ v: el.dataset.v || '' });
   A['rdr-copy-source'] = el => { const d = docById(el.dataset.id); if (d) copyText(res(d).source.url, 'Source link copied'); };
@@ -744,25 +572,10 @@
     refresh();
     toast(`Renamed to “${name}”`, { action: { label: 'Undo', run: () => { d.name = prev; refresh(); } } });
   };
-  /** The header's Ask: opens the Ask panel (focused), or closes it when it's already showing. */
-  A['rdr-ask-open'] = () => {
-    const u = rdrUi(); if (railOpen(u) && u.tab === 'ask') { u.rail = false; refresh(); return; }
-    openPane('ask'); requestAnimationFrame(() => $('#rdr-ask-q')?.focus());
-  };
-  A['rdr-ask-prompt'] = el => ask(curDoc(), el.dataset.q);
-  A['rdr-ask-send'] = () => { const d = curDoc(); if (!d) return; const v = $('#rdr-ask-q')?.value ?? askUi(d.id).q; ask(d, v); requestAnimationFrame(() => $('#rdr-ask-q')?.focus()); };
-  A['rdr-ask-clear'] = () => { const d = curDoc(); if (d) { S.ui['rdrAsk-' + d.id] = { q: '', thread: [] }; refresh(); } };
-  A['rdr-ask-all'] = el => A['chat-ask']?.({ dataset: { q: el.dataset.q || '' } });
-  A['rdr-ask-chat'] = () => { const d = curDoc(); if (!d) return; const last = askUi(d.id).thread.at(-1); A['chat-ask']?.({ dataset: { q: last?.q || '', doc: d.id, kb: d.kb } }); };
-  /** A passage marker in the rail: mark that passage and bring it into view (closes the overlay rail on narrow screens). */
-  A['rdr-cite'] = el => {
-    const u = rdrUi(), c = X.cite.parse(el.dataset.cite); if (!c?.refs?.length) return;
-    if (frameW() < RAIL_MIN) u.rail = false;
-    u.pin = c; u.hitKey = ''; lastScrolled = '';
-    setQuery({ anchor: c.refs[0], q: '' });
-  };
+  /** Ask (the header's): New chat with this document attached, the cursor in the composer. */
+  A['rdr-ask'] = el => A['chat-ask']?.({ dataset: { doc: el.dataset.id || curDoc()?.id || '' } });
   A['rdr-tab'] = el => openPane(el.dataset.value);
-  /** Reader entries in the document's ⋯ menu (resources.js): About opens the side panel (its tabs lead to Ask and Related).
+  /** Reader entries in the document's ⋯ menu (resources.js): About opens the side panel (its tabs lead to Related).
       The preview (preview.js) shares the Original viewer, its cover, the fit and the marks; content.js the located boxes. */
   X.rdr = {
     panels: () => [{ label: 'About this document', icon: 'info', run: () => openPane('about') }],
@@ -785,7 +598,7 @@
     ];
   };
 
-  /* ── Selection toolbar: ask about a passage (in the rail) or copy it ── */
+  /* ── Selection toolbar: ask about a passage (in New chat, the document attached) or copy it ── */
   const hideSel = () => $('#doc-sel')?.remove();
   document.addEventListener('mouseup', e => {
     if (e.target.closest?.('#doc-sel')) return;
@@ -796,7 +609,7 @@
       const node = sel.anchorNode?.parentElement; if (!node?.closest('.doc-page')) return;
       const r = sel.getRangeAt(0).getBoundingClientRect(), fr = $('#frame').getBoundingClientRect();
       const el = document.createElement('div'); el.id = 'doc-sel'; el.className = 'doc-sel'; el.setAttribute('role', 'toolbar'); el.setAttribute('aria-label', 'Selection actions');
-      // Same verb as the header: Ask answers in the side panel, here. Not on an older version (Ask works on the current one).
+      // Same verb as the header: Ask goes to New chat with this document. Not on an older version (Ask works on the current one).
       const d = curDoc(), older = d && +S.cur.query.v && +S.cur.query.v !== res(d).version;
       el.innerHTML = (d && isSearchable(d) && !older ? btn('Ask', { v: 'ghost', size: 'sm', icon: 'sparkles', act: 'rdr-sel-ask', aria: 'aria-label="Ask about this passage"' }) : '') + btn('Copy', { v: 'ghost', size: 'sm', icon: 'copy', act: 'rdr-sel-copy' });
       el.dataset.text = txt; $('#frame').appendChild(el);
@@ -808,8 +621,8 @@
   document.addEventListener('scroll', e => { if (!e.target.closest?.('#doc-sel')) hideSel(); }, true);
   window.addEventListener('hashchange', hideSel);
   A['rdr-sel-ask'] = () => {
-    const t = $('#doc-sel')?.dataset.text || ''; hideSel();
-    ask(curDoc(), `Explain this passage: “${clip(t.replace(/\s+/g, ' '))}”`);
+    const t = $('#doc-sel')?.dataset.text || '', d = curDoc(); hideSel(); if (!d) return;
+    A['chat-ask']?.({ dataset: { doc: d.id, q: `Explain this passage: “${clip(t.replace(/\s+/g, ' '))}”` } });
   };
   A['rdr-sel-copy'] = async () => { const t = $('#doc-sel')?.dataset.text || ''; if (await copyText(t)) hideSel(); };
   const prevEsc = A['esc-page'];

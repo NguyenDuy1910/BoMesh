@@ -1,6 +1,6 @@
 /* Reader (features/reader.js): /doc/:id, a bare route that owns its scroll.
    Shell (rdr-*), page canvas (doc-* — the preview engine's representations and the item's cover),
-   evidence marks, selection toolbar, rail (Ask · About · Related). Tokens only. */
+   evidence marks, selection toolbar, rail (About · Related). Tokens only. */
 
 /* ───── Shell ───── */
 .rdr { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
@@ -29,7 +29,7 @@
 /* ───── Rail ───── */
 .rdr-rail { flex: none; width: 360px; display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--separator); background: var(--surface); animation: slidein var(--dur) var(--ease-out-fluid); }
 .rdr-rail__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--separator); }
-/* Ask · About · Related: underline tabs that sit on the panel's own divider. */
+/* About · Related: underline tabs that sit on the panel's own divider. */
 .rdr-rail__head .tabs { flex: 1 1 auto; min-width: 0; border-bottom: 0; align-self: stretch; display: flex; flex-direction: row; align-items: flex-end; }
 .rdr-rail__head .tabs__tab { height: 47px; padding: 0 8px; font-size: 13px; }
 .rdr-rail__title { flex: 1 1 auto; min-width: 0; font-size: 14px; line-height: 20px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -60,39 +60,6 @@
 .rdr-ver__note { font-size: 13px; line-height: 18px; }
 .rdr-ver__meta { font-size: 12px; line-height: 16px; color: var(--muted); }
 .rdr-ver__trail { flex: none; font-size: 13px; }
-
-/* Ask */
-.rdr-ask-empty { display: flex; flex-direction: column; gap: 8px; }
-.rdr-ask-empty__title { font-size: 12px; line-height: 16px; font-weight: 500; color: var(--muted); }
-.rdr-prompts { display: flex; flex-direction: column; gap: 6px; }
-.rdr-prompt { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; padding: 9px 12px; border-radius: var(--radius-xl); border: 1px solid var(--border); background: var(--surface); font-size: 13px; line-height: 18px; color: var(--foreground); transition: background-color var(--dur-fast), border-color var(--dur-fast); }
-.rdr-prompt .i { color: var(--muted); flex: none; }
-.rdr-prompt:hover { background: var(--default); border-color: var(--border-secondary); }
-.rdr-prompt:focus-visible, .rdr-quote:focus-visible, .rdr-cite:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.rdr-thread { display: flex; flex-direction: column; gap: 20px; }
-.rdr-turn { display: flex; flex-direction: column; gap: 10px; animation: rise var(--dur) var(--ease-out); }
-.rdr-q { align-self: flex-end; max-width: 88%; padding: 8px 12px; border-radius: var(--radius-2xl) var(--radius-2xl) var(--radius-sm) var(--radius-2xl); background: var(--default); font-size: 13px; line-height: 19px; overflow-wrap: anywhere; }
-.rdr-a { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 21px; }
-.rdr-a__lead { overflow-wrap: anywhere; }
-.rdr-a__list { padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
-.rdr-a__actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.rdr-cite { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-soft-foreground); font-size: 11px; line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; vertical-align: 1px; transition: background-color var(--dur-fast); }
-.rdr-cite:hover { background: var(--accent-soft-hover); }
-.rdr-quotes { display: flex; flex-direction: column; gap: 6px; }
-.rdr-quote { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 10px 12px; border-radius: var(--radius-xl); background: var(--surface-secondary); border: 1px solid transparent; transition: background-color var(--dur-fast), border-color var(--dur-fast); }
-.rdr-quote:hover { background: var(--evidence); border-color: var(--evidence-strong); }
-.rdr-quote__n { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-top: 1px; border-radius: var(--radius-full); background: var(--accent-soft); color: var(--accent-soft-foreground); font-size: 11px; font-weight: 600; }
-.rdr-quote__body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.rdr-quote__text { font-size: 13px; line-height: 19px; color: var(--foreground); overflow-wrap: anywhere; }
-.rdr-quote__meta { font-size: 12px; line-height: 16px; color: var(--muted); }
-.rdr-typing { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-.rdr-dots { display: inline-flex; gap: 3px; }
-.rdr-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: pulse 1s infinite; }
-.rdr-dots i:nth-child(2) { animation-delay: 0.15s; }
-.rdr-dots i:nth-child(3) { animation-delay: 0.3s; }
-.rdr-ask-foot { display: flex; align-items: center; gap: 6px; padding-top: 4px; border-top: 1px solid var(--separator); padding-top: 12px; }
-.rdr-composer { flex: none; display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--separator); }
-.rdr-composer .input { flex: 1 1 auto; min-width: 0; }
 
 /* ───── Pages (covers, PDF pages, text; shared with previews and the review pane) ───── */
 .doc-page { max-width: 760px; margin: 0 auto 8px; padding: 56px 64px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); font-size: 15px; line-height: 1.75; color: var(--foreground); overflow-wrap: anywhere; }
@@ -211,9 +178,6 @@
 }
 
 /* ───── Web only (HeroUI markup, pdf.js pages) ───── */
-/* The Ask composer is a HeroUI TextField wrapping the input. */
-.rdr-composer__field { flex: 1 1 auto; min-width: 0; }
-.rdr-composer__field .input { width: 100%; }
 /* The document surface draws straight into the canvas (its states and pages are the canvas's children). */
 .doc-surface { display: contents; }
 /* The item's cover drawn as page 1 while the file opens: its own pixels on white paper. */

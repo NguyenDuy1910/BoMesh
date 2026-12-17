@@ -684,11 +684,18 @@ class ItemSearchService:
             .distinct()
             .subquery("facet_concepts")
         )
-        documents = func.count()
+        # Counted per concept before concepts are joined: the visibility filter's row
+        # estimate is unreliable (computed states), and joining every concept against
+        # the uncounted pairs became a nested loop over concepts × pairs.
+        counts = (
+            select(pairs.c.ancestor_id, func.count().label("documents"))
+            .group_by(pairs.c.ancestor_id)
+            .subquery("facet_counts")
+        )
         rows = await session.execute(
-            select(ConceptScheme.code, Concept.notation, preferred_label(Concept.id), documents)
-            .select_from(pairs)
-            .join(Concept, Concept.id == pairs.c.ancestor_id)
+            select(ConceptScheme.code, Concept.notation, preferred_label(Concept.id), counts.c.documents)
+            .select_from(counts)
+            .join(Concept, Concept.id == counts.c.ancestor_id)
             .join(ConceptScheme, ConceptScheme.id == Concept.scheme_id)
             .where(
                 ConceptScheme.tenant_id == workspace_id,
@@ -697,8 +704,7 @@ class ItemSearchService:
                 if schemes
                 else ConceptScheme.purpose == "classification",
             )
-            .group_by(Concept.id, ConceptScheme.code, Concept.notation)
-            .order_by(documents.desc(), ConceptScheme.code, Concept.notation)
+            .order_by(counts.c.documents.desc(), ConceptScheme.code, Concept.notation)
             .limit(limit)
         )
         return tuple(

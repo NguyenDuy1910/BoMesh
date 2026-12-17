@@ -86,6 +86,12 @@ export function sameReference(a: Reference, b: Reference): boolean {
   return a.item === b.item && a.structureVersion === b.structureVersion && a.refs.join("\n") === b.refs.join("\n");
 }
 
+/** Whether two references are the same passage: the same blocks, quoted and marked alike. Blocks alone can't tell two
+ *  passages apart (every row of a table is cut from one table block), and each marker of an answer quotes its own. */
+export function samePassage(a: Reference, b: Reference): boolean {
+  return sameReference(a, b) && a.quote === b.quote && JSON.stringify(a.highlights) === JSON.stringify(b.highlights);
+}
+
 /** The page of the first Highlight that names one. */
 export function highlightPage(highlights: readonly Highlight[] | null | undefined): number | undefined {
   return highlights?.find((h) => typeof h.pageNumber === "number" && h.pageNumber >= 1)?.pageNumber;
