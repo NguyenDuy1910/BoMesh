@@ -8,6 +8,7 @@ FAILED_PRECONDITION ``USER_SUSPENDED`` (``auth_contract.md``).
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
@@ -51,8 +52,9 @@ class AuthenticationService:
             )
         except IdentityNotFoundError:
             raise _invalid_credentials() from None
-        if user.password_hash is None or not PasswordCredentialService.verify(
-            password, user.password_hash
+        # scrypt is CPU-bound: it runs in a worker thread, off the event loop.
+        if user.password_hash is None or not await asyncio.to_thread(
+            PasswordCredentialService.verify, password, user.password_hash
         ):
             raise _invalid_credentials()
         return await self._signed_in(user)
