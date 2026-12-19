@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, Pin, RefreshCw, Search, User, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Fragment, lazy, Suspense, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { IconButton } from "@/components/ui/IconButton";
@@ -553,8 +553,11 @@ export interface SidebarProps {
   onToggle: () => void;
 }
 
-/** Permission-aware sidebar (preview `sidebar()`): one shell for every persona and workspace template. */
-export function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: SidebarProps) {
+/**
+ * Permission-aware sidebar (preview `sidebar()`): one shell for every persona and workspace template. Memoized: the
+ * shell re-renders for its own state (overlays, the off-canvas sheet), which the sidebar's props rarely follow.
+ */
+export const Sidebar = memo(function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: SidebarProps) {
   const session = useSession();
   const operator = isPlatformOperator(session);
   const visitor = useOptionalWorkspace()?.visitor ?? false;
@@ -611,4 +614,4 @@ export function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: Sidebar
       {tip.node}
     </aside>
   );
-}
+});
