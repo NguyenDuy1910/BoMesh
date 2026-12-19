@@ -16,7 +16,7 @@ import { useSession } from "@/lib/session";
 import { MODE_LABEL, themeLabel } from "@/lib/theme";
 import { leaveWorkspace, useOptionalWorkspace, type WorkspaceContextValue } from "@/lib/workspace";
 import { signOut, useRoleDisplayName } from "@/modules/auth/api";
-import { canLeaveWorkspace } from "@/modules/workspace-settings/model";
+import { canLeaveWorkspace } from "@/modules/workspace-settings/leave";
 
 import { LanguageSubmenu } from "./LanguagePicker";
 import { openAppearance, openPreferences, openShortcuts, startTour } from "./overlays";
