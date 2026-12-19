@@ -133,8 +133,8 @@ def source_filters(workspace_id: UUID) -> FilterSchema:
                 IngestionSource.target_item_id,
                 lambda name: parse_item(name, workspace_id, field="filter"),
             ),
-            "publishingPolicy": filtering.enum(
-                func.upper(IngestionSource.publishing_policy),
+            "publishingPolicy": filtering.stored_enum(
+                IngestionSource.publishing_policy,
                 (policy.upper() for policy in PUBLISHING_POLICIES),
             ),
             "externalResource.type": filtering.string(IngestionSource.resource_type),
@@ -158,11 +158,11 @@ SOURCE_ORDER = OrderSchema(
 def sync_filters(workspace_id: UUID) -> FilterSchema:
     return FilterSchema(
         {
-            "state": filtering.enum(
-                func.upper(IngestionSync.status), (status.upper() for status in SYNC_STATUSES)
+            "state": filtering.stored_enum(
+                IngestionSync.status, (status.upper() for status in SYNC_STATUSES)
             ),
-            "trigger": filtering.enum(
-                func.upper(IngestionSync.trigger_type),
+            "trigger": filtering.stored_enum(
+                IngestionSync.trigger_type,
                 (trigger.upper() for trigger in SYNC_TRIGGERS),
             ),
             "startTime": filtering.timestamp(IngestionSync.started_at),
