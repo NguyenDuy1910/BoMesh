@@ -155,7 +155,7 @@ def member_filters(workspace_id: UUID) -> FilterSchema:
             "name": filtering.resource_name(TenantMembership.user_id, member_reference),
             "displayName": filtering.string(func.coalesce(User.user_name, User.email)),
             "email": filtering.string(User.email),
-            "state": filtering.enum(func.upper(TenantMembership.status), ("ACTIVE", "SUSPENDED")),
+            "state": filtering.stored_enum(TenantMembership.status, ("ACTIVE", "SUSPENDED")),
             "roles": filtering.repeated(
                 filtering.resource_name(TenantMembership.user_id, _role_reference),
                 has=lambda reference: holds_role(*reference),

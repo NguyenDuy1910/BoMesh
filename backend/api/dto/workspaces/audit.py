@@ -5,8 +5,6 @@ from __future__ import annotations
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import func
-
 from api.aip import filtering
 from api.aip.filtering import FilterSchema
 from api.aip.messages import Int64, ProtoMessage, Timestamp
@@ -83,12 +81,12 @@ def _actor(name: str) -> UUID | None:
 
 #: Every audit filter field; ListAuditEvents accepts the workspace subset below.
 AUDIT_FILTER_FIELDS: dict[str, filtering.FilterField] = {
-    "category": filtering.enum(
-        func.upper(AuditLog.category), (value.upper() for value in AUDIT_CATEGORIES)
+    "category": filtering.stored_enum(
+        AuditLog.category, (value.upper() for value in AUDIT_CATEGORIES)
     ),
     "actor": filtering.resource_name(AuditLog.actor_user_id, _actor),
-    "outcome": filtering.enum(
-        func.upper(AuditLog.outcome), (value.upper() for value in AUDIT_OUTCOMES)
+    "outcome": filtering.stored_enum(
+        AuditLog.outcome, (value.upper() for value in AUDIT_OUTCOMES)
     ),
     "action": filtering.string(AuditLog.action),
     "target": filtering.string(AuditLog.target_name),

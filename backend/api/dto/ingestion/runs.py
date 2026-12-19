@@ -287,14 +287,10 @@ def _phase_message(phase: TaskPhase) -> IngestionTaskPhaseMessage:
     )
 
 
-def _upper(column: Any) -> ColumnElement[str]:
-    return func.upper(column)
-
-
 RUN_FILTERS = FilterSchema(
     {
-        "state": filtering.enum(_upper(IngestionRun.status), _RUN_STATES),
-        "trigger": filtering.enum(_upper(IngestionRun.trigger_type), _TRIGGERS),
+        "state": filtering.stored_enum(IngestionRun.status, _RUN_STATES),
+        "trigger": filtering.stored_enum(IngestionRun.trigger_type, _TRIGGERS),
         "createTime": filtering.timestamp(IngestionRun.created_at),
     }
 )
@@ -315,7 +311,7 @@ _TASK_NAME: ColumnElement[str] = func.concat(
 TASK_FILTERS = FilterSchema(
     {
         "name": filtering.string(_TASK_NAME),
-        "state": filtering.enum(_upper(IngestionRunItem.status), _RUN_STATES),
+        "state": filtering.stored_enum(IngestionRunItem.status, _RUN_STATES),
         "errorClass": filtering.string(IngestionRunItem.error_class),
         "createTime": filtering.timestamp(IngestionRunItem.created_at),
     }

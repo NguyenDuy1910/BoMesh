@@ -259,7 +259,7 @@ def request_filters(workspace_id: UUID) -> FilterSchema:
             ),
             "requester": filtering.resource_name(Request.requester_user_id, member),
             "assignee": filtering.resource_name(Request.assignee_user_id, member),
-            "state": filtering.enum(func.upper(Request.state), State.__args__),
+            "state": filtering.stored_enum(Request.state, State.__args__),
             "space": filtering.resource_name(
                 Request.space_id, _space_converter(workspace_id)
             ),
@@ -271,7 +271,7 @@ def request_filters(workspace_id: UUID) -> FilterSchema:
                 Request.request_type_id, _request_type_converter(workspace_id)
             ),
             "target": filtering.resource_name(Request.connector_key, _connector_key),
-            "kind": filtering.enum(func.upper(Request.kind), Kind.__args__),
+            "kind": filtering.stored_enum(Request.kind, Kind.__args__),
             "overdue": filtering.boolean(overdue_column()),
             "dueTime": filtering.timestamp(Request.due_at),
             "closedLate": filtering.boolean(
