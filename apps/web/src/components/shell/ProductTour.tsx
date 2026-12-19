@@ -215,7 +215,7 @@ export function ProductTour({ onStart }: { onStart: () => void }) {
         e.stopImmediatePropagation();
       } else if (e.metaKey || e.ctrlKey || e.altKey || !card?.contains(e.target as Node)) {
         e.stopImmediatePropagation();
-        if ((e.metaKey || e.ctrlKey) && SHORTCUTS[e.key.toLowerCase()]) e.preventDefault();
+        if ((e.metaKey || e.ctrlKey) && SHORTCUTS[e.key?.toLowerCase()]) e.preventDefault();
       }
     };
     window.addEventListener("keydown", onKey, true);

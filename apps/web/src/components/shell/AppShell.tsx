@@ -175,7 +175,8 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
   // ⌘K search, ⌘⇧O new chat, ⌘\ sidebar, Escape closes the off-canvas sidebar.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const k = e.key.toLowerCase();
+      // Autofill fires `keydown` as a plain Event, with no `key`.
+      const k = e.key?.toLowerCase();
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && k === "k") {
         e.preventDefault();
         if (overlays.open === "palette") closeOverlay();

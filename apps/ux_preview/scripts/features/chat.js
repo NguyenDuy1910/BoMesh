@@ -1548,7 +1548,7 @@ window.addEventListener('keydown', e => {
   }
   if (e.metaKey || e.ctrlKey || e.altKey || !card?.contains(e.target)) {
     e.stopImmediatePropagation();
-    if ((e.metaKey || e.ctrlKey) && ['k', 'o', '\\'].includes(e.key.toLowerCase())) e.preventDefault();
+    if ((e.metaKey || e.ctrlKey) && ['k', 'o', '\\'].includes(e.key?.toLowerCase())) e.preventDefault();
   }
 }, true);
 
