@@ -122,7 +122,6 @@ INTERVAL_FACET_FIELDS = frozenset(_INTERVAL_FACETS)
 #: Hierarchical concept facets → the label state they count: ``document.suggestedConcepts``
 #: counts the assistant's labels nobody confirmed (Studio's Suggestions, one statement).
 _CONCEPT_FACETS = {"document.concepts": "accepted", "document.suggestedConcepts": "suggested"}
-CONCEPT_FACET_FIELDS = frozenset(_CONCEPT_FACETS)
 #: Counts per value-assessment flag (Studio's review queue).
 ASSESSMENT_FLAGS_FACET = "document.assessment.flags"
 FACET_FIELDS = frozenset(

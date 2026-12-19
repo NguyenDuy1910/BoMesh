@@ -52,18 +52,6 @@ def program_faculties(taxonomy: TaxonomySnapshot, program_id: UUID) -> frozenset
     )
 
 
-def program_units(taxonomy: TaxonomySnapshot, program_id: UUID) -> frozenset[UUID]:
-    """A program's faculty units with their ancestors."""
-
-    units = taxonomy.schemes.get(ORG_UNIT_SCHEME)
-    found: set[UUID] = set()
-    for unit in program_faculties(taxonomy, program_id):
-        found.add(unit)
-        if units is not None:
-            found.update(units.ancestors(unit))
-    return frozenset(found)
-
-
 def course_programs(taxonomy: TaxonomySnapshot, course_id: UUID) -> frozenset[UUID]:
     """The program Concepts a course belongs to (``program`` mappings)."""
 
@@ -132,5 +120,4 @@ __all__ = [
     "course_notations",
     "course_programs",
     "program_faculties",
-    "program_units",
 ]

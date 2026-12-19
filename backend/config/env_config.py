@@ -88,18 +88,6 @@ def _positive_integer(name: str, *, default: int) -> int:
     return value
 
 
-def optional_number(name: str) -> float | None:
-    """Read one optional floating point setting."""
-
-    raw_value = os.getenv(name)
-    if raw_value is None or not raw_value.strip():
-        return None
-    try:
-        return float(raw_value.strip())
-    except ValueError as exc:
-        raise RuntimeError(f"{name} must be a number") from exc
-
-
 def email_set(name: str) -> frozenset[str]:
     """Read a comma-separated, normalized email allowlist."""
 
@@ -1224,7 +1212,6 @@ __all__ = [
     "integer",
     "number",
     "origin_list",
-    "optional_number",
     "optional_text",
     "reset_config",
     "text",

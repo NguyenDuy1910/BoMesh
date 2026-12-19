@@ -761,52 +761,6 @@ class ConfluenceConnector(
         )
         return f"rest/api/content/search?{params}"
 
-    def fetch_page_versions(self) -> dict[str, str]:
-        # Return {stable_id: version_when} for all pages without fetching body content.
-        cql = self._construct_page_cql_query()
-        versions: dict[str, str] = {}
-        for page in self.confluence_client.paginated_cql_retrieval(
-            cql=cql,
-            expand=_VERSION_ONLY_EXPAND,
-            limit=_SLIM_DOC_BATCH_SIZE,
-        ):
-            page_id = str(page.get("id", ""))
-            stable_id = f"confluence::{page_id}"
-            version_when = page.get("version", {}).get("when", "")
-            if page_id and version_when:
-                versions[stable_id] = version_when
-        return versions
-
-    def fetch_pages_by_ids(self, stable_ids: set[str]) -> list[DocumentItem]:
-        # Fetch full page content for a specific subset of pages.
-        raw_ids = [
-            sid.removeprefix("confluence::")
-            for sid in stable_ids
-            if sid.startswith("confluence::")
-        ]
-        if not raw_ids:
-            return []
-        documents: list[DocumentItem] = []
-        for batch_start in range(0, len(raw_ids), _DEFAULT_BATCH_SIZE):
-            batch = raw_ids[batch_start : batch_start + _DEFAULT_BATCH_SIZE]
-            id_filter = " or ".join(f"id={pid}" for pid in batch)
-            cql = f"type=page and ({id_filter})"
-            for page in self.confluence_client.paginated_cql_retrieval(
-                cql=cql,
-                expand=_PAGE_EXPAND,
-                limit=_DEFAULT_BATCH_SIZE,
-            ):
-                result = self._convert_page_to_document(page)
-                if isinstance(result, DocumentItem):
-                    documents.append(result)
-                else:
-                    log.warning(
-                        "Failed to convert page %s during reindex fetch: %s",
-                        page.get("id"),
-                        result.failure_message,
-                    )
-        return documents
-
     def _fetch_document_batches(
         self,
         checkpoint: ConfluenceCheckpoint,

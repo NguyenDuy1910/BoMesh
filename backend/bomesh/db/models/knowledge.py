@@ -58,8 +58,6 @@ from bomesh.db.models.workspaces import Tenant
 ITEM_KINDS = ("collection", "document")
 #: ``items.item_type`` of a Collection (a Document's is its file class).
 COLLECTION_TYPES = ("standard", "personal", "conversation_artifacts")
-#: ``Document.contentState`` (derived, never stored; :attr:`Item.content_state`).
-CONTENT_STATES = ("pending", "available", "failed")
 #: ``analyzed``: ANALYZE done, not indexed (unpublished); ``held``: published, not
 #: indexed until its value assessment is acknowledged.
 INDEX_STATUSES = ("pending", "processing", "analyzed", "held", "ready", "failed", "unsupported")

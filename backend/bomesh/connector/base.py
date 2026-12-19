@@ -151,20 +151,6 @@ class IndexingHeartbeatInterface(abc.ABC):
     def heartbeat(self) -> None: ...
 
 
-class LoadConnector(abc.ABC):
-    """One-shot connector that loads all documents from the source."""
-
-    @abc.abstractmethod
-    def load_credentials(self, credentials: dict[str, Any]) -> dict[str, Any] | None:
-        # Ingest credential dict; optionally return refreshed credentials.
-        ...
-
-    @abc.abstractmethod
-    def load_from_state(self) -> GenerateDocumentsOutput:
-        # Yield document batches from the source.
-        ...
-
-
 class CheckpointedConnector(abc.ABC, Generic[CheckpointT]):
     """Connector that supports incremental ingestion via checkpoints."""
 
@@ -223,13 +209,4 @@ class SlimConnectorWithPermSync(SlimConnector):
         callback: IndexingHeartbeatInterface | None = None,
     ) -> GenerateSlimItemOutput:
         # Enumerate items with permission sync metadata.
-        ...
-
-
-class PermissionSyncConnector(abc.ABC):
-    """Mixin for connectors that support external-permission retrieval."""
-
-    @abc.abstractmethod
-    def retrieve_external_permissions(self) -> dict[str, Any]:
-        # Return sourced ACL data for downstream permission sync.
         ...

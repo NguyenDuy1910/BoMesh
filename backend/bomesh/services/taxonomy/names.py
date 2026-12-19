@@ -88,41 +88,11 @@ def parse_concept(name: str, workspace_id: UUID | None, *, field: str) -> tuple[
     raise InvalidArgument.for_field(field, f"'{name}' is not a concept name here.")
 
 
-def parse_group(name: str, workspace_id: UUID | None, *, field: str) -> tuple[str, str]:
-    """``(scheme_code, group_code)`` of :func:`group_name` under this parent."""
-    parts = _scheme_parts(name, workspace_id)
-    if (
-        parts is not None
-        and len(parts) == 4
-        and parts[0] == "conceptSchemes"
-        and parts[2] == "groups"
-        and is_code(parts[1])
-        and is_code(parts[3])
-    ):
-        return parts[1], parts[3]
-    raise InvalidArgument.for_field(field, f"'{name}' is not a concept group name here.")
-
-
-def parse_rule(name: str, workspace_id: UUID, *, field: str) -> str:
-    parts = name.split("/")
-    if (
-        len(parts) == 4
-        and parts[0] == "workspaces"
-        and parts[1] == str(workspace_id)
-        and parts[2] == "conceptRules"
-        and is_code(parts[3])
-    ):
-        return parts[3]
-    raise InvalidArgument.for_field(field, f"'{name}' is not a concept rule name here.")
-
-
 __all__ = [
     "concept_name",
     "group_name",
     "is_code",
     "parse_concept",
-    "parse_group",
-    "parse_rule",
     "parse_scheme",
     "parse_template",
     "proposal_name",
