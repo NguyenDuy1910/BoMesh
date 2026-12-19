@@ -323,9 +323,11 @@ every push to `main`:
   shares with the API (`DOCKER_HOST=unix:///run/sandbox-docker/docker.sock`,
   group 10001 = the API image's user). Sandbox containers therefore live in
   that daemon and never see or reach the server's other containers.
-  `BOMESH_SANDBOX_IMAGE` pins the `bomesh-sandbox` tag; the API pulls it on
-  first start (a few minutes for about 1 GB), and sandbox tools appear once
-  it is there.
+  `BOMESH_SANDBOX_IMAGE` pins the `bomesh-sandbox` tag. The package is
+  private, so the API logs in to GHCR for the pull
+  (`BOMESH_SANDBOX_REGISTRY_USERNAME`/`_PASSWORD` in `env.yaml`); it pulls
+  on first start (a few minutes for about 1 GB), and sandbox tools appear
+  once the image is there.
 
 ### Switching providers
 
@@ -450,6 +452,8 @@ BOMESH_SANDBOX_CPUS=1.0
 BOMESH_SANDBOX_PIDS_LIMIT=256
 BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS=120
 BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS=20000
+# BOMESH_SANDBOX_REGISTRY_USERNAME=    # login for pulling a private image;
+# BOMESH_SANDBOX_REGISTRY_PASSWORD=    # both or neither
 ```
 
 Without Docker or a usable image the API logs a warning and chat works without

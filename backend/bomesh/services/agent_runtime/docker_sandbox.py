@@ -210,8 +210,16 @@ class DockerSandbox:
             await self._call(client.images.get, self._config.image)
         except ImageNotFound:
             _log.info("pulling sandbox image %s", self._config.image)
+            auth = (
+                {
+                    "username": self._config.registry_username,
+                    "password": self._config.registry_password,
+                }
+                if self._config.registry_username
+                else None
+            )
             try:
-                await self._call(client.images.pull, self._config.image)
+                await self._call(client.images.pull, self._config.image, auth_config=auth)
             except DockerException as exc:
                 _log.warning(
                     "sandbox image %s is missing and could not be pulled (%s); build it "
