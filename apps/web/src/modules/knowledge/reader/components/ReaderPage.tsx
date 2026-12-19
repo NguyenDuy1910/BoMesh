@@ -28,7 +28,7 @@ import { DemoChip } from "../../components/KnowledgeHeader";
 import { ResourceMenu, SaveButton, type MenuEntry } from "../../components/ResourceActions";
 import { TrustChip, useTrust } from "../../components/TrustChip";
 import { askHref, citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
-import { useCanProcess, useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useSubmission } from "../queries";
+import { useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useSubmission } from "../queries";
 import { AboutPane } from "./AboutPane";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "./DocumentSurface";
 import { Meta, ProcessingNote, RAIL_MIN, Rail, RailSkeleton, ReaderHead, SkeletonPage, Unavailable, Updated, useCollapsingHead, useWidth } from "./ReaderParts";
@@ -177,7 +177,7 @@ function Reader({ resource: r }: { resource: Resource }) {
   const ops = useDocumentOperations();
   const perms = useItemPermissions(r.name);
   const canEdit = perms.can("items.update");
-  const canProcess = useCanProcess(r.id);
+  const canProcess = perms.can("ingestionRuns.create");
   const process = useProcessDocument();
   const trust = useTrust(r);
   const m = useMessages();

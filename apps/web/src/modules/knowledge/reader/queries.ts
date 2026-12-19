@@ -10,7 +10,7 @@ import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createIngestionRun, listContributionsPage } from "@/modules/curation/api";
 
-import { getItem, getItemPreview, itemName, quote, searchItems, testItemPermissions, type ItemPreview } from "../api";
+import { getItem, getItemPreview, itemName, quote, searchItems, type ItemPreview } from "../api";
 import { invalidateKnowledge, knowledgeKeys } from "../queries";
 import { conversationCitations, getItemRevision, listItemRevisions } from "./api";
 
@@ -88,18 +88,6 @@ export function useConversationCitations(conversation: string, item: string) {
     enabled: !!conversation,
     staleTime: 60_000,
   });
-}
-
-/** Whether the caller may (re)process this document (`ingestionRuns.create`). */
-export function useCanProcess(item: string, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id } = useWorkspace();
-  const query = useQuery({
-    queryKey: [...knowledgeKeys.itemPermissions(id, item), "process"],
-    queryFn: () => testItemPermissions(id, item, ["ingestionRuns.create"]),
-    enabled,
-    staleTime: 60_000,
-  });
-  return !!query.data?.includes("ingestionRuns.create");
 }
 
 /** Process / Process again / Process the update: one ingestion run for this document (never publishes). */
