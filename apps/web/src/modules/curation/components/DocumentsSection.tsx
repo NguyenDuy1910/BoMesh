@@ -28,6 +28,7 @@ import {
 } from "@/components/ui";
 import { curationText } from "@/i18n/messages/curation";
 import { resourceId } from "@/lib/api/client";
+import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtDateTime, fmtNum, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -258,7 +259,9 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   const query = docQueryOf((k) => params.get(k));
   const scopeBases = useMemo(() => (bases.data ?? []).filter((b) => b.itemType !== "PERSONAL" && (b.access === "EDITOR" || b.access === "OWNER")), [bases.data]);
   const scope = scopeBases.map((b) => b.name ?? "");
-  const documents = documentFilter(query, { workspace: ws, scope });
+  // The box shows the address as it is typed; the list reads the server once typing pauses, not per keystroke.
+  const sought = useDebounced(query.q, SEARCH_PAUSE_MS);
+  const documents = documentFilter({ ...query, q: sought }, { workspace: ws, scope });
   const filter = listFilter(documents);
   const filtered = Object.values({ ...query }).some(Boolean);
   const selId = params.get("sel") ?? "";
