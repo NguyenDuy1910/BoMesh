@@ -296,6 +296,7 @@ class AppRuntime:
             contextualizer = None
             if self._config.model.contextualization_enabled:
                 self._contextualization_transport = OpenRouterTransport(
+                    api_key=self._config.model.openrouter_api_key,
                     base_url=self._config.model.openrouter_base_url,
                     model=self._config.model.contextualization_model,
                 )
@@ -337,7 +338,11 @@ class AppRuntime:
                 base_url=model.opencode_base_url,
                 embedding_model=model.embedding_model,
             )
-        return OpenRouterTransport(base_url=model.openrouter_base_url)
+        return OpenRouterTransport(
+            api_key=model.openrouter_api_key,
+            base_url=model.openrouter_base_url,
+            embedding_model=model.embedding_model,
+        )
 
     def processing_version(self) -> str:
         """The processing configuration a ready Document must match to be current."""
@@ -448,7 +453,8 @@ class AppRuntime:
 
         if self._model_transport is None:
             self._model_transport = OpenRouterTransport(
-                base_url=self._config.model.openrouter_base_url
+                api_key=self._config.model.openrouter_api_key,
+                base_url=self._config.model.openrouter_base_url,
             )
         return self._model_transport
 
