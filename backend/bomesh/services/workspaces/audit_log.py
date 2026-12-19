@@ -19,6 +19,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from bomesh.db.models import AuditLog
 from bomesh.db.models.workspaces import AUDIT_CATEGORIES, AUDIT_OUTCOMES
@@ -212,7 +213,8 @@ def _scope_clause(scope: AuditScope) -> ColumnElement[bool]:
 
 
 def _scoped(scope: AuditScope) -> Select[tuple[AuditLog]]:
-    return select(AuditLog).where(_scope_clause(scope))
+    # No read renders ``details``, so the JSON is left in the database.
+    return select(AuditLog).options(defer(AuditLog.details)).where(_scope_clause(scope))
 
 
 def _csv(rows: Sequence[Sequence[str]]) -> bytes:
