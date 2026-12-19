@@ -32,12 +32,6 @@ export function shareUrl(origin: string, uri: string | undefined): string | null
   return uri?.startsWith("/s/") ? `${origin}${uri}` : null;
 }
 
-/** The token of a `/s/{token}` path (the last segment), or null. */
-export function shareToken(pathname: string): string | null {
-  const m = /^\/s\/([^/?#]+)\/?$/.exec(pathname);
-  return m ? decodeURIComponent(m[1]) : null;
-}
-
 /** Lifetime choices of an invite, in days (`""` = no expiry). */
 export function inviteExpiry(): readonly (readonly [string, string])[] {
   const t = textOf(sharesText).expiry;

@@ -5,7 +5,8 @@ import test from "node:test";
 import "./support/register-aliases.mjs";
 
 const { isLinkNext, joinCode } = await import("../src/modules/auth/next.ts");
-const { expireTimeAfter, parseTarget, roleWord, shareToken, shareUrl, usesLine } = await import("../src/modules/shares/model.ts");
+const { expireTimeAfter, parseTarget, roleWord, shareUrl, usesLine } = await import("../src/modules/shares/model.ts");
+const { shareToken } = await import("../src/modules/shares/token.ts");
 
 test("a share's link is the site origin plus its uri, never its API name", () => {
   assert.equal(shareUrl("https://app.bomesh.io", "/s/abc123"), "https://app.bomesh.io/s/abc123");
