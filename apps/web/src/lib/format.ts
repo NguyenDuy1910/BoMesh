@@ -19,6 +19,26 @@ export type DateInput = string | number | Date | null | undefined;
 /** Intl locale of the interface language. */
 const locale = () => LOCALES[activeLang()];
 
+const DATE_SHAPES = {
+  date: { month: "short", day: "numeric" },
+  dateYear: { month: "short", day: "numeric", year: "numeric" },
+  dateTime: { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" },
+  time: { hour: "numeric", minute: "2-digit" },
+} satisfies Record<string, Intl.DateTimeFormatOptions>;
+
+/**
+ * One formatter per locale and shape, kept: `toLocaleDateString(locale, options)` builds a new one on every call
+ * (about 130 µs each), and tables format a date or a size in every row.
+ */
+const formats = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat>();
+function kept<F extends Intl.DateTimeFormat | Intl.NumberFormat>(shape: string, build: (locale: string) => F): F {
+  const key = `${locale()}|${shape}`;
+  let format = formats.get(key) as F | undefined;
+  if (!format) formats.set(key, (format = build(locale())));
+  return format;
+}
+const dateFormat = (shape: keyof typeof DATE_SHAPES) => kept(shape, (l) => new Intl.DateTimeFormat(l, DATE_SHAPES[shape]));
+
 function toMs(value: DateInput): number | null {
   if (value === null || value === undefined || value === "") return null;
   const ms = value instanceof Date ? value.getTime() : typeof value === "number" ? value : Date.parse(value);
@@ -68,7 +88,7 @@ export function fmtSize(bytes: number | string | null | undefined): string {
   if (!Number.isFinite(b)) return "—";
   if (b < 1024) return `${b} B`;
   if (b < 1_048_576) return `${Math.round(b / 1024)} KB`;
-  const oneDecimal = (n: number) => n.toLocaleString(locale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const oneDecimal = (n: number) => kept("oneDecimal", (l) => new Intl.NumberFormat(l, { minimumFractionDigits: 1, maximumFractionDigits: 1 })).format(n);
   if (b < 1_073_741_824) return `${oneDecimal(b / 1_048_576)} MB`;
   return `${oneDecimal(b / 1_073_741_824)} GB`;
 }
@@ -113,21 +133,21 @@ export function fmtDate(value: DateInput): string {
   if (ts === null) return "—";
   const date = new Date(ts);
   const sameYear = date.getFullYear() === new Date().getFullYear();
-  return date.toLocaleDateString(locale(), { month: "short", day: "numeric", year: sameYear ? undefined : "numeric" });
+  return dateFormat(sameYear ? "date" : "dateYear").format(date);
 }
 
 /** Date and time: `15:20 4 thg 3`. */
 export function fmtDateTime(value: DateInput): string {
   const ts = toMs(value);
   if (ts === null) return "—";
-  return new Date(ts).toLocaleString(locale(), { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return dateFormat("dateTime").format(ts);
 }
 
 /** Time of day: `15:20`. */
 export function fmtTime(value: DateInput): string {
   const ts = toMs(value);
   if (ts === null) return "—";
-  return new Date(ts).toLocaleTimeString(locale(), { hour: "numeric", minute: "2-digit" });
+  return dateFormat("time").format(ts);
 }
 
 /** Duration from milliseconds: `42 giây` / `42 s`, `3 phút 12 giây` / `3 min 12 s`, `2 giờ 5 phút` / `2 h 5 min`. */
