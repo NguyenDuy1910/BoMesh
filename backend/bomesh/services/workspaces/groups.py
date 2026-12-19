@@ -295,14 +295,20 @@ def _groups(workspace_id: UUID) -> Select[tuple[Group, int]]:
 async def _record(
     session: AsyncSession, workspace_id: UUID, code: str, *, for_update: bool = False
 ) -> GroupRecord:
-    statement = _groups(workspace_id).where(Group.code == code)
+    # populate_existing: a write earlier in the session reads back its stored values.
+    statement = (
+        _groups(workspace_id)
+        .where(Group.code == code)
+        .execution_options(populate_existing=True)
+    )
     row = (await session.execute(statement)).first()
     if row is None:
         raise NotFound(f"Resource '{group_name(workspace_id, code)}' was not found.")
     group = row[0]
     if for_update:
         await session.execute(select(Group.id).where(Group.id == group.id).with_for_update())
-    await session.refresh(group)
+        # The row as it stands once the lock is held.
+        await session.refresh(group)
     return GroupRecord(group, row[1])
 
 
@@ -322,7 +328,10 @@ async def _is_member(session: AsyncSession, workspace_id: UUID, user_id: UUID) -
 async def _live_membership(
     session: AsyncSession, workspace_id: UUID, code: str, group_id: UUID, user_id: UUID
 ) -> GroupMembership:
-    row = await session.get(GroupMembership, {"group_id": group_id, "user_id": user_id})
+    # populate_existing: a write earlier in the session reads back its stored values.
+    row = await session.get(
+        GroupMembership, {"group_id": group_id, "user_id": user_id}, populate_existing=True
+    )
     if row is None or row.deleted_at is not None:
         raise NotFound(
             f"Resource '{group_name(workspace_id, code)}/memberships/{user_id}' was not found."
@@ -335,7 +344,6 @@ async def _membership(
 ) -> MembershipRecord:
     group = (await _record(session, workspace_id, code)).group
     row = await _live_membership(session, workspace_id, code, group.id, user_id)
-    await session.refresh(row)
     return _membership_record(workspace_id, code, row)
 
 

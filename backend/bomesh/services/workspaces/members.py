@@ -502,12 +502,16 @@ def _not_a_member(workspace_id: UUID) -> PermissionDenied:
 async def _full_record(
     session: AsyncSession, ctx: RequestContext, workspace_id: UUID, user_id: UUID
 ) -> MemberRecord:
+    # populate_existing: a write earlier in the session reads back its stored values.
     row = (
-        await session.execute(_members(workspace_id).where(TenantMembership.user_id == user_id))
+        await session.execute(
+            _members(workspace_id)
+            .where(TenantMembership.user_id == user_id)
+            .execution_options(populate_existing=True)
+        )
     ).first()
     if row is None:
         raise NotFound(f"Resource '{member_name(workspace_id, user_id)}' was not found.")
-    await session.refresh(row[0])
     return (await _with_access(session, ctx, workspace_id, [row]))[0]
 
 
