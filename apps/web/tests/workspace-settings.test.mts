@@ -4,7 +4,8 @@ import test from "node:test";
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { TEMPLATES, canLeaveWorkspace, identityDirty, identityErrors, identityPatch, joinLink, logoFileError, logoToast, mapBgFileError, mapBgPlan, mapBgSize, mapBgToast, moduleChanged, resetBody, setupBody, setupChanges, setupOf, spaceTypeKeys, spaceTypesWith, strengthOf, toggled, workflowsWith } = await import("../src/modules/workspace-settings/model.ts");
+const { TEMPLATES, identityDirty, identityErrors, identityPatch, joinLink, logoFileError, logoToast, mapBgFileError, mapBgPlan, mapBgSize, mapBgToast, moduleChanged, resetBody, setupBody, setupChanges, setupOf, spaceTypeKeys, spaceTypesWith, strengthOf, toggled, workflowsWith } = await import("../src/modules/workspace-settings/model.ts");
+const { canLeaveWorkspace } = await import("../src/modules/workspace-settings/leave.ts");
 
 const CURRENT = { name: "Northwind" };
 const label = (key: string) => ({ displayName: key[0].toUpperCase() + key.slice(1), icon: "users" });
