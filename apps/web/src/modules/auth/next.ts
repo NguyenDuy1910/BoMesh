@@ -1,4 +1,4 @@
-import { shareToken } from "../shares/model.ts";
+import { shareToken } from "../shares/token.ts";
 
 /** Base for resolving `?next=`; never requested. */
 const ORIGIN = "https://bomesh.invalid";
