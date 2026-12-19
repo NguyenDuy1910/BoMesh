@@ -141,7 +141,7 @@ export function SearchPage() {
             setTab={(id) => {
               setPage(1);
               setQuery({ tab: id === "all" ? "" : id });
-              window.scrollTo({ top: 0 });
+              document.getElementById("scroll")?.scrollTo({ top: 0 });
             }}
             onClear={clear}
           />

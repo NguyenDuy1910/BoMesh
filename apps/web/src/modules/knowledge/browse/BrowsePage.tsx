@@ -880,7 +880,7 @@ export function BrowsePage() {
           total={cat.total}
           onPageChange={(n2) => {
             cat.setPage(n2);
-            window.scrollTo({ top: 0 });
+            document.getElementById("scroll")?.scrollTo({ top: 0 });
           }}
         />
       ) : null}
