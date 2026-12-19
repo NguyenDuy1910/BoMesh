@@ -149,7 +149,7 @@ function compile(src: Record<string, string>): Dictionary {
   return { exact, patterns, memo: new Map() };
 }
 
-/** Start loading the server-text dictionary (a separate chunk); idempotent. Called once at startup. */
+/** Start loading the server-text dictionary (a separate chunk); idempotent. Called while Vietnamese is rendered. */
 export function preloadServerText(): Promise<void> {
   loading ??= import("@/i18n/vi").then((mod) => {
     dictionary = compile(mod.VI);

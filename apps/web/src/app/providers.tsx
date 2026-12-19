@@ -29,6 +29,11 @@ function shouldRetry(failureCount: number, error: unknown): boolean {
 function LanguageProvider({ lang: initial, children }: { lang: Lang; children: ReactNode }) {
   const [lang, setLang] = useState(initial);
   useEffect(() => onLanguageChange((next) => setLang(next)), []);
+  // The server-text dictionary (a separate chunk) translates into Vietnamese only: loaded in the background while
+  // that is the language rendered, never for English.
+  useEffect(() => {
+    if (lang === "vi") void preloadServerText();
+  }, [lang]);
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === LANG_COOKIE && isLang(e.newValue)) setLanguage(e.newValue, "sync");
@@ -55,11 +60,6 @@ export function Providers({ lang, children }: { lang: Lang; children: ReactNode 
         },
       }),
   );
-
-  useEffect(() => {
-    // The server-text dictionary, in the background (the boot script already painted the stored appearance).
-    void preloadServerText();
-  }, []);
 
   // Caches follow the session, synchronously before the shell re-renders (lib/session.ts `watchSession`): an expired
   // session keeps every result on screen and only stops in-flight requests; the same person signing in again refetches
