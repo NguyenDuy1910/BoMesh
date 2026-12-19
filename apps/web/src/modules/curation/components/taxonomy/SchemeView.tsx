@@ -4,7 +4,7 @@ import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
 import { Archive, Bot, ChevronDown, ChevronRight, Download, History, MoreHorizontal, Plus, Upload } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { IconButton, SearchInput, toast } from "@/components/ui";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
@@ -225,6 +225,8 @@ export function SchemeView({ taxonomy: t, scheme, access, node, onSelect }: { ta
   );
 }
 
+const NO_KIDS: readonly Concept[] = [];
+
 /** Broader concepts in the concept's own scheme (a program's broader org unit belongs to another list). */
 function parentsOf(t: Taxonomy, c: Concept): string[] {
   const s = schemeOfConcept(c.name ?? "");
@@ -390,8 +392,22 @@ function ConceptTree({
   const needle = fold(q).trim();
   const retired = conceptsOf(t, sname, { deprecated: true }).filter((c) => conceptState(c) === "DEPRECATED");
   const liveNames = new Set(live.map((c) => c.name ?? ""));
-  const kidsOf = (name: string) => live.filter((c) => parentsOf(t, c).includes(name));
-  const roots = live.filter((c) => !parentsOf(t, c).length);
+  // The tree's edges in one pass (in list order). Filtering every concept for each node made a render quadratic.
+  const { kids, roots } = useMemo(() => {
+    const kids = new Map<string, Concept[]>();
+    const roots: Concept[] = [];
+    for (const c of live) {
+      const parents = new Set(parentsOf(t, c));
+      if (!parents.size) roots.push(c);
+      for (const parent of parents) {
+        const under = kids.get(parent);
+        if (under) under.push(c);
+        else kids.set(parent, [c]);
+      }
+    }
+    return { kids, roots };
+  }, [t, live]);
+  const kidsOf = (name: string) => kids.get(name) ?? NO_KIDS;
   let show: Set<string> | null = null;
   if (needle) {
     show = new Set();
