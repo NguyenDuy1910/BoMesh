@@ -319,12 +319,13 @@ every push to `main`:
 - **Configuration:** the containers read only environment variables. These
   live in the homelab `env.yaml` section `stacks/bomesh`.
 - **Agent sandbox:** the stack runs its own Docker daemon (`sandbox-docker`,
-  `docker:dind`, privileged) on a network only the API joins; the API reaches
-  it through `DOCKER_HOST=tcp://bomesh-sandbox-docker:2375`. Sandbox
-  containers therefore live in that daemon and never see or reach the
-  server's other containers. `BOMESH_SANDBOX_IMAGE` pins the
-  `bomesh-sandbox` tag; the API pulls it on first start (a few minutes for
-  about 1 GB), and sandbox tools appear once it is there.
+  `docker:dind`, privileged). It listens only on a unix socket in a volume it
+  shares with the API (`DOCKER_HOST=unix:///run/sandbox-docker/docker.sock`,
+  group 10001 = the API image's user). Sandbox containers therefore live in
+  that daemon and never see or reach the server's other containers.
+  `BOMESH_SANDBOX_IMAGE` pins the `bomesh-sandbox` tag; the API pulls it on
+  first start (a few minutes for about 1 GB), and sandbox tools appear once
+  it is there.
 
 ### Switching providers
 

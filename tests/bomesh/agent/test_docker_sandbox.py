@@ -650,11 +650,6 @@ async def test_an_image_that_cannot_be_pulled_leaves_the_sandbox_unavailable() -
     )
     await sandbox.start()
     try:
-        for _ in range(200):
-            if docker.images.pulled:
-                break
-            await asyncio.sleep(0.01)
-        await asyncio.sleep(0.05)
         assert docker.images.pulled == [SandboxConfig().image]
         assert sandbox.available is False
         assert docker.warm() == []
