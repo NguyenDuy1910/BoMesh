@@ -92,9 +92,7 @@ BUDGETS = [
     Budget("ListItems", lambda d: f"{ws(d)}/items", ceiling=18),
     Budget("ListItems FULL", lambda d: f"{ws(d)}/items", params={"view": "FULL"}, ceiling=19),
     Budget("SearchItems browse", lambda d: f"{ws(d)}/items:search", method="POST", ceiling=18),
-    Budget("ListContributions", lambda d: f"{ws(d)}/contributions",
-           failing="28 statements at pageSize 20, 218 at 200: contribution_records checks "
-                   "is_visible on each closed contribution's candidate (item_path + role_assignments)"),
+    Budget("ListContributions", lambda d: f"{ws(d)}/contributions"),
     Budget("ListMembers", lambda d: f"{ws(d)}/members"),
     Budget("ListGroups", lambda d: f"{ws(d)}/groups"),
     Budget("ListAuditEvents", lambda d: f"{ws(d)}/auditEvents"),
