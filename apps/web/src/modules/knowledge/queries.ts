@@ -11,9 +11,7 @@ import { spacesListQuery } from "@/modules/spaces/queries";
 import {
   batchGetItems,
   batchGetMembers,
-  createSavedItem,
   createSavedSearch,
-  deleteSavedItem,
   deleteSavedSearch,
   getContribution,
   getItem,
@@ -358,26 +356,6 @@ export function useSavedItems() {
   const query = useQuery({ queryKey: visitor ? [...knowledgeKeys.saved(id), "visitor"] : knowledgeKeys.saved(id), queryFn: () => (visitor ? Promise.resolve([]) : listSavedItems(id)), staleTime: 60_000 });
   const ids = useMemo(() => new Set((query.data ?? []).map((s) => resourceId(s.item))), [query.data]);
   return { ...query, ids, isSaved: useCallback((item: string) => ids.has(resourceId(item)), [ids]) };
-}
-
-/** Save / unsave with an optimistic update. `mutate({ item, saved })` where `saved` is the new state. */
-export function useToggleSaved() {
-  const { id } = useWorkspace();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ item, saved }: { item: string; saved: boolean }) => (saved ? createSavedItem(id, item).then(() => undefined) : deleteSavedItem(id, item)),
-    onMutate: async ({ item, saved }) => {
-      await qc.cancelQueries({ queryKey: knowledgeKeys.saved(id) });
-      const prev = qc.getQueryData<SavedItem[]>(knowledgeKeys.saved(id));
-      const itemId = resourceId(item);
-      qc.setQueryData<SavedItem[]>(knowledgeKeys.saved(id), (list = []) =>
-        saved ? [{ item: `workspaces/${id}/items/${itemId}`, createTime: new Date().toISOString() }, ...list] : list.filter((s) => resourceId(s.item) !== itemId),
-      );
-      return { prev };
-    },
-    onError: (_e, _v, context) => qc.setQueryData(knowledgeKeys.saved(id), context?.prev),
-    onSettled: () => qc.invalidateQueries({ queryKey: knowledgeKeys.saved(id) }),
-  });
 }
 
 export function useRecentItems(pageSize = 50, { enabled = true }: { enabled?: boolean } = {}) {
