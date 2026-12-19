@@ -10,6 +10,7 @@ here. Presentation and UX flows belong to
 
 | Document | Scope |
 | --- | --- |
+| [Project overview](../README.md) | Product capabilities, architecture, quick start and development. |
 | [Getting started](getting-started.md) | Prerequisites, `make init`, the seeded accounts and the reset behavior. |
 | [Architecture](architecture.md) | HTTP boundary, package ownership, request flow and infrastructure responsibilities. |
 | [Architecture overview](architecture-overview.md) | System-level summary of the components and how they interact. |
