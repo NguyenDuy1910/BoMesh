@@ -556,9 +556,16 @@ class Authorizer:
         """
         if permission not in PERMISSIONS_BY_NAME:
             raise ValueError(f"unknown permission {permission!r}")
-        if permission in await self.permissions(
-            principal, resource, include_deleted=include_deleted
-        ):
+        if isinstance(resource, WorkspaceRef):
+            # Platform grants are read only when the workspace grants lack the permission.
+            held = permission in await self.workspace_permissions(
+                principal, resource.workspace_id
+            ) or permission in await self.platform_permissions(principal)
+        else:
+            held = permission in await self.permissions(
+                principal, resource, include_deleted=include_deleted
+            )
+        if held:
             if isinstance(resource, WorkspaceRef) and await self.workspace(
                 resource.workspace_id
             ) is None:
