@@ -178,6 +178,7 @@ class DockerSandbox:
         ).hexdigest()[:16]
         self._warm: deque[str] = deque()
         self._replenishing: asyncio.Task[None] | None = None
+        self._pulling: asyncio.Task[None] | None = None
         self._reaper: asyncio.Task[None] | None = None
         self._locks: dict[UUID, asyncio.Lock] = {}
         self._claimed_at: dict[str, float] = {}
@@ -193,7 +194,11 @@ class DockerSandbox:
     # -- Lifecycle ------------------------------------------------------------
 
     async def start(self) -> None:
-        """Connect, reconcile containers left by a previous process, fill the pool."""
+        """Connect, reconcile containers left by a previous process, fill the pool.
+
+        A missing image is pulled in the background; sandbox tools are offered
+        once it is there, so a first deployment does not hold up startup.
+        """
 
         if not self._config.enabled:
             _log.info("sandbox disabled by BOMESH_SANDBOX_ENABLED")
@@ -203,16 +208,31 @@ class DockerSandbox:
             await self._call(client.ping)
             await self._call(client.images.get, self._config.image)
         except ImageNotFound:
-            _log.warning(
-                "sandbox image %s is missing; build it with "
-                "`docker build -t %s deployment/sandbox`. Sandbox tools are off.",
-                self._config.image,
-                self._config.image,
-            )
+            self._pulling = asyncio.create_task(self._pull_then_open(client))
             return
         except DockerException as exc:
             _log.warning("Docker is unavailable (%s); sandbox tools are off.", exc)
             return
+        await self._open(client)
+
+    async def _pull_then_open(self, client: Any) -> None:
+        _log.info("pulling sandbox image %s", self._config.image)
+        try:
+            await self._call(client.images.pull, self._config.image)
+        except DockerException as exc:
+            _log.warning(
+                "sandbox image %s is missing and could not be pulled (%s); build it with "
+                "`docker build -t %s deployment/sandbox`. Sandbox tools are off.",
+                self._config.image,
+                exc,
+                self._config.image,
+            )
+            await self._call(client.close)
+            return
+        _log.info("sandbox image %s pulled", self._config.image)
+        await self._open(client)
+
+    async def _open(self, client: Any) -> None:
         self._client = client
         await self._call(self._adopt_warm)
         try:
@@ -225,7 +245,7 @@ class DockerSandbox:
     async def aclose(self) -> None:
         """Remove idle warm containers; claimed ones stay for reuse within the TTL."""
 
-        for task in (self._reaper, self._replenishing):
+        for task in (self._pulling, self._reaper, self._replenishing):
             if task is not None and not task.done():
                 task.cancel()
                 try:

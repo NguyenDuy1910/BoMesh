@@ -358,9 +358,12 @@ are generic and the same for every format.
 - **Image.** `deployment/sandbox/Dockerfile` (`python:3.12-slim` with pandas,
   numpy, openpyxl, xlsxwriter, matplotlib, python-docx, python-pptx, pypdf,
   reportlab, pillow, tabulate; LibreOffice calc/writer/impress, poppler-utils,
-  Noto and DejaVu fonts; user `sandbox`, uid 1000). Build it with
-  `docker build -t bomesh-sandbox:latest deployment/sandbox`
-  (`BOMESH_SANDBOX_IMAGE`).
+  Noto and DejaVu fonts; user `sandbox`, uid 1000), named by
+  `BOMESH_SANDBOX_IMAGE`. Locally it is built with
+  `docker build -t bomesh-sandbox:latest deployment/sandbox`; deployments use
+  `ghcr.io/nguyenduy1910/bomesh-sandbox:sha-<7>` from the images workflow.
+  When the daemon lacks the image, startup pulls it in the background and
+  sandbox tools are offered once it is there; a failed pull leaves them off.
 - **Isolation and limits.** Every container runs `sleep infinity` under
   `--init` with `network_mode=none`, the non-root `sandbox` user,
   `cap_drop=ALL`, `no-new-privileges`, not privileged, memory

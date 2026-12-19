@@ -594,6 +594,74 @@ async def test_without_docker_the_sandbox_is_simply_unavailable() -> None:
         await sandbox.aclose()
 
 
+class MissingImage:
+    """An image store without the sandbox image; ``pull`` adds it unless told to fail."""
+
+    def __init__(self, *, pull_error: Exception | None = None) -> None:
+        self.present: set[str] = set()
+        self.pulled: list[str] = []
+        self._pull_error = pull_error
+
+    def get(self, image: str) -> str:
+        from docker.errors import ImageNotFound
+
+        if image not in self.present:
+            raise ImageNotFound(f"no image {image}")
+        return image
+
+    def pull(self, image: str) -> str:
+        self.pulled.append(image)
+        if self._pull_error is not None:
+            raise self._pull_error
+        self.present.add(image)
+        return image
+
+
+@pytest.mark.asyncio
+async def test_a_missing_image_is_pulled_before_sandbox_tools_are_offered() -> None:
+    docker = FakeDocker()
+    docker.images = MissingImage()
+    sandbox = DockerSandbox(
+        SandboxConfig(image="registry.example/sandbox:sha-1", warm_pool_size=1),
+        sessions=FakeSessions(),  # type: ignore[arg-type]
+        client_factory=lambda: docker,
+        reap_interval_seconds=3600,
+    )
+    await sandbox.start()
+    try:
+        await _pool_filled(docker, 1)
+        assert docker.images.pulled == ["registry.example/sandbox:sha-1"]
+        assert sandbox.available is True
+    finally:
+        await sandbox.aclose()
+
+
+@pytest.mark.asyncio
+async def test_an_image_that_cannot_be_pulled_leaves_the_sandbox_unavailable() -> None:
+    from docker.errors import APIError
+
+    docker = FakeDocker()
+    docker.images = MissingImage(pull_error=APIError("denied"))
+    sandbox = DockerSandbox(
+        SandboxConfig(warm_pool_size=1),
+        sessions=FakeSessions(),  # type: ignore[arg-type]
+        client_factory=lambda: docker,
+        reap_interval_seconds=3600,
+    )
+    await sandbox.start()
+    try:
+        for _ in range(200):
+            if docker.images.pulled:
+                break
+            await asyncio.sleep(0.01)
+        await asyncio.sleep(0.05)
+        assert docker.images.pulled == [SandboxConfig().image]
+        assert sandbox.available is False
+        assert docker.warm() == []
+    finally:
+        await sandbox.aclose()
+
+
 # -- Commands and output --------------------------------------------------------
 
 
