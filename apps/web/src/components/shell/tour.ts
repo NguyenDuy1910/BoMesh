@@ -1,17 +1,19 @@
 "use client";
 
+import type { shellText } from "@/i18n/messages/shell";
 import { LANDING_PATH } from "@/lib/navigation";
 import { getSession } from "@/lib/session";
 
 /** The product tour runs on New chat (and the sidebar around it). */
 export const TOUR_PATH = "/chat";
 
+type ShellMessages = (typeof shellText)["vi"];
+
 export interface TourStep {
-  id: string;
+  /** Also the step's copy in `shellText.tour.steps`. */
+  id: keyof ShellMessages["tour"]["steps"];
   /** What the step points at; the first match on screen. */
   sel: string;
-  title: string;
-  body: (ctx: { workspace: string; touch: boolean }) => string;
 }
 
 /**
@@ -19,37 +21,11 @@ export interface TourStep {
  * Knowledge and New chat rows and Search. A step whose target isn't on screen is skipped.
  */
 export const TOUR: readonly TourStep[] = [
-  {
-    id: "ask",
-    sel: "#chat-ask",
-    title: "Hỏi bất cứ điều gì",
-    body: ({ workspace }) =>
-      `Câu trả lời chỉ lấy từ các tài liệu bạn được xem trong ${workspace}, luôn kèm nguồn. Bạn có thể đính kèm tệp hoặc chọn phạm vi tìm; các gợi ý là câu hỏi mà người cùng vai trò với bạn hay hỏi.`,
-  },
-  {
-    id: "start",
-    sel: ".onb-start:not(.onb-start--done)",
-    title: "Nên làm gì trước",
-    body: () => "Ba bước đầu tiên, mỗi bước có nút riêng. Bước nào bạn đã làm sẽ tự được đánh dấu xong.",
-  },
-  {
-    id: "knowledge",
-    sel: "#nav-knowledge",
-    title: "Tài liệu",
-    body: () => "Mọi tài liệu của không gian làm việc, theo lĩnh vực, nghiệp vụ, loại tài liệu và đối tượng. Chọn một chủ đề để xem tài liệu của nó.",
-  },
-  {
-    id: "chat",
-    sel: "#nav-chat",
-    title: "Trò chuyện mới",
-    body: () => "Quay lại đây bất cứ lúc nào để bắt đầu cuộc trò chuyện mới. Các cuộc trò chuyện của bạn nằm trong mục Gần đây, phía dưới thanh bên.",
-  },
-  {
-    id: "search",
-    sel: "#side-search, #topbar-search",
-    title: "Tìm mọi thứ",
-    body: ({ touch }) => (touch ? "Tìm cuộc trò chuyện, tài liệu và trang." : "Tìm kiếm cuộc trò chuyện, tài liệu và trang, hoặc nhấn ⌘K."),
-  },
+  { id: "ask", sel: "#chat-ask" },
+  { id: "start", sel: ".onb-start:not(.onb-start--done)" },
+  { id: "knowledge", sel: "#nav-knowledge" },
+  { id: "chat", sel: "#nav-chat" },
+  { id: "search", sel: "#side-search, #topbar-search" },
 ];
 
 /** The first on-screen element a step points at (phones show some controls in other places, or not at all). */

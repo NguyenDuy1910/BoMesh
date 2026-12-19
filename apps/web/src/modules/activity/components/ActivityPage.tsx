@@ -29,11 +29,12 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from "@/components/ui";
-import { LOCALE } from "@/i18n/messages";
+import { LOCALES } from "@/i18n/messages";
+import { activityText } from "@/i18n/messages/activity";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural, rel } from "@/lib/format";
-import { useMessages } from "@/lib/i18n";
+import { activeLang, useMessages } from "@/lib/i18n";
 import { activitySections, sectionTitle, useSection } from "@/lib/navigation";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
@@ -53,13 +54,14 @@ import { AREAS, WINDOWS, areaLabel, auditFilter, describeAction, quote, signInMe
 
 const PAGE = 15;
 const SYSTEM = "system";
+type ActivityText = (typeof activityText)["vi"];
 /** People a search matches by name or email (their events join the action matches). */
 const SEARCH_PEOPLE = 20;
 /** The Person filter offers the members active most recently. */
 const PERSON_OPTIONS = 50;
 
 const full = (ts: string | undefined) =>
-  ts ? new Date(ts).toLocaleString(LOCALE, { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
+  ts ? new Date(ts).toLocaleString(LOCALES[activeLang()], { weekday: "short", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "—";
 
 /** Actor avatar: `system` is the product itself (preview `whoAv`). */
 function ActorAvatar({ actor, name, size = "sm" }: { actor?: string; name: string; size?: "xs" | "sm" | "lg" }) {
@@ -78,35 +80,14 @@ interface Names {
   /** Product words for a target resource name. */
   target: (name: string | undefined) => string;
   isBase: (itemId: string) => boolean;
-  /** The event's sentence; an item that is a collection reads "kho tài liệu". */
+  /** The event's sentence; an item that is a collection reads "collection". */
   what: (ev: AuditEvent) => string;
   /** Whether the user (bare ID) is a member now. */
   isMember: (userId: string) => boolean;
 }
 
-/** Fallback labels (product words, not names): these translate; real names stay `translate="no"`. */
-const GENERIC_NAMES = new Set([
-  "Ai đó",
-  "Thành viên cũ",
-  "Một người",
-  "Một nhóm",
-  "Một vai trò",
-  "Một cộng đồng",
-  "Một tài liệu hoặc thư mục",
-  "Thiết lập không gian làm việc",
-  "Trợ lý",
-  "Đăng nhập",
-  "Một nguồn dữ liệu",
-  "Một tài khoản đã kết nối",
-  "Một yêu cầu",
-  "Một trục phân loại",
-  "Một khái niệm",
-  "Một đề xuất phân loại",
-  "Một quy tắc phân loại",
-  "Một tài liệu đã gửi",
-  "Một mục công việc",
-]);
-const noTranslate = (label: string) => (GENERIC_NAMES.has(label) ? undefined : "no");
+/** Fallback labels (product words, not names) translate; real names stay `translate="no"`. */
+const noTranslate = (label: string, t: ActivityText) => (Object.values(t.fallback).includes(label) ? undefined : "no");
 
 /** The person a resource name points at (actor `users/{id}`, member or user target), as a bare ID. */
 const personOf = (name: string | undefined) => {
@@ -127,52 +108,55 @@ function useNames(events: readonly AuditEvent[]): Names {
   const bases = useKnowledgeBases({ showLocked: true });
   const sources = useSources();
   const connections = useConnections();
-  const taxonomy = useTaxonomy().data;
+  // Audit entries name concepts of any scheme.
+  const taxonomy = useTaxonomy("all").data;
+  const t = useMessages(activityText);
   return useMemo(() => {
+    const fb = t.fallback;
     const person = (id: string) => people.get(`workspaces/${ws}/members/${id}`);
-    const actor = (a: string | undefined) => (a === SYSTEM ? "BoMesh" : person(resourceId(a)) || "Thành viên cũ");
+    const actor = (a: string | undefined) => (a === SYSTEM ? "BoMesh" : person(resourceId(a)) || fb.formerMember);
     const target = (name: string | undefined): string => {
       const { kind, id } = targetOf(name);
       switch (kind) {
         case "member":
         case "user":
-          return person(id) || "Một người";
+          return person(id) || fb.person;
         case "group":
-          return groups.data?.find((g) => resourceId(g.name) === id)?.displayName ?? "Một nhóm";
+          return groups.data?.find((g) => resourceId(g.name) === id)?.displayName ?? fb.group;
         case "role":
-          return roles.data?.find((r) => resourceId(r.name) === id)?.label ?? "Một vai trò";
+          return roles.data?.find((r) => resourceId(r.name) === id)?.label ?? fb.role;
         case "space":
-          return spaces.data?.find((s) => resourceId(s.name) === id)?.displayName ?? "Một cộng đồng";
+          return spaces.data?.find((s) => resourceId(s.name) === id)?.displayName ?? fb.space;
         case "item":
-          return bases.data?.find((b) => resourceId(b.name) === id)?.displayName ?? "Một tài liệu hoặc thư mục";
+          return bases.data?.find((b) => resourceId(b.name) === id)?.displayName ?? fb.item;
         case "settings":
-          return "Thiết lập không gian làm việc";
+          return fb.settings;
         case "assistant":
-          return "Trợ lý";
+          return fb.assistant;
         case "workspace":
           return workspace.displayName;
         case "session":
-          return "Đăng nhập";
+          return fb.session;
         case "source":
-          return sources.data?.find((s) => resourceId(s.name) === id)?.displayName ?? "Một nguồn dữ liệu";
+          return sources.data?.find((s) => resourceId(s.name) === id)?.displayName ?? fb.source;
         case "connection":
-          return connections.data?.find((c) => resourceId(c.name) === id)?.displayName ?? "Một tài khoản đã kết nối";
+          return connections.data?.find((c) => resourceId(c.name) === id)?.displayName ?? fb.connection;
         case "request":
-          return "Một yêu cầu";
+          return fb.request;
         case "scheme":
-          return schemeByName(taxonomy, id)?.displayName ?? "Một trục phân loại";
+          return schemeByName(taxonomy, id)?.displayName ?? fb.scheme;
         case "concept": {
           const concept = String(name).split("/").slice(0, 6).join("/");
-          return taxonomy.byName.has(concept) ? conceptLabel(taxonomy, concept) : "Một khái niệm";
+          return taxonomy.byName.has(concept) ? conceptLabel(taxonomy, concept) : fb.concept;
         }
         case "proposal":
-          return "Một đề xuất phân loại";
+          return fb.proposal;
         case "rule":
-          return "Một quy tắc phân loại";
+          return fb.rule;
         case "contribution":
-          return "Một tài liệu đã gửi";
+          return fb.contribution;
         case "artifact":
-          return "Một mục công việc";
+          return fb.artifact;
         default:
           return "—";
       }
@@ -180,50 +164,57 @@ function useNames(events: readonly AuditEvent[]): Names {
     const isBase = (id: string) => Boolean(bases.data?.some((b) => resourceId(b.name) === id));
     const what = (ev: AuditEvent) => {
       const { kind, id } = targetOf(ev.target);
-      return describeAction(ev.action, kind === "item" && isBase(id) ? "kho tài liệu" : undefined);
+      return describeAction(ev.action, kind === "item" && isBase(id) ? t.action.collection : undefined);
     };
     return { actor, target, isBase, what, isMember: (id: string) => person(id) !== undefined };
-  }, [people, ws, groups.data, roles.data, spaces.data, bases.data, sources.data, connections.data, taxonomy, workspace.displayName]);
+  }, [t, people, ws, groups.data, roles.data, spaces.data, bases.data, sources.data, connections.data, taxonomy, workspace.displayName]);
 }
 
 /** Where an event's target can be opened now (preview `related`); Classification's targets only for who can open it. */
-function related(ev: AuditEvent, names: Names, can: { people: boolean; classify: boolean }, hasModule: (m: "requests") => boolean): { label: string; href: string } | null {
+function related(
+  ev: AuditEvent,
+  names: Names,
+  can: { people: boolean; classify: boolean },
+  hasModule: (m: "requests") => boolean,
+  t: ActivityText,
+): { label: string; href: string } | null {
   const { kind, id } = targetOf(ev.target);
   const label = names.target(ev.target);
   const canPeople = can.people;
+  const go = t.related;
   switch (kind) {
     case "member":
     case "user":
-      return canPeople && names.isMember(id) ? { label: `Xem ${label}`, href: `/people?tab=members&open=${id}` } : null;
+      return canPeople && names.isMember(id) ? { label: go.view(label), href: `/people?tab=members&open=${id}` } : null;
     case "group":
-      return canPeople ? { label: `Mở ${label}`, href: `/people?tab=groups&open=${id}` } : null;
+      return canPeople ? { label: go.open(label), href: `/people?tab=groups&open=${id}` } : null;
     case "role":
-      return canPeople ? { label: `Mở ${label}`, href: `/people?tab=roles&role=${id}` } : null;
+      return canPeople ? { label: go.open(label), href: `/people?tab=roles&role=${id}` } : null;
     case "item":
-      return names.isBase(id) ? { label: `Mở ${label}`, href: `/studio/collections/${id}` } : { label: "Mở tài liệu", href: `/doc/${id}` };
+      return names.isBase(id) ? { label: go.open(label), href: `/studio/collections/${id}` } : { label: go.document, href: `/doc/${id}` };
     case "space":
-      return { label: `Mở ${label}`, href: `/space/${id}` };
+      return { label: go.open(label), href: `/space/${id}` };
     case "source":
-      return { label: `Mở ${label}`, href: `/studio?tab=sources&open=${id}` };
+      return { label: go.open(label), href: `/studio?tab=sources&open=${id}` };
     case "connection":
-      return { label: "Mở tài khoản", href: "/studio?tab=sources&view=accounts" };
+      return { label: go.accounts, href: "/studio?tab=sources&view=accounts" };
     case "settings":
-      return { label: "Mở cài đặt", href: "/settings?tab=setup" };
+      return { label: go.settings, href: "/settings?tab=setup" };
     case "workspace":
-      return { label: "Mở cài đặt", href: "/settings" };
+      return { label: go.settings, href: "/settings" };
     case "assistant":
-      return { label: "Mở trợ lý", href: "/assistant" };
+      return { label: go.assistant, href: "/assistant" };
     case "request":
-      if (ev.category === "PEOPLE" || ev.category === "KNOWLEDGE") return canPeople ? { label: "Mở các yêu cầu truy cập", href: "/people?tab=requests" } : null;
-      return hasModule("requests") ? { label: "Mở yêu cầu", href: `/requests/${id}` } : null;
+      if (ev.category === "PEOPLE" || ev.category === "KNOWLEDGE") return canPeople ? { label: go.accessRequests, href: "/people?tab=requests" } : null;
+      return hasModule("requests") ? { label: go.request, href: `/requests/${id}` } : null;
     case "scheme":
-      return can.classify ? { label: `Mở ${label}`, href: taxonomyHref(id) } : null;
+      return can.classify ? { label: go.open(label), href: taxonomyHref(id) } : null;
     case "concept":
-      return can.classify ? { label: `Mở ${label}`, href: taxonomyHref(String(ev.target).split("/")[3], { node: id }) } : null;
+      return can.classify ? { label: go.open(label), href: taxonomyHref(String(ev.target).split("/")[3], { node: id }) } : null;
     case "proposal":
-      return can.classify ? { label: "Mở Gợi ý phân loại", href: taxonomyHref("suggestions") } : null;
+      return can.classify ? { label: go.suggestions, href: taxonomyHref("suggestions") } : null;
     case "rule":
-      return can.classify ? { label: "Mở Phân loại", href: taxonomyHref() } : null;
+      return can.classify ? { label: go.classification, href: taxonomyHref() } : null;
     default:
       return null;
   }
@@ -249,6 +240,7 @@ export function ActivityPage() {
   const { id: ws, can, hasModule } = useWorkspace();
   const tab = useSection(activitySections);
   const m = useMessages();
+  const t = useMessages(activityText);
   const signins = tab === "signins";
   const [changesF, setChangesF] = useState<Filters>(NO_FILTERS);
   const [signinsF, setSigninsF] = useState<Filters>(NO_FILTERS);
@@ -334,7 +326,7 @@ export function ActivityPage() {
       a.rel = "noopener";
       a.target = "_blank";
       a.click();
-      toast(signins ? `Đã xuất ${plural(known, "sign-in")}` : `Đã xuất ${plural(known, "event")}`);
+      toast(signins ? t.exported.signIns(known) : t.exported.events(known));
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -349,43 +341,43 @@ export function ActivityPage() {
     enabled: tools && !signins,
     staleTime: 5 * 60_000,
   });
-  const recentPeople = (recent.data ?? []).map((p) => ({ value: p.user ?? "", label: p.displayName || p.email || "Ai đó" }));
+  const recentPeople = (recent.data ?? []).map((p) => ({ value: p.user ?? "", label: p.displayName || p.email || t.fallback.someone }));
   const picked = f.actor && f.actor !== SYSTEM && !recentPeople.some((p) => p.value === f.actor) ? [{ value: f.actor, label: names.actor(f.actor) }] : [];
   const people = [{ value: SYSTEM, label: "BoMesh" }, ...[...recentPeople, ...picked].sort((a, b) => a.label.localeCompare(b.label))];
   // Areas come from the log: with a summary for the window, only areas that have events.
   const areas = AREAS.filter((a) => a.value !== "SIGN_IN" && (!a.module || hasModule(a.module)) && (!summary.data || summary.data.get(a.value) || f.area === a.value)).map((a) => ({
     value: a.value,
-    label: a.label,
+    label: t.area[a.value],
     count: summary.data?.get(a.value),
   }));
   const canPeople = can("members.create");
   const facets: Facet[] = signins
     ? [
         {
-          label: "Trạng thái",
+          label: t.filters.status,
           field: "outcome",
           options: [
-            { value: "SUCCEEDED", label: "Đã đăng nhập" },
-            { value: "FAILED", label: "Bị chặn" },
+            { value: "SUCCEEDED", label: t.filters.signedIn },
+            { value: "FAILED", label: t.filters.blocked },
           ],
         },
       ]
     : [
-        { label: "Người", field: "actor", options: people },
-        { label: "Khu vực", field: "area", options: areas },
+        { label: t.filters.person, field: "actor", options: people },
+        { label: t.filters.area, field: "area", options: areas },
         {
-          label: "Kết quả",
+          label: t.filters.outcome,
           field: "outcome",
           options: [
-            { value: "SUCCEEDED", label: "Thành công" },
-            { value: "FAILED", label: "Lỗi" },
+            { value: "SUCCEEDED", label: t.filters.succeeded },
+            { value: "FAILED", label: t.filters.failed },
           ],
         },
       ];
 
   const when: DataTableColumn<AuditEvent> = {
     id: "at",
-    header: signins ? "Đã đăng nhập" : "Thời điểm",
+    header: signins ? t.columns.signedIn : t.columns.when,
     sortValue: (e) => Date.parse(e.createTime ?? "") || 0,
     cell: (e) => (
       <span className="act-when muted" title={full(e.createTime)}>
@@ -396,7 +388,7 @@ export function ActivityPage() {
   const changeColumns: DataTableColumn<AuditEvent>[] = [
     {
       id: "what",
-      header: "Điều đã xảy ra",
+      header: t.columns.what,
       primary: true,
       cell: (e) => {
         const target = shown.target(e.target);
@@ -407,7 +399,7 @@ export function ActivityPage() {
               {e.outcome === "FAILED" ? <StatusChip kind="outcome" value="failure" size="sm" /> : null}
             </span>
             {target === "—" ? null : (
-              <span className="cell-sub truncate" translate={noTranslate(target)}>
+              <span className="cell-sub truncate" translate={noTranslate(target, t)}>
                 {target}
               </span>
             )}
@@ -417,11 +409,11 @@ export function ActivityPage() {
     },
     {
       id: "actor",
-      header: "Người",
+      header: t.columns.person,
       cell: (e) => (
         <span className="row gap-8">
           <ActorAvatar actor={e.actor} name={names.actor(e.actor)} />
-          <span className="truncate" translate={noTranslate(names.actor(e.actor))}>
+          <span className="truncate" translate={noTranslate(names.actor(e.actor), t)}>
             {names.actor(e.actor)}
           </span>
         </span>
@@ -432,21 +424,21 @@ export function ActivityPage() {
   const signinColumns: DataTableColumn<AuditEvent>[] = [
     {
       id: "actor",
-      header: "Người",
+      header: t.columns.person,
       primary: true,
       cell: (e) => (
         <span className="row gap-8">
           <UserAvatar name={names.actor(e.actor)} size="sm" />
-          <span className="cell-title truncate" translate={noTranslate(names.actor(e.actor))}>
+          <span className="cell-title truncate" translate={noTranslate(names.actor(e.actor), t)}>
             {names.actor(e.actor)}
           </span>
-          {e.outcome === "FAILED" ? <StatusChip label="Bị chặn" tone="danger" size="sm" /> : null}
+          {e.outcome === "FAILED" ? <StatusChip label={t.filters.blocked} tone="danger" size="sm" /> : null}
         </span>
       ),
     },
     {
       id: "method",
-      header: "Phương thức",
+      header: t.columns.method,
       cell: (e) => {
         const method = signInMethod(e.description);
         return (
@@ -464,10 +456,10 @@ export function ActivityPage() {
     <>
       <Button variant="secondary" className="act-export-wide" isDisabled={!events.data} isPending={exporting} onPress={() => void exportCsv()}>
         <Download className="i" aria-hidden />
-        Xuất CSV
+        {t.exportCsv}
       </Button>
       <span className="act-export-menu">
-        <MoreMenu size="md" actions={[{ id: "export", label: "Xuất CSV", icon: Download, onAction: () => void exportCsv() }]} />
+        <MoreMenu size="md" actions={[{ id: "export", label: t.exportCsv, icon: Download, onAction: () => void exportCsv() }]} />
       </span>
     </>
   ) : null;
@@ -477,8 +469,13 @@ export function ActivityPage() {
       <PageHeader title={sectionTitle(activitySections, tab, m)} actions={exportAction} />
       {tools ? (
         <div className="toolbar act-toolbar">
-          <SearchInput value={f.q} onChange={(q) => setF({ q })} placeholder={signins ? "Tìm kiếm lượt đăng nhập" : "Tìm kiếm hoạt động"} label={signins ? "Tìm kiếm lượt đăng nhập" : "Tìm kiếm hoạt động"} />
-          <Segmented label="Khoảng thời gian" value={f.win} onChange={(win) => setF({ win })} options={WINDOWS.map((w) => ({ value: w.value, label: w.label }))} />
+          <SearchInput
+            value={f.q}
+            onChange={(q) => setF({ q })}
+            placeholder={signins ? t.filters.searchSignIns : t.filters.searchActivity}
+            label={signins ? t.filters.searchSignIns : t.filters.searchActivity}
+          />
+          <Segmented label={t.filters.window} value={f.win} onChange={(win) => setF({ win })} options={WINDOWS.map((w) => ({ value: w.value, label: t.window[w.value] }))} />
           <span className="act-filters">
             {facets.map((facet) => (
               <FilterButton key={facet.field} label={facet.label} value={f[facet.field]} onChange={(value) => setF({ [facet.field]: value } as Partial<Filters>)} options={facet.options} />
@@ -495,9 +492,9 @@ export function ActivityPage() {
         isEmpty={(d) => !d.auditEvents?.length && events.page === 1 && !filtered && f.win === "30d"}
         empty={
           signins ? (
-            <EmptyState icon={KeyRound} boxed title="Chưa có lượt đăng nhập" description="Mỗi lần đăng nhập vào không gian làm việc này sẽ hiển thị ở đây." />
+            <EmptyState icon={KeyRound} boxed title={t.empty.signIns.title} description={t.empty.signIns.description} />
           ) : (
-            <EmptyState icon={Activity} boxed title="Chưa có hoạt động" description="Các thay đổi về tài liệu, nguồn dữ liệu, thành viên và cài đặt sẽ hiển thị ở đây." />
+            <EmptyState icon={Activity} boxed title={t.empty.changes.title} description={t.empty.changes.description} />
           )
         }
       >
@@ -507,18 +504,18 @@ export function ActivityPage() {
               icon={Search}
               boxed
               compact
-              title={signins ? "Không có lượt đăng nhập nào khớp" : "Không có sự kiện nào khớp"}
-              description="Hãy thử khoảng thời gian dài hơn hoặc xóa bộ lọc."
+              title={signins ? t.empty.noSignInsMatch : t.empty.noEventsMatch}
+              description={t.empty.tryWider}
               actions={
                 <Button variant="secondary" onPress={() => setF(NO_FILTERS)}>
-                  Đặt lại bộ lọc
+                  {t.filters.resetFilters}
                 </Button>
               }
             />
           ) : (
             <DataTable
               key={tab}
-              label={signins ? "Lượt đăng nhập" : "Thay đổi không gian làm việc"}
+              label={signins ? t.table.signIns : t.table.changes}
               rows={rows}
               columns={signins ? signinColumns : changeColumns}
               getRowId={(e) => resourceId(e.name)}
@@ -553,6 +550,7 @@ interface Facet {
 
 /** Phones: the window and filters as one sheet behind a Filters button (preview `PO['audit-filters']`). */
 function FiltersSheet({ facets, filters, onChange }: { facets: readonly Facet[]; filters: Filters; onChange: (patch: Partial<Filters>) => void }) {
+  const t = useMessages(activityText);
   const set = facets.filter((facet) => filters[facet.field]).length + (filters.win !== "30d" ? 1 : 0);
   const group = (label: string, options: readonly { value: string; label: string }[], value: string, pick: (value: string) => void) => (
     <fieldset key={label} className="act-sheet__group">
@@ -568,26 +566,31 @@ function FiltersSheet({ facets, filters, onChange }: { facets: readonly Facet[];
   );
   return (
     <PopoverSheet
-      title="Bộ lọc"
+      title={t.filters.sheet}
       placement="bottom end"
       bodyClassName="act-sheet"
       trigger={
         <Pressable>
           <button type="button" className={clsx("filter-button act-filters-btn", set && "is-set")}>
             <Filter className="i" aria-hidden />
-            {set ? `Bộ lọc · ${set}` : "Bộ lọc"}
+            {set ? t.filters.sheetSet(set) : t.filters.sheet}
             <ChevronDown className="i" aria-hidden />
           </button>
         </Pressable>
       }
       footer={
         <Button variant="ghost" size="sm" onPress={() => onChange({ win: "30d", actor: "", area: "", outcome: "" })}>
-          Đặt lại
+          {t.filters.reset}
         </Button>
       }
     >
-      {group("Khoảng thời gian", WINDOWS, filters.win, (win) => onChange({ win: win as Window }))}
-      {facets.map((facet) => group(facet.label, [{ value: "", label: "Bất kỳ" }, ...facet.options], filters[facet.field], (value) => onChange({ [facet.field]: value } as Partial<Filters>)))}
+      {group(
+        t.filters.window,
+        WINDOWS.map((w) => ({ value: w.value, label: t.window[w.value] })),
+        filters.win,
+        (win) => onChange({ win: win as Window }),
+      )}
+      {facets.map((facet) => group(facet.label, [{ value: "", label: t.filters.any }, ...facet.options], filters[facet.field], (value) => onChange({ [facet.field]: value } as Partial<Filters>)))}
     </PopoverSheet>
   );
 }
@@ -595,17 +598,18 @@ function FiltersSheet({ facets, filters, onChange }: { facets: readonly Facet[];
 /** Event drawer (preview `drawer()`): the person and action are its title line; Technical details stay folded. */
 function EventDrawer({ eventId, names, canPeople, onClose }: { eventId: string | null; names: Names; canPeople: boolean; onClose: () => void }) {
   const router = useRouter();
+  const t = useMessages(activityText);
   const { id: ws, hasModule, can } = useWorkspace();
   const event = useQuery({ queryKey: [ws, "activity", "event", eventId], queryFn: () => getAuditEvent(ws, eventId!), enabled: Boolean(eventId), retry: false });
   const ev = event.data;
-  const to = ev ? related(ev, names, { people: canPeople, classify: can("conceptSchemes.update") || can("conceptProposals.decide") }, hasModule) : null;
+  const to = ev ? related(ev, names, { people: canPeople, classify: can("conceptSchemes.update") || can("conceptProposals.decide") }, hasModule, t) : null;
   const actor = ev ? names.actor(ev.actor) : "";
   const id = ev ? resourceId(ev.name) : "";
   return (
     <SideDrawer
       isOpen={Boolean(eventId)}
       onClose={onClose}
-      title={ev ? names.what(ev) : event.isError ? "Không tìm thấy sự kiện" : "…"}
+      title={ev ? names.what(ev) : event.isError ? t.drawer.notFound : "…"}
       description={ev ? `${actor} · ${rel(ev.createTime)}` : undefined}
       lead={ev ? <ActorAvatar actor={ev.actor} name={actor} size="lg" /> : undefined}
       foot={
@@ -628,44 +632,44 @@ function EventDrawer({ eventId, names, canPeople, onClose }: { eventId: string |
           <section className="drawer__section">
             <KeyValue
               pairs={[
-                ["Đối tượng", <span key="t" translate={noTranslate(names.target(ev.target))}>{names.target(ev.target)}</span>],
-                ["Khu vực", areaLabel(ev.category)],
-                ["Kết quả", <StatusChip key="o" kind="outcome" value={ev.outcome === "FAILED" ? "failure" : "success"} />],
-                ["Thời gian", full(ev.createTime)],
+                [t.drawer.target, <span key="t" translate={noTranslate(names.target(ev.target), t)}>{names.target(ev.target)}</span>],
+                [t.drawer.area, areaLabel(ev.category)],
+                [t.drawer.outcome, <StatusChip key="o" kind="outcome" value={ev.outcome === "FAILED" ? "failure" : "success"} />],
+                [t.drawer.time, full(ev.createTime)],
               ]}
             />
           </section>
           <section className="drawer__section">
-            <Disclosure icon={Info} title="Chi tiết kỹ thuật">
+            <Disclosure icon={Info} title={t.drawer.technical}>
               <KeyValue
                 pairs={[
                   [
-                    "Mã sự kiện",
+                    t.drawer.eventId,
                     <span key="id" className="row gap-4">
                       <span className="mono t-sm">{id}</span>
                       <span className="act-copy">
                         <IconButton
                           icon={Copy}
-                          tip="Sao chép mã sự kiện"
+                          tip={t.drawer.copyId}
                           size="sm"
                           onPress={() =>
                             void navigator.clipboard.writeText(id).then(
-                              () => toast("Đã sao chép mã sự kiện"),
-                              () => toast("Không sao chép được. Hãy chọn ID rồi tự sao chép.", { tone: "danger" }),
+                              () => toast(t.drawer.copied),
+                              () => toast(t.drawer.copyFailed, { tone: "danger" }),
                             )
                           }
                         />
                       </span>
                     </span>,
                   ],
-                  ["Địa chỉ IP", <span key="ip" className="mono t-sm">{ev.ipAddress || "—"}</span>],
+                  [t.drawer.ip, <span key="ip" className="mono t-sm">{ev.ipAddress || "—"}</span>],
                 ]}
               />
             </Disclosure>
           </section>
         </>
       ) : event.isError ? (
-        <EmptyState icon={Activity} compact title="Sự kiện này không còn trong nhật ký" />
+        <EmptyState icon={Activity} compact title={t.drawer.gone} />
       ) : (
         <SkeletonRows rows={4} />
       )}

@@ -9,13 +9,15 @@ import { useState } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { EmptyState, ErrorState, FileIcon, IconButton, Page, PreviewChip, SkeletonRows, Tip } from "@/components/ui";
+import { projectsText } from "@/i18n/messages/projects";
 import { resourceId } from "@/lib/api/client";
 import { fmtNum, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { KnowledgePicker } from "@/modules/artifacts";
 import { NewChatComposer } from "@/modules/chat/components/NewChatComposer";
 
 import { useProjectActions } from "../actions";
-import { DEV_DATA_TOOLTIP, projectsAdapter, projectsAvailable } from "../adapter";
+import { projectsAdapter, projectsAvailable } from "../adapter";
 import { answerFirstLine, conversationTime, conversationTitle, type Conversation } from "../conversations";
 import { useConversationModel, useProjectReferences, type ProjectView } from "../queries";
 import { MAX_PROJECT_REFERENCES } from "../types";
@@ -51,6 +53,7 @@ function ChatRow({ conversation }: { conversation: Conversation }) {
 
 /** Project documents (preview `knowledge`): references to Knowledge attached to every new chat here, ≤ 10. */
 function ProjectDocuments({ view }: { view: ProjectView }) {
+  const t = useMessages(projectsText);
   const { project } = view;
   const actions = useProjectActions();
   const refs = useProjectReferences(project.id);
@@ -61,14 +64,14 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
     <section className="proj-sec" aria-labelledby="proj-docs-h">
       <div className="proj-sec__head">
         <h2 className="proj-sec__title" id="proj-docs-h">
-          Tài liệu dự án
+          {t.page.documents}
         </h2>
-        <span className="proj-sec__note">{docs.length ? "Mọi cuộc trò chuyện mới ở đây đều bắt đầu với các tài liệu này" : ""}</span>
+        <span className="proj-sec__note">{docs.length ? t.page.documentsNote : ""}</span>
         <span className="grow" />
         {docs.length && room > 0 ? (
           <Button variant="ghost" size="sm" onPress={() => setPicking(true)}>
             <Plus className="i" aria-hidden />
-            Thêm
+            {t.page.add}
           </Button>
         ) : docs.length ? (
           <span className="proj-sec__note">{`${MAX_PROJECT_REFERENCES}/${MAX_PROJECT_REFERENCES}`}</span>
@@ -91,7 +94,7 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
                   </Link>
                 </Tip>
                 <span className="reveal-on-hover">
-                  <IconButton icon={X} tip={`Gỡ ${name} khỏi dự án này`} size="sm" className="proj-doc__x" onPress={() => void actions.removeReference(project, item.name ?? "")} />
+                  <IconButton icon={X} tip={t.page.removeDocument({ name })} size="sm" className="proj-doc__x" onPress={() => void actions.removeReference(project, item.name ?? "")} />
                 </span>
               </span>
             );
@@ -104,8 +107,8 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
             <BookOpen className="i" />
           </span>
           <span className="proj-add__body">
-            <span className="proj-add__title">Thêm tài liệu từ mục Tài liệu</span>
-            <span className="proj-add__desc">Mọi cuộc trò chuyện mới ở đây sẽ bắt đầu với các tài liệu này. Không có gì bị sao chép; quy tắc truy cập vẫn được áp dụng.</span>
+            <span className="proj-add__title">{t.page.addFromKnowledge}</span>
+            <span className="proj-add__desc">{t.page.addDescription}</span>
           </span>
           <Plus className="i proj-add__go" aria-hidden />
         </button>
@@ -114,11 +117,11 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
         <KnowledgePicker
           isOpen
           onOpenChange={setPicking}
-          title={`Thêm tài liệu vào ${project.displayName}`}
-          description="Các cuộc trò chuyện mới trong dự án này sẽ bắt đầu với những tài liệu này. Không có gì bị sao chép; quy tắc truy cập vẫn được áp dụng."
+          title={t.page.pickerTitle({ name: project.displayName })}
+          description={t.page.pickerDescription}
           exclude={project.references.map(resourceId)}
           room={room}
-          roomFullText={`Dự án này đã có ${MAX_PROJECT_REFERENCES} tài liệu.`}
+          roomFullText={t.page.full(MAX_PROJECT_REFERENCES)}
           onAdd={(items) => {
             setPicking(false);
             void actions.addReferences(project, items);
@@ -129,8 +132,6 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
   );
 }
 
-const PROJECTS_CRUMB = { label: "Dự án", href: "/projects" };
-
 /** `/project/{id}` (preview `P.project`): start a chat with the project documents attached, its documents, its conversations. Without projects (production API) → New chat. */
 export function ProjectPage({ id }: { id: string }) {
   if (!projectsAvailable) redirect("/chat");
@@ -138,11 +139,14 @@ export function ProjectPage({ id }: { id: string }) {
 }
 
 function ProjectBody({ id }: { id: string }) {
+  const msg = useMessages();
+  const t = useMessages(projectsText);
+  const projectsCrumb = { label: msg.nav.projects, href: "/projects" };
   const model = useConversationModel(true);
   if (model.isPending || model.isError) {
     return (
       <Page width="narrow" className="proj">
-        <PageChrome title="Dự án" crumbs={[PROJECTS_CRUMB]} />
+        <PageChrome title={msg.nav.project} crumbs={[projectsCrumb]} />
         {model.isError ? <ErrorState error={model.error} onRetry={model.refetch} /> : <SkeletonRows rows={4} />}
       </Page>
     );
@@ -151,19 +155,19 @@ function ProjectBody({ id }: { id: string }) {
   if (!view) {
     return (
       <Page>
-        <PageChrome title="Không tìm thấy dự án" crumbs={[PROJECTS_CRUMB]} />
+        <PageChrome title={t.page.notFound} crumbs={[projectsCrumb]} />
         <EmptyState
           icon={Folder}
-          title="Không có dự án này"
-          description="Có thể nó đã bị xóa hoặc thuộc về người khác."
+          title={t.page.missingTitle}
+          description={t.page.missingDescription}
           actions={
             <>
               <Link href="/projects" className={buttonVariants({ variant: "primary" })}>
-                Dự án
+                {msg.nav.projects}
               </Link>
               <Link href="/chat" className={buttonVariants({ variant: "secondary" })}>
                 <MessageSquarePlus className="i" aria-hidden />
-                Trò chuyện mới
+                {msg.nav.newChat}
               </Link>
             </>
           }
@@ -175,7 +179,7 @@ function ProjectBody({ id }: { id: string }) {
   const { project, conversations } = view;
   return (
     <Page width="narrow" className="proj">
-      <PageChrome title={project.displayName} crumbs={[PROJECTS_CRUMB]} hero />
+      <PageChrome title={project.displayName} crumbs={[projectsCrumb]} hero />
       <header className="proj-head">
         <span className="proj-head__icon" aria-hidden>
           <Folder className="i" />
@@ -183,17 +187,17 @@ function ProjectBody({ id }: { id: string }) {
         <h1 className="proj-head__title" translate="no">
           {project.displayName}
         </h1>
-        {projectsAdapter.status === "development" ? <PreviewChip label="Dữ liệu phát triển" tooltip={DEV_DATA_TOOLTIP} /> : null}
-        <ProjectMenu project={project} conversationCount={conversations.length} label="Tùy chọn dự án" size="md" />
+        {projectsAdapter.status === "development" ? <PreviewChip label={t.dev.label} tooltip={t.dev.tooltip} /> : null}
+        <ProjectMenu project={project} conversationCount={conversations.length} label={t.page.options} size="md" />
       </header>
       <div className="proj-ask chat-drop">
-        <NewChatComposer key={project.id} placeholder={`Trò chuyện mới trong ${project.displayName}`} project={project.id} lg />
+        <NewChatComposer key={project.id} placeholder={t.page.newChatIn({ name: project.displayName })} project={project.id} lg />
       </div>
       <ProjectDocuments view={view} />
       <section className="proj-sec" aria-labelledby="proj-chats-h">
         <div className="proj-sec__head">
           <h2 className="proj-sec__title" id="proj-chats-h">
-            Cuộc trò chuyện
+            {t.page.conversations}
           </h2>
           {conversations.length ? <span className="proj-sec__count num">{fmtNum(conversations.length)}</span> : null}
         </div>
@@ -204,7 +208,7 @@ function ProjectBody({ id }: { id: string }) {
             ))}
           </div>
         ) : (
-          <p className="proj-empty">Các cuộc trò chuyện bạn bắt đầu ở đây sẽ nằm trong dự án này. Bạn cũng có thể chuyển một cuộc trò chuyện vào đây từ menu ⋯ của nó.</p>
+          <p className="proj-empty">{t.page.noConversations}</p>
         )}
       </section>
       <ProjectDialogs />

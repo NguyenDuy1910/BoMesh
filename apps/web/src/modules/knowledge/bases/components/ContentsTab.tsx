@@ -13,9 +13,11 @@ import { FileIcon } from "@/components/ui/FileIcon";
 import { Pager } from "@/components/ui/Pager";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
+import { collectionsText } from "@/i18n/messages/collections";
 import { resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtDateTime, fmtNum, plural, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { nameSearch } from "@/modules/curation/docFilter";
@@ -30,7 +32,6 @@ import { useWhoCanSeeAt } from "../../components/ResourceDetails";
 import { conceptOrder, fold } from "../../model";
 import { knowledgeKeys, useKnowledgeModel, useMemberNames } from "../../queries";
 import { conceptLabel } from "../../taxonomy";
-import { LEVELS, levelOf } from "../../map/layout";
 import { useFolderOperations } from "../operations";
 import { collectionHref, folderPath, folderSubtree, hasOwnAccess, isOwner, sharesOf, whereLabel, type FolderIndex, type Item } from "../model";
 import { useBasePolicy, useFolders } from "../queries";
@@ -66,6 +67,7 @@ export function ContentsTab({ collection, folder: folderId }: { collection: Item
 
 /** Preview `contentsTree`: the collection and its folders, each with its document count; the open folder's path stays expanded. */
 function ContentsTree({ collection, index, selected, onOpen }: { collection: Item; index: FolderIndex; selected: string | null; onOpen: (folder: string | null) => void }) {
+  const t = useMessages(collectionsText).contents;
   const [toggled, setToggled] = useState<Record<string, boolean>>({});
   const onPath = new Set(folderPath(index, selected).map((f) => f.name ?? ""));
   const node = (f: Item | null, depth: number): ReactNode => {
@@ -78,7 +80,13 @@ function ContentsTree({ collection, index, selected, onOpen }: { collection: Ite
       <li key={id}>
         <div className={clsx("st-row", isSel && "is-selected", !f && "st-row--root")} style={{ "--depth": depth } as CSSProperties}>
           {f && kids.length ? (
-            <button type="button" className="st-row__chev" aria-expanded={isOpen} aria-label={`${isOpen ? "Thu gọn" : "Mở rộng"} ${label}`} onClick={() => setToggled((t) => ({ ...t, [id]: !isOpen }))}>
+            <button
+              type="button"
+              className="st-row__chev"
+              aria-expanded={isOpen}
+              aria-label={isOpen ? t.collapse({ name: label }) : t.expand({ name: label })}
+              onClick={() => setToggled((was) => ({ ...was, [id]: !isOpen }))}
+            >
               {isOpen ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
             </button>
           ) : (
@@ -97,7 +105,7 @@ function ContentsTree({ collection, index, selected, onOpen }: { collection: Ite
     );
   };
   return (
-    <nav className="st-side" aria-label="Thư mục">
+    <nav className="st-side" aria-label={t.folders}>
       <ul className="st-tree">{node(null, 0)}</ul>
     </nav>
   );
@@ -106,6 +114,7 @@ function ContentsTree({ collection, index, selected, onOpen }: { collection: Ite
 /** Preview `accessLine`: who reads what's here, and where that is decided, with the one access action that fits. */
 function AccessLine({ collection, index, folder, onOpen, onAccess }: { collection: Item; index: FolderIndex; folder: Item | null; onOpen: (folder: string) => void; onAccess: (folder: Item) => void }) {
   const router = useRouter();
+  const t = useMessages(collectionsText).contents;
   const owner = isOwner(collection);
   const who = useWhoCanSeeAt(collection, index, folder?.name);
   const via = folder ? folderPath(index, folder.name).reverse().find(hasOwnAccess) : undefined;
@@ -133,7 +142,7 @@ function AccessLine({ collection, index, folder, onOpen, onAccess }: { collectio
       who.label,
       owner ? (
         <Button variant="ghost" size="sm" onPress={() => router.push(collectionHref(collection.name, "access"))}>
-          Quản lý quyền truy cập
+          {t.manageAccess}
         </Button>
       ) : null,
     );
@@ -141,15 +150,15 @@ function AccessLine({ collection, index, folder, onOpen, onAccess }: { collectio
     return line(
       Lock,
       <>
-        <span className="medium">{`Quyền truy cập riêng: ${names || "chưa có ai"}`}</span>
+        <span className="medium">{t.ownAccess({ names })}</span>
         <span className="muted" aria-hidden>
           {" · "}
         </span>
-        <span>{`Những người đọc khác của ${collection.displayName} không xem được.`}</span>
+        <span>{t.othersCantSee({ name: collection.displayName ?? "" })}</span>
       </>,
       owner ? (
         <Button variant="ghost" size="sm" onPress={() => onAccess(folder)}>
-          Quản lý quyền truy cập
+          {t.manageAccess}
         </Button>
       ) : null,
     );
@@ -161,17 +170,17 @@ function AccessLine({ collection, index, folder, onOpen, onAccess }: { collectio
         {extra}
         {" · "}
         <button type="button" className="link" onClick={() => onOpen(via.name ?? "")}>
-          đặt tại đó
+          {t.setThere}
         </button>
       </>,
     );
   return line(
     who.icon,
-    `Giống kho tài liệu: ${who.label}`,
+    t.sameAsCollection({ who: who.label }),
     owner ? (
       <Button variant="ghost" size="sm" onPress={() => onAccess(folder)}>
         <Lock className="i" aria-hidden />
-        Giới hạn quyền truy cập
+        {t.restrictAccess}
       </Button>
     ) : null,
   );
@@ -182,9 +191,10 @@ const DOCS_PAGE = 50;
 
 /** Preview `contentsMain`: the open folder (or the top level) with its folders and documents (one server page at a time); search looks through the whole collection. */
 function ContentsMain({ collection, index, folder, onOpen }: { collection: Item; index: FolderIndex; folder: Item | null; onOpen: (folder: string | null) => void }) {
-  const { id: ws, workspace } = useWorkspace();
-  const levels = LEVELS[workspace.template === "CAMPUS" ? "CAMPUS" : "ENTERPRISE"];
+  const { id: ws } = useWorkspace();
   const router = useRouter();
+  const tt = useMessages(collectionsText);
+  const t = tt.contents;
   const ops = useFolderOperations();
   const { ctx, taxonomy } = useKnowledgeModel();
   const root = collection.name ?? "";
@@ -215,15 +225,15 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
   const trail = folderPath(index, folder?.name);
   const nDocs = (folder ?? collection).collection?.documentCount ?? 0;
   const nFolders = folder ? folderSubtree(index, folder.name ?? "").length - 1 : index.byName.size;
-  const meta = [folder ? "" : "Cấp cao nhất", plural(nDocs, "document"), nFolders ? plural(nFolders, "folder") : ""].filter(Boolean).join(" · ");
+  const meta = [folder ? "" : t.topLevel, plural(nDocs, "document"), nFolders ? plural(nFolders, "folder") : ""].filter(Boolean).join(" · ");
 
   async function remove(f: Item) {
     if (hasOwnAccess(f) && (f.collection?.childCount ?? 0) > 0) {
-      const who = f.parentItem === here ? whoHere.label : f.name === folder?.name ? whoAbove.label : `Những người có quyền truy cập ${upName(f)}`;
+      const who = f.parentItem === here ? whoHere.label : f.name === folder?.name ? whoAbove.label : t.peopleWithAccess({ name: upName(f) });
       const ok = await confirm({
-        title: `Gỡ “${f.displayName}”?`,
-        description: `Nội dung bên trong sẽ di chuyển đến ${upName(f)} và mất quyền truy cập riêng của thư mục này: ${who} sẽ đọc được.`,
-        confirmLabel: "Gỡ thư mục",
+        title: t.removeTitle({ name: f.displayName ?? "" }),
+        description: t.removeDescription({ to: upName(f), who }),
+        confirmLabel: t.removeFolder,
         tone: "danger",
       });
       if (!ok) return;
@@ -232,29 +242,29 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
   }
 
   const folderMenu = (f: Item): RowAction[] => [
-    { id: "edit", label: "Sửa chi tiết…", icon: Pencil, onAction: () => setOverlay({ kind: "edit", folder: f }) },
-    { id: "move", label: "Chuyển đến…", icon: Folder, onAction: () => openMoveFolder(f.name ?? "", f.parentItem) },
-    ...(isOwner(collection) ? [{ id: "access", label: hasOwnAccess(f) ? "Quản lý quyền truy cập…" : "Giới hạn quyền truy cập…", icon: Lock, onAction: () => setOverlay({ kind: "access", folder: f }) }] : []),
-    { id: "remove", label: "Gỡ thư mục", icon: Trash2, danger: true, onAction: () => void remove(f) },
+    { id: "edit", label: t.editDetails, icon: Pencil, onAction: () => setOverlay({ kind: "edit", folder: f }) },
+    { id: "move", label: tt.common.moveTo, icon: Folder, onAction: () => openMoveFolder(f.name ?? "", f.parentItem) },
+    ...(isOwner(collection) ? [{ id: "access", label: hasOwnAccess(f) ? t.manageAccessMenu : t.restrictAccessMenu, icon: Lock, onAction: () => setOverlay({ kind: "access", folder: f }) }] : []),
+    { id: "remove", label: t.removeFolder, icon: Trash2, danger: true, onAction: () => void remove(f) },
   ];
   const docMenu = (d: Item): RowAction[] => [
-    { id: "details", label: "Chi tiết", icon: Info, onAction: () => setDrawer(d) },
-    ...(movable(d) ? [{ id: "move", label: "Chuyển đến…", icon: Folder, onAction: () => openMoveItems([d.name ?? ""], d.parentItem) }] : []),
-    ...(d.document?.publicationState === "PUBLISHED" ? [{ id: "open", label: "Mở", icon: FileText, onAction: () => router.push(`/doc/${resourceId(d.name)}`) }] : []),
+    { id: "details", label: tt.common.details, icon: Info, onAction: () => setDrawer(d) },
+    ...(movable(d) ? [{ id: "move", label: tt.common.moveTo, icon: Folder, onAction: () => openMoveItems([d.name ?? ""], d.parentItem) }] : []),
+    ...(d.document?.publicationState === "PUBLISHED" ? [{ id: "open", label: tt.common.open, icon: FileText, onAction: () => router.push(`/doc/${resourceId(d.name)}`) }] : []),
   ];
 
   const columns: DataTableColumn<Row>[] = [
     {
       id: "name",
-      header: "Tên",
+      header: tt.common.name,
       primary: true,
       cell: (r) => {
         if (r.kind === "folder") {
           // Preview `fRow`: where it is (when searching) or its kind, then how much it holds; its Status cell stays empty.
           const sub = [
-            needle ? where(r.item.parentItem) : levelOf(levels, folderPath(index, r.item.name).length),
+            needle ? where(r.item.parentItem) : t.folder,
             plural(r.item.collection?.documentCount ?? 0, "document"),
-            hasOwnAccess(r.item) ? "Quyền truy cập riêng" : "",
+            hasOwnAccess(r.item) ? t.ownAccessShort : "",
           ]
             .filter(Boolean)
             .join(" · ");
@@ -297,12 +307,12 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
     },
     {
       id: "status",
-      header: "Trạng thái",
+      header: t.status,
       cell: (r) => (r.kind === "folder" ? null : <LifecycleChip item={r.item} />),
     },
     {
       id: "updated",
-      header: "Đã cập nhật",
+      header: t.updated,
       hideOnMobile: true,
       cell: (r) =>
         r.kind === "doc" ? (
@@ -316,7 +326,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
   const head = (
     <div className="st-head">
       {trail.length ? (
-        <nav className="st-crumbs" aria-label="Vị trí">
+        <nav className="st-crumbs" aria-label={t.location}>
           {[{ name: null as string | null, displayName: collection.displayName }, ...trail.slice(0, -1).map((f) => ({ name: f.name ?? null, displayName: f.displayName }))].map((x, i) => (
             <span key={x.name ?? "root"} className="row gap-2">
               {i ? <ChevronRight className="i i-xs" aria-hidden /> : null}
@@ -333,7 +343,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
             <h2 className="st-head__title" translate="no">
               {folder.displayName}
             </h2>
-            <RowMenu actions={folderMenu(folder)} tip="Thao tác với thư mục" />
+            <RowMenu actions={folderMenu(folder)} tip={t.folderActions} />
           </>
         ) : (
           <p className="st-head__meta">{meta}</p>
@@ -342,9 +352,9 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
         {/* New folder is the one visible folder action; the quiet ▾ beside it holds the bulk way (Import folders…). */}
         <Button variant="secondary" size="sm" onPress={() => setOverlay({ kind: "new", parent: here })}>
           <FolderPlus className="i" aria-hidden />
-          Thư mục mới
+          {t.newFolder}
         </Button>
-        <ActionsMenu label="Cách khác để thêm thư mục" icon={ChevronDown} actions={[{ id: "import", label: "Nhập thư mục từ JSON…", icon: ListTree, onAction: () => setOverlay({ kind: "import", parent: here }) }]} />
+        <ActionsMenu label={t.moreWays} icon={ChevronDown} actions={[{ id: "import", label: t.importJson, icon: ListTree, onAction: () => setOverlay({ kind: "import", parent: here }) }]} />
       </div>
       {folder ? <p className="st-head__meta">{meta}</p> : null}
       {folder?.collection?.description ? (
@@ -359,7 +369,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
   const tools =
     rows.length > 12 || docs.page > 1 || q.trim() ? (
       <div className="toolbar st-tools">
-        <SearchInput value={q} onChange={setQ} placeholder={`Tìm kiếm ${collection.displayName}`} />
+        <SearchInput value={q} onChange={setQ} placeholder={t.search({ name: collection.displayName ?? "" })} />
       </div>
     ) : null;
 
@@ -369,17 +379,17 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
     body = (
       <div className="st-empty">
         {needle ? (
-          <EmptyState compact icon={Search} title={`Không có gì tên “${needle}”`} description="Tìm kiếm trong mọi thư mục của kho tài liệu này." />
+          <EmptyState compact icon={Search} title={t.noMatch({ q: needle })} description={t.noMatchDescription} />
         ) : (
           <EmptyState
             compact
             icon={FolderOpen}
-            title={folder ? "Thư mục này trống" : "Chưa có gì ở đây"}
-            description="Thêm tài liệu vào đây, hoặc tạo thư mục để sắp xếp chúng."
+            title={folder ? t.emptyFolder : t.emptyHere}
+            description={t.emptyDescription}
             actions={
               <Button variant="ghost" size="sm" onPress={() => setOverlay({ kind: "import", parent: here })}>
                 <ListTree className="i" aria-hidden />
-                Nhập thư mục từ JSON…
+                {t.importJson}
               </Button>
             }
           />
@@ -389,7 +399,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
   else
     body = (
       <DataTable
-        label="Thư mục và tài liệu"
+        label={t.table}
         rows={rows}
         columns={columns}
         getRowId={(r) => r.item.name ?? ""}
@@ -410,7 +420,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
             }}
           >
             <Folder className="i" aria-hidden />
-            Chuyển đến…
+            {tt.common.moveTo}
           </Button>
         )}
       />

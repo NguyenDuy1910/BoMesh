@@ -196,18 +196,22 @@ function switchWorkspace(id) {
 }
 /** Conversations the caller can see: shared demo threads plus their own (a visitor has none). */
 const myConvs = () => (isVisitor() ? [] : D.convs.filter(c => !c.owner || c.owner === me().id));
-/** Account menu: who you are (opens Preferences), the two personal settings with their current value, Help, Sign out — seven rows
-    at most, so Sign out is always visible. Mode/theme details live in the Appearance drawer; the console in the workspace switcher. */
+/** Account menu: who you are (opens Preferences), the two personal settings with their current value (appearance,
+    language), Help, Sign out — seven rows at most, so Sign out is always visible. Mode/theme details live in the
+    Appearance drawer; the console in the workspace switcher. */
 MENUS.me = () => [
   { html: `${avatar(me().name, 'lg')}<span class="stack grow" style="min-width:0"><span class="medium truncate">${esc(me().name)}</span><span class="t-xs muted truncate">${esc(me().email)}</span></span>${ic('settings', 'menu-item__trail')}`, run: () => openPrefs() },
   { sep: true },
   X.appearance.menuItem(),
+  { html: `${ic('globe')}<span class="grow">Language</span><span class="menu-item__meta" translate="no">${esc(langName(S.lang))}</span>`, run: () => { const tg = $('[data-menu="me"]'); if (tg) setTimeout(() => openMenu(tg, MENUS.lang(), 'lang'), 0); } },
   MENUS.help().length > 1 && { label: 'Help', icon: 'help', meta: '›', run: () => { const tg = $('[data-menu="me"]'); if (tg) setTimeout(() => openMenu(tg, MENUS.help(), 'help'), 0); } },
   { sep: true },
   // Any member leaves by themselves, except the last workspace admin (the workspace would have no one to run it).
   S.cur?.r.mode === 'workspace' && canLeave() && { label: `Leave ${curWs().name}`, icon: 'x-circle', run: confirmLeave },
   { label: 'Sign out', icon: 'logout', run: signOut },
 ].filter(Boolean);
+/** The language picker (account menu, sign-in pages, prototype bar): each language named in itself. */
+MENUS.lang = () => [{ section: 'Language' }, ...UI_LANGS.map(([c, name]) => ({ html: `<span class="grow" translate="no" lang="${c}">${esc(name)}</span>`, checked: S.lang === c, run: () => setLang(c) }))];
 /** Leaving can take away private materials shared with you here, so it asks once. */
 function confirmLeave() {
   const ws = curWs();
@@ -247,6 +251,7 @@ M.prefs = () => {
     title: 'Preferences', size: 'lg', icon: 'settings', desc: 'Changes apply right away and are saved for you.',
     body: `${field({ id: 'pref-name', label: 'Display name', error: f.err, desc: 'Press Enter to save.', control: input({ id: 'pref-name', bind: 'prefs.name', value: f.name, onEnter: 'pref-name', invalid: !!f.err, attrs: 'data-change="pref-name" autocomplete="name"' }) })}
       ${field({ id: 'pref-email', label: 'Email', desc: 'Managed by your sign-in provider.', control: input({ id: 'pref-email', value: me().email, attrs: 'readonly' }) })}
+      <div class="field"><span class="label" id="pref-lang-label">Language</span><div translate="no" aria-labelledby="pref-lang-label" role="group">${seg({ value: S.lang, options: UI_LANGS, act: 'pref-lang' })}</div></div>
       <div class="field"><span class="label">Appearance</span><div class="pref-look">${X.appearance.dot()}<span class="grow"><span class="medium">${esc(themeLabel())}</span><span class="t-xs muted" style="display:block">${esc(X.appearance.detail())}</span></span>${btn('Change', { size: 'sm', icon: 'palette', act: 'look-open' })}</div></div>
       <div class="mt-16">${switchRow({ title: 'Show how answers were found', desc: 'Show the searches and analysis steps above each answer.', on: f.steps, act: 'pref-steps' })}</div>
       <h3 class="t-subheading mt-16" id="pref-notif">Email notifications</h3>
@@ -256,6 +261,7 @@ M.prefs = () => {
     foot: btn('Done', { v: 'primary', act: 'close-modal' }),
   };
 };
+A['pref-lang'] = el => setLang(el.dataset.value);
 A['pref-name'] = el => {
   const f = prefs(), name = String(el?.value ?? f.name).trim(), before = me().name;
   if (!name) { f.err = 'Enter a display name.'; refreshLayer(); $('#pref-name')?.focus(); return; }

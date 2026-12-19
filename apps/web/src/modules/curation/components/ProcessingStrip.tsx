@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ProgressBar, Tip, toast } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { errorMessage } from "@/lib/api/client";
-import { fmtNum, plural } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useKnowledgeModel } from "@/modules/knowledge/queries";
 import { conceptLabel } from "@/modules/knowledge/taxonomy";
 
@@ -22,6 +23,8 @@ import { useActiveRuns, useInvalidateCuration } from "../queries";
  */
 export function ProcessingStrip({ showThem = true }: { showThem?: boolean }) {
   const router = useRouter();
+  const t = useMessages(curationText);
+  const s = t.strip;
   const runs = useActiveRuns();
   const invalidate = useInvalidateCuration();
   const { taxonomy } = useKnowledgeModel();
@@ -42,9 +45,10 @@ export function ProcessingStrip({ showThem = true }: { showThem?: boolean }) {
       if (r.state === "CANCELLED") return;
       const ok = r.counts?.succeededCount ?? 0;
       const failed = r.counts?.failedCount ?? 0;
-      toast(failed ? `Đã xử lý ${plural(ok, "document")} · ${fmtNum(failed)} không xử lý được` : `Đã xử lý ${plural(ok, "document")}`, {
+      const text = textOf(curationText).strip;
+      toast(text.ended({ ok, failed }), {
         tone: failed ? "accent" : "success",
-        action: failed ? { label: "Mở mục “Đang xử lý”", onPress: () => router.push(docsHref("processing", { state: "failed" })) } : undefined,
+        action: failed ? { label: text.openProcessing, onPress: () => router.push(docsHref("processing", { state: "failed" })) } : undefined,
       });
     }
   }, [runs.data, invalidate, router]);
@@ -55,11 +59,11 @@ export function ProcessingStrip({ showThem = true }: { showThem?: boolean }) {
   const total = c.totalCount ?? 0;
   const done = c.succeededCount ?? 0;
   const failed = c.failedCount ?? 0;
-  const where = [`${fmtNum(done)} đã xử lý`, c.runningCount ? `${fmtNum(c.runningCount)} đang xử lý` : "", c.queuedCount ? `${fmtNum(c.queuedCount)} đang chờ` : "", failed ? `${fmtNum(failed)} lỗi` : ""].filter(Boolean);
+  const where = [s.done(done), c.runningCount ? s.running(c.runningCount) : "", c.queuedCount ? s.queued(c.queuedCount) : "", failed ? s.failed(failed) : ""].filter(Boolean);
   const pct = Math.round(((done + failed) / Math.max(1, total)) * 100);
   const concepts = run.classification?.concepts ?? [];
   const note = run.classification?.note ?? "";
-  const context = concepts.length ? `Đang phân loại theo ${plural(concepts.length, "concept")} bạn đã chọn${note ? ", kèm ngữ cảnh của bạn" : ""}` : note ? "Đang phân loại kèm ngữ cảnh của bạn" : "";
+  const context = concepts.length ? s.classifyingChosen({ n: concepts.length, note: !!note }) : note ? s.classifyingNote : "";
   const contextTip = concepts.length ? concepts.map((c) => conceptLabel(taxonomy, c)).join(", ") : note;
 
   const stop = async () => {
@@ -69,7 +73,7 @@ export function ProcessingStrip({ showThem = true }: { showThem?: boolean }) {
       await cancelIngestionRun(name);
       stopped.current.add(name);
       invalidate();
-      toast("Đã dừng xử lý. Phần đã xong vẫn giữ trạng thái Đã xử lý; phần còn lại trở về Chưa xử lý.", { tone: "accent" });
+      toast(s.stoppedToast, { tone: "accent" });
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -82,7 +86,7 @@ export function ProcessingStrip({ showThem = true }: { showThem?: boolean }) {
       <Spinner size="sm" />
       <div className="proc-strip__main">
         <div className="proc-strip__text">
-          <span className="medium">{`Đang xử lý ${plural(total, "document")}`}</span>
+          <span className="medium">{t.documents.processingDocs(total)}</span>
           <span className="muted">{[...where, `${pct}%`].join(" · ")}</span>
           {context ? (
             <Tip content={contextTip}>
@@ -90,15 +94,15 @@ export function ProcessingStrip({ showThem = true }: { showThem?: boolean }) {
             </Tip>
           ) : null}
         </div>
-        <ProgressBar value={pct} label="Tiến độ xử lý" />
+        <ProgressBar value={pct} label={s.progress} />
       </div>
       {showThem ? (
         <Button variant="ghost" size="sm" onPress={() => router.push(docsHref("all", { processing: "processing" }))}>
-          Xem các tài liệu này
+          {t.documents.showThem}
         </Button>
       ) : null}
       <Button variant="ghost" size="sm" isDisabled={stopping} onPress={() => void stop()}>
-        Dừng
+        {s.stop}
       </Button>
     </div>
   );

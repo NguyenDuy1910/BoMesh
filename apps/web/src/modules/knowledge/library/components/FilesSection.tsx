@@ -13,7 +13,9 @@ import { Pager } from "@/components/ui/Pager";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { toast } from "@/components/ui/Toast";
+import { libraryText } from "@/i18n/messages/library";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
 import { createIngestionRun } from "@/modules/curation/api";
@@ -39,6 +41,7 @@ const PROCESSABLE: Readonly<Record<string, true>> = { PENDING: true, FAILED: tru
  */
 export function FilesSection() {
   const { id: ws, can, visitor } = useWorkspace();
+  const t = useMessages(libraryText);
   const requireMember = useRequireMember();
   const qc = useQueryClient();
   const [q, setQ] = useState("");
@@ -58,9 +61,9 @@ export function FilesSection() {
     try {
       await createIngestionRun(ws, { selector: { items: [itemName(ws, r.name)] } });
       invalidateKnowledge(qc, ws);
-      toast(`Đang xử lý “${r.title}”`);
+      toast(t.files.processing({ title: r.title }));
     } catch {
-      toast("Không thể xử lý tệp này", { tone: "danger" });
+      toast(t.files.processFailed, { tone: "danger" });
     } finally {
       setProcessing((s) => {
         const next = new Set(s);
@@ -73,10 +76,10 @@ export function FilesSection() {
   const upload = (size?: "sm") => (
     <Button variant="primary" size={size} onPress={() => requireMember(null, () => openContribute({ mode: "private" }))}>
       <Upload className="i" aria-hidden />
-      Tải lên
+      {t.files.upload}
     </Button>
   );
-  const empty = <EmptyState icon={Upload} title="Chưa có tệp" description="Tải lên ghi chú hoặc bản nháp để đặt câu hỏi. Chỉ bạn có thể xem." actions={upload()} boxed />;
+  const empty = <EmptyState icon={Upload} title={t.files.emptyTitle} description={t.files.empty} actions={upload()} boxed />;
 
   if (visitor) return empty;
   if (files.data === undefined) return files.isError ? <ErrorState error={files.error} onRetry={() => void files.refetch()} /> : <SkeletonRows rows={4} />;
@@ -87,10 +90,10 @@ export function FilesSection() {
   return (
     <>
       <div className="toolbar lib-bar">
-        {needsTools(total, q) ? <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm tệp của tôi" /> : null}
+        {needsTools(total, q) ? <SearchInput value={q} onChange={setQ} placeholder={t.files.search} /> : null}
         <span className="t-sm muted row gap-4 lib-private">
           <Lock className="i i-sm" aria-hidden />
-          Chỉ bạn có thể xem
+          {t.files.onlyYou}
         </span>
         <div className="toolbar__end">{upload("sm")}</div>
       </div>
@@ -113,13 +116,13 @@ export function FilesSection() {
                       {PROCESSABLE[state] || r.item.document?.contentState === "FAILED" ? (
                         <Button size="sm" variant="secondary" isPending={processing.has(r.id)} onPress={() => void process(r)}>
                           <Play className="i" aria-hidden />
-                          Xử lý
+                          {t.files.process}
                         </Button>
                       ) : null}
                       {open ? <LifecycleChip contribution={open} /> : null}
                     </>
                   }
-                  reveal={!open && canShare ? <IconButton icon={Share} tip="Chia sẻ vào kho tài liệu…" size="sm" onPress={() => setSharing(r)} /> : undefined}
+                  reveal={!open && canShare ? <IconButton icon={Share} tip={t.files.share} size="sm" onPress={() => setSharing(r)} /> : undefined}
                 />
               );
             })}
@@ -127,7 +130,7 @@ export function FilesSection() {
           {files.hasNext || files.page > 1 ? <Pager page={files.page} pageSize={LIBRARY_PAGE} total={files.total} pageCount={items.length} hasNext={files.hasNext} onPageChange={files.setPage} /> : null}
         </>
       ) : (
-        <NoMatches what="tệp" onClear={() => setQ("")} />
+        <NoMatches what={t.files.noMatches} onClear={() => setQ("")} />
       )}
       {sharing ? <ShareFileDialog resource={sharing} onClose={() => setSharing(null)} /> : null}
     </>

@@ -1,6 +1,8 @@
 import { BookOpen, CircleCheck, List, Pencil, Sparkles, Table, type LucideIcon } from "lucide-react";
 
+import { workText } from "@/i18n/messages/work";
 import type { Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { isStaffRole } from "@/modules/spaces/types";
 
 /**
@@ -27,14 +29,27 @@ export interface KindMeta {
   layout: "narrow" | "wide" | "doc";
 }
 
+/** Kind metadata whose `label` and `noun` read the active language when read. */
+function kind(key: WorkKind | "WORK", meta: Omit<KindMeta, "label" | "noun">): KindMeta {
+  return {
+    ...meta,
+    get label() {
+      return textOf(workText).kinds[key].label;
+    },
+    get noun() {
+      return textOf(workText).kinds[key].noun;
+    },
+  };
+}
+
 export const WORK_KINDS: Readonly<Record<WorkKind, KindMeta>> = {
-  EVIDENCE_REVIEW: { label: "Tổng hợp bằng chứng", icon: Table, tone: "warning", noun: "review", layout: "wide" },
-  DRAFT: { label: "Bản nháp", icon: Pencil, tone: "accent", noun: "draft", layout: "doc" },
-  STUDY_GUIDE: { label: "Tài liệu ôn tập", icon: BookOpen, tone: "success", noun: "tài liệu ôn tập", layout: "narrow" },
-  QUIZ: { label: "Bài kiểm tra", icon: CircleCheck, tone: "accent", noun: "questions", layout: "narrow" },
+  EVIDENCE_REVIEW: kind("EVIDENCE_REVIEW", { icon: Table, tone: "warning", layout: "wide" }),
+  DRAFT: kind("DRAFT", { icon: Pencil, tone: "accent", layout: "doc" }),
+  STUDY_GUIDE: kind("STUDY_GUIDE", { icon: BookOpen, tone: "success", layout: "narrow" }),
+  QUIZ: kind("QUIZ", { icon: CircleCheck, tone: "accent", layout: "narrow" }),
 };
 
-const FALLBACK_KIND: KindMeta = { label: "Công việc", icon: Sparkles, tone: "accent", noun: "work", layout: "narrow" };
+const FALLBACK_KIND: KindMeta = kind("WORK", { icon: Sparkles, tone: "accent", layout: "narrow" });
 
 export const isWorkKind = (kind: string | undefined | null): kind is WorkKind => !!kind && kind in WORK_KINDS;
 export const kindMeta = (kind: string | undefined | null): KindMeta => (isWorkKind(kind) ? WORK_KINDS[kind] : FALLBACK_KIND);
@@ -51,47 +66,16 @@ export interface Workflow {
   allowsNoSpace: boolean;
 }
 
-const WORKFLOW_DEFS: Readonly<Record<WorkflowId, Omit<Workflow, "id">>> = {
-  STUDY_GUIDE: {
-    kind: "STUDY_GUIDE",
-    label: "Tài liệu ôn tập",
-    desc: "Bản tóm tắt, thuật ngữ chính và câu hỏi tự kiểm tra từ tài liệu bạn chọn.",
-    icon: BookOpen,
-    spaceTypes: ["course"],
-    allowsNoSpace: false,
-  },
-  QUIZ: {
-    kind: "QUIZ",
-    label: "Bài luyện tập",
-    desc: "Tự kiểm tra với tài liệu đã chọn. Mỗi câu trả lời đều được giải thích kèm nguồn.",
-    icon: CircleCheck,
-    spaceTypes: ["course"],
-    allowsNoSpace: false,
-  },
-  EVIDENCE_REVIEW: {
-    kind: "EVIDENCE_REVIEW",
-    label: "Tổng hợp bằng chứng",
-    desc: "So sánh bài báo, nhà cung cấp hoặc phương án song song; mỗi ô đều trích dẫn bằng chứng.",
-    icon: Table,
-    spaceTypes: ["research", "project", "team"],
-    allowsNoSpace: false,
-  },
-  DRAFT: {
-    kind: "DRAFT",
-    label: "Soạn tài liệu",
-    desc: "Bản nháp đầu tiên dựa trên các nguồn bạn chọn — đề xuất, biên bản quyết định, thông báo.",
-    icon: Pencil,
-    spaceTypes: null,
-    allowsNoSpace: true,
-  },
+/** Each workflow's fixed parts; its label and description come from the catalog when it is read (`workflowOf`). */
+const WORKFLOW_DEFS: Readonly<Record<WorkflowId, Omit<Workflow, "id" | "label" | "desc">>> = {
+  STUDY_GUIDE: { kind: "STUDY_GUIDE", icon: BookOpen, spaceTypes: ["course"], allowsNoSpace: false },
+  QUIZ: { kind: "QUIZ", icon: CircleCheck, spaceTypes: ["course"], allowsNoSpace: false },
+  EVIDENCE_REVIEW: { kind: "EVIDENCE_REVIEW", icon: Table, spaceTypes: ["research", "project", "team"], allowsNoSpace: false },
+  DRAFT: { kind: "DRAFT", icon: Pencil, spaceTypes: null, allowsNoSpace: true },
 };
 
 /** The staff variant of QUIZ inside a space the caller runs (preview workflow `quiz`). */
-const STAFF_QUIZ = {
-  label: "Bài kiểm tra cho sinh viên",
-  desc: "Tạo câu hỏi kèm đáp án và nguồn, chỉnh sửa rồi công bố cho khóa học.",
-  icon: List,
-} as const;
+const STAFF_QUIZ_ICON = List;
 
 /** Preview order: learning first, then research. */
 const ORDER: readonly WorkflowId[] = ["STUDY_GUIDE", "QUIZ", "EVIDENCE_REVIEW", "DRAFT"];
@@ -114,7 +98,7 @@ export function enabledWorkflowIds(settings: Settings): WorkflowId[] {
 }
 
 /** Whether a space type key is one the workflow is scoped to. Unknown (custom) space types accept every workflow. */
-function fitsSpaceType(def: Omit<Workflow, "id">, spaceType: string | undefined): boolean {
+function fitsSpaceType(def: (typeof WORKFLOW_DEFS)[WorkflowId], spaceType: string | undefined): boolean {
   if (!def.spaceTypes || !spaceType) return true;
   const known = new Set(Object.values(WORKFLOW_DEFS).flatMap((d) => d.spaceTypes ?? []));
   return !known.has(spaceType) || def.spaceTypes.includes(spaceType);
@@ -158,7 +142,8 @@ export function workflowOf(id: string | undefined | null, space?: Space | null, 
   const def = WORKFLOW_DEFS[key];
   const fitting = (scope?.mySpaces ?? []).filter((s) => spaceFits(key, s));
   const staff = space ? isSpaceStaff(space) : fitting.length > 0 && fitting.every(isSpaceStaff);
-  return key === "QUIZ" && staff ? { id: key, ...def, ...STAFF_QUIZ } : { id: key, ...def };
+  const text = textOf(workText).workflows;
+  return key === "QUIZ" && staff ? { id: key, ...def, ...text.staffQuiz, icon: STAFF_QUIZ_ICON } : { id: key, ...def, ...text[key] };
 }
 
 /** Whether the workflow may run without a space ("No space — any knowledge I can read"). */

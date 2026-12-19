@@ -183,12 +183,16 @@ export function preferencesQuery(user: string | undefined) {
   });
 }
 
+/** The caller's own workspaces (`membership = ACTIVE`): a platform admin's role lists every workspace, none of them theirs. */
 export async function listMyWorkspaces(): Promise<Schema<"Workspace">[]> {
   return listAll(
-    (pageToken) => call(api.GET("/api/v1/workspaces", { params: { query: { pageSize: 100, pageToken } } })),
+    (pageToken) => call(api.GET("/api/v1/workspaces", { params: { query: { filter: MEMBERSHIP, pageSize: 100, pageToken } } })),
     (page) => page.workspaces,
   );
 }
+
+/** ListWorkspaces filter: only workspaces the caller is an active member of. */
+export const MEMBERSHIP = "membership = ACTIVE";
 
 /** The public directory a switcher or chooser lists: one page. */
 const PUBLIC_WORKSPACES = 50;

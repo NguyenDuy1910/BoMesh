@@ -7,6 +7,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState, Gate, NoMatches, Page, PageHeader, SearchInput, Section, SectionTabs, SkeletonCards, StatusChip } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -27,6 +28,7 @@ const OTHER = "other";
  */
 export function SpacesPage() {
   const m = useMessages();
+  const t = useMessages(spacesText);
   const { settings, can } = useWorkspace();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -42,11 +44,11 @@ export function SpacesPage() {
   const useTabs = visible.length >= TOOLS_MIN;
   const hasOther = visible.some((s) => !known.has(s.spaceType ?? ""));
   const tabList = [
-    { id: "mine", label: "Của tôi" },
-    ...types.map((t) => ({ id: t.key, label: t.plural })),
-    ...(hasOther ? [{ id: OTHER, label: types.length ? "Khác" : "Tất cả cộng đồng" }] : []),
+    { id: "mine", label: t.spacesPage.mine },
+    ...types.map((x) => ({ id: x.key, label: x.plural })),
+    ...(hasOther ? [{ id: OTHER, label: types.length ? t.spacesPage.other : t.spacesPage.allSpaces }] : []),
   ];
-  const tab = useTabs && tabList.some((t) => t.id === params.get("tab")) ? params.get("tab")! : "mine";
+  const tab = useTabs && tabList.some((x) => x.id === params.get("tab")) ? params.get("tab")! : "mine";
   const canCreate = can("spaces.create");
   const manageAll = can("spaces.update");
   const order = types.map((t) => t.key);
@@ -86,19 +88,19 @@ export function SpacesPage() {
         <EmptyState
           icon={Layers}
           boxed
-          title="Bạn chưa tham gia cộng đồng nào"
-          description={list ? `Cộng đồng tập hợp mọi người, tài liệu và công việc theo ${list}.` : "Cộng đồng gom con người, tài liệu và công việc về một nơi."}
+          title={t.spacesPage.emptyMineTitle}
+          description={list ? t.spacesPage.emptyMineByTypes({ types: list }) : t.spacesPage.emptyMineDesc}
           actions={
             <>
               {canCreate ? (
                 <Button variant="primary" onPress={() => openCreate()}>
                   <Plus aria-hidden />
-                  Tạo cộng đồng
+                  {t.spacesPage.create}
                 </Button>
               ) : null}
               {useTabs && types[0] ? (
                 <NextLink href={`/spaces?tab=${types[0].key}`} className={buttonVariants({ variant: "tertiary" })}>
-                  {`Xem ${inSentence(types[0].plural)}`}
+                  {t.spacesPage.browseType({ types: inSentence(types[0].plural) })}
                 </NextLink>
               ) : null}
             </>
@@ -106,18 +108,18 @@ export function SpacesPage() {
         />
       );
     }
-    const t = spaceType(tab === OTHER ? "" : tab, settings);
+    const def = spaceType(tab === OTHER ? "" : tab, settings);
     return (
       <EmptyState
-        icon={t.icon}
+        icon={def.icon}
         boxed
-        title={`Chưa có ${inSentence(t.plural)}`}
-        description={t.desc}
+        title={t.spacesPage.emptyType({ types: inSentence(def.plural) })}
+        description={def.desc}
         actions={
           canCreate ? (
             <Button variant="primary" onPress={() => openCreate(tab)}>
               <Plus aria-hidden />
-              {`Tạo ${inSentence(t.label)}`}
+              {t.spacesPage.createType({ type: inSentence(def.label) })}
             </Button>
           ) : null
         }
@@ -133,12 +135,12 @@ export function SpacesPage() {
     const ids = new Set(yours.map((s) => s.name));
     const own = yours.filter(match);
     const others = visible.filter((s) => !ids.has(s.name)).sort(byName).filter(match);
-    if (!own.length && !others.length) return <NoMatches what="cộng đồng" onClear={() => setQ("")} />;
+    if (!own.length && !others.length) return <NoMatches what={t.spacesPage.noMatchWhat} onClear={() => setQ("")} />;
     if (!own.length || !others.length) return own.length ? grid(own, true) : grid(others, false);
     return (
       <>
-        <Section title="Của bạn">{grid(own, true)}</Section>
-        <Section title="Khám phá">{grid(others, false)}</Section>
+        <Section title={t.spacesPage.yours}>{grid(own, true)}</Section>
+        <Section title={t.spacesPage.discover}>{grid(others, false)}</Section>
       </>
     );
   }
@@ -148,7 +150,7 @@ export function SpacesPage() {
   else if (!useTabs) body = sections();
   else {
     const rows = all.filter(match);
-    body = rows.length ? grid(rows, tab === "mine") : <NoMatches what="cộng đồng" onClear={() => setQ("")} />;
+    body = rows.length ? grid(rows, tab === "mine") : <NoMatches what={t.spacesPage.noMatchWhat} onClear={() => setQ("")} />;
   }
 
   return (
@@ -159,7 +161,7 @@ export function SpacesPage() {
           canCreate ? (
             <Button variant="primary" onPress={() => openCreate(tab === "mine" || tab === OTHER ? undefined : tab)}>
               <Plus aria-hidden />
-              Tạo cộng đồng
+              {t.spacesPage.create}
             </Button>
           ) : null
         }
@@ -168,7 +170,7 @@ export function SpacesPage() {
       </PageHeader>
       {all.length >= TOOLS_MIN || q ? (
         <div className="toolbar">
-          <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm cộng đồng" />
+          <SearchInput value={q} onChange={setQ} placeholder={t.spacesPage.search} />
         </div>
       ) : null}
       <Gate query={spaces} skeleton={<SkeletonCards cards={6} columns="cols-3" />}>
@@ -193,18 +195,19 @@ interface SpaceCardProps {
 
 /** One space (preview `spaceCard`): the name is the link (stretched over the card); the call to action is a sibling above it. */
 function SpaceCard({ space, type, inMine, manager, requested, onJoin }: SpaceCardProps) {
+  const t = useMessages(spacesText);
   const role = space.callerRole;
   const mode = joinMode(space, type);
   let cta: ReactNode = null;
   if (role) cta = !inMine || isStaffRole(role) ? <StatusChip label={roleLabel(type, role)} tone={isStaffRole(role) ? "accent" : "default"} size="sm" dot={false} /> : null;
-  else if (manager) cta = <StatusChip label="Người quản lý" tone="accent" size="sm" dot={false} tooltip="Bạn có thể quản lý cộng đồng này với vai trò quản trị viên không gian làm việc" />;
-  else if (mode === "enrolled") cta = <span className="sp-card__note">Đăng ký qua cổng thông tin sinh viên</span>;
+  else if (manager) cta = <StatusChip label={t.spacesPage.manager} tone="accent" size="sm" dot={false} tooltip={t.spacesPage.managerTip} />;
+  else if (mode === "enrolled") cta = <span className="sp-card__note">{t.spacesPage.enrolled}</span>;
   else if (mode === "open") cta = <SendRequestCta space={space} />;
-  else if (requested) cta = <StatusChip label="Đã yêu cầu" tone="warning" icon={Clock} size="sm" />;
+  else if (requested) cta = <StatusChip label={t.spacesPage.requested} tone="warning" icon={Clock} size="sm" />;
   else
     cta = (
       <Button size="sm" variant="tertiary" onPress={onJoin}>
-        Yêu cầu tham gia
+        {t.common.requestToJoin}
       </Button>
     );
   return (
@@ -235,12 +238,13 @@ function SpaceCard({ space, type, inMine, manager, requested, onJoin }: SpaceCar
 
 /** Offices: "Send a request" when the space has a request catalog. */
 function SendRequestCta({ space }: { space: Space }) {
+  const t = useMessages(spacesText);
   const types = useRequestTypes(resourceId(space.name));
   if (!types.data?.length) return null;
   return (
     <NextLink href={`/requests/new?space=${resourceId(space.name)}`} className={buttonVariants({ size: "sm", variant: "tertiary" })}>
       <Send aria-hidden />
-      Gửi yêu cầu
+      {t.common.sendRequest}
     </NextLink>
   );
 }

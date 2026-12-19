@@ -492,11 +492,13 @@ async def snapshot_record(
     revision: ItemRevision,
     *,
     structure: bool,
+    hidden: bool | None = None,
 ) -> SnapshotRecord:
     """One revision for the caller, with its Structured Document when ``structure``.
 
     Runs outside the caller's transaction: objects are read and a Structured
-    Document parsed between short read scopes.
+    Document parsed between short read scopes. ``hidden`` is :func:`withheld` of
+    a text artifact when the caller already knows it (a list computes it once).
     """
     engine = deps.engine
     if artifact.kind == "evidence_review":
@@ -506,8 +508,9 @@ async def snapshot_record(
         return SnapshotRecord(
             mime_type=revision.mime_type, size_bytes=revision.size_bytes, evidence_review=review
         )
-    async with transaction_scope(deps.sessions) as session:
-        hidden = await withheld(session, ctx, workspace_id, artifact, None)
+    if hidden is None:
+        async with transaction_scope(deps.sessions) as session:
+            hidden = await withheld(session, ctx, workspace_id, artifact, None)
     if hidden:
         return SnapshotRecord(mime_type=revision.mime_type, size_bytes=revision.size_bytes)
     text = None

@@ -1,6 +1,6 @@
 "use client";
 
-import { api, call, listAll, requestId, resourceId, type Schema } from "@/lib/api/client";
+import { api, call, requestId, resourceId, type Schema } from "@/lib/api/client";
 import { listItems, quote, searchItems, type Contribution, type Item, type ItemView } from "@/modules/knowledge/api";
 
 import { contributionsOf } from "./docFilter";
@@ -132,14 +132,7 @@ export function cancelIngestionRun(run: string): Promise<IngestionRun> {
   return call(api.POST("/api/v1/workspaces/{workspace}/ingestionRuns/{ingestionRun}:cancel", { params: { path: runPath(run) }, body: {} }));
 }
 
-/** A new run over the run's failed and cancelled documents, with the same classification. */
-export function retryIngestionRun(run: string): Promise<IngestionRun> {
-  return call(
-    api.POST("/api/v1/workspaces/{workspace}/ingestionRuns/{ingestionRun}:retry", { params: { path: runPath(run), query: { requestId: requestId() } }, body: {} }),
-  );
-}
-
-/** The concepts a collection's documents are filed under, most used first (the Process dialog's “Dùng khái niệm của
+/** The concepts a collection's documents are filed under, most used first (the Process dialog's “Use the concepts of
  *  {collection}”): one SearchItems read of the `document.concepts` facet (a broader concept also counts what's under it). */
 export async function collectionConceptUse(workspace: string, collection: string): Promise<string[]> {
   const res = await searchItems(workspace, { filter: `ancestors:${quote(collection)}`, facetSpecs: [{ field: "document.concepts", limit: CONCEPT_FACET_LIMIT, excludedFromFilter: false }], pageSize: 1 });

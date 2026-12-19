@@ -4,7 +4,10 @@
 #
 # Containers from this image run with no network, as the non-root `sandbox`
 # user, with all capabilities dropped (see docker_sandbox.py). Everything the
-# agent may need is therefore installed here, at build time.
+# agent may need is therefore installed here, at build time: LibreOffice
+# (`soffice --headless`) to convert and recalculate office files, poppler's
+# `pdftoppm` to render pages the agent looks at, and fonts with Vietnamese
+# glyphs so rendered pages match what users see.
 FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -13,6 +16,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
     MPLBACKEND=Agg \
     LANG=C.UTF-8
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        libreoffice-calc \
+        libreoffice-writer \
+        libreoffice-impress \
+        poppler-utils \
+        fontconfig \
+        fonts-noto-core \
+        fonts-dejavu-core \
+    && rm -rf /var/lib/apt/lists/* \
+    && fc-cache -f
 
 RUN pip install \
         "pandas>=2.2,<3" \

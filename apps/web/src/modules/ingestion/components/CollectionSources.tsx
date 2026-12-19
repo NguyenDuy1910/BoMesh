@@ -4,8 +4,10 @@ import { ChevronRight, Plug } from "lucide-react";
 import { useMemo } from "react";
 
 import { EmptyState, Gate, List, ListItem, SkeletonRows } from "@/components/ui";
+import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import type { Source } from "../api";
@@ -17,10 +19,10 @@ import { SourceAppIcon, SourceStatusChip, useParamState, useSyncIndex } from "./
 import { SourceOverlays } from "./SourceOverlays";
 
 /** Preview `srcLine(s)`: last sync · schedule. */
-function sourceLine(s: Source) {
-  if (s.lastSync?.state === "RUNNING") return "Đang đồng bộ";
-  const last = s.lastSync?.endTime ? `Đồng bộ lần cuối ${relInline(s.lastSync.endTime)}` : "Chưa đồng bộ";
-  const next = s.state === "PAUSED" || !s.schedule?.cron ? "Đồng bộ thủ công" : scheduleText(s.schedule);
+function sourceLine(s: Source, t: IngestionText) {
+  if (s.lastSync?.state === "RUNNING") return t.common.syncing;
+  const last = s.lastSync?.endTime ? t.collectionSources.lastSynced({ when: relInline(s.lastSync.endTime) }) : t.collectionSources.neverSynced;
+  const next = s.state === "PAUSED" || !s.schedule?.cron ? t.collectionSources.manual : scheduleText(s.schedule);
   return `${last} · ${next}`;
 }
 
@@ -31,6 +33,7 @@ function sourceLine(s: Source) {
  */
 export function CollectionSources({ collection }: { collection: string }) {
   const { can } = useWorkspace();
+  const t = useMessages(ingestionText);
   const { set } = useParamState();
   const sources = useSources();
   const connections = useConnections();
@@ -42,8 +45,8 @@ export function CollectionSources({ collection }: { collection: string }) {
     <EmptyState
       icon={Plug}
       boxed
-      title="Chưa có nguồn dữ liệu"
-      description={manage ? "Giữ kho tài liệu này đồng bộ với Google Drive hoặc Confluence." : "Tài liệu ở đây được thêm thủ công. Hãy nhờ quản trị viên thêm nguồn dữ liệu."}
+      title={t.common.noSources}
+      description={manage ? t.collectionSources.emptyManage : t.collectionSources.emptyView}
       actions={manage ? <AddSourceButton collection={collection} /> : null}
     />
   );
@@ -67,7 +70,7 @@ export function CollectionSources({ collection }: { collection: string }) {
               lead={<SourceAppIcon source={s} connections={connections.byName} size="lg" />}
               title={<span translate="no">{sourceName(s)}</span>}
               titleExtra={<SourceStatusChip source={s} syncs={syncs} size="sm" />}
-              description={sourceLine(s)}
+              description={sourceLine(s, t)}
               meta={<span translate="no">{scopeText(s)}</span>}
               actions={manage ? <ChevronRight className="i muted" aria-hidden /> : undefined}
               onPress={manage ? () => set({ open: resourceId(s.name), focus: null, sync: null }) : undefined}

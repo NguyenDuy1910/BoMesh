@@ -55,8 +55,18 @@ endpoint function returns) its permission and membership lookups share one
 lazily opened autocommit connection: every lookup is one read statement with
 its own snapshot, so it sees what was committed before it ran and never the
 uncommitted writes of the request's own `transaction_scope`; no transaction,
-snapshot or lock is held between lookups. Outside an endpoint each lookup runs
-in its own `transaction_scope`.
+snapshot or lock is held between lookups. Outside an endpoint each lookup
+takes an autocommit connection for its one statement.
+
+A burst of requests larger than the pool queues for connections; it must never
+leave every connection held by a request waiting for another one:
+
+- `transaction_scope` never takes the last quarter of the pool (at least one
+  connection), so a lookup made while a transaction is open always finds a
+  connection;
+- a `transaction_scope` that has to wait for one of its slots first returns
+  the request's kept lookup connection (taken again by the next lookup);
+- a lookup never starts another lookup while it holds its connection.
 
 ### Relationship keys
 

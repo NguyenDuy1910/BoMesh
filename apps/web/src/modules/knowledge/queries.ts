@@ -4,15 +4,14 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, ty
 import { useCallback, useMemo } from "react";
 
 import { ApiError, resourceId, type Schema } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { spacesListQuery } from "@/modules/spaces/queries";
 
 import {
   batchGetItems,
   batchGetMembers,
-  createSavedItem,
   createSavedSearch,
-  deleteSavedItem,
   deleteSavedSearch,
   getContribution,
   getItem,
@@ -26,7 +25,8 @@ import {
   listRootCollections,
   listSavedItems,
   listSavedSearches,
-  loadTaxonomyData,
+  listConcepts,
+  listConceptSchemes,
   recordRecentItem,
   searchItems,
   testItemPermissions,
@@ -35,13 +35,12 @@ import {
   type ItemView,
   type ItemPermission,
   type ListItemsOptions,
-  type SavedItem,
   type SavedSearch,
   type SearchItemsRequest,
 } from "./api";
 import { toResource, type ModelContext, type Resource } from "./model";
-import { buildTaxonomy, EMPTY_TAXONOMY, type Taxonomy } from "./taxonomy";
-import type { Contribution } from "./api";
+import { buildTaxonomy, EMPTY_TAXONOMY, isClassification, resourceKey } from "./taxonomy";
+import type { Concept, ConceptScheme, Contribution } from "./api";
 
 /** Query keys. Every key starts with the workspace ID; mutations invalidate by prefix. */
 export const knowledgeKeys = {
@@ -59,8 +58,11 @@ export const knowledgeKeys = {
   contributions: (ws: string) => [ws, "contributions"] as const,
   contributionList: (ws: string, scope: string) => [ws, "contributions", "list", scope] as const,
   contribution: (ws: string, id: string) => [ws, "contributions", "one", id] as const,
-  /** Concept schemes and every scheme's concepts (the working copy). Studio's taxonomy edits invalidate it. */
+  /** Prefix of the taxonomy reads: the scheme list and each scheme's concepts (the working copy). Studio's edits invalidate it. */
   taxonomy: (ws: string) => [ws, "taxonomy"] as const,
+  taxonomySchemes: (ws: string) => [ws, "taxonomy", "schemes"] as const,
+  /** One scheme's concepts (`scheme`: its full name). */
+  taxonomyConcepts: (ws: string, scheme: string) => [ws, "taxonomy", "concepts", scheme] as const,
   member: (ws: string, id: string) => [ws, "members", id] as const,
   source: (ws: string, id: string) => [ws, "sources", id] as const,
 };
@@ -75,20 +77,55 @@ export function invalidateKnowledge(qc: QueryClient, ws: string) {
 /* ═══════════════ Taxonomy, bases and the model ═══════════════ */
 
 /**
- * The workspace taxonomy: every scheme and its concepts (drafts and deprecated ones included, so Studio edits the same
- * data and old assignments still resolve; reader surfaces offer published concepts only). `data` is never undefined.
+ * Which schemes' concepts a surface reads with the scheme list: `schemes` none (the list alone), `classification` the
+ * classification schemes', `all` every scheme's, or the classification schemes' (`classification`) plus these schemes'
+ * (full names or IDs). Authority lists can hold thousands of concepts (courses): only the surfaces that show them load them.
  */
-export function useTaxonomy() {
+export type TaxonomyScope = "schemes" | "classification" | "all" | { classification?: boolean; schemes: readonly (string | undefined)[] };
+
+const inScope = (scope: TaxonomyScope, s: ConceptScheme) =>
+  scope === "all" ||
+  (scope === "classification" && isClassification(s)) ||
+  (typeof scope === "object" && ((scope.classification && isClassification(s)) || scope.schemes.some((x) => !!x && (x === s.name || x === resourceKey(s.name)))));
+
+const NO_SCHEMES: ConceptScheme[] = [];
+
+/**
+ * The workspace taxonomy: every scheme, and the concepts of the schemes in `scope` (drafts and deprecated ones included,
+ * so Studio edits the same data and old assignments still resolve; reader surfaces offer published concepts only). One
+ * read for the scheme list and one per scheme, each cached on its own, so surfaces share what they load. `data` is never
+ * undefined; `schemesPending` is true until the scheme list (all a scheme facet or a search needs) is in.
+ */
+export function useTaxonomy(scope: TaxonomyScope) {
   const { id } = useWorkspace();
-  const q = useQuery({
-    queryKey: knowledgeKeys.taxonomy(id),
-    queryFn: async () => {
-      const { schemes, concepts } = await loadTaxonomyData(id);
-      return buildTaxonomy(schemes, concepts);
-    },
-    staleTime: 10 * 60_000,
+  const schemes = useQuery({ queryKey: knowledgeKeys.taxonomySchemes(id), queryFn: () => listConceptSchemes(id), staleTime: 10 * 60_000 });
+  const wanted = (schemes.data ?? NO_SCHEMES).filter((s) => inScope(scope, s));
+  const lists = useQueries({
+    queries: wanted.map((s) => ({
+      queryKey: knowledgeKeys.taxonomyConcepts(id, s.name ?? ""),
+      queryFn: () => listConcepts(id, s.name ?? ""),
+      staleTime: 10 * 60_000,
+    })),
   });
-  return { ...q, data: q.data ?? EMPTY_TAXONOMY } as Omit<typeof q, "data"> & { data: Taxonomy };
+  // Rebuild only when the scheme list or a loaded concept list changes (a refetch or a remembered concept).
+  const stamp = lists.map((l) => l.dataUpdatedAt).join(",");
+  const data = useMemo(
+    () => (schemes.data ? buildTaxonomy(schemes.data, lists.flatMap((l) => (l.data as Concept[] | undefined) ?? [])) : EMPTY_TAXONOMY),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `stamp` captures the concept lists
+    [schemes.data, stamp],
+  );
+  const failed = schemes.isError ? schemes : lists.find((l) => l.isError);
+  return {
+    data,
+    schemesPending: schemes.isPending,
+    isPending: schemes.isPending || lists.some((l) => l.isPending),
+    isError: !!failed,
+    error: failed?.error ?? null,
+    refetch: () => {
+      void schemes.refetch();
+      for (const l of lists) void l.refetch();
+    },
+  };
 }
 
 /** Readable roots: the shared `showLocked` list without the LOCKED ones (the same set and order ListItems returns without `showLocked`). */
@@ -124,24 +161,27 @@ export function useContributionTargets() {
 
 /**
  * The resource model for this workspace: `toResource(item)` with the taxonomy and base names and personal collections
- * ("My files"; other members' files, which admins can read, are "Personal files") resolved.
+ * ("My files"; other members' files, which admins can read, are "Personal files") resolved. Its taxonomy has the
+ * classification schemes' concepts (what documents are filed under); a surface that names authority concepts (issuer,
+ * applicability) reads those schemes itself.
  */
 export function useKnowledgeModel(extraCollections?: ReadonlyMap<string, string>) {
   const { id, member } = useWorkspace();
+  const myFiles = useMessages().nav.myFiles;
   const personalCollection = member?.personalCollection;
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("classification");
   const bases = useKnowledgeBases();
   const ctx = useMemo<ModelContext>(() => {
     const collectionNames = new Map<string, string>(extraCollections ?? []);
     for (const b of bases.data ?? []) if (b.name) collectionNames.set(b.name, b.displayName ?? "");
-    if (personalCollection) collectionNames.set(personalCollection, "Tệp của tôi");
+    if (personalCollection) collectionNames.set(personalCollection, myFiles);
     return {
       workspaceId: id,
       personalCollection,
       taxonomy: taxonomy.data,
       collectionNames,
     };
-  }, [id, personalCollection, taxonomy.data, bases.data, extraCollections]);
+  }, [id, personalCollection, taxonomy.data, bases.data, extraCollections, myFiles]);
   const map = useCallback((item: Item, extra?: { contribution?: Contribution | null; verifierName?: string }): Resource => toResource(item, ctx, extra), [ctx]);
   return { ctx, toResource: map, taxonomy: taxonomy.data, bases: bases.data ?? [] };
 }
@@ -315,26 +355,6 @@ export function useSavedItems() {
   const query = useQuery({ queryKey: visitor ? [...knowledgeKeys.saved(id), "visitor"] : knowledgeKeys.saved(id), queryFn: () => (visitor ? Promise.resolve([]) : listSavedItems(id)), staleTime: 60_000 });
   const ids = useMemo(() => new Set((query.data ?? []).map((s) => resourceId(s.item))), [query.data]);
   return { ...query, ids, isSaved: useCallback((item: string) => ids.has(resourceId(item)), [ids]) };
-}
-
-/** Save / unsave with an optimistic update. `mutate({ item, saved })` where `saved` is the new state. */
-export function useToggleSaved() {
-  const { id } = useWorkspace();
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ item, saved }: { item: string; saved: boolean }) => (saved ? createSavedItem(id, item).then(() => undefined) : deleteSavedItem(id, item)),
-    onMutate: async ({ item, saved }) => {
-      await qc.cancelQueries({ queryKey: knowledgeKeys.saved(id) });
-      const prev = qc.getQueryData<SavedItem[]>(knowledgeKeys.saved(id));
-      const itemId = resourceId(item);
-      qc.setQueryData<SavedItem[]>(knowledgeKeys.saved(id), (list = []) =>
-        saved ? [{ item: `workspaces/${id}/items/${itemId}`, createTime: new Date().toISOString() }, ...list] : list.filter((s) => resourceId(s.item) !== itemId),
-      );
-      return { prev };
-    },
-    onError: (_e, _v, context) => qc.setQueryData(knowledgeKeys.saved(id), context?.prev),
-    onSettled: () => qc.invalidateQueries({ queryKey: knowledgeKeys.saved(id) }),
-  });
 }
 
 export function useRecentItems(pageSize = 50, { enabled = true }: { enabled?: boolean } = {}) {

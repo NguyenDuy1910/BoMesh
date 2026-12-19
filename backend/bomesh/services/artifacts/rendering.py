@@ -27,7 +27,6 @@ MARKDOWN = "text/markdown"
 CSV = "text/csv"
 PDF = "application/pdf"
 DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-EXPORT_FORMATS = (CSV, PDF, MARKDOWN, DOCX)
 EXTENSIONS = {MARKDOWN: ".md", CSV: ".csv", PDF: ".pdf", DOCX: ".docx"}
 
 _PAGE_WIDTH, _PAGE_HEIGHT, _MARGIN = 595, 842, 56
@@ -226,7 +225,6 @@ def _unsupported(target: str) -> InvalidArgument:
 __all__ = [
     "CSV",
     "DOCX",
-    "EXPORT_FORMATS",
     "MARKDOWN",
     "PDF",
     "ExportSource",

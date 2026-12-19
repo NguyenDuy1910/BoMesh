@@ -1,7 +1,8 @@
 "use client";
 
-import { ApiError } from "@/lib/api/client";
-import { serverText } from "@/lib/i18n";
+import { ingestionText } from "@/i18n/messages/ingestion";
+import { ApiError, errorMessage } from "@/lib/api/client";
+import { serverText, textOf } from "@/lib/i18n";
 
 import { createConnection, deleteConnection, reauthorizeConnection, testConnection, type Connection } from "./api";
 import { confluenceSite, type ConfluenceInput } from "./connect-form";
@@ -16,8 +17,8 @@ import { AuthorizationCancelled, authorizeInPopup, type PendingAuthorization } f
 
 /** A token the provider refused. */
 export class TokenRejected extends Error {
-  constructor(message = "Confluence đã từ chối mã này. Hãy kiểm tra và thử lại.") {
-    super(message);
+  constructor(message?: string) {
+    super(message ?? textOf(ingestionText).signIn.tokenRejected);
     this.name = "TokenRejected";
   }
 }
@@ -50,7 +51,7 @@ export function signInAgain(workspace: string, connection: Connection): PendingA
 /** Confluence with an API token: created ACTIVE, then tested; a refused token removes it. */
 export async function connectConfluence(workspace: string, input: ConfluenceInput): Promise<Connection> {
   const site = confluenceSite(input.site);
-  if (!site) throw new TokenRejected("Chỉ nhập tên trang, ví dụ “northwind”.");
+  if (!site) throw new TokenRejected(textOf(ingestionText).confluence.siteNameOnly);
   const body = {
     connector: "connectors/confluence",
     displayName: site.host,
@@ -69,11 +70,11 @@ export async function connectConfluence(workspace: string, input: ConfluenceInpu
     ok = !!result.ok;
     message = serverText(result.message ?? "");
   } catch (error) {
-    message = error instanceof ApiError ? serverText(error.message) : "";
+    message = error instanceof ApiError ? errorMessage(error) : "";
   }
   if (ok) return connection;
   await deleteConnection(workspace, connection.name ?? "").catch(() => undefined);
-  throw new TokenRejected(message ? `Confluence từ chối token này. ${message}` : undefined);
+  throw new TokenRejected(message ? textOf(ingestionText).signIn.tokenRejectedWith({ message }) : undefined);
 }
 
 export const isCancelled = (error: unknown) => error instanceof AuthorizationCancelled;

@@ -2,7 +2,9 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { errorMessage } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { toast } from "@/components/ui";
 import { uploadDocument, mimeOf, type Item } from "@/modules/knowledge/api";
@@ -42,7 +44,7 @@ export function chipFileFromItem(item: Item, personalCollection?: string): ChipF
   const personal = !!personalCollection && (item.parentItem === personalCollection || item.ancestors?.some((a) => a.name === personalCollection));
   const upload = personal || item.document?.purpose === "CONVERSATION_ATTACHMENT";
   return {
-    name: (upload ? item.document?.fileName || item.displayName : item.displayName || item.document?.fileName) || "Tệp",
+    name: (upload ? item.document?.fileName || item.displayName : item.displayName || item.document?.fileName) || textOf(artifactsText).file.file,
     mime: item.document?.mimeType,
     item: item.name,
     kind: upload ? "upload" : "ref",
@@ -100,17 +102,18 @@ export function useComposerFiles(key: string): ComposerAttachments {
 
   const addFiles = useCallback(
     (list: FileList | File[]) => {
+      const t = textOf(artifactsText).attach;
       const current = [...(stores.get(storeKey) ?? [])];
       const fresh: { file: File; entry: ComposerFile }[] = [];
       for (const file of Array.from(list)) {
         if (current.length >= MAX_ATTACHMENTS) {
-          toast(`Bạn có thể thêm tối đa ${MAX_ATTACHMENTS} tệp vào một tin nhắn.`, { tone: "accent" });
+          toast(t.tooMany(MAX_ATTACHMENTS), { tone: "accent" });
           break;
         }
         const entry: ComposerFile = { key: `f${++seq}`, name: file.name, mime: mimeOf(file), kind: "upload", ready: false, progress: 0 };
-        if (BLOCKED.test(file.name)) Object.assign(entry, { error: "Không thể đính kèm tệp video và ứng dụng", progress: null });
-        else if (file.size > MAX_ATTACHMENT_BYTES) Object.assign(entry, { error: "Lớn hơn 100 MB", progress: null });
-        else if (!personal) Object.assign(entry, { error: "Tệp của tôi chưa sẵn sàng", progress: null });
+        if (BLOCKED.test(file.name)) Object.assign(entry, { error: t.blocked, progress: null });
+        else if (file.size > MAX_ATTACHMENT_BYTES) Object.assign(entry, { error: t.tooLarge, progress: null });
+        else if (!personal) Object.assign(entry, { error: t.myFilesNotReady, progress: null });
         else fresh.push({ file, entry });
         current.push(entry);
       }
@@ -138,7 +141,8 @@ export function useComposerFiles(key: string): ComposerAttachments {
         }),
       ).then((done) => {
         const added = fresh.filter((_, i) => done[i]);
-        if (added.length) toast(added.length > 1 ? `Đã thêm ${added.length} tệp vào Tệp của tôi` : `Đã thêm ${added[0]!.file.name} vào Tệp của tôi`);
+        const text = textOf(artifactsText).attach;
+        if (added.length) toast(added.length > 1 ? text.addedMany(added.length) : text.addedOne(added[0]!.file.name));
       });
     },
     [personal, storeKey, ws],

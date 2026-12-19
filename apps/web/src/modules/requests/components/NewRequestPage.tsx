@@ -7,9 +7,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, Disclosure, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, NoMatches, Page, PageHeader, SearchInput, SkeletonRows, toast } from "@/components/ui";
-import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
-import { plural } from "@/lib/format";
-import { serverText, useMessages } from "@/lib/i18n";
+import { requestsText } from "@/i18n/messages/requests";
+import { ApiError, errorMessage, fieldMessage, resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useItem } from "@/modules/knowledge/queries";
 import { SpaceMark, useSpace } from "@/modules/spaces";
@@ -54,6 +54,7 @@ export function NewRequestPage() {
 /** Service request types only; questions go through the space's Ask dialog. */
 function Catalog({ spaceId }: { spaceId: string }) {
   const m = useMessages();
+  const tx = useMessages(requestsText);
   const { can } = useWorkspace();
   const router = useRouter();
   const params = useSearchParams();
@@ -83,9 +84,9 @@ function Catalog({ spaceId }: { spaceId: string }) {
     <EmptyState
       icon={ClipboardList}
       boxed
-      title="Chưa có ai nhận yêu cầu tại đây"
-      description={can("spaces.create") ? "Người quản lý cộng đồng thêm loại yêu cầu trong Cài đặt của cộng đồng, mục Yêu cầu." : "Khi văn phòng hoặc nhóm bắt đầu nhận yêu cầu, bạn sẽ thấy họ tại đây."}
-      actions={<ButtonLink href="/requests">Quay lại yêu cầu</ButtonLink>}
+      title={tx.create.emptyTitle}
+      description={can("spaces.create") ? tx.create.emptyAdminDesc : tx.create.emptyDesc}
+      actions={<ButtonLink href="/requests">{tx.create.back}</ButtonLink>}
     />
   );
   return (
@@ -95,7 +96,7 @@ function Catalog({ spaceId }: { spaceId: string }) {
         actions={
           scoped && catalog.groups.length > 1 ? (
             <ButtonLink href="/requests/new" variant="ghost">
-              Tất cả loại yêu cầu
+              {tx.create.allTypes}
             </ButtonLink>
           ) : null
         }
@@ -103,7 +104,7 @@ function Catalog({ spaceId }: { spaceId: string }) {
       />
       {total >= TOOLS_MIN || q ? (
         <div className="toolbar">
-          <SearchInput value={q} onChange={setQ} placeholder="Tìm kiếm yêu cầu và văn phòng" />
+          <SearchInput value={q} onChange={setQ} placeholder={tx.create.search} />
         </div>
       ) : null}
       {catalog.isError && !catalog.groups.length ? (
@@ -113,7 +114,7 @@ function Catalog({ spaceId }: { spaceId: string }) {
       ) : !groups.length ? (
         empty
       ) : !shown.length ? (
-        <NoMatches what="loại yêu cầu" onClear={() => setQ("")} />
+        <NoMatches what={tx.create.noMatches} onClear={() => setQ("")} />
       ) : (
         shown.map(({ space, types }) => (
           <section key={space.name} className="rq-group">
@@ -167,6 +168,7 @@ function Catalog({ spaceId }: { spaceId: string }) {
 
 function NewRequestForm({ spaceId, typeId }: { spaceId: string; typeId: string }) {
   const m = useMessages();
+  const tx = useMessages(requestsText);
   const { id } = useWorkspace();
   const name = `workspaces/${id}/spaces/${spaceId}/requestTypes/${typeId}`;
   const type = useRequestType(name);
@@ -183,11 +185,11 @@ function NewRequestForm({ spaceId, typeId }: { spaceId: string; typeId: string }
         <EmptyState
           icon={ClipboardList}
           boxed
-          title="Loại yêu cầu này không khả dụng"
-          description="Có thể văn phòng đã gỡ mục này."
+          title={tx.create.goneTitle}
+          description={tx.create.goneDesc}
           actions={
             <ButtonLink href="/requests/new" variant="primary">
-              Xem tất cả loại yêu cầu
+              {tx.create.seeAllTypes}
             </ButtonLink>
           }
         />
@@ -214,11 +216,12 @@ type Phase = "checking" | "done";
 
 /** Rules that are met fold into one line; only what blocks the request stays open (preview `metLine`). */
 function MetLine({ lines }: { lines: readonly CheckLine[] }) {
+  const tx = useMessages(requestsText);
   const met = lines.filter((c) => c.state === "pass").length;
   const know = lines.length - met;
-  const summary = [met ? `${plural(met, "rule")} đã đạt` : "", know ? `${plural(know, "điều")} cần biết` : ""].filter(Boolean).join(" · ");
+  const summary = [met ? tx.check.metRules(met) : "", know ? tx.check.toKnow(know) : ""].filter(Boolean).join(" · ");
   return (
-    <Disclosure icon={ShieldCheck} title="Quy định trợ lý đã kiểm tra" summary={summary}>
+    <Disclosure icon={ShieldCheck} title={tx.check.title} summary={summary}>
       <RuleChecks lines={lines} />
     </Disclosure>
   );
@@ -226,6 +229,7 @@ function MetLine({ lines }: { lines: readonly CheckLine[] }) {
 
 function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
   const m = useMessages();
+  const tx = useMessages(requestsText);
   const { id } = useWorkspace();
   const router = useRouter();
   const params = useSearchParams();
@@ -285,13 +289,13 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
       { kind: "SERVICE", requestType: t.name, title: t.displayName, fields: toStruct(fields, vals) },
       {
         onSuccess: (r) => {
-          toast(`Đã gửi yêu cầu đến ${sp.displayName || "văn phòng"}`);
+          toast(tx.create.sent({ space: sp.displayName || tx.team.office }));
           router.push(`/requests/${resourceId(r.name)}`);
         },
         onError: (err) => {
           if (err instanceof ApiError && err.fieldViolations.length) {
             const next: Record<string, string> = {};
-            for (const v of err.fieldViolations) if (v.field.startsWith("fields.")) next[v.field.slice(7)] = serverText(v.description);
+            for (const v of err.fieldViolations) if (v.field.startsWith("fields.")) next[v.field.slice(7)] = fieldMessage(v.description);
             if (Object.keys(next).length) return setErrs(next);
           }
           if (err instanceof ApiError && err.reason === "REQUEST_NOT_ELIGIBLE") setPhase("checking");
@@ -301,7 +305,7 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
     );
   };
 
-  const askQuestion = `Về “${t.displayName}”: ${failing[0]?.label ?? ""}. Tôi có những lựa chọn nào?`.replace(/\s+/g, " ").replace(/\.\./g, ".");
+  const askQuestion = tx.create.askAbout({ type: t.displayName ?? "", issue: failing[0]?.label ?? "" }).replace(/\s+/g, " ").replace(/\.\./g, ".");
 
   let checkCard: ReactNode = null;
   if (rules.length && phase !== "done")
@@ -309,7 +313,7 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
       <RqCard className="rq-checkcard">
         <div className="rq-checking" role="status">
           <Spinner size="sm" />
-          <span>Đang kiểm tra các quy định áp dụng cho bạn…</span>
+          <span>{tx.create.checking}</span>
         </div>
       </RqCard>
     );
@@ -322,20 +326,20 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
   else if (failing.length)
     // One red box: what blocks the request, then what to do about it.
     checkCard = (
-      <RqCard className="rq-checkcard" title="Trước khi gửi" icon={<ItemIcon icon={ShieldCheck} tone="accent" size="sm" />}>
+      <RqCard className="rq-checkcard" title={tx.create.before} icon={<ItemIcon icon={ShieldCheck} tone="accent" size="sm" />}>
         <Callout
           tone="danger"
-          title="Bạn chưa thể gửi yêu cầu này"
+          title={tx.create.cantSend}
           description={failing.map((c) => c.consequence ?? c.detail).join(" ")}
           actions={
             <>
               <Button variant="secondary" size="sm" onPress={() => setAsking(true)}>
                 <MessageCircle className="i" aria-hidden />
-                {`Hỏi ${team}`}
+                {tx.create.ask({ team })}
               </Button>
               {fixCite && policy.data && policy.data.state !== "DELETED" ? (
                 <LinkButton href={`/doc/${resourceId(fixCite)}`} icon={ArrowUpRight} size="sm">
-                  Đọc chính sách
+                  {tx.create.readPolicy}
                 </LinkButton>
               ) : null}
             </>
@@ -368,7 +372,7 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
       <div className="rq-new">
         {checkCard}
         {hideForm ? null : (
-          <RqCard className="rq-formcard" title="Chi tiết">
+          <RqCard className="rq-formcard" title={tx.details}>
             {t.description ? (
               <p className="t-sm muted" translate="no">
                 {t.description}
@@ -384,32 +388,33 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
               {waitNote && phase !== "done" ? (
                 <span className="rq-form__fee" role="status">
                   <Spinner size="sm" />
-                  Vẫn đang kiểm tra quy định. Hãy chờ một chút.
+                  {tx.create.stillChecking}
                 </span>
               ) : null}
               <ButtonLink href="/requests/new" variant="ghost">
-                Hủy
+                {tx.cancel}
               </ButtonLink>
               <Button variant="primary" onPress={send} isDisabled={failing.length > 0} isPending={create.isPending}>
                 <Send className="i" aria-hidden />
-                Gửi yêu cầu
+                {tx.create.send}
               </Button>
             </div>
           </RqCard>
         )}
       </div>
-      <AskSpaceDialog space={sp} isOpen={asking} onClose={() => setAsking(false)} initialQuestion={askQuestion} about={`Về ${t.displayName}`} />
+      <AskSpaceDialog space={sp} isOpen={asking} onClose={() => setAsking(false)} initialQuestion={askQuestion} about={tx.create.about({ type: t.displayName ?? "" })} />
     </Page>
   );
 }
 
 /** One request-type field (preview `fieldControl`). */
 function FieldControl({ field: f, value, error, onChange }: { field: RequestTypeField; value: string; error?: string; onChange: (value: string) => void }) {
+  const tx = useMessages(requestsText);
   const id = `rq-f-${f.key}`;
   const label = f.displayName || f.key;
   if (f.type === "SELECT")
     return (
-      <Select className="field" id={id} value={value || null} onChange={(v) => onChange(v == null ? "" : String(v))} isRequired={f.required} isInvalid={!!error} placeholder="Chọn…">
+      <Select className="field" id={id} value={value || null} onChange={(v) => onChange(v == null ? "" : String(v))} isRequired={f.required} isInvalid={!!error} placeholder={tx.create.choose}>
         <Label>{label}</Label>
         <Select.Trigger>
           <Select.Value />

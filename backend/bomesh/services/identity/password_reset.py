@@ -7,6 +7,7 @@ alone: it is never returned, logged or audited.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import TYPE_CHECKING
 
@@ -88,7 +89,7 @@ class PasswordResetService:
     async def reset(self, reset_token: str, new_password: str) -> None:
         """Consume the token, set the password and end every session of the account."""
         PasswordCredentialService.require_acceptable(new_password, field="newPassword")
-        password_hash = PasswordCredentialService.hash(new_password)
+        password_hash = await asyncio.to_thread(PasswordCredentialService.hash, new_password)
         async with transaction_scope(self._sessions) as session:
             user_id = await PasswordResetTokenService(session).consume(reset_token)
             user = await session.get(User, user_id, with_for_update=True)

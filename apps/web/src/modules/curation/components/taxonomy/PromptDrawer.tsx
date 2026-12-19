@@ -6,12 +6,13 @@ import { ArrowRight, Bot, Copy } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
 import { ErrorState, ItemIcon, SkeletonRows } from "@/components/ui";
-import { fmtNum, plural } from "@/lib/format";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
+import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { copyText } from "@/modules/chat/download";
 import { ConceptTag } from "@/modules/knowledge/components/ConceptTag";
 import { classSchemes, conceptLabel, schemeLabel, type Taxonomy } from "@/modules/knowledge/taxonomy";
-import type { ConceptScheme } from "@/modules/knowledge/api";
 
 import { useClassificationPrompt, useConceptRules } from "../../queries";
 import { testClassification } from "../../taxonomyApi";
@@ -23,11 +24,6 @@ const EXCERPT_CHARACTERS = 12_000;
 /** Where one document's part of the prompt starts (`document_contract.md` "Processing"). */
 const EACH_MARKERS = ["<settled>", "<candidates>", "<document_title>"];
 
-const POLICY: Readonly<Record<NonNullable<ConceptScheme["llmPolicy"]>, string>> = {
-  ALWAYS: "Luôn hỏi trợ lý",
-  FALLBACK: "Chỉ hỏi trợ lý khi quy tắc chưa chắc chắn",
-  NEVER: "Không bao giờ hỏi trợ lý",
-};
 const pct = (v: number | undefined, fallback: number) => `${Math.round((v ?? fallback) * 100)}%`;
 
 /**
@@ -37,6 +33,7 @@ const pct = (v: number | undefined, fallback: number) => `${Math.round((v ?? fal
  * and the prompt in its two parts — shared by every document (cached by the provider) and one document's. Loads while open.
  */
 export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean; onClose: () => void; taxonomy: Taxonomy }) {
+  const tx = useMessages(taxonomyText);
   const { id: ws } = useWorkspace();
   const q = useClassificationPrompt({ enabled: isOpen });
   const [title, setTitle] = useState("");
@@ -66,27 +63,27 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
       onClose={onClose}
       size="xl"
       lead={<ItemIcon icon={Bot} tone="accent" />}
-      title="Cách trợ lý phân loại"
+      title={tx.prompt.title}
       description={
         data
-          ? `Mỗi tài liệu một lần gọi, đọc mọi trục phân loại đã công bố: khoảng ${tokens(shared.length)} token dùng chung cho mọi tài liệu và được nhà cung cấp mô hình lưu đệm, cộng khoảng ${tokens(each.length + EXCERPT_CHARACTERS)} cho mỗi tài liệu.`
+          ? tx.prompt.desc({ shared: tokens(shared.length), each: tokens(each.length + EXCERPT_CHARACTERS) })
           : undefined
       }
       footer={
         <>
           <Button variant="ghost" onPress={onClose}>
-            Đóng
+            {tx.common.close}
           </Button>
-          <Button variant="primary" isDisabled={!prompt} onPress={() => void copyText(prompt, "Đã sao chép câu lệnh")}>
+          <Button variant="primary" isDisabled={!prompt} onPress={() => void copyText(prompt, tx.prompt.copied)}>
             <Copy className="i" aria-hidden />
-            Sao chép prompt
+            {tx.prompt.copy}
           </Button>
         </>
       }
     >
       {data ? (
         <div className="stack gap-16">
-          <Sec title="Các trục phân loại" desc="Nhãn từ mức thứ nhất trở lên được gán; giữa hai mức thì chờ trong Gợi ý; thấp hơn thì tài liệu ở lại Chưa phân loại.">
+          <Sec title={tx.prompt.schemes} desc={tx.prompt.schemesDesc}>
             <ul className="tx-pols">
               {schemes.map((s) => (
                 <li key={s.name} className="tx-pol">
@@ -94,18 +91,18 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
                     <span className="medium" translate="no">
                       {schemeLabel(s)}
                     </span>
-                    <span className="muted">{s.publishedVersion ? `Phiên bản ${s.publishedVersion}` : "Chưa công bố"}</span>
+                    <span className="muted">{s.publishedVersion ? tx.common.version(s.publishedVersion) : tx.common.notPublished}</span>
                   </div>
                   <div className="tx-pol__meta">
-                    <span>{POLICY[s.llmPolicy ?? "ALWAYS"]}</span>
+                    <span>{tx.prompt.policy[s.llmPolicy ?? "ALWAYS"]}</span>
                     {DOT}
-                    <span>{`Gán từ ${pct(s.autoThreshold, 0.85)}, gợi ý từ ${pct(s.reviewThreshold, 0.5)}`}</span>
+                    <span>{tx.prompt.thresholds({ auto: pct(s.autoThreshold, 0.85), review: pct(s.reviewThreshold, 0.5) })}</span>
                     {DOT}
-                    <span>{s.cardinality?.max == null ? "Không giới hạn số nhãn" : `Tối đa ${s.cardinality.max} nhãn`}</span>
+                    <span>{s.cardinality?.max == null ? tx.prompt.anyNumber : tx.prompt.upTo(s.cardinality.max)}</span>
                     {s.cardinality?.primary ? (
                       <>
                         {DOT}
-                        <span>Một nhãn chính</span>
+                        <span>{tx.prompt.onePrimary}</span>
                       </>
                     ) : null}
                   </div>
@@ -113,7 +110,7 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
               ))}
             </ul>
           </Sec>
-          <Sec title="Quy tắc được kiểm tra trước" desc="“Luôn luôn” quyết định trục phân loại mà không hỏi trợ lý; “dễ được chọn hơn” thêm một ứng viên có trọng số.">
+          <Sec title={tx.prompt.rules} desc={tx.prompt.rulesDesc}>
             {rules.length ? (
               <ul className="tx-rulexs">
                 {rules.map((r) => (
@@ -122,25 +119,25 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
                     <span className="medium" translate="no">
                       {conceptLabel(t, r.then)}
                     </span>
-                    <span className="muted">{r.effect === "IMPLIES" ? "luôn luôn" : "dễ được chọn hơn"}</span>
+                    <span className="muted">{r.effect === "IMPLIES" ? tx.prompt.always : tx.prompt.moreLikely}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="tx-sec__empty">Chưa có quy tắc.</p>
+              <p className="tx-sec__empty">{tx.prompt.noRules}</p>
             )}
           </Sec>
-          <Sec title="Thử phân loại" desc="Thử một tiêu đề với các trục phân loại hiện tại.">
+          <Sec title={tx.prompt.test} desc={tx.prompt.testDesc}>
             <div className="tx-try">
               <div className="tx-try__form">
-                <TextField className="grow" value={title} onChange={setTitle} aria-label="Tiêu đề tài liệu">
-                  <Input placeholder="Một tiêu đề, ví dụ Quyết định ban hành quy chế đào tạo.pdf" spellCheck={false} onKeyDown={onEnter} />
+                <TextField className="grow" value={title} onChange={setTitle} aria-label={tx.prompt.docTitle}>
+                  <Input placeholder={tx.prompt.titlePlaceholder} spellCheck={false} onKeyDown={onEnter} />
                 </TextField>
                 <Button variant="secondary" size="sm" onPress={run} isPending={test.isPending}>
-                  Thử
+                  {tx.prompt.run}
                 </Button>
               </div>
-              {test.isError ? <ErrorState title="Không thử được" error={test.error} boxed={false} compact /> : null}
+              {test.isError ? <ErrorState title={tx.prompt.testFailed} error={test.error} boxed={false} compact /> : null}
               {result ? (
                 <ul className="tx-try__out" aria-live="polite">
                   {schemes.map((s) => {
@@ -160,7 +157,7 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
                               </span>
                             ))
                           ) : (
-                            <span className="muted">{outcome === "UNCERTAIN" ? "Chưa phân loại" : outcome === "FAILED" ? "Không phân loại được" : "—"}</span>
+                            <span className="muted">{outcome === "UNCERTAIN" ? tx.common.notClassified : outcome === "FAILED" ? tx.prompt.failed : "—"}</span>
                           )}
                         </span>
                       </li>
@@ -168,24 +165,24 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
                   })}
                 </ul>
               ) : null}
-              {result ? <p className="t-xs muted">{result.modelCalled ? "Đã hỏi trợ lý." : `Quy tắc và mẫu nhận diện đã quyết định, không cần hỏi trợ lý · ${plural(result.candidates?.length ?? 0, "concept")} ứng viên`}</p> : null}
+              {result ? <p className="t-xs muted">{result.modelCalled ? tx.prompt.askedAssistant : tx.prompt.settledByRules(result.candidates?.length ?? 0)}</p> : null}
             </div>
           </Sec>
-          <Sec title="Dùng chung cho mọi tài liệu" desc="Giống nhau cho mọi tài liệu của một lần xử lý, nên nhà cung cấp mô hình lấy từ bộ nhớ đệm.">
-            <pre className="tx-code" tabIndex={0} aria-label="Prompt dùng chung" translate="no">
+          <Sec title={tx.prompt.shared} desc={tx.prompt.sharedDesc}>
+            <pre className="tx-code" tabIndex={0} aria-label={tx.prompt.sharedLabel} translate="no">
               <code>{shared}</code>
             </pre>
           </Sec>
           {each ? (
-            <Sec title="Mỗi tài liệu">
-              <pre className="tx-code" tabIndex={0} aria-label="Prompt tài liệu" translate="no">
+            <Sec title={tx.prompt.each}>
+              <pre className="tx-code" tabIndex={0} aria-label={tx.prompt.eachLabel} translate="no">
                 <code>{each}</code>
               </pre>
             </Sec>
           ) : null}
         </div>
       ) : q.isError ? (
-        <ErrorState title="Không tải được prompt" error={q.error} onRetry={() => void q.refetch()} />
+        <ErrorState title={tx.prompt.loadFailed} error={q.error} onRetry={() => void q.refetch()} />
       ) : (
         <SkeletonRows rows={6} />
       )}

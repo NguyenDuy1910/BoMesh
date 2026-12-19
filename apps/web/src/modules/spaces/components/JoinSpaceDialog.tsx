@@ -6,7 +6,9 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { toast } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 
@@ -21,6 +23,7 @@ export interface JoinSpaceDialogProps {
 
 /** Ask to join (preview `M['sp-join']`): a SPACE_MEMBERSHIP request with an optional note. */
 export function JoinSpaceDialog({ space, onClose }: JoinSpaceDialogProps) {
+  const t = useMessages(spacesText);
   const { id: ws, settings } = useWorkspace();
   const qc = useQueryClient();
   const [note, setNote] = useState("");
@@ -31,7 +34,6 @@ export function JoinSpaceDialog({ space, onClose }: JoinSpaceDialogProps) {
     type.roles.filter(([key]) => isStaffRole(key)).map(([, label]) => label),
     "or",
   );
-  const reviewers = who.charAt(0).toUpperCase() + who.slice(1);
 
   async function send() {
     if (!space) return;
@@ -41,7 +43,7 @@ export function JoinSpaceDialog({ space, onClose }: JoinSpaceDialogProps) {
       void invalidateSpaces(qc, ws);
       setNote("");
       onClose();
-      toast(`Đã gửi yêu cầu đến ${reviewers.toLowerCase()}`, {
+      toast(t.joinSpace.sent({ who }), {
         undo: () =>
           void decideRequest(req.name ?? "", "withdraw")
             .then(() => invalidateSpaces(qc, ws))
@@ -60,26 +62,26 @@ export function JoinSpaceDialog({ space, onClose }: JoinSpaceDialogProps) {
       onClose={onClose}
       guard={busy}
       icon={UserPlus}
-      title={`Yêu cầu tham gia ${space?.displayName ?? ""}`}
-      description={`${reviewers} sẽ xem xét. Bạn sẽ được tham gia ngay khi yêu cầu được duyệt.`}
-      footerStart={<span>Bạn có thể rút lại bất cứ lúc nào.</span>}
+      title={t.joinSpace.title({ name: space?.displayName ?? "" })}
+      description={t.joinSpace.desc({ who })}
+      footerStart={<span>{t.joinSpace.withdrawAnyTime}</span>}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void send()} isPending={busy}>
             <Send aria-hidden />
-            Gửi yêu cầu
+            {t.common.sendRequest}
           </Button>
         </>
       }
     >
       <TextField value={note} onChange={setNote} maxLength={300} autoFocus>
         <Label>
-          Ghi chú <span className="label__opt">(không bắt buộc)</span>
+          {t.joinSpace.note} <span className="label__opt">{t.common.optional}</span>
         </Label>
-        <Description>Hãy cho biết bạn là ai và bạn muốn làm gì.</Description>
+        <Description>{t.joinSpace.noteHint}</Description>
         <TextArea rows={3} />
       </TextField>
     </KnowledgeModal>

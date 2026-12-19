@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID, uuid4
@@ -42,7 +42,6 @@ from bomesh.agent.protocol import (
     DOCUMENT_CITATION_TYPE,
     ErrorEvent,
     IncompleteDetails,
-    Item,
     Response,
     ResponseCompletedEvent,
     ResponseCreatedEvent,
@@ -50,7 +49,6 @@ from bomesh.agent.protocol import (
     ResponseFailedEvent,
     ResponseIncompleteEvent,
     ResponseInProgressEvent,
-    ResponseOutputItemDoneEvent,
     ResponseOutputTextDeltaEvent,
     ResponseQueuedEvent,
     ResponseStatus,
@@ -65,19 +63,13 @@ from bomesh.errors import (
     rpc_status,
 )
 from bomesh.iam import WorkspaceAccess
+from bomesh.services.conversations.records import AnswerCitation
 from bomesh.services.conversations.turn_store import (
     ConversationService,
     GenerationState,
 )
 
-_RESOURCE_TOOL_NAMES = frozenset(
-    {
-        "inspect_resource",
-        "read_resource",
-        "materialize_resource",
-        "materialize_sandbox_resource",
-    }
-)
+#: Tools that work in the conversation's sandbox: offered only with file work.
 _SANDBOX_TOOL_NAMES = frozenset(
     {"run_shell", "materialize_sandbox_resource", "export_sandbox_file"}
 )
@@ -93,11 +85,14 @@ class TurnRequest:
     ``collection_ids`` are the collection subtrees and ``document_ids`` the single
     documents retrieval may search (the conversation scope, or every readable
     collection when it has none).
-    ``message_id`` is the assistant message the turn will store; ``metadata``
-    is reported on the response (conversation and message names).
+    ``question_id`` is the user message the turn stores (the client's
+    ``clientMessageId`` when it sent one) and ``message_id`` the assistant
+    message; ``metadata`` is reported on the response (conversation, question
+    and message names).
     """
 
     conversation_id: UUID
+    question_id: UUID
     message_id: UUID
     text: str
     attachment_ids: tuple[UUID, ...]
@@ -137,12 +132,8 @@ class ChatService:
         self._sandbox_runtime = sandbox_runtime
 
     async def stream_turn(
-        self,
-        access: WorkspaceAccess,
-        turn: TurnRequest,
-        *,
-        is_disconnected: Callable[[], Awaitable[bool]],
-    ) -> AsyncIterator[AgentStreamEvent]:
+        self, access: WorkspaceAccess, turn: TurnRequest
+    ) -> AsyncGenerator[AgentStreamEvent, None]:
         """Store the user message, then return the turn's event stream.
 
         The server owns history: earlier answered turns come from storage.
@@ -165,7 +156,6 @@ class ChatService:
             self._conversations.artifact_resource(turn.edit_artifact_id),
         )
         request_id = uuid4().hex
-        has_resources = bool(attachments or referenced or editing)
         context = AgentContext(
             user_id=str(access.user_id),
             tenant_id=str(access.workspace_id),
@@ -174,15 +164,15 @@ class ChatService:
             conversation_id=str(turn.conversation_id),
             request_id=request_id,
             history=history,
-            allowed_tool_names=self._tool_names(
-                resources_available=has_resources, file_work=turn.file_work
-            ),
+            allowed_tool_names=self._tool_names(file_work=turn.file_work),
             resources=referenced,
             workspace_instructions=turn.workspace_instructions,
+            file_work=turn.file_work,
         )
         question = await self._conversations.start_turn(
             turn.conversation_id,
             access=access,
+            message_id=turn.question_id,
             content=turn.text,
             attachment_ids=turn.attachment_ids,
             replace_from=turn.replace_from,
@@ -192,11 +182,9 @@ class ChatService:
             if self._sandbox_runtime is not None and turn.file_work
             else None
         )
-        resolver = (
-            self._resource_resolver(access)
-            if self._resource_resolver is not None and has_resources
-            else None
-        )
+        # Built for every turn: documents a search finds are resources too. It only
+        # stores the caller's access; each read is access-checked when it happens.
+        resolver = self._resource_resolver(access) if self._resource_resolver is not None else None
         events = self._agent.run(
             _user_turn(turn.text, attachments, editing=editing),
             context,
@@ -207,7 +195,6 @@ class ChatService:
             events,
             _Turn(access=access, request=turn, question_id=question.id),
             sandbox=sandbox,
-            is_disconnected=is_disconnected,
         )
 
     async def _fold(
@@ -216,14 +203,13 @@ class ChatService:
         turn: _Turn,
         *,
         sandbox: SandboxRuntime | None,
-        is_disconnected: Callable[[], Awaitable[bool]],
-    ) -> AsyncIterator[AgentStreamEvent]:
+    ) -> AsyncGenerator[AgentStreamEvent, None]:
+        """The turn's stream. A client that goes away closes it (``aclose``, which the API
+        does as soon as the response ends): the partial answer is then stored as interrupted."""
         reply = _Reply(turn.request)
         yield reply.created()
         try:
             async for event in events:
-                if await is_disconnected():
-                    break
                 forwarded = reply.accept(event)
                 if forwarded is not None:
                     yield forwarded
@@ -252,18 +238,18 @@ class ChatService:
             artifact_ids=_artifact_ids(sandbox),
         )
 
-    def _tool_names(self, *, resources_available: bool, file_work: bool) -> tuple[str, ...]:
+    def _tool_names(self, *, file_work: bool) -> tuple[str, ...]:
         """The registered chat tools this turn may use.
 
-        Resource tools need a resource; the sandbox tools need the
-        workspace's file-work capability.
+        Resource tools are always offered: any turn can find documents (one
+        resource concept), and every read re-checks access. The sandbox tools
+        need the workspace's file-work capability.
         """
 
         return tuple(
             name
             for name, _ in self._agent.tools.executors()
-            if (resources_available or name not in _RESOURCE_TOOL_NAMES)
-            and (file_work or name not in _SANDBOX_TOOL_NAMES)
+            if file_work or name not in _SANDBOX_TOOL_NAMES
         )
 
 
@@ -283,10 +269,10 @@ class _Reply:
         self._sequence = 0
         self._offset = 0
         self._step_items = 0
-        self._output: list[Item] = []
         self._partial: list[str] = []
         self._answer = ""
         self._annotations: tuple[Any, ...] = ()
+        self._leading = 0
         self._finished = False
         self._failure: ServiceError | None = None
         self._incomplete: str | None = None
@@ -304,19 +290,27 @@ class _Reply:
         return self._answer if self.state == "completed" else "".join(self._partial)
 
     @property
-    def citations(self) -> list[CitationTarget]:
-        """The targets the stored answer cites, once each, in citation order."""
+    def citations(self) -> list[AnswerCitation]:
+        """The stored answer's citations, in first-use order: one per target and quote, with
+        the character offsets (code points) of the ``[n]`` markers of the stored text it is
+        attached to."""
 
         if self.state != "completed":
             return []
-        stored: dict[tuple[object, ...], CitationTarget] = {}
+        stored: dict[tuple[object, ...], tuple[CitationTarget, list[int]]] = {}
         for annotation in self._annotations:
             citation = annotation.get("citation")
             if annotation.get("type") != DOCUMENT_CITATION_TYPE or not isinstance(citation, dict):
                 continue
             target = _annotation_target(citation)
-            stored.setdefault(target.key, target)
-        return list(stored.values())
+            _, markers = stored.setdefault((target.key, target.quote), (target, []))
+            start = annotation.get("start_index")
+            if isinstance(start, int) and 0 <= start - self._leading < len(self._answer):
+                markers.append(start - self._leading)
+        return [
+            AnswerCitation(target=target, markers=tuple(sorted(set(markers))))
+            for target, markers in stored.values()
+        ]
 
     def created(self) -> AgentStreamEvent:
         return self._stamp(ResponseCreatedEvent(response=self._response("in_progress")))
@@ -332,10 +326,13 @@ class _Reply:
             self._partial.clear()
             return None
         if isinstance(event, ResponseCompletedEvent):
-            answer = event.response.final_answer_text.strip()
+            raw = event.response.final_answer_text
+            answer = raw.strip()
             if answer:
                 self._answer = answer
-                self._annotations = event.response.output_annotations
+                # Offsets of the stored text, which is stripped.
+                self._leading = len(raw) - len(raw.lstrip())
+                self._annotations = event.response.final_answer_annotations
             return None
         if isinstance(event, ResponseIncompleteEvent):
             details = event.response.incomplete_details
@@ -352,9 +349,7 @@ class _Reply:
         output_index = getattr(event, "output_index", None)
         if isinstance(output_index, int):
             self._step_items = max(self._step_items, output_index + 1)
-            event = event.model_copy(update={"output_index": self._offset + output_index})
-            if isinstance(event, ResponseOutputItemDoneEvent):
-                self._output.append(event.item)
+            return self._stamp(event, output_index=self._offset + output_index)
         return self._stamp(event)
 
     def fail(self, error: ServiceError) -> None:
@@ -394,18 +389,20 @@ class _Reply:
         error: ResponseError | None = None,
         incomplete_details: IncompleteDetails | None = None,
     ) -> Response:
+        # The output items were streamed as they settled (``response.output_item.done``); the terminal event
+        # carries the status, error and metadata only, so a long turn never ends with every item sent again.
         return Response(
             id=self._response_id,
             status=status,
-            output=tuple(self._output),
             error=error,
             incomplete_details=incomplete_details,
             metadata=self._metadata,
         )
 
-    def _stamp(self, event: AgentStreamEvent) -> AgentStreamEvent:
+    def _stamp(self, event: AgentStreamEvent, **update: Any) -> AgentStreamEvent:
+        # One copy per forwarded event: the sequence number and any re-based output index together.
         self._sequence += 1
-        return event.model_copy(update={"sequence_number": self._sequence})
+        return event.model_copy(update={**update, "sequence_number": self._sequence})
 
 
 def _failure(error: ResponseError | None) -> ServiceError:

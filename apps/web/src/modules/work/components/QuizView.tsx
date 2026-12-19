@@ -6,32 +6,35 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Callout, confirm, EmptyState, ErrorState, IconButton, ItemIcon, Section, SkeletonRows, Tip, toast } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { pct, plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { isSpaceStaff, newWorkHref, workflowsFor } from "../kinds";
 import { parseQuiz, QUIZ_KEYS, serializeQuiz, type QuizQuestion } from "../model";
 import { useArtifactText } from "../queries";
-import { WorkMarkdown } from "./parts";
 import type { WorkViewProps } from "./WorkItemPage";
+import { WorkMarkdown } from "./WorkMarkdown";
 
 /** "Publish to <space>" for a staff quiz still private (preview `quizActions`). Publishing shares it with the space. */
 export function QuizActions({ artifact: a, canEdit, space, actions }: WorkViewProps) {
+  const t = useMessages(workText).quiz;
   if (!canEdit || !space || !isSpaceStaff(space) || a.audience === "SPACE") return null;
   const publish = async () => {
     const ok = await confirm({
-      title: `Công bố cho ${space.displayName}?`,
-      description: `Thành viên của ${space.displayName} có thể mở bài này từ mục Công việc và làm bài.`,
-      confirmLabel: "Công bố",
+      title: t.publishTitle({ space: space.displayName }),
+      description: t.publishText({ space: space.displayName }),
+      confirmLabel: t.publish,
       tone: "accent",
     });
-    if (ok) await actions.setAudience("SPACE", `Đã công bố cho ${space.displayName}`);
+    if (ok) await actions.setAudience("SPACE", t.published({ space: space.displayName }));
   };
   return (
     <Button variant="primary" onPress={() => void publish()} isDisabled={a.state !== "ACTIVE"}>
       <Send className="i" aria-hidden />
-      {`Công bố vào ${space.displayName}`}
+      {t.publishTo({ space: space.displayName })}
     </Button>
   );
 }
@@ -40,10 +43,11 @@ export function QuizActions({ artifact: a, canEdit, space, actions }: WorkViewPr
 export function QuizView(props: WorkViewProps) {
   const { artifact: a, canEdit, space } = props;
   const text = useArtifactText(a);
+  const w = useMessages(workText);
   if (text.isPending && a.revision) return <SkeletonRows rows={6} />;
   if (text.isError)
     return (a.hiddenSourceCount ?? 0) > 0 ? (
-      <Callout tone="warning" icon={TriangleAlert} title="Bài kiểm tra này bị ẩn với bạn" description="Nội dung dùng nguồn bạn không còn mở được. Hãy nhờ chủ sở hữu chia sẻ lại." />
+      <Callout tone="warning" icon={TriangleAlert} title={w.quiz.hiddenTitle} description={w.hiddenText} />
     ) : (
       <ErrorState error={text.error} onRetry={() => void text.refetch()} />
     );
@@ -51,7 +55,7 @@ export function QuizView(props: WorkViewProps) {
   if (!qs)
     return (
       <div className="stack gap-16">
-        <Callout title="Hiển thị nguyên văn" description="Không tách được từng câu hỏi, nên bài kiểm tra được hiển thị đúng như trợ lý đã viết." />
+        <Callout title={w.quiz.rawTitle} description={w.quiz.rawText} />
         <div className="card card--lg">
           <WorkMarkdown text={text.data ?? ""} className="guide-sec__body" />
         </div>
@@ -74,6 +78,7 @@ interface EditState {
 }
 
 function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & { questions: QuizQuestion[] }) {
+  const t = useMessages(workText).quiz;
   const [edit, setEdit] = useState<EditState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const published = a.audience === "SPACE";
@@ -92,34 +97,34 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
   const saveEdit = async () => {
     if (!edit) return;
     if (!edit.q.trim() || edit.options.some((o) => !o.trim())) {
-      setEdit({ ...edit, err: "Nhập câu hỏi và cả bốn đáp án." });
+      setEdit({ ...edit, err: t.fillAll });
       return;
     }
     const q: QuizQuestion = { id: edit.id, q: edit.q.trim(), options: edit.options.map((o) => o.trim()), answer: edit.answer, explain: edit.explain.trim() };
     const next = edit.isNew ? [...questions, q] : questions.map((x) => (x.id === edit.id ? q : x));
     const i = next.findIndex((x) => x.id === edit.id);
-    if (await save(next, edit.isNew ? "Đã thêm một câu hỏi" : `Đã sửa câu hỏi ${i + 1}`)) {
+    if (await save(next, edit.isNew ? t.addedSummary : t.editedSummary(i + 1))) {
       setEdit(null);
-      toast(edit.isNew ? "Đã thêm câu hỏi" : "Đã lưu câu hỏi");
+      toast(edit.isNew ? t.added : t.saved);
     }
   };
   const remove = async (i: number) => {
     if (questions.length === 1) {
-      toast("Bài kiểm tra cần ít nhất một câu hỏi.", { tone: "danger" });
+      toast(t.needOne, { tone: "danger" });
       return;
     }
     const next = questions.filter((_, j) => j !== i);
-    if (await save(next, `Đã xóa câu hỏi ${i + 1}`))
-      toast(`Đã xóa câu hỏi ${i + 1}`, { undo: () => void save(questions, `Đã khôi phục câu hỏi ${i + 1}`) });
+    if (await save(next, t.removed(i + 1)))
+      toast(t.removed(i + 1), { undo: () => void save(questions, t.restoredSummary(i + 1)) });
   };
   const regen = async (q: QuizQuestion, i: number) => {
     setBusy(q.id);
     const ok = await actions.revise(
       { instructions: `Replace only question ${i + 1} (“${q.q}”) with a different question from the materials. Keep every other question and the answer key format exactly as they are.` },
-      { failure: "Không thay được câu hỏi" },
+      { failure: t.replaceFailed },
     );
     setBusy(null);
-    if (ok) toast("Đã thay câu hỏi");
+    if (ok) toast(t.replaced);
   };
   const open = (q: QuizQuestion | null) =>
     setEdit(
@@ -135,13 +140,13 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
           <>
             <Users className="i i-sm" aria-hidden />
             <span>
-              Đã công bố cho <span translate="no">{space?.displayName}</span>
+              {t.publishedToLead} <span translate="no">{space?.displayName}</span>
             </span>
           </>
         ) : (
           <>
             <EyeOff className="i i-sm" aria-hidden />
-            <span>Bản nháp — chỉ nhóm giảng dạy nhìn thấy. Hãy kiểm tra các câu hỏi rồi công bố.</span>
+            <span>{t.draftStatus}</span>
           </>
         )}
       </div>
@@ -161,9 +166,9 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
                 <span className="quiz-q__n">{i + 1}</span>
                 <div className="quiz-q__text">{q.q}</div>
                 <div className="quiz-q__acts" translate="yes">
-                  <IconButton icon={Pencil} tip="Chỉnh sửa" size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
-                  <IconButton icon={RefreshCw} tip="Tạo lại" size="sm" onPress={() => void regen(q, i)} isDisabled={!!edit || !!busy || generating} />
-                  <IconButton icon={Trash2} tip="Gỡ" size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
+                  <IconButton icon={Pencil} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
+                  <IconButton icon={RefreshCw} tip={t.regenerate} size="sm" onPress={() => void regen(q, i)} isDisabled={!!edit || !!busy || generating} />
+                  <IconButton icon={Trash2} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
                 </div>
               </div>
               <ol className="quiz-key">
@@ -174,7 +179,7 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
                     {j === q.answer ? (
                       <span className="quiz-key__tag" translate="yes">
                         <Check className="i i-sm" aria-hidden />
-                        Đúng
+                        {t.correct}
                       </span>
                     ) : null}
                   </li>
@@ -183,7 +188,7 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
               {q.explain ? <div className="quiz-q__explain">{q.explain}</div> : null}
               {q.answer < 0 ? (
                 <div className="quiz-q__foot" translate="yes">
-                  <span className="t-xs muted">Chưa đánh dấu đáp án — hãy sửa câu hỏi để chọn một đáp án.</span>
+                  <span className="t-xs muted">{t.noAnswer}</span>
                 </div>
               ) : null}
             </div>
@@ -195,7 +200,7 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
         <div className="quiz-add">
           <Button variant="tertiary" onPress={() => open(null)} isDisabled={generating}>
             <Plus className="i" aria-hidden />
-            Thêm câu hỏi
+            {t.addQuestion}
           </Button>
         </div>
       )}
@@ -204,52 +209,53 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
 }
 
 function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state: EditState; index: number; onChange: (s: EditState) => void; onSave: () => void; onCancel: () => void }) {
+  const t = useMessages(workText).quiz;
   const missing = e.err ? e.options.map((o) => !o.trim()) : [];
   return (
     <div className="card quiz-q quiz-q--edit" translate="yes">
-      <div className="t-subheading">{e.isNew ? "Câu hỏi mới" : `Sửa câu hỏi ${index + 1}`}</div>
+      <div className="t-subheading">{e.isNew ? t.newQuestion : t.editQuestion(index + 1)}</div>
       <TextField className="field" value={e.q} onChange={(q) => onChange({ ...e, q, err: "" })} isInvalid={!!e.err && !e.q.trim()} isRequired autoFocus>
-        <Label>Câu hỏi</Label>
+        <Label>{t.question}</Label>
         <TextArea rows={2} translate="no" />
       </TextField>
       <div className="field">
         <span className="label">
-          Câu trả lời<span className="label__req" aria-hidden="true">*</span>
+          {t.answers}<span className="label__req" aria-hidden="true">*</span>
         </span>
         <div className="quiz-edit__opts">
           {e.options.map((o, j) => (
             <div key={j} className="quiz-edit__opt">
-              <Tip content="Đánh dấu là đúng">
+              <Tip content={t.markCorrect}>
                 <button
                   type="button"
                   className={`quiz-edit__key${e.answer === j ? " is-on" : ""}`}
                   aria-pressed={e.answer === j}
-                  aria-label={`Đánh dấu đáp án ${QUIZ_KEYS[j]} là đúng`}
+                  aria-label={t.markAnswer(QUIZ_KEYS[j])}
                   onClick={() => onChange({ ...e, answer: j })}
                 >
                   {e.answer === j ? <Check className="i i-sm" aria-hidden /> : QUIZ_KEYS[j]}
                 </button>
               </Tip>
               <TextField
-                aria-label={`Đáp án ${QUIZ_KEYS[j]}`}
+                aria-label={t.answer(QUIZ_KEYS[j])}
                 value={o}
                 onChange={(v) => onChange({ ...e, options: e.options.map((x, k) => (k === j ? v : x)), err: "" })}
                 isInvalid={missing[j]}
                 className="grow"
               >
-                <Input placeholder={`Đáp án ${QUIZ_KEYS[j]}`} translate="no" />
+                <Input placeholder={t.answer(QUIZ_KEYS[j])} translate="no" />
               </TextField>
             </div>
           ))}
         </div>
-        <div className="description">Chọn một chữ cái để đánh dấu đáp án đúng.</div>
+        <div className="description">{t.markHelp}</div>
       </div>
       <TextField className="field" value={e.explain} onChange={(explain) => onChange({ ...e, explain })}>
         <Label>
-          Giải thích <span className="label__opt">(không bắt buộc)</span>
+          {t.explanation} <span className="label__opt">{t.optional}</span>
         </Label>
         <TextArea rows={2} translate="no" />
-        <span className="description">Sinh viên thấy nội dung này sau khi trả lời.</span>
+        <span className="description">{t.explanationHelp}</span>
       </TextField>
       {e.err ? (
         <div className="field-error" role="alert">
@@ -260,10 +266,10 @@ function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state
       <div className="quiz-edit__foot">
         <span className="grow" />
         <Button variant="ghost" onPress={onCancel}>
-          Hủy
+          {t.cancel}
         </Button>
         <Button variant="primary" onPress={onSave}>
-          Lưu
+          {t.save}
         </Button>
       </div>
     </div>
@@ -278,6 +284,7 @@ interface Attempt {
 }
 
 function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps & { questions: QuizQuestion[]; practice: boolean }) {
+  const t = useMessages(workText);
   const router = useRouter();
   const { settings } = useWorkspace();
   const [mode, setMode] = useState<"start" | "taking" | "result">("start");
@@ -285,7 +292,7 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
   const [answers, setAnswers] = useState<(number | null)[]>([]);
   const [last, setLast] = useState<Attempt | null>(null);
   const keyed = qs.filter((q) => q.answer >= 0);
-  if (!keyed.length) return <EmptyState icon={List} title="Bài kiểm tra này chưa có câu hỏi" boxed />;
+  if (!keyed.length) return <EmptyState icon={List} title={t.quiz.noQuestions} boxed />;
 
   const n = keyed.length;
   const scroll = () => document.getElementById("scroll")?.scrollTo({ top: 0 });
@@ -300,16 +307,16 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
     setLast({ answers: picked, score });
     setMode("result");
     scroll();
-    toast(`Đúng ${score}/${n} câu`);
+    toast(t.quiz.scored({ score, total: n }));
   };
   const submit = async () => {
     const picked = keyed.map((_, j) => answers[j] ?? null);
     const open = picked.filter((x) => x === null).length;
     if (practice && !open) return finish(picked);
     const ok = await confirm({
-      title: open ? `Nộp bài với ${plural(open, "câu chưa trả lời")}?` : "Nộp bài?",
-      description: open ? "Câu chưa trả lời được tính là sai." : "Bạn sẽ thấy điểm số và lý do mỗi đáp án đúng.",
-      confirmLabel: "Gửi",
+      title: open ? t.quiz.submitWithOpen(open) : t.quiz.submitTitle,
+      description: open ? t.quiz.openCountWrong : t.quiz.submitText,
+      confirmLabel: t.quiz.submit,
       tone: "accent",
     });
     if (ok) finish(picked);
@@ -324,10 +331,10 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
     return (
       <div className="card card--lg quiz-take">
         <div className="quiz-take__top">
-          <span className="t-sm medium">{`Câu ${i + 1}/${n}`}</span>
-          <span className="t-sm muted num">{`${answered} đã trả lời`}</span>
+          <span className="t-sm medium">{t.quiz.progress({ at: i + 1, total: n })}</span>
+          <span className="t-sm muted num">{t.quiz.answered(answered)}</span>
         </div>
-        <ProgressBar aria-label={`Câu ${i + 1}/${n}`} value={((i + 1) / n) * 100}>
+        <ProgressBar aria-label={t.quiz.progress({ at: i + 1, total: n })} value={((i + 1) / n) * 100}>
           <ProgressBar.Track>
             <ProgressBar.Fill />
           </ProgressBar.Track>
@@ -359,7 +366,7 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
           <div className={`quiz-feedback ${right ? "is-right" : "is-wrong"}`} role="status">
             <div className="quiz-feedback__title">
               {right ? <CircleCheck className="i i-sm" aria-hidden /> : <CircleX className="i i-sm" aria-hidden />}
-              {right ? "Đúng" : `Chưa đúng — đáp án là ${QUIZ_KEYS[q.answer]}`}
+              {right ? t.quiz.correct : t.quiz.notQuite(QUIZ_KEYS[q.answer])}
             </div>
             {q.explain ? <p translate="no">{q.explain}</p> : null}
           </div>
@@ -367,20 +374,20 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
         <div className="quiz-take__nav">
           <Button variant="tertiary" onPress={() => setI(Math.max(0, i - 1))} isDisabled={i === 0}>
             <ArrowLeft className="i" aria-hidden />
-            Quay lại
+            {t.quiz.back}
           </Button>
           <Button variant="ghost" onPress={() => setMode(last ? "result" : "start")}>
-            Thoát
+            {t.quiz.exit}
           </Button>
           <span className="grow" />
           {i === n - 1 ? (
             <Button variant="primary" onPress={() => void submit()}>
               <Check className="i" aria-hidden />
-              {practice ? "Xem kết quả" : "Gửi"}
+              {practice ? t.quiz.seeResults : t.quiz.submit}
             </Button>
           ) : (
             <Button variant={ans !== null ? "primary" : "tertiary"} onPress={() => setI(i + 1)}>
-              Tiếp
+              {t.quiz.next}
               <ArrowRight className="i" aria-hidden />
             </Button>
           )}
@@ -392,7 +399,7 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
   if (mode === "result" && last) {
     const p = pct(last.score, n);
     const missed = keyed.filter((q, j) => last.answers[j] !== q.answer);
-    const msg = p >= 80 ? "Kết quả tốt." : p >= 50 ? "Nền tảng tốt — còn vài điểm cần ôn lại." : "Nên xem lại tài liệu.";
+    const msg = p >= 80 ? t.quiz.strong : p >= 50 ? t.quiz.good : t.quiz.weak;
     const canGuide = (space ? workflowsFor(settings, space) : []).some((f) => f.id === "STUDY_GUIDE");
     const short = (a.displayName ?? "").split(" — ")[0];
     return (
@@ -400,7 +407,7 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
         <div className="card card--lg quiz-score">
           <div className="quiz-score__row">
             <div>
-              <div className="t-label">Điểm của bạn</div>
+              <div className="t-label">{t.quiz.yourScore}</div>
               <div className="quiz-score__num num">
                 {last.score}
                 <span>/{n}</span>
@@ -409,17 +416,17 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
             <div className="grow">
               <div className="t-subheading">{msg}</div>
               <div className="t-sm muted">
-                {p}%{missed.length ? `· ${plural(missed.length, "question")} cần ôn lại` : ""}
+                {t.quiz.scoreLine({ pct: p, missed: missed.length })}
               </div>
             </div>
           </div>
-          <ProgressBar aria-label="Điểm" value={p} color={p >= 80 ? "success" : p >= 50 ? "warning" : "danger"}>
+          <ProgressBar aria-label={t.quiz.score} value={p} color={p >= 80 ? "success" : p >= 50 ? "warning" : "danger"}>
             <ProgressBar.Track>
               <ProgressBar.Fill />
             </ProgressBar.Track>
           </ProgressBar>
           <div className="quiz-next">
-            <div className="t-label">Bước tiếp theo</div>
+            <div className="t-label">{t.quiz.nextStep}</div>
             <div className="row gap-8 wrap">
               {canGuide ? (
                 <Button
@@ -430,23 +437,23 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
                         workflow: "STUDY_GUIDE",
                         space: a.space ? resourceId(a.space) : undefined,
                         docs: a.sourceItems,
-                        title: missed.length ? `${short} — những câu tôi làm sai` : `${short} — tài liệu ôn tập`,
+                        title: missed.length ? t.titles.missed(short) : t.titles.studyGuide(short),
                       }),
                     )
                   }
                 >
                   <BookOpen className="i" aria-hidden />
-                  {missed.length ? "Tạo tài liệu ôn tập về phần tôi làm sai" : "Tạo tài liệu ôn tập"}
+                  {missed.length ? t.quiz.guideMissed : t.quiz.guide}
                 </Button>
               ) : null}
               <Button variant="tertiary" onPress={start}>
                 <RotateCcw className="i" aria-hidden />
-                Thử lại
+                {t.quiz.tryAgain}
               </Button>
             </div>
           </div>
         </div>
-        <Section title="Bài làm của bạn">
+        <Section title={t.quiz.yourAnswers}>
           <div className="quiz-list" translate="no">
             {keyed.map((q, j) => {
               const ans = last.answers[j];
@@ -454,7 +461,7 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
               return (
                 <div key={q.id} className="card quiz-q quiz-q--review">
                   <div className="quiz-q__head">
-                    <span className={`quiz-q__n ${ok ? "is-right" : "is-wrong"}`} aria-label={ok ? "Đúng" : "Sai"}>
+                    <span className={`quiz-q__n ${ok ? "is-right" : "is-wrong"}`} aria-label={ok ? t.quiz.correct : t.quiz.incorrect}>
                       {ok ? <Check className="i i-sm" aria-hidden /> : <X className="i i-sm" aria-hidden />}
                     </span>
                     <div className="quiz-q__text">
@@ -469,12 +476,12 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
                         {k === q.answer ? (
                           <span className="quiz-key__tag" translate="yes">
                             <Check className="i i-sm" aria-hidden />
-                            {k === ans ? "Câu trả lời của bạn" : "Đáp án đúng"}
+                            {k === ans ? t.quiz.yourAnswer : t.quiz.correctAnswer}
                           </span>
                         ) : k === ans ? (
                           <span className="quiz-key__tag" translate="yes">
                             <X className="i i-sm" aria-hidden />
-                            Câu trả lời của bạn
+                            {t.quiz.yourAnswer}
                           </span>
                         ) : null}
                       </li>
@@ -482,7 +489,7 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
                   </ol>
                   {ans === null ? (
                     <div className="t-xs muted" translate="yes">
-                      Chưa trả lời
+                      {t.quiz.notAnswered}
                     </div>
                   ) : null}
                   {q.explain ? <div className="quiz-q__explain">{q.explain}</div> : null}
@@ -499,24 +506,24 @@ function TakeFlow({ artifact: a, space, questions: qs, practice }: WorkViewProps
     <div className="card card--lg quiz-start">
       <ItemIcon icon={practice ? Play : CircleCheck} tone="accent" />
       <div>
-        <h2 className="t-heading">{practice ? "Bài luyện tập" : "Bắt đầu khi bạn sẵn sàng"}</h2>
+        <h2 className="t-heading">{practice ? t.quiz.practiceTitle : t.quiz.readyTitle}</h2>
         <p className="t-sm muted mt-4">
-          {practice ? "Mỗi câu trả lời được chấm và giải thích ngay." : "Trả lời tất cả câu hỏi rồi nộp bài. Bạn sẽ thấy điểm số và lý do mỗi đáp án đúng."}
+          {practice ? t.quiz.practiceText : t.quiz.readyText}
         </p>
       </div>
       <div className="quiz-facts">
         <span className="quiz-fact">{plural(n, "question")}</span>
-        <span className="quiz-fact">Không giới hạn thời gian</span>
-        {practice ? <span className="quiz-fact">Phản hồi tức thì</span> : null}
+        <span className="quiz-fact">{t.quiz.noTimeLimit}</span>
+        {practice ? <span className="quiz-fact">{t.quiz.instantFeedback}</span> : null}
       </div>
       <div className="row gap-8 wrap">
         <Button variant="primary" onPress={start}>
           <Play className="i" aria-hidden />
-          {last ? "Thử lại" : "Bắt đầu làm bài"}
+          {last ? t.quiz.tryAgain : t.quiz.start}
         </Button>
         {last ? (
           <Button variant="tertiary" onPress={() => setMode("result")}>
-            Xem kết quả gần nhất
+            {t.quiz.lastResult}
           </Button>
         ) : null}
       </div>

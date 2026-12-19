@@ -3,6 +3,10 @@
 import { Toast, toast as heroToast } from "@heroui/react";
 import { AlertCircle, CheckCircle2, Info, type LucideIcon } from "lucide-react";
 
+import { uiText } from "@/i18n/messages/ui";
+import { announce } from "@/lib/announce";
+import { textOf } from "@/lib/i18n";
+
 /** Toast tone: `success` (default) confirms a change, `danger` reports a failure, `accent`/`warning` inform. */
 export type ToastTone = "success" | "danger" | "accent" | "warning";
 
@@ -21,13 +25,18 @@ export interface ToastOptions {
 const TONE_ICON: Record<ToastTone, LucideIcon> = { success: CheckCircle2, danger: AlertCircle, accent: Info, warning: AlertCircle };
 
 /**
- * Shows a toast (preview `toast(msg, { tone, action })`) through HeroUI's toast queue.
- * Mutations update data, then confirm with a toast; offer `undo` where the change is cheaply reversible.
- * Returns the toast id (`closeToast(id)` dismisses it).
+ * Shows a toast (preview `toast(msg, { tone, action })`) through HeroUI's toast queue — only when it carries something
+ * to do (Undo, Open, Try again) or a problem (`warning`, `danger`). A plain confirmation is the visible change itself:
+ * it is only announced to screen readers (feedback-design-system §1). Returns the toast id (`closeToast(id)` dismisses
+ * it), or "" when nothing is shown.
  */
 export function toast(message: string, options: ToastOptions = {}): string {
   const tone = options.tone ?? "success";
-  const action = options.undo ? { label: "Hoàn tác", onPress: options.undo } : options.action;
+  const action = options.undo ? { label: textOf(uiText).undo, onPress: options.undo } : options.action;
+  if (!action && (tone === "success" || tone === "accent")) {
+    announce(message);
+    return "";
+  }
   const Icon = TONE_ICON[tone];
   const id: string = heroToast(message, {
     variant: tone,
@@ -50,7 +59,9 @@ export function toast(message: string, options: ToastOptions = {}): string {
 }
 
 /** Dismisses a toast returned by {@link toast}. */
-export const closeToast = (id: string) => heroToast.close(id);
+export const closeToast = (id: string) => {
+  if (id) heroToast.close(id);
+};
 
 /**
  * Toast region; mount once in the root providers. A small note in the bottom-right corner, three visible, 360 px wide;

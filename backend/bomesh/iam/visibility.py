@@ -188,6 +188,28 @@ async def is_visible(
     return _readable(node.item_kind, bool(node.is_published), held)
 
 
+async def visible_items(
+    authorizer: Authorizer, principal: Principal, refs: Iterable[ItemRef]
+) -> list[ItemRef]:
+    """The ``refs`` visible to the caller (:func:`is_visible` of each), in order, in a
+    number of queries constant in the items: one ancestry query and one grants query."""
+    wanted = list(dict.fromkeys(refs))
+    paths = await authorizer.ancestries(ref.item_id for ref in wanted)
+    held = await authorizer.collection_permissions_many(
+        principal, ((ref.item_id, False) for ref in wanted)
+    )
+    visible: list[ItemRef] = []
+    for ref in wanted:
+        path = paths[ref.item_id]
+        if not path or path[0].tenant_id != ref.workspace_id:
+            continue
+        if any(node.deleted_at is not None for node in path):
+            continue
+        if _readable(path[0].item_kind, bool(path[0].is_published), held[(ref.item_id, False)]):
+            visible.append(ref)
+    return visible
+
+
 async def visible_to(
     authorizer: Authorizer, user_ids: Iterable[UUID], refs: Iterable[ItemRef]
 ) -> dict[ItemRef, frozenset[UUID]]:
@@ -392,5 +414,6 @@ __all__ = [
     "is_visible",
     "item_visibility",
     "require_visible_item",
+    "visible_items",
     "visible_to",
 ]

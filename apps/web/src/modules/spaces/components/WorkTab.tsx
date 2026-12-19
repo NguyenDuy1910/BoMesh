@@ -6,6 +6,8 @@ import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 
 import { EmptyState, Gate, List, Pager, SkeletonRows } from "@/components/ui";
+import { spacesText } from "@/i18n/messages/spaces";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { WorkItemRow, isSpaceStaff, newWorkHref, workflowsFor, type Workflow } from "@/modules/work";
 
@@ -17,16 +19,17 @@ const PAGE = 20;
 
 /** Work (preview `workTab`): the same work row as /work, without the space's name. */
 export function WorkTab({ view }: { view: SpaceView }) {
+  const t = useMessages(spacesText);
   const { settings } = useWorkspace();
   const router = useRouter();
   const works = useSpaceArtifactPages(view.sid, PAGE);
   const wf = workflowsFor(settings, view.space);
   const rows = works.data?.artifacts ?? [];
   const start = (w: Workflow) => newWorkHref({ workflow: w.id, space: view.sid });
-  const menu = (flows: readonly Workflow[], label: string, variant: "tertiary" | "ghost") => (
+  const menu = (flows: readonly Workflow[], label: string, variant: "tertiary" | "ghost", plus: boolean) => (
     <Menu label={label} nodes={flows.map((w) => ({ id: w.id, label: w.label, icon: w.icon, run: () => router.push(start(w)) }))}>
       <Button variant={variant}>
-        {label === "Mới" ? <Plus aria-hidden /> : null}
+        {plus ? <Plus aria-hidden /> : null}
         {label}
         <ChevronDown aria-hidden />
       </Button>
@@ -42,19 +45,15 @@ export function WorkTab({ view }: { view: SpaceView }) {
           {w.label}
         </NextLink>
       ))}
-      {wf.length > 2 ? menu(wf.slice(2), "Thêm", "ghost") : null}
+      {wf.length > 2 ? menu(wf.slice(2), t.work.more, "ghost", false) : null}
     </>
   );
   const empty = (
     <EmptyState
       icon={Sparkles}
       boxed
-      title="Chưa có công việc"
-      description={
-        view.staff
-          ? "Những gì bạn tạo từ tài liệu của cộng đồng sẽ xuất hiện ở đây. Bản nháp ở chế độ riêng tư cho đến khi bạn chia sẻ hoặc gửi duyệt."
-          : "Nội dung bạn tạo và công việc nhóm chia sẻ sẽ hiển thị tại đây."
-      }
+      title={t.work.emptyTitle}
+      description={view.staff ? t.work.emptyStaff : t.work.emptyMember}
       actions={wf.length ? starts : null}
     />
   );
@@ -67,7 +66,7 @@ export function WorkTab({ view }: { view: SpaceView }) {
       {only.label}
     </NextLink>
   ) : (
-    menu(wf, "Mới", "tertiary")
+    menu(wf, t.work.new, "tertiary", true)
   );
 
   return (

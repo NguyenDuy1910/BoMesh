@@ -7,7 +7,7 @@
    action — Open full document, at the same passage. Ask about this document and Download sit beside it as quiet buttons (two
    actions don't need a ⋯). Editing, sharing and versions live in the Reader.
 
-   X.preview.open({ cites?: [Citation], n?, from?, id?, q? }) — X.openCitation (content.js) is how citations get here.
+   X.preview.open({ cites?: [Citation], n?, k?, from?, id?, q? }) — X.openCitation (content.js) is how citations get here.
    A['doc-preview'] reads data-id / data-q / data-cite (X.cite.data) from the clicked element. Prefix: pv-. */
 (() => {
   'use strict';
@@ -47,7 +47,9 @@
     // Step through the cited passages document by document, in the order the answer first cites each document.
     const order = [...new Set(cites.map(c => c.item))];
     cites = cites.map((c, k) => ({ c, k })).sort((a, b) => order.indexOf(a.c.item) - order.indexOf(b.c.item) || a.k - b.k).map(x => x.c);
-    const i = Math.max(0, cites.findIndex(c => c.n != null && +c.n === +p.n));
+    // An answer's marker (`k`) opens on the citation standing behind it; a number (`n`) on its document's first.
+    const atMarker = p.k != null ? cites.findIndex(c => c.markers?.includes(+p.k)) : -1;
+    const i = atMarker >= 0 ? atMarker : Math.max(0, cites.findIndex(c => c.n != null && +c.n === +p.n));
     S.ui.docPrev = { id: p.id || cites[0]?.item, cites: cites.length ? cites : null, i, match, from: p.from || '', scroll: true, loading: false };
     // A document drawer underneath (older entry points) would only compete with the preview.
     if (S.drawer) { S.drawer = null; renderLayer(); }
@@ -124,7 +126,7 @@
   };
   /** Open full document: the Reader at the same passage (pinned, so a table row stays the row that was cited). */
   A['pv-open'] = () => { const c = current(); if (!c) return; if (c.cite) X.rdr.pin(c.cite); closeModal(); go(fullHref(c)); };
-  A['pv-ask'] = el => { const d = docById(el.dataset.id); if (!d) return; closeModal(); go('/doc/' + d.id + '?ask=1'); };
+  A['pv-ask'] = el => { const d = docById(el.dataset.id); if (!d) return; closeModal(); A['chat-ask']?.({ dataset: { doc: d.id } }); };
   A['pv-download'] = el => { const d = docById(el.dataset.id); if (d) X.downloadDocument?.(d); };
   /** Generic entry point: any element with data-act="doc-preview" data-id="…" (optionally data-q, or data-cite for a citation). */
   A['doc-preview'] = el => {

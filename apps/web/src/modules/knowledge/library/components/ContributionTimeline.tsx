@@ -4,7 +4,9 @@ import { Spinner } from "@heroui/react";
 import clsx from "clsx";
 import { Check, CircleDashed, Clock, LoaderCircle, Minus, TriangleAlert, type LucideIcon } from "lucide-react";
 
+import { libraryText } from "@/i18n/messages/library";
 import { fmtDateTime, rel, relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import type { Contribution } from "../../api";
 import { progressSteps, timelineSteps, type ContributionEventView, type ProgressState } from "../contributions";
@@ -12,8 +14,9 @@ import { useContributionViews, type ContributionView } from "../useContributionV
 
 /** The history list (preview `X.ctb.timeline`) for an already resolved contribution view. `quoted`: the event the state alert shows. */
 export function TimelineSteps({ view, compact = false, quoted }: { view: ContributionView; compact?: boolean; quoted?: ContributionEventView }) {
+  const t = useMessages(libraryText);
   const steps = timelineSteps(view.contribution, view.ctx, quoted);
-  if (!steps.length) return <p className="t-sm muted">Chưa có lịch sử.</p>;
+  if (!steps.length) return <p className="t-sm muted">{t.timeline.empty}</p>;
   return (
     <ol className={clsx("ctb-tl", compact && "ctb-tl--compact")}>
       {steps.map((s, i) => (
@@ -57,12 +60,12 @@ const PROG_ICON: Readonly<Record<ProgressState, readonly [LucideIcon, string]>> 
   skipped: [Minus, ""],
   todo: [CircleDashed, ""],
 };
-const PROG_SR: Readonly<Record<ProgressState, string>> = { done: "Xong", current: "Đang xử lý", issue: "Cần chú ý", skipped: "Đã bỏ qua", todo: "Chưa" };
 
 /** Submitted → Analyzed → In review → Approved → Published (preview `stepper`, the Studio's `.flow-steps`). */
 export function ProgressStepper({ view }: { view: ContributionView }) {
+  const t = useMessages(libraryText);
   return (
-    <ol className="flow-steps" aria-label="Tiến độ">
+    <ol className="flow-steps" aria-label={t.progress.label}>
       {progressSteps(view.contribution, view.ctx).map((s) => {
         const [Icon, tone] = s.busy ? ([LoaderCircle, "accent"] as const) : PROG_ICON[s.state];
         return (
@@ -73,7 +76,7 @@ export function ProgressStepper({ view }: { view: ContributionView }) {
             <div className="grow">
               <div className="t-sm">
                 <span className="medium">{s.label}</span>
-                <span className="sr-only">{PROG_SR[s.state]}</span>
+                <span className="sr-only">{t.progress.state[s.state]}</span>
               </div>
               <div className="flow-steps__text">
                 {s.text}

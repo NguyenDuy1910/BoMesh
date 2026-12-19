@@ -1,0 +1,177 @@
+@use '../abstracts' as *;
+
+// Product screenshot presented in a browser-like window.
+.frame {
+  position: relative;
+  overflow: hidden;
+  border-radius: radius('lg');
+  background: color('surface');
+  box-shadow: shadow('frame');
+
+  &__bar {
+    display: flex;
+    align-items: center;
+    gap: space(3);
+    height: 2.25rem;
+    padding-inline: space(4);
+    border-bottom: 1px solid color('border');
+    background: color('bg-subtle');
+  }
+
+  &__dots {
+    display: inline-flex;
+    gap: 6px;
+
+    i {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: color('border-strong');
+    }
+  }
+
+  &__title {
+    margin-inline: auto;
+    padding: 2px space(6);
+    border-radius: radius('pill');
+    background: color('surface');
+    color: color('text-subtle');
+    @include type('caption');
+    transform: translateX(-1.5rem);
+  }
+
+  &__img {
+    width: 100%;
+    height: auto;
+  }
+
+  // Link on the right of the bar (e.g. open full screen).
+  &__action {
+    display: inline-flex;
+    align-items: center;
+    gap: space(1);
+    padding: 2px space(2);
+    border-radius: radius('sm');
+    color: color('primary');
+    @include type('caption');
+    font-weight: weight('semibold');
+    @include transition(background-color);
+
+    &:hover {
+      background: color('primary-tint');
+    }
+  }
+
+  // Centered title when the bar also has an action on the right.
+  &--try .frame__title {
+    transform: none;
+
+    @include respond-below(sm) {
+      display: none;
+    }
+  }
+
+  &--try .frame__action {
+    @include respond-below(sm) {
+      margin-left: auto;
+    }
+  }
+
+  &--try {
+    border-radius: radius('xl');
+  }
+
+  &--hero {
+    border-radius: radius('xl');
+
+    @include respond(md) {
+      border: 6px solid color('surface', 0.7);
+    }
+  }
+
+  &--dark {
+    border-radius: radius('xl');
+    background: color('dark-surface');
+    box-shadow: shadow('frame-dark');
+
+    .frame__bar {
+      border-bottom-color: color('dark-border');
+      background: color('dark-surface-raised');
+    }
+
+    .frame__dots i {
+      background: color('dark-border');
+    }
+
+    .frame__title {
+      background: color('dark-surface');
+      color: color('dark-text-muted');
+    }
+  }
+
+  // Smaller screenshot overlapping a larger one.
+  &--inset {
+    position: absolute;
+    right: -4%;
+    bottom: -10%;
+    width: 46%;
+    border-radius: radius('md');
+    box-shadow: shadow('lg'), 0 0 0 1px color('border');
+
+    @include respond-below(sm) {
+      right: -2%;
+      width: 58%;
+    }
+  }
+}
+
+// Floating label pinned to a screenshot.
+.callout {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: space(3);
+  max-width: 16rem;
+  padding: space(3) space(4);
+  border: 1px solid color('border');
+  border-radius: radius('lg');
+  background: color('surface', 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: shadow('lg');
+  @include type('caption');
+  font-weight: weight('regular');
+  color: color('text-muted');
+
+  strong {
+    display: block;
+    color: color('text');
+    @include type('small');
+    font-weight: weight('semibold');
+  }
+
+  &__icon {
+    @include icon-tile(2.25rem, color('success-soft'), color('success'));
+    border-radius: radius('sm');
+
+    &--accent {
+      background: color('primary-tint');
+      color: color('primary');
+    }
+  }
+
+  @include motion-safe {
+    animation: callout-float 7s ease-in-out infinite;
+  }
+}
+
+@keyframes callout-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+
+  50% {
+    transform: translateY(-8px);
+  }
+}

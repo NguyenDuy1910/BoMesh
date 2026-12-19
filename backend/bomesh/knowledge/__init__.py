@@ -35,6 +35,8 @@ class DocumentFacts:
     updated_at: datetime | None = None
     #: Display name of the collection the document lives in (its parent).
     collection_title: str | None = None
+    #: ID of that collection: a resource the agent can list (every document of a folder).
+    collection_id: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

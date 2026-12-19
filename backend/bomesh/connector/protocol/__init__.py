@@ -5,8 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, Protocol, runtime_checkable
-from uuid import UUID
+from typing import Any
 
 from .access import AccessEffect, AccessPolicy, AccessRule, DirectAccess, EffectiveAccess, Principal
 from .changes import ChangeType, ItemChange
@@ -33,28 +32,6 @@ class ProviderCacheEntry:
         return self.expires_at is not None and self.expires_at <= datetime.now(UTC)
 
 
-@runtime_checkable
-class ProviderFileCache(Protocol):
-    """Provider-reference cache boundary used outside connector adapters."""
-
-    async def get(
-        self,
-        document_id: UUID,
-        *,
-        provider: str,
-        provider_version: str,
-    ) -> ProviderCacheEntry | None: ...
-
-    async def put(
-        self,
-        document_id: UUID,
-        entry: ProviderCacheEntry,
-    ) -> None: ...
-
-    async def invalidate(self, document_id: UUID, *, provider: str) -> None: ...
-
-    async def clear(self, document_id: UUID) -> None: ...
-
 __all__ = [
     "AccessEffect", "AccessPolicy", "AccessRule", "AnyItem",
     "ChangeType", "Chunk",
@@ -63,7 +40,7 @@ __all__ = [
     "ConnectorScope", "DirectAccess", "DocumentItem", "DocumentKind",
     "EffectiveAccess", "Hierarchy", "Item", "ItemChange",
     "ItemFailure", "Principal", "ProviderCacheEntry",
-    "ProviderFileCache", "SourceCheckpoint",
+    "SourceCheckpoint",
     "SlimItem", "SourceIdentity", "SourceProvider",
     "RawObjectStore", "StorageObject",
 ]

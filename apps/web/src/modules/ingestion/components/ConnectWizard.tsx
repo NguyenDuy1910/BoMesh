@@ -8,9 +8,9 @@ import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from
 import clsx from "clsx";
 
 import { AppIcon, Callout, ChoiceGroup, Disclosure, EmptyState, ErrorState, LinkButton, SearchInput, SkeletonRows, Tip, toast } from "@/components/ui";
+import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
-import { serverText } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createBase, getItemIamPolicy, setItemIamPolicy } from "@/modules/knowledge/bases/api";
 import { accessInfo, withGeneralAccess } from "@/modules/knowledge/bases/model";
@@ -20,7 +20,7 @@ import { connectConfluence, isCancelled, signInAgain, signInNew, TokenRejected }
 import { browseResources, createSource, requestConnector, type Connection, type Connector, type PublishingPolicy, type Source } from "../api";
 import { addChildren, checkState, claimOf, EMPTY_TREE, matches, pathOf, ROOT, sourceNameFor, toggleSelection, type ContentNode, type ContentTree } from "../content-tree";
 import { confluenceErrors, connectedConfluenceHosts, EMPTY_CONFLUENCE, type ConfluenceErrors } from "../connect-form";
-import { accountLabel, appKey, appName, POLICY_CHOICES, providerOf, sourceHref, sourceName } from "../model";
+import { accountLabel, appKey, appName, policyChoices, providerOf, sourceHref, sourceName } from "../model";
 import { closeIngestionOverlay, type WizardOptions } from "../overlays";
 import { useConnections, useConnectors, useInvalidateIngestion, useMyConnectorRequests, useSources } from "../queries";
 import { DEFAULT_DRAFT, draftText, scheduleFor, tzShort, type ScheduleDraft } from "../schedule";
@@ -28,7 +28,8 @@ import { CONFLUENCE, ConfluenceFields, focusInvalid, revalidate, usePendingSignI
 import { OptionSelect, ScheduleFields } from "./ScheduleFields";
 import { useCollectionIndex } from "./shared";
 
-const STEPS = ["Ứng dụng", "Tài khoản", "Nội dung", "Đích đến"] as const;
+/** Wizard steps; their labels are `wizard.steps[step]` in the Sources catalog. */
+const STEPS = ["app", "account", "content", "destination"] as const;
 const NEW_ACCOUNT = "new";
 const NEW_COLLECTION = "__new";
 const GOOGLE_DRIVE = "connectors/google_drive";
@@ -45,6 +46,7 @@ const words = (s: string) => s.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((x)
  */
 export function ConnectWizard({ options }: { options: WizardOptions }) {
   const { id, workspace } = useWorkspace();
+  const t = useMessages(ingestionText);
   const router = useRouter();
   const qc = useQueryClient();
   const refresh = useInvalidateIngestion();
@@ -91,7 +93,8 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
   const accounts = (connections.data ?? []).filter((c) => c.connector === app && c.state !== "AUTHORIZING");
   const hosts = connectedConfluenceHosts(connections.data ?? []);
   const provider = providerOf(app);
-  const noun = app === GOOGLE_DRIVE ? "thư mục" : "cộng đồng và trang";
+  /** What the app syncs: folders (Drive) or spaces and pages (Confluence). */
+  const kind = app === GOOGLE_DRIVE ? t.wizard.folders : t.wizard.spaces;
 
   // Preselect a usable account on the Account step.
   useEffect(() => {
@@ -210,14 +213,14 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
       const connection = await pending.current.done;
       refresh();
       setAccount(connection.name ?? "");
-      if (existing) toast(`Đã kết nối lại ${appName(app)}`);
+      if (existing) toast(t.common.reconnected({ app: appName(app) }));
       else {
-        toast(`Đã kết nối ${accountLabel(connection)}`);
+        toast(t.common.connected({ name: accountLabel(connection) }));
         goto(3);
       }
     } catch (error) {
       if (error instanceof ApiError) setSignInError(errorMessage(error));
-      else if (!isCancelled(error)) setSignInError(`${provider} chưa xác nhận việc đăng nhập. Hãy thử lại hoặc dùng tài khoản khác.`);
+      else if (!isCancelled(error)) setSignInError(t.wizard.signInFailed({ provider }));
     } finally {
       pending.current = null;
       setWaiting("");
@@ -234,7 +237,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
       refresh();
       setConf(EMPTY_CONFLUENCE);
       setAccount(connection.name ?? "");
-      toast(`Đã kết nối ${accountLabel(connection)}`);
+      toast(t.common.connected({ name: accountLabel(connection) }));
       goto(3);
     } catch (error) {
       setConfErrors({ token: error instanceof TokenRejected ? error.message : errorMessage(error) });
@@ -248,14 +251,14 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
 
   function newNameError(v: string): string {
     const n = v.trim();
-    if (!n) return "Đặt tên cho kho tài liệu mới.";
-    if ((collections.data ?? []).some((b) => (b.displayName ?? "").trim().toLowerCase() === n.toLowerCase())) return "Đã có kho tài liệu với tên này.";
+    if (!n) return t.wizard.nameNew;
+    if ((collections.data ?? []).some((b) => (b.displayName ?? "").trim().toLowerCase() === n.toLowerCase())) return t.wizard.nameTaken;
     return "";
   }
 
   async function submit() {
     const next: typeof errors = {};
-    if (!collection) next.collection = "Chọn nơi lưu tài liệu.";
+    if (!collection) next.collection = t.wizard.pickCollection;
     if (collection === NEW_COLLECTION) {
       const e = newNameError(newName);
       if (e) next.newName = e;
@@ -293,8 +296,8 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
       refresh();
       closeIngestionOverlay();
       const first = created[0];
-      toast(created.length === 1 ? "Đã kết nối. Đã bắt đầu đồng bộ lần đầu." : `Đã kết nối ${plural(created.length, "source")}. Đã bắt đầu các lần đồng bộ đầu tiên.`, {
-        action: first ? { label: "Xem", onPress: () => router.push(sourceHref(first.name)) } : undefined,
+      toast(created.length === 1 ? t.wizard.createdOne : t.wizard.createdMany(created.length), {
+        action: first ? { label: t.wizard.view, onPress: () => router.push(sourceHref(first.name)) } : undefined,
       });
     } catch (error) {
       setBusy(false);
@@ -307,11 +310,11 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
     if (step === 1) return app && pickApp(app);
     if (step === 2) {
       if (account === NEW_ACCOUNT) return app === CONFLUENCE ? void verifyConfluence() : void signIn();
-      if (connections.byName.get(account)?.state !== "ACTIVE") return setSignInError("Hãy chọn một tài khoản đã kết nối, hoặc kết nối tài khoản mới.");
+      if (connections.byName.get(account)?.state !== "ACTIVE") return setSignInError(t.wizard.pickAccount);
       return goto(3);
     }
     if (step === 3) {
-      if (!picked.length) return setSelErr(app === GOOGLE_DRIVE ? "Chọn ít nhất một thư mục." : "Chọn ít nhất một cộng đồng hoặc trang.");
+      if (!picked.length) return setSelErr(kind.pickOne);
       return goto(4);
     }
     void submit();
@@ -320,8 +323,9 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
   /* ── Render ── */
 
   const stepper = (
-    <ol className="src-stepper" aria-label="Các bước">
-      {STEPS.map((label, i) => {
+    <ol className="src-stepper" aria-label={t.wizard.steps.label}>
+      {STEPS.map((key, i) => {
+        const label = t.wizard.steps[key];
         const n = i + 1;
         const state = n < step ? "done" : n === step ? "current" : "todo";
         const inner = (
@@ -331,7 +335,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
           </>
         );
         return (
-          <li key={label} className={`src-stepper__step src-stepper__step--${state}`} aria-current={n === step ? "step" : undefined}>
+          <li key={key} className={`src-stepper__step src-stepper__step--${state}`} aria-current={n === step ? "step" : undefined}>
             {state === "done" && !locked ? (
               <button type="button" className="src-stepper__btn" onClick={() => goto(n)}>
                 {inner}
@@ -347,12 +351,12 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
 
   const description =
     step === 1
-      ? "Tài liệu nằm ở đâu? Hãy chọn ứng dụng đang lưu chúng."
+      ? t.wizard.appDesc
       : step === 2
-        ? `BoMesh nên đọc từ tài khoản ${appName(app)} nào?`
+        ? t.wizard.accountDesc({ app: appName(app) })
         : step === 3
-          ? `Chọn ${noun} cần đồng bộ. Các tệp mới bên trong sẽ tự động đồng bộ.`
-          : "Chọn nơi lưu tài liệu và cách giữ chúng luôn cập nhật.";
+          ? kind.desc
+          : t.wizard.destinationDesc;
 
   let body: ReactNode = null;
   if (step === 1)
@@ -371,12 +375,12 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
   else if (step === 2) {
     body =
       waiting === "new" ? (
-        <WaitingState title={`Hoàn tất đăng nhập bằng ${provider}`} description={`Một cửa sổ ${provider} đã mở. Hãy quay lại đây khi hoàn tất.`} />
+        <WaitingState title={t.common.finishSignIn({ provider })} description={t.common.windowOpened({ provider })} />
       ) : (
         <div className="stack gap-8 src-choices">
           {signInError ? <Callout tone="danger" description={signInError} /> : null}
           <RadioGroup
-            aria-label="Tài khoản"
+            aria-label={t.wizard.steps.account}
             value={account}
             onChange={(v) => {
               setAccount(v);
@@ -399,19 +403,19 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
                         {accountLabel(a)}
                       </span>
                       <span className="choice__desc" style={{ display: "block" }}>
-                        {off ? "Quyền truy cập đã hết hạn — kết nối lại để sử dụng" : used ? `${plural(used, "source")} đang sử dụng` : "Đã kết nối"}
+                        {off ? t.wizard.accountExpired : used ? t.wizard.usedBy(used) : t.wizard.connected}
                       </span>
                     </span>
                     {off ? (
                       waiting === a.name ? (
                         <span className="row gap-6 t-sm muted src-choice__trail">
                           <Spinner size="sm" />
-                          Đang chờ {provider}…
+                          {t.wizard.waitingFor({ provider })}
                         </span>
                       ) : (
                         <span className="src-choice__trail">
                           <Button size="sm" variant="secondary" isDisabled={busy || !!waiting} onPress={() => void signIn(a)}>
-                            Kết nối lại
+                            {t.common.reconnect}
                           </Button>
                         </span>
                       )
@@ -427,10 +431,10 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
                 </Radio.Control>
                 <span className="grow">
                   <span className="choice__title" style={{ display: "block" }}>
-                    Kết nối tài khoản mới
+                    {t.wizard.newAccount}
                   </span>
                   <span className="choice__desc" style={{ display: "block" }}>
-                    {app === CONFLUENCE ? "Dùng site Confluence và mã API." : `Đăng nhập bằng ${provider}.`}
+                    {app === CONFLUENCE ? t.wizard.confluenceHint : t.wizard.signInWith({ provider })}
                   </span>
                 </span>
               </Radio.Content>
@@ -457,7 +461,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
       <ContentStep
         tree={tree}
         app={app}
-        noun={noun}
+        kind={kind}
         loading={loading}
         loadError={loadError}
         open={open}
@@ -490,7 +494,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
     const content = first ? `${pathOf(tree, first)}${picked.length > 1 ? ` +${picked.length - 1}` : ""}` : "";
     const name = first ? sourceNameFor(tree, first, appKey(app), (sources.data ?? []).map(sourceName)) : "";
     const connection = connections.byName.get(account);
-    const then = policy === "REVIEW_FIRST" ? "Lần đồng bộ đầu tiên gửi các tệp tìm thấy vào danh sách chờ duyệt." : "Lần đồng bộ đầu tiên công bố các tệp tìm thấy.";
+    const then = policy === "REVIEW_FIRST" ? t.wizard.thenReview : t.wizard.thenPublish;
     body = (
       <div className="stack gap-16">
         <div className="src-recap">
@@ -506,17 +510,17 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
           </div>
           {skipAccount ? (
             <LinkButton className="src-recap__change" onPress={() => goto(2)}>
-              Thay đổi
+              {t.wizard.change}
             </LinkButton>
           ) : null}
         </div>
         <div className="field">
           <OptionSelect
-            label="Kho tài liệu"
+            label={t.common.collection}
             value={collection}
-            placeholder="Chọn kho tài liệu"
+            placeholder={t.wizard.pickCollectionPlaceholder}
             isInvalid={!!errors.collection}
-            options={[...collections.targets.map((b) => [b.name ?? "", b.displayName ?? ""] as const), [NEW_COLLECTION, "Kho tài liệu mới…"] as const]}
+            options={[...collections.targets.map((b) => [b.name ?? "", b.displayName ?? ""] as const), [NEW_COLLECTION, t.wizard.newCollection] as const]}
             onChange={(v) => {
               setCollection(v);
               setErrors((e) => ({ ...e, collection: undefined }));
@@ -529,7 +533,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
             </div>
           ) : (
             <p className="description">
-              {suggested && collection === suggested ? "Gợi ý dựa trên nội dung bạn chọn. Hãy đổi nếu nó thuộc về nơi khác." : "Những người xem được kho tài liệu này sẽ tìm thấy nội dung được đồng bộ vào đó."}
+              {suggested && collection === suggested ? t.wizard.suggested : t.wizard.whoFinds}
             </p>
           )}
         </div>
@@ -546,31 +550,31 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
             autoFocus
             fullWidth
           >
-            <Label>Tên</Label>
-            <Input placeholder="VD: Tài sản Marketing" onKeyDown={(e) => e.key === "Enter" && next()} />
+            <Label>{t.wizard.name}</Label>
+            <Input placeholder={t.wizard.namePlaceholder} onKeyDown={(e) => e.key === "Enter" && next()} />
             {errors.newName ? (
               <FieldError>{errors.newName}</FieldError>
             ) : (
               <Description>
-                <span>{accessInfo("workspace", workspace).long}</span> <span>Bạn có thể đổi người được xem trong thẻ Quyền truy cập.</span>
+                <span>{accessInfo("workspace", workspace).long}</span> <span>{t.wizard.accessNote}</span>
               </Description>
             )}
           </TextField>
         ) : null}
         <div className="field">
-          <span className="label">Tệp mới và đã thay đổi</span>
+          <span className="label">{t.policy.label}</span>
           <ChoiceGroup
-            label="Tệp mới và đã thay đổi"
+            label={t.policy.label}
             value={policy}
-            options={POLICY_CHOICES}
+            options={policyChoices(t)}
             onChange={setPolicy}
           />
           <p className="description">{then}</p>
         </div>
-        <Disclosure icon={Clock} title="Lịch đồng bộ" summary={draftText(draft) + (draft.freq !== "manual" ? ` · ${tzShort(draft.tz)}` : "")}>
+        <Disclosure icon={Clock} title={t.schedule.title} summary={draftText(draft) + (draft.freq !== "manual" ? ` · ${tzShort(draft.tz)}` : "")}>
           <div className="stack gap-12">
-            <ScheduleFields label="Tần suất đồng bộ" draft={draft} onChange={setDraft} />
-            {draft.freq === "manual" ? <p className="description">Chỉ đồng bộ khi có người nhấn Đồng bộ ngay.</p> : null}
+            <ScheduleFields label={t.schedule.frequency} draft={draft} onChange={setDraft} />
+            {draft.freq === "manual" ? <p className="description">{t.schedule.manualHint}</p> : null}
           </div>
         </Disclosure>
       </div>
@@ -580,39 +584,39 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
   let start: ReactNode = null;
   let footer: ReactNode;
   if (ask) {
-    start = <span className="t-sm medium fg">Bỏ nguồn này?</span>;
+    start = <span className="t-sm medium fg">{t.wizard.discardAsk}</span>;
     footer = (
       <>
         <Button variant="secondary" onPress={() => setAsk(false)}>
-          Tiếp tục chỉnh sửa
+          {t.wizard.keepEditing}
         </Button>
         <Button variant="danger" autoFocus onPress={closeIngestionOverlay}>
-          Bỏ
+          {t.wizard.discard}
         </Button>
       </>
     );
   } else if (waiting)
     footer = (
       <Button variant="ghost" onPress={() => pending.current?.cancel()}>
-        Hủy
+        {t.common.cancel}
       </Button>
     );
   else {
     const back = (
       <Button variant="ghost" isDisabled={busy} onPress={() => goto(step === 3 && skipAccount ? 1 : step - 1)}>
         <ArrowLeft className="i" aria-hidden />
-        Quay lại
+        {t.wizard.back}
       </Button>
     );
     if (step === 1)
       footer = (
         <>
           <Button variant="ghost" onPress={close}>
-            Hủy
+            {t.common.cancel}
           </Button>
           {app ? (
             <Button key="next-1" variant="primary" onPress={next}>
-              Tiếp tục
+              {t.wizard.next}
             </Button>
           ) : null}
         </>
@@ -623,27 +627,27 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
           {back}
           {account === NEW_ACCOUNT && app !== CONFLUENCE ? (
             <Button key="next-2-oauth" variant="primary" onPress={next}>
-              Tiếp tục với {provider}
+              {t.common.continueWith({ provider })}
               <ExternalLink className="i" aria-hidden />
             </Button>
           ) : account === NEW_ACCOUNT ? (
             <Button key="next-2-verify" variant="primary" isPending={busy} onPress={next}>
-              Xác minh và tiếp tục
+              {t.wizard.verifyContinue}
             </Button>
           ) : (
             <Button key="next-2" variant="primary" onPress={next}>
-              Tiếp tục
+              {t.wizard.next}
             </Button>
           )}
         </>
       );
     else if (step === 3) {
-      start = <span aria-live="polite">{picked.length ? `Đã chọn ${plural(picked.length, "item")}` : "Chưa chọn gì"}</span>;
+      start = <span aria-live="polite">{picked.length ? t.wizard.selected(picked.length) : t.wizard.nothingSelected}</span>;
       footer = (
         <>
           {back}
           <Button key="next-3" variant="primary" onPress={next}>
-            Tiếp tục
+            {t.wizard.next}
           </Button>
         </>
       );
@@ -653,7 +657,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
           {back}
           <Button key="next-4" variant="primary" isPending={busy} onPress={next}>
             <Plug className="i" aria-hidden />
-            Kết nối và đồng bộ
+            {t.wizard.connectSync}
           </Button>
         </>
       );
@@ -663,7 +667,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
     <Modal.Backdrop isOpen isDismissable={!waiting && !busy} isKeyboardDismissDisabled={!!waiting || busy} onOpenChange={(o) => !o && close()}>
       <Modal.Container size="lg" scroll="inside">
         <Modal.Dialog>
-          {waiting ? null : <Modal.CloseTrigger aria-label="Đóng" />}
+          {waiting ? null : <Modal.CloseTrigger aria-label={t.common.close} />}
           <Modal.Header>
             <div className="row gap-12">
               {app ? (
@@ -674,7 +678,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
                 </span>
               )}
               <div className="grow src-min">
-                <Modal.Heading>Thêm nguồn dữ liệu</Modal.Heading>
+                <Modal.Heading>{t.common.addSource}</Modal.Heading>
                 <p className="modal__description">{description}</p>
               </div>
             </div>
@@ -716,17 +720,18 @@ function AppStep({
   onRequested: () => void;
 }) {
   const { id } = useWorkspace();
+  const t = useMessages(ingestionText);
   if (error) return <ErrorState error={error} onRetry={retry} />;
   if (isLoading) return <SkeletonRows rows={2} />;
   const all = connectors ?? [];
   const on = all.filter((c) => c.state === "ACTIVE");
   const off = all.filter((c) => c.state !== "ACTIVE");
-  if (!all.length) return <EmptyState icon={Search} title="Chưa có ứng dụng nào" description="Hãy đề nghị quản trị viên nền tảng bật Google Drive hoặc Confluence." compact />;
+  if (!all.length) return <EmptyState icon={Search} title={t.wizard.noApps} description={t.wizard.noAppsDesc} compact />;
 
   const request = async (c: Connector) => {
     try {
       await requestConnector(id, c);
-      toast(`Đã gửi yêu cầu ${appName(c.name, all)} tới quản trị viên nền tảng`);
+      toast(t.wizard.requestSent({ app: appName(c.name, all) }));
       onRequested();
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
@@ -735,7 +740,7 @@ function AppStep({
 
   return (
     <>
-      <div className="src-apps" role="radiogroup" aria-label="Ứng dụng">
+      <div className="src-apps" role="radiogroup" aria-label={t.common.app}>
         {on.map((c) => (
           <button key={c.name} type="button" className="card card--action src-app" role="radio" aria-checked={value === c.name} onClick={() => onPick(c.name ?? "")}>
             <AppIcon app={appKey(c.name)} size="lg" />
@@ -751,15 +756,15 @@ function AppStep({
       </div>
       {off.length ? (
         <div className="src-more-apps">
-          <span>{`Cần ${off.map((c) => appName(c.name, all)).join(", ")} hoặc ứng dụng khác?`}</span>
+          <span>{t.wizard.needMore({ apps: off.map((c) => appName(c.name, all)).join(", ") })}</span>
           <Dropdown>
             <Button variant="ghost" size="sm" className="src-more-apps__btn">
-              Yêu cầu
+              {t.wizard.request}
               <ChevronDown className="i" aria-hidden />
             </Button>
             <Dropdown.Popover placement="bottom start">
               <Dropdown.Menu
-                aria-label="Yêu cầu một ứng dụng"
+                aria-label={t.wizard.requestMenu}
                 disabledKeys={off.filter((c) => requested.has(c.name ?? "")).map((c) => c.name ?? "")}
                 onAction={(key) => {
                   const c = off.find((x) => x.name === key);
@@ -767,12 +772,12 @@ function AppStep({
                 }}
               >
                 <Dropdown.Section>
-                  <Header>Đề nghị quản trị viên nền tảng bổ sung</Header>
+                  <Header>{t.wizard.requestHeader}</Header>
                   {off.map((c) => (
                     <Dropdown.Item key={c.name} id={c.name ?? ""} textValue={appName(c.name, all)}>
                       <AppIcon app={appKey(c.name)} size="sm" />
                       <Label className="grow">{appName(c.name, all)}</Label>
-                      {requested.has(c.name ?? "") ? <Description>Đã yêu cầu</Description> : null}
+                      {requested.has(c.name ?? "") ? <Description>{t.wizard.requested}</Description> : null}
                     </Dropdown.Item>
                   ))}
                 </Dropdown.Section>
@@ -790,7 +795,7 @@ function AppStep({
 function ContentStep({
   tree,
   app,
-  noun,
+  kind,
   loading,
   loadError,
   open,
@@ -807,7 +812,7 @@ function ContentStep({
 }: {
   tree: ContentTree;
   app: string;
-  noun: string;
+  kind: IngestionText["wizard"]["folders"];
   loading: ReadonlySet<string>;
   loadError: { node: string; error: unknown } | null;
   open: ReadonlySet<string>;
@@ -822,6 +827,7 @@ function ContentStep({
   onCheck: (node: string) => void;
   onClear: () => void;
 }) {
+  const t = useMessages(ingestionText);
   const needle = q.trim().toLowerCase();
   const picked = selection.filter((s) => tree.nodes[s]);
   const blocked = (nodeId: string) => claims.has(nodeId);
@@ -855,8 +861,8 @@ function ContentStep({
                 {label}
               </Checkbox.Content>
             </Checkbox>
-            <Tip content={`${sourceName(taken)} đã đồng bộ mục này`}>
-              <span className="src-tree__taken truncate">{`Trong ${collectionName(taken.targetCollection) ?? "kho tài liệu khác"}`}</span>
+            <Tip content={t.wizard.takenBy({ source: sourceName(taken) })}>
+              <span className="src-tree__taken truncate">{t.wizard.takenIn({ collection: collectionName(taken.targetCollection) })}</span>
             </Tip>
           </div>,
         ];
@@ -866,7 +872,7 @@ function ContentStep({
       const out: ReactNode[] = [
         <div key={nodeId} className={clsx("src-tree__row", state !== "none" && "is-on")} style={style}>
           {node.hasChildren ? (
-            <Button isIconOnly variant="ghost" size="sm" className="src-tree__tog button--muted" aria-expanded={isOpen} aria-label={`${isOpen ? "Thu gọn" : "Mở rộng"} ${node.name}`} onPress={() => onToggleOpen(nodeId)}>
+            <Button isIconOnly variant="ghost" size="sm" className="src-tree__tog button--muted" aria-expanded={isOpen} aria-label={isOpen ? t.wizard.collapse({ name: node.name }) : t.wizard.expand({ name: node.name })} onPress={() => onToggleOpen(nodeId)}>
               {loading.has(nodeId) ? <Spinner size="sm" /> : isOpen ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
             </Button>
           ) : (
@@ -888,7 +894,7 @@ function ContentStep({
           <div key={`${nodeId}-err`} className="src-tree__row t-sm text-danger" style={{ "--depth": depth + 1 } as CSSProperties}>
             {errorMessage(loadError.error)}
             <Button variant="ghost" size="sm" onPress={() => onRetry(nodeId)}>
-              Thử lại
+              {t.common.tryAgain}
             </Button>
           </div>,
         );
@@ -899,27 +905,27 @@ function ContentStep({
   // The provider's own reason ("The site could not list its resources.") beats the generic copy, even on 503.
   if (loadError?.node === ROOT)
     content = (
-      <ErrorState error={loadError.error} description={loadError.error instanceof ApiError ? serverText(loadError.error.message) : undefined} onRetry={() => onRetry(ROOT)} boxed={false} />
+      <ErrorState error={loadError.error} onRetry={() => onRetry(ROOT)} boxed={false} />
     );
   else if (!tree.children[ROOT]) content = <SkeletonRows rows={4} />;
   else {
     const list = rows(ROOT, 0, false);
-    content = list.length ? list : <EmptyState icon={Search} title={needle ? "Không có kết quả" : `Không tìm thấy ${noun}`} description={needle ? "Hãy thử tên khác." : "Tài khoản này không truy cập được nội dung nào để đồng bộ."} compact />;
+    content = list.length ? list : <EmptyState icon={Search} title={needle ? t.wizard.noMatches : kind.none} description={needle ? t.wizard.otherName : t.wizard.nothingToSync} compact />;
   }
 
   return (
     <>
       <div className="toolbar src-tree-bar">
-        <SearchInput value={q} onChange={onQuery} placeholder={`Tìm kiếm ${noun}`} />
+        <SearchInput value={q} onChange={onQuery} placeholder={kind.search} />
         {picked.length ? (
           <div className="toolbar__end">
             <Button variant="ghost" size="sm" onPress={onClear}>
-              Bỏ chọn
+              {t.wizard.clearSelection}
             </Button>
           </div>
         ) : null}
       </div>
-      <div className={clsx("src-tree", selErr && "is-invalid")} role="group" aria-label="Nội dung đồng bộ" aria-describedby={selErr ? "src-sel-err" : undefined}>
+      <div className={clsx("src-tree", selErr && "is-invalid")} role="group" aria-label={t.wizard.tree} aria-describedby={selErr ? "src-sel-err" : undefined}>
         {content}
       </div>
       {selErr ? (

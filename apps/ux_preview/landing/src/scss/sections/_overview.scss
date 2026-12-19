@@ -1,0 +1,55 @@
+@use '../abstracts' as *;
+
+// --- Problem → answer cards ---------------------------------------------------
+.problem-grid {
+  display: grid;
+  gap: space(5);
+
+  @include respond(md) {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+.problem-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  @include card-surface(space(8));
+  @include card-hover;
+
+  &__icon {
+    @include icon-tile(2.75rem, color('danger-soft'), color('danger'));
+    margin-bottom: space(5);
+  }
+
+  &__title {
+    @include type('h4');
+  }
+
+  &__text {
+    margin-top: space(3);
+    color: color('text-muted');
+  }
+
+  // What BoMesh changes, pinned to the bottom of the card.
+  &__answer {
+    display: flex;
+    align-items: flex-start;
+    gap: space(2);
+    margin-top: auto;
+    padding-top: space(5);
+    border-top: 1px solid color('border');
+    color: color('text');
+    font-weight: weight('medium');
+
+    .icon {
+      margin-top: 0.25em;
+      color: color('success');
+    }
+  }
+
+  &__text + &__answer {
+    margin-top: space(5);
+  }
+}

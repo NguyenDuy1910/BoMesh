@@ -103,9 +103,7 @@ def chat_namer(transport: ModelResponseClient, model: str | None) -> Namer:
                 for document in documents
             ),
         )
-        response = await transport.responses(
-            model=model, input=prompt, max_output_tokens=256, temperature=0
-        )
+        response = await transport.responses(model=model, input=prompt, max_output_tokens=256)
         return _read_draft(getattr(response, "output_text", None))
 
     return name

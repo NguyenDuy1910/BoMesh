@@ -30,6 +30,7 @@ from bomesh.services.artifacts.support import (
     require_etag,
     require_state,
     snapshot_record,
+    withheld,
 )
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
@@ -60,6 +61,12 @@ class ArtifactRevisionService:
             current = await current_revision(session, artifact_id)
             rows = await live_revisions(session, artifact_id, offset=offset, limit=limit)
             total = await count_live_revisions(session, artifact_id)
+            # Depends only on the artifact and the caller: read once, not per revision.
+            hidden = (
+                await withheld(session, ctx, workspace_id, artifact, None)
+                if rows and artifact.kind != "evidence_review"
+                else None
+            )
         records = [
             await self._record(
                 ctx,
@@ -68,6 +75,7 @@ class ArtifactRevisionService:
                 artifact,
                 row,
                 structure=current is not None and row.id == current.id,
+                hidden=hidden,
             )
             for row in rows
         ]
@@ -197,9 +205,17 @@ class ArtifactRevisionService:
         revision: ItemRevision,
         *,
         structure: bool,
+        hidden: bool | None = None,
     ) -> RevisionRecord:
         snapshot = await snapshot_record(
-            self._deps, ctx, workspace_id, item, artifact, revision, structure=structure
+            self._deps,
+            ctx,
+            workspace_id,
+            item,
+            artifact,
+            revision,
+            structure=structure,
+            hidden=hidden,
         )
         return RevisionRecord(
             workspace_id=workspace_id,

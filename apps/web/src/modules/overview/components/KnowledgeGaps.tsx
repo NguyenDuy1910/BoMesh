@@ -6,7 +6,9 @@ import { Check, MessageSquarePlus, Pencil, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { IconButton, List, ListItem, Section, Tip, toast } from "@/components/ui";
+import { overviewText } from "@/i18n/messages/overview";
 import { errorMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { deleteItem, uploadDocument } from "@/modules/knowledge/api";
 import { openContribute } from "@/modules/knowledge/components/contribute-store";
@@ -19,12 +21,10 @@ import { MoreMenu } from "@/modules/people/components/MoreMenu";
 import { dismissGap, reopenGap, type KnowledgeGap } from "../api";
 import { overviewKeys, useGaps } from "../queries";
 
-/** Why a question counts as a gap, in words (the API sends a reason code). */
-const WHY: Readonly<Record<string, string>> = {
-  NOT_COVERED: "Không có tài liệu nào đề cập",
-  OUTDATED: "Chỉ có tài liệu đã lỗi thời đề cập",
-  RATED_UNHELPFUL: "Câu trả lời bị đánh giá là không hữu ích",
-};
+type GapsText = (typeof overviewText)["vi"]["gaps"];
+
+/** Why a question counts as a gap, in words (the API sends a reason code); undefined for a code without words. */
+const whyOf = (t: GapsText, reason: string | undefined): string | undefined => (t.why as Readonly<Record<string, string>>)[reason ?? ""];
 
 /** The FAQ document an answer becomes. */
 const faqName = (q: string) => `FAQ — ${q.trim().replace(/[?？.\s]+$/, "").slice(0, 70)}.md`;
@@ -36,6 +36,7 @@ const faqName = (q: string) => `FAQ — ${q.trim().replace(/[?？.\s]+$/, "").sl
 export function KnowledgeGaps() {
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
+  const t = useMessages(overviewText).gaps;
   const gaps = useGaps();
   const bases = useKnowledgeBases({ showLocked: true });
   const [answering, setAnswering] = useState<KnowledgeGap | null>(null);
@@ -46,7 +47,7 @@ export function KnowledgeGaps() {
     try {
       await dismissGap(ws, g.name ?? "");
       refresh();
-      toast("Đã bỏ qua khoảng trống", {
+      toast(t.dismissed, {
         undo: () => void reopenGap(ws, g.name ?? "").then(refresh, (error: unknown) => toast(errorMessage(error), { tone: "danger" })),
       });
     } catch (error) {
@@ -57,24 +58,26 @@ export function KnowledgeGaps() {
   const top = gaps.data ?? [];
   if (!top.length) return null;
   return (
-    <Section title="Khoảng trống tài liệu">
+    <Section title={t.title}>
       <List className="ov-attn ov-gaps">
         {top.map((g) => (
           <GapRow key={g.name} gap={g} base={baseName.get(g.suggestedCollection ?? "") ?? ""} onDismiss={() => void dismiss(g)} onAnswer={() => setAnswering(g)} />
         ))}
       </List>
-      {answering ? <AnswerForm key={answering.name} gap={answering} base={baseName.get(answering.suggestedCollection ?? "") || "kho tài liệu"} onClose={() => setAnswering(null)} /> : null}
+      {answering ? <AnswerForm key={answering.name} gap={answering} base={baseName.get(answering.suggestedCollection ?? "") || t.someCollection} onClose={() => setAnswering(null)} /> : null}
     </Section>
   );
 }
 
 function GapRow({ gap: g, base, onDismiss, onAnswer }: { gap: KnowledgeGap; base: string; onDismiss: () => void; onAnswer: () => void }) {
+  const t = useMessages(overviewText).gaps;
   const perms = useItemPermissions(g.suggestedCollection);
+  const why = whyOf(t, g.reason);
   const edit = Boolean(g.suggestedCollection) && perms.can("items.create");
   return (
     <ListItem
       lead={
-        <Tip content="Số lần hỏi">
+        <Tip content={t.timesAsked}>
           <span className="ov-gap-n">{g.askCount ?? 0}×</span>
         </Tip>
       }
@@ -82,8 +85,8 @@ function GapRow({ gap: g, base, onDismiss, onAnswer }: { gap: KnowledgeGap; base
       description={
         <span className="ov-line">
           {base ? <span translate="no">{base}</span> : null}
-          {base && WHY[g.reason ?? ""] ? " · " : null}
-          {WHY[g.reason ?? ""]}
+          {base && why ? " · " : null}
+          {why}
         </span>
       }
       actions={
@@ -91,17 +94,17 @@ function GapRow({ gap: g, base, onDismiss, onAnswer }: { gap: KnowledgeGap; base
           <>
             <Button variant="secondary" size="sm" onPress={onAnswer}>
               <Pencil className="i" aria-hidden />
-              Trả lời
+              {t.answer}
             </Button>
             <MoreMenu
               actions={[
-                { id: "contribute", label: "Gửi tài liệu", icon: Upload, onAction: () => openContribute({ collection: g.suggestedCollection }) },
-                { id: "dismiss", label: "Bỏ qua", icon: X, sep: true, onAction: onDismiss },
+                { id: "contribute", label: t.contribute, icon: Upload, onAction: () => openContribute({ collection: g.suggestedCollection }) },
+                { id: "dismiss", label: t.dismiss, icon: X, sep: true, onAction: onDismiss },
               ]}
             />
           </>
         ) : (
-          <IconButton icon={X} tip="Bỏ qua" size="sm" onPress={onDismiss} />
+          <IconButton icon={X} tip={t.dismiss} size="sm" onPress={onDismiss} />
         )
       }
     />
@@ -115,13 +118,15 @@ function GapRow({ gap: g, base, onDismiss, onAnswer }: { gap: KnowledgeGap; base
 function AnswerForm({ gap: g, base, onClose }: { gap: KnowledgeGap; base: string; onClose: () => void }) {
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
+  const t = useMessages(overviewText).gaps;
   const invalidate = useInvalidateCuration();
   const [text, setText] = useState("");
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   const ref = useRef<HTMLTextAreaElement>(null);
   const name = faqName(g.question ?? "");
-  const error = tried && !text.trim() ? "Viết câu trả lời mà mọi người sẽ nhận được." : "";
+  const why = whyOf(t, g.reason);
+  const error = tried && !text.trim() ? t.answerRequired : "";
 
   const save = async () => {
     setTried(true);
@@ -142,7 +147,7 @@ function AnswerForm({ gap: g, base, onClose }: { gap: KnowledgeGap; base: string
       void qc.invalidateQueries({ queryKey: overviewKeys.gaps(ws) });
       invalidate();
       onClose();
-      toast(`Đã lưu vào ${base}. Mọi người sẽ nhận câu trả lời này từ bây giờ.`, {
+      toast(t.saved(base), {
         undo: () =>
           void Promise.all([deleteItem(ws, doc.name ?? ""), reopenGap(ws, g.name ?? "")]).then(
             () => {
@@ -166,16 +171,16 @@ function AnswerForm({ gap: g, base, onClose }: { gap: KnowledgeGap; base: string
       guard={busy}
       size="md"
       icon={MessageSquarePlus}
-      title="Trả lời câu hỏi thường gặp"
-      description="Câu trả lời của bạn trở thành một FAQ ngắn mà trợ lý sẽ trích dẫn từ nay."
+      title={t.dialogTitle}
+      description={t.dialogDescription}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
             <Check className="i" aria-hidden />
-            Lưu câu trả lời
+            {t.save}
           </Button>
         </>
       }
@@ -184,17 +189,17 @@ function AnswerForm({ gap: g, base, onClose }: { gap: KnowledgeGap; base: string
         <span className="ov-gap-n">{g.askCount ?? 0}×</span>
         <span className="stack gap-2">
           <span translate="no">“{g.question}”</span>
-          {WHY[g.reason ?? ""] ? (
+          {why ? (
             <span className="t-sm muted" style={{ fontWeight: 400 }}>
-              {WHY[g.reason ?? ""]}
+              {why}
             </span>
           ) : null}
         </span>
       </div>
       <TextField value={text} onChange={setText} isRequired isInvalid={Boolean(error)} isDisabled={busy}>
-        <Label>Câu trả lời</Label>
-        <TextArea ref={ref} rows={6} autoFocus placeholder="Câu trả lời ngắn gọn, trực tiếp. Nêu rõ quy định hoặc văn phòng ban hành." />
-        {error ? <FieldError>{error}</FieldError> : <Description>{`Đã lưu vào ${base} dưới dạng tài liệu FAQ.`}</Description>}
+        <Label>{t.answerLabel}</Label>
+        <TextArea ref={ref} rows={6} autoFocus placeholder={t.answerPlaceholder} />
+        {error ? <FieldError>{error}</FieldError> : <Description>{t.savedAs(base)}</Description>}
       </TextField>
     </Dialog>
   );

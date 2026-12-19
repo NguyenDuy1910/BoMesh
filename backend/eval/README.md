@@ -68,6 +68,35 @@ empty: [scheme…], metadata: {number, issue_date, effective_date, issuer, level
 `--limit N` classifies the first N samples. Reports go to
 `eval/runs/classification/<suite>/<timestamp>/`.
 
+## File work (course plans → one workbook)
+
+A regression check of the agent's sandbox file work (`docs_design/conversation_loop.md`
+"Sandbox file work", "Skills"): one turn asks to aggregate every course-plan PDF
+into one Excel file. Needs a running API with the `.env` models and the Docker
+sandbox; the script calls only the BoMesh API, never a model.
+
+```bash
+# Expected rows = the published PDFs directly in the collection (item name or display name)
+BOMESH_EVAL_PASSWORD=… uv run python -m eval.filework --api-url http://127.0.0.1:8001 \
+  --workspace <id> --username <user> --source-folder workspaces/<w>/items/<collection>
+# Or a fixed count and another prompt
+uv run python -m eval.filework --api-url http://127.0.0.1:8001 --workspace <id> \
+  --username <user> --expected-rows 12 --prompt "…"
+```
+
+It signs in, creates a conversation, streams ConverseConversation to the end
+(`--timeout`, default 900 s) and records every tool call with its output, the
+skills read, exported artifacts and `runtime_limit` events. The newest revision
+of the exported `.xlsx` is downloaded from its `contentUri` and checked: data
+rows of the first sheet = expected; no `ref_N`, `[[cite:` or
+`workspaces/<uuid>/items/` anywhere; every URL cell is a real hyperlink (at
+least one); every used column has a width between 6 and 90, wrapped columns at
+least 12; the header row frozen. From the stream: the xlsx skill was read, a
+rendered page (`render/…png` or a rendered PDF) was read after a render command,
+and an xlsx was exported. The report lists each check, the tool-call timeline
+and the limits hit; the run goes to `eval/runs/filework/<timestamp>.json` with
+the workbook beside it. Exit code 0 only when every check passes.
+
 ## Ingestion benchmark (corpus sample, scratch resources)
 
 Measures the whole ingestion pipeline on a stratified sample of a crawled corpus

@@ -6,9 +6,10 @@ import { ArrowLeft, CircleAlert, CircleCheck, Download, Sparkles, Table, Upload 
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { Callout, EmptyState, ErrorState, FileIcon, LinkButton, SkeletonRows, StatusChip, toast } from "@/components/ui";
-import { ApiError, errorMessage } from "@/lib/api/client";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
+import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
 import { fmtNum, fmtSize, plural } from "@/lib/format";
-import { serverText } from "@/lib/i18n";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { readXlsx } from "@/lib/xlsx";
 import type { ConceptScheme } from "@/modules/knowledge/api";
@@ -23,16 +24,17 @@ import { DOT } from "./parts";
 
 /** Reads a picked file: CSV/TSV as text, .xlsx through the workbook reader. */
 async function readFile(f: File): Promise<ConceptSheet | { error: string }> {
+  const tx = textOf(taxonomyText);
   const ext = (f.name.split(".").pop() ?? "").toLowerCase();
-  if (ext === "xls") return { error: "Hãy lưu tệp thành .xlsx hoặc CSV." };
+  if (ext === "xls") return { error: tx.importer.saveAsXlsx };
   if (ext === "xlsx") {
     try {
       return readSheet(await readXlsx(await f.arrayBuffer()));
     } catch {
-      return { error: "Không đọc được tệp Excel này. Hãy lưu thành .xlsx hoặc CSV." };
+      return { error: tx.importer.excelUnreadable };
     }
   }
-  if (!["csv", "tsv", "txt"].includes(ext)) return { error: "Chọn tệp CSV hoặc Excel." };
+  if (!["csv", "tsv", "txt"].includes(ext)) return { error: tx.importer.pickFile };
   return parseSheet(await f.text());
 }
 
@@ -63,7 +65,7 @@ async function checkBatches(batches: readonly ImportBatch[]): Promise<Checked> {
         if (error instanceof ApiError)
           for (const v of error.fieldViolations) {
             const m = /^rows\[(\d+)\]/.exec(v.field);
-            if (m && !bad.has(Number(m[1]))) bad.set(Number(m[1]), serverText(v.description));
+            if (m && !bad.has(Number(m[1]))) bad.set(Number(m[1]), fieldMessage(v.description));
           }
         if (!bad.size || attempt >= 4) throw error;
         for (const [i, reason] of bad) skipped.push({ line: batch.lines[i], label: batch.rows[i]?.notation ?? "", reason });
@@ -83,6 +85,7 @@ const changeCount = (c: Checked) => c.results.reduce((n, r) => n + (r.result.cre
  * scheme is published.
  */
 export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxonomy; scheme: ConceptScheme; onClose: () => void }) {
+  const tx = useMessages(taxonomyText);
   const { id: ws } = useWorkspace();
   const refresh = useInvalidateTaxonomy();
   const [file, setFile] = useState<{ key: number; name: string; size: number; sheet: ConceptSheet } | null>(null);
@@ -124,12 +127,12 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
         onClose={onClose}
         size="md"
         icon={Upload}
-        title="Nhập CSV"
-        description="Các dòng khớp khái niệm theo trục phân loại và ký hiệu; dòng không có ký hiệu sẽ thêm khái niệm mới. Nhãn thay thế và nhãn ẩn cách nhau bằng “;” và có thể bắt đầu bằng ngôn ngữ, ví dụ “en:scholarship”."
-        footerStart={<span className="t-xs muted">Chưa có gì thay đổi cho đến khi bạn nhập.</span>}
+        title={tx.importer.title}
+        description={tx.importer.desc}
+        footerStart={<span className="t-xs muted">{tx.importer.nothingYet}</span>}
         footer={
           <Button variant="ghost" onPress={onClose}>
-            Hủy
+            {tx.common.cancel}
           </Button>
         }
       >
@@ -149,10 +152,10 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
             <Table className="i i-lg" aria-hidden />
           </span>
           <span className="medium">
-            Thả bảng tính vào đây hoặc <span className="text-accent">chọn tệp</span>
+            {tx.importer.drop} <span className="text-accent">{tx.importer.browse}</span>
           </span>
           <span className="description" id="tx-drop-hint">
-            {`CSV hoặc Excel · các cột ${COLUMNS.join(", ")}`}
+            {tx.importer.formats({ columns: COLUMNS.join(", ") })}
           </span>
         </button>
         <input
@@ -175,7 +178,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
         <div className="ctb-samples">
           <span className="grow" />
           <LinkButton icon={Download} onPress={template}>
-            Tải mẫu
+            {tx.importer.template}
           </LinkButton>
         </div>
       </KnowledgeModal>
@@ -214,7 +217,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
         </h3>
         <ul className="tx-changes__list">
           {items.slice(0, limit)}
-          {items.length > limit ? <li className="tx-change muted">{`+${fmtNum(items.length - limit)} nữa`}</li> : null}
+          {items.length > limit ? <li className="tx-change muted">{tx.common.more(fmtNum(items.length - limit))}</li> : null}
         </ul>
       </section>
     ) : null;
@@ -230,7 +233,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
       }
       refresh();
       onClose();
-      toast(`Đã nhập ${plural(n, "change")} · hãy công bố để dùng chúng`);
+      toast(tx.importer.imported(n));
     } catch (error) {
       setApplying(false);
       refresh();
@@ -240,7 +243,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
   }
 
   let body: ReactNode;
-  if (check.isError) body = <ErrorState title="Không kiểm tra được các thay đổi" error={check.error} onRetry={() => void check.refetch()} boxed={false} compact />;
+  if (check.isError) body = <ErrorState title={tx.importer.checkFailed} error={check.error} onRetry={() => void check.refetch()} boxed={false} compact />;
   else if (!x && plan.batches.length) body = <SkeletonRows rows={4} />;
   else {
     body = (
@@ -248,12 +251,12 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
         {skipped.length ? (
           <Callout
             tone="warning"
-            title={`${plural(skipped.length, "row")} sẽ bị bỏ qua`}
+            title={tx.importer.skipped(skipped.length)}
             description={
               <ul className="tx-issues">
                 {skipped.map((s, i) => (
                   <li key={`${s.line}-${i}`}>
-                    <span className="tx-issues__row">{`Hàng ${s.line}`}</span>
+                    <span className="tx-issues__row">{tx.importer.row(s.line)}</span>
                     {s.label ? (
                       <>
                         <span translate="no">{s.label}</span>
@@ -267,14 +270,14 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
             }
           />
         ) : null}
-        {!total ? <EmptyState icon={CircleCheck} tone="success" title="Không có gì thay đổi" description="Tệp khớp với bản làm việc." compact /> : null}
-        {list("Bản nháp mới", "success", lines("created"))}
-        {list("Đã cập nhật", "accent", lines("updated"))}
+        {!total ? <EmptyState icon={CircleCheck} tone="success" title={tx.importer.noChanges} description={tx.importer.noChangesDesc} compact /> : null}
+        {list(tx.importer.newDrafts, "success", lines("created"))}
+        {list(tx.importer.updated, "accent", lines("updated"))}
         {total ? (
           <div className="tx-impact">
             <Sparkles className="i i-sm" aria-hidden />
             <ul>
-              <li>Thay đổi được đưa vào bản làm việc. Phân loại dùng chúng khi bạn công bố từng trục phân loại.</li>
+              <li>{tx.importer.impact}</li>
             </ul>
           </div>
         ) : null}
@@ -289,27 +292,27 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
       guard={applying}
       size="lg"
       icon={Upload}
-      title="Kiểm tra thay đổi"
-      description={unchanged ? `${plural(unchanged, "row")} không đổi.` : `Đang nhập vào ${schemeLabel(scheme)}.`}
+      title={tx.importer.checkTitle}
+      description={unchanged ? tx.importer.unchanged(unchanged) : tx.importer.importingInto({ scheme: schemeLabel(scheme) })}
       footerStart={
         <Button variant="ghost" onPress={back} isDisabled={applying}>
           <ArrowLeft className="i" aria-hidden />
-          Quay lại
+          {tx.importer.back}
         </Button>
       }
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={applying}>
-            Hủy
+            {tx.common.cancel}
           </Button>
           {(x || !plan.batches.length) && !total ? (
             <Button variant="primary" onPress={onClose}>
-              Đóng
+              {tx.common.close}
             </Button>
           ) : (
             <Button variant="primary" onPress={() => void apply()} isPending={applying} isDisabled={!x || check.isFetching}>
               {applying ? null : <Upload className="i" aria-hidden />}
-              {x ? `Nhập ${plural(total, "change")}` : "Nhập"}
+              {x ? tx.importer.importN(total) : tx.importer.import}
             </Button>
           )}
         </>
@@ -325,7 +328,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
             <div className="t-xs muted">{`${plural(file.sheet.rows.length, "row")} · ${fmtSize(file.size)}`}</div>
           </div>
           <Button variant="ghost" size="sm" onPress={back} isDisabled={applying}>
-            Chọn tệp khác
+            {tx.importer.otherFile}
           </Button>
         </div>
         {body}

@@ -17,6 +17,7 @@ from uuid import UUID
 
 from sqlalchemy import ColumnElement, and_, case, false, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from bomesh.db.engine import transaction_scope
 from bomesh.db.models import Concept, ConceptScheme, Item, ItemRevision, ItemUpload, Tenant
@@ -787,8 +788,7 @@ class KnowledgeItemService:
                     reason="COLLECTION_NOT_EMPTY",
                 )
             cohort = await items.live_subtree(item)
-            for member in cohort.items:
-                await require_no_open_contribution(session, member)
+            await require_no_open_contribution(session, *cohort.items)
             await _require_on_boundaries(ctx, workspace_id, cohort, item, "items.delete")
             await items.delete_cohort(cohort)
             await Audit(session).record(
@@ -1167,8 +1167,10 @@ class KnowledgeItemService:
         async with transaction_scope(self._deps.sessions) as session:
             item = await load_item(session, ctx, workspace_id, item_id)
             require_document(item)
+            # No field of RevisionRecord reads ``exports``, so the JSON stays in the database.
             rows = await session.scalars(
                 select(ItemRevision)
+                .options(defer(ItemRevision.exports))
                 .where(ItemRevision.item_id == item_id, ItemRevision.deleted_at.is_(None))
                 .order_by(ItemRevision.revision_number.desc())
                 .offset(offset)

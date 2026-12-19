@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { areaLabel, auditFilter, describeAction, quote, signInMethod, targetOf } from "../src/modules/activity/model.ts";
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { areaLabel, auditFilter, describeAction, quote, signInMethod, targetOf } = await import("../src/modules/activity/model.ts");
 
 test("describeAction reads audit codes as plain sentences, never the raw code", () => {
   assert.equal(describeAction("CreateSession"), "Đã đăng nhập");

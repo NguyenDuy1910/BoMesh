@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 from uuid import uuid4
 
+import anyio
 import pytest
 from sqlalchemy import func, select, update
 
@@ -220,3 +222,15 @@ async def test_undelete_after_purge_time_is_not_found(chat: Chat) -> None:
 
     assert deleted["purgeTime"] > deleted["deleteTime"]
     assert restored.status_code == 404
+
+
+async def test_a_burst_of_requests_larger_than_the_connection_pool_all_finish(chat: Chat) -> None:
+    # Each request reads permissions and then writes: holding one connection while waiting for a second would
+    # leave every connection held by a request that waits for another, until the pool timeout.
+    pool = chat.sessions.kw["bind"].sync_engine.pool
+    clients = [await chat.api() for _ in range(3 * (pool.size() + pool._max_overflow))]
+
+    with anyio.fail_after(20):
+        created = await asyncio.gather(*(c.post(conversations_url(chat.workspace), json={}) for c in clients))
+
+    assert {response.status_code for response in created} == {200}

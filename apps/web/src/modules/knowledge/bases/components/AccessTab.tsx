@@ -18,8 +18,10 @@ import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { toast } from "@/components/ui/Toast";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage, resourceId } from "@/lib/api/client";
-import { plural, rel } from "@/lib/format";
+import { rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { InviteLinksDialog } from "@/modules/shares/components/InviteLinksDialog";
 
@@ -32,8 +34,6 @@ import {
   generalAccessOf,
   ownerCount,
   requestRole,
-  ROLE_DESC,
-  ROLE_LABEL,
   ROLE_OF,
   ROLES,
   sharesOf,
@@ -50,12 +50,12 @@ import { basesKeys, useBasePolicy, usePendingRequestsFor } from "../queries";
 import { InlineSelect } from "./InlineSelect";
 import { ShareDialog, ShareLead, useSharePeople } from "./ShareDialog";
 
-/** "is now an owner" / "a viewer" / "an editor". */
-const roleSentence = (role: ShareRole) => (role === "owner" ? "chủ sở hữu" : role === "editor" ? "người chỉnh sửa" : "người xem");
-
 /** Access tab (preview `accessTab(kb)`): access requests, general access, people and groups. Owners only. */
 export function AccessTab({ base }: { base: Item }) {
   const { id: ws, workspace, member, can } = useWorkspace();
+  const m = useMessages();
+  const t = useMessages(collectionsText);
+  const a = t.accessTab;
   const qc = useQueryClient();
   const policy = useBasePolicy(base);
   const requests = usePendingRequestsFor(base);
@@ -70,10 +70,7 @@ export function AccessTab({ base }: { base: Item }) {
   /** Owners decide their collection's requests here; people who manage People decide every request there. */
   const decidesHere = !can("members.create");
 
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: basesKeys.policy(ws, resourceId(baseName)) });
-    invalidateKnowledge(qc, ws);
-  };
+  const refresh = () => invalidateKnowledge(qc, ws);
 
   /** Read–modify–write on the latest policy (avoids stale etags). */
   async function change(update: (p: Policy) => Policy): Promise<boolean> {
@@ -112,48 +109,48 @@ export function AccessTab({ base }: { base: Item }) {
 
   async function setRole(s: Share, role: ShareRole, shares: Share[]) {
     if (s.role === "owner" && role !== "owner" && ownerCount(shares) === 1) {
-      setRowError({ principal: s.principal, message: "Mỗi kho tài liệu cần có chủ sở hữu. Hãy đặt người khác làm chủ sở hữu trước." });
+      setRowError({ principal: s.principal, message: a.needsOwner });
       return;
     }
     setRowError(null);
-    if (await change((p) => withShares(p, [s.principal], role))) toast(`${nameOf(s)} hiện là ${roleSentence(role)}`);
+    if (await change((p) => withShares(p, [s.principal], role))) toast(a.nowRole({ name: nameOf(s), role }));
   }
 
   async function remove(s: Share, shares: Share[]) {
     if (s.role === "owner" && ownerCount(shares) === 1) {
-      setRowError({ principal: s.principal, message: "Không gỡ được chủ sở hữu cuối cùng. Hãy đặt người khác làm chủ sở hữu trước." });
+      setRowError({ principal: s.principal, message: a.lastOwner });
       return;
     }
     setRowError(null);
     if (s.principal === meP) {
       const ok = await confirm({
-        title: "Tự gỡ quyền truy cập?",
-        description: can("workspaces.update") ? "Bạn vẫn quản lý được với vai trò quản trị viên không gian làm việc." : "Bạn sẽ không thể mở trừ khi có người chia sẻ lại.",
-        confirmLabel: "Gỡ",
+        title: a.removeSelfTitle,
+        description: can("workspaces.update") ? a.removeSelfAdmin : a.removeSelf,
+        confirmLabel: a.removeConfirm,
         tone: "danger",
       });
       if (!ok) return;
     }
     if (await change((p) => withShares(p, [s.principal], null))) {
-      toast(`Đã gỡ ${nameOf(s)}`, {
+      toast(a.removed({ name: nameOf(s) }), {
         undo: () => void change((p) => withShares(p, [s.principal], s.role)),
       });
     }
   }
 
   async function decide(r: AccessRequest, approve: boolean) {
-    const who = requesters.get(r.requester ?? "") || "request";
+    const who = requesters.get(r.requester ?? "") || a.request;
     try {
       await (approve ? approveRequest(ws, r.name ?? "") : denyRequest(ws, r.name ?? ""));
       void qc.invalidateQueries({ queryKey: basesKeys.requests(ws) });
       refresh();
-      toast(approve ? `Đã phê duyệt ${who}` : `Đã từ chối ${who}`);
+      toast(approve ? a.approved({ who }) : a.declined({ who }));
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     }
   }
 
-  const nameOf = (s: Share) => people.get(s.principal)?.name ?? (s.kind === "group" ? "Nhóm" : "Ai đó");
+  const nameOf = (s: Share) => people.get(s.principal)?.name ?? (s.kind === "group" ? t.common.group : t.common.someone);
   const general = generalAccessOf(base, policy.data);
 
   return (
@@ -168,21 +165,21 @@ export function AccessTab({ base }: { base: Item }) {
                 <Callout
                   tone="warning"
                   icon={UserPlus}
-                  title={`${plural(requests.total, "person")} đã yêu cầu quyền truy cập`}
-                  description="Bạn xử lý yêu cầu truy cập của mọi kho tài liệu trong mục Người dùng & phân quyền."
+                  title={a.asked(requests.total)}
+                  description={a.decideInPeople}
                   actions={
                     <NextLink href="/people?tab=requests" className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                      Mở các yêu cầu truy cập
+                      {a.openRequests}
                     </NextLink>
                   }
                 />
               </div>
             ) : null}
             {requests.data.length && decidesHere ? (
-              <Section title="Yêu cầu truy cập">
+              <Section title={m.nav.accessRequests}>
                 <List>
                   {requests.data.map((r) => {
-                    const who = requesters.get(r.requester ?? "") || "Ai đó";
+                    const who = requesters.get(r.requester ?? "") || t.common.someone;
                     const role = requestRole(r);
                     return (
                       <ListItem
@@ -190,7 +187,7 @@ export function AccessTab({ base }: { base: Item }) {
                         className="kb-req"
                         lead={<UserAvatar name={who} />}
                         title={who}
-                        titleExtra={<StatusChip label={ROLE_LABEL[role]} size="sm" dot={false} tooltip={ROLE_DESC[role]} />}
+                        titleExtra={<StatusChip label={t.roles[role].label} size="sm" dot={false} tooltip={t.roles[role].desc} />}
                         description={
                           <>
                             {r.question ? (
@@ -204,10 +201,10 @@ export function AccessTab({ base }: { base: Item }) {
                         actions={
                           <>
                             <Button size="sm" variant="ghost" onPress={() => void decide(r, false)}>
-                              Từ chối
+                              {a.decline}
                             </Button>
                             <Button size="sm" variant="secondary" onPress={() => void decide(r, true)}>
-                              Phê duyệt
+                              {a.approve}
                             </Button>
                           </>
                         }
@@ -217,7 +214,7 @@ export function AccessTab({ base }: { base: Item }) {
                 </List>
               </Section>
             ) : null}
-            <Section title="Quyền truy cập chung">
+            <Section title={a.general}>
               <List>
                 <ListItem
                   className="kb-general"
@@ -226,7 +223,7 @@ export function AccessTab({ base }: { base: Item }) {
                   description={info?.long}
                   actions={
                     <InlineSelect
-                      label="Quyền truy cập chung"
+                      label={a.general}
                       value={(general === "personal" || !general ? "restricted" : general) as GeneralAccess}
                       isDisabled={busy}
                       options={GENERAL_ACCESS.map((key) => [key, accessInfo(key, workspace).label] as const)}
@@ -237,17 +234,17 @@ export function AccessTab({ base }: { base: Item }) {
               </List>
             </Section>
             <Section
-              title="Người và nhóm"
-              description="Quản trị viên không gian làm việc luôn có thể quản lý mọi kho tài liệu."
+              title={a.people}
+              description={a.adminsAlways}
               actions={
                 <>
                   <Button variant="ghost" size="sm" onPress={() => setInviting(true)}>
                     <Link className="i" aria-hidden />
-                    Liên kết mời
+                    {a.inviteLinks}
                   </Button>
                   <Button variant="secondary" size="sm" onPress={() => setSharing(true)}>
                     <UserPlus className="i" aria-hidden />
-                    Chia sẻ
+                    {a.share}
                   </Button>
                 </>
               }
@@ -269,7 +266,7 @@ export function AccessTab({ base }: { base: Item }) {
                             {s.principal === meP ? (
                               <span className="muted" style={{ fontWeight: 400 }}>
                                 {" "}
-                                (bạn)
+                                {a.you}
                               </span>
                             ) : null}
                           </span>
@@ -288,13 +285,13 @@ export function AccessTab({ base }: { base: Item }) {
                         actions={
                           <>
                             <InlineSelect
-                              label={`Vai trò của ${name}`}
+                              label={t.common.roleOf({ name })}
                               value={s.role}
                               isDisabled={busy}
-                              options={ROLES.map((r) => [r, ROLE_LABEL[r]] as const)}
+                              options={ROLES.map((r) => [r, t.roles[r].label] as const)}
                               onChange={(role) => void setRole(s, role, shares)}
                             />
-                            <IconButton icon={X} tip={`Gỡ ${name}`} size="sm" isDisabled={busy} onPress={() => void remove(s, shares)} />
+                            <IconButton icon={X} tip={t.common.remove({ name })} size="sm" isDisabled={busy} onPress={() => void remove(s, shares)} />
                           </>
                         }
                       />
@@ -302,7 +299,7 @@ export function AccessTab({ base }: { base: Item }) {
                   })}
                 </List>
               ) : (
-                <EmptyState icon={Users} boxed compact title="Chưa chia sẻ với ai" description="Chia sẻ để cấp quyền chỉnh sửa hoặc chủ sở hữu." />
+                <EmptyState icon={Users} boxed compact title={a.noSharesTitle} description={a.noSharesDescription} />
               )}
             </Section>
             <ShareDialog
@@ -312,14 +309,14 @@ export function AccessTab({ base }: { base: Item }) {
               onClose={() => setSharing(false)}
               onShare={async (principals, role, names) => {
                 const ok = await change((cur) => withShares(cur, principals, role));
-                if (ok) toast(`Đã chia sẻ với ${names.length === 1 ? names[0] : `${names.length} người và nhóm`}`);
+                if (ok) toast(a.sharedWith({ names }));
                 return ok;
               }}
             />
             <InviteLinksDialog
               target={baseName}
               scopeName={base.displayName ?? ""}
-              roles={(["viewer", "editor"] as const).map((r) => ({ name: ROLE_OF[r], label: ROLE_LABEL[r] }))}
+              roles={(["viewer", "editor"] as const).map((r) => ({ name: ROLE_OF[r], label: t.roles[r].label }))}
               defaultRole={ROLE_OF.viewer}
               isOpen={inviting}
               onClose={() => setInviting(false)}

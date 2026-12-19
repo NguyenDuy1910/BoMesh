@@ -11,6 +11,7 @@ import { Callout } from "@/components/ui/Callout";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { toast } from "@/components/ui/Toast";
 import type { Messages } from "@/i18n/messages";
+import { authPagesText } from "@/i18n/messages/auth-pages";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { getSession, useSession, useSessionExpired } from "@/lib/session";
@@ -128,6 +129,7 @@ function finishLink(p: PendingGate, router: Router) {
 export function SignInGateDialog() {
   const gate = useGateState();
   const m = useMessages();
+  const t = useMessages(authPagesText);
   const session = useSession();
   const expired = useSessionExpired();
   const ws = useOptionalWorkspace();
@@ -200,7 +202,7 @@ export function SignInGateDialog() {
     <Modal.Backdrop isOpen={gate.open && !gate.finish && !finishing} onOpenChange={(open) => (open ? undefined : closeSignInGate())}>
       <Modal.Container size="sm" placement="auto">
         <Modal.Dialog className="au-reauth au-gate">
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={t.close} />
           {joinView ? (
             <>
               <Modal.Header>

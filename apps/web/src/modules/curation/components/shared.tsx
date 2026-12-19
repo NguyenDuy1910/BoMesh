@@ -5,8 +5,9 @@ import { ChevronDown, MoreHorizontal, Tag, type LucideIcon } from "lucide-react"
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 
 import { FileIcon, IconButton, toast, type DataTableSort, type RowAction } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { updateItem, type DocumentConcept } from "@/modules/knowledge/api";
 import { conceptToneProps } from "@/modules/knowledge/components/ConceptTag";
@@ -31,7 +32,9 @@ export function saveCsv(fileName: string, rows: readonly (readonly string[])[]) 
 export type MenuAction = RowAction & { separated?: boolean };
 
 /** A menu of actions behind an icon button (⋯ by default): the drawer head, rows outside a DataTable. */
-export function ActionsMenu({ actions, label = "Thao tác khác", icon = MoreHorizontal }: { actions: readonly MenuAction[]; label?: string; icon?: LucideIcon }) {
+export function ActionsMenu({ actions, label: named, icon = MoreHorizontal }: { actions: readonly MenuAction[]; label?: string; icon?: LucideIcon }) {
+  const t = useMessages(curationText);
+  const label = named ?? t.common.moreActions;
   if (!actions.length) return null;
   return (
     <Dropdown>
@@ -113,14 +116,15 @@ const acceptedEntries = (r: Resource): DocumentConcept[] =>
 export function useApplyConcept() {
   const { id: ws } = useWorkspace();
   const invalidate = useInvalidateCuration();
-  const { data: taxonomy } = useTaxonomy();
+  const { data: taxonomy } = useTaxonomy("classification");
+  const t = useMessages(curationText).filing;
   return async (docs: readonly Resource[], concept: string, onDone?: () => void) => {
     const label = conceptLabel(taxonomy, concept);
     const scheme = schemeOfConcept(concept);
     const max = schemeByName(taxonomy, scheme)?.cardinality?.max;
     const targets = docs.filter((r) => r.editable && !r.concepts.includes(concept));
     if (!targets.length) {
-      toast(`Đã được xếp vào “${label}”`, { tone: "accent" });
+      toast(t.already({ concept: label }), { tone: "accent" });
       return;
     }
     const next = (r: Resource): DocumentConcept[] => {
@@ -135,7 +139,7 @@ export function useApplyConcept() {
       await Promise.all(targets.map((r) => setConcepts(r, next(r))));
       invalidate();
       onDone?.();
-      toast(targets.length === 1 ? `Đã xếp “${targets[0].title}” vào “${label}”` : `Đã xếp ${plural(targets.length, "document")} vào “${label}”`, {
+      toast(targets.length === 1 ? t.one({ title: targets[0].title, concept: label }) : t.many({ n: targets.length, concept: label }), {
         undo: () =>
           void Promise.all(targets.map((r) => setConcepts(r, acceptedEntries(r)))).then(invalidate, (error: unknown) => {
             invalidate();
@@ -149,7 +153,7 @@ export function useApplyConcept() {
   };
 }
 
-/** "Thêm khái niệm" menu (preview `MENUS['kh-concept']`): the assignable concepts of each scheme `docs` miss, by scheme. */
+/** "Add concept" menu (preview `MENUS['kh-concept']`): the assignable concepts of each scheme `docs` miss, by scheme. */
 export function ConceptMenu({
   label,
   docs,
@@ -163,7 +167,8 @@ export function ConceptMenu({
   variant?: "tertiary" | "ghost" | "secondary";
   chevron?: boolean;
 }) {
-  const { data: taxonomy } = useTaxonomy();
+  const { data: taxonomy } = useTaxonomy("classification");
+  const t = useMessages(curationText).common;
   // The schemes none of `docs` has an accepted concept in (each one's missing classification), with what they offer.
   const groups = useMemo(
     () =>
@@ -202,8 +207,8 @@ export function ConceptMenu({
           </Dropdown.Menu>
         ) : (
           <Dropdown.Menu aria-label={label} disabledKeys={["none"]}>
-            <Dropdown.Item id="none" textValue="Chưa có khái niệm">
-              <Label>Chưa có khái niệm</Label>
+            <Dropdown.Item id="none" textValue={t.noConcepts}>
+              <Label>{t.noConcepts}</Label>
             </Dropdown.Item>
           </Dropdown.Menu>
         )}

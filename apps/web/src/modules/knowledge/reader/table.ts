@@ -5,6 +5,9 @@
  * engine's bounds (50 sheets, 200 columns and 10,000 rows per sheet, 1,000,000 cells), each sheet saying how
  * large it really is. A Highlight's `cellRange` indexes the rows directly (`cellRect`).
  */
+import { readerText } from "@/i18n/messages/reader";
+import { textOf } from "@/lib/i18n";
+
 import { occurrences, type MarkRange } from "./marks.ts";
 
 export interface TableSheet {
@@ -24,7 +27,7 @@ export interface TablePayload {
 
 /** The payload isn't a table this client reads (an unknown schema, or not a table at all). */
 export class TablePayloadError extends Error {
-  constructor(message = "Không đọc được bảng này.") {
+  constructor(message = textOf(readerText).viewer.tableUnreadable) {
     super(message);
     this.name = "TablePayloadError";
   }
@@ -43,7 +46,7 @@ export function parseTablePayload(json: unknown): TablePayload {
     const totalRows = Math.max(count(sheet.totalRows), rows.length);
     const totalColumns = Math.max(count(sheet.totalColumns), width);
     return {
-      name: typeof sheet.name === "string" && sheet.name ? sheet.name : `Trang tính ${index + 1}`,
+      name: typeof sheet.name === "string" && sheet.name ? sheet.name : textOf(readerText).viewer.sheetName(index + 1),
       rows,
       totalRows,
       totalColumns,

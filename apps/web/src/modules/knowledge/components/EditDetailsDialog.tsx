@@ -9,15 +9,17 @@ import { Disclosure } from "@/components/ui/Disclosure";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
 import { toast } from "@/components/ui/Toast";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { errorMessage } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtDate } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { quote, updateItem, type DocumentApplicability, type DocumentConcept, type DocumentIssuance, type Item } from "../api";
 import { useShareMemberSearch } from "../bases/queries";
 import { LANGS, languageName, toResource } from "../model";
-import { invalidateKnowledge, knowledgeKeys, useItem, useItemsByName, useKnowledgeModel, useListItems, useMember } from "../queries";
+import { invalidateKnowledge, useItem, useItemsByName, useKnowledgeModel, useListItems, useMember, useTaxonomy } from "../queries";
 import {
   acceptedConcepts,
   APPLICABILITY_LEVELS,
@@ -46,7 +48,7 @@ export interface EditDetailsDialogProps {
 
 /**
  * Edit details (preview `M['res-edit']`): title, summary, the classification (one concept picker per classification
- * scheme; suggestions stay marked “Chờ duyệt”), Thông tin văn bản (number, issuing unit, dates, who it applies to and
+ * scheme; suggestions stay marked “Awaiting review”), Document facts (number, issuing unit, dates, who it applies to and
  * what it replaces) where documents are issued by units, then language and owner. Editors only (`items.update`).
  */
 export function EditDetailsDialog({ item, isOpen, onClose }: EditDetailsDialogProps) {
@@ -102,9 +104,12 @@ const Field = ({ label, children }: { label: string; children: ReactNode }) => (
 );
 
 function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolean; onClose: () => void }) {
+  const tx = useMessages(knowledgeText);
   const { id: ws } = useWorkspace();
   const qc = useQueryClient();
-  const { ctx, taxonomy: t } = useKnowledgeModel();
+  const { ctx } = useKnowledgeModel();
+  // Classification pickers, plus the issuer and applicability pickers' authority lists (org units, programs).
+  const t = useTaxonomy({ classification: true, schemes: ["org-unit", "program"] }).data;
   const r = toResource(item, ctx);
   const doc = item.document;
   const [ownerQ, setOwnerQ] = useState("");
@@ -121,7 +126,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
   const [concepts, setConcepts] = useState<Record<string, string[]>>(start);
   const [suggested, setSuggested] = useState(() => suggestedConcepts(doc?.concepts));
   const attention = !r.concepts.length || suggested.length > 0;
-  // Thông tin văn bản.
+  // Document facts.
   const iss = doc?.issuance;
   const app = doc?.applicability;
   const [number, setNumber] = useState(iss?.number ?? "");
@@ -136,13 +141,13 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
   const [factsOpen, setFactsOpen] = useState(false);
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const titleError = touched && !title.trim() ? "Nhập tiêu đề." : "";
+  const titleError = touched && !title.trim() ? tx.editDetails.titleRequired : "";
 
   const langs: [string, string][] = Object.entries(LANGS);
   if (!langs.some(([code]) => code === lang)) langs.push([lang, languageName(lang)]);
   const schemes = classSchemes(t);
   const names = schemes.flatMap((s) => concepts[s.name ?? ""] ?? []).map((c) => conceptLabel(t, c));
-  const conceptSummary = names.length ? names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "") : "Chưa có";
+  const conceptSummary = names.length ? names.slice(0, 2).join(", ") + (names.length > 2 ? ` +${names.length - 2}` : "") : tx.editDetails.noneYet;
   /** Document facts are offered where documents are issued by units (the workspace has authority schemes), or when this one already carries them. */
   const factsOffered = authoritySchemes(t).length > 0 || !!iss || !!app;
   const orgScheme = schemeByName(t, "org-unit");
@@ -150,12 +155,12 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
   const orgs = orgScheme?.name ? conceptsOf(t, orgScheme.name) : [];
   const progs = progScheme?.name ? conceptsOf(t, progScheme.name) : [];
   const levels: [string, string][] = [
-    ["", "Chưa thiết lập"],
+    ["", tx.editDetails.notSet],
     ["INSTITUTION", APPLICABILITY_LEVELS.INSTITUTION],
     ...(orgs.length ? ([["UNIT", APPLICABILITY_LEVELS.UNIT]] as [string, string][]) : []),
     ...(progs.length ? ([["PROGRAM", APPLICABILITY_LEVELS.PROGRAM], ["COHORT", APPLICABILITY_LEVELS.COHORT]] as [string, string][]) : []),
   ];
-  const factSummary = [number, issued && fmtDate(new Date(`${issued}T00:00:00`))].filter(Boolean).join(" · ") || "Chưa có";
+  const factSummary = [number, issued && fmtDate(new Date(`${issued}T00:00:00`))].filter(Boolean).join(" · ") || tx.editDetails.noneYet;
   // What it may replace: the documents of its own collection (read when the section opens), by title.
   const pool = useListItems(
     { filter: r.base ? `ancestors:${quote(r.base.name)} AND itemKind = DOCUMENT` : "itemKind = DOCUMENT", orderBy: "displayName", pageSize: 200, view: "BASIC" },
@@ -164,7 +169,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
   const chosen = useItemsByName(supersedes, { view: "BASIC", enabled: supersedes.length > 0 });
   const titleOf = (name: string) => {
     const known = chosen.items.get(name) ?? pool.data?.items?.find((i) => i.name === name);
-    return known ? toResource(known, ctx).title : "Tài liệu";
+    return known ? toResource(known, ctx).title : tx.common.document;
   };
   const candidates = (pool.data?.items ?? []).filter((i) => i.name && i.name !== item.name && !supersedes.includes(i.name));
 
@@ -245,16 +250,13 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
       issuance: iss,
       applicability: app,
     };
-    const refresh = () => {
-      invalidateKnowledge(qc, ws);
-      void qc.invalidateQueries({ queryKey: knowledgeKeys.item(ws, r.id) });
-    };
+    const refresh = () => invalidateKnowledge(qc, ws);
     setBusy(true);
     try {
       const saved = await updateItem(ws, item.name ?? "", patchOf(next, item.etag), mask);
       refresh();
       onClose();
-      toast("Đã lưu thông tin", {
+      toast(tx.editDetails.saved, {
         undo: () => void updateItem(ws, item.name ?? "", patchOf(prev, saved.etag), mask).then(refresh, (e: unknown) => toast(errorMessage(e), { tone: "danger" })),
       });
     } catch (error) {
@@ -270,18 +272,18 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
       onClose={onClose}
       size="lg"
       guard={busy}
-      title="Sửa chi tiết"
+      title={tx.editDetails.title}
       icon={Pencil}
-      description="Những gì mọi người thấy trong kết quả tìm kiếm, bản xem trước và trình đọc."
-      footerStart="Thay đổi hiển thị cho mọi người ngay lập tức."
+      description={tx.editDetails.description}
+      footerStart={tx.editDetails.footer}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {tx.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
             <Check className="i" aria-hidden />
-            Lưu thay đổi
+            {tx.editDetails.save}
           </Button>
         </>
       }
@@ -299,21 +301,21 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
           maxLength={160}
           autoFocus
         >
-          <Label>Tiêu đề</Label>
+          <Label>{tx.common.title}</Label>
           {/* On the Input (native event): React Aria's TextField onKeyDown stops propagation, so Esc never reached the modal. */}
           <Input onKeyDown={(e) => e.key === "Enter" && void save()} />
           <FieldError>{titleError}</FieldError>
         </TextField>
         <TextField value={summary} onChange={setSummary} maxLength={280} isDisabled={busy}>
           <Label>
-            Tóm tắt <span className="label__opt">(không bắt buộc)</span>
+            {tx.common.summary} <span className="label__opt">{tx.common.optional}</span>
           </Label>
           <TextArea rows={2} />
-          <Description>Một hoặc hai câu hiển thị trong kết quả và bản xem trước.</Description>
+          <Description>{tx.editDetails.summaryHint}</Description>
         </TextField>
         <div className="stack gap-8">
           {schemes.length ? (
-            <Disclosure title="Phân loại" icon={Tag} summary={<span translate="no">{conceptSummary}</span>} defaultOpen={attention}>
+            <Disclosure title={tx.common.classification} icon={Tag} summary={<span translate="no">{conceptSummary}</span>} defaultOpen={attention}>
               <div className="res-schemes">
                 {schemes.map((s) => (
                   <div key={s.name} className="res-scheme">
@@ -335,50 +337,50 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
             </Disclosure>
           ) : null}
           {factsOffered ? (
-            <Disclosure title="Thông tin văn bản" icon={FileText} summary={<span translate="no">{factSummary}</span>} onOpenChange={(o: boolean) => o && setFactsOpen(true)}>
+            <Disclosure title={tx.facts.title} icon={FileText} summary={<span translate="no">{factSummary}</span>} onOpenChange={(o: boolean) => o && setFactsOpen(true)}>
               <div className="kn-form res-facts-form">
                 <div className="grid cols-2 res-more">
                   <TextField value={number} onChange={setNumber} maxLength={128} isDisabled={busy}>
-                    <Label>Số hiệu</Label>
-                    <Input placeholder="VD: 123/QĐ-ĐHCNKT-ĐT" />
+                    <Label>{tx.facts.number}</Label>
+                    <Input placeholder={tx.editDetails.numberPlaceholder} />
                   </TextField>
                   {orgs.length ? (
                     <PlainSelect
-                      label="Đơn vị ban hành"
+                      label={tx.facts.issuer}
                       value={issuer}
                       onChange={setIssuer}
                       isDisabled={busy}
-                      options={[["", "Chưa thiết lập"], ...orgs.map((c) => [c.name ?? "", conceptPathText(t, c.name ?? "")] as const)]}
+                      options={[["", tx.editDetails.notSet], ...orgs.map((c) => [c.name ?? "", conceptPathText(t, c.name ?? "")] as const)]}
                     />
                   ) : null}
                   <TextField value={issued} onChange={setIssued} isDisabled={busy}>
-                    <Label>Ngày ban hành</Label>
+                    <Label>{tx.facts.issued}</Label>
                     <Input type="date" />
                   </TextField>
                   <TextField value={effective} onChange={setEffective} isDisabled={busy}>
-                    <Label>Ngày hiệu lực</Label>
+                    <Label>{tx.facts.effective}</Label>
                     <Input type="date" />
                   </TextField>
                 </div>
                 {orgs.length || progs.length ? (
-                  <Field label="Phạm vi áp dụng">
+                  <Field label={tx.facts.appliesTo}>
                     <div className="stack gap-8">
-                      <PlainSelect label="Phạm vi áp dụng" value={level} onChange={(v) => setLevel(v as Level)} isDisabled={busy} options={levels} />
+                      <PlainSelect label={tx.facts.appliesTo} value={level} onChange={(v) => setLevel(v as Level)} isDisabled={busy} options={levels} />
                       {level === "UNIT" && orgScheme?.name ? (
                         <ConceptPicker value={units} onChange={setUnits} taxonomy={t} scheme={orgScheme.name} label={APPLICABILITY_LEVELS.UNIT} quiet isDisabled={busy} />
                       ) : (level === "PROGRAM" || level === "COHORT") && progScheme?.name ? (
                         <ConceptPicker value={programs} onChange={setPrograms} taxonomy={t} scheme={progScheme.name} label={APPLICABILITY_LEVELS.PROGRAM} quiet isDisabled={busy} />
                       ) : null}
                       {level === "COHORT" ? (
-                        <TextField value={cohorts} onChange={setCohorts} maxLength={60} isDisabled={busy} aria-label="Khóa">
-                          <Input placeholder="Năm nhập học, VD: 2022, 2023" />
+                        <TextField value={cohorts} onChange={setCohorts} maxLength={60} isDisabled={busy} aria-label={tx.editDetails.cohorts}>
+                          <Input placeholder={tx.editDetails.cohortsPlaceholder} />
                         </TextField>
                       ) : null}
                     </div>
                   </Field>
                 ) : null}
                 {supersedes.length || candidates.length ? (
-                  <Field label="Thay thế">
+                  <Field label={tx.facts.supersedes}>
                     <div className="stack gap-8">
                       {supersedes.length ? (
                         <ul className="res-sups">
@@ -390,7 +392,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
                                 <span className="grow truncate" translate="no">
                                   {titleOf(name)}
                                 </span>
-                                <IconButton icon={X} tip={`Gỡ ${titleOf(name)}`} size="sm" onPress={() => setSupersedes(supersedes.filter((x) => x !== name))} isDisabled={busy} />
+                                <IconButton icon={X} tip={tx.common.remove({ name: titleOf(name) })} size="sm" onPress={() => setSupersedes(supersedes.filter((x) => x !== name))} isDisabled={busy} />
                               </li>
                             );
                           })}
@@ -398,9 +400,9 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
                       ) : null}
                       {candidates.length ? (
                         <Select
-                          aria-label="Thêm văn bản bị thay thế"
+                          aria-label={tx.editDetails.addReplaced}
                           className="res-sup__add"
-                          placeholder="Thêm văn bản bị thay thế…"
+                          placeholder={`${tx.editDetails.addReplaced}…`}
                           value={null}
                           isDisabled={busy}
                           onChange={(v) => v && setSupersedes([...supersedes, String(v)])}
@@ -426,10 +428,10 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
               </div>
             </Disclosure>
           ) : null}
-          <Disclosure title="Ngôn ngữ và chủ sở hữu" icon={SlidersHorizontal} summary={moreSummary}>
+          <Disclosure title={tx.editDetails.languageAndOwner} icon={SlidersHorizontal} summary={moreSummary}>
             <div className="grid cols-2 res-more">
               <Select value={lang} onChange={(v) => setLang(String(v))} isDisabled={busy}>
-                <Label>Ngôn ngữ</Label>
+                <Label>{tx.common.language}</Label>
                 <Select.Trigger>
                   <Select.Value />
                   <Select.Indicator />
@@ -447,25 +449,25 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
               </Select>
               <Select value={owner || "none"} onChange={(v) => setOwner(v === "none" ? "" : String(v))} isDisabled={busy}>
                 <Label>
-                  Chủ sở hữu <span className="label__opt">(không bắt buộc)</span>
+                  {tx.common.owner} <span className="label__opt">{tx.common.optional}</span>
                 </Label>
                 <Select.Trigger>
                   <Select.Value />
                   <Select.Indicator />
                 </Select.Trigger>
-                <Description>Người giữ cho tài liệu luôn chính xác.</Description>
+                <Description>{tx.editDetails.ownerHint}</Description>
                 <Select.Popover>
                   <Autocomplete.Filter inputValue={ownerQ} onInputChange={setOwnerQ}>
-                    <SearchField aria-label="Tìm kiếm người" autoFocus fullWidth className="search-input search-input--sm search-input--full">
+                    <SearchField aria-label={tx.editDetails.searchPeople} autoFocus fullWidth className="search-input search-input--sm search-input--full">
                       <SearchField.Group>
                         <SearchField.SearchIcon />
-                        <SearchField.Input placeholder="Tìm kiếm người" autoComplete="off" />
-                        <SearchField.ClearButton aria-label="Xóa tìm kiếm" />
+                        <SearchField.Input placeholder={tx.editDetails.searchPeople} autoComplete="off" />
+                        <SearchField.ClearButton aria-label={tx.editDetails.clearSearch} />
                       </SearchField.Group>
                     </SearchField>
                     <ListBox>
-                      <ListBox.Item id="none" textValue="Chưa có chủ sở hữu">
-                        Chưa có chủ sở hữu
+                      <ListBox.Item id="none" textValue={tx.common.noOwner}>
+                        {tx.common.noOwner}
                         <ListBox.ItemIndicator />
                       </ListBox.Item>
                       {ownerOptions.map((m) => (

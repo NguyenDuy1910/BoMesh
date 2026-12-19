@@ -5,9 +5,10 @@ import { KeyRound, LogIn, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AppIcon, confirm, DataTable, EmptyState, Gate, SkeletonRows, StatusChip, toast, type DataTableColumn, type RowAction } from "@/components/ui";
+import { ingestionText } from "@/i18n/messages/ingestion";
 import { errorMessage } from "@/lib/api/client";
 import { plural, rel } from "@/lib/format";
-import { serverText } from "@/lib/i18n";
+import { serverText, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { deleteConnection, testConnection, type Connection } from "../api";
@@ -22,6 +23,7 @@ import { useParamState } from "./shared";
  */
 export function AccountsView() {
   const { id, can } = useWorkspace();
+  const t = useMessages(ingestionText);
   const { set } = useParamState();
   const connections = useConnections();
   const sources = useSources();
@@ -39,13 +41,13 @@ export function AccountsView() {
     setChecking((s) => new Set(s).add(name));
     try {
       const result = await testConnection(id, name);
-      if (result.ok) toast(`${accountLabel(c)} hoạt động bình thường`);
+      if (result.ok) toast(t.accounts.works({ name: accountLabel(c) }));
       else if (result.connection?.state === "REAUTHORIZATION_REQUIRED")
-        toast(`Quyền truy cập ${appName(c.connector)} đã hết hạn. Hãy kết nối lại để tiếp tục đồng bộ.`, {
+        toast(t.accounts.expired({ app: appName(c.connector) }), {
           tone: "danger",
-          action: { label: "Kết nối lại", onPress: () => openReconnect(name) },
+          action: { label: t.common.reconnect, onPress: () => openReconnect(name) },
         });
-      else toast(result.message ? serverText(result.message) : `Hiện BoMesh không kết nối được với ${appName(c.connector)}.`, { tone: "danger" });
+      else toast(result.message ? serverText(result.message) : t.accounts.unreachable({ app: appName(c.connector) }), { tone: "danger" });
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -63,19 +65,19 @@ export function AccountsView() {
     if (users.length) {
       // The API keeps a connection while sources read through it (a source's account is fixed).
       const go = await confirm({
-        title: `Ngắt kết nối ${accountLabel(c)}?`,
-        description: `${users.map(sourceName).join(", ")} đang đồng bộ bằng tài khoản này. Hãy ngắt kết nối ${users.length === 1 ? "nguồn dữ liệu đó" : "các nguồn dữ liệu đó"} trước; tài liệu đã đồng bộ vẫn được giữ lại.`,
-        confirmLabel: "Hiện các nguồn",
+        title: t.common.disconnectTitle({ name: accountLabel(c) }),
+        description: t.accounts.inUse({ names: users.map(sourceName).join(", "), count: users.length }),
+        confirmLabel: t.accounts.showSources,
         tone: "accent",
       });
       if (go) showSources(c);
       return;
     }
-    const ok = await confirm({ title: `Ngắt kết nối ${accountLabel(c)}?`, description: "BoMesh sẽ ngừng dùng thông tin đăng nhập này. Bạn có thể kết nối lại bất cứ lúc nào.", confirmLabel: "Ngắt kết nối", tone: "danger" });
+    const ok = await confirm({ title: t.common.disconnectTitle({ name: accountLabel(c) }), description: t.accounts.stopUsing, confirmLabel: t.common.disconnect, tone: "danger" });
     if (!ok) return;
     try {
       await deleteConnection(id, c.name ?? "");
-      toast(`Đã ngắt kết nối ${accountLabel(c)}`);
+      toast(t.common.disconnected({ name: accountLabel(c) }));
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -86,7 +88,7 @@ export function AccountsView() {
   const columns: DataTableColumn<Connection>[] = [
     {
       id: "account",
-      header: "Tài khoản",
+      header: t.common.account,
       primary: true,
       cell: (c) => (
         <div className="row gap-12">
@@ -104,22 +106,22 @@ export function AccountsView() {
     },
     {
       id: "status",
-      header: "Trạng thái",
+      header: t.common.status,
       cell: (c) =>
         checking.has(c.name ?? "") ? (
           <span className="row gap-6 t-sm muted">
             <Spinner size="sm" />
-            Đang kiểm tra…
+            {t.accounts.checking}
           </span>
         ) : accountStatus(c) === "authorizing" ? (
-          <StatusChip label="Đang chờ đăng nhập" tone="accent" />
+          <StatusChip label={t.accounts.waitingSignIn} tone="accent" />
         ) : (
           <StatusChip kind="account" value={accountStatus(c)} />
         ),
     },
     {
       id: "used",
-      header: "Đang được dùng ở",
+      header: t.accounts.usedBy,
       cell: (c) => {
         const n = used.get(c.name ?? "")?.length ?? 0;
         return n ? (
@@ -127,37 +129,37 @@ export function AccountsView() {
             {plural(n, "source")}
           </button>
         ) : (
-          <span className="muted">Chưa dùng</span>
+          <span className="muted">{t.accounts.unused}</span>
         );
       },
     },
-    { id: "checked", header: "Kiểm tra lần cuối", hideOnMobile: true, className: "muted", cell: (c) => rel(c.lastCheckTime ?? c.updateTime) },
+    { id: "checked", header: t.accounts.lastChecked, hideOnMobile: true, className: "muted", cell: (c) => rel(c.lastCheckTime ?? c.updateTime) },
   ];
 
   const menu = (c: Connection): RowAction[] => {
     const expired = c.state === "REAUTHORIZATION_REQUIRED";
-    const reconnect: RowAction = { id: "reconnect", label: "Kết nối lại", icon: LogIn, onAction: () => openReconnect(c.name ?? "") };
-    const testItem: RowAction = { id: "test", label: "Kiểm tra kết nối", icon: RefreshCw, isDisabled: c.state !== "ACTIVE" || checking.has(c.name ?? ""), onAction: () => void test(c) };
+    const reconnect: RowAction = { id: "reconnect", label: t.common.reconnect, icon: LogIn, onAction: () => openReconnect(c.name ?? "") };
+    const testItem: RowAction = { id: "test", label: t.accounts.test, icon: RefreshCw, isDisabled: c.state !== "ACTIVE" || checking.has(c.name ?? ""), onAction: () => void test(c) };
     return [
       ...(expired ? [reconnect, testItem] : [testItem, reconnect]),
       ...(canSources
-        ? [{ id: "source", label: "Thêm nguồn dữ liệu bằng tài khoản này", icon: Plug, isDisabled: c.state !== "ACTIVE", onAction: () => openWizard({ connector: c.connector, connection: c.name }) }]
+        ? [{ id: "source", label: t.accounts.addSourceWith, icon: Plug, isDisabled: c.state !== "ACTIVE", onAction: () => openWizard({ connector: c.connector, connection: c.name }) }]
         : []),
-      { id: "disconnect", label: "Ngắt kết nối", icon: Trash2, danger: true, onAction: () => void disconnect(c) },
+      { id: "disconnect", label: t.common.disconnect, icon: Trash2, danger: true, onAction: () => void disconnect(c) },
     ];
   };
 
   const none = (
     <EmptyState
       icon={KeyRound}
-      title="Chưa có tài khoản kết nối"
-      description="Tài khoản được thêm khi bạn thêm nguồn dữ liệu lần đầu: đăng nhập một lần, rồi chọn nội dung cần đồng bộ."
+      title={t.accounts.empty}
+      description={t.accounts.emptyDesc}
       boxed
       actions={
         canSources ? (
           <Button variant="primary" onPress={() => openWizard()}>
             <Plus className="i" aria-hidden />
-            Thêm nguồn dữ liệu
+            {t.common.addSource}
           </Button>
         ) : undefined
       }
@@ -173,12 +175,12 @@ export function AccountsView() {
               <div className="toolbar__end">
                 <Button variant="ghost" size="sm" onPress={() => openConnectAccount()}>
                   <Plus className="i" aria-hidden />
-                  Kết nối tài khoản
+                  {t.accounts.connect}
                 </Button>
               </div>
             </div>
           ) : null}
-          <DataTable label="Tài khoản đã kết nối" rows={data} columns={columns} getRowId={(c) => c.name ?? ""} rowActions={manage ? menu : undefined} actionsClassName="src-actions" />
+          <DataTable label={t.accounts.label} rows={data} columns={columns} getRowId={(c) => c.name ?? ""} rowActions={manage ? menu : undefined} actionsClassName="src-actions" />
         </>
       )}
     </Gate>

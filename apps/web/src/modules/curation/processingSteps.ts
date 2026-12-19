@@ -1,4 +1,7 @@
-import type { IngestionRun, IngestionTask } from "./api";
+import { curationCoreText } from "@/i18n/messages/curation-core";
+import { textOf } from "@/lib/i18n";
+
+import type { IngestionTask } from "./api";
 import type { ProcessingKey } from "./lifecycle";
 
 /**
@@ -21,25 +24,20 @@ export interface ProcStep {
   skipped?: string;
 }
 
-export const PROC_STEPS: readonly ProcStep[] = [
-  {
-    id: "read",
-    label: "Đọc tệp",
-    phases: ["FETCHING", "PARSING", "OCR"],
-    desc: "Mở tệp và tách thành các đoạn",
-    ocrDesc: "Mở tệp, nhận dạng chữ (OCR) và tách thành các đoạn",
-  },
-  {
-    id: "classify",
-    label: "Phân loại",
-    phases: ["CLASSIFYING"],
-    desc: "Xếp tài liệu vào khái niệm của từng trục phân loại và đọc thông tin văn bản",
-    skipped: "Bỏ qua: chưa có khái niệm đã công bố để chọn",
-  },
-  { id: "context", label: "Thêm ngữ cảnh", phases: ["CHUNKING"], desc: "Gắn ngữ cảnh của tài liệu cho từng đoạn", skipped: "Bỏ qua: đang tắt truy xuất theo ngữ cảnh" },
-  { id: "embed", label: "Cho phép tra cứu", phases: ["EMBEDDING"], desc: "Chuyển các đoạn thành vector để tìm kiếm" },
-  { id: "index", label: "Lập chỉ mục", phases: ["INDEXING"], desc: "Lưu lại để tìm kiếm và trợ lý tìm thấy" },
+/** The five steps and their phases, in order; `procSteps` adds their text in the active language. */
+export const PROC_STEPS: readonly Pick<ProcStep, "id" | "phases">[] = [
+  { id: "read", phases: ["FETCHING", "PARSING", "OCR"] },
+  { id: "classify", phases: ["CLASSIFYING"] },
+  { id: "context", phases: ["CHUNKING"] },
+  { id: "embed", phases: ["EMBEDDING"] },
+  { id: "index", phases: ["INDEXING"] },
 ];
+
+/** A step's label and descriptions in the active language. */
+function stepText(id: ProcStep["id"]): Pick<ProcStep, "label" | "desc" | "ocrDesc" | "skipped"> {
+  const t = textOf(curationCoreText).procSteps[id];
+  return { label: t.label, desc: t.desc, ocrDesc: "ocrDesc" in t ? t.ocrDesc : undefined, skipped: "skipped" in t ? t.skipped : undefined };
+}
 
 export type StepState = "todo" | "running" | "done" | "failed" | "skipped";
 
@@ -73,7 +71,7 @@ export function procSteps(task: IngestionTask, now = Date.now()): StepStatus[] {
     else if (mine.some((p) => p.state === "SUCCEEDED")) state = "done";
     else if (i < lastSeen || task.state === "SUCCEEDED") state = "skipped";
     else state = "todo";
-    return { ...s, state, ms, ocr: s.id === "read" && phases.some((p) => p.phase === "OCR") };
+    return { ...s, ...stepText(s.id), state, ms, ocr: s.id === "read" && phases.some((p) => p.phase === "OCR") };
   });
 }
 

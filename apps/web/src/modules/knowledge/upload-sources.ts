@@ -140,7 +140,8 @@ const UNICODE_PATH = 0x7075;
 
 /**
  * The files of a ZIP from its central directory; each is read (stored or deflated) only when asked. Folders are
- * skipped. ZIP64 archives (over 4 GB or 65 535 entries) are refused.
+ * skipped. ZIP64 archives (over 4 GB or 65 535 entries) are refused. Errors are for callers, never shown: a ZIP that
+ * can't be read is reported unreadable.
  */
 export async function zipMembers(zip: Blob): Promise<ZipMember[]> {
   const tailStart = Math.max(0, zip.size - 0xffff - 22);
@@ -152,17 +153,17 @@ export async function zipMembers(zip: Blob): Promise<ZipMember[]> {
       break;
     }
   }
-  if (at < 0) throw new Error("Không phải tệp ZIP");
+  if (at < 0) throw new Error("Not a ZIP file");
   const count = tail.getUint16(at + 10, true);
   const dirSize = tail.getUint32(at + 12, true);
   const dirOffset = tail.getUint32(at + 16, true);
-  if (count === 0xffff || dirOffset === 0xffffffff || dirSize === 0xffffffff) throw new Error("Không hỗ trợ ZIP64");
+  if (count === 0xffff || dirOffset === 0xffffffff || dirSize === 0xffffffff) throw new Error("ZIP64 is not supported");
   const dir = new DataView(await zip.slice(dirOffset, dirOffset + dirSize).arrayBuffer());
 
   const members: ZipMember[] = [];
   let p = 0;
   for (let i = 0; i < count; i++) {
-    if (p + 46 > dir.byteLength || dir.getUint32(p, true) !== CENTRAL) throw new Error("Tệp ZIP bị hỏng");
+    if (p + 46 > dir.byteLength || dir.getUint32(p, true) !== CENTRAL) throw new Error("Damaged ZIP");
     const flags = dir.getUint16(p + 8, true);
     const method = dir.getUint16(p + 10, true);
     const compressed = dir.getUint32(p + 20, true);
@@ -202,13 +203,13 @@ function memberName(bytes: Uint8Array, flags: number, extra: DataView): string {
 
 async function readMember(zip: Blob, local: number, compressed: number, size: number, method: number): Promise<Blob> {
   const head = new DataView(await zip.slice(local, local + 30).arrayBuffer());
-  if (head.getUint32(0, true) !== LOCAL) throw new Error("Tệp ZIP bị hỏng");
+  if (head.getUint32(0, true) !== LOCAL) throw new Error("Damaged ZIP");
   const start = local + 30 + head.getUint16(26, true) + head.getUint16(28, true);
   const data = zip.slice(start, start + compressed);
   let out: Blob;
   if (method === 0) out = data;
   else if (method === 8) out = await new Response(data.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob();
-  else throw new Error("Kiểu nén không được hỗ trợ");
-  if (out.size !== size) throw new Error("Tệp trong ZIP bị hỏng");
+  else throw new Error("Unsupported compression method");
+  if (out.size !== size) throw new Error("Damaged ZIP member");
   return out;
 }

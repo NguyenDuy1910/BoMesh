@@ -90,7 +90,7 @@ from bomesh.services.taxonomy.ranking import (
     QueryPlan,
     carries,
     concept_refs,
-    facet_items,
+    facet_items_many,
     item_signals,
     plan_concepts,
     plan_query,
@@ -122,7 +122,6 @@ INTERVAL_FACET_FIELDS = frozenset(_INTERVAL_FACETS)
 #: Hierarchical concept facets → the label state they count: ``document.suggestedConcepts``
 #: counts the assistant's labels nobody confirmed (Studio's Suggestions, one statement).
 _CONCEPT_FACETS = {"document.concepts": "accepted", "document.suggestedConcepts": "suggested"}
-CONCEPT_FACET_FIELDS = frozenset(_CONCEPT_FACETS)
 #: Counts per value-assessment flag (Studio's review queue).
 ASSESSMENT_FLAGS_FACET = "document.assessment.flags"
 FACET_FIELDS = frozenset(
@@ -326,7 +325,10 @@ class ItemSearchService:
         readings = [plan.reading(), *plan.readings()]
         async with transaction_scope(self._deps.sessions) as session:
             admitted = visibility.clause()
-            recall_ids = [await facet_items(session, reading, admitted) for reading in readings]
+            found_ids = await facet_items_many(
+                session, {str(index): reading for index, reading in enumerate(readings)}, admitted
+            )
+            recall_ids = [found_ids[str(index)] for index in range(len(readings))]
             names = await concept_refs(session, plan_concepts(plan))
         recalled = await asyncio.gather(
             *(
@@ -681,11 +683,18 @@ class ItemSearchService:
             .distinct()
             .subquery("facet_concepts")
         )
-        documents = func.count()
+        # Counted per concept before concepts are joined: the visibility filter's row
+        # estimate is unreliable (computed states), and joining every concept against
+        # the uncounted pairs became a nested loop over concepts × pairs.
+        counts = (
+            select(pairs.c.ancestor_id, func.count().label("documents"))
+            .group_by(pairs.c.ancestor_id)
+            .subquery("facet_counts")
+        )
         rows = await session.execute(
-            select(ConceptScheme.code, Concept.notation, preferred_label(Concept.id), documents)
-            .select_from(pairs)
-            .join(Concept, Concept.id == pairs.c.ancestor_id)
+            select(ConceptScheme.code, Concept.notation, preferred_label(Concept.id), counts.c.documents)
+            .select_from(counts)
+            .join(Concept, Concept.id == counts.c.ancestor_id)
             .join(ConceptScheme, ConceptScheme.id == Concept.scheme_id)
             .where(
                 ConceptScheme.tenant_id == workspace_id,
@@ -694,8 +703,7 @@ class ItemSearchService:
                 if schemes
                 else ConceptScheme.purpose == "classification",
             )
-            .group_by(Concept.id, ConceptScheme.code, Concept.notation)
-            .order_by(documents.desc(), ConceptScheme.code, Concept.notation)
+            .order_by(counts.c.documents.desc(), ConceptScheme.code, Concept.notation)
             .limit(limit)
         )
         return tuple(

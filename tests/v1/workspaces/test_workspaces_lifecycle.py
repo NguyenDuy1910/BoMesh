@@ -213,6 +213,31 @@ async def test_list_workspaces_hides_suspended_memberships(client: ApiClient, wo
     assert listed.get("workspaces", []) == []
 
 
+async def test_membership_filter_lists_only_the_callers_own_workspaces_for_platform_callers_too(
+    client: ApiClient, world: World
+) -> None:
+    owner = await world.make_user()
+    joined = await world.make_workspace(owner, name="Joined")
+    elsewhere = await world.make_workspace(await world.make_user(), name="Elsewhere")
+    admin = await world.platform_admin(await world.make_user())
+    await world.add_member(joined, admin)
+    api = await client.as_(admin)
+
+    everything = (await api.get("/api/v1/workspaces")).json()["workspaces"]
+    own = (await api.get("/api/v1/workspaces", params={"filter": "membership = ACTIVE"})).json()
+    owner_own = (await (await client.as_(owner)).get("/api/v1/workspaces", params={"filter": 'membership = ACTIVE AND displayName = "Joined"'})).json()
+
+    # A platform role lists every workspace, but only memberships are the caller's own.
+    assert {w["uid"] for w in everything} >= {str(joined.id), str(elsewhere.id)}
+    assert [w["uid"] for w in own["workspaces"]] == [str(joined.id)]
+    assert [w["uid"] for w in owner_own["workspaces"]] == [str(joined.id)]
+    for bad in ("membership = SUSPENDED", "NOT membership = ACTIVE", 'membership = ACTIVE OR code = "x"'):
+        refused = await api.get("/api/v1/workspaces", params={"filter": bad})
+        assert refused.status_code == 400, bad
+    anonymous = await client.get("/api/v1/workspaces", params={"filter": "membership = ACTIVE AND visibility = PUBLIC"})
+    assert anonymous.status_code == 401
+
+
 # -- Update ---------------------------------------------------------------------
 
 

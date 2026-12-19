@@ -1,3 +1,6 @@
+import { collectionsText } from "@/i18n/messages/collections";
+import { textOf } from "@/lib/i18n";
+
 import type { CollectionImportRow } from "./api";
 
 /**
@@ -15,28 +18,29 @@ export type FolderTree = { rows: CollectionImportRow[] } | { error: string };
 const isObject = (v: unknown): v is object => !!v && typeof v === "object" && !Array.isArray(v);
 
 export function parseFolderTree(text: string): FolderTree {
+  const t = textOf(collectionsText).folderFile;
   let data: unknown;
   try {
     data = JSON.parse(text.replace(/^\ufeff/, ""));
   } catch {
-    return { error: "Tệp không phải JSON hợp lệ." };
+    return { error: t.notJson };
   }
   let top: [readonly unknown[], string];
   if (Array.isArray(data)) top = [data, "$"];
   else if (isObject(data) && "folders" in data && Array.isArray(data.folders)) top = [data.folders, "$.folders"];
-  else return { error: "Tệp phải là một danh sách thư mục, hoặc một đối tượng có danh sách “folders”." };
+  else return { error: t.notList };
 
   const rows: CollectionImportRow[] = [];
   const walk = (list: readonly unknown[], at: string, path: readonly string[]): string => {
     for (const [i, node] of list.entries()) {
       const here = `${at}[${i}]`;
       const name = isObject(node) && "name" in node ? node.name : undefined;
-      if (!isObject(node) || typeof name !== "string") return `Thư mục tại ${here} không có tên.`;
+      if (!isObject(node) || typeof name !== "string") return t.noName({ at: here });
       const description = "description" in node ? node.description : undefined;
       const folders = "folders" in node ? node.folders : undefined;
-      if (description != null && typeof description !== "string") return `Mô tả tại ${here} không phải văn bản.`;
-      if (typeof description === "string" && description.length > DESCRIPTION_MAX) return `Mô tả tại ${here} dài hơn 2.000 ký tự.`;
-      if (folders != null && !Array.isArray(folders)) return `Mục “folders” tại ${here} không phải danh sách.`;
+      if (description != null && typeof description !== "string") return t.descriptionNotText({ at: here });
+      if (typeof description === "string" && description.length > DESCRIPTION_MAX) return t.descriptionTooLong({ at: here });
+      if (folders != null && !Array.isArray(folders)) return t.foldersNotList({ at: here });
       const p = [...path, name.trim()];
       const desc = typeof description === "string" ? description.trim() : "";
       rows.push(desc ? { path: p, description: desc } : { path: p });
@@ -47,21 +51,23 @@ export function parseFolderTree(text: string): FolderTree {
   };
   const error = walk(top[0], top[1], []);
   if (error) return { error };
-  if (!rows.length) return { error: "Tệp không có thư mục nào." };
-  if (rows.length > MAX_ROWS) return { error: "Tệp có hơn 1.000 thư mục. Hãy tách thành các tệp nhỏ hơn." };
+  if (!rows.length) return { error: t.empty };
+  if (rows.length > MAX_ROWS) return { error: t.tooMany };
   return { rows };
 }
 
-/** Download template: a small tree with the optional description. */
-export const TEMPLATE = {
-  folders: [
-    {
-      name: "Khoa Kỹ thuật",
-      description: "Hiển thị trên bản đồ tri thức khi có người chọn thư mục này.",
-      folders: [{ name: "Slide bài giảng" }, { name: "Đề thi & đáp án", description: "Không bắt buộc: mô tả cho từng thư mục." }],
-    },
-    { name: "Biểu mẫu" },
-  ],
-};
-
-export const templateJson = () => JSON.stringify(TEMPLATE, null, 2) + "\n";
+/** Download template in the interface language: a small tree with the optional description. */
+export function templateJson(): string {
+  const t = textOf(collectionsText).folderFile.template;
+  const template = {
+    folders: [
+      {
+        name: t.faculty,
+        description: t.facultyDescription,
+        folders: [{ name: t.slides }, { name: t.exams, description: t.examsDescription }],
+      },
+      { name: t.forms },
+    ],
+  };
+  return JSON.stringify(template, null, 2) + "\n";
+}

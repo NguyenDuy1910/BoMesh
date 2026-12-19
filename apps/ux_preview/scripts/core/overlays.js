@@ -34,7 +34,7 @@ function renderLayer(fromRender) {
     h += `<div class="menu" role="menu" id="menu" data-anim="menu:${S.menu.key}" style="left:${S.menu.x}px;top:${S.menu.y}px">${S.menu.items.map((it, i) =>
       it.sep ? '<div class="menu-separator" role="separator"></div>'
         : it.section ? `<div class="menu-section">${esc(it.section)}</div>`
-          : `<button type="button" class="${cx('menu-item', it.danger && 'menu-item--danger')}" role="${it.checked != null ? 'menuitemradio' : 'menuitem'}" ${it.checked != null ? `aria-checked="${!!it.checked}"` : ''} data-mi="${i}" ${it.disabled ? 'disabled' : ''}>${it.html || ((it.icon ? ic(it.icon) : '') + `<span class="grow truncate">${esc(it.label)}</span>` + (it.meta ? `<span class="menu-item__meta">${esc(it.meta)}</span>` : ''))}${it.checked ? `<span class="menu-item__check">${ic('check')}</span>` : ''}</button>`).join('')}</div>`;
+          : `<button type="button" class="${cx('menu-item', it.danger && 'menu-item--danger', it.back && 'menu-item--back')}" role="${it.checked != null ? 'menuitemradio' : 'menuitem'}" ${it.checked != null ? `aria-checked="${!!it.checked}"` : ''} ${it.sub ? 'aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled' : ''}>${it.html || ((it.icon ? ic(it.icon) : '') + `<span class="grow truncate">${esc(it.label)}</span>` + (it.meta ? `<span class="menu-item__meta">${esc(it.meta)}</span>` : ''))}${it.checked ? `<span class="menu-item__check">${ic('check')}</span>` : ''}${it.sub ? `<span class="menu-item__trail">${ic('chevron-right')}</span>` : ''}</button>`).join('')}</div>`;
   }
   const layer = $('#layer');
   const before = new Set($$('[data-anim]', layer).map(e => e.dataset.anim));
@@ -123,7 +123,17 @@ function toastRegion() {
 }
 function toastStart(t) { clearTimeout(t.timer); t.started = Date.now(); t.timer = setTimeout(() => dismissToast(t.id), t.left); }
 function toastStop(t) { clearTimeout(t.timer); if (t.started) t.left = Math.max(1500, t.left - (Date.now() - t.started)); t.started = 0; }
+/** Said once to assistive technology, without anything on screen (a polite live region, created on first use). */
+function srAnnounce(msg) {
+  let r = $('#sr-announce');
+  if (!r) { r = document.createElement('div'); r.id = 'sr-announce'; r.className = 'sr-only'; r.setAttribute('role', 'status'); r.setAttribute('aria-live', 'polite'); document.body.append(r); }
+  // Cleared first, so the same message said twice is announced twice.
+  r.textContent = ''; setTimeout(() => { r.textContent = msg; }, 50);
+}
+/** A toast only when it carries something to do (Undo, Open, Try again) or a problem (warning, danger). A plain
+    confirmation is the visible change itself: it is only announced to screen readers (feedback-design-system §1). */
 function toast(msg, o = {}) {
+  if (!o.action && !['warning', 'danger'].includes(o.tone)) { srAnnounce(msg); return ''; }
   const t = { id: 't' + (++_toastN), msg, tone: o.tone || 'success', action: o.action, left: o.duration || (o.action ? 8000 : 4000) };
   const region = toastRegion();
   while (S.toasts.length >= 3) dismissToast(S.toasts[0].id);
@@ -210,6 +220,16 @@ function openMenu(trigger, items, key) {
   trigger.setAttribute('aria-expanded', 'true');
   renderLayer(); requestAnimationFrame(() => $('#menu .menu-item:not([disabled])')?.focus());
 }
+/** A submenu (`sub`) opens in place: the menu shows its items under a Back row (`back`); Back, or ← inside it, returns.
+    Returns whether the item was a step rather than an action. */
+function menuStep(it) {
+  if (!S.menu) return false;
+  if (it?.sub) { S.menu.stack = [...(S.menu.stack || []), S.menu.items]; S.menu.items = [{ label: it.label, icon: 'chevron-left', back: true }, { sep: true }, ...it.sub]; }
+  else if (it?.back && S.menu.stack?.length) S.menu.items = S.menu.stack.pop();
+  else return false;
+  renderLayer(); requestAnimationFrame(() => $('#menu .menu-item:not([disabled])')?.focus());
+  return true;
+}
 function closeMenu(refocus) {
   let t = S.menu?.trigger; S.menu = null; renderLayer();
   // A live page (sync ticks) may have re-rendered the trigger meanwhile: find it again by id.
@@ -253,6 +273,8 @@ function paletteResults(raw) {
     can('user.manage') && { label: 'Add people', icon: 'user-plus', run: () => goThen('/people', () => A['member-add']?.()) },
     { label: resolvedTheme() === 'dark' ? 'Switch to light mode' : 'Switch to dark mode', icon: resolvedTheme() === 'dark' ? 'sun' : 'moon', run: () => setTheme(resolvedTheme() === 'dark' ? 'light' : 'dark') },
     { label: 'Appearance', icon: 'palette', meta: themeLabel(), run: () => X.appearance.open() },
+    // The other language, named in itself ("Switch to English" / "Chuyển sang Tiếng Việt"): with two, one row switches.
+    ...UI_LANGS.filter(([c]) => c !== S.lang).map(([c, name]) => ({ label: `Switch to ${name}`, icon: 'globe', run: () => setLang(c) })),
   ].filter(Boolean).filter(a => m(a.label) || m(tr(a.label) || '')).map(a => ({ ...a, hit: strong(a.label) }));
   if (!q) {
     add('Go to', goTo);

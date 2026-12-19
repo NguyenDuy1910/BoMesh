@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, Input, TextField } from "@heroui/react";
+import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, Send, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
+import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -12,27 +12,24 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
 import { StatusChip } from "@/components/ui/StatusChip";
-import { Tip } from "@/components/ui/Tip";
-import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
+import { readerText } from "@/i18n/messages/reader";
+import { ApiError } from "@/lib/api/client";
 import { fmtDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
-import { converse, createConversation } from "@/modules/chat/api";
-import type { AnswerSource } from "@/modules/chat/turn";
 
-import { locationLabel, type Reference } from "../../content/reference";
+import { locationLabel } from "../../content/reference";
 import { indexStatusOf, type Resource } from "../../model";
 import { useDocumentOperations } from "../../operations";
 import { useItemPermissions, useKnowledgeModel, useListItems, useMember, useRecordRecent } from "../../queries";
 import { DemoChip } from "../../components/KnowledgeHeader";
 import { ResourceMenu, SaveButton, type MenuEntry } from "../../components/ResourceActions";
 import { TrustChip, useTrust } from "../../components/TrustChip";
-import { citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, readerHref, revisionNumber, type ReaderTarget } from "../links";
-import { useCanProcess, useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useSubmission } from "../queries";
+import { askHref, citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
+import { useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useSubmission } from "../queries";
 import { AboutPane } from "./AboutPane";
-import { AskPane, type AskTurn } from "./AskPane";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "./DocumentSurface";
 import { Meta, ProcessingNote, RAIL_MIN, Rail, RailSkeleton, ReaderHead, SkeletonPage, Unavailable, Updated, useCollapsingHead, useWidth } from "./ReaderParts";
 import { RelatedPane } from "./RelatedPane";
@@ -45,8 +42,9 @@ import { useOriginCrumbs } from "./useOriginCrumbs";
  * the trail (back to where it was opened from) and Ask · Save · ⋯; the head below is the document's identity and the
  * reading bar. A citation (the address's, or those the conversation in `?from=` cites here) opens the Original of its
  * revision with its Highlights drawn — boxes over the PDF pages, cell ranges in the grid — or its quote marked in
- * text, and the reading bar steps through them; `?q=` marks a search. The side panel (Ask · About · Related) opens
- * on demand. Deep links: `?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=&ask=1` (`../links`).
+ * text, and the reading bar steps through them; `?q=` marks a search. Ask (the header's, or a selected passage's) goes
+ * to New chat with the document attached (`askHref`). The side panel (About · Related) opens on demand from ⋯.
+ * Deep links: `?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=` (`../links`).
  * A visitor sees what Browse shows of it and signs in to read it ({@link VisitorDocument}).
  */
 export function ReaderPage({ itemId }: { itemId: string }) {
@@ -62,6 +60,7 @@ export function ReaderPage({ itemId }: { itemId: string }) {
  */
 function VisitorDocument({ itemId }: { itemId: string }) {
   const { id: ws } = useWorkspace();
+  const t = useMessages(readerText);
   const { toResource } = useKnowledgeModel();
   const list = useListItems({ filter: `name = ${JSON.stringify(`workspaces/${ws}/items/${itemId}`)}`, pageSize: 1 });
   const found = list.data?.items?.[0];
@@ -71,7 +70,7 @@ function VisitorDocument({ itemId }: { itemId: string }) {
   if (list.isError) {
     return (
       <div className="rdr-msg">
-        <ErrorState error={list.error} title="Không tải được tài liệu này" onRetry={() => void list.refetch()} />
+        <ErrorState error={list.error} title={t.page.loadFailed} onRetry={() => void list.refetch()} />
       </div>
     );
   }
@@ -81,6 +80,8 @@ function VisitorDocument({ itemId }: { itemId: string }) {
 
 function VisitorDocumentView({ resource: r }: { resource: Resource }) {
   const { workspace } = useWorkspace();
+  const m = useMessages();
+  const t = useMessages(readerText);
   const session = useSession();
   const requireMember = useRequireMember();
   const crumbs = useOriginCrumbs("", r);
@@ -96,11 +97,11 @@ function VisitorDocumentView({ resource: r }: { resource: Resource }) {
           <div className="rdr-msg">
             <EmptyState
               icon={signedIn ? UserPlus : LogIn}
-              title={signedIn ? `Tham gia ${workspace.displayName ?? ""} để đọc tài liệu này` : "Đăng nhập để đọc tài liệu này"}
+              title={signedIn ? t.page.joinToRead({ workspace: workspace.displayName ?? "" }) : t.page.signInToRead}
               description={r.summary}
               actions={
                 <Button variant="primary" onPress={read}>
-                  {signedIn ? "Tham gia và đọc" : "Đăng nhập"}
+                  {signedIn ? t.page.joinAndRead : m.auth.signIn}
                 </Button>
               }
               boxed
@@ -113,6 +114,7 @@ function VisitorDocumentView({ resource: r }: { resource: Resource }) {
 }
 
 function MemberReader({ itemId }: { itemId: string }) {
+  const t = useMessages(readerText);
   const item = useReaderItem(itemId);
   const { toResource } = useKnowledgeModel();
   const resource = useMemo(() => (item.data ? toResource(item.data) : null), [item.data, toResource]);
@@ -125,11 +127,11 @@ function MemberReader({ itemId }: { itemId: string }) {
     const e = item.error;
     if (e instanceof ApiError && (e.status === 403 || e.status === 404)) {
       // The API answers 403 alike whether or not the document exists, and names no collection to ask.
-      return e.status === 403 ? <Unavailable locked description="Tài liệu có thể đã bị gỡ hoặc không được chia sẻ với bạn." /> : <Unavailable />;
+      return e.status === 403 ? <Unavailable locked description={t.page.noAccess} /> : <Unavailable />;
     }
     return (
       <div className="rdr-msg">
-        <ErrorState error={e} title="Không tải được tài liệu này" onRetry={() => void item.refetch()} />
+        <ErrorState error={e} title={t.page.loadFailed} onRetry={() => void item.refetch()} />
       </div>
     );
   }
@@ -162,24 +164,24 @@ function ReaderSkeleton() {
   );
 }
 
-type Tab = "ask" | "about" | "related";
+type Tab = "about" | "related";
 
 /** The address's query keys the Reader rewrites in place. */
-type QueryKey = "q" | "page" | "from" | "v" | "ask" | "rev" | "ver" | "ref" | "quote" | "loc" | "hl";
+type QueryKey = "q" | "page" | "from" | "v" | "rev" | "ver" | "ref" | "quote" | "loc" | "hl";
 
 function Reader({ resource: r }: { resource: Resource }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const query = useMemo(() => parseReaderQuery(params), [params]);
-  const { id: ws } = useWorkspace();
   const ops = useDocumentOperations();
   const perms = useItemPermissions(r.name);
   const canEdit = perms.can("items.update");
-  const canProcess = useCanProcess(r.id);
+  const canProcess = perms.can("ingestionRuns.create");
   const process = useProcessDocument();
   const trust = useTrust(r);
   const m = useMessages();
+  const t = useMessages(readerText);
   const record = useRecordRecent();
   const doc = r.item.document;
   const readable = r.readable;
@@ -265,74 +267,13 @@ function Reader({ resource: r }: { resource: Resource }) {
   const width = useWidth(rootRef);
   const narrow = width > 0 && width < RAIL_MIN;
   const collapsed = useCollapsingHead(scrollRef, headRef, r.id);
-  const [open, setOpen] = useState(query.ask && askable);
-  const [tab, setTab] = useState<Tab>("ask");
-  const activeTab: Tab = !askable && tab === "ask" ? "about" : tab;
-  const focusComposer = () => requestAnimationFrame(() => document.getElementById("rdr-ask-q")?.focus());
-
-  // ?ask=1 ("Ask about this document" from anywhere): opens the Ask panel once, then leaves the address.
-  useEffect(() => {
-    if (!query.ask) return;
-    if (askable) {
-      setOpen(true);
-      setTab("ask");
-      focusComposer();
-    }
-    setQuery({ ask: "" });
-  }, [query.ask, askable, setQuery]);
-
-  /* ── Ask (in place, through the conversation API) ── */
-  const [thread, setThread] = useState<AskTurn[]>([]);
-  const [draft, setDraft] = useState("");
-  const conversation = useRef<string | null>(null);
-  const seq = useRef(0);
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("about");
   const railBody = useRef<HTMLDivElement>(null);
-  const asking = thread.some((t) => !t.error && (!t.turn || t.turn.status === "streaming"));
-  const stick = () => requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = railBody.current.scrollHeight));
-  const update = (id: number, patch: Partial<AskTurn>) => setThread((list) => list.map((t) => (t.id === id ? { ...t, ...patch } : t)));
-  const ask = async (q: string) => {
-    const question = q.trim();
-    if (!question || asking || !askable) return;
-    const id = ++seq.current;
-    setThread((list) => [...list, { id, q: question }]);
-    setDraft("");
-    setOpen(true);
-    setTab("ask");
-    stick();
-    try {
-      const first = !conversation.current;
-      if (!conversation.current) {
-        const scope = r.base && !r.isPersonal ? { collections: [r.base.name] } : undefined;
-        const conv = await createConversation(ws, { displayName: question.slice(0, 80), scope });
-        conversation.current = resourceId(conv.name);
-      }
-      await converse(ws, conversation.current, { message: question, attachments: first ? [r.name] : undefined }, {
-        onTurn: (turn) => {
-          update(id, { turn });
-          stick();
-        },
-      });
-    } catch (error) {
-      update(id, { error: errorMessage(error) });
-    }
-    stick();
-  };
-  const continueInChat = () => {
-    const last = thread.at(-1);
-    if (conversation.current) router.push(`/chat/${conversation.current}`);
-    else router.push(`/chat?${new URLSearchParams({ q: last?.q ?? "", doc: r.id, ...(r.base && !r.isPersonal ? { scope: r.base.id } : {}) })}`);
-  };
-  // A citation in the panel: marks its passage in the Original (closes the overlay panel on narrow screens).
-  const showReference = (reference: Reference) => {
-    if (narrow) setOpen(false);
-    setHit(0);
-    setQuery({ q: "", page: "", ...citationParams(reference) });
-  };
-  const openSource = (s: AnswerSource) => router.push(readerHref({ item: s.item, reference: s.references[0], from: conversation.current ?? undefined }));
   const openPane = (t: Tab) => {
     setOpen(true);
     setTab(t);
-    requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = t === "ask" ? railBody.current.scrollHeight : 0));
+    requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = 0));
   };
 
   // Escape closes the overlay panel on narrow screens (the selection toolbar handles its own).
@@ -349,13 +290,17 @@ function Reader({ resource: r }: { resource: Resource }) {
   const status = indexStatusOf(r);
   const meta = [
     r.typeMeta.label,
-    owner && <span key="o">{`do ${owner}`}</span>,
-    older ? <span key="v">{`Phiên bản ${query.v}${olderVersion ? ` · ${fmtDate(olderVersion.createTime)}` : ""}`}</span> : <Updated key="u" at={r.updated} />,
+    owner && <span key="o">{t.page.ownedBy({ name: owner })}</span>,
+    older ? (
+      <span key="v">{t.page.version({ n: query.v!, date: olderVersion ? fmtDate(olderVersion.createTime) : undefined })}</span>
+    ) : (
+      <Updated key="u" at={r.updated} />
+    ),
   ];
   const chips = (
     <>
       {older ? (
-        <StatusChip label="Phiên bản cũ" tone="default" icon={History} size="sm" tooltip={`Hiện tại: v${current}, ${fmtDate(r.updated)}`} />
+        <StatusChip label={t.page.olderVersion} tone="default" icon={History} size="sm" tooltip={t.page.currentTip({ n: current, date: fmtDate(r.updated) })} />
       ) : (
         <TrustChip resource={r} />
       )}
@@ -363,24 +308,13 @@ function Reader({ resource: r }: { resource: Resource }) {
       <DemoChip />
     </>
   );
-  const pressed = open && activeTab === "ask";
-  const panels: MenuEntry[] = [{ id: "about", label: "Về tài liệu này", icon: Info, run: () => openPane("about") }];
+  const panels: MenuEntry[] = [{ id: "about", label: t.page.aboutThis, icon: Info, run: () => openPane("about") }];
   const actions = (
     <>
       {askable ? (
-        <Button
-          variant="primary"
-          className="rdr-ask-btn"
-          aria-pressed={pressed}
-          aria-label="Hỏi về tài liệu này"
-          onPress={() => {
-            if (pressed) return setOpen(false);
-            openPane("ask");
-            focusComposer();
-          }}
-        >
+        <Button variant="primary" className="rdr-ask-btn" aria-label={t.askAbout} onPress={() => router.push(askHref(r.id))}>
           <Sparkles className="i" aria-hidden />
-          <span>Hỏi</span>
+          <span>{t.ask}</span>
         </Button>
       ) : null}
       {older ? null : <SaveButton resource={r} size="md" label />}
@@ -400,7 +334,7 @@ function Reader({ resource: r }: { resource: Resource }) {
       <div className="rdr-hits" role="status">
         <Quote className="i i-sm" aria-hidden />
         <span className="grow truncate">
-          Đoạn được trích dẫn
+          {t.page.citedPassage}
           {where ? (
             <span className="rdr-hits__where" translate="no">
               {` · ${where}`}
@@ -410,11 +344,11 @@ function Reader({ resource: r }: { resource: Resource }) {
         {steps.length > 1 ? (
           <>
             <span className="rdr-hits__n num">{`${at + 1} / ${steps.length}`}</span>
-            <IconButton icon={ChevronUp} tip="Trước" size="sm" onPress={() => setHit((h) => h - 1)} />
-            <IconButton icon={ChevronDown} tip="Tiếp" size="sm" onPress={() => setHit((h) => h + 1)} />
+            <IconButton icon={ChevronUp} tip={t.previous} size="sm" onPress={() => setHit((h) => h - 1)} />
+            <IconButton icon={ChevronDown} tip={t.next} size="sm" onPress={() => setHit((h) => h + 1)} />
           </>
         ) : null}
-        <IconButton icon={X} tip="Xóa đánh dấu" size="sm" onPress={clear} />
+        <IconButton icon={X} tip={t.page.clearHighlights} size="sm" onPress={clear} />
       </div>
     );
   } else if (highlighting) {
@@ -422,15 +356,15 @@ function Reader({ resource: r }: { resource: Resource }) {
       <div className="rdr-hits" role="status">
         <Search className="i i-sm" aria-hidden />
         {/* Whole sentences (preview `hitLabel`), so the localizer can translate them; the query itself is the user's. */}
-        <span className="grow truncate">{marks.total ? `Kết quả khớp với “${query.q}”` : `Không có kết quả cho “${query.q}”`}</span>
+        <span className="grow truncate">{marks.total ? t.page.matches({ q: query.q }) : t.page.noMatches({ q: query.q })}</span>
         {marks.total > 1 ? <span className="rdr-hits__n num">{`${focusHit + 1} / ${marks.total}`}</span> : null}
         {marks.total > 1 ? (
           <>
-            <IconButton icon={ChevronUp} tip="Trước" size="sm" onPress={() => setMark((h) => h - 1)} />
-            <IconButton icon={ChevronDown} tip="Tiếp" size="sm" onPress={() => setMark((h) => h + 1)} />
+            <IconButton icon={ChevronUp} tip={t.previous} size="sm" onPress={() => setMark((h) => h - 1)} />
+            <IconButton icon={ChevronDown} tip={t.next} size="sm" onPress={() => setMark((h) => h + 1)} />
           </>
         ) : null}
-        <IconButton icon={X} tip="Xóa đánh dấu" size="sm" onPress={clear} />
+        <IconButton icon={X} tip={t.page.clearHighlights} size="sm" onPress={clear} />
       </div>
     );
   }
@@ -443,20 +377,24 @@ function Reader({ resource: r }: { resource: Resource }) {
       <Callout
         tone="warning"
         title={outdated ? m.state.processing.outdated.label : m.state.verification.review.label}
-        description={`${trust.note || m.state.verification.review.desc}${canEdit ? "" : `Hãy xác nhận với ${owner || "chủ sở hữu"} trước khi sử dụng.`}`}
+        description={
+          canEdit
+            ? trust.note || m.state.verification.review.desc
+            : t.page.checkWithOwner({ note: trust.note || m.state.verification.review.desc, owner: owner || t.page.theOwner })
+        }
         actions={
           canEdit ? (
             <>
               {canVerify ? (
                 <Button size="sm" variant="tertiary" onPress={() => void ops.verify(r)}>
                   <ShieldCheck className="i" aria-hidden />
-                  Đánh dấu đã xác minh
+                  {t.page.markVerified}
                 </Button>
               ) : null}
               {outdated && canProcess ? (
                 <Button size="sm" variant="secondary" isPending={process.isPending} onPress={() => process.mutate({ item: r.name, title: r.title })}>
                   <RotateCcw className="i" aria-hidden />
-                  {r.isPersonal ? "Cập nhật" : "Xử lý bản cập nhật"}
+                  {r.isPersonal ? t.page.update : t.page.processUpdate}
                 </Button>
               ) : null}
             </>
@@ -468,11 +406,11 @@ function Reader({ resource: r }: { resource: Resource }) {
     <Callout
       tone="accent"
       icon={History}
-      title={`Bạn đang xem phiên bản ${query.v}${olderVersion ? ` từ ${fmtDate(olderVersion.createTime)}` : ""}`}
-      description={[olderVersion?.changeSummary, "Hỏi và Lưu áp dụng cho phiên bản hiện tại."].filter(Boolean).join(" · ")}
+      title={t.page.viewingVersion({ n: query.v!, date: olderVersion ? fmtDate(olderVersion.createTime) : undefined })}
+      description={[olderVersion?.changeSummary, t.page.currentOnly].filter(Boolean).join(" · ")}
       actions={
         <Button size="sm" variant="tertiary" onPress={() => setQuery({ v: "" })}>
-          Xem bản hiện tại
+          {t.page.viewCurrent}
         </Button>
       }
     />
@@ -489,53 +427,19 @@ function Reader({ resource: r }: { resource: Resource }) {
     />
   );
 
-  /* ── Side panel: closed by default; Tabs Ask · About · Related ── */
-  const tabs = [...(askable ? [{ id: "ask", label: "Hỏi" }] : []), { id: "about", label: "Giới thiệu" }, { id: "related", label: "Liên quan" }];
+  /* ── Side panel: closed by default; Tabs About · Related ── */
+  const tabs = [
+    { id: "about", label: t.page.tabs.about },
+    { id: "related", label: t.page.tabs.related },
+  ];
   const pane =
-    activeTab === "ask" ? (
-      <AskPane
-        itemName={r.name}
-        thread={thread}
-        onAsk={(q) => void ask(q)}
-        onRetry={(t) => {
-          setThread((list) => list.filter((x) => x.id !== t.id));
-          void Promise.resolve().then(() => ask(t.q));
-        }}
-        onShowReference={showReference}
-        onOpenSource={openSource}
-        onContinue={continueInChat}
-        onClear={() => {
-          setThread([]);
-          conversation.current = null;
-        }}
-      />
-    ) : activeTab === "related" ? (
+    tab === "related" ? (
       <RelatedPane resource={r} />
     ) : perms.isPending ? (
       <RailSkeleton />
     ) : (
       <AboutPane resource={r} canEdit={canEdit} revisions={revisions.data} viewing={viewing} current={current} onView={(v) => setQuery({ v: v ? String(v) : "" })} />
     );
-  const composer =
-    activeTab === "ask" && askable ? (
-      <form
-        className="rdr-composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void ask(draft);
-          focusComposer();
-        }}
-      >
-        <TextField aria-label="Hỏi về tài liệu này" value={draft} onChange={setDraft} className="rdr-composer__field">
-          <Input id="rdr-ask-q" placeholder="Hỏi về tài liệu này" autoComplete="off" />
-        </TextField>
-        <Tip content="Hỏi">
-          <Button type="submit" isIconOnly variant="primary" aria-label="Hỏi" isPending={asking} isDisabled={asking || !draft.trim()}>
-            <Send aria-hidden />
-          </Button>
-        </Tip>
-      </form>
-    ) : null;
 
   return (
     <div className={clsx("rdr", collapsed && "is-collapsed")} ref={rootRef}>
@@ -566,12 +470,12 @@ function Reader({ resource: r }: { resource: Resource }) {
           />
         </div>
         {open ? (
-          <Rail tabs={tabs} tab={activeTab} onTab={(t) => openPane(t as Tab)} onClose={() => setOpen(false)} bodyRef={railBody} composer={composer}>
+          <Rail tabs={tabs} tab={tab} onTab={(t) => openPane(t as Tab)} onClose={() => setOpen(false)} bodyRef={railBody}>
             {pane}
           </Rail>
         ) : null}
       </div>
-      {readable ? <SelectionToolbar root={rootRef} onAsk={askable ? (t) => void ask(explainPassagePrompt(t)) : undefined} /> : null}
+      {readable ? <SelectionToolbar root={rootRef} onAsk={askable ? (t) => router.push(askHref(r.id, explainPassagePrompt(t))) : undefined} /> : null}
     </div>
   );
 }

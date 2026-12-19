@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { headingTag, nodeText, safeHref, tableLayout } from "../src/modules/knowledge/content/blocks.ts";
-import { locationLabel, referenceOf, referenceOfWire } from "../src/modules/knowledge/content/reference.ts";
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { headingTag, nodeText, safeHref, tableLayout } = await import("../src/modules/knowledge/content/blocks.ts");
+const { locationLabel, referenceOf, referenceOfWire } = await import("../src/modules/knowledge/content/reference.ts");
 
 /* ═══════════════ DocumentRenderer: links ═══════════════ */
 

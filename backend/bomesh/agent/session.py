@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import replace
 
 from bomesh.agent import (
+    PRESENT_TOOL_NAME,
     ConversationState,
     ContextManager,
     ModelInput,
@@ -12,6 +13,7 @@ from bomesh.agent import (
     SessionServices,
     StepContext,
     TurnContext,
+    TurnLimits,
     ResourceResolver,
     SandboxRuntime,
 )
@@ -19,6 +21,10 @@ from bomesh.agent.protocol import Item
 from bomesh.agent.tools import ToolRegistry, ToolRouter
 from bomesh.agent.transports import ResponseStream, response_stream
 from bomesh.observability import NoopTracer, TraceSerializer, Tracer
+
+#: Steps a turn may take once its budget is spent: present, then answer. The
+#: last of them has tools disabled; the loop stops hard after it.
+WRAP_UP_STEPS = 2
 
 
 class Session:
@@ -65,6 +71,13 @@ class Session:
 
         return self.services.sandbox_runtime
 
+    def limits(self, turn: TurnContext) -> TurnLimits:
+        """This turn's budget: a turn with file work gets the larger one."""
+
+        return self.configuration.limits(
+            file_work=turn.environment.agent_context.file_work
+        )
+
     async def capture_step_context(self, turn: TurnContext) -> StepContext:
         """Capture the exact settings, environment and tool surface for one step."""
 
@@ -102,7 +115,7 @@ class Session:
                     self.sandbox.guidance if self.sandbox is not None else None
                 ),
                 tools=router.model_visible_specs,
-                tools_enabled=self._tools_enabled(turn),
+                tools_enabled=self._tools_enabled(turn, router),
                 resources=resources,
             )
             trace.set_output(
@@ -141,15 +154,26 @@ class Session:
         self.context_manager.record(self.conversation, items)
 
     def tool_router(self, step_context: StepContext) -> ToolRouter:
-        """Recreate the execution router; it executes nothing past the limits."""
+        """Recreate the execution router; it executes nothing past the limits.
 
+        Once a budget is spent only the present action still executes.
+        """
+
+        allowed: tuple[str, ...] = ()
+        if step_context.tools_enabled:
+            allowed = step_context.tool_names
+            if step_context.limit is not None:
+                allowed = tuple(name for name in allowed if name == PRESENT_TOOL_NAME)
         return ToolRouter(
             self.tool_registry,
-            allowed_names=(
-                step_context.tool_names if step_context.tools_enabled else ()
-            ),
+            allowed_names=allowed,
             sandbox_available=self.sandbox is not None,
         )
+
+    def offers(self, turn: TurnContext, tool_name: str) -> bool:
+        """Whether the conversation's tool surface includes ``tool_name``."""
+
+        return self._tool_router(turn).is_exposed(tool_name)
 
     def _tool_router(self, turn: TurnContext) -> ToolRouter:
         """The conversation's tool surface, independent of the turn's limits."""
@@ -160,11 +184,19 @@ class Session:
             sandbox_available=self.sandbox is not None,
         )
 
-    def _tools_enabled(self, turn: TurnContext) -> bool:
+    def _tools_enabled(self, turn: TurnContext, router: ToolRouter) -> bool:
+        """Within budget; once it is spent, only to present, and never on the last step."""
+
+        if turn.limit is None:
+            limits = self.limits(turn)
+            return (
+                turn.tool_round < limits.max_tool_rounds
+                and turn.tool_call_count < limits.max_tool_calls
+            )
         return (
-            turn.tool_round < self.configuration.max_tool_rounds
-            and turn.tool_call_count < self.configuration.max_tool_calls
+            turn.model_iteration < turn.limit_step + WRAP_UP_STEPS
+            and router.is_exposed(PRESENT_TOOL_NAME)
         )
 
 
-__all__ = ["Session"]
+__all__ = ["WRAP_UP_STEPS", "Session"]

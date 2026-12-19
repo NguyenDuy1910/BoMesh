@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 
 import { Tip } from "@/components/ui/Tip";
+import { chatText } from "@/i18n/messages/chat";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useComposerFiles, useFileDrop } from "@/modules/artifacts";
 import { useRequireMember } from "@/modules/auth/gate";
@@ -16,7 +18,7 @@ import type { ConversationScope } from "../api";
 import { useAssistant } from "../queries";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
-import { Composer, useDraft } from "./Composer";
+import { Composer, setDraft } from "./Composer";
 import { useScope } from "./ScopePicker";
 
 /* The new-chat composer's scope and project survive navigation like its draft (preview `composer('new')`). */
@@ -60,17 +62,15 @@ export function focusComposer() {
 export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
   const files = useComposerFiles("new");
   const drop = useFileDrop(files);
-  const [draft, setDraft] = useDraft("new");
   const { scope, project } = useNewChatStart();
   const { start, pending } = useStartConversation();
   const requireMember = useRequireMember();
 
-  const send = async () => {
-    const question = draft.trim();
+  const send = async (question: string) => {
     if (!question || !files.ready || pending) return;
     const ok = await start({ question, scope, attachments: files.attachments, files: sentFiles(files.files), project });
     if (!ok) return;
-    setDraft("");
+    setDraft("new", "");
     files.clear();
     setNewChatStart({ scope: {}, project: null });
   };
@@ -80,18 +80,17 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
       {drop.overlay}
       <Composer
         lg
-        draft={draft}
-        onDraftChange={setDraft}
+        draftKey="new"
         attachments={files}
         scope={scope}
         onScopeChange={(next) => setNewChatStart({ scope: next })}
         autoFocus={autoFocus}
-        onSend={() => requireMember("ask", () => void send())}
+        onSend={(question) => requireMember("ask", () => void send(question))}
       />
       <Suggestions
         scope={scope}
         onPrompt={(prompt) => {
-          setDraft(prompt);
+          setDraft("new", prompt);
           focusComposer();
         }}
       />
@@ -106,6 +105,7 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
  * A starter fills the box without sending; its full prompt shows on hover.
  */
 function Suggestions({ scope, onPrompt }: { scope: ConversationScope; onPrompt: (prompt: string) => void }) {
+  const t = useMessages(chatText);
   const { settings, hasModule, visitor } = useWorkspace();
   const where = useScope(scope);
   const spaces = useMySpaces();
@@ -119,7 +119,7 @@ function Suggestions({ scope, onPrompt }: { scope: ConversationScope; onPrompt: 
 
   if (workflows.length && scopeSpace)
     return (
-      <div className="chat-starters" id="chat-starters" role="group" aria-label={`Bắt đầu công việc trong ${scopeSpace.displayName}`}>
+      <div className="chat-starters" id="chat-starters" role="group" aria-label={t.home.startWork({ name: scopeSpace.displayName })}>
         {workflows.map((w) => (
           <Pill key={w.id} tip={w.desc} onClick={() => router.push(newWorkHref({ workflow: w.id, space: scopeSpace.name }))}>
             <w.icon className="i i-sm" aria-hidden />
@@ -133,7 +133,7 @@ function Suggestions({ scope, onPrompt }: { scope: ConversationScope; onPrompt: 
   const starters = prompts.filter((s) => s.prompt?.trim()).slice(0, 4);
   if (!starters.length) return null;
   return (
-    <div className="chat-starters" id="chat-starters" role="group" aria-label="Câu hỏi gợi ý">
+    <div className="chat-starters" id="chat-starters" role="group" aria-label={t.home.suggested}>
       {starters.map((s, i) => (
         <Pill key={`${s.title}-${i}`} tip={s.title ? s.prompt : undefined} onClick={() => onPrompt(s.prompt!.trim())}>
           <Sparkles className="i i-sm" aria-hidden />

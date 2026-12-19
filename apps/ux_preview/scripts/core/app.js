@@ -118,7 +118,7 @@ A.copy = el => copyText(el.dataset.text || '', el.dataset.msg || 'Copied');
 /* ── Event delegation ── */
 document.addEventListener('click', e => {
   const mi = e.target.closest('[data-mi]');
-  if (mi && S.menu) { const it = S.menu.items[+mi.dataset.mi]; closeMenu(false); it?.run?.(); return; }
+  if (mi && S.menu) { const it = S.menu.items[+mi.dataset.mi]; if (menuStep(it)) return; closeMenu(false); it?.run?.(); return; }
   const pi = e.target.closest('[data-pi]');
   if (pi && S.palette) { const it = S.palette.flat[+pi.dataset.pi]; S.palette = null; renderLayer(); it?.run(); return; }
   if (S.menu && !e.target.closest('#menu')) { const same = e.target.closest('[data-menu]') === S.menu.trigger; closeMenu(false); if (same) return; }
@@ -176,6 +176,9 @@ document.addEventListener('keydown', e => {
     if (k === 'ArrowUp') { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); return; }
     if (k === 'Home') { e.preventDefault(); items[0]?.focus(); return; }
     if (k === 'End') { e.preventDefault(); items[items.length - 1]?.focus(); return; }
+    const cur = S.menu.items[+document.activeElement?.dataset?.mi];
+    if (k === 'ArrowRight' && cur?.sub) { e.preventDefault(); menuStep(cur); return; }
+    if (k === 'ArrowLeft' && S.menu.stack?.length) { e.preventDefault(); menuStep({ back: true }); return; }
     return;
   }
   if (k === 'Escape') {

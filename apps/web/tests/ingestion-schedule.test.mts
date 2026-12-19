@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { cronFor, draftDirty, draftFrom, nextSyncAt, scheduleFor, scheduleText, zonedInstant, type ScheduleDraft } from "../src/modules/ingestion/schedule.ts";
+import type { ScheduleDraft } from "../src/modules/ingestion/schedule.ts";
+
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { cronFor, draftDirty, draftFrom, nextSyncAt, scheduleFor, scheduleText, zonedInstant } = await import("../src/modules/ingestion/schedule.ts");
 
 const daily: ScheduleDraft = { freq: "daily", day: "Mon", time: "02:00", tz: "Asia/Ho_Chi_Minh" };
 

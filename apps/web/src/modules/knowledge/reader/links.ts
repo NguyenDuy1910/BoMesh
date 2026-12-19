@@ -1,10 +1,13 @@
 /**
- * Reader addresses (`/doc/<item>?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=&ask=1`, document_viewer.md
+ * Reader addresses (`/doc/<item>?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=`, document_viewer.md
  * "Reading (web)"). A citation opens the Reader on the Original of its revision with its passage marked: the
  * address carries the whole reference — `rev` (revision number), `ver` (structure version), one `ref` per cited
  * block, `quote`, `loc` (location) and one `hl` per Highlight (`highlightParam`) — so a shared or reloaded link
  * marks the same regions; `from` names where the reader came from (see `ReaderOrigin`).
  */
+
+import { readerText } from "@/i18n/messages/reader";
+import { textOf } from "@/lib/i18n";
 
 import type { Highlight, HighlightBox, Reference } from "../content/reference.ts";
 
@@ -79,8 +82,6 @@ export interface ReaderLink {
   from?: string;
   /** Revision number to view (older version). */
   v?: number;
-  /** Open the Ask panel ("Ask about this document"). */
-  ask?: boolean;
 }
 
 /** Fractions are kept to 1/10,000 of the page: well under a pixel at any zoom. */
@@ -132,7 +133,7 @@ export function citationParams(reference: Omit<Reference, "item"> | null | undef
   };
 }
 
-export function readerHref({ item, reference, q, page, from, v, ask }: ReaderLink): string {
+export function readerHref({ item, reference, q, page, from, v }: ReaderLink): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(citationParams(reference))) {
     for (const one of typeof value === "string" ? [value] : value) if (one) params.append(key, one);
@@ -141,9 +142,21 @@ export function readerHref({ item, reference, q, page, from, v, ask }: ReaderLin
   if (page) params.set("page", String(page));
   if (from) params.set("from", idOf(from));
   if (v) params.set("v", String(v));
-  if (ask) params.set("ask", "1");
   const query = params.toString();
   return `/doc/${encodeURIComponent(idOf(item))}${query ? `?${query}` : ""}`;
+}
+
+/**
+ * Asking about one document (New chat, `/chat?doc=`): the document attached in the composer, or — with a
+ * question — that question sent at once (`q=&send=1`).
+ */
+export function askHref(item: string, question?: string): string {
+  const params = new URLSearchParams({ doc: idOf(item) });
+  if (question?.trim()) {
+    params.set("q", question.trim());
+    params.set("send", "1");
+  }
+  return `/chat?${params}`;
 }
 
 export interface ReaderQuery {
@@ -155,8 +168,6 @@ export interface ReaderQuery {
   from: string;
   /** Requested revision number. */
   v?: number;
-  /** `?ask=1`: open on the Ask panel. */
-  ask: boolean;
 }
 
 const VERSION = /^[0-9a-f]{16}$/;
@@ -186,7 +197,6 @@ export function parseReaderQuery(params: { get(key: string): string | null; getA
     target,
     from: params.get("from") ?? "",
     v: num(params.get("v")),
-    ask: params.get("ask") === "1",
   };
 }
 
@@ -203,5 +213,5 @@ const QUOTE_LIMIT = 240;
 export function explainPassagePrompt(selection: string): string {
   const text = selection.replace(/\s+/g, " ").trim();
   const quote = text.length > QUOTE_LIMIT ? `${text.slice(0, QUOTE_LIMIT).replace(/\s+\S*$/, "")}…` : text;
-  return `Giải thích đoạn trích này: “${quote}”`;
+  return textOf(readerText).explainPassage({ quote });
 }

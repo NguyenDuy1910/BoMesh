@@ -172,7 +172,7 @@ export function nameSearch(q: string): string {
   return term ? `displayName = ${aipString(`*${term}*`)}` : "";
 }
 
-/* ═══════════════ Classification › Gợi ý ═══════════════ */
+/* ═══════════════ Classification › Suggestions ═══════════════ */
 
 const anyConcept = (field: string, concepts: readonly string[]) => concepts.map((c) => `${field}:${aipString(c)}`).join(" OR ");
 

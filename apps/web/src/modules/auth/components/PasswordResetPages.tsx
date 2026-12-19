@@ -6,8 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { LinkButton, toast } from "@/components/ui";
-import { ApiError, errorMessage } from "@/lib/api/client";
-import { serverText } from "@/lib/i18n";
+import { authPagesText } from "@/i18n/messages/auth-pages";
+import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { resetPassword, sendPasswordReset } from "@/modules/auth/api";
 import { AuthLayout, AuthMark, PasswordInput, PasswordStrength } from "@/modules/auth/components/AuthLayout";
 import { gateState, returnToSignIn } from "@/modules/auth/gate";
@@ -30,6 +31,7 @@ function FormAlert({ children }: { children: string }) {
  */
 export function PasswordResetRequestPage() {
   const router = useRouter();
+  const t = useMessages(authPagesText);
   const params = useSearchParams();
   const next = params.get("next");
   const [email, setEmail] = useState(params.get("email") ?? "");
@@ -42,13 +44,13 @@ export function PasswordResetRequestPage() {
   async function submit(event?: FormEvent) {
     event?.preventDefault();
     if (busy) return;
-    if (!EMAIL_RE.test(email.trim())) return setError("Nhập email, ví dụ name@company.com.");
+    if (!EMAIL_RE.test(email.trim())) return setError(t.validation.emailRequired);
     setError(undefined);
     setFormError(undefined);
     setBusy(true);
     try {
       await sendPasswordReset(email);
-      if (sentTo) toast("Đã gửi lại. Hãy dùng email mới nhất.", { tone: "accent" });
+      if (sentTo) toast(t.reset.resent, { tone: "accent" });
       setSentTo(email.trim());
     } catch (e) {
       setFormError(errorMessage(e));
@@ -61,16 +63,16 @@ export function PasswordResetRequestPage() {
     return (
       <AuthLayout art>
         <AuthMark icon={Mail} />
-        <h1 className="t-title au-title">Kiểm tra email</h1>
-        <p className="muted au-sub">{`Nếu có tài khoản dùng ${sentTo}, chúng tôi đã gửi tới đó một liên kết để chọn mật khẩu mới. Liên kết chỉ dùng được một lần, trong 30 phút.`}</p>
+        <h1 className="t-title au-title">{t.reset.sentTitle}</h1>
+        <p className="muted au-sub">{t.reset.sent({ email: sentTo })}</p>
         <div className="flex flex-col gap-16">
           {formError ? <FormAlert>{formError}</FormAlert> : null}
           <Button variant="primary" size="lg" fullWidth onPress={back}>
-            Quay lại đăng nhập
+            {t.backToSignIn}
           </Button>
         </div>
         <p className="au-foot">
-          Không thấy email? Hãy xem thư mục spam, hoặc <LinkButton onPress={() => void submit()}>gửi lại</LinkButton>
+          {t.reset.noEmail} <LinkButton onPress={() => void submit()}>{t.reset.resend}</LinkButton>
         </p>
       </AuthLayout>
     );
@@ -78,8 +80,8 @@ export function PasswordResetRequestPage() {
 
   return (
     <AuthLayout art>
-      <h1 className="t-title au-title">Đặt lại mật khẩu</h1>
-      <p className="muted au-sub">Nhập email bạn dùng để đăng nhập. Chúng tôi sẽ gửi cho bạn một liên kết để chọn mật khẩu mới.</p>
+      <h1 className="t-title au-title">{t.reset.title}</h1>
+      <p className="muted au-sub">{t.reset.lead}</p>
       <Form onSubmit={submit} method="post" validationBehavior="aria" className="au-form">
         <TextField
           className="field"
@@ -93,17 +95,17 @@ export function PasswordResetRequestPage() {
           autoFocus
           autoComplete="email"
         >
-          <Label>Email</Label>
+          <Label>{t.email}</Label>
           <Input placeholder="name@company.com" />
           <FieldError>{error}</FieldError>
         </TextField>
         {formError ? <FormAlert>{formError}</FormAlert> : null}
         <Button type="submit" variant="primary" size="lg" fullWidth isPending={busy}>
-          Gửi liên kết đặt lại
+          {t.reset.send}
         </Button>
       </Form>
       <p className="au-foot">
-        <LinkButton onPress={back}>Quay lại đăng nhập</LinkButton>
+        <LinkButton onPress={back}>{t.backToSignIn}</LinkButton>
       </p>
     </AuthLayout>
   );
@@ -116,6 +118,7 @@ export function PasswordResetRequestPage() {
  */
 export function PasswordResetCompletePage({ token }: { token: string }) {
   const router = useRouter();
+  const t = useMessages(authPagesText);
   const [pw, setPw] = useState("");
   const [error, setError] = useState<string>();
   const [formError, setFormError] = useState<string>();
@@ -125,18 +128,18 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (!passwordAcceptable(pw)) return setError("Dùng ít nhất 8 ký tự gồm chữ và số.");
+    if (!passwordAcceptable(pw)) return setError(t.newPassword.tooWeak);
     setError(undefined);
     setFormError(undefined);
     setBusy(true);
     try {
       await resetPassword(token, pw);
-      if (gateState().fromSignInPage) toast("Đã đổi mật khẩu. Hãy đăng nhập bằng mật khẩu mới.", { tone: "success" });
+      if (gateState().fromSignInPage) toast(t.reset.changed, { tone: "success" });
       returnToSignIn(router, { notice: "reset" });
     } catch (e) {
       setBusy(false);
       if (e instanceof ApiError && e.reason === "RESET_TOKEN_INVALID") setInvalidToken(true);
-      else if (e instanceof ApiError && e.fieldViolations.length) setError(serverText(e.fieldViolations[0].description));
+      else if (e instanceof ApiError && e.fieldViolations.length) setError(fieldMessage(e.fieldViolations[0].description));
       else setFormError(errorMessage(e));
     }
   }
@@ -145,13 +148,13 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
     return (
       <AuthLayout art>
         <AuthMark icon={Clock} warn />
-        <h1 className="t-title au-title">Liên kết này không còn dùng được</h1>
-        <p className="muted au-sub">Liên kết đặt lại chỉ dùng được một lần, trong 30 phút. Hãy yêu cầu liên kết mới và dùng email mới nhất.</p>
+        <h1 className="t-title au-title">{t.reset.expiredTitle}</h1>
+        <p className="muted au-sub">{t.reset.expiredLead}</p>
         <Button variant="primary" size="lg" fullWidth onPress={() => router.push("/password-reset")}>
-          Gửi liên kết mới
+          {t.reset.sendNew}
         </Button>
         <p className="au-foot">
-          <LinkButton onPress={() => returnToSignIn(router)}>Quay lại đăng nhập</LinkButton>
+          <LinkButton onPress={() => returnToSignIn(router)}>{t.backToSignIn}</LinkButton>
         </p>
       </AuthLayout>
     );
@@ -159,8 +162,8 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
 
   return (
     <AuthLayout art>
-      <h1 className="t-title au-title">Chọn mật khẩu mới</h1>
-      <p className="muted au-sub">Bạn sẽ bị đăng xuất ở mọi nơi và có thể đăng nhập bằng mật khẩu mới.</p>
+      <h1 className="t-title au-title">{t.reset.newTitle}</h1>
+      <p className="muted au-sub">{t.reset.newLead}</p>
       <Form onSubmit={submit} method="post" validationBehavior="aria" className="au-form">
         <TextField
           className="field"
@@ -172,18 +175,18 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
           isInvalid={!!error}
           autoFocus
         >
-          <Label>Mật khẩu mới</Label>
+          <Label>{t.reset.newPassword}</Label>
           <PasswordInput autoComplete="new-password" />
-          {pw ? <PasswordStrength value={pw} /> : error ? null : <Description>Ít nhất 8 ký tự, gồm chữ và số.</Description>}
+          {pw ? <PasswordStrength value={pw} /> : error ? null : <Description>{t.newPassword.hint}</Description>}
           <FieldError>{error}</FieldError>
         </TextField>
         {formError ? <FormAlert>{formError}</FormAlert> : null}
         <Button type="submit" variant="primary" size="lg" fullWidth isPending={busy}>
-          Đổi mật khẩu
+          {t.reset.change}
         </Button>
       </Form>
       <p className="au-foot">
-        <LinkButton onPress={() => returnToSignIn(router)}>Quay lại đăng nhập</LinkButton>
+        <LinkButton onPress={() => returnToSignIn(router)}>{t.backToSignIn}</LinkButton>
       </p>
     </AuthLayout>
   );

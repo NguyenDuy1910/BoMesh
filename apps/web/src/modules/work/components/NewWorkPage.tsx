@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EmptyState, Page, PageHeader, SkeletonRows, toast } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { useDebounced, SEARCH_PAUSE_MS } from "@/lib/debounce";
 import { plural } from "@/lib/format";
@@ -26,6 +27,7 @@ const NO_SPACE = "-";
 /** `/work/new` — what → from which materials → options + title → Generate (preview `P.workNew`). */
 export function NewWorkPage() {
   const m = useMessages();
+  const t = useMessages(workText).newWork;
   const router = useRouter();
   const params = useSearchParams();
   const { settings, hasModule } = useWorkspace();
@@ -75,8 +77,8 @@ export function NewWorkPage() {
   const max = workflow === "EVIDENCE_REVIEW" ? MAX_REVIEW_SOURCES : 0;
   const criteria = opts.criteria ?? criteriaFor(space?.spaceType);
   const docsError = () => {
-    if (!picked.length) return "Chọn ít nhất một tài liệu.";
-    return max && picked.length > max ? `Chọn tối đa ${max} nguồn để so sánh. Bạn đã chọn ${picked.length}.` : "";
+    if (!picked.length) return t.pickDoc;
+    return max && picked.length > max ? t.tooMany({ max, picked: picked.length }) : "";
   };
 
   const titleFor = (o: WorkOptions = opts) =>
@@ -163,9 +165,9 @@ export function NewWorkPage() {
   };
   const generate = async () => {
     if (!wf || busy) return;
-    const t = title.trim();
-    if (!t) {
-      setTitleErr("Hãy đặt tiêu đề.");
+    const name = title.trim();
+    if (!name) {
+      setTitleErr(t.needTitle);
       return;
     }
     const e = docsError();
@@ -175,13 +177,13 @@ export function NewWorkPage() {
       return;
     }
     if (wf.kind === "EVIDENCE_REVIEW" && !criteria.length) {
-      toast("Chọn ít nhất một tiêu chí để so sánh.", { tone: "danger" });
+      toast(t.pickCriterion, { tone: "danger" });
       return;
     }
     const recipe: Recipe = {
       kind: wf.kind,
       workflow: wf.id,
-      title: t,
+      title: name,
       space: space?.name,
       sources: sources.map((d) => d.name ?? ""),
       instructions: generationInstructions(wf.kind, opts, { staffQuiz }),
@@ -196,7 +198,7 @@ export function NewWorkPage() {
     }
   };
 
-  const crumbs = [{ label: m.nav.work, href: "/work" }, { label: "Mới" }];
+  const crumbs = [{ label: m.nav.work, href: "/work" }, { label: t.crumb }];
   if (spacesOn && mySpacesQuery.isPending)
     return (
       <Page width="narrow" className="work-new">
@@ -207,13 +209,13 @@ export function NewWorkPage() {
 
   const cancelBtn = (
     <Button variant="ghost" onPress={cancel}>
-      Hủy
+      {t.cancel}
     </Button>
   );
   const backBtn = (n: number) => (
     <Button variant="tertiary" onPress={() => goStep(n)}>
       <ArrowLeft className="i" aria-hidden />
-      Quay lại
+      {t.back}
     </Button>
   );
 
@@ -222,7 +224,7 @@ export function NewWorkPage() {
   if (step === 1 || !wf) {
     body = (
       <>
-        <h2 className="work-q">Bạn muốn tạo gì?</h2>
+        <h2 className="work-q">{t.whatTitle}</h2>
         {flows.length ? <FlowCards flows={flows} onPick={pickFlow} /> : <FirstRun flows={flows} />}
       </>
     );
@@ -230,12 +232,12 @@ export function NewWorkPage() {
   } else if (step === 2) {
     const fits = spacesFor(wf.id);
     const choices = [
-      ...(runsWithoutSpace(wf.id, spacesOn) ? [{ id: NO_SPACE, label: "Không chọn cộng đồng — mọi tài liệu tôi có thể đọc" }] : []),
+      ...(runsWithoutSpace(wf.id, spacesOn) ? [{ id: NO_SPACE, label: t.noSpace }] : []),
       ...fits.map((s) => ({ id: resourceId(s.name), label: s.displayName })),
     ];
     body = (
       <>
-        <h2 className="work-q">Từ tài liệu nào?</h2>
+        <h2 className="work-q">{t.fromTitle}</h2>
         {choices.length && spacesOn ? (
           <Select
             className="field"
@@ -247,7 +249,7 @@ export function NewWorkPage() {
               setErr("");
             }}
           >
-            <Label>Cộng đồng</Label>
+            <Label>{t.space}</Label>
             <Select.Trigger>
               <Select.Value />
               <Select.Indicator />
@@ -266,14 +268,14 @@ export function NewWorkPage() {
         ) : null}
         <div className="field mt-16">
           <span className="label">
-            Tài liệu<span className="label__req" aria-hidden="true">*</span>
+            {t.documents}<span className="label__req" aria-hidden="true">*</span>
           </span>
           {!choices.length ? (
             <EmptyState
               icon={Layers}
-              title={`Không có cộng đồng nào để bạn tạo ${wf.label.toLowerCase()}`}
-              description="Hãy tham gia một cộng đồng trước. Trợ lý sẽ làm việc dựa trên tài liệu của cộng đồng đó."
-              actions={<Button onPress={() => router.push("/spaces")}>Xem các cộng đồng</Button>}
+              title={t.noSpaceTitle({ workflow: wf.label.toLowerCase() })}
+              description={t.noSpaceDescription}
+              actions={<Button onPress={() => router.push("/spaces")}>{t.browseSpaces}</Button>}
               boxed
               compact
             />
@@ -310,27 +312,31 @@ export function NewWorkPage() {
         <span className="grow" />
         {cancelBtn}
         <Button variant="primary" onPress={next} isDisabled={!choices.length}>
-          Tiếp tục
+          {t.continue}
         </Button>
       </div>
     );
   } else {
+    const docCount = plural(sources.length, "document");
+    /* Passed documents may come from elsewhere (My files): name the space only when no source was passed in. */
+    const [beforeSpace, afterSpace = ""] = t.docsFromSpace(docCount).split("{space}");
     body = (
       <>
-        <h2 className="work-q">Thiết lập</h2>
+        <h2 className="work-q">{t.setupTitle}</h2>
         <div className="work-new__picked">
           <span className="t-sm">
-            {plural(sources.length, "document")}
-            {/* Passed documents may come from elsewhere (My files): name the space only when no source was passed in. */}
             {space && sources.every((d) => !passedIds.includes(resourceId(d.name))) ? (
               <>
-                {" from "}
+                {beforeSpace}
                 <span translate="no">{space.displayName}</span>
+                {afterSpace}
               </>
-            ) : null}
+            ) : (
+              docCount
+            )}
           </span>
           <button type="button" className="link-button" onClick={() => goStep(2)}>
-            Thay đổi
+            {t.change}
           </button>
         </div>
         <div className="work-new__opts">
@@ -357,7 +363,7 @@ export function NewWorkPage() {
           isInvalid={!!titleErr}
           isRequired
         >
-          <Label>Tiêu đề</Label>
+          <Label>{t.title}</Label>
           <Input
             translate="no"
             onKeyDown={(e) => {
@@ -375,7 +381,7 @@ export function NewWorkPage() {
         {cancelBtn}
         <Button variant="primary" onPress={() => void generate()} isPending={busy}>
           <Sparkles className="i" aria-hidden />
-          Tạo
+          {t.generate}
         </Button>
       </div>
     );
@@ -384,15 +390,15 @@ export function NewWorkPage() {
   /* Without a workflow the stepper stays on its first step. */
   const at = wf ? step : 1;
   const steps: [string, string][] = [
-    ["Loại", wf?.label ?? ""],
-    ["Tài liệu", at > 2 ? plural(sources.length, "document") : ""],
-    ["Tùy chọn", ""],
+    [t.stepType, wf?.label ?? ""],
+    [t.stepDocuments, at > 2 ? plural(sources.length, "document") : ""],
+    [t.stepOptions, ""],
   ];
 
   return (
     <Page width="narrow" className="work-new">
       <PageHeader title={wf ? wf.label : m.nav.newWork} crumbs={crumbs} />
-      <ol className="work-steps" aria-label="Các bước">
+      <ol className="work-steps" aria-label={t.steps}>
         {steps.map(([label, meta], i) => {
           const s = i + 1;
           const state = s < at ? "is-done" : s === at ? "is-current" : "";

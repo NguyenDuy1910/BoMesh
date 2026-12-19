@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { KeyValue } from "@/components/ui/KeyValue";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import type { Messages } from "@/i18n/messages";
+import { libraryText } from "@/i18n/messages/library";
 import { resourceId } from "@/lib/api/client";
 import { fmtSize, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -31,27 +32,28 @@ import { ProgressStepper, TimelineSteps } from "./ContributionTimeline";
 
 /** The contribution panel (preview `DR['ctb']`): where it stands, the revise form, progress, details and history. */
 export function ContributionDrawer({ id, focusRevise, onClose }: { id: string; focusRevise?: boolean; onClose: () => void }) {
+  const t = useMessages(libraryText);
   const query = useContribution(id);
   return (
     <Drawer.Backdrop isOpen onOpenChange={(open) => !open && onClose()}>
       <Drawer.Content placement="right">
         <Drawer.Dialog className="drawer__dialog--lg">
-          <Drawer.CloseTrigger aria-label="Đóng" />
+          <Drawer.CloseTrigger aria-label={t.drawer.close} />
           {query.data ? (
             <Panel contribution={query.data} focusRevise={focusRevise} onClose={onClose} />
           ) : query.isError ? (
             <>
               <Drawer.Header>
-                <Drawer.Heading>Không có tài liệu đã gửi</Drawer.Heading>
+                <Drawer.Heading>{t.drawer.missing}</Drawer.Heading>
               </Drawer.Header>
               <Drawer.Body>
-                <EmptyState icon={FileGlyph} title="Tài liệu đã gửi này không khả dụng" description="Có thể nó đã bị rút lại." compact />
+                <EmptyState icon={FileGlyph} title={t.drawer.missingTitle} description={t.drawer.missingDesc} compact />
               </Drawer.Body>
             </>
           ) : (
             <>
               <Drawer.Header>
-                <Drawer.Heading>Tài liệu đã gửi</Drawer.Heading>
+                <Drawer.Heading>{t.drawer.title}</Drawer.Heading>
               </Drawer.Header>
               <Drawer.Body>
                 <SkeletonRows rows={4} />
@@ -80,6 +82,7 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
   const router = useRouter();
   const { can } = useWorkspace();
   const m = useMessages();
+  const t = useMessages(libraryText);
   const { view } = useContributionViews([contribution]);
   const actions = useContributionActions();
   const v = view(contribution);
@@ -90,7 +93,7 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
   const [busy, setBusy] = useState(false);
 
   const details = detailsOf(v);
-  const state = stateBlock(v, m);
+  const state = stateBlock(v, m, t);
   const openId = v.published ? resourceId(v.published.name) : resourceId(c.item);
   const ext = (v.fileName.split(".").pop() || "file").toUpperCase();
   const subtitle: ReactNode[] = [
@@ -100,12 +103,12 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
       </span>
     ) : null,
     `${ext} · ${fmtSize(v.sizeBytes)}`,
-    !v.mine ? `Do ${who(c.contributor ?? "", v.ctx)} gửi` : null,
+    !v.mine ? t.drawer.contributedBy({ name: who(c.contributor ?? "", v.ctx) }) : null,
     c.replacesItem ? (
       <span key="orig">
-        Phiên bản mới của{" "}
+        {t.drawer.newVersionOf}{" "}
         <NextLink className="link" href={`/doc/${resourceId(c.replacesItem)}`} translate="no">
-          {v.revised?.displayName ?? "tài liệu đã công bố"}
+          {v.revised?.displayName ?? t.drawer.publishedDocument}
         </NextLink>
       </span>
     ) : null,
@@ -121,7 +124,7 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
       }
     >
       <Undo2 className="i" aria-hidden />
-      Rút lại
+      {t.drawer.withdraw}
     </Button>
   );
   const openBtn = (label: string, variant: "primary" | "secondary", icon: ReactNode) => (
@@ -152,14 +155,14 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
       case "review":
         // The API withdraws only once it's in review (not while the assistant is reading it).
         footStart = c.state === "IN_REVIEW" ? withdrawBtn : null;
-        foot = openBtn("Mở bản xem trước", "secondary", <Eye className="i" aria-hidden />);
+        foot = openBtn(t.drawer.openPreview, "secondary", <Eye className="i" aria-hidden />);
         break;
       case "changes":
         footStart = withdrawBtn;
         foot = (
           <Button variant="primary" isPending={busy} onPress={() => void resubmit()}>
             <Send className="i" aria-hidden />
-            Gửi lại
+            {t.drawer.resubmit}
           </Button>
         );
         break;
@@ -180,10 +183,10 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
                 }}
               >
                 <Upload className="i" aria-hidden />
-                Gửi phiên bản mới
+                {t.drawer.submitNewVersion}
               </Button>
             ) : null}
-            {openBtn("Mở", "primary", <FileText className="i" aria-hidden />)}
+            {openBtn(t.open, "primary", <FileText className="i" aria-hidden />)}
           </>
         );
         break;
@@ -197,7 +200,7 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
             }}
           >
             <Trash2 className="i" aria-hidden />
-            Gỡ
+            {t.drawer.remove}
           </Button>
         );
         break;
@@ -231,11 +234,11 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
             <ReviseForm note={note} setNote={setNote} file={file} setFile={setFile} touched={touched} autoFocus={focusRevise} />
           ) : null}
           <section>
-            <h3 className="ctb-sec__title">Tiến độ</h3>
+            <h3 className="ctb-sec__title">{t.progress.label}</h3>
             <ProgressStepper view={v} />
           </section>
           {details ? <Details view={v} kind={details} /> : null}
-          <Disclosure icon={History} title="Lịch sử" summary={`Cập nhật lần cuối ${relInline(lastEventAt(c))}`}>
+          <Disclosure icon={History} title={t.drawer.history} summary={t.drawer.lastUpdated({ when: relInline(lastEventAt(c)) })}>
             <TimelineSteps view={v} quoted={state.quoted} />
           </Disclosure>
         </div>
@@ -254,7 +257,7 @@ function Panel({ contribution, focusRevise, onClose }: { contribution: Contribut
  * Where it stands when someone decided something: an alert with their message (History doesn't repeat it).
  * Every other state is the stepper's current step. Returns the event the alert quotes (preview `stateBlock`).
  */
-function stateBlock(v: ContributionView, m: Messages): { alert: ReactNode; quoted?: ContributionEventView } {
+function stateBlock(v: ContributionView, m: Messages, t: (typeof libraryText)["vi"]): { alert: ReactNode; quoted?: ContributionEventView } {
   const quote = (text?: string) =>
     text ? (
       <blockquote className="ctb-quote" translate="no">
@@ -264,23 +267,18 @@ function stateBlock(v: ContributionView, m: Messages): { alert: ReactNode; quote
   const c = v.contribution;
   if (v.life === "changes") {
     const e = lastEvent(c, "changes");
-    return { alert: <Callout tone="warning" title={`${who(e?.by ?? "", v.ctx)} đã yêu cầu chỉnh sửa`} description={quote(e?.text)} />, quoted: e };
+    return { alert: <Callout tone="warning" title={t.event.changes({ who: who(e?.by ?? "", v.ctx) })} description={quote(e?.text)} />, quoted: e };
   }
   if (v.life === "rejected") {
     const e = lastEvent(c, "rejected");
-    return { alert: <Callout tone="danger" title={`${who(e?.by ?? "", v.ctx)} đã từ chối`} description={quote(e?.text) ?? "Tệp sẽ không được công bố."} />, quoted: e };
+    return {
+      alert: <Callout tone="danger" title={t.event.rejected({ who: who(e?.by ?? "", v.ctx) })} description={quote(e?.text) ?? t.drawer.wontPublish} />,
+      quoted: e,
+    };
   }
   if (v.life === "unpublished") return { alert: <Callout tone="default" title={m.state.lifecycle.unpublished.label} description={m.state.lifecycle.unpublished.desc} /> };
   if (v.life === "failed") {
-    return {
-      alert: (
-        <Callout
-          tone="danger"
-          title="Không xử lý được — đã báo cho người duyệt"
-          description="Tài liệu đã được duyệt nhưng tệp không xử lý được để tra cứu. Bạn không cần làm gì."
-        />
-      ),
-    };
+    return { alert: <Callout tone="danger" title={t.drawer.failed} description={t.drawer.failedDesc} /> };
   }
   return { alert: null };
 }
@@ -302,15 +300,17 @@ function ReviseForm({
   touched: boolean;
   autoFocus?: boolean;
 }) {
+  const t = useMessages(libraryText);
   const input = useRef<HTMLInputElement>(null);
-  const err = touched && !note.trim() ? "Mô tả những gì bạn đã thay đổi." : "";
+  const err = touched && !note.trim() ? t.revise.noteMissing : "";
   const problem = file ? fileProblem(file) : "";
   return (
-    <section className="ctb-revise" aria-label="Sửa và gửi lại">
-      <h3 className="ctb-sec__title">Sửa và gửi lại</h3>
+    <section className="ctb-revise" aria-label={t.revise.title}>
+      <h3 className="ctb-sec__title">{t.revise.title}</h3>
       <div className="field">
         <span className="label">
-          Tệp thay thế<span className="label__opt">(không bắt buộc)</span>
+          {t.revise.replacementFile}
+          <span className="label__opt">{t.optional}</span>
         </span>
         <input
           ref={input}
@@ -338,24 +338,24 @@ function ReviseForm({
                 <span className="t-xs muted">{fmtSize(file.size)}</span>
               )}
             </span>
-            <IconButton icon={X} tip="Gỡ tệp" size="sm" onPress={() => setFile(null)} />
+            <IconButton icon={X} tip={t.revise.removeFile} size="sm" onPress={() => setFile(null)} />
           </div>
         ) : (
           <>
             <div className="row wrap gap-8">
               <Button size="sm" variant="tertiary" onPress={() => input.current?.click()}>
                 <Upload className="i" aria-hidden />
-                Chọn tệp
+                {t.revise.chooseFile}
               </Button>
             </div>
-            <div className="description">Giữ tệp hiện tại nếu bạn chỉ cần giải thích thêm.</div>
+            <div className="description">{t.revise.keepFile}</div>
           </>
         )}
       </div>
       <TextField value={note} onChange={setNote} maxLength={400} isRequired isInvalid={!!err} autoFocus={autoFocus}>
-        <Label>Bạn đã thay đổi gì?</Label>
-        <TextArea id="ctb-rev-note" rows={3} placeholder="VD: Đã bỏ đáp án đầy đủ và giữ cách làm của tôi" />
-        {err ? <FieldError>{err}</FieldError> : <Description className="sr-only">Bắt buộc</Description>}
+        <Label>{t.revise.whatChanged}</Label>
+        <TextArea id="ctb-rev-note" rows={3} placeholder={t.revise.placeholder} />
+        {err ? <FieldError>{err}</FieldError> : <Description className="sr-only">{t.revise.required}</Description>}
       </TextField>
     </section>
   );
@@ -368,6 +368,7 @@ const FLAG_ICON = { PERSONAL_DATA: Shield, UNSEARCHABLE_FORMAT: FileGlyph } as c
  * confirmed (the concepts written on the candidate) or what the assistant suggested — concepts by classification scheme.
  */
 function Details({ view: v, kind }: { view: ContributionView; kind: "classified" | "suggested" }) {
+  const t = useMessages(libraryText);
   const { taxonomy } = useKnowledgeModel();
   const c = v.contribution;
   const s = c.suggestions;
@@ -377,7 +378,7 @@ function Details({ view: v, kind }: { view: ContributionView; kind: "classified"
   );
   const collection = (sub?: string) => (
     <span key="kb" className="stack gap-2">
-      {v.base ? <span translate="no">{v.base}</span> : <span className="muted">Chưa chọn</span>}
+      {v.base ? <span translate="no">{v.base}</span> : <span className="muted">{t.details.notChosen}</span>}
       {sub ? <span className="t-xs muted">{sub}</span> : null}
     </span>
   );
@@ -385,12 +386,12 @@ function Details({ view: v, kind }: { view: ContributionView; kind: "classified"
   if (kind === "classified") {
     return (
       <section>
-        <h3 className="ctb-sec__title">Cách phân loại</h3>
+        <h3 className="ctb-sec__title">{t.details.classified}</h3>
         <KeyValue
           pairs={[
-            ["Loại", DOC_TYPES[docTypeOf(v.published?.itemType)].label],
+            [t.details.type, DOC_TYPES[docTypeOf(v.published?.itemType)].label],
             ...schemeRows(taxonomy, v.published?.document?.concepts, { compact: true }),
-            ["Kho tài liệu", collection()],
+            [t.details.collection, collection()],
           ]}
         />
       </section>
@@ -398,14 +399,14 @@ function Details({ view: v, kind }: { view: ContributionView; kind: "classified"
   }
 
   const confirmed = !!v.ctx.confirmed;
-  const head = <h3 className="ctb-sec__title">{confirmed ? (v.mine ? "Những gì bạn đã xác nhận" : "Người gửi đã xác nhận") : "Trợ lý đã đề xuất"}</h3>;
+  const head = <h3 className="ctb-sec__title">{confirmed ? (v.mine ? t.details.youConfirmed : t.details.contributorConfirmed) : t.details.suggested}</h3>;
   if (!confirmed && (v.life === "analyzing" || !s)) {
     return (
       <section>
         {head}
         <div className="ctb-reading">
           <Spinner size="sm" />
-          <span>Đang đọc tệp…</span>
+          <span>{t.details.reading}</span>
         </div>
       </section>
     );
@@ -416,17 +417,19 @@ function Details({ view: v, kind }: { view: ContributionView; kind: "classified"
     return { kind: f.kind ?? "", text: flagText(f.kind, rel) };
   });
   const chosenBy = c.targetCollection
-    ? `${v.mine ? "you" : who(c.contributor ?? "", v.ctx)} đã chọn`
+    ? v.mine
+      ? t.details.chosenByYou
+      : t.details.chosenBy({ name: who(c.contributor ?? "", v.ctx) })
     : v.base
-      ? "Do trợ lý đề xuất"
-      : "Trợ lý chọn mục phù hợp nhất. Người duyệt sẽ xác nhận.";
+      ? t.details.suggestedByAssistant
+      : t.assistantPicks;
   return (
     <section>
       {head}
       <KeyValue
         pairs={[
           ...schemeRows(taxonomy, doc?.concepts, { compact: true }),
-          ["Kho tài liệu", collection(chosenBy)],
+          [t.details.collection, collection(chosenBy)],
         ]}
       />
       {flags.length ? (
@@ -442,7 +445,7 @@ function Details({ view: v, kind }: { view: ContributionView; kind: "classified"
           })}
         </ul>
       ) : null}
-      <p className="t-xs muted mt-8">Người duyệt có thể thay đổi trước khi công bố.</p>
+      <p className="t-xs muted mt-8">{t.details.reviewersMayChange}</p>
     </section>
   );
 }

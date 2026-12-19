@@ -1,3 +1,5 @@
+import { curationCoreText } from "@/i18n/messages/curation-core";
+import { textOf } from "@/lib/i18n";
 import type { ConceptScheme } from "@/modules/knowledge/api";
 import { conceptState, resourceKey, schemeByName, schemeOfConcept, type Taxonomy } from "@/modules/knowledge/taxonomy";
 
@@ -81,7 +83,8 @@ const cleanBlock = (s: string) =>
  */
 export function readSheet(cells: readonly (readonly string[])[]): ConceptSheet | { error: string } {
   const lines = cells.flatMap((r, i) => (r.some((x) => cleanLabel(String(x ?? ""))) ? [{ r, line: i + 1 }] : []));
-  if (!lines.length) return { error: "Tệp trống." };
+  const say = textOf(curationCoreText).sheet;
+  if (!lines.length) return { error: say.empty };
   const head = lines[0].r.map((h) =>
     String(h ?? "")
       .replace(/^\ufeff/, "")
@@ -92,10 +95,10 @@ export function readSheet(cells: readonly (readonly string[])[]): ConceptSheet |
   );
   const known = [...COLUMNS, ...EXTRA] as readonly Column[];
   const at = new Map(known.map((k) => [k, head.indexOf(k)] as const).filter(([, i]) => i >= 0));
-  if (!at.has("notation") && !at.has("pref_vi") && !at.has("pref_en")) return { error: `Dòng đầu tiên phải ghi tên các cột: ${COLUMNS.join(", ")}.` };
+  if (!at.has("notation") && !at.has("pref_vi") && !at.has("pref_en")) return { error: say.noHeader(COLUMNS.join(", ")) };
   const body = lines.slice(1);
-  if (!body.length) return { error: "Tệp có tiêu đề nhưng không có hàng nào." };
-  if (body.length > MAX_ROWS) return { error: `Tệp có hơn ${MAX_ROWS} hàng. Hãy chia thành các tệp nhỏ hơn.` };
+  if (!body.length) return { error: say.noRows };
+  if (body.length > MAX_ROWS) return { error: say.tooManyRows(MAX_ROWS) };
   const rows = body.map(({ r, line }) => {
     const out: Partial<Record<Column, string>> = {};
     for (const [k, i] of at) out[k] = LONG[k] ? cleanBlock(String(r[i] ?? "")) : cleanLabel(String(r[i] ?? ""));
@@ -110,7 +113,7 @@ export const parseSheet = (text: string) => readSheet(parseCsv(text));
 /** A list cell's entries (“;”, “|” or line breaks). */
 const listCell = (v: string | undefined) => [...new Set(String(v ?? "").split(/[;|\n]+/).map(cleanLabel).filter(Boolean))];
 
-/** “vi:học bổng; en:scholarship; miễn học phí” → per language (no prefix: Vietnamese). */
+/** “vi:…; en:scholarship; …” → per language (no prefix: Vietnamese). */
 function termsCell(v: string | undefined): { vi: string[]; en: string[] } {
   const out = { vi: [] as string[], en: [] as string[] };
   for (const t of listCell(v)) {
@@ -142,6 +145,7 @@ export interface ImportBatch {
  */
 export function planSheet(sheet: ConceptSheet, t: Taxonomy, current: ConceptScheme): { batches: ImportBatch[]; skipped: SkippedRow[] } {
   const has = (k: Column) => sheet.columns.has(k);
+  const say = textOf(curationCoreText).sheet;
   const skipped: SkippedRow[] = [];
   const batches = new Map<string, ImportBatch>();
   const reserved = new Map<string, Set<string>>();
@@ -154,32 +158,32 @@ export function planSheet(sheet: ConceptSheet, t: Taxonomy, current: ConceptSche
     const label = c.notation || c.pref_vi || c.pref_en || "";
     const skip = (reason: string) => skipped.push({ line, label, reason });
     if (has("scheme") && !c.scheme) {
-      skip("Thiếu trục phân loại.");
+      skip(say.noScheme);
       continue;
     }
     const scheme = has("scheme") ? schemeByName(t, c.scheme) ?? t.schemes.find((s) => cleanLabel(s.displayName ?? "").toLowerCase() === c.scheme!.toLowerCase()) : current;
     if (!scheme?.name) {
-      skip(`Không có trục phân loại nào tên “${c.scheme}”.`);
+      skip(say.unknownScheme(String(c.scheme)));
       continue;
     }
     let notation = (c.notation ?? "").toLowerCase();
     if (notation && !NOTATION_RE.test(notation)) {
-      skip("Ký hiệu chỉ gồm chữ thường, chữ số và dấu gạch ngang, bắt đầu bằng một chữ cái.");
+      skip(say.badNotation);
       continue;
     }
     const existing = notation ? t.byName.get(`${scheme.name}/concepts/${notation}`) : undefined;
     if (existing && conceptState(existing) === "DEPRECATED") {
-      skip("Ký hiệu này thuộc một khái niệm đã ngừng dùng. Ký hiệu không bao giờ được dùng lại.");
+      skip(say.retiredNotation);
       continue;
     }
     if (!existing && !c.pref_vi && !c.pref_en) {
-      skip("Khái niệm mới cần tên ở pref_vi hoặc pref_en.");
+      skip(say.noName);
       continue;
     }
     if (!notation) notation = newNotation(c.pref_vi || c.pref_en || "", taken(scheme.name));
     const key = `${scheme.name}\n${notation}`;
     if (seen.has(key)) {
-      skip("Xuất hiện nhiều lần. Chỉ dòng đầu tiên được dùng.");
+      skip(say.repeated);
       continue;
     }
     seen.add(key);
@@ -221,7 +225,7 @@ export function planSheet(sheet: ConceptSheet, t: Taxonomy, current: ConceptSche
     };
     const missing = p.broader.filter((n) => n === p.row.notation || !live(n));
     if (missing.length) {
-      skipped.push({ line: p.line, label: p.label, reason: `Không có khái niệm “${missing.join(", ")}” để nằm dưới trong ${p.scheme.displayName ?? resourceKey(scheme)}.` });
+      skipped.push({ line: p.line, label: p.label, reason: say.noBroader({ concepts: missing.join(", "), scheme: p.scheme.displayName ?? resourceKey(scheme) }) });
       continue;
     }
     const b = batches.get(scheme) ?? batches.set(scheme, { scheme: p.scheme, rows: [], lines: [] }).get(scheme)!;

@@ -1,7 +1,9 @@
 import { Building2, Lock, User, Users, type LucideIcon } from "lucide-react";
 
+import { collectionsText } from "@/i18n/messages/collections";
 import { resourceId, type Schema } from "@/lib/api/client";
 import { hashOf } from "@/lib/format";
+import { textOf } from "@/lib/i18n";
 
 /**
  * Collections (root COLLECTION items) — pure helpers for the preview's
@@ -39,13 +41,20 @@ export const COLLECTIONS_HREF = "/studio?tab=collections";
 /** A collection's management page (`tab` = contents | access | sources | settings). */
 export const collectionHref = (collection: string | undefined, tab?: string) => `/studio/collections/${resourceId(collection)}${tab ? `?tab=${tab}` : ""}`;
 
+/** A name check: the message to show ("" when the name is fine), and whether it is a duplicate, which shows right away. */
+export interface NameCheck {
+  error: string;
+  taken: boolean;
+}
+
 /** Preview `nameError`: required, ≤ 60 characters, unique among live collections (case-insensitive). */
-export function nameError(name: string, bases: readonly Item[], selfName?: string): string {
+export function nameError(name: string, bases: readonly Item[], selfName?: string): NameCheck {
+  const t = textOf(collectionsText).nameErrors;
   const n = name.trim();
-  if (!n) return "Nhập tên.";
-  if (n.length > NAME_MAX) return `Dùng tối đa ${NAME_MAX} ký tự.`;
+  if (!n) return { error: t.required, taken: false };
+  if (n.length > NAME_MAX) return { error: t.tooLong(NAME_MAX), taken: false };
   const dup = bases.find((b) => b.name !== selfName && !isPersonal(b) && b.state !== "DELETED" && (b.displayName ?? "").trim().toLowerCase() === n.toLowerCase());
-  return dup ? `“${dup.displayName}” đã tồn tại. Hãy chọn tên khác.` : "";
+  return dup ? { error: t.collectionTaken({ name: dup.displayName ?? "" }), taken: true } : { error: "", taken: false };
 }
 
 /* ═══════════════ General access ═══════════════ */
@@ -58,13 +67,7 @@ export const EVERYONE = "workspaceMembers";
 
 export const ROLE_OF = { viewer: "roles/collectionViewer", editor: "roles/collectionEditor", owner: "roles/collectionOwner" } as const;
 export type ShareRole = keyof typeof ROLE_OF;
-export const ROLE_LABEL: Record<ShareRole, string> = { owner: "Chủ sở hữu", editor: "Người chỉnh sửa", viewer: "Người xem" };
 export const ROLE_RANK: Record<ShareRole, number> = { viewer: 1, editor: 2, owner: 3 };
-export const ROLE_DESC: Record<ShareRole, string> = {
-  viewer: "Có thể tìm kiếm và đọc tài liệu trong đó.",
-  editor: "Có thể thêm tài liệu và sửa thông tin tài liệu.",
-  owner: "Có thể duyệt tài liệu chờ duyệt, quản lý quyền truy cập và cài đặt.",
-};
 export const ROLES: readonly ShareRole[] = ["viewer", "editor", "owner"];
 
 const roleKey = (role: string): ShareRole | null => {
@@ -100,17 +103,15 @@ export const GENERAL_ACCESS: readonly GeneralAccess[] = ["workspace", "restricte
  * includes anyone who joins a public workspace, so its sentence says so while the workspace is public.
  */
 export function accessInfo(key: AccessKey, workspace: Pick<Schema<"Workspace">, "displayName" | "visibility">): AccessInfo {
-  if (key === "personal") return { icon: User, label: "Chỉ bạn", long: "Chỉ bạn mới thấy nội dung này." };
+  const t = textOf(collectionsText).access;
+  if (key === "personal") return { icon: User, ...t.personal };
   if (key === "workspace") {
-    const name = workspace.displayName || "không gian làm việc";
-    const long =
-      workspace.visibility === "PUBLIC"
-        ? `Mọi thành viên của ${name} đều tìm thấy và hỏi được về nội dung này, kể cả người tự tham gia khi không gian làm việc đang công khai.`
-        : `Mọi thành viên của ${name} đều tìm thấy và hỏi được về nội dung này.`;
-    return { icon: Building2, label: "Mọi thành viên", long };
+    const name = workspace.displayName || t.workspace.unnamed;
+    const long = workspace.visibility === "PUBLIC" ? t.workspace.longPublic({ name }) : t.workspace.long({ name });
+    return { icon: Building2, label: t.workspace.label, long };
   }
-  if (key === "private") return { icon: Lock, label: "Riêng tư", long: "Chỉ chủ sở hữu của nó." };
-  return { icon: Users, label: "Hạn chế", long: "Chỉ những người và nhóm bạn thêm." };
+  if (key === "private") return { icon: Lock, ...t.private };
+  return { icon: Users, ...t.restricted };
 }
 
 /** Policy with `workspaceMembers` granted (viewer) or removed for the chosen general access. */
@@ -225,17 +226,15 @@ export const whereLabel = (collectionName: string, index: FolderIndex, folder: s
 export const FOLDER_NAME_MAX = 80;
 
 /** Preview `folderNameError`: required, ≤ 80 characters, unique among its siblings (case-insensitive). */
-export function folderNameError(name: string, siblings: readonly Item[], selfName?: string): string {
+export function folderNameError(name: string, siblings: readonly Item[], selfName?: string): NameCheck {
+  const t = textOf(collectionsText).nameErrors;
   const n = name.trim();
-  if (!n) return "Nhập tên.";
-  if (n.length > FOLDER_NAME_MAX) return "Dùng tối đa 80 ký tự.";
+  if (!n) return { error: t.required, taken: false };
+  if (n.length > FOLDER_NAME_MAX) return { error: t.tooLong(FOLDER_NAME_MAX), taken: false };
   const dup = siblings.find((x) => x.name !== selfName && (x.displayName ?? "").trim().toLowerCase() === n.toLowerCase());
-  return dup ? `“${dup.displayName}” đã có ở đây. Hãy chọn tên khác.` : "";
+  return dup ? { error: t.folderTaken({ name: dup.displayName ?? "" }), taken: true } : { error: "", taken: false };
 }
 
 /* ═══════════════ Requests ═══════════════ */
-
-/** Open COLLECTION_ACCESS request (waiting on the owners). */
-export const isPendingRequest = (r: AccessRequest) => r.state === "OPEN" || r.state === "NEEDS_INFO";
 
 export const requestRole = (r: AccessRequest): "viewer" | "editor" => (r.requestedRole === ROLE_OF.editor ? "editor" : "viewer");

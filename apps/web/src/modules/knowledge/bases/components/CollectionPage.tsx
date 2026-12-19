@@ -14,8 +14,8 @@ import { ContextBar } from "@/components/ui/ContextBar";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionTabs, type SectionTab } from "@/components/ui/SectionTabs";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
+import { collectionsText } from "@/i18n/messages/collections";
 import { ApiError, resourceId } from "@/lib/api/client";
-import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { CollectionSources } from "@/modules/ingestion";
@@ -78,17 +78,18 @@ export function CollectionPage({ id }: { id: string }) {
 /** Preview `unavailable()`. */
 function Unavailable() {
   const [studio] = useStudioCrumbs();
+  const t = useMessages(collectionsText).page;
   return (
     <Page>
-      <PageChrome crumbs={[studio, { label: "Không khả dụng" }]} />
+      <PageChrome crumbs={[studio, { label: t.unavailable }]} />
       <EmptyState
         icon={BookOpen}
         boxed
-        title="Kho tài liệu này không khả dụng"
-        description="Kho này có thể đã được lưu trữ, hoặc bạn không quản lý nó."
+        title={t.unavailableTitle}
+        description={t.unavailableDescription}
         actions={
           <NextLink href={COLLECTIONS_HREF} className={buttonVariants({ variant: "primary" })}>
-            Đến Kho tài liệu
+            {t.goToCollections}
           </NextLink>
         }
       />
@@ -102,6 +103,7 @@ function CollectionDetail({ collection }: { collection: Item }) {
   const search = useSearchParams();
   const { can } = useWorkspace();
   const msg = useMessages();
+  const t = useMessages(collectionsText).page;
   const owner = isOwner(collection);
   const policy = useBasePolicy(owner ? collection : null);
   const requests = usePendingRequestsFor(owner ? collection : null);
@@ -114,10 +116,10 @@ function CollectionDetail({ collection }: { collection: Item }) {
   const sourceCount = (sources.data ?? []).filter((s) => s.targetCollection === collection.name).length;
   const copyShareLink = useCopyShareLink();
 
-  const tabs: SectionTab[] = [{ id: "contents", label: "Nội dung" }];
-  if (owner) tabs.push({ id: "access", label: "Quyền truy cập", count: requests.total || null, alert: true });
+  const tabs: SectionTab[] = [{ id: "contents", label: t.tabs.contents }];
+  if (owner) tabs.push({ id: "access", label: t.tabs.access, count: requests.total || null, alert: true });
   tabs.push({ id: "sources", label: msg.nav.sources, count: can("sources.list") ? sourceCount : null });
-  if (owner) tabs.push({ id: "settings", label: "Cài đặt" });
+  if (owner) tabs.push({ id: "settings", label: msg.nav.settings });
   const asked = search.get("tab") ?? "";
   const tab = (tabs.some((t) => t.id === asked) ? asked : tabs[0]!.id) as TabId;
   const folder = tab === "contents" ? search.get("folder") : null;
@@ -135,17 +137,17 @@ function CollectionDetail({ collection }: { collection: Item }) {
         <Callout
           tone={m ? "warning" : "accent"}
           icon={m ? AlertTriangle : Clock}
-          title={[n && `${plural(n, "submission")} đang chờ duyệt`, m && `${plural(m, "document")} không xử lý được`].filter(Boolean).join(" · ")}
+          title={[n && t.inReview(n), m && t.failed(m)].filter(Boolean).join(" · ")}
           actions={
             <>
               {m ? (
                 <NextLink href={`/studio?tab=documents&view=processing&state=failed&kb=${cId}`} className={buttonVariants({ variant: n ? "ghost" : "secondary", size: "sm" })}>
-                  Hiển thị
+                  {t.show}
                 </NextLink>
               ) : null}
               {n ? (
                 <NextLink href={`/studio?tab=documents&view=review&kb=${cId}`} className={buttonVariants({ variant: "secondary", size: "sm" })}>
-                  {`Duyệt ${fmtNum(n)}`}
+                  {t.review(n)}
                 </NextLink>
               ) : null}
             </>
@@ -156,10 +158,10 @@ function CollectionDetail({ collection }: { collection: Item }) {
 
   // Rare actions only: contents, access and archiving live in their own tabs, so they aren't repeated here.
   const menu = [
-    ...(reviewer ? [{ id: "docs", label: "Mở trong Tài liệu", icon: Files, run: () => router.push(docsHref) }] : []),
-    { id: "browse", label: "Mở trong mục Tài liệu", icon: BookOpen, run: () => router.push(browseHref) },
-    ...(can("sources.create") && tab !== "sources" ? [{ id: "source", label: "Thêm nguồn dữ liệu", icon: Plug, run: () => router.push(collectionHref(collection.name, "sources")) }] : []),
-    { id: "link", label: "Sao chép liên kết", icon: Link, run: () => void copyShareLink(collection.name ?? "") },
+    ...(reviewer ? [{ id: "docs", label: t.openInDocuments, icon: Files, run: () => router.push(docsHref) }] : []),
+    { id: "browse", label: t.openInKnowledge, icon: BookOpen, run: () => router.push(browseHref) },
+    ...(can("sources.create") && tab !== "sources" ? [{ id: "source", label: t.addSource, icon: Plug, run: () => router.push(collectionHref(collection.name, "sources")) }] : []),
+    { id: "link", label: t.copyLink, icon: Link, run: () => void copyShareLink(collection.name ?? "") },
   ];
 
   const actions = (
@@ -167,15 +169,15 @@ function CollectionDetail({ collection }: { collection: Item }) {
       {targets.data.some((t) => t.name === collection.name) ? (
         <Button variant="primary" onPress={() => openContribute({ collection: collection.name, folder: folder ? folder : undefined })}>
           <Upload className="i" aria-hidden />
-          Thêm tài liệu
+          {t.addDocuments}
         </Button>
       ) : null}
       <Dropdown>
-        <Button isIconOnly variant="ghost" aria-label="Thêm" className="button--muted">
+        <Button isIconOnly variant="ghost" aria-label={t.more} className="button--muted">
           <Ellipsis aria-hidden />
         </Button>
         <Dropdown.Popover placement="bottom end">
-          <Dropdown.Menu aria-label={`Thao tác cho ${name}`} onAction={(key) => menu.find((x) => x.id === key)?.run()}>
+          <Dropdown.Menu aria-label={t.actionsFor({ name })} onAction={(key) => menu.find((x) => x.id === key)?.run()}>
             {menu.map((x) => (
               <Dropdown.Item key={x.id} id={x.id} textValue={x.label}>
                 <x.icon className="i" aria-hidden />
@@ -220,7 +222,7 @@ function CollectionDetail({ collection }: { collection: Item }) {
       {alert}
       {tabs.length > 1 ? (
         <ContextBar>
-          <SectionTabs items={tabs} active={tab} base={collectionHref(collection.name)} label="Các phần của kho tài liệu" />
+          <SectionTabs items={tabs} active={tab} base={collectionHref(collection.name)} label={t.sections} />
         </ContextBar>
       ) : null}
       {tab === "sources" ? (

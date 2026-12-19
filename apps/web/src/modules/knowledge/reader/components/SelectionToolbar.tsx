@@ -5,6 +5,8 @@ import { Copy, Sparkles } from "lucide-react";
 import { useEffect, useState, type RefObject } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { readerText } from "@/i18n/messages/reader";
+import { useMessages } from "@/lib/i18n";
 
 const MIN = 12;
 const MAX = 800;
@@ -17,11 +19,13 @@ interface Selected {
 }
 
 /**
- * Selection toolbar (preview `#doc-sel`): after selecting 12–800 characters on a page, Ask (answers
- * in the side panel; absent on an older version or a document that can't be asked) or Copy.
+ * Selection toolbar (preview `#doc-sel`): after selecting 12–800 characters on a page, Ask (the passage asked
+ * about in a new chat; absent on an older version or a document that can't be asked) or Copy.
  * Scrolling, Escape or a new address dismisses it.
  */
 export function SelectionToolbar({ root, onAsk }: { root: RefObject<HTMLElement | null>; onAsk?: (text: string) => void }) {
+  const text = useMessages(readerText);
+  const t = text.selection;
   const [sel, setSel] = useState<Selected | null>(null);
 
   useEffect(() => {
@@ -64,36 +68,36 @@ export function SelectionToolbar({ root, onAsk }: { root: RefObject<HTMLElement 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(sel.text);
-      toast("Đã sao chép");
+      toast(t.copied);
       setSel(null);
     } catch {
-      toast("Không sao chép được", { tone: "danger" });
+      toast(t.copyFailed, { tone: "danger" });
     }
   };
   return (
     <div
       className="doc-sel"
       role="toolbar"
-      aria-label="Thao tác với vùng chọn"
+      aria-label={t.label}
       style={{ position: "fixed", left: sel.left, top: sel.top }}
     >
       {onAsk ? (
         <Button
           size="sm"
           variant="ghost"
-          aria-label="Hỏi về đoạn này"
+          aria-label={t.askPassage}
           onPress={() => {
             onAsk(sel.text);
             setSel(null);
           }}
         >
           <Sparkles className="i" aria-hidden />
-          Hỏi
+          {text.ask}
         </Button>
       ) : null}
       <Button size="sm" variant="ghost" onPress={() => void copy()}>
         <Copy className="i" aria-hidden />
-        Sao chép
+        {t.copy}
       </Button>
     </div>
   );

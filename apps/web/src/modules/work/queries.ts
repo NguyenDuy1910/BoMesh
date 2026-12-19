@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
 
 import { ApiError, call, api, resourceId, type Schema } from "@/lib/api/client";
 import { useTokenPages } from "@/lib/paging";
@@ -53,17 +52,10 @@ function workFilter(ws: string, me: string, { tab, kind, space, q }: WorkListFil
 export function useWorkList(filter: WorkListFilter) {
   const { id, member } = useWorkspace();
   const f = workFilter(id, member?.name ?? "", filter);
-  const pages = useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
+  return useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
     enabled: !!member?.name,
+    refetchInterval: (page) => ((page?.artifacts ?? []).some((a) => a.state === "GENERATING") ? 3000 : false),
   });
-  const generating = (pages.data?.artifacts ?? []).some((a) => a.state === "GENERATING");
-  const { refetch } = pages;
-  useEffect(() => {
-    if (!generating) return;
-    const t = window.setInterval(() => void refetch(), 3000);
-    return () => window.clearInterval(t);
-  }, [generating, refetch]);
-  return pages;
 }
 
 /** How many Work artifacts match a tab (`pageSize=1` → `totalSize`). */
@@ -137,7 +129,10 @@ export function useDocs(names: readonly string[]) {
 export interface DocGroup {
   /** Collection name (`workspaces/{w}/items/{i}`). */
   collection: string;
+  /** The collection's name ("" when it has none); the picker names My files and unnamed groups itself. */
   label: string;
+  /** The caller's My files. */
+  personal: boolean;
   docs: Item[];
 }
 
@@ -233,13 +228,12 @@ export function useMaterialDocs(space: Space | null, { mine = false, q = "", ena
         const p = parents.get(parent);
         /** Other members' My files never feed my work (admins can read them). */
         if (p?.itemType === "PERSONAL" && p.name !== personal) continue;
-        const label = p?.itemType === "PERSONAL" ? "Tệp của tôi" : p?.displayName || "Tài liệu";
-        const g = groups.get(parent) ?? { collection: parent, label, docs: [] };
+        const g = groups.get(parent) ?? { collection: parent, label: p?.displayName ?? "", personal: p?.itemType === "PERSONAL", docs: [] };
         g.docs.push(d);
         groups.set(parent, g);
       }
       return {
-        groups: [...groups.values()].sort((a, b) => Number(a.label === "Tệp của tôi") - Number(b.label === "Tệp của tôi") || a.label.localeCompare(b.label)),
+        groups: [...groups.values()].sort((a, b) => Number(a.personal) - Number(b.personal) || a.label.localeCompare(b.label)),
         nextPageToken: page.nextPageToken,
         totalSize: page.totalSize,
       };
@@ -277,8 +271,7 @@ export function usePassedDocs(ids: readonly string[]) {
         /** Other members' My files never feed my work (admins can read them). */
         if (p?.itemType === "PERSONAL" && p.name !== personal) continue;
         const key = d.parentItem ?? "";
-        const label = p?.itemType === "PERSONAL" ? "Tệp của tôi" : p?.displayName || "Tài liệu";
-        const g = groups.get(key) ?? { collection: key, label, docs: [] };
+        const g = groups.get(key) ?? { collection: key, label: p?.displayName ?? "", personal: p?.itemType === "PERSONAL", docs: [] };
         g.docs.push(d);
         groups.set(key, g);
       }

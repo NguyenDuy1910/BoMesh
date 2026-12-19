@@ -280,12 +280,12 @@ export const PLATFORM_NAV: readonly NavItem[] = [
 
 export const PLATFORM_CONSOLE: NavItem = { id: "platform", label: place("platformConsole"), icon: Layers, href: "/p/workspaces" };
 
-/** Whether the caller may open an item. A later-phase module's row stays (as "Sắp ra mắt", see `isComingSoon`). */
+/** Whether the caller may open an item. A later-phase module's row stays (as "Coming soon", see `isComingSoon`). */
 export function canSeeNavItem(item: NavItem, access: NavAccess): boolean {
   return (!item.module || access.hasModule(item.module) || isComingSoon(item)) && (!item.permission || access.can(item.permission));
 }
 
-/** The row of a module held back for a later phase (`lib/modules`): shown quieter, with a "Sắp ra mắt" tag. */
+/** The row of a module held back for a later phase (`lib/modules`): shown quieter, with a "Coming soon" tag. */
 export const isComingSoon = (item: NavItem): boolean => Boolean(item.module && LATER_PHASE_MODULES[item.module]);
 
 export function memberNav(access: NavAccess): NavItem[] {

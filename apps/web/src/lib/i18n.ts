@@ -1,18 +1,90 @@
+import { createContext, useContext } from "react";
+
 import { VI_NOUNS } from "@/i18n/nouns";
-import { messages, type Messages } from "@/i18n/messages";
+import { core, DEFAULT_LANG, LANG_COOKIE, type Catalog, type Lang, type Messages } from "@/i18n/messages";
 
 /**
- * Interface language: Vietnamese only, for now (a later phase designs multilingual support).
+ * Interface language: Vietnamese (the default) or English, a personal preference (localization-standards §12).
  *
- * Every interface string is written in Vietnamese where it renders (components, or the catalog `src/i18n/messages`
- * read with `useMessages()`), so the server and the first paint already show Vietnamese; nothing rewrites the page.
+ * Every interface string comes from a catalog (`src/i18n/messages`): the shell-wide one, or an area's
+ * `defineMessages(vi, en)`. Components read the active one with `useMessages()`; code outside a render (event
+ * handlers, toasts, helpers) uses `textOf()`. The server renders the language of the `bomesh.lang` cookie, so the
+ * first paint is already right and nothing rewrites the page.
  *
- * The one translation left is text the server sends in English (error messages, field violations): `tr()` looks it up
- * in `src/i18n/vi.ts` (exact strings and `{0}` patterns). That dictionary loads in the background on startup
- * (`preloadServerText`); until it has, `tr()` returns null and callers show the server's text.
+ * In Vietnamese, text the server sends in English (error messages, field violations) is looked up by `tr()` in
+ * `src/i18n/vi.ts` (exact strings and `{0}` patterns), loaded in the background while Vietnamese is rendered (`preloadServerText`); in
+ * English it is shown as sent.
  *
  * Content is never translated: documents, answers, quotes, user input and workspace data stay as written.
  */
+
+/** The language being rendered: set by the provider and by every `useMessages()`, read by formatters and `textOf()`. */
+let active: Lang = DEFAULT_LANG;
+type LanguageListener = (lang: Lang, source: "person" | "sync") => void;
+const listeners = new Set<LanguageListener>();
+
+/** The active language outside React (formatters, helpers). */
+export function activeLang(): Lang {
+  return active;
+}
+
+/** Whether this device chose a language (the cookie); the account's preference applies only when it hasn't. */
+export function hasStoredLanguage(): boolean {
+  return typeof document !== "undefined" && document.cookie.split("; ").some((c) => c.startsWith(`${LANG_COOKIE}=`));
+}
+
+/**
+ * Switch the interface language: the cookie (the server renders it), localStorage (other tabs follow), `<html lang>`,
+ * then every component re-renders in it. `source: "sync"` adopts the account's preference without saving it back.
+ */
+export function setLanguage(next: Lang, source: "person" | "sync" = "person"): void {
+  if (next === active) return;
+  document.cookie = `${LANG_COOKIE}=${next}; path=/; max-age=31536000; samesite=lax`;
+  try {
+    localStorage.setItem(LANG_COOKIE, next);
+  } catch {
+    // Storage may be unavailable (private mode); the cookie still carries the choice.
+  }
+  document.documentElement.lang = next;
+  active = next;
+  listeners.forEach((listener) => listener(next, source));
+}
+
+/** Subscribe to language switches; returns the unsubscribe. */
+export function onLanguageChange(listener: LanguageListener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/** The language the root provider renders (`app/providers.tsx`): read by `useMessages()`. */
+export const LanguageContext = createContext<Lang>(DEFAULT_LANG);
+
+/** Called by the root provider as it renders `lang`, so formatters and `textOf()` follow it. */
+export function renderLang(lang: Lang): void {
+  active = lang;
+}
+
+/** The active language. */
+export function useLang(): Lang {
+  const lang = useContext(LanguageContext);
+  active = lang;
+  return lang;
+}
+
+/** The shell-wide catalog, or an area's, in the active language. */
+export function useMessages(): Messages;
+export function useMessages<T>(catalog: Catalog<T>): T;
+export function useMessages<T>(catalog?: Catalog<T>): Messages | T {
+  const lang = useLang();
+  return catalog ? catalog[lang] : core[lang];
+}
+
+/** `useMessages()` outside a render: event handlers, toasts, helpers. Never at module top level (it would freeze). */
+export function textOf(): Messages;
+export function textOf<T>(catalog: Catalog<T>): T;
+export function textOf<T>(catalog?: Catalog<T>): Messages | T {
+  return catalog ? catalog[active] : core[active];
+}
 
 interface Pattern {
   re: RegExp;
@@ -77,7 +149,7 @@ function compile(src: Record<string, string>): Dictionary {
   return { exact, patterns, memo: new Map() };
 }
 
-/** Start loading the server-text dictionary (a separate chunk); idempotent. Called once at startup. */
+/** Start loading the server-text dictionary (a separate chunk); idempotent. Called while Vietnamese is rendered. */
 export function preloadServerText(): Promise<void> {
   loading ??= import("@/i18n/vi").then((mod) => {
     dictionary = compile(mod.VI);
@@ -85,10 +157,10 @@ export function preloadServerText(): Promise<void> {
   return loading;
 }
 
-/** Vietnamese for English text the server sent (an error message, a field violation); null when unknown. */
+/** Vietnamese for English text the server sent (an error message, a field violation); null when unknown or in English. */
 export function tr(text: string | null | undefined, depth = 0): string | null {
   const d = dictionary;
-  if (!d || text == null) return null;
+  if (!d || text == null || active !== "vi") return null;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(String(text))!;
   const core = m[2].replace(/\s+/g, " ");
   if (!core || !/[A-Za-z]/.test(core)) return null;
@@ -114,15 +186,10 @@ export function tr(text: string | null | undefined, depth = 0): string | null {
   return out == null ? null : m[1] + out + m[3];
 }
 
-/** Server text in Vietnamese when known, else as sent. */
+/** Server text in the interface language when known, else as sent. */
 export const serverText = (text: string): string => tr(text) ?? text;
 
-/** Counter noun for `plural()`: the Vietnamese word for a singular English noun, if it has one. */
+/** Counter noun for `plural()` in Vietnamese: the Vietnamese word for a singular English noun, if it has one. */
 export function uiNoun(one: string): string | undefined {
   return VI_NOUNS[one];
-}
-
-/** The interface message catalog. */
-export function useMessages(): Messages {
-  return messages;
 }

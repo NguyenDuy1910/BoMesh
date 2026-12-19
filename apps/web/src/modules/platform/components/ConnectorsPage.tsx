@@ -25,14 +25,15 @@ import {
   toast,
   WorkspaceMark,
 } from "@/components/ui";
+import { platformText } from "@/i18n/messages/platform";
 import { errorMessage } from "@/lib/api/client";
 import { fmtDate, plural } from "@/lib/format";
 import { serverText, useMessages } from "@/lib/i18n";
 
 import { disableConnector, enableConnector, listConnectorRequests, updateConnectorOauth, type Connector } from "../api";
-import { AUTH_LABEL, connectorApp, connectorStatus, lastSegment } from "../model";
+import { connectorApp, connectorStatus, lastSegment } from "../model";
 import { pk, useConnectors, useInvalidatePlatform, useIsPlatformAdmin, usePlatformWorkspaces } from "../queries";
-import { PlatformDrawer, PREVIEW_TIP, useUrlState } from "./shared";
+import { PlatformDrawer, useUrlState } from "./shared";
 import { WorkspaceDrawer } from "./WorkspaceDrawer";
 
 /** The built-in upload "connector": every workspace has it; it isn't in the connector catalog. */
@@ -40,13 +41,15 @@ const UPLOAD = "upload";
 
 /** On/off is reversible (documents stay searchable): at once, with Undo (preview `setConnector`). */
 function useConnectorToggle() {
+  const t = useMessages(platformText).connectors;
   const invalidate = useInvalidatePlatform();
   return async (c: Connector) => {
     const on = c.state !== "ACTIVE";
+    const name = c.displayName ?? "";
     try {
       const updated = await (on ? enableConnector(c) : disableConnector(c));
       await invalidate(pk.connectors);
-      toast(on ? `${c.displayName} đã khả dụng cho các không gian làm việc` : `Đã tắt ${c.displayName}. Các không gian làm việc ngừng đồng bộ từ đó.`, {
+      toast(on ? t.enabled(name) : t.disabled(name), {
         undo: () =>
           void (on ? disableConnector(updated) : enableConnector(updated))
             .then(() => invalidate(pk.connectors))
@@ -60,6 +63,7 @@ function useConnectorToggle() {
 
 /** Shared OAuth client: client ID and a write-only secret. */
 function OauthClientForm({ connector }: { connector: Connector }) {
+  const t = useMessages(platformText).connectors;
   const invalidate = useInvalidatePlatform();
   const [clientId, setClientId] = useState(connector.oauthClient?.clientId ?? "");
   const [secret, setSecret] = useState("");
@@ -68,7 +72,7 @@ function OauthClientForm({ connector }: { connector: Connector }) {
   const dirty = clientId.trim() !== (connector.oauthClient?.clientId ?? "") || secret.trim() !== "";
   const save = async () => {
     if (!clientId.trim()) {
-      setIdError("Nhập client ID.");
+      setIdError(t.clientIdMissing);
       return;
     }
     setBusy(true);
@@ -76,7 +80,7 @@ function OauthClientForm({ connector }: { connector: Connector }) {
       await updateConnectorOauth(connector, clientId, secret);
       await invalidate(pk.connectors);
       setSecret("");
-      toast(`Đã lưu cài đặt đăng nhập của ${connector.displayName}`);
+      toast(t.signInSaved(connector.displayName ?? ""));
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });
     } finally {
@@ -101,12 +105,12 @@ function OauthClientForm({ connector }: { connector: Connector }) {
       <TextField fullWidth value={secret} onChange={setSecret} type="password">
         <Label>Client secret</Label>
         <Input autoComplete="new-password" placeholder={connector.oauthClient?.secretConfigured ? "••••••••" : ""} />
-        <Description>{connector.oauthClient?.secretConfigured ? "Được lưu mã hóa. Để trống để giữ giá trị hiện tại." : "Cần có trước khi các không gian làm việc kết nối được."}</Description>
+        <Description>{connector.oauthClient?.secretConfigured ? t.secretStored : t.secretRequired}</Description>
       </TextField>
       {dirty ? (
         <div className="row gap-8">
           <Button variant="primary" size="sm" isPending={busy} onPress={() => void save()}>
-            Lưu cài đặt đăng nhập
+            {t.saveSignIn}
           </Button>
           <Button
             variant="ghost"
@@ -118,7 +122,7 @@ function OauthClientForm({ connector }: { connector: Connector }) {
               setIdError(undefined);
             }}
           >
-            Bỏ
+            {t.discard}
           </Button>
         </div>
       ) : null}
@@ -128,18 +132,19 @@ function OauthClientForm({ connector }: { connector: Connector }) {
 
 /** Preview `DR['pf-con']`: status, sign-in method, usage and the "Available to workspaces" switch (+ OAuth client). */
 function ConnectorDrawer({ connectorId, connectors, onClose }: { connectorId: string | null; connectors: readonly Connector[] | undefined; onClose: () => void }) {
+  const t = useMessages(platformText);
   const isAdmin = useIsPlatformAdmin();
   const toggle = useConnectorToggle();
   if (!connectorId) return <PlatformDrawer isOpen={false} onClose={onClose} title="">{null}</PlatformDrawer>;
 
   if (connectorId === UPLOAD) {
     return (
-      <PlatformDrawer isOpen onClose={onClose} lead={<AppIcon app="upload" size="lg" />} title="Tải tệp lên" description="Tệp PDF, Office, văn bản và ZIP được tải lên trực tiếp.">
+      <PlatformDrawer isOpen onClose={onClose} lead={<AppIcon app="upload" size="lg" />} title={t.connectors.upload} description={t.connectors.uploadDescription}>
         <div className="drawer__section">
-          <KeyValue pairs={[["Trạng thái", <StatusChip key="s" kind="connector" value="builtin" />]]} />
+          <KeyValue pairs={[[t.shared.status, <StatusChip key="s" kind="connector" value="builtin" />]]} />
         </div>
         <div className="drawer__section">
-          <SwitchRow title="Khả dụng cho không gian làm việc" description="Có sẵn. Mọi không gian làm việc đều có thể tải tệp lên, nên không tắt được." isSelected isDisabled onChange={() => undefined} />
+          <SwitchRow title={t.connectors.available} description={t.connectors.uploadAlwaysOn} isSelected isDisabled onChange={() => undefined} />
         </div>
       </PlatformDrawer>
     );
@@ -148,28 +153,28 @@ function ConnectorDrawer({ connectorId, connectors, onClose }: { connectorId: st
   const c = connectors?.find((x) => lastSegment(x.name) === connectorId);
   if (!c) {
     return (
-      <PlatformDrawer isOpen onClose={onClose} title={connectors ? "Không tìm thấy trình kết nối" : "Đang tải trình kết nối"}>
+      <PlatformDrawer isOpen onClose={onClose} title={connectors ? t.connectors.notFound : t.connectors.loading}>
         {connectors ? null : <SkeletonRows rows={3} />}
       </PlatformDrawer>
     );
   }
   const on = c.state === "ACTIVE";
-  const used = plural(c.workspaceCount ?? 0, "workspace");
+  const usedBy = c.workspaceCount ?? 0;
   return (
     <PlatformDrawer isOpen onClose={onClose} lead={<AppIcon app={connectorApp(c.name)} size="lg" />} title={c.displayName} description={c.description ? serverText(c.description) : undefined}>
       <div className="drawer__section">
         <KeyValue
           pairs={[
-            ["Trạng thái", <StatusChip key="s" kind="connector" value={connectorStatus(c.state)} />],
-            c.authenticationType && c.authenticationType !== "NONE" && ["Phương thức đăng nhập", AUTH_LABEL[c.authenticationType]],
-            ["Đang được dùng ở", used],
+            [t.shared.status, <StatusChip key="s" kind="connector" value={connectorStatus(c.state)} />],
+            c.authenticationType && c.authenticationType !== "NONE" && [t.connectors.signInMethod, t.authMethod[c.authenticationType]],
+            [t.connectors.usedBy, plural(usedBy, "workspace")],
           ]}
         />
       </div>
       <div className="drawer__section">
         <SwitchRow
-          title="Khả dụng cho không gian làm việc"
-          description={on ? "Quản trị viên không gian làm việc có thể kết nối làm nguồn dữ liệu." : `Không gian làm việc không kết nối được. ${used} đã ngừng đồng bộ; tài liệu vẫn tra cứu được.`}
+          title={t.connectors.available}
+          description={on ? t.connectors.availableOn : t.connectors.availableOff(usedBy)}
           isSelected={on}
           isDisabled={!isAdmin}
           onChange={() => void toggle(c)}
@@ -177,7 +182,7 @@ function ConnectorDrawer({ connectorId, connectors, onClose }: { connectorId: st
       </div>
       {isAdmin && c.authenticationType === "OAUTH" ? (
         <div className="drawer__section">
-          <h3 className="drawer__section-title">Ứng dụng đăng nhập</h3>
+          <h3 className="drawer__section-title">{t.connectors.signInClient}</h3>
           <OauthClientForm key={c.etag} connector={c} />
         </div>
       ) : null}
@@ -187,6 +192,7 @@ function ConnectorDrawer({ connectorId, connectors, onClose }: { connectorId: st
 
 /** Preview `M['pf-con-demand']`: workspaces that asked for a connector this deployment doesn't have. */
 function DemandDialog({ connector, onClose, onOpenWorkspace }: { connector: Connector | null; onClose: () => void; onOpenWorkspace: (id: string) => void }) {
+  const t = useMessages(platformText);
   const workspaces = usePlatformWorkspaces();
   const requests = useQuery({
     queryKey: ["platform", "connector-requests", connector?.name],
@@ -199,15 +205,15 @@ function DemandDialog({ connector, onClose, onOpenWorkspace }: { connector: Conn
     <Modal.Backdrop isOpen={Boolean(connector)} onOpenChange={(open) => !open && onClose()}>
       <Modal.Container size="md" scroll="inside">
         <Modal.Dialog>
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={t.shared.close} />
           <Modal.Header>
             <div className="row gap-12">
               <Modal.Icon className="modal__icon--default" aria-hidden>
                 {appOf(connectorApp(connector?.name))?.glyph(20) ?? <Plug className="i" />}
               </Modal.Icon>
               <div className="grow">
-                <Modal.Heading>{`${connector?.displayName ?? ""} yêu cầu`}</Modal.Heading>
-                <p className="modal__description">{`${plural(count, "workspace")} đã yêu cầu trình kết nối này. Bản triển khai này chưa có nó.`}</p>
+                <Modal.Heading>{t.connectors.demandTitle(connector?.displayName ?? "")}</Modal.Heading>
+                <p className="modal__description">{t.connectors.demandDescription(count)}</p>
               </div>
             </div>
           </Modal.Header>
@@ -224,9 +230,9 @@ function DemandDialog({ connector, onClose, onOpenWorkspace }: { connector: Conn
                     <ListItem
                       key={request.name}
                       lead={<WorkspaceMark name={w?.displayName ?? "?"} logo={w?.logoUri} size={28} />}
-                      title={<span translate="no">{w?.displayName ?? "Không gian làm việc đã gỡ"}</span>}
+                      title={<span translate="no">{w?.displayName ?? t.shared.removedWorkspace}</span>}
                       label={w?.displayName}
-                      description={request.title || "Đã yêu cầu trình kết nối này"}
+                      description={request.title || t.connectors.askedForIt}
                       meta={fmtDate(request.createTime)}
                       actions={w ? <ChevronRight className="i i-sm muted" aria-hidden /> : undefined}
                       onPress={w ? () => onOpenWorkspace(workspaceId) : undefined}
@@ -235,13 +241,13 @@ function DemandDialog({ connector, onClose, onOpenWorkspace }: { connector: Conn
                 })}
               </List>
             ) : (
-              <EmptyState icon={Plug} title="Chưa có yêu cầu" description="Các không gian làm việc yêu cầu sẽ hiện ở đây." compact />
+              <EmptyState icon={Plug} title={t.connectors.noRequestsTitle} description={t.connectors.noRequestsDescription} compact />
             )}
           </Modal.Body>
           <Modal.Footer>
-            <span className="modal__footer-start t-xs muted">Trình kết nối được thêm trong cấu hình triển khai.</span>
+            <span className="modal__footer-start t-xs muted">{t.connectors.demandFootnote}</span>
             <Button slot="close" variant="primary">
-              Xong
+              {t.connectors.done}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>
@@ -270,41 +276,48 @@ function ConnectorCard({ app, name, status, foot, onPress }: { app: string; name
 /** Preview `P.pConnectors`: available connectors (incl. built-in upload), then the requested ones. */
 export function ConnectorsPage() {
   const m = useMessages();
+  const t = useMessages(platformText);
   const url = useUrlState();
   const connectors = useConnectors();
   const [demand, setDemand] = useState<Connector | null>(null);
 
   return (
     <Page>
-      <PageHeader title={m.nav.connectors} chips={<PreviewChip tooltip={PREVIEW_TIP} />} />
+      <PageHeader title={m.nav.connectors} chips={<PreviewChip tooltip={t.shared.previewTip} />} />
       <Gate
         query={connectors}
         skeleton={<SkeletonCards cards={6} />}
         isEmpty={(data) => data.length === 0}
-        empty={<EmptyState icon={Plug} title="Chưa cài đặt trình kết nối" description="Trình kết nối sẽ hiển thị khi được thêm vào bản triển khai này." boxed />}
+        empty={<EmptyState icon={Plug} title={t.connectors.emptyTitle} description={t.connectors.emptyDescription} boxed />}
       >
         {(all) => {
           const available = all.filter((c) => c.state !== "UNSUPPORTED");
           const asked = all.filter((c) => c.state === "UNSUPPORTED").sort((a, b) => (b.requestCount ?? 0) - (a.requestCount ?? 0));
           return (
             <>
-              <Section title="Khả dụng cho không gian làm việc" description="Quản trị viên không gian làm việc có thể kết nối chúng làm nguồn dữ liệu. Mở một mục để bật hoặc tắt.">
+              <Section title={t.connectors.available} description={t.connectors.availableDescription}>
                 <div className="grid cols-3">
-                  <ConnectorCard app="upload" name="Tải tệp lên" status={<StatusChip kind="connector" value="builtin" />} foot="Luôn bật" onPress={() => url.set({ open: UPLOAD })} />
+                  <ConnectorCard
+                    app="upload"
+                    name={t.connectors.upload}
+                    status={<StatusChip kind="connector" value="builtin" />}
+                    foot={t.connectors.alwaysOn}
+                    onPress={() => url.set({ open: UPLOAD })}
+                  />
                   {available.map((c) => (
                     <ConnectorCard
                       key={c.name}
                       app={connectorApp(c.name)}
                       name={c.displayName}
                       status={<StatusChip kind="connector" value={connectorStatus(c.state)} />}
-                      foot={c.state === "DISABLED" ? "Không gian làm việc không kết nối được" : `${plural(c.workspaceCount ?? 0, "workspace")} đang sử dụng`}
+                      foot={c.state === "DISABLED" ? t.connectors.cantConnect : t.connectors.inUse(c.workspaceCount ?? 0)}
                       onPress={() => url.set({ open: lastSegment(c.name) })}
                     />
                   ))}
                 </div>
               </Section>
               {asked.length ? (
-                <Section title="Đã yêu cầu" description="Chưa có trên bản triển khai này. Mở để xem ai đã yêu cầu.">
+                <Section title={t.connectors.requested} description={t.connectors.requestedDescription}>
                   <div className="grid cols-3">
                     {asked.map((c) => (
                       <ConnectorCard
@@ -312,7 +325,7 @@ export function ConnectorsPage() {
                         app={connectorApp(c.name)}
                         name={c.displayName}
                         status={<StatusChip kind="connector" value="unavailable" />}
-                        foot={`Do ${plural(c.requestCount ?? 0, "workspace")} yêu cầu`}
+                        foot={t.connectors.requestedBy(c.requestCount ?? 0)}
                         onPress={() => setDemand(c)}
                       />
                     ))}

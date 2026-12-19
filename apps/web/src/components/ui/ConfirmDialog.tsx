@@ -5,6 +5,9 @@ import clsx from "clsx";
 import { CircleHelp, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
+import { uiText } from "@/i18n/messages/ui";
+import { useMessages } from "@/lib/i18n";
+
 import type { PendingConfirm } from "./Confirm";
 
 /**
@@ -25,6 +28,7 @@ export function ConfirmDialog({ pending, onSettle }: { pending: PendingConfirm |
 }
 
 function ConfirmBody({ pending, onSettle }: { pending: PendingConfirm; onSettle: (ok: boolean) => void }) {
+  const t = useMessages(uiText);
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -33,7 +37,7 @@ function ConfirmBody({ pending, onSettle }: { pending: PendingConfirm; onSettle:
   // Typed confirmation validates on submit and clears as soon as the text matches (preview `confirm-typed`).
   const ok = () => {
     if (pending.typed !== undefined && text !== pending.typed) {
-      setError(`Nhập chính xác ${pending.typed} để xác nhận.`);
+      setError(t.confirmDialog.typeExactly({ text: pending.typed }));
       input.current?.focus();
       return;
     }
@@ -41,7 +45,7 @@ function ConfirmBody({ pending, onSettle }: { pending: PendingConfirm; onSettle:
   };
   return (
     <>
-      <Modal.CloseTrigger aria-label="Đóng" />
+      <Modal.CloseTrigger aria-label={t.close} />
       <Modal.Header>
         <Modal.Icon className={clsx(danger && "modal__icon--danger")} aria-hidden>
           <Icon className="i" />
@@ -64,7 +68,7 @@ function ConfirmBody({ pending, onSettle }: { pending: PendingConfirm; onSettle:
               isInvalid={Boolean(error)}
               autoFocus
             >
-              <Label>{`Nhập ${pending.typed} để xác nhận`}</Label>
+              <Label>{t.confirmDialog.typeToConfirm({ text: pending.typed })}</Label>
               <Input ref={input} className="mono" autoComplete="off" spellCheck={false} onKeyDown={(e) => e.key === "Enter" && ok()} />
               <FieldError>{error}</FieldError>
             </TextField>
@@ -73,10 +77,10 @@ function ConfirmBody({ pending, onSettle }: { pending: PendingConfirm; onSettle:
       ) : null}
       <Modal.Footer>
         <Button variant="ghost" onPress={() => onSettle(false)}>
-          {pending.cancelLabel ?? "Hủy"}
+          {pending.cancelLabel ?? t.cancel}
         </Button>
         <Button variant={danger ? "danger" : "primary"} onPress={ok} autoFocus={!pending.typed}>
-          {pending.confirmLabel ?? "Xác nhận"}
+          {pending.confirmLabel ?? t.confirm}
         </Button>
       </Modal.Footer>
     </>

@@ -1,6 +1,7 @@
 import { appOf } from "@/components/ui";
-import { plural } from "@/lib/format";
+import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { ShieldCheck, Zap, type LucideIcon } from "lucide-react";
 
 import type { Connection, Connector, PublishingPolicy, Source, Sync } from "./api";
@@ -20,12 +21,12 @@ export function appKey(connector: string | undefined | null): string {
 export function appName(connector: string | undefined | null, catalog?: readonly Connector[]): string {
   const known = appOf(appKey(connector))?.name;
   if (known) return known;
-  return catalog?.find((c) => c.name === connector)?.displayName ?? "Ứng dụng";
+  return catalog?.find((c) => c.name === connector)?.displayName ?? textOf(ingestionText).fallback.app;
 }
 
 /** Who runs the sign-in ("Google", "Atlassian"). */
 export function providerOf(connector: string | undefined | null): string {
-  return appOf(appKey(connector))?.provider ?? "nhà cung cấp";
+  return appOf(appKey(connector))?.provider ?? textOf(ingestionText).fallback.provider;
 }
 
 /* ═══════════════ Sources ═══════════════ */
@@ -46,9 +47,9 @@ export function sourceStatus(source: Source): SourceStatus {
   }
 }
 
-export const sourceName = (source: Source) => source.displayName || source.externalResource?.displayName || "Nguồn";
+export const sourceName = (source: Source) => source.displayName || source.externalResource?.displayName || textOf(ingestionText).fallback.source;
 /** What the source reads ("Shared drives / Sales Enablement"). */
-export const scopeText = (source: Source) => source.externalResource?.displayName || "Tất cả";
+export const scopeText = (source: Source) => source.externalResource?.displayName || textOf(ingestionText).fallback.scope;
 
 /** Studio → Sources with the source drawer open. */
 export const sourceHref = (source: string | undefined) => `/studio?tab=sources&open=${resourceId(source)}`;
@@ -84,33 +85,24 @@ export function rowActionKind(source: Source, connection: Connection | undefined
 export function lastSyncText(source: Source): string {
   const last = source.lastSync;
   if (!last) return "";
-  if (last.state === "FAILED") return "Lỗi";
+  const t = textOf(ingestionText).delta;
+  if (last.state === "FAILED") return t.failed;
   const added = last.addedCount ?? 0;
   const updated = last.updatedCount ?? 0;
   const failed = last.failedCount ?? 0;
-  if (isReviewFirst(source) && added + updated > 0) return [`Đã gửi ${added + updated} để duyệt`, failed && `${failed} lỗi`].filter(Boolean).join(" · ");
-  return [added && `Đã thêm ${added}`, updated && `Đã cập nhật ${updated}`, last.removedCount && `Đã gỡ ${last.removedCount}`, failed && `${failed} lỗi`].filter(Boolean).join(" · ") || "Không có thay đổi";
+  if (isReviewFirst(source) && added + updated > 0) return [t.sentToReview(added + updated), failed && t.failedCount(failed)].filter(Boolean).join(" · ");
+  return [added && t.added(added), updated && t.updated(updated), last.removedCount && t.removed(last.removedCount), failed && t.failedCount(failed)].filter(Boolean).join(" · ") || t.none;
 }
 
-/** Publishing policy for new and changed files. */
-export const POLICY: Readonly<Record<PublishingPolicy, { label: string; short: string; icon: LucideIcon; desc: string; css: "auto" | "review" }>> = {
-  AUTO_PUBLISH: {
-    label: "Tự động công bố",
-    short: "Tự động công bố",
-    icon: Zap,
-    desc: "Dành cho hệ thống tin cậy. Mọi tệp được công bố sau mỗi lần đồng bộ; trợ lý tự phân loại.",
-    css: "auto",
-  },
-  REVIEW_FIRST: {
-    label: "Duyệt tất cả",
-    short: "Duyệt tất cả",
-    icon: ShieldCheck,
-    desc: "Dành cho nguồn dữ liệu chưa tin cậy hoặc nhỏ. Mọi tệp mới hoặc thay đổi đều phải chờ duyệt.",
-    css: "review",
-  },
+/** Publishing policy for new and changed files; its words are `policy[css]` in the Sources catalog. */
+export const POLICY: Readonly<Record<PublishingPolicy, { icon: LucideIcon; css: "auto" | "review" }>> = {
+  AUTO_PUBLISH: { icon: Zap, css: "auto" },
+  REVIEW_FIRST: { icon: ShieldCheck, css: "review" },
 };
 export const policyOf = (source: Pick<Source, "publishingPolicy">): PublishingPolicy => (isReviewFirst(source) ? "REVIEW_FIRST" : "AUTO_PUBLISH");
-export const POLICY_CHOICES = (["AUTO_PUBLISH", "REVIEW_FIRST"] as const).map((value) => ({ value, title: POLICY[value].label, description: POLICY[value].desc }));
+/** The two policies as choices, in `t`'s language. */
+export const policyChoices = (t: IngestionText) =>
+  (["AUTO_PUBLISH", "REVIEW_FIRST"] as const).map((value) => ({ value, title: t.policy[POLICY[value].css].label, description: t.policy[POLICY[value].css].desc }));
 
 /* ═══════════════ Accounts ═══════════════ */
 
@@ -132,7 +124,7 @@ export function accountStatus(connection: Connection): AccountStatus {
 /** "ana@northwind.com" — the signed-in account, else the connection's name. */
 export function accountLabel(connection: Connection | undefined | null): string {
   if (!connection) return "";
-  return connection.account?.displayName || connection.displayName || `Tài khoản ${appName(connection.connector)}`;
+  return connection.account?.displayName || connection.displayName || textOf(ingestionText).fallback.account({ app: appName(connection.connector) });
 }
 
 /** The email a token-based (Confluence) connection signs in with; not a secret. */
@@ -150,7 +142,7 @@ export function accountSub(connection: Connection): string {
 
 /** Who to sign in as when reconnecting. */
 export const accountUser = (connection: Connection | undefined | null) =>
-  connection?.account?.displayName || tokenUser(connection) || accountLabel(connection) || "chủ sở hữu tài khoản";
+  connection?.account?.displayName || tokenUser(connection) || accountLabel(connection) || textOf(ingestionText).fallback.accountOwner;
 
 /* ═══════════════ Syncs ═══════════════ */
 
@@ -162,18 +154,13 @@ export function syncStatus(sync: Sync): RunStatus {
   return sync.failedCount ? "partial" : "completed";
 }
 
-export const RUN_STATUS_OPTIONS: readonly { value: RunStatus; label: string }[] = [
-  { value: "running", label: "Đang xử lý" },
-  { value: "completed", label: "Đã hoàn thành" },
-  { value: "partial", label: "Đã hoàn tất nhưng có sự cố" },
-  { value: "failed", label: "Lỗi" },
-];
+/** Run statuses in filter order; their labels are `run[status]` in the Sources catalog. */
+export const RUN_STATUSES: readonly RunStatus[] = ["running", "completed", "partial", "failed"];
 
-export const TRIGGER_LABEL: Readonly<Record<NonNullable<Sync["trigger"]>, string>> = {
-  MANUAL: "Thủ công",
-  SCHEDULED: "Theo lịch",
-  CREATION: "Đồng bộ lần đầu",
-};
+/** "Manual", "Scheduled", "First sync". */
+export function triggerLabel(trigger: NonNullable<Sync["trigger"]>): string {
+  return textOf(ingestionText).trigger[trigger.toLowerCase() as Lowercase<typeof trigger>];
+}
 
 export function syncTotals(sync: Sync) {
   return { added: sync.addedCount ?? 0, updated: sync.updatedCount ?? 0, removed: sync.removedCount ?? 0, failed: sync.failedCount ?? 0 };
@@ -182,9 +169,10 @@ export function syncTotals(sync: Sync) {
 /** "3 added · 5 updated · 1 failed"; "12 documents so far" while running. */
 export function syncDeltaText(sync: Sync): string {
   const t = syncTotals(sync);
-  if (sync.state === "RUNNING") return `${plural(t.added + t.updated, "document")} cho đến nay`;
-  if (sync.state === "FAILED" && !t.added && !t.updated && !t.removed) return "Chưa đồng bộ mục nào";
-  return [t.added && `Đã thêm ${t.added}`, t.updated && `Đã cập nhật ${t.updated}`, t.removed && `Đã gỡ ${t.removed}`, t.failed && `${t.failed} lỗi`].filter(Boolean).join(" · ") || "Không có thay đổi";
+  const m = textOf(ingestionText);
+  if (sync.state === "RUNNING") return m.common.documentsSoFar(t.added + t.updated);
+  if (sync.state === "FAILED" && !t.added && !t.updated && !t.removed) return m.delta.nothingSynced;
+  return [t.added && m.delta.added(t.added), t.updated && m.delta.updated(t.updated), t.removed && m.delta.removed(t.removed), t.failed && m.delta.failedCount(t.failed)].filter(Boolean).join(" · ") || m.delta.none;
 }
 
 export function syncDuration(sync: Sync, now = Date.now()): number {

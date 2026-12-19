@@ -1,0 +1,36 @@
+@use '../abstracts' as *;
+
+// --- Security ----------------------------------------------------------------
+.security-grid {
+  display: grid;
+  gap: space(4);
+
+  @include respond(md) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  @include respond(lg) {
+    grid-template-columns: repeat(4, 1fr);
+    gap: space(5);
+  }
+}
+
+.security-card {
+  @include card-surface(space(6));
+  @include card-hover;
+
+  &__icon {
+    @include icon-tile;
+    margin-bottom: space(4);
+  }
+
+  &__title {
+    @include type('h4');
+  }
+
+  &__text {
+    margin-top: space(2);
+    color: color('text-muted');
+    @include type('small');
+  }
+}

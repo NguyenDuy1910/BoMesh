@@ -1,5 +1,6 @@
-/* Vietnamese counter nouns for `plural(n, "document")` (src/lib/format.ts): the singular English noun a call names → the
-   Vietnamese noun shown after the number. Small and loaded with the app, so counts render in Vietnamese on first paint. */
+/* Counter nouns for `plural(n, "document")` (src/lib/format.ts). A call names the singular English noun: in Vietnamese
+   it shows the noun below (Vietnamese nouns don't inflect); in English its plural (`EN_PLURALS` for the irregular ones,
+   the regular rules otherwise). Small and loaded with the app, so counts render in either language on first paint. */
 export const VI_NOUNS: Record<string, string> = {
 "access request": "yêu cầu truy cập",
 "more page": "trang nữa",
@@ -27,6 +28,7 @@ export const VI_NOUNS: Record<string, string> = {
 "file": "tệp",
 "filter": "bộ lọc",
 "gap": "lỗ hổng",
+"group": "nhóm",
 "incident": "sự cố",
 "item": "mục",
 "job": "tác vụ",
@@ -52,21 +54,26 @@ export const VI_NOUNS: Record<string, string> = {
 "request": "yêu cầu",
 "resource": "tài nguyên",
 "result": "kết quả",
+"role": "vai trò",
 "row": "hàng",
 "section": "phần",
 "service": "dịch vụ",
 "sign-in": "lượt đăng nhập",
 "source": "nguồn",
+"starter": "gợi ý",
 "space": "cộng đồng",
 "submission": "tài liệu chờ duyệt",
 "synced document": "tài liệu đã đồng bộ",
 "synced file": "tệp đã đồng bộ",
 "time": "lần",
 "concept": "khái niệm",
+"top concept": "mục lớn",
+"narrower concept": "khái niệm con",
 "try": "lần thử",
 "unanswered question": "câu hỏi chưa trả lời",
 "word": "từ",
 "working day": "ngày làm việc",
+"thing": "điều",
 "workspace": "không gian làm việc",
 "paper": "bài báo",
 "more paper": "bài báo nữa",
@@ -80,4 +87,16 @@ export const VI_NOUNS: Record<string, string> = {
 "Video": "Video",
 "version": "phiên bản",
 "context document": "tài liệu ngữ cảnh",
+"validation rule": "quy tắc kiểm tra",
+};
+
+/** English plurals the regular rules (+s, +es, y → ies) get wrong. */
+export const EN_PLURALS: Record<string, string> = {
+"criterion": "criteria",
+"person": "people",
+"person or group": "people or groups",
+"analysis": "analyses",
+"Data": "Data",
+"Audio": "Audio",
+"HTML": "HTML",
 };

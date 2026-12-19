@@ -22,9 +22,11 @@ import {
   type DataTableSort,
   type FilterOption,
 } from "@/components/ui";
+import { requestsText } from "@/i18n/messages/requests";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural, rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { listMemberPage } from "@/modules/people/api";
 import { literal, memberSearch } from "@/modules/people/model";
@@ -41,26 +43,19 @@ const TOOLS_MIN = 7;
 const SEARCH_PEOPLE = 20;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const OPEN_STATUS_OPTS: { value: RequestStatus; label: string }[] = [
-  { value: "submitted", label: "Đã gửi" },
-  { value: "in_review", label: "Chờ duyệt" },
-  { value: "needs_info", label: "Đang chờ phản hồi" },
-  { value: "approved", label: "Đã phê duyệt" },
-];
-const CLOSED_STATUS_OPTS: { value: RequestStatus; label: string }[] = [
-  { value: "completed", label: "Xong" },
-  { value: "declined", label: "Đã từ chối" },
-  { value: "withdrawn", label: "Đã rút lại" },
-];
+/** The Status filter's choices in each view. */
+const OPEN_STATUSES: readonly RequestStatus[] = ["submitted", "in_review", "needs_info", "approved"];
+const CLOSED_STATUSES: readonly RequestStatus[] = ["completed", "declined", "withdrawn"];
 
 /**
  * A space's request queue for its staff (preview `X.requestQueue`): the same table, SLA, assignee and bulk
  * actions as the Requests Queue tab, scoped to one space. Excludes the caller's own requests.
  */
 export function RequestQueue({ space }: { space: string }) {
+  const t = useMessages(requestsText);
   const types = useRequestTypes(resourceId(space));
   const typeOptions = (types.data ?? []).map((t) => ({ value: t.name ?? "", label: t.displayName }));
-  return <QueueView space={space} typeOptions={[...typeOptions, { value: "question", label: "Câu hỏi" }]} />;
+  return <QueueView space={space} typeOptions={[...typeOptions, { value: "question", label: t.question }]} />;
 }
 
 /**
@@ -68,6 +63,7 @@ export function RequestQueue({ space }: { space: string }) {
  * tab); otherwise `spaces` are the Space filter's choices. `typeOptions`: the Type filter's choices.
  */
 export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions }: { space?: string; spaces?: readonly FilterOption[]; typeOptions: readonly FilterOption[] }) {
+  const t = useMessages(requestsText);
   const { id: ws, member } = useWorkspace();
   const spaces = useSpaceMap();
   const bulk = useBulkAssign();
@@ -106,7 +102,9 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
   const types = useRequestTypeMap(rows.map((r) => r.requestType));
   const names = useMemberMap(rows.flatMap((r) => [r.requester, r.assignee]));
 
-  const personName = (name: string | undefined) => (name ? names.get(name)?.displayName || "Ai đó" : "Ai đó");
+  const personName = (name: string | undefined) => (name ? names.get(name)?.displayName || t.someone : t.someone);
+  // Staff read "Waiting for reply" where the requester reads "Needs your reply".
+  const statusOptions = (view === "closed" ? CLOSED_STATUSES : OPEN_STATUSES).map((value) => ({ value, label: value === "needs_info" ? t.chip.waitingReply : t.status[value] }));
   const multiSpace = !scope && spaceOptions.length > 1;
   const filtering = !!(q || space || status || type);
   const known = requests.total ?? (requests.page - 1) * PAGE + rows.length + (requests.hasNext ? 1 : 0);
@@ -125,7 +123,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
   const columns: DataTableColumn<Request>[] = [
     {
       id: "name",
-      header: "Người yêu cầu",
+      header: t.requester,
       cell: (r) => (
         <span className="row gap-12">
           <UserAvatar name={personName(r.requester)} size="sm" />
@@ -140,7 +138,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
     },
     {
       id: "request",
-      header: "Yêu cầu",
+      header: t.queue.request,
       primary: true,
       cell: (r) => {
         const sp = spaces.get(r.space ?? "");
@@ -150,18 +148,18 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
               {requestTitle(r, types.get(r.requestType ?? ""))}
             </span>
             <span className="cell-sub truncate">
-              {isQuestion(r) ? (scope ? `Câu hỏi · ${shortId(r)}` : `Câu hỏi · ${sp?.displayName ?? ""}`) : `${multiSpace && sp ? sp.displayName + " · " : ""}${shortId(r)}`}
+              {isQuestion(r) ? t.questionAt({ label: scope ? shortId(r) : (sp?.displayName ?? "") }) : `${multiSpace && sp ? sp.displayName + " · " : ""}${shortId(r)}`}
             </span>
           </span>
         );
       },
     },
-    { id: "created", header: "Đã gửi", sortValue: tools ? createdMs : undefined, hideOnMobile: true, cell: (r) => <span className="rq-nowrap muted">{rel(r.createTime)}</span> },
-    { id: "due", header: view === "closed" ? "Đã đóng" : "SLA", sortValue: tools ? dueMs : undefined, cell: (r) => <SlaText request={r} /> },
-    { id: "status", header: "Trạng thái", cell: (r) => <RequestStatusChip request={r} mine={false} space={spaces.get(r.space ?? "")} /> },
+    { id: "created", header: t.submitted, sortValue: tools ? createdMs : undefined, hideOnMobile: true, cell: (r) => <span className="rq-nowrap muted">{rel(r.createTime)}</span> },
+    { id: "due", header: view === "closed" ? t.closed : t.queue.sla, sortValue: tools ? dueMs : undefined, cell: (r) => <SlaText request={r} /> },
+    { id: "status", header: t.queue.status, cell: (r) => <RequestStatusChip request={r} mine={false} space={spaces.get(r.space ?? "")} /> },
     {
       id: "assignee",
-      header: "Người phụ trách",
+      header: t.assignee,
       hideOnMobile: true,
       className: "hide-md",
       cell: (r) =>
@@ -169,11 +167,11 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
           <span className="row gap-6">
             <UserAvatar name={personName(r.assignee)} size="xs" />
             <span className="truncate" translate="no">
-              {r.assignee && r.assignee === member?.name ? "Bạn" : personName(r.assignee)}
+              {r.assignee && r.assignee === member?.name ? t.you : personName(r.assignee)}
             </span>
           </span>
         ) : (
-          <span className="muted">Chưa giao</span>
+          <span className="muted">{t.queue.unassigned}</span>
         ),
     },
   ];
@@ -182,14 +180,14 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
     const targets = rows.filter((r) => ids.includes(r.name ?? "") && isOpen(r) && r.assignee !== member?.name);
     done();
     if (!targets.length) {
-      toast("Các mục này đã thuộc về bạn", { tone: "accent" });
+      toast(t.queue.alreadyYours, { tone: "accent" });
       return;
     }
     const before = targets.map((r) => ({ request: resourceId(r.name), assignee: r.assignee ?? null }));
     bulk.mutate(
       targets.map((r) => ({ request: resourceId(r.name), assignee: member?.name ?? "" })),
       {
-        onSuccess: () => toast(`${plural(targets.length, "request")} đã được giao cho bạn`, { undo: () => bulk.mutate(before) }),
+        onSuccess: () => toast(t.queue.assigned(targets.length), { undo: () => bulk.mutate(before) }),
         onError: (e) => toast(errorMessage(e), { tone: "danger" }),
       },
     );
@@ -197,26 +195,26 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
 
   const empty =
     view === "closed" ? (
-      <EmptyState icon={Archive} boxed compact={!!scope} title="Chưa có mục nào đã đóng" description="Các yêu cầu bạn phê duyệt, từ chối hoặc trả lời sẽ chuyển đến đây." />
+      <EmptyState icon={Archive} boxed compact={!!scope} title={t.queue.closedEmptyTitle} description={t.queue.closedEmptyDesc} />
     ) : (
       <EmptyState
         icon={CheckCircle2}
         tone="success"
         boxed
         compact={!!scope}
-        title="Hàng đợi của bạn đã trống"
-        description={scope ? "Yêu cầu và câu hỏi mới cho cộng đồng này sẽ xuất hiện ở đây." : "Yêu cầu và câu hỏi mới cho các cộng đồng của bạn sẽ hiển thị tại đây."}
+        title={t.queue.emptyTitle}
+        description={scope ? t.queue.emptySpaceDesc : t.queue.emptyDesc}
       />
     );
 
   let body;
   if (requests.isError && !requests.data) body = <ErrorState error={requests.error} onRetry={() => void requests.refetch()} />;
   else if (!requests.data) body = <SkeletonRows rows={4} />;
-  else if (!rows.length && requests.page === 1) body = filtering ? <NoMatches what="yêu cầu" onClear={clear} /> : empty;
+  else if (!rows.length && requests.page === 1) body = filtering ? <NoMatches what={t.queue.noMatches} onClear={clear} /> : empty;
   else
     body = (
       <DataTable
-        label="Hàng đợi yêu cầu"
+        label={t.queue.label}
         rows={rows}
         columns={columns}
         getRowId={(r) => r.name ?? ""}
@@ -230,7 +228,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
         bulkActions={(ids, done) => (
           <Button variant="ghost" size="sm" onPress={() => assignToMe(ids, done)} isPending={bulk.isPending}>
             <User className="i" aria-hidden />
-            Giao cho tôi
+            {t.assignToMe}
           </Button>
         )}
         footer={<Pager page={requests.page} pageSize={PAGE} total={requests.total} pageCount={rows.length} hasNext={requests.hasNext} onPageChange={setPage} />}
@@ -242,7 +240,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
     <>
       <div className="toolbar">
         <Segmented
-          label="Hiển thị"
+          label={t.queue.show}
           value={view}
           onChange={(v) => {
             setView(v);
@@ -250,16 +248,16 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
             setSelected(new Set());
           }}
           options={[
-            { value: "open", label: "Mở" },
-            { value: "closed", label: "Đã đóng" },
+            { value: "open", label: t.open },
+            { value: "closed", label: t.closed },
           ]}
         />
         {tools ? (
           <>
-            <SearchInput value={q} onChange={setQ} placeholder="Tìm theo người, ID hoặc yêu cầu" />
-            {multiSpace ? <FilterButton label="Cộng đồng" value={space} onChange={setSpace} options={spaceOptions} /> : null}
-            <FilterButton label="Trạng thái" value={status} onChange={setStatus} options={view === "closed" ? CLOSED_STATUS_OPTS : OPEN_STATUS_OPTS} />
-            {typeOptions.length > 1 ? <FilterButton label="Loại" value={type} onChange={setType} options={typeOptions} /> : null}
+            <SearchInput value={q} onChange={setQ} placeholder={t.queue.search} />
+            {multiSpace ? <FilterButton label={t.queue.space} value={space} onChange={setSpace} options={spaceOptions} /> : null}
+            <FilterButton label={t.queue.status} value={status} onChange={setStatus} options={statusOptions} />
+            {typeOptions.length > 1 ? <FilterButton label={t.queue.type} value={type} onChange={setType} options={typeOptions} /> : null}
             <ClearFilters isActive={!!(space || status || type)} onClear={clear} />
             {filtering && requests.total !== undefined ? <span className="toolbar__end t-sm muted num">{plural(requests.total, "request")}</span> : null}
           </>

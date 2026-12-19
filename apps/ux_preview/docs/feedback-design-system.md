@@ -7,7 +7,7 @@ Grounding: current behavior is documented in [product-ux-audit.md](product-ux-au
 ## 1. Principles
 
 1. **Feedback reflects the latest meaningful state, not every event.** A run that goes queued → running → 40% → done is one evolving surface, not four toasts.
-2. **Quiet by default.** If the person can see the result where they acted, the visible change *is* the feedback. No toast.
+2. **Quiet by default.** A toast appears only when it carries something to do (Undo, Open, Try again) or a problem (warning, danger). A plain confirmation — "Saved", "Copied", "Language changed" — never shows: the visible change *is* the feedback, and the confirmation is only announced to screen readers (a polite live region; web `lib/announce.ts`, preview `srAnnounce`). `toast()` enforces this in both clients.
 3. **One channel per outcome.** An action ends in exactly one primary feedback surface (plus a screen-reader announcement). Never a toast *and* a banner *and* an inline message for the same thing.
 4. **Never claim what hasn't happened.** Success appears after the server confirms, unless the interaction is a designed optimistic one with rollback (§6).
 5. **Every problem has a way forward** (Try again, Open, Undo, Ask an owner). DESIGN_SYSTEM rule 7.
@@ -21,7 +21,7 @@ Grounding: current behavior is documented in [product-ux-audit.md](product-ux-au
 | **None** | The action's effect is self-evident (opening, navigating, typing, filtering) | — | — |
 | **State change** | The control or object changes in place: Save → Saved, toggle flips, chip changes, row moves | Component state | Same |
 | **Inline message** | Text attached to a field, form, dialog, section, row or card: validation, section message, row status | `FieldError`, `Callout` (`components/ui/Callout.tsx`, `role="alert"` for danger, `status` otherwise) | `.field-error`, `alertBox()` |
-| **Toast** | A transient note about an action's result, bottom-end, optionally with one action | `toast()` in `components/ui/Toast.tsx` over HeroUI/React Aria (max 3) | `toast()` in `scripts/core/overlays.js` |
+| **Toast** | A transient note about an action's result that needs the person: one action (Undo, Open, Try again) or a warning/failure, bottom-end | `toast()` in `components/ui/Toast.tsx` over HeroUI/React Aria (max 3) | `toast()` in `scripts/core/overlays.js` |
 | **Progress** | Pending, determinate or indeterminate progress on the control, region or object | `isPending` on Button, `SkeletonRows/Cards`, `ProgressBar`, Processing strip | `.skeleton`, `.proc-strip` |
 | **Persistent status** | A status that lives on the object until it changes: processing state, sync state, "changed at the source" | `StatusChip`, `ProcessingSteps` | `lifeChip()`, `status()` |
 | **Banner** | A page- or app-level condition that persists until resolved: offline, workspace paused/read-only, session about to expire | Page-level `Callout` (ad hoc) | `alertBox()` at page top |
@@ -49,7 +49,9 @@ flowchart TD
   I -- Yes --> J{Is it reversible and not obvious to undo in place?}
   J -- Yes --> K[Toast with Undo]
   J -- No --> L[State change only]
-  I -- No --> M[Toast; with Open when the result is elsewhere; with Undo when reversible]
+  I -- No --> M{Is there an action: Open, Undo?}
+  M -- Yes --> O[Toast with that action]
+  M -- No --> L
 ```
 
 ### 3.1 Decision matrix
@@ -60,9 +62,9 @@ flowchart TD
 | Low | Yes, in place | Instant | No | State change | Save/unsave a document, pin a conversation, mark read, toggle a switch in Preferences |
 | Low | Yes | Instant | No, but the effect leaves the screen | Toast + Undo | Archive a collection, remove a document from a space, move documents, delete a conversation, decide a contribution |
 | Low | — | Instant | Result is elsewhere | Toast + Open | Contribute a document ("Open" its contribution), create a work item |
-| Medium | — | 1–10 s | Yes, while waiting | Progress on the control → state change or toast | Save a settings form (save bar "Saving…" → "Saved"), upload one file, share a conversation |
-| Medium | Stop | > 10 s or batch | Glanceable | Persistent progress (strip/row) + one completion toast if the person is elsewhere | Process 1,000 documents, sync a source, first sync |
-| High | No | Instant | Yes, before | Confirmation dialog → toast | Delete permanently, remove your own access, archive a workspace |
+| Medium | — | 1–10 s | Yes, while waiting | Progress on the control → state change (a toast only with an action) | Save a settings form (save bar "Saving…" → "Saved"), upload one file, share a conversation |
+| Medium | Stop | > 10 s or batch | Glanceable | Persistent progress (strip/row) + one completion toast with Open if the person is elsewhere | Process 1,000 documents, sync a source, first sync |
+| High | No | Instant | Yes, before | Confirmation dialog → state change | Delete permanently, remove your own access, archive a workspace |
 | Failure (input) | — | — | Yes | Inline at the field | Missing title, invalid email, too long |
 | Failure (action) | — | — | Yes | Inline where it happened, else persistent toast with Try again | Dialog submit fails, row action fails, upload fails |
 | Failure (load) | — | — | Yes | Error state in the region | Documents didn't load |
@@ -74,7 +76,7 @@ flowchart TD
 - Navigation, opening, closing, selecting, filtering, sorting, searching.
 - A change already visible where the person acted (Save → Saved, a toggled switch, a renamed title shown in place, a form with a save bar).
 - Validation of input (it is inline).
-- "Copied" when the copy control itself changes state (icon → check for 2 s). A toast "Copied" is allowed only when the control doesn't change.
+- A plain confirmation with nothing to do: "Saved", "Copied", "Processing started", "Language changed" (announced to screen readers only).
 - Undo itself: undo restores **silently** (the restored object is the feedback).
 - Loading states.
 
@@ -84,8 +86,8 @@ flowchart TD
 
 | Tone | Use | Icon | Default duration |
 | --- | --- | --- | --- |
-| `success` | A completed change the person caused | Check | 6 s |
-| `accent` (info) | Neutral information about the action: "Already in Saved", "Processing started" | Info | 6 s |
+| `success` | A completed change the person caused, **with its action** (Undo, Open); without one it is only announced | Check | 6 s |
+| `accent` (info) | Neutral information about the action, **with its action**; without one it is only announced | Info | 6 s |
 | `warning` | The action completed with a caveat, or a recoverable problem the person should notice: "Moved 10 of 12 documents. 2 are in another run." | Alert | **Persistent** |
 | `danger` | The action failed and the failure has nowhere inline to live | Alert | **Persistent** |
 
@@ -133,7 +135,7 @@ A toast describes **current** state. If the subject changes after the toast appe
 | Action class | Pattern | Examples |
 | --- | --- | --- |
 | Reversible (state can be restored) | **Act immediately + Undo toast.** No dialog. | Archive, Unpublish, Remove (from a space, a folder, a filter, a project), Delete (soft, restorable), Withdraw, Decline/Approve (inside the decision window), Suspend, Move, Restore a version, Disconnect an account when sources remain intact |
-| Irreversible, or others depend on it, or it affects someone's access | **Confirmation dialog**, then a toast without Undo | Delete permanently, delete a collection with documents others cite, **remove a member from the workspace** (they lose access at once), remove your own access, remove the last admin path, archive a workspace (typed name) |
+| Irreversible, or others depend on it, or it affects someone's access | **Confirmation dialog**, then the change itself (no toast) | Delete permanently, delete a collection with documents others cite, **remove a member from the workspace** (they lose access at once), remove your own access, remove the last admin path, archive a workspace (typed name) |
 | Blocked | **Explain instead of confirming**: an inline message or a dialog whose single action resolves the block | "Disconnect *Drive*? 3 sources still use it" → the right pattern is an inline notice "Remove its sources first" with **Show sources** |
 
 ### 5.2 Undo mechanics
@@ -196,7 +198,7 @@ Everything else waits for the server: the control shows pending; the result appe
 | One field | Inline field error | Appears on submit (or on blur after the field was touched), clears as the person types, `aria-invalid`, focus moves to the first invalid field on submit |
 | A form or dialog submit | Section message at the top of the form/dialog | Dialog stays open, input kept, focus moves to the message; field errors also shown when the server returns `fieldViolations` |
 | An action on a visible row or card | Inline status on that object (e.g. "Couldn't move") + Try again | A toast only if the object is off-screen |
-| A region or page load | Error state replacing the region | Title + one-line reason + **Try again** (pending while retrying); keeps the rest of the page usable |
+| A region or page load | Error state replacing the region | Title + one-line reason + **Try again** (pending while retrying) only when trying again can help — not for no access or nothing there, where the way forward replaces it (e.g. *Choose another workspace*); keeps the rest of the page usable |
 | A background or off-screen action (upload, processing, export, a toast-initiated action) | **Persistent** danger toast keyed to the subject, with Try again or Open | Also reflected in the object's persistent status |
 | The whole app (offline, server unreachable, session expired) | Banner or the session dialog | One at a time; persists until resolved |
 
@@ -218,6 +220,11 @@ Everything else waits for the server: the control shows pending; the result appe
 | anything else | "Something went wrong. Try again." |
 
 The raw message is logged (console in development, telemetry if added) for diagnosis.
+
+- Each catalog entry also says whether trying again can help (`retry`, `reload`, none): an error state shows **Try again** only then.
+- A server message is shown only when the language catalog has it in Vietnamese and it explains a person's own input (a field, a duplicate, a precondition); never on a page load, where a failure blamed on input reads as *Something went wrong. Try again.* Field violations read the same way, else "This value isn't valid. Check it."
+- An Operation's `error` and a stream's `response.failed` status are described like the request that failed.
+- Implemented in the web client by `lib/errors.ts` (the catalog) and `describeError()` (`lib/api/client.ts`).
 
 ### 7.3 Retry
 

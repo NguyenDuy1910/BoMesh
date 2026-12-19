@@ -2,6 +2,8 @@
 
 import { useCallback } from "react";
 
+import { libraryText } from "@/i18n/messages/library";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import type { Contribution, Item } from "../api";
@@ -39,6 +41,7 @@ export interface ContributionView {
  */
 export function useContributionViews(contributions: readonly Contribution[]) {
   const { member } = useWorkspace();
+  const t = useMessages(libraryText);
   const { ctx: model } = useKnowledgeModel();
   const items = useItemsByName(
     contributions.flatMap((c) => [c.item, c.replacesItem]),
@@ -64,7 +67,7 @@ export function useContributionViews(contributions: readonly Contribution[]) {
       return {
         contribution: c,
         id: (c.name ?? "").slice((c.name ?? "").lastIndexOf("/") + 1),
-        title: (candidate ?? revised)?.displayName || doc?.fileName || "Tài liệu chưa đặt tên",
+        title: (candidate ?? revised)?.displayName || doc?.fileName || t.untitled,
         fileName: doc?.fileName ?? "",
         mime: doc?.mimeType ?? "",
         sizeBytes: Number(doc?.sizeBytes ?? 0),
@@ -78,7 +81,7 @@ export function useContributionViews(contributions: readonly Contribution[]) {
         ctx,
       };
     },
-    [items.items, names, model.collectionNames, me],
+    [items.items, names, model.collectionNames, me, t],
   );
 
   return { view, isPending: items.isPending, isError: items.isError, error: items.error, refetch: items.refetch };

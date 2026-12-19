@@ -1,6 +1,8 @@
 "use client";
 
+import { ingestionText } from "@/i18n/messages/ingestion";
 import { api, call, listAll, requestId, resourceId, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 /**
  * Ingestion calls (api_design.md §6): the connector catalog, connected accounts
@@ -16,7 +18,6 @@ export type Source = Schema<"Source">;
 export type SourceSchedule = Schema<"SourceSchedule">;
 export type PublishingPolicy = NonNullable<Source["publishingPolicy"]>;
 export type Sync = Schema<"Sync">;
-export type SyncState = NonNullable<Sync["state"]>;
 export type IngestionRun = Schema<"IngestionRun">;
 export type Request = Schema<"Request">;
 
@@ -199,7 +200,7 @@ export function requestConnector(workspace: string, connector: Connector): Promi
   return call(
     api.POST("/api/v1/workspaces/{workspace}/requests", {
       params: { path: { workspace }, query: { requestId: requestId() } },
-      body: { kind: "CONNECTOR", target: connector.name, title: `Bật ${connector.displayName ?? "một ứng dụng"}` },
+      body: { kind: "CONNECTOR", target: connector.name, title: textOf(ingestionText).wizard.requestTitle({ app: connector.displayName }) },
     }),
   );
 }

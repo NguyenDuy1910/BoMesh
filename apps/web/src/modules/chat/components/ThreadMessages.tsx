@@ -14,9 +14,9 @@ import {
   History,
   MoreHorizontal,
   Pencil,
+  Play,
   RotateCcw,
   SlidersHorizontal,
-  Square,
   ThumbsDown,
   ThumbsUp,
   X,
@@ -27,19 +27,22 @@ import { Callout } from "@/components/ui/Callout";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
 import { Tip } from "@/components/ui/Tip";
+import { chatText } from "@/i18n/messages/chat";
 import { rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { ArtifactCards, AttachmentChip } from "@/modules/artifacts";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 import { useItem } from "@/modules/knowledge/queries";
 
+import type { Message } from "../api";
 import { answerFreshness, type Freshness } from "../citations";
 import { copyRich, copyText, downloadPdf, downloadWord } from "../download";
-import type { SentFile } from "../runtime";
-import type { AnswerView } from "../thread";
-import type { AnswerSource, FoundSource } from "../turn";
+import { useLiveTurn, type SentFile } from "../runtime";
+import { liveAnswer, type AnswerView } from "../thread";
+import type { AnswerMarker, AnswerSource, FoundSource } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
-import { WorkSteps } from "./WorkSteps";
+import { AnswerFlow } from "./AnswerFlow";
 
 /* ═══════════════ Question ═══════════════ */
 
@@ -57,6 +60,7 @@ export interface UserMessageProps {
 
 /** A question. Memoized: while an answer streams, the questions above it don't re-render. */
 export const UserMessage = memo(function UserMessage({ id, text, files, canEdit, editing, onEdit, onCancel, onSave }: UserMessageProps) {
+  const t = useMessages(chatText);
   const [draft, setDraft] = useState(text);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -87,7 +91,7 @@ export const UserMessage = memo(function UserMessage({ id, text, files, canEdit,
             ref={input}
             id="chat-edit-in"
             rows={3}
-            aria-label="Sửa tin nhắn của bạn"
+            aria-label={t.message.editLabel}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -99,12 +103,12 @@ export const UserMessage = memo(function UserMessage({ id, text, files, canEdit,
             }}
           />
           <div className="row gap-8">
-            <span className="grow t-xs muted">Câu trả lời bên dưới sẽ bị thay thế.</span>
+            <span className="grow t-xs muted">{t.message.editNote}</span>
             <Button size="sm" variant="ghost" onPress={onCancel}>
-              Hủy
+              {t.common.cancel}
             </Button>
             <Button size="sm" variant="primary" isDisabled={!draft.trim()} onPress={() => onSave(id, draft.trim())}>
-              Gửi
+              {t.common.send}
             </Button>
           </div>
         </div>
@@ -119,8 +123,8 @@ export const UserMessage = memo(function UserMessage({ id, text, files, canEdit,
           {text}
         </div>
         <div className="chat-user__actions">
-          <IconButton icon={Copy} tip="Sao chép" size="sm" onPress={() => void copyText(text)} />
-          {canEdit ? <IconButton icon={Pencil} tip="Chỉnh sửa" size="sm" onPress={() => onEdit(id)} /> : null}
+          <IconButton icon={Copy} tip={t.common.copy} size="sm" onPress={() => void copyText(text)} />
+          {canEdit ? <IconButton icon={Pencil} tip={t.message.edit} size="sm" onPress={() => onEdit(id)} /> : null}
         </div>
       </div>
     </div>
@@ -131,7 +135,8 @@ export const UserMessage = memo(function UserMessage({ id, text, files, canEdit,
 
 export type RetryMode = "again" | "detail" | "shorter" | "all";
 
-const REASONS = ["Không chính xác", "Thiếu thông tin", "Sai nguồn", "Không trả lời câu hỏi của tôi"];
+/** Bad answer reasons, in menu order; the one picked is sent with the feedback as shown. */
+const REASONS = ["inaccurate", "missing", "wrongSource", "offTopic"] as const;
 
 export interface AnswerProps {
   answer: AnswerView;
@@ -145,9 +150,14 @@ export interface AnswerProps {
   /** The source the panel shows, when it shows one of this answer. */
   activeCite: number | null;
   activeArtifact: string | null;
-  onCite: (n: number, answer: AnswerView) => void;
+  /** A marker (or a source chip, without `marker`) was pressed: open what it cites. */
+  onCite: (n: number, answer: AnswerView, marker?: AnswerMarker) => void;
   onOpenArtifact: (artifact: string) => void;
   onRetry: (answer: AnswerView, mode: RetryMode) => void;
+  /** Set on the latest answer only: a stopped answer goes on in a new turn that reads what was written. */
+  onContinue?: () => void;
+  /** The conversation's latest answer (default): once a newer one comes, what this one still folds folds at once. */
+  latest?: boolean;
   onFeedback: (message: string, rating: "HELPFUL" | "UNHELPFUL" | null, reason?: string) => void;
   onFeedbackComment: (message: string) => void;
   /** A document a step found (opens the preview at its best match). */
@@ -158,6 +168,7 @@ interface Shown {
   message?: string;
   text: string;
   sources: AnswerView["sources"];
+  markers: AnswerView["markers"];
   artifacts: string[];
   state: AnswerView["state"];
   rating?: "HELPFUL" | "UNHELPFUL";
@@ -167,7 +178,8 @@ interface Shown {
 /** One answer (preview `aiInner`): steps, text with markers, states, files, sources, actions. Memoized: settled answers
  *  skip the per-frame renders of the one that streams. */
 export const Answer = memo(function Answer(props: AnswerProps) {
-  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onFeedback, onFeedbackComment, onOpenSource } = props;
+  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource, latest } = props;
+  const t = useMessages(chatText);
   const { workspace } = useWorkspace();
   const attempts: Shown[] = [...answer.earlier, answer];
   const [index, setIndex] = useState(attempts.length - 1);
@@ -179,7 +191,7 @@ export const Answer = memo(function Answer(props: AnswerProps) {
   const visible = shown.sources.filter((s) => s.available);
   // Each cited document's source numbers, so the cards in the flow and the answer point at each other.
   const cited = useMemo(() => new Map(shown.sources.filter((s) => s.available).map((s) => [s.item, [s.n, ...(s.aliases ?? [])]])), [shown.sources]);
-  const askAll = `Hỏi lại trong toàn bộ ${workspace.displayName ?? "không gian làm việc"}`;
+  const askAll = t.message.askAll({ name: workspace.displayName });
 
   // Built only from knowledge this person can't read: show nothing of it.
   if (shown.sources.length && !visible.length && !streaming) {
@@ -187,12 +199,12 @@ export const Answer = memo(function Answer(props: AnswerProps) {
       <div className="chat-msg chat-msg--ai" id={`msg-${answer.key}`}>
         <Callout
           icon={Lock}
-          title="Câu trả lời này dùng tài liệu bạn không có quyền truy cập"
-          description="Hãy hỏi quản trị viên không gian làm việc nếu bạn cần, hoặc hỏi lại để chỉ tìm trong phần bạn được truy cập."
+          title={t.message.noAccessTitle}
+          description={t.message.noAccessDescription}
           actions={
             <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => onRetry(answer, "all")}>
               <RotateCcw className="i" aria-hidden />
-              Hỏi lại trong phạm vi tôi được truy cập
+              {t.message.askWithAccess}
             </Button>
           }
         />
@@ -200,24 +212,26 @@ export const Answer = memo(function Answer(props: AnswerProps) {
     );
   }
 
-  const fileWork = answer.steps.some((s) => s.bad);
+  const fileWork = answer.flow.some((e) => e.kind === "step" && e.step.bad);
   const settled = shown.state === "COMPLETED";
-  const cite = (n: number) => onCite(n, { ...answer, sources: shown.sources });
+  const cite = (n: number, marker?: AnswerMarker) => onCite(n, { ...answer, sources: shown.sources, markers: shown.markers }, marker);
+  /** The answer as rendered (not the notes before it). */
+  const answerNode = () => [...(answerRef.current?.querySelectorAll<HTMLElement>(".chat-answer:not(.chat-answer--note)") ?? [])].at(-1) ?? null;
 
   /** One Copy: the answer as formatted text with Markdown as its plain flavour; markers of sources you can't open are dropped. */
   const copy = () => {
     const open = new Set(visible.flatMap((s) => [s.n, ...(s.aliases ?? [])]));
     const markdown = shown.text.replace(/\s?\[(\d+)\]/g, (m, n: string) => (open.has(Number(n)) ? m : ""));
-    void copyRich(markdown, answerRef.current?.querySelector(".chat-answer")?.innerHTML ?? null);
+    void copyRich(markdown, answerNode()?.innerHTML ?? null);
   };
 
   const message = shown.message;
   const downMenu = (
     <Dropdown>
-      <IconButton icon={ThumbsDown} tip="Câu trả lời chưa tốt" size="sm" className={clsx(shown.rating === "UNHELPFUL" && "is-pressed")} />
+      <IconButton icon={ThumbsDown} tip={t.message.badAnswer} size="sm" className={clsx(shown.rating === "UNHELPFUL" && "is-pressed")} />
       <Dropdown.Popover placement="bottom start">
         <Dropdown.Menu
-          aria-label="Có vấn đề gì?"
+          aria-label={t.message.whatsWrong}
           onAction={(key: Key) => {
             if (!message) return;
             const k = String(key);
@@ -227,23 +241,23 @@ export const Answer = memo(function Answer(props: AnswerProps) {
           }}
         >
           <Dropdown.Section>
-            <Header>Có vấn đề gì?</Header>
+            <Header>{t.message.whatsWrong}</Header>
             {REASONS.map((r) => (
-              <Dropdown.Item key={r} id={r} textValue={r}>
-                <Label>{r}</Label>
+              <Dropdown.Item key={r} id={t.message.reasons[r]} textValue={t.message.reasons[r]}>
+                <Label>{t.message.reasons[r]}</Label>
               </Dropdown.Item>
             ))}
-            <Dropdown.Item id="other" textValue="Lý do khác…">
+            <Dropdown.Item id="other" textValue={t.message.otherReason}>
               <Pencil className="i" aria-hidden />
-              <Label>Lý do khác…</Label>
+              <Label>{t.message.otherReason}</Label>
             </Dropdown.Item>
           </Dropdown.Section>
           {shown.rating === "UNHELPFUL" ? (
             <Dropdown.Section>
               <Separator />
-              <Dropdown.Item id="remove" textValue="Gỡ phản hồi">
+              <Dropdown.Item id="remove" textValue={t.message.removeFeedback}>
                 <X className="i" aria-hidden />
-                <Label>Gỡ phản hồi</Label>
+                <Label>{t.message.removeFeedback}</Label>
               </Dropdown.Item>
             </Dropdown.Section>
           ) : null}
@@ -254,26 +268,26 @@ export const Answer = memo(function Answer(props: AnswerProps) {
 
   const moreMenu = (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip="Thêm" size="sm" />
+      <IconButton icon={MoreHorizontal} tip={t.message.more} size="sm" />
       <Dropdown.Popover placement="bottom start">
         <Dropdown.Menu
-          aria-label="Thêm"
+          aria-label={t.message.more}
           disabledKeys={busy ? ["detail", "shorter", "all"] : []}
           onAction={(key: Key) => {
             if (key === "detail" || key === "shorter" || key === "all") onRetry(answer, key);
-            if (key === "word") downloadWord(title, answerRef.current?.querySelector(".chat-answer") ?? null, shown.text, shown.sources);
+            if (key === "word") downloadWord(title, answerNode(), shown.text, shown.sources);
             if (key === "pdf") downloadPdf(title, shown.text, shown.sources);
           }}
         >
           <Dropdown.Section>
-            <Header>Viết lại</Header>
-            <Dropdown.Item id="detail" textValue="Chi tiết hơn">
+            <Header>{t.message.rewrite}</Header>
+            <Dropdown.Item id="detail" textValue={t.message.moreDetail}>
               <ListIcon className="i" aria-hidden />
-              <Label>Chi tiết hơn</Label>
+              <Label>{t.message.moreDetail}</Label>
             </Dropdown.Item>
-            <Dropdown.Item id="shorter" textValue="Ngắn hơn">
+            <Dropdown.Item id="shorter" textValue={t.message.shorter}>
               <SlidersHorizontal className="i" aria-hidden />
-              <Label>Ngắn hơn</Label>
+              <Label>{t.message.shorter}</Label>
             </Dropdown.Item>
             {scoped ? (
               <Dropdown.Item id="all" textValue={askAll}>
@@ -284,10 +298,10 @@ export const Answer = memo(function Answer(props: AnswerProps) {
           </Dropdown.Section>
           <Separator />
           <Dropdown.Section>
-            <Header>Tải xuống</Header>
-            <Dropdown.Item id="word" textValue="Tài liệu Word">
+            <Header>{t.message.download}</Header>
+            <Dropdown.Item id="word" textValue={t.message.wordDocument}>
               <Download className="i" aria-hidden />
-              <Label className="grow">Tài liệu Word</Label>
+              <Label className="grow">{t.message.wordDocument}</Label>
               <span className="menu-item__meta">.doc</span>
             </Dropdown.Item>
             <Dropdown.Item id="pdf" textValue="PDF">
@@ -303,31 +317,43 @@ export const Answer = memo(function Answer(props: AnswerProps) {
 
   return (
     <div className="chat-msg chat-msg--ai" id={`msg-${answer.key}`} ref={answerRef}>
-      {index === attempts.length - 1 ? (
-        <WorkSteps steps={answer.steps} streaming={streaming} working={streaming && !shown.text} answered={shown.state === "COMPLETED"} show={showSteps} files={shown.artifacts.length > 0} cited={cited} onOpenSource={onOpenSource} />
-      ) : null}
       <FreshnessNotice freshness={freshness} busy={busy} onUpdate={() => onRetry(answer, "again")} onLatest={() => setIndex(attempts.length - 1)} onPrevious={() => setIndex(attempts.length - 2)} />
-      {shown.text || streaming ? <AnswerMarkdown text={shown.text} sources={shown.sources} streaming={streaming && !!shown.text} activeN={activeCite} onCite={cite} /> : null}
+      {index === attempts.length - 1 ? (
+        <AnswerFlow flow={answer.flow} text={shown.text} sources={shown.sources} markers={shown.markers} state={shown.state} show={showSteps} files={shown.artifacts.length > 0} latest={latest} cited={cited} activeCite={activeCite} onCite={cite} onOpenSource={onOpenSource} />
+      ) : shown.text ? (
+        <AnswerMarkdown text={shown.text} sources={shown.sources} markers={shown.markers} activeN={activeCite} onCite={cite} />
+      ) : null}
       {shown.state === "INTERRUPTED" ? (
+        // Quiet status and one action (preview `chat-stopped`): Continue when this is the latest answer and has text,
+        // Retry (write it again from the start) beside it as an icon; otherwise Retry alone.
         <div className="chat-stopped">
-          <Square className="i i-xs" aria-hidden />
-          <span>Đã dừng</span>
-          <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
-            <RotateCcw className="i" aria-hidden />
-            Thử lại
-          </Button>
+          <span>{t.message.stopped}</span>
+          {onContinue && shown.text && index === attempts.length - 1 ? (
+            <>
+              <Button variant="secondary" size="sm" isDisabled={busy} onPress={onContinue}>
+                <Play className="i" aria-hidden />
+                {t.message.continue}
+              </Button>
+              <IconButton icon={RotateCcw} tip={t.common.retry} size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
+            </>
+          ) : (
+            <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
+              <RotateCcw className="i" aria-hidden />
+              {t.common.retry}
+            </Button>
+          )}
         </div>
       ) : null}
       {shown.state === "FAILED" ? (
         <div className="mt-12">
           <Callout
             tone="danger"
-            title={fileWork ? "Việc xử lý tệp đã dừng trước khi hoàn tất" : "Câu trả lời đã dừng trước khi hoàn tất"}
-            description={answer.refused && answer.error ? answer.error : fileWork ? "Chưa có gì được lưu. Hãy thử lại để chạy lại." : "Hãy thử lại để nhận câu trả lời đầy đủ."}
+            title={fileWork ? t.message.fileStopped : t.message.answerStopped}
+            description={answer.refused && answer.error ? answer.error : fileWork ? t.message.fileStoppedHint : t.message.answerStoppedHint}
             actions={
               <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
                 <RotateCcw className="i" aria-hidden />
-                Thử lại
+                {t.common.retry}
               </Button>
             }
           />
@@ -336,12 +362,12 @@ export const Answer = memo(function Answer(props: AnswerProps) {
       {settled && visible.length < shown.sources.length ? (
         <p className="chat-hint">
           <Lock className="i i-xs" aria-hidden />
-          <span>Tài liệu bạn không có quyền truy cập có thể có thêm thông tin.</span>
+          <span>{t.message.moreWithAccess}</span>
         </p>
       ) : null}
       {!streaming ? <ArtifactCards artifacts={shown.artifacts} activeArtifact={activeArtifact} onOpen={onOpenArtifact} /> : null}
       {!streaming && visible.length ? (
-        <div className="chat-sources" role="group" aria-label="Nguồn">
+        <div className="chat-sources" role="group" aria-label={t.message.sources}>
           {visible.map((s) => (
             <SourceChip key={s.n} source={s} active={activeCite === s.n} onPress={() => cite(s.n)} />
           ))}
@@ -351,18 +377,18 @@ export const Answer = memo(function Answer(props: AnswerProps) {
         <div className="chat-actions">
           {attempts.length > 1 ? (
             <span className="chat-pager">
-              <IconButton icon={ChevronLeft} tip="Câu trả lời trước" size="sm" isDisabled={index === 0 || busy} onPress={() => setIndex(index - 1)} />
+              <IconButton icon={ChevronLeft} tip={t.message.previous} size="sm" isDisabled={index === 0 || busy} onPress={() => setIndex(index - 1)} />
               <span className="t-xs num">
                 {index + 1}/{attempts.length}
               </span>
-              <IconButton icon={ChevronRight} tip="Câu trả lời tiếp" size="sm" isDisabled={index >= attempts.length - 1 || busy} onPress={() => setIndex(index + 1)} />
+              <IconButton icon={ChevronRight} tip={t.message.next} size="sm" isDisabled={index >= attempts.length - 1 || busy} onPress={() => setIndex(index + 1)} />
             </span>
           ) : null}
-          <IconButton icon={Copy} tip="Sao chép" size="sm" onPress={copy} />
-          <IconButton icon={RotateCcw} tip="Thử lại" size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
+          <IconButton icon={Copy} tip={t.common.copy} size="sm" onPress={copy} />
+          <IconButton icon={RotateCcw} tip={t.common.retry} size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
           <IconButton
             icon={ThumbsUp}
-            tip="Câu trả lời tốt"
+            tip={t.message.goodAnswer}
             size="sm"
             className={clsx(shown.rating === "HELPFUL" && "is-pressed")}
             onPress={() => onFeedback(message, shown.rating === "HELPFUL" ? null : "HELPFUL")}
@@ -375,17 +401,35 @@ export const Answer = memo(function Answer(props: AnswerProps) {
   );
 });
 
+export interface ThreadAnswerProps extends Omit<AnswerProps, "answer"> {
+  /** The stored answer; unset while the row shows the live turn of `conversation`. */
+  answer?: AnswerView;
+  conversation?: string;
+  /** The stored question a retry or edit replaces (live turn only). */
+  question?: Message;
+}
+
+/** One answer row of the thread, live or stored. The answer being written is the one row that reads the live turn, so
+ *  only it re-renders as the answer arrives; when it is stored the same row (same component, same key) shows the
+ *  stored copy, so nothing on screen is re-mounted. */
+export const ThreadAnswer = memo(function ThreadAnswer({ answer, conversation, question, ...props }: ThreadAnswerProps) {
+  const live = useLiveTurn(answer ? undefined : conversation);
+  const view = useMemo(() => answer ?? (live ? liveAnswer(live, question) : undefined), [answer, live, question]);
+  return view ? <Answer answer={view} {...props} /> : null;
+});
+
 /** Above an answer (preview `freshnessHtml`): which source changed and Update answer; on an earlier attempt, the way back to the
  *  latest; after an update, what it was updated from and the previous answer one click away. */
 function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { freshness: Freshness; busy: boolean; onUpdate: () => void; onLatest: () => void; onPrevious: () => void }) {
+  const t = useMessages(chatText);
   if (!freshness) return null;
   if (freshness.kind === "earlier")
     return (
       <div className="chat-outdated chat-outdated--old">
         <History className="i i-sm" aria-hidden />
-        <span className="chat-outdated__text">Câu trả lời trước, được viết trước khi nguồn thay đổi.</span>
+        <span className="chat-outdated__text">{t.message.earlier}</span>
         <Button variant="ghost" size="sm" onPress={onLatest}>
-          Câu trả lời mới nhất
+          {t.message.latest}
         </Button>
       </div>
     );
@@ -393,10 +437,10 @@ function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { 
     return (
       <p className="chat-hint chat-hint--ok">
         <Check className="i i-xs" aria-hidden />
-        <span>Đã cập nhật theo phiên bản mới nhất của</span>
+        <span>{t.message.updatedFrom}</span>
         <b translate="no">{freshness.from.title}</b>
         <Button variant="ghost" size="sm" isDisabled={busy} onPress={onPrevious}>
-          Câu trả lời trước
+          {t.message.previous}
         </Button>
       </p>
     );
@@ -407,10 +451,10 @@ function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { 
       <RotateCcw className="i i-sm" aria-hidden />
       <span className="chat-outdated__text">
         {changed.length > 1 ? (
-          <span>{`${changed.length} nguồn đã thay đổi sau câu trả lời này`}</span>
+          <span>{t.message.changedMany(changed.length)}</span>
         ) : (
           <>
-            <b translate="no">{first.title}</b> <span>đã thay đổi sau câu trả lời này</span>
+            <b translate="no">{first.title}</b> <span>{t.message.changedOne}</span>
           </>
         )}
         {first.updateTime ? (
@@ -423,7 +467,7 @@ function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { 
         ) : null}
       </span>
       <Button variant="secondary" size="sm" isDisabled={busy} onPress={onUpdate}>
-        Cập nhật câu trả lời
+        {t.message.updateAnswer}
       </Button>
     </div>
   );
@@ -431,14 +475,15 @@ function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { 
 
 /** One chip per cited document (preview `sourcesHtml`): its numbers open the matching references. */
 function SourceChip({ source: s, active, onPress }: { source: AnswerSource; active: boolean; onPress: () => void }) {
+  const t = useMessages(chatText);
   const item = useItem(s.item);
   const places = [...new Set(s.references.map(locationLabel).filter(Boolean))];
   const ns = [s.n, ...(s.aliases ?? [])];
-  const title = s.title || item.data?.displayName || "Tài liệu";
+  const title = s.title || item.data?.displayName || t.common.document;
   const where = places.length ? `, ${places.join("; ")}` : "";
   return (
     <Tip content={`${title}${where.replace(/^, /, " · ")}`}>
-      <button type="button" className="chat-source" aria-pressed={active} aria-label={`Nguồn ${ns.join(", ")}: ${title}${where}`} onClick={onPress}>
+      <button type="button" className="chat-source" aria-pressed={active} aria-label={t.message.sourceChip({ ns, title: `${title}${where}` })} onClick={onPress}>
         <span className="chat-source__ns" aria-hidden>
           {ns.map((n) => (
             <span key={n} className="chat-source__n">

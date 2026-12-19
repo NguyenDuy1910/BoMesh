@@ -48,6 +48,24 @@ def citation_target(row: MessageCitation) -> CitationTarget:
 
 
 @dataclass(frozen=True, slots=True)
+class AnswerCitation:
+    """One citation of an answer: what it cites, and where in the answer text.
+
+    ``markers`` are the character offsets (Unicode code points) of the ``[n]``
+    markers of the stored answer text this citation is attached to, ascending:
+    the reader's marker opens the passages cited at it, not its document's first.
+    """
+
+    target: CitationTarget
+    markers: tuple[int, ...] = ()
+
+
+def answer_citation(row: MessageCitation) -> AnswerCitation:
+    """A ``message_citations`` row."""
+    return AnswerCitation(target=citation_target(row), markers=tuple(row.markers))
+
+
+@dataclass(frozen=True, slots=True)
 class CitationRecord:
     """A citation rendered for one reader; unreadable → only ``available=False``.
 
@@ -69,6 +87,8 @@ class CitationRecord:
     highlights: tuple[Highlight, ...] = ()
     outdated: bool | None = None
     update_time: datetime | None = None
+    #: A message's citation: the answer text's ``[n]`` markers it is attached to (also when unavailable).
+    markers: tuple[int, ...] = ()
 
     @property
     def page(self) -> int | None:

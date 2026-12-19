@@ -7,7 +7,9 @@ import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
 import { StatusChip } from "@/components/ui/StatusChip";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { relInline } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 
 import { conceptHref, conceptOrder, indexStatusOf, type Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
@@ -32,7 +34,7 @@ export function ResDot() {
 const stop = (e: SyntheticEvent) => e.stopPropagation();
 
 /** "Updated just now" / "Updated yesterday" / "Updated 3 days ago" (preview lower-cases the first two). */
-export const updatedLabel = (value?: string) => `Đã cập nhật ${relInline(value)}`;
+export const updatedLabel = (value?: string) => textOf(knowledgeText).common.updated({ when: relInline(value) });
 
 /** Enter/Space on the row itself (not on a control inside it) opens it. */
 function onActivateKey(open: () => void) {
@@ -112,6 +114,7 @@ export function ResourceRow({
   hide = [],
   compact,
 }: ResourceRowProps) {
+  const t = useMessages(knowledgeText);
   const open = () => (onOpen ? onOpen(r) : openDocumentPreview({ item: r.name, listed: r.item, q: q || undefined, from }));
   const status = indexStatusOf(r);
   const about = compact ? "" : snippet || r.summary;
@@ -127,7 +130,7 @@ export function ResourceRow({
     >
       {onSelectChange ? (
         <span className="res-row__check" onClick={stop} onKeyDown={stop}>
-          <Checkbox aria-label={`Chọn ${r.title}`} isSelected={!!selected} onChange={onSelectChange}>
+          <Checkbox aria-label={t.row.select({ title: r.title })} isSelected={!!selected} onChange={onSelectChange}>
             <Checkbox.Content>
               <Checkbox.Control>
                 <Checkbox.Indicator />
@@ -149,7 +152,7 @@ export function ResourceRow({
           {read ? (
             <span className="res-row__read">
               <Check className="i i-xs" aria-hidden />
-              Đã đọc
+              {t.row.read}
             </span>
           ) : null}
         </span>
@@ -180,7 +183,7 @@ export function ResourceRow({
         <span className="reveal-on-hover">
           {reveal}
           <SaveButton resource={r} />
-          <ResourceMenu resource={r} q={q} />
+          <ResourceMenu resource={r} />
         </span>
       </span>
     </div>

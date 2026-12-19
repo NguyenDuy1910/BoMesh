@@ -16,6 +16,7 @@ import { Page } from "@/components/ui/Page";
 import { Pager } from "@/components/ui/Pager";
 import { SectionTabs } from "@/components/ui/SectionTabs";
 import { Segmented } from "@/components/ui/Segmented";
+import { browseText } from "@/i18n/messages/browse";
 import { resourceId } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -83,7 +84,7 @@ import {
 import { FilterBar, useFacetName } from "./FilterBar";
 import { useFacetLabel } from "./labels";
 import { LockedCollection, LockedNote } from "./LockedCollections";
-import { useCatalog, type BrowseOption } from "./useCatalog";
+import { useCatalog } from "./useCatalog";
 import { ViewsMenu } from "./ViewsMenu";
 
 /** Documents per meaning while an ambiguous term's results are grouped. */
@@ -108,9 +109,10 @@ const withDocs = (t: Taxonomy, name: string, count: Counts) =>
 /**
  * A top concept as one row of a topic index (preview `tile`; GOV.UK's browse lists — rows, not boxes): its icon in its
  * family's tone, its name, what it means (one line), then its busiest narrower concepts as a quiet line ("A · B · C · +n
- * nhóm"), and a chevron. The whole row is the link; no count. The narrower names only say what's inside.
+ * more"), and a chevron. The whole row is the link; no count. The narrower names only say what's inside.
  */
 function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; count: Counts; taxonomy: Taxonomy; href: string }) {
+  const bt = useMessages(browseText);
   const name = c.name ?? "";
   const { style, Icon } = conceptToneProps(t, name);
   const kids = withDocs(t, name, count);
@@ -146,7 +148,9 @@ function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; cou
             {rest.length ? (
               <>
                 {sep}
-                <span className="cat-topic__more" title={rest.map((k) => conceptLabel(t, k.name)).join(", ")}>{`+${rest.length} nhóm`}</span>
+                <span className="cat-topic__more" title={rest.map((k) => conceptLabel(t, k.name)).join(", ")}>
+                  {bt.explore.moreKids(rest.length)}
+                </span>
               </>
             ) : null}
           </span>
@@ -179,6 +183,7 @@ function Explorer({
   hrefOf: (concept: string) => string;
   onLens: (id: string) => void;
 }) {
+  const bt = useMessages(browseText);
   const [allOf, setAllOf] = useState<Record<string, boolean>>({});
   const tops = topConcepts(t, lens.scheme!).filter((c) => count(c.name));
   const all = !!allOf[lens.id];
@@ -189,11 +194,11 @@ function Explorer({
         {schemes.length > 1 ? (
           <>
             <h2 id="cat-explore-h" className="sr-only">
-              Khám phá theo
+              {bt.explore.label}
             </h2>
             <SectionTabs
               variant="primary"
-              label="Khám phá theo"
+              label={bt.explore.label}
               active={lens.id}
               onChange={onLens}
               items={schemes.map((s) => ({ id: s.id, label: s.label ?? "", icon: conceptIcon(schemeIconName(s.scheme)) }))}
@@ -216,12 +221,12 @@ function Explorer({
           </ul>
           {tops.length > TILE_TOP ? (
             <button type="button" className="cat-more cat-explore__more" onClick={() => setAllOf({ ...allOf, [lens.id]: !all })}>
-              {all ? "Thu gọn" : `Hiện tất cả ${fmtNum(tops.length)}`}
+              {all ? bt.showLess : bt.showAll(tops.length)}
             </button>
           ) : null}
         </>
       ) : (
-        <p className="cat-none">Chưa có tài liệu nào được xếp vào đây.</p>
+        <p className="cat-none">{bt.explore.nothingFiled}</p>
       )}
     </section>
   );
@@ -283,6 +288,7 @@ function ConceptHeader({
   onScheme: (scheme: string) => void;
 }) {
   const m = useMessages();
+  const bt = useMessages(browseText).concept;
   const c = t.byName.get(id);
   if (!c) return null;
   // The line from the top concept down to this one, through first parents.
@@ -299,7 +305,7 @@ function ConceptHeader({
   const about = id !== top && c.definition;
   return (
     <header className="cat-concept" style={style}>
-      <nav className="cat-crumbs" aria-label="Vị trí trong phân loại">
+      <nav className="cat-crumbs" aria-label={bt.crumbs}>
         <button type="button" className="cat-crumb" onClick={() => onScheme(resourceKey(scheme?.name))}>
           <SchemeIcon className="i i-xs" aria-hidden />
           <span translate="no">{schemeLabel(scheme)}</span>
@@ -319,14 +325,14 @@ function ConceptHeader({
       {kids.length ? (
         <SectionTabs
           className="cat-sub"
-          label="Các khái niệm con"
+          label={bt.narrower}
           active={branch || top}
           onChange={onConcept}
           items={[{ id: top, label: m.common.all, count: count(top) || null }, ...kids.map((k) => ({ id: k.name ?? "", label: conceptLabel(t, k.name), count: count(k.name) || null }))]}
         />
       ) : null}
       {subs.length ? (
-        <div className="cat-concept__subs" role="group" aria-label={`Các khái niệm con của ${conceptLabel(t, branch)}`}>
+        <div className="cat-concept__subs" role="group" aria-label={bt.narrowerOf({ name: conceptLabel(t, branch) })}>
           {subs.map((k) => (
             <ConceptLink key={k.name} concept={k.name ?? ""} taxonomy={t} onPress={onConcept} count={count(k.name)} pressed={k.name === leaf} to={k.name === leaf ? branch : k.name} />
           ))}
@@ -342,7 +348,7 @@ function ConceptHeader({
           {related.length ? (
             <div className="cat-concept__facts">
               <span className="cat-concept__fact">
-                <span className="cat-concept__k">Liên quan</span>
+                <span className="cat-concept__k">{bt.related}</span>
                 {related.map((x) => (
                   <ConceptLink key={x} concept={x} taxonomy={t} onPress={onConcept} />
                 ))}
@@ -380,11 +386,19 @@ function Interpretation({
   onUnpick: (option: AmbiguityOption) => void;
   onPick: (option: AmbiguityOption) => void;
 }) {
+  const bt = useMessages(browseText).interpretation;
   const chip = (key: string, scheme: string, concepts: readonly string[], via: string, onPress: () => void) => {
     const s = schemeLabel(schemeByName(t, scheme));
     const names = concepts.map((c) => conceptLabel(t, c)).join(", ");
     return (
-      <button key={key} type="button" className="cat-chip cat-chip--concept" style={conceptToneProps(t, concepts[0]).style} aria-label={`Tìm không theo ${s}: ${names}`} onClick={onPress}>
+      <button
+        key={key}
+        type="button"
+        className="cat-chip cat-chip--concept"
+        style={conceptToneProps(t, concepts[0]).style}
+        aria-label={bt.searchWithout({ scheme: s, names })}
+        onClick={onPress}
+      >
         <span className="cat-chip__k" translate="no">{`${s}:`}</span>
         <span className="truncate" translate="no">
           {names}
@@ -406,16 +420,16 @@ function Interpretation({
   const options = (open?.options ?? []).filter((o) => o.concepts?.length);
   if (!chips.length && !options.length) return null;
   return (
-    <div className="cat-interp" role="group" aria-label="Cách hệ thống hiểu nội dung bạn tìm">
+    <div className="cat-interp" role="group" aria-label={bt.label}>
       {chips.length ? (
         <div className="cat-interp__row">
-          <span className="cat-interp__k">Hiểu là</span>
+          <span className="cat-interp__k">{bt.understoodAs}</span>
           {chips}
         </div>
       ) : null}
       {open && options.length ? (
         <div className="cat-interp__row">
-          <span className="cat-interp__k">{`“${open.text}” có thể là:`}</span>
+          <span className="cat-interp__k">{bt.canMean({ text: open.text ?? "" })}</span>
           {options.map((o) => {
             const tone = conceptToneProps(t, o.concepts![0]);
             const label = o.displayName || `${o.concepts!.map((c) => conceptLabel(t, c)).join(", ")} · ${schemeLabel(schemeByName(t, o.scheme))}`;
@@ -454,8 +468,9 @@ const CardSkeletons = () => (
 );
 
 function LoadingBody() {
+  const m = useMessages();
   return (
-    <div aria-busy="true" aria-label="Đang tải">
+    <div aria-busy="true" aria-label={m.common.loading}>
       <ul className="cat-topics" aria-hidden>
         {Array.from({ length: 6 }, (_, i) => (
           <li key={i} className="cat-skel-topic">
@@ -472,6 +487,7 @@ function LoadingBody() {
 
 /** Empty Browse: nothing readable yet (preview `emptyKnowledge`). */
 function EmptyKnowledge() {
+  const bt = useMessages(browseText).empty;
   const { can, member } = useWorkspace();
   const [creating, setCreating] = useState(false);
   const canUpload = can("contributions.create") || !!member?.personalCollection;
@@ -481,15 +497,15 @@ function EmptyKnowledge() {
       <EmptyState
         icon={BookOpen}
         boxed
-        title="Chưa có tài liệu"
-        description={canUpload ? "Tài liệu sẽ hiện ở đây sau khi được duyệt và xử lý. Hãy gửi tệp để duyệt hoặc kết nối một nguồn dữ liệu." : "Chưa có gì được chia sẻ với bạn."}
+        title={bt.title}
+        description={canUpload ? bt.canUpload : bt.nothingShared}
         actions={
           <>
             <ContributeButton variant="primary" />
             {canCreate ? (
               <Button variant="tertiary" onPress={() => setCreating(true)}>
                 <Plus aria-hidden />
-                Tạo kho tài liệu
+                {bt.newCollection}
               </Button>
             ) : null}
           </>
@@ -525,6 +541,7 @@ function BrowseTools({
   onAsk: () => void;
   askTip: string;
 }) {
+  const bt = useMessages(browseText).tools;
   const [text, setText] = useState(q);
   const [searching, setSearching] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -565,7 +582,7 @@ function BrowseTools({
   return (
     <div className="cat-tools">
       <SearchField
-        aria-label="Tìm kiếm tài liệu"
+        aria-label={bt.search}
         value={text}
         onChange={(value) => {
           setSearching(true);
@@ -592,13 +609,13 @@ function BrowseTools({
           <SearchField.SearchIcon>
             <Search className="i" aria-hidden />
           </SearchField.SearchIcon>
-          <SearchField.Input ref={inputRef} placeholder="Tìm quy định, biểu mẫu, hướng dẫn…" autoComplete="off" enterKeyHint="search" />
-          {text ? <SearchField.ClearButton aria-label="Xóa tìm kiếm" /> : null}
+          <SearchField.Input ref={inputRef} placeholder={bt.placeholder} autoComplete="off" enterKeyHint="search" />
+          {text ? <SearchField.ClearButton aria-label={bt.clearSearch} /> : null}
         </SearchField.Group>
       </SearchField>
       <IconButton
         icon={Search}
-        tip="Tìm kiếm tài liệu"
+        tip={bt.search}
         size="sm"
         className="cat-searchbtn"
         onPress={() => {
@@ -607,9 +624,9 @@ function BrowseTools({
         }}
       />
       <Tooltip>
-        <Button variant="tertiary" size="sm" className="cat-askbtn" aria-label="Hỏi AI" onPress={onAsk}>
+        <Button variant="tertiary" size="sm" className="cat-askbtn" aria-label={bt.askAi} onPress={onAsk}>
           <Sparkles className="i" aria-hidden />
-          <span>Hỏi AI</span>
+          <span>{bt.askAi}</span>
         </Button>
         <Tooltip.Content>{askTip}</Tooltip.Content>
       </Tooltip>
@@ -630,6 +647,9 @@ function BrowseTools({
  */
 export function BrowsePage() {
   const router = useRouter();
+  const m = useMessages();
+  const bt = useMessages(browseText);
+  const rt = bt.results;
   const search = useSearchParams();
   const { hasModule, visitor } = useWorkspace();
   const requireMember = useRequireMember();
@@ -701,13 +721,15 @@ export function BrowsePage() {
       const docs = cat.rows.filter((r) => ["SUCCEEDED", "OUTDATED"].includes(r.item?.document?.indexingState ?? "")).slice(0, 8);
       const scope = labels.length ? ` (${labels.join(", ")})` : "";
       const q = p.q
-        ? (/\?\s*$/.test(p.q) ? p.q : `Các tài liệu này nói gì về “${p.q}”?`) + scope
-        : `Cho tôi tổng quan về các tài liệu này${scope}: các ý chính, điểm khác nhau và thông tin nào mới nhất.`;
+        ? /\?\s*$/.test(p.q)
+          ? p.q + scope
+          : bt.ask.about({ q: p.q, scope })
+        : bt.ask.overview({ scope });
       const qs = new URLSearchParams({ q, send: "1" });
       for (const d of docs) qs.append("doc", resourceId(d.item?.name));
       router.push(`/chat?${qs}`);
     });
-  const askTip = p.q ? "Nhận câu trả lời có nguồn từ các tài liệu này" : n ? "Nhận tổng quan có nguồn từ các tài liệu này" : "Hỏi AI — trả lời có nguồn từ các tài liệu bạn được xem";
+  const askTip = p.q ? bt.tools.askTipQuery : n ? bt.tools.askTipFiltered : bt.tools.askTipAll;
 
   /** Click, Enter or Space: the shared document preview (a near-full-screen sheet on phones), at the matching blocks when the
    *  search returned a reference. Opening a document is a member's step: a visitor signs in first, then it opens. */
@@ -747,9 +769,9 @@ export function BrowsePage() {
   const loadingFirst = cat.isPending && !cat.rows.length && !cat.isError;
   const emptyCatalog = cat.poolSize === 0 && landing;
 
-  const title = landing ? "Mới cập nhật" : p.q ? "Kết quả" : "Tài liệu";
+  const title = landing ? rt.recent : p.q ? rt.results : rt.documents;
   const suggestion = (() => {
-    const name = (labels.join(" · ") || p.q || "Chế độ xem của tôi").slice(0, 60);
+    const name = (labels.join(" · ") || p.q || rt.myView).slice(0, 60);
     return p.q && labels.length ? `${p.q} · ${name}`.slice(0, 60) : name;
   })();
 
@@ -758,7 +780,13 @@ export function BrowsePage() {
     (p.filters[f.id] ?? [])
       .filter((v) => !(f.id === anchorFacet && v === resourceKey(anchor)) && !pickedValues.has(`${f.id}:${v}`))
       .map((v) => (
-        <button key={`${f.id}:${v}`} type="button" className="cat-chip" aria-label={`Gỡ bộ lọc ${facetName(f)}: ${optLabel(f.id, v)}`} onClick={() => unfilter(f.id, v)}>
+        <button
+          key={`${f.id}:${v}`}
+          type="button"
+          className="cat-chip"
+          aria-label={rt.removeFilter({ facet: facetName(f), value: optLabel(f.id, v) })}
+          onClick={() => unfilter(f.id, v)}
+        >
           <span className="cat-chip__k" translate={f.scheme ? "no" : undefined}>
             {facetName(f)}
           </span>
@@ -790,7 +818,7 @@ export function BrowsePage() {
                 <span className="grow" />
                 {option ? (
                   <LinkButton icon={ArrowRight} onPress={() => apply(pickOption(p, option))}>
-                    Xem tất cả
+                    {rt.seeAll}
                   </LinkButton>
                 ) : null}
               </div>
@@ -799,12 +827,12 @@ export function BrowsePage() {
           );
         })}
         {others.length ? (
-          <section className="cat-qgroup" aria-label="Kết quả khác">
+          <section className="cat-qgroup" aria-label={rt.otherMatches}>
             <div className="cat-qgroup__head">
-              <h3 className="cat-qgroup__title">Kết quả khác</h3>
+              <h3 className="cat-qgroup__title">{rt.otherMatches}</h3>
               <span className="grow" />
               <LinkButton icon={ArrowRight} href={`${browseHref(p)}${browseHref(p).includes("?") ? "&" : "?"}pick=all`}>
-                {`Xem tất cả ${fmtNum(cat.total)}`}
+                {rt.seeAllCount(cat.total)}
               </LinkButton>
             </div>
             {resultSet(others)}
@@ -821,16 +849,16 @@ export function BrowsePage() {
         tone="danger"
         boxed
         compact
-        title="Không tải được nội dung này"
-        description="Vừa rồi không tìm kiếm được. Hãy thử lại, hoặc xóa từ khóa để xem theo bộ lọc."
+        title={rt.loadFailed}
+        description={rt.searchFailed}
         actions={
           <>
             <Button variant="tertiary" onPress={() => void cat.refetch()}>
               <RotateCw aria-hidden />
-              Thử lại
+              {rt.retry}
             </Button>
             <Button variant="tertiary" onPress={clearQ}>
-              Xóa tìm kiếm
+              {rt.clearSearch}
             </Button>
           </>
         }
@@ -852,7 +880,7 @@ export function BrowsePage() {
           total={cat.total}
           onPageChange={(n2) => {
             cat.setPage(n2);
-            window.scrollTo({ top: 0 });
+            document.getElementById("scroll")?.scrollTo({ top: 0 });
           }}
         />
       ) : null}
@@ -865,23 +893,23 @@ export function BrowsePage() {
       icon={Search}
       boxed
       compact
-      title={p.q ? `Không có tài liệu nào khớp với “${p.q}”` : "Không có tài liệu nào khớp với các bộ lọc này"}
-      description={p.q ? "Thử từ khác, hoặc hỏi trợ lý — trợ lý có thể trả lời từ những đoạn mà tìm kiếm theo tiêu đề bỏ sót." : "Thử bớt bộ lọc."}
+      title={p.q ? rt.noMatchQuery({ q: p.q }) : rt.noMatchFilters}
+      description={p.q ? rt.noMatchQueryHint : rt.noMatchFiltersHint}
       actions={
         <>
           {n ? (
             <Button variant="tertiary" onPress={clearFilters}>
-              Xóa bộ lọc
+              {rt.clearFilters}
             </Button>
           ) : null}
           {p.q ? (
             <>
               <Button variant="tertiary" onPress={clearQ}>
-                Xóa tìm kiếm
+                {rt.clearSearch}
               </Button>
               <Button variant="primary" onPress={ask}>
                 <Sparkles aria-hidden />
-                Hỏi AI
+                {rt.askAi}
               </Button>
             </>
           ) : null}
@@ -902,7 +930,7 @@ export function BrowsePage() {
       {chips.length ? (
         <div className="cat-chips">
           {chips}
-          <LinkButton onPress={clearFilters}>Xóa tất cả</LinkButton>
+          <LinkButton onPress={clearFilters}>{rt.clearAll}</LinkButton>
         </div>
       ) : null}
       <span className="grow" />
@@ -910,15 +938,15 @@ export function BrowsePage() {
       <div className="cat-head__end">
         <ViewsMenu p={p} views={views.data ?? []} onApply={apply} suggestion={suggestion} summary={describeParams(p, optLabel, allFacets)} />
         <Dropdown>
-          <Button variant="ghost" size="sm" className="cat-sort" aria-label={`Sắp xếp: ${SORTS_CATALOG[sort]}`}>
+          <Button variant="ghost" size="sm" className="cat-sort" aria-label={rt.sortedBy({ sort: SORTS_CATALOG[sort] })}>
             <ArrowUpDown aria-hidden className="i" />
             <span>{SORTS_CATALOG[sort]}</span>
             <ChevronDown aria-hidden className="i" />
           </Button>
           <Dropdown.Popover placement="bottom end">
-            <Dropdown.Menu aria-label="Sắp xếp theo" selectionMode="single" selectedKeys={[sort]} onAction={(k) => apply({ ...p, sort: String(k) === def ? "" : (String(k) as CatalogSort) })}>
+            <Dropdown.Menu aria-label={rt.sortBy} selectionMode="single" selectedKeys={[sort]} onAction={(k) => apply({ ...p, sort: String(k) === def ? "" : (String(k) as CatalogSort) })}>
               <Dropdown.Section>
-                <Header>Sắp xếp theo</Header>
+                <Header>{rt.sortBy}</Header>
                 {(Object.keys(SORTS_CATALOG) as CatalogSort[])
                   .filter((k) => k !== "relevance" || p.q)
                   .map((k) => (
@@ -933,12 +961,12 @@ export function BrowsePage() {
         </Dropdown>
         <span className="cat-layoutsw">
           <Segmented
-            label="Bố cục"
+            label={rt.layout}
             value={p.view}
             onChange={(v) => apply({ ...p, view: v })}
             options={[
-              { value: "grid", label: "Lưới", icon: LayoutGrid, iconOnly: true },
-              { value: "list", label: "Danh sách", icon: List, iconOnly: true },
+              { value: "grid", label: rt.grid, icon: LayoutGrid, iconOnly: true },
+              { value: "list", label: rt.list, icon: List, iconOnly: true },
             ]}
           />
         </span>
@@ -960,7 +988,7 @@ export function BrowsePage() {
         }
         actions={
           <>
-            <IconButton icon={Network} tip="Bản đồ tài liệu" href="/knowledge/map" size="sm" className="cat-mapbtn" />
+            <IconButton icon={Network} tip={m.nav.knowledgeMap} href="/knowledge/map" size="sm" className="cat-mapbtn" />
             <ContributeButton />
           </>
         }
@@ -983,7 +1011,7 @@ export function BrowsePage() {
           ) : anchor ? (
             <ConceptHeader concept={anchor} count={countsOf(cat.facets[anchorFacet])} order={countsOf(cat.catalogCounts[anchorFacet])} taxonomy={taxonomy} onConcept={goConcept} onScheme={goScheme} />
           ) : null}
-          <section className="cat-main" aria-label="Tài liệu">
+          <section className="cat-main" aria-label={rt.documents}>
             {landing ? null : (
               <>
                 <FilterBar p={p} options={cat.facets} onApply={apply} facets={allFacets} total={cat.total} own={anchor ? anchorFacet : undefined} />

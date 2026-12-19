@@ -2,33 +2,41 @@
 
 import { Button, Kbd, Modal } from "@heroui/react";
 
+import { shellText } from "@/i18n/messages/shell";
+import { uiText } from "@/i18n/messages/ui";
+import { useMessages } from "@/lib/i18n";
+
 import { closeOverlay, useShellOverlays } from "./overlays";
 
-const SHORTCUTS: [string, string[]][] = [
-  ["Tìm kiếm hoặc hỏi", ["⌘", "K"]],
-  ["Trò chuyện mới", ["⌘", "⇧", "O"]],
-  ["Thu gọn hoặc mở rộng thanh bên", ["⌘", "\\"]],
-  ["Gửi tin nhắn", ["↵"]],
-  ["Xuống dòng", ["⇧", "↵"]],
-  ["Đóng hộp thoại hoặc bảng", ["Esc"]],
+type ShortcutAction = Exclude<keyof (typeof shellText)["vi"]["shortcuts"], "title">;
+
+const SHORTCUTS: [ShortcutAction, string[]][] = [
+  ["searchOrAsk", ["⌘", "K"]],
+  ["newChat", ["⌘", "⇧", "O"]],
+  ["toggleSidebar", ["⌘", "\\"]],
+  ["send", ["↵"]],
+  ["newLine", ["⇧", "↵"]],
+  ["close", ["Esc"]],
 ];
 
 /** Keyboard shortcuts (preview `M.shortcuts`). */
 export function ShortcutsDialog() {
   const { open } = useShellOverlays();
+  const t = useMessages(shellText).shortcuts;
+  const ui = useMessages(uiText);
   return (
     <Modal.Backdrop isOpen={open === "shortcuts"} onOpenChange={(o) => !o && closeOverlay()}>
       <Modal.Container size="sm">
         <Modal.Dialog>
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={ui.close} />
           <Modal.Header>
-            <Modal.Heading>Phím tắt</Modal.Heading>
+            <Modal.Heading>{t.title}</Modal.Heading>
           </Modal.Header>
           <Modal.Body>
             <dl className="kv" style={{ gridTemplateColumns: "1fr auto", gap: "12px 16px" }}>
               {SHORTCUTS.map(([action, keys]) => (
                 <div key={action} style={{ display: "contents" }}>
-                  <dt className="fg">{action}</dt>
+                  <dt className="fg">{t[action]}</dt>
                   <dd className="row gap-4">
                     {keys.map((k) => (
                       <Kbd key={k}>
@@ -42,7 +50,7 @@ export function ShortcutsDialog() {
           </Modal.Body>
           <Modal.Footer>
             <Button slot="close" variant="primary">
-              Xong
+              {ui.done}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>

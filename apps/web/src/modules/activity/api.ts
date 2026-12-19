@@ -1,4 +1,6 @@
-import { api, call, requestId, resourceId, type Schema } from "@/lib/api/client";
+import { activityText } from "@/i18n/messages/activity";
+import { api, call, requestId, resourceId, statusError, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 export type AuditEvent = Schema<"AuditEvent">;
 
@@ -32,8 +34,8 @@ export async function exportAuditEvents(workspace: string, filter: string): Prom
       body: { filter },
     }),
   );
-  if (operation.error) throw new Error(operation.error.message || "Không xuất được dữ liệu.");
+  if (operation.error) throw statusError(operation.error);
   const uri = (operation.response as { downloadUri?: string } | undefined)?.downloadUri;
-  if (!operation.done || !uri) throw new Error("Tệp xuất vẫn đang được chuẩn bị. Hãy thử lại sau giây lát.");
+  if (!operation.done || !uri) throw new Error(textOf(activityText).exportPending);
   return uri;
 }

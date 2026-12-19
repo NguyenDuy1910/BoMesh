@@ -4,7 +4,8 @@ import clsx from "clsx";
 import { List as ListIcon, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { plural } from "@/lib/format";
+import { overviewText } from "@/i18n/messages/overview";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { LinkButton } from "@/modules/curation/components/parts";
 import { taxonomyHref } from "@/modules/curation/model";
@@ -32,9 +33,10 @@ export interface SetupStep {
  */
 export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupStep[] | undefined {
   const { can } = useWorkspace();
+  const t = useMessages(overviewText).setup;
   const admin = can("workspaces.updateSettings") && can("conceptSchemes.update") && can("sources.create");
   const sources = useSources();
-  const taxonomy = useTaxonomy();
+  const taxonomy = useTaxonomy("classification");
   if (!admin || !overview || !sources.data || taxonomy.isPending) return undefined;
   const collections = (overview.kpis?.find((k) => k.key === "rootCollections")?.value ?? 0) > 0;
   const schemes = classSchemes(taxonomy.data);
@@ -47,33 +49,33 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
     {
       id: "collections",
       done: collections,
-      title: "Tạo kho tài liệu",
-      desc: "Tài liệu nằm ở đâu và ai được đọc. Mỗi ranh giới truy cập một kho tài liệu — một nhóm, một bộ phận, hay toàn công ty.",
+      title: t.collections.title,
+      desc: t.collections.desc,
       cta: (
         <LinkButton href="/studio?tab=collections&new=1" variant="secondary">
-          Tạo kho tài liệu
+          {t.collections.cta}
         </LinkButton>
       ),
     },
     {
       id: "taxonomy",
       done: classified,
-      title: "Công bố các trục phân loại",
-      desc: "Các trục dùng để xếp tài liệu — lĩnh vực, nghiệp vụ, loại tài liệu, đối tượng — với định nghĩa cho mọi khái niệm. Hãy công bố trước lần đồng bộ đầu tiên để mọi tài liệu được phân loại khi xử lý.",
+      title: t.taxonomy.title,
+      desc: t.taxonomy.desc,
       cta: (
         <LinkButton href={taxonomyHref()} variant="secondary">
-          Mở Phân loại
+          {t.taxonomy.cta}
         </LinkButton>
       ),
       // Named by what's actually missing (preview `X.setupNext`): concepts without a definition can't be told apart.
       next: bare.length
         ? {
             icon: Tag,
-            title: `${plural(bare.length, "concept")} chưa có định nghĩa`,
-            desc: "Trợ lý phân biệt các khái niệm theo ý nghĩa của chúng. Hãy định nghĩa từng khái niệm, rồi công bố trục phân loại của nó.",
+            title: t.taxonomy.bare(bare.length),
+            desc: t.taxonomy.bareDesc,
             actions: (
               <LinkButton href={taxonomyHref(resourceKey(schemeOfConcept(firstBare)), { node: resourceKey(firstBare) })} variant="secondary">
-                Thêm định nghĩa
+                {t.taxonomy.bareCta}
               </LinkButton>
             ),
           }
@@ -82,18 +84,18 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
     {
       id: "sources",
       done: sources.data.length > 0,
-      title: "Thêm nguồn dữ liệu",
-      desc: "Chọn thư mục, kho tài liệu đích, tần suất đồng bộ và cách công bố tài liệu.",
+      title: t.sources.title,
+      desc: t.sources.desc,
       cta: <AddSourceButton variant="secondary" size="sm" />,
     },
     {
       id: "sync",
       done: synced,
-      title: "Kiểm tra lần đồng bộ đầu tiên",
-      desc: "Theo dõi quá trình đọc, phân loại, lập chỉ mục và công bố. Quyết định những gì bị giữ lại, xác nhận khái niệm, rồi để lịch tự chạy.",
+      title: t.sync.title,
+      desc: t.sync.desc,
       cta: (
         <LinkButton href="/studio?tab=sources" variant="secondary">
-          Mở Nguồn dữ liệu
+          {t.sync.cta}
         </LinkButton>
       ),
     },
@@ -114,11 +116,12 @@ export function setupNext(steps: SetupStep[] | undefined): Attn | null {
 
 /** The setup checklist (preview `X.setupGuide`): numbered steps, the next one carries its action. */
 export function SetupGuide({ steps }: { steps: SetupStep[] }) {
+  const t = useMessages(overviewText).setup;
   const next = steps.find((s) => !s.done);
   return (
-    <section className="setup card" aria-label="Thiết lập tài liệu">
+    <section className="setup card" aria-label={t.heading}>
       <div className="setup__head">
-        <h2 className="setup__heading grow">Thiết lập tài liệu</h2>
+        <h2 className="setup__heading grow">{t.heading}</h2>
       </div>
       <ol className="setup__steps">
         {steps.map((s, i) => (

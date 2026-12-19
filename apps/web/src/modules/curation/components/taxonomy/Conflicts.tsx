@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState, ErrorState, Section, SkeletonRows } from "@/components/ui";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
+import { useMessages } from "@/lib/i18n";
 import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
 import { ConceptTag } from "@/modules/knowledge/components/ConceptTag";
 import { conceptLabel, resourceKey, schemeLabel, schemeOfConcept, type Taxonomy } from "@/modules/knowledge/taxonomy";
@@ -27,6 +29,8 @@ const nodeHref = (concept: string) => taxonomyHref(resourceKey(schemeOfConcept(c
  * schemes (allowed: a search reads the rest of the question). ListSharedLabels.
  */
 export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy; scheme: ConceptScheme; access: TaxonomyAccess }) {
+  const m = useMessages();
+  const tx = useMessages(taxonomyText);
   const shared = useSharedLabels();
   const edit = useEditConcept();
   const router = useRouter();
@@ -36,7 +40,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
     <div className="tx-ref">
       <Button variant="ghost" size="sm" onPress={() => router.push(taxonomyHref(resourceKey(sname)))}>
         <ArrowLeft className="i" aria-hidden />
-        {`Quay lại ${schemeLabel(scheme)}`}
+        {m.nav.backTo({ name: schemeLabel(scheme) })}
       </Button>
     </div>
   );
@@ -44,7 +48,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
     return (
       <>
         {back}
-        {shared.isError ? <ErrorState title="Không tải được nhãn trùng" error={shared.error} onRetry={() => void shared.refetch()} /> : <SkeletonRows rows={4} />}
+        {shared.isError ? <ErrorState title={tx.conflicts.loadFailed} error={shared.error} onRetry={() => void shared.refetch()} /> : <SkeletonRows rows={4} />}
       </>
     );
   }
@@ -55,15 +59,19 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
     const kind = h.kind ?? "ALT";
     if (!c || kind === "PREF") return;
     const field = LABEL_FIELD[kind];
-    void edit(c, { [field]: withoutLabel(c[field], h.languageCode ?? "", h.text ?? "") }, `Đã gỡ “${h.text}” khỏi ${conceptLabel(t, c.name)}`);
+    void edit(c, { [field]: withoutLabel(c[field], h.languageCode ?? "", h.text ?? "") }, tx.conflicts.removedFrom({ text: h.text ?? "", name: conceptLabel(t, c.name) }));
   };
   const move = async (h: Held, to: Concept) => {
     const c = conceptOf(h);
     const kind = h.kind ?? "ALT";
     if (!c || kind === "PREF") return;
     const field = LABEL_FIELD[kind];
-    const saved = await edit(to, { [field]: [...(to[field] ?? []), { languageCode: h.languageCode ?? "vi", text: h.text ?? "" }] }, `Đã chuyển “${h.text}” sang ${conceptLabel(t, to.name)}`);
-    if (saved) await edit(c, { [field]: withoutLabel(c[field], h.languageCode ?? "", h.text ?? "") }, `Đã gỡ “${h.text}” khỏi ${conceptLabel(t, c.name)}`);
+    const saved = await edit(
+      to,
+      { [field]: [...(to[field] ?? []), { languageCode: h.languageCode ?? "vi", text: h.text ?? "" }] },
+      tx.conflicts.movedTo({ text: h.text ?? "", name: conceptLabel(t, to.name) }),
+    );
+    if (saved) await edit(c, { [field]: withoutLabel(c[field], h.languageCode ?? "", h.text ?? "") }, tx.conflicts.removedFrom({ text: h.text ?? "", name: conceptLabel(t, c.name) }));
   };
   const row = (h: Held, i: number) => (
     <li key={`${h.concept}-${h.kind}-${h.languageCode}-${i}`} className="tx-dup__row">
@@ -77,15 +85,15 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
           {h.kind === "PREF" ? (
             <Button variant="ghost" size="sm" onPress={() => router.push(nodeHref(h.concept ?? ""))}>
               <Pencil className="i" aria-hidden />
-              Đổi tên
+              {tx.conflicts.rename}
             </Button>
           ) : (
             <>
               <Button variant="ghost" size="sm" onPress={() => drop(h)}>
-                Gỡ nhãn
+                {tx.conflicts.removeLabel}
               </Button>
               <Button variant="ghost" size="sm" onPress={() => setMoving(h)}>
-                Chuyển nhãn sang…
+                {tx.conflicts.moveLabel}
               </Button>
             </>
           )}
@@ -99,13 +107,13 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
       <div className="tx-conf">
         <header className="tx-scheme">
           <div className="tx-scheme__main">
-            <h2 className="tx-scheme__name">Nhãn trùng</h2>
+            <h2 className="tx-scheme__name">{tx.conflicts.title}</h2>
             <p className="tx-scheme__desc" translate="no">
               {schemeLabel(scheme)}
             </p>
           </div>
         </header>
-        <Section title="Trong trục phân loại này" description="Hai khái niệm cùng một nhãn sẽ chia tài liệu và kết quả tìm kiếm cho nhau. Hãy giữ nhãn ở một khái niệm.">
+        <Section title={tx.conflicts.within} description={tx.conflicts.withinDesc}>
           {within.length ? (
             <ul className="tx-dups">
               {within.map((g) => (
@@ -119,10 +127,10 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
               ))}
             </ul>
           ) : (
-            <EmptyState icon={CircleCheck} tone="success" title="Không có nhãn trùng trong trục phân loại này" compact />
+            <EmptyState icon={CircleCheck} tone="success" title={tx.conflicts.withinNone} compact />
           )}
         </Section>
-        <Section title="Giữa các trục phân loại" description="Được phép: tìm kiếm dựa vào phần còn lại của câu hỏi để biết nghĩa nào, và nhóm kết quả theo nghĩa khi không phân định được.">
+        <Section title={tx.conflicts.across} description={tx.conflicts.acrossDesc}>
           {across.length ? (
             <ul className="tx-dups">
               {across.map((g) => (
@@ -144,7 +152,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
               ))}
             </ul>
           ) : (
-            <EmptyState icon={CircleCheck} tone="success" title="Không có nhãn trùng với trục phân loại khác" compact />
+            <EmptyState icon={CircleCheck} tone="success" title={tx.conflicts.acrossNone} compact />
           )}
         </Section>
       </div>

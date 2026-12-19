@@ -3,8 +3,10 @@
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
 import { BookOpen, Check, ChevronDown, Download, File, FileText, GitCompare, History, MessageSquare, MoreHorizontal, Pencil, Table } from "lucide-react";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { errorMessage } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { toast } from "@/components/ui";
 
@@ -16,6 +18,7 @@ const OPTION_ICON = { table: Table, file: File, "file-text": FileText } as const
 /** Downloads one version in one format (export, or the stored original). */
 async function downloadVersion(workspace: string, artifact: Artifact, version: Version, latest: number, option: DownloadOption) {
   const name = `${baseName(fileNameOf(artifact))}.${option.ext}`;
+  const t = textOf(artifactsText).download;
   try {
     let file;
     if (option.format !== "original") {
@@ -24,34 +27,35 @@ async function downloadVersion(workspace: string, artifact: Artifact, version: V
       file = await downloadArtifactMedia(workspace, artifact.name ?? "", name);
     } else {
       const uri = version.revision.snapshot?.contentUri ?? (await getRevision(workspace, artifact.name ?? "", version.n)).snapshot?.contentUri;
-      if (!uri) throw new Error("Không tải xuống được phiên bản này.");
+      if (!uri) throw new Error(t.versionFailed);
       const response = await fetch(uri);
-      if (!response.ok) throw new Error("Không tải xuống được phiên bản này.");
+      if (!response.ok) throw new Error(t.versionFailed);
       file = { blob: await response.blob(), fileName: name };
     }
     saveFile(file);
-    toast(`Đã tải xuống ${file.fileName} (phiên bản ${version.n})`);
+    toast(t.done({ file: file.fileName, n: version.n }));
   } catch (error) {
-    toast("Không tải xuống được", { tone: "danger", description: errorMessage(error) });
+    toast(t.failed, { tone: "danger", description: errorMessage(error) });
   }
 }
 
 /** Download menu of a version (preview `wk-dl`). */
 export function DownloadMenu({ artifact, version, latest }: { artifact: Artifact; version: Version | undefined; latest: number }) {
   const { id } = useWorkspace();
+  const t = useMessages(artifactsText);
   const options = version ? downloadOptions(fileViewOf(version.mimeType || artifact.mimeType), version.mimeType || artifact.mimeType) : [];
   return (
     <Dropdown>
-      <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label="Tải xuống" isDisabled={!version}>
+      <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={t.download.download} isDisabled={!version}>
         <Download aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label="Tải xuống" onAction={(key) => {
+        <Dropdown.Menu aria-label={t.download.download} onAction={(key) => {
           const option = options.find((o) => o.id === key);
           if (option && version) void downloadVersion(id, artifact, version, latest, option);
         }}>
           <Dropdown.Section>
-            <Header>Phiên bản {version?.n}</Header>
+            <Header>{version ? t.versions.numbered(version.n) : null}</Header>
             {options.map((option) => {
               const Icon = OPTION_ICON[option.icon];
               return (
@@ -84,18 +88,19 @@ export function VersionMenu({
   onAll: () => void;
 }) {
   const latest = versions.at(-1)?.n ?? current.n;
+  const t = useMessages(artifactsText);
   return (
     <Dropdown>
-      <Button size="sm" variant="outline" className="wk-ver" aria-label="Phiên bản">
+      <Button size="sm" variant="outline" className="wk-ver" aria-label={t.versions.version}>
         <span>
           v{current.n}
-          {current.n === latest ? "· Mới nhất" : ""}
+          {current.n === latest ? t.versions.latestSuffix : ""}
         </span>
         <ChevronDown aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end" className="min-w-[260px]">
         <Dropdown.Menu
-          aria-label="Phiên bản"
+          aria-label={t.versions.versions}
           disabledKeys={current.n === 1 ? ["compare"] : []}
           onAction={(key) => {
             const k = String(key);
@@ -105,25 +110,25 @@ export function VersionMenu({
           }}
         >
           <Dropdown.Section>
-            <Header>Phiên bản</Header>
+            <Header>{t.versions.versions}</Header>
             {[...versions].reverse().map((v) => (
-              <Dropdown.Item key={v.n} id={`v${v.n}`} textValue={`Phiên bản ${v.n}`}>
+              <Dropdown.Item key={v.n} id={`v${v.n}`} textValue={t.versions.numbered(v.n)}>
                 <span className="stack grow" style={{ minWidth: 0 }}>
-                  <Label>{`Phiên bản ${v.n}${v.n === latest ? "· Mới nhất" : ""}`}</Label>
+                  <Label>{t.versions.item({ n: v.n, latest: v.n === latest })}</Label>
                   <span className="t-xs muted truncate">{`${v.summary} · ${relInline(v.createTime)}`}</span>
                 </span>
-                {v.n === current.n ? <Check className="i i-sm" aria-label="Hiện tại" /> : null}
+                {v.n === current.n ? <Check className="i i-sm" aria-label={t.versions.current} /> : null}
               </Dropdown.Item>
             ))}
           </Dropdown.Section>
           <Separator />
-          <Dropdown.Item id="compare" textValue="So sánh với bản trước">
+          <Dropdown.Item id="compare" textValue={t.versions.compare}>
             <GitCompare className="i" aria-hidden />
-            <Label>So sánh với bản trước</Label>
+            <Label>{t.versions.compare}</Label>
           </Dropdown.Item>
-          <Dropdown.Item id="all" textValue="Tất cả phiên bản">
+          <Dropdown.Item id="all" textValue={t.versions.all}>
             <History className="i" aria-hidden />
-            <Label>Tất cả phiên bản</Label>
+            <Label>{t.versions.all}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
       </Dropdown.Popover>
@@ -149,14 +154,15 @@ export function FileMoreMenu({
   onShowInConversation: () => void;
 }) {
   const disabled = [canPublish ? null : "publish"].filter((k): k is string => !!k);
+  const t = useMessages(artifactsText).more;
   return (
     <Dropdown>
-      <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label="Thêm">
+      <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={t.more}>
         <MoreHorizontal aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu
-          aria-label="Thêm"
+          aria-label={t.more}
           disabledKeys={disabled}
           onAction={(key) => {
             if (key === "publish") onPublish();
@@ -165,22 +171,22 @@ export function FileMoreMenu({
           }}
         >
           {isOwner ? (
-            <Dropdown.Item id="publish" textValue="Lưu vào kho tài liệu…">
+            <Dropdown.Item id="publish" textValue={t.saveToKnowledge}>
               <BookOpen className="i" aria-hidden />
-              <Label>Lưu vào kho tài liệu…</Label>
+              <Label>{t.saveToKnowledge}</Label>
             </Dropdown.Item>
           ) : null}
           {isOwner ? (
-            <Dropdown.Item id="rename" textValue="Đổi tên">
+            <Dropdown.Item id="rename" textValue={t.rename}>
               <Pencil className="i" aria-hidden />
-              <Label>Đổi tên</Label>
+              <Label>{t.rename}</Label>
             </Dropdown.Item>
           ) : null}
           {isOwner && inConversation ? <Separator /> : null}
           {inConversation ? (
-            <Dropdown.Item id="show" textValue="Hiện trong cuộc trò chuyện">
+            <Dropdown.Item id="show" textValue={t.showInConversation}>
               <MessageSquare className="i" aria-hidden />
-              <Label>Hiện trong cuộc trò chuyện</Label>
+              <Label>{t.showInConversation}</Label>
             </Dropdown.Item>
           ) : null}
         </Dropdown.Menu>

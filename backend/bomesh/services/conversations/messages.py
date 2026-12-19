@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
@@ -162,13 +163,13 @@ async def _records(
         ctx.authorizer,
         ctx.principal,
         conversation.tenant_id,
-        (citation.item_id for citations in stored.values() for citation in citations),
+        (citation.target.item_id for citations in stored.values() for citation in citations),
     )
     current = await current_revisions(session, summaries)
     records: list[MessageRecord] = []
     for row in rows:
         cited = stored.get(row.id, ())
-        available = owner or all(readable_source(summaries, c.item_id) for c in cited)
+        available = owner or all(readable_source(summaries, c.target.item_id) for c in cited)
         records.append(
             MessageRecord(
                 workspace_id=conversation.tenant_id,
@@ -177,7 +178,10 @@ async def _records(
                 role="ASSISTANT" if row.role == "assistant" else "USER",
                 text=row.content if available else "",
                 citations=tuple(
-                    citation_record(conversation.tenant_id, citation, summaries, current=current)
+                    replace(
+                        citation_record(conversation.tenant_id, citation.target, summaries, current=current),
+                        markers=citation.markers,
+                    )
                     for citation in cited
                 )
                 if available

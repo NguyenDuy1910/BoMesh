@@ -7,9 +7,11 @@ import { AlertCircle, Building2, Copy, Lock, MessageSquare, Share, Users, X } fr
 import { useEffect, useState, type KeyboardEvent } from "react";
 
 import { ChoiceGroup, IconButton, ItemIcon, toast, UserAvatar } from "@/components/ui";
+import { chatText } from "@/i18n/messages/chat";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural, rel, relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 import { useMemberNames } from "@/modules/knowledge/queries";
@@ -43,6 +45,8 @@ export interface ShareConversationDialogProps {
  * one (new link); Stop sharing revokes it (final).
  */
 export function ShareConversationDialog({ conversation, title, questions, updated, isOpen, onClose }: ShareConversationDialogProps) {
+  const msg = useMessages();
+  const t = useMessages(chatText);
   const { id: ws, workspace, memberId } = useWorkspace();
   const queryClient = useQueryClient();
   const mine = useMyConversationShare(conversation, { enabled: isOpen });
@@ -55,7 +59,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
   const members = useMemberCandidates(search, { enabled: isOpen });
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const wsName = workspace.displayName ?? "không gian làm việc";
+  const wsName = workspace.displayName ?? t.common.workspace;
 
   useEffect(() => {
     if (!isOpen) return;
@@ -66,11 +70,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
   }, [isOpen, current]);
 
   const chosen = useMemberNames(people);
-  const nameOf = (member: string) => chosen.get(member) || members.data?.find((m) => m.name === member)?.displayName || "Ai đó";
-  const names = (list: readonly string[]) => {
-    const n = list.map(nameOf);
-    return n.length <= 2 ? n.join(" và ") : `${n[0]}, ${n[1]} và ${n.length - 2} người khác`;
-  };
+  const nameOf = (member: string) => chosen.get(member) || members.data?.find((m) => m.name === member)?.displayName || t.common.someone;
   const needle = q.trim().toLowerCase();
   const matches = needle
     ? (members.data ?? [])
@@ -78,7 +78,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
         .filter((m) => (m.displayName ?? "").toLowerCase().includes(needle) || (m.email ?? "").toLowerCase().includes(needle))
         .slice(0, 5)
     : [];
-  const error = who === "PEOPLE" && touched && !people.length ? "Thêm ít nhất một người." : "";
+  const error = who === "PEOPLE" && touched && !people.length ? t.share.needPerson : "";
   const shared = !!current;
   const changed = !current || current.audience !== who || (who === "PEOPLE" && !sameSet(current.recipients ?? [], people));
 
@@ -95,7 +95,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
       return;
     }
     if (current && !changed) {
-      if (await copyText(linkOf(current), "Đã sao chép liên kết")) onClose();
+      if (await copyText(linkOf(current), t.share.linkCopied)) onClose();
       return;
     }
     setBusy(true);
@@ -109,7 +109,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
       });
       void queryClient.invalidateQueries({ queryKey: shareKeys.all(ws) });
       onClose();
-      const message = current ? "Đã cập nhật chia sẻ. Đã sao chép liên kết mới; liên kết cũ không còn mở được." : who === "PEOPLE" ? `Đã chia sẻ với ${names(people)}. Đã sao chép liên kết.` : `Đã chia sẻ với mọi người trong ${wsName}. Đã sao chép liên kết.`;
+      const message = current ? t.share.updated : who === "PEOPLE" ? t.share.sharedWithPeople({ names: t.share.names(people.map(nameOf)) }) : t.share.sharedWithAll({ name: wsName });
       await copyText(linkOf(share), message);
     } catch (e) {
       if (current) void queryClient.invalidateQueries({ queryKey: shareKeys.all(ws) });
@@ -126,7 +126,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
       await deleteShare(current.name);
       void queryClient.invalidateQueries({ queryKey: shareKeys.all(ws) });
       onClose();
-      toast("Đã ngừng chia sẻ. Liên kết không còn mở được.");
+      toast(t.share.stopped);
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -147,24 +147,24 @@ export function ShareConversationDialog({ conversation, title, questions, update
       isOpen={isOpen}
       onClose={onClose}
       icon={Share}
-      title="Chia sẻ cuộc trò chuyện"
-      description="Họ đọc được cuộc trò chuyện khi nó tiếp diễn, nhưng không trả lời được. Câu trả lời và nguồn họ không có quyền mở sẽ được ẩn."
+      title={t.share.title}
+      description={t.share.description}
       guard={busy}
       footerStart={
         shared ? (
           <Button variant="danger-soft" isDisabled={busy} onPress={() => void stop()}>
-            Ngừng chia sẻ
+            {t.share.stopSharing}
           </Button>
         ) : null
       }
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" isPending={busy} isDisabled={mine.isPending} onPress={() => void save()}>
             {!shared || changed ? <Share className="i" aria-hidden /> : <Copy className="i" aria-hidden />}
-            {!shared ? "Chia sẻ" : changed ? "Cập nhật chia sẻ" : "Sao chép liên kết"}
+            {!shared ? t.share.share : changed ? t.share.updateSharing : t.share.copyLink}
           </Button>
         </>
       }
@@ -175,7 +175,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
           <div className="chat-ctx__title truncate" translate="no">
             {title}
           </div>
-          <div className="t-xs muted truncate">{`${plural(questions, "question")}${updated ? ` · Cập nhật ${relInline(updated)}` : ""}`}</div>
+          <div className="t-xs muted truncate">{`${plural(questions, "question")}${updated ? ` · ${t.share.updatedAt({ when: relInline(updated) })}` : ""}`}</div>
         </div>
       </div>
       {current && summary ? (
@@ -186,9 +186,9 @@ export function ShareConversationDialog({ conversation, title, questions, update
         </div>
       ) : null}
       <div className="field">
-        <span className="label">Ai có thể mở</span>
+        <span className="label">{t.share.whoCanOpen}</span>
         <ChoiceGroup<Audience>
-          label="Ai có thể mở"
+          label={t.share.whoCanOpen}
           value={who}
           onChange={(v) => {
             setWho(v);
@@ -196,15 +196,15 @@ export function ShareConversationDialog({ conversation, title, questions, update
             if (v === "PEOPLE") requestAnimationFrame(() => document.getElementById("chat-share-q")?.focus());
           }}
           options={[
-            { value: "WORKSPACE", title: `Mọi thành viên trong ${wsName}`, description: "Mọi người có thể đăng nhập vào không gian làm việc này.", icon: Building2 },
-            { value: "PEOPLE", title: "Chỉ những người bạn chọn", description: "Chỉ những người bạn thêm bên dưới.", icon: Lock },
+            { value: "WORKSPACE", title: t.share.allMembers({ name: wsName }), description: t.share.allMembersDescription, icon: Building2 },
+            { value: "PEOPLE", title: t.share.chosen, description: t.share.chosenDescription, icon: Lock },
           ]}
         />
       </div>
       {who === "PEOPLE" ? (
         <div className="field">
           <label className="label" htmlFor="chat-share-q">
-            Thêm người
+            {t.share.addPeople}
           </label>
           <div className={clsx("chat-share__box", error && "is-invalid")}>
             {people.map((p) => (
@@ -213,7 +213,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
                 <span className="truncate" translate="no">
                   {nameOf(p)}
                 </span>
-                <button type="button" className="chat-share__x" aria-label={`Gỡ ${nameOf(p)}`} onClick={() => setPeople(people.filter((x) => x !== p))}>
+                <button type="button" className="chat-share__x" aria-label={t.share.remove({ name: nameOf(p) })} onClick={() => setPeople(people.filter((x) => x !== p))}>
                   <X className="i i-xs" aria-hidden />
                 </button>
               </span>
@@ -223,7 +223,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
               className="chat-share__input"
               type="text"
               value={q}
-              placeholder={people.length ? "Thêm người khác" : "Tìm người theo tên hoặc email"}
+              placeholder={people.length ? t.share.addAnother : t.share.searchPeople}
               autoComplete="off"
               role="combobox"
               aria-expanded={matches.length > 0}
@@ -235,7 +235,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
             />
           </div>
           {matches.length ? (
-            <div className="chat-share__opts" id="chat-share-opts" role="listbox" aria-label="Người dùng & phân quyền">
+            <div className="chat-share__opts" id="chat-share-opts" role="listbox" aria-label={msg.nav.people}>
               {matches.map((m) => (
                 <button key={m.name} type="button" className="chat-share__opt" role="option" aria-selected={false} onClick={() => add(m.name!)}>
                   <UserAvatar name={m.displayName || m.email || ""} size="sm" />
@@ -247,7 +247,7 @@ export function ShareConversationDialog({ conversation, title, questions, update
               ))}
             </div>
           ) : needle && search === q.trim() && !members.isPending ? (
-            <div className="description">{`Không có ai trong ${wsName} khớp với “${q.trim()}”.`}</div>
+            <div className="description">{t.share.noMatch({ name: wsName, q: q.trim() })}</div>
           ) : null}
           {error ? (
             <div className="field-error" id="chat-share-q-err" role="alert">
@@ -259,14 +259,14 @@ export function ShareConversationDialog({ conversation, title, questions, update
       ) : null}
       {current ? (
         <TextField fullWidth value={linkOf(current)} isReadOnly>
-          <Label>Liên kết</Label>
+          <Label>{t.share.link}</Label>
           <InputGroup fullWidth>
             <InputGroup.Input className="mono" />
             <InputGroup.Suffix>
-              <IconButton icon={Copy} tip="Sao chép liên kết" size="sm" onPress={() => void copyText(linkOf(current), "Đã sao chép liên kết")} />
+              <IconButton icon={Copy} tip={t.share.copyLink} size="sm" onPress={() => void copyText(linkOf(current), t.share.linkCopied)} />
             </InputGroup.Suffix>
           </InputGroup>
-          {changed ? <div className="description">Lưu sẽ tạo liên kết mới. Liên kết này sẽ không mở được nữa.</div> : null}
+          {changed ? <div className="description">{t.share.newLinkNote}</div> : null}
         </TextField>
       ) : null}
     </KnowledgeModal>

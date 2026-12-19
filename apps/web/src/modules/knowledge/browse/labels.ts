@@ -3,6 +3,7 @@
 import { useQueries } from "@tanstack/react-query";
 import { useCallback, useMemo } from "react";
 
+import { knowledgeCoreText } from "@/i18n/messages/knowledge-core";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -31,12 +32,13 @@ export function useFacetLabel({ ownerNames, sources = [] }: { ownerNames?: Reado
   const personalCollection = member?.personalCollection;
   const m = useMessages();
   const facets = m.knowledge.browse.facets;
-  const taxonomy = useTaxonomy().data;
+  const values = useMessages(knowledgeCoreText).facetValues;
+  const taxonomy = useTaxonomy("classification").data;
   const bases = useKnowledgeBases({ showLocked: true });
   const spaces = useSpaces();
   const sourceResults = useQueries({
-    // Sources are read by members only: a visitor sees the facet's own names.
-    queries: sources.map((sid) => ({ queryKey: knowledgeKeys.source(ws, sid), queryFn: () => getSource(ws, sid), staleTime: 10 * 60_000, retry: false, enabled: !visitor })),
+    // Sources are read by members only: a visitor sees the facet's own names. One query per source, however often named.
+    queries: [...new Set(sources)].map((sid) => ({ queryKey: knowledgeKeys.source(ws, sid), queryFn: () => getSource(ws, sid), staleTime: 10 * 60_000, retry: false, enabled: !visitor })),
   });
   const sourceKey = sourceResults.map((s) => s.data?.displayName ?? "").join("|");
 
@@ -49,11 +51,11 @@ export function useFacetLabel({ ownerNames, sources = [] }: { ownerNames?: Reado
         case "type":
           return [DOC_TYPES[docTypeOf(v)].label, true];
         case "owner":
-          return v === "—" ? ["Chưa có chủ sở hữu", true] : named(ownerNames?.get(`workspaces/${ws}/members/${v}`) || fallback, facets.owner);
+          return v === "—" ? [values.noOwner, true] : named(ownerNames?.get(`workspaces/${ws}/members/${v}`) || fallback, facets.owner);
         case "src":
-          return v === "upload" ? ["Tệp đã tải lên", true] : named(sourceResults.find((s) => resourceId(s.data?.name) === v)?.data?.displayName || fallback, facets.src);
+          return v === "upload" ? [values.uploaded, true] : named(sourceResults.find((s) => resourceId(s.data?.name) === v)?.data?.displayName || fallback, facets.src);
         case "kb":
-          return `workspaces/${ws}/items/${v}` === personalCollection ? ["Tệp của tôi", true] : named(bases.data?.find((b) => resourceId(b.name) === v)?.displayName || fallback, facets.kb);
+          return `workspaces/${ws}/items/${v}` === personalCollection ? [m.nav.myFiles, true] : named(bases.data?.find((b) => resourceId(b.name) === v)?.displayName || fallback, facets.kb);
         case "trust":
           return [m.state.verification[v as TrustState]?.label ?? v, true];
         case "upd":
@@ -64,12 +66,12 @@ export function useFacetLabel({ ownerNames, sources = [] }: { ownerNames?: Reado
           // A classification scheme's facet: the concept's preferred label (content).
           const scheme = schemeByName(taxonomy, facet);
           const concept = scheme?.name && isClassification(scheme) ? taxonomy.byName.get(conceptNameOf(scheme.name, v)) : undefined;
-          return named(concept ? conceptLabel(taxonomy, concept.name) : fallback, "Khái niệm chưa đặt tên");
+          return named(concept ? conceptLabel(taxonomy, concept.name) : fallback, values.untitledConcept);
         }
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sourceKey` captures the resolved sources
-    [taxonomy, spaces.data, ownerNames, sourceKey, bases.data, personalCollection, ws, m],
+    [taxonomy, spaces.data, ownerNames, sourceKey, bases.data, personalCollection, ws, m, values],
   );
   return useMemo(() => Object.assign((f: BrowseFacetId, v: string, fb?: string) => resolve(f, v, fb)[0], { ui: (f: BrowseFacetId, v: string, fb?: string) => resolve(f, v, fb)[1] }), [resolve]);
 }

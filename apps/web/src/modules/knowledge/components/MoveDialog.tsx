@@ -7,7 +7,9 @@ import { useState, type CSSProperties } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import type { Item } from "../api";
 import { BaseMark } from "../bases/components/BaseMark";
@@ -39,13 +41,6 @@ interface Dest {
   depth: number;
 }
 
-/** Whole sentences per subject (it · them · a folder's contents), so each one translates as a unit. */
-const SAY = {
-  it: { change: "Người xem được nó sẽ thay đổi: {0}", same: "Người xem được nó vẫn như cũ: {0}" },
-  them: { change: "Người xem được chúng sẽ thay đổi: {0}", same: "Người xem được chúng vẫn như cũ: {0}" },
-  folder: { change: "Người xem được nội dung bên trong sẽ thay đổi: {0}", same: "Người xem được nội dung bên trong vẫn như cũ: {0}" },
-} as const;
-
 /**
  * Move documents, or a folder, to a collection or folder the caller edits (preview `X.move` / `M['doc-move']`,
  * `M['kb-folder-move']`): one filterable destination tree, the current place marked, and who will see what moves.
@@ -53,6 +48,7 @@ const SAY = {
  * (or when searching).
  */
 export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, onClose }: MoveDialogProps) {
+  const t = useMessages(knowledgeText);
   const ops = useDocumentOperations();
   const folderOps = useFolderOperations();
   const bases = useKnowledgeBases();
@@ -102,8 +98,8 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
   const n = items.length;
   const noun = movingFolder ? "folder" : n === 1 ? "it" : "them";
   const name = first.data?.displayName ?? "";
-  const title = movingFolder ? `Di chuyển “${name}”` : n === 1 ? "Di chuyển tài liệu" : `Di chuyển ${plural(n, "document")}`;
-  const error = tried && !target ? "Chọn nơi chuyển đến." : "";
+  const title = movingFolder ? t.move.titleFolder({ name }) : n === 1 ? t.move.titleOne : t.move.titleMany({ documents: plural(n, "document") });
+  const error = tried && !target ? t.move.required : "";
 
   async function move() {
     if (!target) return setTried(true);
@@ -123,18 +119,20 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
 
   if (!bases.isPending && !dests.some((d) => d.key !== current)) {
     return (
-      <KnowledgeModal isOpen={isOpen} onClose={onClose} size="sm" title={title} icon={Folder} footer={<Button variant="primary" onPress={onClose}>Đóng</Button>}>
-        <EmptyState compact icon={Folder} title="Không có nơi nào để chuyển đến" description="Không có kho tài liệu hay thư mục nào khác mà bạn có thể sửa." />
+      <KnowledgeModal isOpen={isOpen} onClose={onClose} size="sm" title={title} icon={Folder} footer={<Button variant="primary" onPress={onClose}>{t.common.close}</Button>}>
+        <EmptyState compact icon={Folder} title={t.move.nowhereTitle} description={t.move.nowhereDescription} />
       </KnowledgeModal>
     );
   }
 
   const description = movingFolder
-    ? `Cùng mọi thứ bên trong · trong ${where}`
+    ? t.move.folderFrom({ where })
     : n === 1
-      ? `“${name}”${where ? ` · trong ${where}` : ""}`
+      ? where
+        ? t.move.oneFrom({ name, where })
+        : `“${name}”`
       : where
-        ? `Từ ${where}`
+        ? t.move.from({ where })
         : undefined;
   const WhoIcon = changes ? AlertTriangle : who.icon;
   return (
@@ -146,23 +144,23 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
       title={title}
       icon={Folder}
       description={description}
-      footerStart="Bạn có thể hoàn tác ngay sau đó."
+      footerStart={t.move.undoHint}
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void move()} isPending={busy}>
             <Folder className="i" aria-hidden />
-            Di chuyển
+            {t.move.move}
           </Button>
         </>
       }
     >
       <div className="field">
-        {dests.length > 8 ? <SearchInput value={q} onChange={setQ} placeholder="Tìm kho tài liệu hoặc thư mục" label="Tìm nơi chuyển đến" size="md" fullWidth autoFocus /> : null}
+        {dests.length > 8 ? <SearchInput value={q} onChange={setQ} placeholder={t.move.searchPlaceholder} label={t.move.searchLabel} size="md" fullWidth autoFocus /> : null}
         <RadioGroup
-          aria-label="Di chuyển đến"
+          aria-label={t.move.moveTo}
           className="option-list mv-list"
           value={to?.key ?? ""}
           onChange={(key) => {
@@ -191,12 +189,12 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
                   <span className="grow mv-opt__name truncate" translate="no">
                     {needle ? labelOf(d) : (d.folder ?? d.root).displayName}
                   </span>
-                  {here ? <span className="mv-opt__here">Hiện tại</span> : null}
+                  {here ? <span className="mv-opt__here">{t.move.current}</span> : null}
                 </Radio.Content>
               </Radio>
             );
           })}
-          {shown.length ? null : <p className="mv-none">{`Không có gì tên “${q.trim()}”.`}</p>}
+          {shown.length ? null : <p className="mv-none">{t.move.noMatch({ q: q.trim() })}</p>}
         </RadioGroup>
         {error ? (
           <div className="field-error" role="alert">
@@ -206,10 +204,10 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
         ) : target ? (
           <div className={clsx("mv-who", changes && "mv-who--change")}>
             <WhoIcon className="i i-sm" aria-hidden />
-            <span>{(changes ? SAY[noun].change : SAY[noun].same).replace("{0}", who.label)}</span>
+            <span>{(changes ? t.move.who[noun].change : t.move.who[noun].same)({ who: who.label })}</span>
           </div>
         ) : (
-          <div className="description">Thứ được chuyển sẽ theo quyền truy cập của nơi đến.</div>
+          <div className="description">{t.move.accessHint}</div>
         )}
       </div>
     </KnowledgeModal>

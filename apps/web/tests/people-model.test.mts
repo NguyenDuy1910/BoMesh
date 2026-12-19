@@ -1,22 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  ADMIN_ROLE,
-  MEMBER_ROLE,
-  PERMISSION_GROUPS,
-  accountGuard,
-  directRoles,
-  isSwitchOn,
-  leavesNoAdmin,
-  primaryRole,
-  roleGuard,
-  splitEmails,
-  toggleSwitch,
-  uniqueCopyName,
-  withRoles,
-  workspaceRoles,
-} from "../src/modules/people/model.ts";
+// Resolves the modules' aliased imports; the modules below must load after it.
+import "./support/register-aliases.mjs";
+
+const { ADMIN_ROLE, MEMBER_ROLE, PERMISSION_GROUPS, accountGuard, directRoles, isSwitchOn, leavesNoAdmin, primaryRole, roleGuard, splitEmails, toggleSwitch, uniqueCopyName, withRoles, workspaceRoles } = await import("../src/modules/people/model.ts");
 
 const CUSTOM = "workspaces/w/roles/auditor";
 const ROLE_NAMES = new Set([ADMIN_ROLE, MEMBER_ROLE, CUSTOM]);

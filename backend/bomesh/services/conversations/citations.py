@@ -26,9 +26,10 @@ from bomesh.iam.authorizer import Authorizer, ItemRef, Principal
 from bomesh.iam.visibility import visible_to
 from bomesh.services.conversations.records import (
     UNAVAILABLE,
+    AnswerCitation,
     CitationRecord,
     OutdatedSourceRecord,
-    citation_target,
+    answer_citation,
 )
 from bomesh.services.knowledge_items.names import item_name, revision_name
 from bomesh.services.knowledge_items.summary import ItemSummary, get_item_summaries
@@ -44,7 +45,7 @@ class CurrentRevision:
 
 async def message_citations(
     session: AsyncSession, message_ids: Iterable[UUID]
-) -> dict[UUID, tuple[CitationTarget, ...]]:
+) -> dict[UUID, tuple[AnswerCitation, ...]]:
     """The stored citations of each message (``message_citations``), in citation order."""
     ids = list(dict.fromkeys(message_ids))
     if not ids:
@@ -54,9 +55,9 @@ async def message_citations(
         .where(MessageCitation.message_id.in_(ids))
         .order_by(MessageCitation.message_id, MessageCitation.position)
     )
-    citations: dict[UUID, list[CitationTarget]] = {}
+    citations: dict[UUID, list[AnswerCitation]] = {}
     for row in rows:
-        citations.setdefault(row.message_id, []).append(citation_target(row))
+        citations.setdefault(row.message_id, []).append(answer_citation(row))
     return {message_id: tuple(values) for message_id, values in citations.items()}
 
 

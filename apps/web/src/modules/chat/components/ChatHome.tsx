@@ -7,8 +7,10 @@ import { useEffect, useRef } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { FileIcon } from "@/components/ui/FileIcon";
+import { chatText } from "@/i18n/messages/chat";
 import { resourceId } from "@/lib/api/client";
 import { rel } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { useComposerFiles } from "@/modules/artifacts";
@@ -16,13 +18,13 @@ import { batchGetItems, itemName } from "@/modules/knowledge/api";
 import { useItemsByName, useRecentItems } from "@/modules/knowledge/queries";
 import { GettingStarted } from "@/modules/onboarding/components/GettingStarted";
 import { useOnboarding } from "@/modules/onboarding/model";
-import { conversationTitle, useRecentConversations, type Conversation } from "@/modules/projects";
+import { conversationTitle, usePinnedConversations, useRecentConversations, type Conversation } from "@/modules/projects";
 import { conversationTime } from "@/modules/projects/conversations";
 
 import type { ConversationScope } from "../api";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
-import { useDraft } from "./Composer";
+import { setDraft } from "./Composer";
 import { focusComposer, NewChatBox, setNewChatStart } from "./NewChatBox";
 
 /**
@@ -38,6 +40,7 @@ import { focusComposer, NewChatBox, setNewChatStart } from "./NewChatBox";
  * composer; the rest needs membership.
  */
 export function ChatHome() {
+  const t = useMessages(chatText);
   const { id: ws, hasModule, workspace, member, visitor } = useWorkspace();
   const session = useSession();
   const assistant = useAssistant();
@@ -45,7 +48,6 @@ export function ChatHome() {
   const router = useRouter();
   const params = useSearchParams();
   const files = useComposerFiles("new");
-  const [, setDraft] = useDraft("new");
   const { start } = useStartConversation();
 
   /* URL entry: consume once, then clear the address. */
@@ -58,7 +60,7 @@ export function ChatHome() {
     const q = (params.get("q") ?? "").trim();
     if (visitor) {
       router.replace("/chat");
-      if (q) setDraft(q);
+      if (q) setDraft("new", q);
       focusComposer();
       return;
     }
@@ -87,11 +89,11 @@ export function ChatHome() {
         return;
       }
       setNewChatStart({ scope, project });
-      if (q) setDraft(q);
+      if (q) setDraft("new", q);
       if (items.length) files.addRefs(items.map((i) => i!));
       focusComposer();
     })();
-  }, [params, router, ws, hasModule, start, setDraft, files, visitor]);
+  }, [params, router, ws, hasModule, start, files, visitor]);
 
   const name = session?.user.displayName || member?.displayName || session?.user.email || "";
   const loading = visitor ? assistant.isPending : onboarding.home.isPending || assistant.isPending;
@@ -103,10 +105,10 @@ export function ChatHome() {
       <div className="chat-canvas__inner">
         {/* Held (a blank line of the same height) until it is known whose welcome it is, so it never changes under the reader. */}
         <h1 className="chat-canvas__title">
-          {loading ? "\u00a0" : isNew ? `Chào mừng ${name}` : assistant.data?.welcomeMessage || "Tôi có thể giúp bạn tìm gì?"}
+          {loading ? "\u00a0" : isNew ? t.home.welcome({ name }) : assistant.data?.welcomeMessage || t.home.ask}
         </h1>
         {!loading && isNew ? (
-          <p className="chat-canvas__lead">{`Đây là nơi ${workspace.displayName ?? ""} lưu giữ tài liệu. Hãy đặt một câu hỏi bất kỳ để bắt đầu.`}</p>
+          <p className="chat-canvas__lead">{t.home.lead({ name: workspace.displayName ?? "" })}</p>
         ) : null}
         <NewChatBox autoFocus />
         {visitor ? null : (
@@ -123,6 +125,7 @@ export function ChatHome() {
 
 /** What you just read, as one-click context for the next question (preview `chat-ref`). */
 function JustRead() {
+  const t = useMessages(chatText);
   const files = useComposerFiles("new");
   const recent = useRecentItems(8);
   const loaded = useItemsByName((recent.data ?? []).map((r) => r.item));
@@ -133,8 +136,8 @@ function JustRead() {
     .slice(0, 3);
   if (!docs.length) return null;
   return (
-    <div className="chat-context" role="group" aria-label="Hỏi về tài liệu bạn vừa đọc">
-      <span className="chat-context__label">Hỏi về tài liệu bạn vừa đọc</span>
+    <div className="chat-context" role="group" aria-label={t.home.justRead}>
+      <span className="chat-context__label">{t.home.justRead}</span>
       {docs.map((d) => (
         <button
           key={d!.name}
@@ -156,16 +159,18 @@ function JustRead() {
   );
 }
 
-/** Recent conversations (the sidebar's Recent list, one shared read) whose answers rely on documents that changed since. */
+/** Recent conversations (the sidebar's Recent list — pinned and recent, the same shared reads) whose answers rely on documents that changed since. */
 function ToReview() {
-  const conversations = useRecentConversations();
-  const stale = (conversations.data ?? []).filter((c) => c.outdatedSources?.length).sort((a, b) => conversationTime(b) - conversationTime(a));
+  const t = useMessages(chatText);
+  const pinned = usePinnedConversations().data?.conversations ?? [];
+  const recent = useRecentConversations().data?.conversations ?? [];
+  const stale = [...pinned, ...recent].filter((c) => c.outdatedSources?.length).sort((a, b) => conversationTime(b) - conversationTime(a));
   if (!stale.length) return null;
   return (
     <section className="chat-review" aria-labelledby="chat-review-h">
       <h2 className="chat-review__title" id="chat-review-h">
         <RotateCcw className="i i-sm" aria-hidden />
-        <span>{stale.length === 1 ? "1 cuộc trò chuyện dựa trên tài liệu đã thay đổi" : `${stale.length} cuộc trò chuyện dựa trên tài liệu đã thay đổi`}</span>
+        <span>{t.home.toReview(stale.length)}</span>
       </h2>
       {stale.slice(0, 3).map((c) => (
         <Link key={c.name} className="chat-review__item" href={`/chat/${resourceId(c.name)}`}>
@@ -181,6 +186,7 @@ function ToReview() {
 
 /** "⟳ {document} changed · when" (preview `staleLine`). */
 function StaleLine({ conversation }: { conversation: Conversation }) {
+  const t = useMessages(chatText);
   const sources = conversation.outdatedSources ?? [];
   const first = sources[0];
   if (!first) return null;
@@ -191,11 +197,11 @@ function StaleLine({ conversation }: { conversation: Conversation }) {
       <RotateCcw className="i i-xs" aria-hidden />
       <span className="truncate">
         {sources.length > 1 ? (
-          `${sources.length} nguồn đã thay đổi${when}`
+          t.home.sourcesChanged({ count: sources.length, when })
         ) : (
           <>
             <span translate="no">{first.displayName}</span>
-            {` đã thay đổi${when}`}
+            {t.home.changed({ when })}
           </>
         )}
       </span>

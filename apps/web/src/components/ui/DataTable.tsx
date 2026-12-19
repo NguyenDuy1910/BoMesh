@@ -5,6 +5,10 @@ import type { Selection, SortDescriptor } from "@heroui/react";
 import { ArrowUp, ChevronsUpDown, MoreHorizontal, X, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
+
+import { uiText } from "@/i18n/messages/ui";
+import { useMessages } from "@/lib/i18n";
+
 import { IconButton } from "./IconButton";
 
 export interface DataTableColumn<T> {
@@ -141,6 +145,7 @@ export function DataTable<T>({
   className,
   rowClassName,
 }: DataTableProps<T>) {
+  const t = useMessages(uiText);
   const [localSort, setLocalSort] = useState<DataTableSort | null>(defaultSort ?? null);
   const activeSort = sort !== undefined ? sort : localSort;
   const primaryId = (columns.find((c) => c.primary) ?? columns[0])?.id;
@@ -160,7 +165,7 @@ export function DataTable<T>({
   const primarySort = columns.find((c) => c.id === primaryId)?.sortValue;
   const nameOf = (row: T, index: number): string => {
     const name = rowLabel?.(row) ?? primarySort?.(row);
-    return typeof name === "string" && name.trim() ? name.trim() : `hàng ${index + 1}`;
+    return typeof name === "string" && name.trim() ? name.trim() : t.table.row(index + 1);
   };
   const selected = selectedIds ?? new Set<string>();
   const clear = () => onSelectionChange?.(new Set());
@@ -199,7 +204,7 @@ export function DataTable<T>({
             <Table.Header>
               {selectable ? (
                 <Table.Column className="table__column--check">
-                  <SelectionCheckbox label="Chọn tất cả" />
+                  <SelectionCheckbox label={t.table.selectAll} />
                 </Table.Column>
               ) : null}
               {columns.map((column) => (
@@ -225,7 +230,7 @@ export function DataTable<T>({
               ))}
               {rowActions || rowActionLead ? (
                 <Table.Column className="table__column--actions">
-                  <span className="sr-only">Thao tác</span>
+                  <span className="sr-only">{t.table.actions}</span>
                 </Table.Column>
               ) : null}
             </Table.Header>
@@ -237,7 +242,7 @@ export function DataTable<T>({
                 return (
                   <Table.Row key={id} id={id} href={rowHref?.(row)} className={clsx((onRowAction || rowHref) && "table__row--action", rowClassName?.(row))}>
                     {selectable ? (
-                      <Table.Cell className="table__cell--check">{unselectable.includes(id) ? null : <SelectionCheckbox label={`Chọn ${nameOf(row, index)}`} />}</Table.Cell>
+                      <Table.Cell className="table__cell--check">{unselectable.includes(id) ? null : <SelectionCheckbox label={t.table.select({ name: nameOf(row, index) })} />}</Table.Cell>
                     ) : null}
                     {columns.map((column) => (
                       <Table.Cell
@@ -274,10 +279,10 @@ export function DataTable<T>({
       </Table>
       {footer}
       {selectable && bulkActions && selected.size > 0 ? (
-        <div className="bulk-bar" role="toolbar" aria-label="Thao tác hàng loạt">
-          <span className="bulk-bar__count">{selected.size} selected</span>
+        <div className="bulk-bar" role="toolbar" aria-label={t.bulk.label}>
+          <span className="bulk-bar__count">{t.bulk.selected(selected.size)}</span>
           {bulkActions([...selected], clear)}
-          <IconButton icon={X} tip="Bỏ chọn" size="sm" onPress={clear} />
+          <IconButton icon={X} tip={t.bulk.clearSelection} size="sm" onPress={clear} />
         </div>
       ) : null}
     </div>
@@ -288,7 +293,9 @@ export function DataTable<T>({
  * A ⋯ menu of row actions (also beside a heading that stands for a row, e.g. the open folder in Contents). The menu
  * mounts on first use: a table of rows would otherwise build a menu trigger and popover per row on every render.
  */
-export function RowMenu({ actions, tip = "Thao tác khác" }: { actions: readonly RowAction[]; tip?: string }) {
+export function RowMenu({ actions, tip: tipProp }: { actions: readonly RowAction[]; tip?: string }) {
+  const t = useMessages(uiText);
+  const tip = tipProp ?? t.table.moreActions;
   const [open, setOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   if (!armed) {
@@ -309,7 +316,7 @@ export function RowMenu({ actions, tip = "Thao tác khác" }: { actions: readonl
     <Dropdown isOpen={open} onOpenChange={setOpen}>
       <IconButton icon={MoreHorizontal} tip={tip} size="sm" showTip={false} />
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label="Thao tác với dòng" onAction={(key) => actions.find((a) => a.id === key)?.onAction()} disabledKeys={actions.filter((a) => a.isDisabled).map((a) => a.id)}>
+        <Dropdown.Menu aria-label={t.table.rowActions} onAction={(key) => actions.find((a) => a.id === key)?.onAction()} disabledKeys={actions.filter((a) => a.isDisabled).map((a) => a.id)}>
           {actions.map((action, i) => {
             const Icon = action.icon;
             // Preview menus set the destructive entry apart: a separator before the first danger action that isn't first.

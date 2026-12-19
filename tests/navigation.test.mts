@@ -28,7 +28,8 @@ const {
   yourWorkNav,
   visitorAddress,
 } = await import("../apps/web/src/lib/navigation.ts");
-const { messages: vi } = await import("../apps/web/src/i18n/messages/index.ts");
+const { core } = await import("../apps/web/src/i18n/messages/index.ts");
+const vi = core.vi;
 
 function access(permissions: string[] = [], modules: string[] = []): NavAccess {
   return {

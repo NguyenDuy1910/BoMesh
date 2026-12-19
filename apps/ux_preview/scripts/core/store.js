@@ -47,7 +47,7 @@ function snapshot() {
   const pick = (src, keys) => Object.fromEntries(keys.filter(k => src[k] !== undefined).map(k => [k, src[k]]));
   const globalKeys = DATA_KEYS.filter(k => !WS_DATA_KEYS.has(k)), wsKeys = DATA_KEYS.filter(k => WS_DATA_KEYS.has(k));
   return {
-    version: 23, savedAt: Date.now(),   // 23: communities are Learning communities (units, practice, setup, knowledge updates)
+    version: 24, savedAt: Date.now(),   // 24: an answer's citations name the [n] markers they stand behind (one passage per marker)
     context: { persona: S.persona, ws: S.ws, signedIn: S.signedIn, expired: S.expired, theme: S.theme, look: S.look, lang: S.lang, collapsed: S.collapsed, protoMin: S.protoMin, read: [...S.inbox.read], dismissed: [...S.inbox.dismissed] },
     profiles: Object.fromEntries(Object.entries(PERSONAS).map(([id, p]) => [id, { name: p.name }])),
     data: { global: pick(DB.global, globalKeys), ws: Object.fromEntries(Object.entries(DB.ws).map(([id, store]) => [id, pick(store, wsKeys)])) },
@@ -57,7 +57,7 @@ function persistNow() { clearTimeout(_persistTimer); try { localStorage.setItem(
 function persist() { clearTimeout(_persistTimer); _persistTimer = setTimeout(persistNow, 300); }
 function hydrate() {
   let saved; try { saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null'); } catch (_) { return; }
-  if (!saved || saved.version !== 23 || !saved.data?.global) return;
+  if (!saved || saved.version !== 24 || !saved.data?.global) return;
   const seeded = { workspaces: D.workspaces, pWorkspaces: D.pWorkspaces };
   Object.entries(saved.data.global).forEach(([k, v]) => { if (DATA_KEYS.includes(k)) DB.global[k] = v; });
   // Demo workspaces added to the seeds after this save (e.g. a new demo workspace) still appear, in seed order.
@@ -71,6 +71,7 @@ function hydrate() {
   if (D.pWorkspaces.some(w => w.id === c.ws)) S.ws = c.ws;
   if (typeof c.signedIn === 'boolean') S.signedIn = c.signedIn;
   S.expired = S.signedIn && !!c.expired;
+  if (['vi', 'en'].includes(c.lang)) S.lang = c.lang;
   if (['light', 'dark', 'system'].includes(c.theme)) S.theme = c.theme;
   // A named theme is its bundle: a stored BoMesh look always follows the current default definition.
   if (validLook(c.look)) S.look = c.look.theme === 'bomesh' ? { ...DEFAULT_LOOK } : { ...DEFAULT_LOOK, ...c.look };

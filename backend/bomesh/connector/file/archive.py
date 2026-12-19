@@ -122,10 +122,6 @@ class ArchiveEntry:
     compressed: int | None = None
 
 
-def is_archive_name(file_name: str) -> bool:
-    return PurePosixPath(file_name).suffix.casefold() in ARCHIVE_EXTENSIONS
-
-
 def archive_entries(path: Path) -> Iterator[ArchiveEntry]:
     """Every entry of a ZIP, RAR or 7z file, from its headers (nothing is decompressed)."""
 
@@ -367,6 +363,5 @@ __all__ = [
     "SkippedMember",
     "archive_entries",
     "extract_members",
-    "is_archive_name",
     "list_archive",
 ]

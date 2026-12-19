@@ -6,7 +6,9 @@ import { useEffect, useState } from "react";
 
 import { startTour, useShellOverlays } from "@/components/shell/overlays";
 import { markWelcomeSeen, tourLength, welcomeSeen } from "@/components/shell/tour";
+import { onboardingText } from "@/i18n/messages/onboarding";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 
@@ -26,6 +28,7 @@ const MAX_TRIES = 100;
  * "Take the tour" and Help › Product tour bring the tour back any time.
  */
 export function WelcomeCard() {
+  const t = useMessages(onboardingText).welcome;
   const { workspace, id } = useWorkspace();
   const user = useSession()?.user.name;
   const { open, tour } = useShellOverlays();
@@ -73,19 +76,19 @@ export function WelcomeCard() {
               <Sparkles className="i" />
             </Modal.Icon>
             <div className="grow min-w-0">
-              <Modal.Heading>{`Chào mừng bạn đến với ${workspace.displayName ?? ""}`}</Modal.Heading>
+              <Modal.Heading>{t.title({ workspace: workspace.displayName ?? "" })}</Modal.Heading>
             </div>
           </Modal.Header>
           <Modal.Body>
-            <p className="muted">Tại đây, bạn đặt câu hỏi và nhận câu trả lời từ các tài liệu bạn được xem, luôn kèm nguồn.</p>
+            <p className="muted">{t.body}</p>
           </Modal.Body>
           <Modal.Footer>
             <span className="modal__footer-start">{plural(steps, "step")}</span>
             <Button variant="tertiary" onPress={later}>
-              Để sau
+              {t.later}
             </Button>
             <Button variant="primary" onPress={takeTour} autoFocus>
-              Xem hướng dẫn nhanh
+              {t.tour}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>

@@ -4,7 +4,9 @@ import { Spinner } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
 
 import { useAppearance } from "@/components/shell/useAppearance";
-import { renderGoogleSignInButton } from "@/modules/auth/google";
+import { authPagesText } from "@/i18n/messages/auth-pages";
+import { textOf, useLang } from "@/lib/i18n";
+import { GoogleSignInError, renderGoogleSignInButton } from "@/modules/auth/google";
 
 /**
  * "Continue with Google": Google Identity Services renders its own button (the
@@ -25,6 +27,7 @@ export function GoogleSignInButton({
   const host = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
   const { dark } = useAppearance();
+  const lang = useLang();
   const callbacks = useRef({ onCredential, onError });
   callbacks.current = { onCredential, onError };
 
@@ -35,19 +38,21 @@ export function GoogleSignInButton({
       host.current,
       clientId,
       (credential) => callbacks.current.onCredential(credential),
-      (message) => callbacks.current.onError(message),
+      (failure) => callbacks.current.onError(textOf(authPagesText).google[failure]),
       dark,
+      lang,
     ).then(
       () => live && setReady(true),
       (error: unknown) => {
-        if (live) callbacks.current.onError(error instanceof Error ? error.message : "Không tải được đăng nhập bằng Google.");
+        const failure = error instanceof GoogleSignInError ? error.failure : "load";
+        if (live) callbacks.current.onError(textOf(authPagesText).google[failure]);
       },
     );
     return () => {
       live = false;
     };
-    // Google's button is an iframe the theme tokens cannot reach: re-render it in the light/dark mode.
-  }, [clientId, dark]);
+    // Google's button is an iframe the theme tokens cannot reach: re-render it in the light/dark mode and the language.
+  }, [clientId, dark, lang]);
 
   return (
     <div className={disabled ? "au-google pointer-events-none opacity-60" : "au-google"} aria-busy={!ready}>

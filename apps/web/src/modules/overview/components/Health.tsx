@@ -3,6 +3,7 @@
 import clsx from "clsx";
 import NextLink from "next/link";
 
+import { overviewText } from "@/i18n/messages/overview";
 import { fmtNum, pct } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -27,6 +28,7 @@ export interface HealthMetric {
 export function useHealthMetrics(): HealthMetric[] | undefined {
   const { can } = useWorkspace();
   const m = useMessages();
+  const t = useMessages(overviewText).health;
   const counts = useDocCounts();
   const suggestions = useSuggestionCount();
   const c = counts.data;
@@ -38,11 +40,11 @@ export function useHealthMetrics(): HealthMetric[] | undefined {
   const classification: HealthMetric[] = classifies
     ? [
         {
-          label: "Gợi ý phân loại",
+          label: t.suggestions,
           value: sug === undefined ? "—" : fmtNum(sug),
           href: taxonomyHref("suggestions"),
           tone: sug ? "warning" : "",
-          tip: "Khái niệm chờ duyệt, tài liệu chưa trục nào xếp được, và các khái niệm, nhãn được đề xuất",
+          tip: t.suggestionsTip,
         },
       ]
     : [];
@@ -52,17 +54,17 @@ export function useHealthMetrics(): HealthMetric[] | undefined {
       value: fmtNum(c.processing),
       href: docsHref("processing"),
       tone: c.waiting ? "warning" : "",
-      tip: "Chưa xử lý, không xử lý được hoặc nguồn đã thay đổi: tìm kiếm và trợ lý chưa dùng được, và tài liệu chờ duyệt đang chờ được phân loại",
+      tip: t.processingTip,
     },
-    { label: m.studio.documentViews.review, value: fmtNum(c.review), href: docsHref("review"), tone: c.review ? "accent" : "", tip: "Tài liệu chờ duyệt đã xử lý và phiên bản mới, đang chờ quyết định" },
+    { label: m.studio.documentViews.review, value: fmtNum(c.review), href: docsHref("review"), tone: c.review ? "accent" : "", tip: t.reviewTip },
     ...classification,
-    { label: m.studio.quality.label, value: fmtNum(quality), href: docsHref("all", { quality: firstQualityPart(c) }), tone: quality ? "warning" : "", tip: "Cần xác minh lại, thiếu phân loại, người phụ trách hoặc tóm tắt, có thể trùng lặp" },
+    { label: m.studio.quality.label, value: fmtNum(quality), href: docsHref("all", { quality: firstQualityPart(c) }), tone: quality ? "warning" : "", tip: t.qualityTip },
     {
-      label: "Đã xác minh",
+      label: m.state.verification.verified.label,
       value: c.published ? `${pct(c.verified, c.published)}%` : "—",
       href: docsHref("all", { quality: "reverify" }),
       tone: c.published ? "share" : "",
-      tip: `${fmtNum(c.verified)}/${fmtNum(c.published)} tài liệu đã công bố được xác minh`,
+      tip: t.verifiedTip({ verified: c.verified, published: c.published }),
     },
   ];
 }
@@ -72,8 +74,9 @@ export const healthDue = (metrics: readonly HealthMetric[] | undefined) => (metr
 
 /** One row of metrics, each opening its Studio view (preview `healthHtml`). */
 export function Health({ metrics }: { metrics: readonly HealthMetric[] }) {
+  const t = useMessages(overviewText);
   return (
-    <nav className="health" aria-label="Tình trạng tài liệu">
+    <nav className="health" aria-label={t.sections.health}>
       {metrics.map((m) => (
         <NextLink key={m.label} className={clsx("health__item", m.tone && "is-due", m.tone && `health__item--${m.tone}`)} href={m.href} title={m.tip}>
           <span className="health__value num">{m.value}</span>

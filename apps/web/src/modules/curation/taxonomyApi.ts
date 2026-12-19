@@ -6,10 +6,10 @@ import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
 import type { DecisionInit } from "./api";
 
 /**
- * Studio › Phân loại (openapi.yaml "Knowledge": ConceptScheme, Concept, versions, proposals, shared labels; api_design.md
+ * Studio › Classification (openapi.yaml "Knowledge": ConceptScheme, Concept, versions, proposals, shared labels; api_design.md
  * “Taxonomy”). The working copy is edited here; machines read only published versions (`:publish`). Scheme and concept
  * arguments are full names (`workspaces/{w}/conceptSchemes/{s}[/concepts/{c}]`); reads of the scheme list and concepts are
- * `@/modules/knowledge/api` (`loadTaxonomyData`).
+ * `@/modules/knowledge/api` (`listConceptSchemes`, `listConcepts`; `useTaxonomy` reads and caches them per scheme).
  */
 
 export type { Concept, ConceptScheme };
@@ -42,20 +42,6 @@ const schemePath = (scheme: string) => {
 };
 
 /* ═══════════════ Schemes ═══════════════ */
-
-export type SchemePatch = Partial<
-  Pick<ConceptScheme, "displayName" | "description" | "position" | "cardinality" | "maxDepth" | "assignTopConcepts" | "sectionAssignments" | "llmPolicy" | "autoThreshold" | "reviewThreshold">
->;
-
-/** Changes only the fields in `patch` (`updateMask`); stale etag → ABORTED. */
-export function updateConceptScheme(scheme: ConceptScheme, patch: SchemePatch): Promise<ConceptScheme> {
-  return call(
-    api.PATCH("/api/v1/workspaces/{workspace}/conceptSchemes/{conceptScheme}", {
-      params: { path: schemePath(scheme.name ?? ""), query: { updateMask: Object.keys(patch).join(",") } },
-      body: { ...patch, etag: scheme.etag },
-    }),
-  );
-}
 
 /**
  * Publishes the working copy as the next version (done within the request). `validateOnly` stores nothing and returns
@@ -135,7 +121,7 @@ export function deleteConcept(concept: string, { keepalive }: DecisionInit = {})
   return call(api.DELETE("/api/v1/workspaces/{workspace}/conceptSchemes/{conceptScheme}/concepts/{concept}", { params: { path: pathOf(concept) }, keepalive }));
 }
 
-/** Deprecates at the next publish: one replacement = merge (“Gộp vào”), several = split (“Tách”), none = retire. */
+/** Deprecates at the next publish: one replacement = merge (“Merge into”), several = split (“Split”), none = retire. */
 export function deprecateConcept(concept: Concept, replacedBy: readonly string[], { keepalive }: DecisionInit = {}): Promise<Concept> {
   return call(
     api.POST("/api/v1/workspaces/{workspace}/conceptSchemes/{conceptScheme}/concepts/{concept}:deprecate", {

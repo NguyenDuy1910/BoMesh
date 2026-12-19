@@ -78,6 +78,7 @@ class ConverseRequest(ProtoMessage):
     attachments: list[str] | None = None
     replace_from_message: str | None = None
     edit_artifact: str | None = None
+    client_message_id: UUID | None = None
 
 
 def conversation_message(record: ConversationRecord) -> ConversationMessage:
@@ -155,6 +156,7 @@ class CitationMessage(ProtoMessage):
     available: bool
     outdated: bool | None = None
     update_time: Timestamp | None = None
+    markers: list[int] | None = None
 
 
 class MessageFeedbackMessage(ProtoMessage):
@@ -189,8 +191,9 @@ class SubmitMessageFeedbackRequest(ProtoMessage):
 
 
 def citation_message(record: CitationRecord) -> CitationMessage:
+    markers = list(record.markers) or None
     if not record.available:
-        return CitationMessage(available=False)
+        return CitationMessage(available=False, markers=markers)
     return CitationMessage(
         item=record.item,
         revision=record.revision,
@@ -203,6 +206,7 @@ def citation_message(record: CitationRecord) -> CitationMessage:
         available=True,
         outdated=record.outdated,
         update_time=record.update_time,
+        markers=markers,
     )
 
 
@@ -275,5 +279,5 @@ MESSAGE_ORDER = OrderSchema(
 
 
 def sse_frame(event: AgentStreamEvent) -> str:
-    """One Server-Sent Event: the OpenResponses event type and its JSON payload."""
-    return f"event: {event.type}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"
+    """One Server-Sent Event: its sequence number as ``id``, the OpenResponses event type and its JSON payload."""
+    return f"id: {event.sequence_number}\nevent: {event.type}\ndata: {event.model_dump_json(exclude_none=True)}\n\n"

@@ -4,7 +4,9 @@
  * Imports only other pure models (by `.ts` path) so `tests/platform-model.test.mts` can load it directly.
  */
 
+import { platformText } from "@/i18n/messages/platform";
 import type { Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 import { describeAction } from "../activity/model.ts";
 
@@ -41,20 +43,13 @@ export function workspaceStatus(state: Workspace["state"]): WorkspaceStatus {
   return "active";
 }
 
-export const WORKSPACE_STATUS_OPTIONS: { value: WorkspaceStatus; label: string }[] = [
-  { value: "active", label: "Đang hoạt động" },
-  { value: "new", label: "Đang thiết lập" },
-  { value: "suspended", label: "Đã tạm ngưng" },
-  { value: "archived", label: "Đã lưu trữ" },
-];
+/** Workspace statuses in filter order (labels: `platformText.workspaceStatus`). */
+export const WORKSPACE_STATUSES: readonly WorkspaceStatus[] = ["active", "new", "suspended", "archived"];
 
 export type TemplateId = NonNullable<Workspace["template"]>;
 
-/** Preview `TEMPLATES` (label + description), keyed by `Workspace.template`. */
-export const TEMPLATES: Record<TemplateId, { label: string; description: string }> = {
-  ENTERPRISE: { label: "Doanh nghiệp", description: "Tài liệu doanh nghiệp với nguồn dữ liệu và quyền truy cập được quản lý." },
-  CAMPUS: { label: "Trường học", description: "Khóa học, nhóm nghiên cứu và văn phòng: học tập, nghiên cứu và dịch vụ sinh viên trong một không gian làm việc." },
-};
+/** Preview `TEMPLATES` (label + description: `platformText.templates`), keyed by `Workspace.template`. */
+export const TEMPLATE_IDS: readonly TemplateId[] = ["ENTERPRISE", "CAMPUS"];
 
 /** Preview `slug()`: a web address suggested from the workspace name. */
 export function slugify(value: string): string {
@@ -62,6 +57,7 @@ export function slugify(value: string): string {
     .toLowerCase()
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
+    // i18n-exempt: folds the Vietnamese d-stroke letter of a workspace name into its web address.
     .replace(/đ/g, "d")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
@@ -82,17 +78,18 @@ export type NewWorkspaceErrors = Partial<Record<keyof NewWorkspaceForm, string>>
 
 /** Preview `newErrors()`; `taken` is the workspace already using the address, if any. */
 export function newWorkspaceErrors(form: NewWorkspaceForm, taken?: { displayName?: string } | null): NewWorkspaceErrors {
+  const t = textOf(platformText).newWorkspaceErrors;
   const errors: NewWorkspaceErrors = {};
   const name = form.name.trim();
   const code = form.code.trim();
   const email = form.email.trim();
-  if (!name) errors.name = "Nhập tên cho không gian làm việc.";
-  else if (name.length < 2) errors.name = "Dùng ít nhất 2 ký tự.";
-  if (!code) errors.code = "Nhập địa chỉ web.";
-  else if (!WORKSPACE_CODE_RE.test(code)) errors.code = "Dùng 3–40 chữ thường, số hoặc dấu gạch ngang.";
-  else if (taken) errors.code = `Đã được ${taken.displayName ?? code} sử dụng. Hãy thử tên khác.`;
-  if (!email) errors.email = "Nhập email của quản trị viên đầu tiên.";
-  else if (!EMAIL_RE.test(email)) errors.email = "Nhập địa chỉ email đầy đủ, ví dụ sam@litware.com.";
+  if (!name) errors.name = t.nameMissing;
+  else if (name.length < 2) errors.name = t.nameShort;
+  if (!code) errors.code = t.codeMissing;
+  else if (!WORKSPACE_CODE_RE.test(code)) errors.code = t.codeInvalid;
+  else if (taken) errors.code = t.codeTaken(taken.displayName ?? code);
+  if (!email) errors.email = t.emailMissing;
+  else if (!EMAIL_RE.test(email)) errors.email = t.emailInvalid;
   return errors;
 }
 
@@ -100,14 +97,11 @@ export function newWorkspaceErrors(form: NewWorkspaceForm, taken?: { displayName
 
 export type PlatformRole = NonNullable<Schema<"User">["platformRole"]>;
 
-export const ROLE_OPTIONS: { value: PlatformRole; label: string }[] = [
-  { value: "ADMIN", label: "Quản trị viên nền tảng" },
-  { value: "OPERATOR", label: "Người vận hành nền tảng" },
-  { value: "NONE", label: "Tiêu chuẩn" },
-];
+/** Platform roles in filter order (labels: `platformText.roles`). */
+export const PLATFORM_ROLES: readonly PlatformRole[] = ["ADMIN", "OPERATOR", "NONE"];
 
 export function userName(user: Pick<Schema<"User">, "displayName" | "email" | "username">): string {
-  return user.displayName?.trim() || user.username || user.email || "Người không xác định";
+  return user.displayName?.trim() || user.username || user.email || textOf(platformText).shared.unknownPerson;
 }
 
 /* ── Connectors ─────────────────────────────────────────────────────────── */
@@ -126,22 +120,16 @@ export function connectorApp(name: string | undefined): string {
   return id;
 }
 
-export const AUTH_LABEL: Record<NonNullable<Schema<"Connector">["authenticationType"]>, string> = {
-  OAUTH: "Đăng nhập bằng OAuth",
-  API_TOKEN: "URL trang và token API",
-  NONE: "Không có",
-};
-
 /* ── Indexing ───────────────────────────────────────────────────────────── */
 
-/** Backend `errorClass` vocabulary (provider-neutral, never raw messages), in triage order. */
+/** Backend `errorClass` vocabulary (provider-neutral, never raw messages), in triage order; words in `platformText.errorClasses`. */
 export const ERROR_CLASSES = {
-  unsupported_format: { label: "Không hỗ trợ hoặc không đọc được", retry: false, hint: "Không phân tích được tệp. Tệp được lưu nhưng không tra cứu được." },
-  content_unavailable: { label: "Tệp không khả dụng", retry: false, hint: "Không đọc được tệp. Không gian làm việc phải thay tệp này." },
-  provider_refused: { label: "Nhà cung cấp AI đã từ chối", retry: false, hint: "Nhà cung cấp mô hình đã từ chối nội dung này. Thử lại hiếm khi có tác dụng." },
-  interrupted: { label: "Bị gián đoạn", retry: true, hint: "Quá trình xử lý dừng trước khi xong. Thường sẽ ổn khi thử lại." },
-  internal: { label: "Lỗi xử lý", retry: true, hint: "Đã có lỗi khi xử lý. Thử lại thường sẽ khắc phục được." },
-} as const satisfies Record<string, { label: string; retry: boolean; hint: string }>;
+  unsupported_format: { retry: false },
+  content_unavailable: { retry: false },
+  provider_refused: { retry: false },
+  interrupted: { retry: true },
+  internal: { retry: true },
+} as const satisfies Record<string, { retry: boolean }>;
 
 export type ErrorClass = keyof typeof ERROR_CLASSES;
 
@@ -149,27 +137,17 @@ export function errorClassOf(value: string | null | undefined): ErrorClass {
   return value && value in ERROR_CLASSES ? (value as ErrorClass) : "internal";
 }
 
-export const PHASE_LABEL: Record<NonNullable<IngestionTask["phase"]>, string> = {
-  QUEUED: "Đang chờ",
-  FETCHING: "Tải về",
-  PARSING: "Phân tích",
-  OCR: "OCR",
-  CLASSIFYING: "Phân loại",
-  CHUNKING: "Phân đoạn",
-  EMBEDDING: "Cho phép tra cứu",
-  INDEXING: "Lập chỉ mục",
-};
-
 /** Preview `JOB` keys; `held` = queued or running while the workspace's ingestion is paused. */
 export type JobStatus = "queued" | "running" | "held" | "done" | "failed" | "cancelled";
 
-export const JOB_STATUS: Record<JobStatus, { label: string; tone: "default" | "accent" | "success" | "danger" }> = {
-  queued: { label: "Đang chờ", tone: "default" },
-  running: { label: "Đang chạy", tone: "accent" },
-  held: { label: "Đang chờ", tone: "default" },
-  done: { label: "Xong", tone: "success" },
-  failed: { label: "Lỗi", tone: "danger" },
-  cancelled: { label: "Đã hủy", tone: "default" },
+/** Chip tone of each job status (labels: `platformText.jobStatus`). */
+export const JOB_STATUS: Record<JobStatus, { tone: "default" | "accent" | "success" | "danger" }> = {
+  queued: { tone: "default" },
+  running: { tone: "accent" },
+  held: { tone: "default" },
+  done: { tone: "success" },
+  failed: { tone: "danger" },
+  cancelled: { tone: "default" },
 };
 
 export function jobStatus(task: Pick<IngestionTask, "state">, paused: boolean): JobStatus {
@@ -294,16 +272,16 @@ export function fmtRate(rate: number): string {
 
 /* ── Ingestion policy ───────────────────────────────────────────────────── */
 
-/** Preview `TYPES`: file-type groups and the MIME types each one allows. */
+/** Preview `TYPES`: file-type groups and the MIME types each one allows (labels: `platformText.fileTypes`). */
 export const FILE_TYPE_GROUPS = [
-  { id: "pdf", label: "PDF", mimes: ["application/pdf"] },
-  { id: "word", label: "Word (DOC, DOCX)", mimes: ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
-  { id: "slides", label: "PowerPoint (PPT, PPTX)", mimes: ["application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"] },
-  { id: "sheets", label: "Excel và CSV", mimes: ["application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv"] },
-  { id: "text", label: "Văn bản và Markdown", mimes: ["text/plain", "text/markdown"] },
-  { id: "html", label: "Trang web (HTML)", mimes: ["text/html"] },
-  { id: "images", label: "Hình ảnh (PNG, JPG)", mimes: ["image/png", "image/jpeg"] },
-  { id: "zip", label: "Tệp nén ZIP", mimes: ["application/zip"] },
+  { id: "pdf", mimes: ["application/pdf"] },
+  { id: "word", mimes: ["application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"] },
+  { id: "slides", mimes: ["application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation"] },
+  { id: "sheets", mimes: ["application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "text/csv"] },
+  { id: "text", mimes: ["text/plain", "text/markdown"] },
+  { id: "html", mimes: ["text/html"] },
+  { id: "images", mimes: ["image/png", "image/jpeg"] },
+  { id: "zip", mimes: ["application/zip"] },
 ] as const;
 
 export type FileTypeGroup = (typeof FILE_TYPE_GROUPS)[number]["id"];
@@ -311,13 +289,8 @@ export type FileTypeGroup = (typeof FILE_TYPE_GROUPS)[number]["id"];
 export const MAX_FILE_MB = 2048;
 const MB = 1_048_576;
 
-export const RETENTION_OPTIONS: { value: string; label: string }[] = [
-  { value: "7", label: "7 ngày" },
-  { value: "30", label: "30 ngày" },
-  { value: "90", label: "90 ngày" },
-  { value: "180", label: "180 ngày" },
-  { value: "365", label: "1 năm" },
-];
+/** Retention choices in days (labels: `platformText.periods`). */
+export const RETENTION_DAYS = ["7", "30", "90", "180", "365"] as const;
 
 export interface PolicyForm {
   types: FileTypeGroup[];
@@ -356,11 +329,12 @@ export function policyDirty(form: PolicyForm, saved: PolicyForm): boolean {
 }
 
 export function policyErrors(form: PolicyForm): Partial<Record<"types" | "maxMb", string>> {
+  const t = textOf(platformText).policyErrors;
   const errors: Partial<Record<"types" | "maxMb", string>> = {};
   const mb = Number(form.maxMb);
-  if (!form.types.length) errors.types = "Cho phép ít nhất một loại tệp.";
+  if (!form.types.length) errors.types = t.types;
   if (!form.maxMb.trim() || !Number.isInteger(mb) || mb < 1 || mb > MAX_FILE_MB) {
-    errors.maxMb = `Nhập số nguyên từ 1 đến ${MAX_FILE_MB.toLocaleString("vi-VN")}.`;
+    errors.maxMb = t.maxMb(MAX_FILE_MB);
   }
   return errors;
 }
@@ -387,16 +361,10 @@ export const POLICY_MASK = "allowedMimeTypes,maxFileSizeBytes,ocrScannedPdfs,par
 
 /* ── Audit ──────────────────────────────────────────────────────────────── */
 
-export const CATEGORY_LABEL: Record<NonNullable<Schema<"AuditEvent">["category"]>, string> = {
-  KNOWLEDGE: "Tài liệu",
-  FILES: "Tệp",
-  SOURCES: "Nguồn",
-  PEOPLE: "Người dùng & phân quyền",
-  SETTINGS: "Cài đặt",
-  SPACES: "Cộng đồng",
-  REQUESTS: "Yêu cầu",
-  SIGN_IN: "Đăng nhập",
-};
+export type AuditCategory = NonNullable<Schema<"AuditEvent">["category"]>;
+
+/** Audit areas in filter order (labels: `platformText.auditCategories`). */
+export const AUDIT_CATEGORIES: readonly AuditCategory[] = ["KNOWLEDGE", "FILES", "SOURCES", "PEOPLE", "SETTINGS", "SPACES", "REQUESTS", "SIGN_IN"];
 
 /**
  * Workspace-scoped events the platform Audit log shows: the workspace's lifecycle and indexing state, which the
@@ -445,28 +413,15 @@ export function mergeAuditPage<P extends AuditStamp, W extends AuditStamp>(
   };
 }
 
-/** Platform-console wording that differs from the workspace Activity sentences. */
-const SPECIAL: Record<string, string> = {
-  CreateUser: "Đã tạo tài khoản",
-  ResetPassword: "Đã đặt lại mật khẩu",
-  PauseWorkspaceIngestion: "Đã tạm dừng lập chỉ mục",
-  ResumeWorkspaceIngestion: "Đã tiếp tục lập chỉ mục",
-  UpdateIngestionPolicy: "Đã cập nhật chính sách lập chỉ mục",
-};
-
-/** API method name (`SuspendWorkspace`) → plain sentence ("Đã tạm ngưng không gian làm việc"). */
+/** API method name (`SuspendWorkspace`) → plain sentence ("Suspended workspace"); platform wording first, else Activity's. */
 export function actionLabel(action: string | undefined): string {
-  if (!action) return "Hành động không xác định";
-  return SPECIAL[action] ?? describeAction(action);
+  const t = textOf(platformText);
+  if (!action) return t.unknownAction;
+  return (t.auditActions as Record<string, string>)[action] ?? describeAction(action);
 }
 
-/** Window keys (days) → milliseconds. */
-export const AUDIT_WINDOWS: { value: string; label: string }[] = [
-  { value: "1", label: "24 giờ" },
-  { value: "7", label: "7 ngày" },
-  { value: "30", label: "30 ngày" },
-  { value: "90", label: "90 ngày" },
-];
+/** Window keys (days) of the audit log (labels: `platformText.periods`). */
+export const AUDIT_WINDOWS = ["1", "7", "30", "90"] as const;
 
 /** One CSV document (RFC 4180 quoting), CRLF line ends. */
 export function toCsv(rows: readonly (readonly (string | number | null | undefined)[])[]): string {
@@ -495,26 +450,15 @@ export function unhealthyComponents<T extends Pick<Schema<"Component">, "state">
 }
 
 /** Backend `errorCategory` (`bomesh/health.py`) → plain words. */
-const ERROR_CATEGORY: Record<string, string> = {
-  timeout: "Hết thời gian chờ",
-  connection_failed: "Không kết nối được",
-  invalid_response: "Phản hồi không hợp lệ",
-  no_project_access: "Không có quyền truy cập dự án",
-  incomplete_configuration: "Cấu hình chưa đầy đủ",
-  not_configured: "Chưa cấu hình",
-  authentication_failed: "Xác thực thất bại",
-  resource_not_found: "Không tìm thấy tài nguyên",
-  rate_limited: "Bị giới hạn tần suất",
-  upstream_error: "Lỗi từ dịch vụ bên ngoài",
-};
-
 export function errorCategoryLabel(category: string | undefined): string {
-  if (!category) return "Không rõ nguyên nhân";
-  return ERROR_CATEGORY[category] ?? "Lỗi dịch vụ";
+  const t = textOf(platformText);
+  if (!category) return t.unknownCause;
+  return (t.errorCategories as Record<string, string>)[category] ?? t.serviceError;
 }
 
 /** Preview `fmtDur` for incident durations. */
 export function fmtIncidentDuration(ms: number): string {
-  if (ms < HOUR) return `${Math.max(1, Math.round(ms / 60_000))} phút`;
-  return `${Math.floor(ms / HOUR)} giờ ${Math.round((ms % HOUR) / 60_000)} phút`;
+  const t = textOf(platformText).incidentDuration;
+  if (ms < HOUR) return t.minutes(Math.max(1, Math.round(ms / 60_000)));
+  return t.hoursMinutes(Math.floor(ms / HOUR), Math.round((ms % HOUR) / 60_000));
 }

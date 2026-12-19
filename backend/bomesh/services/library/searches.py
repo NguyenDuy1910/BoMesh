@@ -21,7 +21,8 @@ from bomesh.errors import InvalidArgument, NotFound
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
 from bomesh.services.kernel.listing import ListQuery
-from bomesh.services.library.access import LibraryGate, Owner, readable_item, unreadable
+from bomesh.services.knowledge_items.summary import get_item_summaries
+from bomesh.services.library.access import LibraryGate, Owner, unreadable
 from bomesh.services.library.records import SavedSearchRecord
 
 if TYPE_CHECKING:
@@ -162,8 +163,12 @@ def _layout(value: object) -> str:
 async def _require_readable(
     session: AsyncSession, ctx: RequestContext, workspace_id: UUID, items: Iterable[UUID]
 ) -> None:
-    for item_id in items:
-        if await readable_item(session, ctx, workspace_id, item_id) is None:
+    wanted = list(items)
+    readable = await get_item_summaries(
+        session, ctx.authorizer, ctx.principal, workspace_id, wanted
+    )
+    for item_id in wanted:
+        if item_id not in readable:
             raise unreadable(workspace_id, item_id)
 
 

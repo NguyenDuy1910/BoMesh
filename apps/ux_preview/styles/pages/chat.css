@@ -88,9 +88,43 @@
 .chat-table tr:last-child td { border-bottom: 0; }
 .chat-caret { display: inline-block; width: 8px; height: 16px; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--foreground); animation: chat-blink 1s steps(2, start) infinite; }
 @keyframes chat-blink { to { visibility: hidden; } }
+/* Answer formatting (chat-reveal.js): two heading levels, fixed table columns that wrap, a code block with its
+   language and Copy, callouts that stand out, formulas; quotes read as text, not as muted asides. */
+.chat-answer h3 { margin: 20px 0 8px; font-size: 17px; line-height: 24px; font-weight: 600; }
+.chat-answer h4 { margin-top: 16px; }
+.chat-answer > h3:first-child, .chat-answer > h4:first-child { margin-top: 0; }
+.chat-answer ol { margin: 0 0 12px; padding-left: 22px; list-style: decimal; }
+.chat-answer blockquote { margin: 0 0 12px; padding-left: 12px; border-left: 3px solid var(--separator); }
+.chat-answer :not(pre) > code { padding: 1px 5px; border-radius: var(--radius-sm); background: var(--surface-secondary); font-family: var(--font-mono); font-size: .9em; }
+.chat-answer blockquote p { margin: 0; }
+.chat-table.is-fixed { margin: 0 0 12px; }
+.chat-table.is-fixed table { table-layout: fixed; }
+.chat-table.is-fixed th, .chat-table.is-fixed td { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.chat-code { margin: 0 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); overflow: hidden; }
+.chat-code__head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; padding: 0 4px 0 12px; border-bottom: 1px solid var(--separator); font-size: 12px; line-height: 16px; color: var(--muted); }
+.chat-code__copy { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border: 0; border-radius: var(--radius-md); background: none; font: inherit; color: inherit; cursor: pointer; }
+.chat-code__copy:hover:not(:disabled) { background: var(--default-soft); color: var(--foreground); }
+.chat-code__copy:disabled { opacity: .45; cursor: default; }
+.chat-code pre, .chat-verbatim { margin: 0; padding: 10px 12px; font-family: var(--font-mono); font-size: 13px; line-height: 20px; white-space: pre; overflow-x: auto; }
+.chat-verbatim { margin: 0 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); }
+.chat-callout { margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius-lg); border-left: 3px solid var(--accent); background: var(--accent-soft); }
+.chat-callout--warning, .chat-callout--caution { border-left-color: var(--warning); background: var(--warning-soft); }
+.chat-callout__title { display: flex; align-items: center; gap: 6px; margin-bottom: 2px; font-size: 13px; font-weight: 600; }
+.chat-callout p { margin: 0; }
+.chat-math { margin: 0 0 12px; text-align: center; font-family: 'Times New Roman', serif; font-size: 18px; line-height: 28px; }
+/* Reveal: a unit fades in once (opacity only, never movement); what shows at the end of a stream appears at once. A held
+   block (a formula, anything not classified) keeps a place of about its height, busy, with a quiet sign of progress. */
+.rv-u { animation: rv-fade .16s ease-out both; }
+.rv-u--now { animation: none; }
+@keyframes rv-fade { from { opacity: 0; } }
+.rv-hold { position: relative; display: flex; align-items: center; margin: 0 0 12px; padding: 0 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); overflow: hidden; }
+.rv-hold__label { font-size: 12px; color: var(--muted); }
+.rv-hold::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--foreground) 7%, transparent), transparent); transform: translateX(-100%); animation: rv-sweep 1.4s ease-in-out infinite; }
+@keyframes rv-sweep { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .rv-u { animation: none; } .rv-hold::after { animation: none; transform: none; opacity: 0; } }
 
 /* Work steps */
-.chat-steps { margin-bottom: 14px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.chat-steps { font-size: 13px; line-height: 18px; color: var(--muted); }
 .chat-steps__toggle, .chat-steps__live { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 28px; padding: 4px 8px 4px 4px; margin-left: -4px; border-radius: var(--radius-lg); color: var(--muted); }
 /* The live line (and the live row of the timeline): two orbiting dots and a gradient label that sweeps (no spinner).
    The pair follows the theme: the accent and a cooler, lighter partner of it. Reduced motion: still dots, a solid
@@ -115,15 +149,29 @@
   .chat-steps__label { animation: none; background: none; color: var(--accent); }
 }
 .chat-steps__toggle:hover { background: var(--default-soft); color: var(--foreground); }
-/* The flow: notes (what the assistant says it does) and actions (what it did), in order, on one rail. */
-.chat-steps__list { list-style: none; margin: 6px 0 4px 7px; padding: 2px 0 2px 16px; border-left: 1px solid var(--separator); display: flex; flex-direction: column; gap: 12px; }
+/* The turn as it happens, in order on one column: text written in place in answer type; actions on a rail below what
+   announced them. Text that an action follows settles into a note on the rail: a change of style that never moves it
+   (spacing is each item's own padding, the same for text and work, so the rails of neighbouring work items join and
+   no item's top depends on what it is; only colours ease). When the answer is complete everything before it folds,
+   once, under the summary line. */
+.chat-flow { display: flex; flex-direction: column; margin: -6px 0 6px; }
+.chat-flow:last-child { margin-bottom: -6px; }
+.chat-flow__item { min-width: 0; padding: 6px 0; border-left: 1px solid transparent; transition: color .24s, border-color .24s; }
+.chat-flow__item.is-work { margin-left: 7px; padding-left: 16px; border-left-color: var(--separator); font-size: 13px; line-height: 18px; color: var(--muted); }
+/* Folding is instant, never faded: it happens out of view and the scroll makes up its height in the same frame. */
+.chat-flow__item.is-folded { display: none; }
+.chat-flow__item.is-fresh { animation: chat-fade .32s ease-out both; }
+@keyframes chat-fade { from { opacity: 0; } }
+.chat-flow__text .chat-answer { transition: color .24s; }
+.chat-answer.chat-answer--note { font-size: 14px; line-height: 22px; color: color-mix(in oklab, var(--foreground) 72%, var(--muted)); }
+.chat-answer--note p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .chat-flow__item, .chat-flow__text .chat-answer { transition: none; } .chat-flow__item.is-fresh { animation: none; } }
 .chat-step { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .chat-step > .i { margin-top: 2px; }
 .chat-step > .chat-think { --d: 8px; margin: 5px 1px 0 1px; }
 .chat-step.is-bad { color: var(--danger-soft-foreground); }
 .chat-step.is-live { flex-wrap: wrap; column-gap: 8px; }
 .chat-steps__q { min-width: 0; max-width: 100%; color: var(--muted); }
-.chat-step--note p { margin: 0; font-size: 14px; line-height: 22px; color: color-mix(in oklab, var(--foreground) 72%, var(--muted)); }
 .chat-doc-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--foreground); cursor: pointer; text-decoration: underline; text-decoration-color: var(--separator); text-underline-offset: 3px; }
 .chat-doc-link:hover { text-decoration-color: currentColor; }
 /* What a search found: one slim row per document in a quiet list — type, title, where it lives and how fresh on one
@@ -153,16 +201,11 @@
 .is-fresh { animation: chat-in .32s cubic-bezier(.2, .7, .3, 1) both; }
 @keyframes chat-in { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .is-fresh { animation: none; } }
-.chat-run { margin-top: 6px; padding: 6px 10px; border-radius: var(--radius-lg); background: var(--surface-secondary); }
-.chat-run__head { display: flex; align-items: center; gap: 8px; font-size: 12px; }
-.chat-run__head .link-button { font-size: 12px; }
-.chat-run__code, .chat-run__out { margin: 6px 0 2px; padding: 8px 10px; border-radius: var(--radius-md); background: var(--surface); font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre; overflow-x: auto; color: var(--foreground); }
-.chat-run__out { color: var(--muted); }
-.chat-run__out.is-err { color: var(--danger-soft-foreground); }
 
 /* Hints, stopped, sources, next steps, actions */
 .chat-hint { display: flex; align-items: center; gap: 6px; margin-top: 12px; font-size: 12px; line-height: 16px; color: var(--muted); }
-.chat-stopped { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.chat-stopped { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); }
+.chat-stopped > span { margin-right: 4px; }
 /* Sources are documents: quiet, borderless chips. */
 .chat-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .chat-source { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; height: 28px; padding: 0 10px 0 4px; border-radius: var(--radius-full); font-size: 12px; font-weight: 500; color: var(--foreground); background: var(--surface-secondary); transition: background-color var(--dur-fast); }

@@ -6,6 +6,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Page, PageHeader, Pager, SearchInput, Section, SkeletonRows, StatusChip, UserAvatar } from "@/components/ui";
+import { searchText } from "@/i18n/messages/search";
 import { resourceId } from "@/lib/api/client";
 import { fmtNum, plural, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -76,6 +77,7 @@ function matches(toks: readonly string[], ...texts: (string | undefined)[]) {
  */
 export function SearchPage() {
   const msg = useMessages();
+  const t = useMessages(searchText);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -113,7 +115,7 @@ export function SearchPage() {
     <Page width="narrow">
       <PageHeader title={msg.nav.search} />
       <div className="srch-top">
-        <SearchInput value={text} onChange={setText} label="Tìm kiếm" placeholder="Tìm tài liệu, kho tài liệu và cuộc trò chuyện" size="md" fullWidth autoFocus />
+        <SearchInput value={text} onChange={setText} label={t.label} placeholder={t.placeholder} size="md" fullWidth autoFocus />
       </div>
       {q ? (
         <>
@@ -121,11 +123,11 @@ export function SearchPage() {
           <button type="button" className="card card--action srch-ask" onClick={ask}>
             <ItemIcon icon={Sparkles} tone="accent" />
             <span className="grow stack">
-              <span className="medium">Hỏi AI</span>
+              <span className="medium">{t.askAi}</span>
               <span className="t-sm muted truncate">
                 <span translate="no">“{q}”</span>
                 {" · "}
-                {"Trả lời kèm nguồn"}
+                {t.withSources}
               </span>
             </span>
             <ArrowRight className="i muted" aria-hidden />
@@ -139,19 +141,20 @@ export function SearchPage() {
             setTab={(id) => {
               setPage(1);
               setQuery({ tab: id === "all" ? "" : id });
-              window.scrollTo({ top: 0 });
+              document.getElementById("scroll")?.scrollTo({ top: 0 });
             }}
             onClear={clear}
           />
         </>
       ) : (
-        <EmptyState icon={Search} title="Tìm kiếm trong không gian làm việc" description="Tìm tài liệu theo tên hoặc nội dung, kho tài liệu và các cuộc trò chuyện trước đây." />
+        <EmptyState icon={Search} title={t.emptyTitle} description={t.emptyDesc} />
       )}
     </Page>
   );
 }
 
 function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: string; page: number; setPage: (n: number) => void; setTab: (id: string) => void; onClear: () => void }) {
+  const t = useMessages(searchText);
   const ws = useWorkspace();
   const model = useKnowledgeModel();
   const canPeople = ws.can("members.create");
@@ -201,8 +204,8 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
   const convRows = (convs.data ?? []).filter((c) => matches(toks, c.displayName));
   const peopleGroup: Group = {
     id: "people",
-    // "Members", not "People": the dictionary's "People" is the Người dùng & phân quyền area.
-    label: "Thành viên",
+    // "Members", not "People": the dictionary's "People" is the users and permissions area.
+    label: t.group.people,
     count: memberPage.data ? (memberPage.total ?? (memberPage.page - 1) * peopleSize + memberRows.length) : null,
     atLeast: memberPage.total === undefined && memberPage.hasNext,
     error: memberPage.data ? null : memberPage.error,
@@ -229,7 +232,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
   const groups: Group[] = [
     {
       id: "docs",
-      label: "Tài liệu",
+      label: t.group.docs,
       count: docTotal,
       error: docs.data ? null : docs.error,
       retry: docs.refetch,
@@ -237,7 +240,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
         <>
           {understood.length ? (
             <p className="cat-interp cat-interp--compact">
-              <span className="cat-interp__k">Hiểu là</span>
+              <span className="cat-interp__k">{t.understood}</span>
               {understood.map((c) => (
                 <ConceptTag key={c} taxonomy={model.taxonomy} concept={c} />
               ))}
@@ -260,7 +263,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
     },
     listGroup({
       id: "kbs",
-      label: "Kho tài liệu",
+      label: t.group.kbs,
       count: bases.data ? kbRows.length : null,
       error: bases.data ? null : bases.error,
       retry: bases.refetch,
@@ -276,7 +279,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
             label={k.displayName}
             contentTitle
             description={k.collection?.description ? <span translate="no"><HighlightText text={k.collection.description} q={q} /></span> : undefined}
-            meta={locked ? <StatusChip label="Đã khóa" icon={Lock} size="sm" /> : plural(k.collection?.documentCount ?? 0, "document")}
+            meta={locked ? <StatusChip label={t.locked} icon={Lock} size="sm" /> : plural(k.collection?.documentCount ?? 0, "document")}
             href={k.itemType === "PERSONAL" ? "/knowledge/library?tab=files" : catalogHref({ filters: { kb: [resourceId(k.name)] } })}
           />
         );
@@ -284,7 +287,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
     }),
     listGroup({
       id: "convs",
-      label: "Cuộc trò chuyện",
+      label: t.group.convs,
       count: convs.data ? convRows.length : null,
       error: convs.data ? null : convs.error,
       retry: convs.refetch,
@@ -293,7 +296,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
         <ListItem
           key={c.name}
           lead={<ItemIcon icon={MessageSquare} size="sm" />}
-          title={<HighlightText text={c.displayName || "Cuộc trò chuyện mới"} q={q} />}
+          title={<HighlightText text={c.displayName || t.newConversation} q={q} />}
           label={c.displayName}
           contentTitle
           meta={rel(c.lastMessageTime ?? c.updateTime)}
@@ -321,11 +324,11 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
     return withProgress(
       <EmptyState
         icon={Search}
-        title={`Không có kết quả cho “${q}”`}
-        description="Hãy thử từ khác, hoặc hỏi AI ở trên — trợ lý trả lời từ mọi thứ bạn có quyền truy cập."
+        title={t.noResults({ q })}
+        description={t.noResultsDesc}
         actions={
           <Button variant="tertiary" onPress={onClear}>
-            Xóa tìm kiếm
+            {t.clear}
           </Button>
         }
         boxed
@@ -339,7 +342,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
         <div className="srch-back">
           <Button variant="ghost" size="sm" onPress={() => setTab("all")}>
             <ArrowLeft aria-hidden />
-            Tất cả kết quả
+            {t.allResults}
           </Button>
         </div>
         <Section title={`${open.label} · ${fmtNum(open.count ?? 0)}${open.atLeast ? "+" : ""}`}>
@@ -361,11 +364,11 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
   const more = (g: Group) =>
     g.id === "docs" ? (
       <LinkButton href={catalogHref({ q })} icon={ArrowRight}>
-        {(g.count ?? 0) > PER_GROUP ? `Xem tất cả ${fmtNum(g.count ?? 0)} trong mục Tài liệu` : "Mở trong mục Tài liệu"}
+        {(g.count ?? 0) > PER_GROUP ? t.seeAllInKnowledge({ count: fmtNum(g.count ?? 0) }) : t.openInKnowledge}
       </LinkButton>
     ) : (g.count ?? 0) > PER_GROUP || g.atLeast ? (
       <LinkButton onPress={() => setTab(g.id)} icon={ArrowRight}>
-        {`Xem tất cả ${fmtNum(g.count ?? 0)}${g.atLeast ? "+" : ""}`}
+        {t.seeAll({ count: `${fmtNum(g.count ?? 0)}${g.atLeast ? "+" : ""}` })}
       </LinkButton>
     ) : null;
 

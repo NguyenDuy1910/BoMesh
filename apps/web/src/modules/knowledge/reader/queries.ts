@@ -4,11 +4,13 @@ import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tan
 import { useCallback } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { readerText } from "@/i18n/messages/reader";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createIngestionRun, listContributionsPage } from "@/modules/curation/api";
 
-import { getItem, getItemPreview, itemName, quote, searchItems, testItemPermissions, type ItemPreview } from "../api";
+import { getItem, getItemPreview, itemName, quote, searchItems, type ItemPreview } from "../api";
 import { invalidateKnowledge, knowledgeKeys } from "../queries";
 import { conversationCitations, getItemRevision, listItemRevisions } from "./api";
 
@@ -88,18 +90,6 @@ export function useConversationCitations(conversation: string, item: string) {
   });
 }
 
-/** Whether the caller may (re)process this document (`ingestionRuns.create`). */
-export function useCanProcess(item: string, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id } = useWorkspace();
-  const query = useQuery({
-    queryKey: [...knowledgeKeys.itemPermissions(id, item), "process"],
-    queryFn: () => testItemPermissions(id, item, ["ingestionRuns.create"]),
-    enabled,
-    staleTime: 60_000,
-  });
-  return !!query.data?.includes("ingestionRuns.create");
-}
-
 /** Process / Process again / Process the update: one ingestion run for this document (never publishes). */
 export function useProcessDocument() {
   const { id } = useWorkspace();
@@ -108,7 +98,8 @@ export function useProcessDocument() {
     mutationFn: ({ item }: { item: string; title: string }) => createIngestionRun(id, { selector: { items: [itemName(id, item)] } }),
     onSuccess: (_run, { title }) => {
       invalidateKnowledge(qc, id);
-      toast(`Đang xử lý “${title}”`, { description: "Tài liệu sẽ đọc và tìm kiếm được sau vài phút." });
+      const t = textOf(readerText).page;
+      toast(t.processing({ title }), { description: t.processingDesc });
     },
     onError: (error) => toast(errorMessage(error), { tone: "danger" }),
   });

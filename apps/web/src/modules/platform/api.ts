@@ -5,7 +5,9 @@
  * `waitForOperation` polls until done.
  */
 
-import { api, ApiError, call, listAll, resourceId, type Schema } from "@/lib/api/client";
+import { platformText } from "@/i18n/messages/platform";
+import { api, ApiError, call, listAll, resourceId, statusError, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 import { DAY, lastSegment, mergeAuditPage, PLATFORM_WORKSPACE_ACTIONS, POLICY_MASK, type AuditCursor } from "./model";
 
@@ -37,14 +39,11 @@ export async function waitForOperation<T>(operation: Operation, { interval = 800
   let op = operation;
   const started = Date.now();
   while (!op.done) {
-    if (Date.now() - started > timeout) throw new Error("Việc này lâu hơn dự kiến. Hãy kiểm tra lại sau một phút.");
+    if (Date.now() - started > timeout) throw new Error(textOf(platformText).api.operationTimeout);
     await sleep(interval);
     op = await call(api.GET("/api/v1/operations/{operation}", { params: { path: { operation: resourceId(op.name) } } }));
   }
-  if (op.error) {
-    const reason = op.error.details?.find((d) => d.reason)?.reason;
-    throw new ApiError(op.error.message ?? "Đã xảy ra lỗi. Hãy thử lại.", 400, "FAILED_PRECONDITION", reason);
-  }
+  if (op.error) throw statusError(op.error);
   return op.response as T;
 }
 
@@ -69,10 +68,6 @@ export interface CreateWorkspaceInput {
 export async function createWorkspace(input: CreateWorkspaceInput): Promise<Workspace> {
   const op = await call(api.POST("/api/v1/workspaces", { body: input }));
   return waitForOperation<Workspace>(op);
-}
-
-export function getWorkspace(id: string): Promise<Workspace> {
-  return call(api.GET("/api/v1/workspaces/{workspace}", { params: { path: { workspace: id } } }));
 }
 
 export function suspendWorkspace(w: Workspace): Promise<Workspace> {
@@ -140,7 +135,7 @@ export async function summarizeUsage(window: UsageWindow): Promise<WorkspaceUsag
 export async function exportUsage(window: UsageWindow): Promise<string> {
   const op = await call(api.POST("/api/v1/workspaces:exportUsage", { body: { window } }));
   const result = await waitForOperation<Schema<"WorkspaceExportResponse">>(op);
-  if (!result.downloadUri) throw new Error("Đã xuất xong nhưng không có tệp. Hãy thử lại.");
+  if (!result.downloadUri) throw new Error(textOf(platformText).api.exportWithoutFile);
   return result.downloadUri;
 }
 

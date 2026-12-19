@@ -3,16 +3,13 @@ from __future__ import annotations
 import logging
 import tempfile
 from datetime import datetime
-from datetime import timedelta
 from datetime import timezone
 from typing import Any
 from pathlib import Path
 from urllib.parse import parse_qs
-from urllib.parse import quote
 from urllib.parse import urljoin
 from urllib.parse import urlparse
 
-import httpx
 from pydantic import BaseModel
 
 from ..file import FinxFileExtensions
@@ -244,59 +241,6 @@ def datetime_from_string(datetime_string: str) -> datetime:
     return datetime_object
 
 
-def confluence_refresh_tokens(
-    client_id: str, client_secret: str, cloud_id: str, refresh_token: str
-) -> dict[str, Any]:
-    # Refresh Confluence Cloud OAuth tokens and return updated credentials.
-    response = httpx.post(
-        CONFLUENCE_OAUTH_TOKEN_URL,
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data={
-            "grant_type": "refresh_token",
-            "client_id": client_id,
-            "client_secret": client_secret,
-            "refresh_token": refresh_token,
-        },
-        timeout=30,
-    )
-
-    response.raise_for_status()
-
-    try:
-        token_response = TokenResponse.model_validate_json(response.text)
-    except Exception:
-        raise RuntimeError("Confluence Cloud token refresh failed.")
-
-    now = datetime.now(timezone.utc)
-    expires_at = now + timedelta(seconds=token_response.expires_in)
-
-    new_credentials: dict[str, Any] = {}
-    new_credentials["confluence_access_token"] = token_response.access_token
-    new_credentials["confluence_refresh_token"] = token_response.refresh_token
-    new_credentials["created_at"] = now.isoformat()
-    new_credentials["expires_at"] = expires_at.isoformat()
-    new_credentials["expires_in"] = token_response.expires_in
-    new_credentials["scope"] = token_response.scope
-    new_credentials["cloud_id"] = cloud_id
-    return new_credentials
-
-
 def get_single_param_from_url(url: str, param: str) -> str | None:
     parsed_url = urlparse(url)
     return parse_qs(parsed_url.query).get(param, [None])[0]
-
-
-def get_start_param_from_url(url: str) -> int:
-    start_str = get_single_param_from_url(url, "start")
-    return int(start_str) if start_str else 0
-
-
-def update_param_in_path(path: str, param: str, value: str) -> str:
-    parsed_url = urlparse(path)
-    query_params = parse_qs(parsed_url.query)
-    query_params[param] = [value]
-    return (
-        path.split("?")[0]
-        + "?"
-        + "&".join(f"{k}={quote(v[0])}" for k, v in query_params.items())
-    )

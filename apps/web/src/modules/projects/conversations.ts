@@ -1,17 +1,26 @@
 "use client";
 
 import { api, call, resourceId, type Schema } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 
 /** Conversation API used by the conversation lists (the sidebar's Recent, project pages, the thread's ⋯ menu). */
 
 export type Conversation = Schema<"Conversation">;
 
-/** The caller's `count` most recently active conversations (one ListConversations page). */
-export async function listRecentConversations(workspace: string, count: number): Promise<Conversation[]> {
+/** One page of the caller's conversations, most recently active first; `more` says whether older ones remain. */
+export interface ConversationPage {
+  conversations: Conversation[];
+  more: boolean;
+}
+
+/** The caller's `count` most recently active conversations (one ListConversations page), optionally filtered (AIP-160). */
+export async function listRecentConversations(workspace: string, count: number, filter?: string): Promise<ConversationPage> {
   const page = await call(
-    api.GET("/api/v1/workspaces/{workspace}/conversations", { params: { path: { workspace }, query: { pageSize: count, orderBy: "lastMessageTime desc" } } }),
+    api.GET("/api/v1/workspaces/{workspace}/conversations", {
+      params: { path: { workspace }, query: { pageSize: count, orderBy: "lastMessageTime desc", ...(filter ? { filter } : {}) } },
+    }),
   );
-  return page.conversations ?? [];
+  return { conversations: page.conversations ?? [], more: Boolean(page.nextPageToken) };
 }
 
 /** Names per batch read: `name = "…"` terms stay under the server's 4096-character filter limit. */
@@ -81,7 +90,7 @@ export function undeleteConversation(
 
 /** Title shown for a conversation (server `displayName`; untitled ones read "New chat"). */
 export function conversationTitle(conversation: Conversation): string {
-  return conversation.displayName?.trim() || "Trò chuyện mới";
+  return conversation.displayName?.trim() || textOf().nav.newChat;
 }
 
 /** When the conversation was last active: last message, else creation. */

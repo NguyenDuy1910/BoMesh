@@ -3,6 +3,9 @@
  * shown (sheet, document, …), what it is called, its versions oldest first,
  * and the formats each version downloads as.
  */
+import { artifactsText, type ArtifactsText } from "@/i18n/messages/artifacts";
+import { textOf } from "@/lib/i18n";
+
 import type { Artifact, ArtifactRevision } from "./api.ts";
 
 /** Formats ExportArtifact renders (`mimeType`). */
@@ -84,7 +87,7 @@ export function extOf(mime: string | undefined | null): string {
 
 /** The file name a person recognizes: the title with its extension. */
 export function fileNameOf(artifact: Pick<Artifact, "displayName" | "mimeType">): string {
-  const title = artifact.displayName?.trim() || "Tệp chưa đặt tên";
+  const title = artifact.displayName?.trim() || textOf(artifactsText).file.untitled;
   const ext = extOf(artifact.mimeType);
   if (!ext || title.toLowerCase().endsWith(`.${ext}`)) return title;
   return `${title}.${ext}`;
@@ -95,23 +98,17 @@ export function baseName(fileName: string): string {
   return fileName.replace(/\.[^./]+$/, "") || fileName;
 }
 
-const FORMAT_LABEL: Readonly<Record<string, string>> = {
-  xlsx: "Bảng tính Excel",
-  xls: "Bảng tính Excel",
-  csv: "CSV",
-  tsv: "TSV",
-  docx: "Tài liệu Word",
-  doc: "Tài liệu Word",
-  md: "Markdown",
-  pdf: "PDF",
-  pptx: "PowerPoint",
-  txt: "Văn bản",
-};
+/** Formats with a name in the interface language; `FORMAT_NAME` are names in every language. */
+const FORMAT_KEY: Readonly<Record<string, "excel" | "word" | "text">> = { xlsx: "excel", xls: "excel", docx: "word", doc: "word", txt: "text" };
+const FORMAT_NAME: Readonly<Record<string, string>> = { csv: "CSV", tsv: "TSV", md: "Markdown", pdf: "PDF", pptx: "PowerPoint" };
 
 /** The format as the card names it ("Excel spreadsheet", "Markdown"). */
 export function formatLabel(mime: string | undefined | null): string {
   const ext = extOf(mime);
-  return FORMAT_LABEL[ext] ?? (ext ? ext.toUpperCase() : "Tệp");
+  const t = textOf(artifactsText);
+  const key = FORMAT_KEY[ext];
+  if (key) return t.format[key];
+  return FORMAT_NAME[ext] ?? (ext ? ext.toUpperCase() : t.file.file);
 }
 
 /* ═══════════════ Versions ═══════════════ */
@@ -130,22 +127,22 @@ export interface Version {
   revision: ArtifactRevision;
 }
 
-/** The title a version shows when it carries no summary. */
-export function versionSummary(revision: ArtifactRevision, n: number): string {
+/** The title a version shows when it carries no summary (`t`: the catalog in the language being rendered). */
+export function versionSummary(revision: ArtifactRevision, n: number, t: ArtifactsText = textOf(artifactsText)): string {
   const summary = revision.changeSummary?.trim();
   if (summary) return summary;
-  return n === 1 ? "Phiên bản đầu tiên" : revision.author === "USER" ? "Do bạn chỉnh sửa" : `Phiên bản ${n}`;
+  return n === 1 ? t.versions.first : revision.author === "USER" ? t.versions.editedByYou : t.versions.numbered(n);
 }
 
-/** Every version, oldest first (the API lists newest first). */
-export function versionsOf(revisions: readonly ArtifactRevision[]): Version[] {
+/** Every version, oldest first (the API lists newest first); `t` as for `versionSummary`. */
+export function versionsOf(revisions: readonly ArtifactRevision[], t: ArtifactsText = textOf(artifactsText)): Version[] {
   return revisions
     .map((revision) => {
       const n = revisionNumber(revision.name);
       return {
         n,
         name: revision.name ?? "",
-        summary: versionSummary(revision, n),
+        summary: versionSummary(revision, n, t),
         author: revision.author === "USER" ? ("you" as const) : ("assistant" as const),
         createTime: revision.createTime,
         sizeBytes: Number(revision.snapshot?.sizeBytes ?? 0) || 0,
@@ -174,21 +171,22 @@ export interface DownloadOption {
 /** The download menu of a version (preview `wk-dl`): converted formats for text, the original otherwise. */
 export function downloadOptions(view: FileView, mime: string | undefined | null): DownloadOption[] {
   const ext = extOf(mime) || "bin";
+  const t = textOf(artifactsText);
   switch (view) {
     case "csv":
       return [
-        { id: "csv", label: "Bảng tính dạng CSV", meta: ".csv", icon: "table", format: MIME.csv, ext: "csv" },
+        { id: "csv", label: t.format.csvSheet, meta: ".csv", icon: "table", format: MIME.csv, ext: "csv" },
         { id: "pdf", label: "PDF", meta: ".pdf", icon: "file", format: MIME.pdf, ext: "pdf" },
       ];
     case "markdown":
     case "text":
       return [
-        { id: "docx", label: "Tài liệu Word", meta: ".docx", icon: "file-text", format: MIME.docx, ext: "docx" },
+        { id: "docx", label: t.format.word, meta: ".docx", icon: "file-text", format: MIME.docx, ext: "docx" },
         { id: "pdf", label: "PDF", meta: ".pdf", icon: "file", format: MIME.pdf, ext: "pdf" },
         { id: "md", label: "Markdown", meta: ".md", icon: "file", format: MIME.markdown, ext: "md" },
       ];
     case "sheet":
-      return [{ id: "original", label: "Bảng tính Excel", meta: `.${ext}`, icon: "table", format: "original", ext }];
+      return [{ id: "original", label: t.format.excel, meta: `.${ext}`, icon: "table", format: "original", ext }];
     default:
       return [{ id: "original", label: formatLabel(mime), meta: `.${ext}`, icon: view === "document" ? "file-text" : "file", format: "original", ext }];
   }

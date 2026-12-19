@@ -4,11 +4,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useSyncExternalStore } from "react";
 
 import { toast } from "@/components/ui/Toast";
+import { libraryText } from "@/i18n/messages/library";
 import { errorMessage } from "@/lib/api/client";
+import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { createContribution, deleteContribution, resubmitContribution, uploadDocument, withdrawContribution } from "../api";
-import { invalidateKnowledge, knowledgeKeys } from "../queries";
+import { invalidateKnowledge } from "../queries";
 import { UNDO_WINDOW_MS } from "./components/parts";
 import type { ContributionView } from "./useContributionViews";
 
@@ -38,10 +40,7 @@ export function useContributionActions() {
   const qc = useQueryClient();
 
   return useMemo(() => {
-    const refresh = () => {
-      invalidateKnowledge(qc, ws);
-      void qc.invalidateQueries({ queryKey: knowledgeKeys.contributions(ws) });
-    };
+    const refresh = () => invalidateKnowledge(qc, ws);
     const fail = (e: unknown) => toast(errorMessage(e), { tone: "danger" });
 
     /** Puts a withdrawn contribution back up for review (same document, same base and note), then drops the withdrawn record. */
@@ -69,7 +68,7 @@ export function useContributionActions() {
         try {
           await withdrawContribution(ws, v.contribution.name ?? "", v.contribution.etag);
           refresh();
-          toast(`Đã rút lại “${v.title}”`, { undo: () => void submitAgain(v) });
+          toast(textOf(libraryText).actions.withdrawn({ title: v.title }), { undo: () => void submitAgain(v) });
           return true;
         } catch (e) {
           refresh();
@@ -91,7 +90,7 @@ export function useContributionActions() {
               setRemoving(next);
             });
         }, UNDO_WINDOW_MS);
-        toast(`Đã gỡ “${v.title}”`, {
+        toast(textOf(libraryText).actions.removed({ title: v.title }), {
           undo: () => {
             clearTimeout(timer);
             const next = new Set(removing);
@@ -106,12 +105,12 @@ export function useContributionActions() {
         try {
           let item: string | undefined;
           if (file) {
-            if (!member?.personalCollection) throw new Error("Bạn chưa có thư mục Tệp của tôi để tải tệp mới lên.");
+            if (!member?.personalCollection) throw new Error(textOf(libraryText).actions.noMyFiles);
             item = (await uploadDocument(ws, { parentItem: member.personalCollection, file })).name;
           }
           await resubmitContribution(ws, v.contribution.name ?? "", { item, changeSummary, etag: v.contribution.etag });
           refresh();
-          toast("Đã gửi duyệt lại");
+          toast(textOf(libraryText).actions.resubmitted);
           return true;
         } catch (e) {
           refresh();

@@ -10,14 +10,16 @@ import type { Item } from "@/modules/knowledge/api";
 import { useItemsByName } from "@/modules/knowledge/queries";
 
 import { projectsAdapter } from "./adapter";
-import { batchGetConversations, conversationTime, listRecentConversations, type Conversation } from "./conversations";
+import { batchGetConversations, conversationTime, listRecentConversations, type Conversation, type ConversationPage } from "./conversations";
 import type { Project, ProjectScope } from "./types";
 
 /** Query keys. Conversation keys are shared with the chat module: invalidate `conversationKeys.all` after creating one. */
 export const conversationKeys = {
   all: (ws: string) => [ws, "conversations"] as const,
   list: (ws: string) => [ws, "conversations", "list"] as const,
+  /** Prefix of the Recent pages (one key per page size). */
   recent: (ws: string) => [ws, "conversations", "recent"] as const,
+  pinned: (ws: string) => [ws, "conversations", "pinned"] as const,
 };
 export const projectKeys = {
   all: (ws: string) => [ws, "projects"] as const,
@@ -49,15 +51,33 @@ function useFiledConversations(names: readonly string[], enabled: boolean) {
   });
 }
 
-/** How many conversations the sidebar's Recent group lists (newest first). */
+/** How many unpinned conversations the sidebar's Recent group lists at first, and how many more each Show more adds. */
 export const RECENT_CONVERSATIONS = 20;
+/** Pinned conversations read at most (they all show, above the rest of Recent). */
+const PINNED_CONVERSATIONS = 100;
 
-/** The caller's most recently active conversations: one page, for the sidebar and New chat. A visitor has none (no call). */
-export function useRecentConversations(enabled = true) {
+/**
+ * The caller's `count` most recently active unpinned conversations: one page, for the sidebar and New chat. Pinned ones are
+ * {@link usePinnedConversations}. A growing `count` keeps showing the shorter list while the longer one loads. A visitor
+ * has none (no call).
+ */
+export function useRecentConversations(count = RECENT_CONVERSATIONS, enabled = true) {
   const { id, visitor } = useWorkspace();
-  return useQuery({
-    queryKey: conversationKeys.recent(id),
-    queryFn: () => listRecentConversations(id, RECENT_CONVERSATIONS),
+  return useQuery<ConversationPage>({
+    queryKey: [...conversationKeys.recent(id), count],
+    queryFn: () => listRecentConversations(id, count, "pinned = false"),
+    enabled: enabled && !visitor,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+}
+
+/** The caller's pinned conversations, most recently active first (they head the sidebar's Recent). A visitor has none. */
+export function usePinnedConversations(enabled = true) {
+  const { id, visitor } = useWorkspace();
+  return useQuery<ConversationPage>({
+    queryKey: conversationKeys.pinned(id),
+    queryFn: () => listRecentConversations(id, PINNED_CONVERSATIONS, "pinned = true"),
     enabled: enabled && !visitor,
     staleTime: 30_000,
   });

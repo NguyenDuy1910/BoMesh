@@ -32,10 +32,15 @@ pytestmark = pytest.mark.asyncio
 
 class RecordingSandbox:
     guidance = "Commands run in /home/sandbox."
+    bound = False
 
     def __init__(self) -> None:
         self.exports: list[dict[str, Any]] = []
         self.artifacts: tuple[SandboxArtifact, ...] = ()
+
+    async def read_file(self, path: str, *, max_bytes: int) -> bytes:
+        # What the pre-present checks see: a clean file.
+        return b"region,total\nnorth,3\n"
 
     async def promote_file(
         self, file_name: str, *, summary: str, source_ids: tuple[str, ...]
@@ -64,7 +69,7 @@ async def test_export_passes_retrieved_documents_and_attachments_as_sources() ->
                     output_index=0,
                     call_id="call_1",
                     name="export_sandbox_file",
-                    argument_deltas=['{"file_name":"report.csv"}'],
+                    argument_deltas=['{"file_name":"~/outputs/report.csv"}'],
                 ),
                 *completed("resp_a"),
             ],
@@ -112,7 +117,7 @@ async def test_export_passes_retrieved_documents_and_attachments_as_sources() ->
 
     assert sandbox.exports == [
         {
-            "file_name": "report.csv",
+            "file_name": "~/outputs/report.csv",
             "source_ids": ("retrieved-doc", "other-doc", "attached-doc"),
         }
     ]

@@ -1,0 +1,35 @@
+@use '../abstracts' as *;
+
+.icon {
+  width: 1.375rem;
+  height: 1.375rem;
+  flex-shrink: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+
+  &--sm {
+    width: 1rem;
+    height: 1rem;
+    stroke-width: 2;
+  }
+}
+
+.check-list {
+  display: grid;
+  gap: space(3);
+
+  &__item {
+    display: flex;
+    align-items: flex-start;
+    gap: space(3);
+    color: color('text');
+
+    .icon {
+      margin-top: 0.3em;
+      color: color('success');
+    }
+  }
+}

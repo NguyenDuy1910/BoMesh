@@ -44,6 +44,7 @@ from bomesh.services import analysis_version
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.retention import purge_time
 from bomesh.services.kernel.workspaces import WorkspaceResolver
+from bomesh.services.knowledge_curation.access import deciding_collection, is_reviewer
 from bomesh.services.knowledge_items import queries
 from bomesh.services.knowledge_items.indexing import ItemIngestionService
 from bomesh.services.knowledge_items.item_store import (
@@ -256,8 +257,9 @@ def require_document(item: Item, *, error: type[InvalidArgument | FailedPrecondi
         raise error("This method applies to DOCUMENT items only.")
 
 
-async def require_no_open_contribution(session: AsyncSession, item: Item) -> None:
-    if await has_open_contribution(session, item.id):
+async def require_no_open_contribution(session: AsyncSession, *items: Item) -> None:
+    """None of ``items`` is frozen by an open contribution (one statement for all of them)."""
+    if await has_open_contribution(session, *(item.id for item in items)):
         raise FailedPrecondition(
             "A contribution on this item is open; its content cannot change.",
             reason="CONTRIBUTION_OPEN",
@@ -698,15 +700,24 @@ class Projector:
         }
         others = [item_id for item_id in assessed if item_id not in shown]
         if others:
-            # Imported here: knowledge_curation imports this package.
-            from bomesh.services.knowledge_curation.access import is_reviewer
-
-            for contribution in await self._session.scalars(
-                select(Contribution).where(
-                    Contribution.item_id.in_(others),
-                    Contribution.state.in_(OPEN_CONTRIBUTION_STATES),
+            contributions = list(
+                await self._session.scalars(
+                    select(Contribution).where(
+                        Contribution.item_id.in_(others),
+                        Contribution.state.in_(OPEN_CONTRIBUTION_STATES),
+                    )
                 )
-            ):
+            )
+            # The grants on every deciding collection is_reviewer reads, loaded once.
+            await self._ctx.authorizer.collection_permissions_many(
+                self._ctx.principal,
+                [
+                    (collection_id, False)
+                    for contribution in contributions
+                    if (collection_id := deciding_collection(contribution)) is not None
+                ],
+            )
+            for contribution in contributions:
                 if contribution.item_id not in shown and await is_reviewer(
                     self._ctx.authorizer, self._ctx.principal, contribution
                 ):

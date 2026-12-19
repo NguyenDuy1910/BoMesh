@@ -1,7 +1,7 @@
 /**
- * Vietnamese interface messages (the interface is Vietnamese only for now). Written with the standard terminology
- * (product-language-guidelines §2) and Vietnamese style (localization §9). Keys are semantic and grouped by area;
- * values are strings, or functions for anything with parameters.
+ * Vietnamese interface messages, the source of truth for the shell-wide catalog (English: `en.ts`). Written with the
+ * standard terminology (product-language-guidelines §2) and Vietnamese style (localization §9). Keys are semantic and
+ * grouped by area; values are strings, or functions for anything with parameters.
  */
 
 const ALL = "Tất cả";
@@ -29,6 +29,36 @@ export const vi = {
     /** A list footer's range: "1–20 trên 87" (numbers already formatted). */
     range: ({ from, to, total }: { from: string; to: string; total: string }) => `${from}–${to} trên ${total}`,
     noResults: "0 kết quả",
+  },
+
+  /** The page description search engines and link previews show. */
+  meta: {
+    description: "BoMesh — không gian làm việc AI hiểu ngữ cảnh cho tài liệu của tổ chức bạn.",
+  },
+
+  /** Relative times and durations (`lib/format.ts`); numbers arrive formatted. */
+  time: {
+    justNow: "Vừa xong",
+    yesterday: "Hôm qua",
+    /** The word-only values inside a sentence ("Đã gửi hôm qua"). */
+    justNowInline: "vừa xong",
+    yesterdayInline: "hôm qua",
+    minutesAgo: (n: string) => `${n} phút trước`,
+    hoursAgo: (n: string) => `${n} giờ trước`,
+    daysAgo: (n: string) => `${n} ngày trước`,
+    inMinutes: (n: string) => `sau ${n} phút`,
+    inHours: (n: string) => `sau ${n} giờ`,
+    inDays: (n: string) => `sau ${n} ngày`,
+    seconds: (s: string) => `${s} giây`,
+    minutesSeconds: (m: string, s: string) => `${m} phút ${s} giây`,
+    hoursMinutes: (h: string, m: string) => `${h} giờ ${m} phút`,
+  },
+
+  /** The interface language picker (Preferences, account menu, sign-in pages, command palette). */
+  language: {
+    label: "Ngôn ngữ",
+    /** Command palette: the other language, named in itself. */
+    switchTo: ({ name }: { name: string }) => `Chuyển sang ${name}`,
   },
 
   /** Sidebar, its groups, route titles, section labels and the shell's own controls (PL §2.1). */
@@ -116,6 +146,10 @@ export const vi = {
       sourceChanged: ({ name }: { name: string }) => `“${name}” đã thay đổi`,
       someSourceChanged: "Một nguồn đã thay đổi",
       sourcesChanged: ({ count }: { count: number }) => `${count} nguồn đã thay đổi`,
+      /** Recent row marks and its last row (preview `conversations.js` `recentRow`, `sidebarRows`). */
+      answering: "Đang trả lời",
+      pinned: "Đã ghim",
+      showMore: "Xem thêm",
       /** A visitor's footer row, where the account button sits (preview `sidebar()` signed out). */
       signIn: "Đăng nhập",
       signInHint: "Để hỏi AI và mở tài liệu",

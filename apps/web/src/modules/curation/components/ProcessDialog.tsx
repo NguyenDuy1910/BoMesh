@@ -6,8 +6,10 @@ import { AlertCircle, Play } from "lucide-react";
 import { useState } from "react";
 
 import { LinkButton, Segmented, SwitchRow, toast } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { fmtSize, plural } from "@/lib/format";
+import { fmtSize } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
 import { ConceptPicker } from "@/modules/knowledge/components/ConceptPicker";
@@ -34,8 +36,6 @@ export interface ProcessRequest {
   collections: readonly string[];
 }
 
-const VISION_UNAVAILABLE = "Hệ thống chưa thiết lập cách đọc chữ trong hình ảnh. Hãy xử lý mà không đọc hình ảnh, hoặc nhờ quản trị viên nền tảng.";
-
 /**
  * The Process dialog (preview `M['cur-process']`): one decision — which concepts the assistant may use (All | Selected,
  * across the classification schemes; a whole branch at once) — one optional input (context for the AI) and the action.
@@ -47,6 +47,9 @@ export function ProcessDialog({ request, onClose, onStarted }: { request: Proces
 }
 
 function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest; onClose: () => void; onStarted: (run: IngestionRun, total: number | null) => void }) {
+  const m = useMessages();
+  const t = useMessages(curationText);
+  const p = t.process;
   const { id: ws } = useWorkspace();
   const { ctx, taxonomy } = useKnowledgeModel();
   const invalidate = useInvalidateCuration();
@@ -74,7 +77,7 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
   });
   const usualConcepts = [...new Set((usual.data ?? []).flat())];
   const loadable = (usual.data ?? []).some((list) => list.some((c) => !chosen.includes(c)));
-  const one = request.collections.length === 1 ? ctx.collectionNames?.get(request.collections[0]) || "kho tài liệu" : "";
+  const one = request.collections.length === 1 ? ctx.collectionNames?.get(request.collections[0]) || p.theCollection : "";
 
   const pickScope = (v: "all" | "chosen") => {
     setScope(v);
@@ -87,17 +90,10 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
     if (!chosen.length) setChosen(usualConcepts);
   }
 
-  const hint =
-    scope === "chosen"
-      ? chosen.length
-        ? `Ở các trục bạn chọn, trợ lý chỉ dùng ${plural(chosen.length, "concept")} này và các khái niệm nằm dưới chúng.`
-        : "Chọn các khái niệm trợ lý được dùng."
-      : `Trợ lý được dùng tất cả ${plural(assignable.length, "concept")} trong các trục phân loại của bạn.`;
-  const error = scope === "chosen" && tried && !chosen.length ? "Hãy chọn ít nhất một khái niệm, hoặc dùng tất cả." : "";
-  const title = all ? "Xử lý các tài liệu khớp" : `Xử lý ${plural(n, "document")}`;
-  const desc = all
-    ? "Trợ lý đọc và phân loại từng tệp. Bạn có thể tiếp tục làm việc."
-    : `Trợ lý đọc và phân loại từng tệp${bytes ? ` (tổng ${fmtSize(bytes)})` : ""}. Bạn có thể tiếp tục làm việc.`;
+  const hint = scope === "chosen" ? (chosen.length ? p.chosenHint(chosen.length) : p.chooseHint) : p.allHint(assignable.length);
+  const error = scope === "chosen" && tried && !chosen.length ? p.chooseError : "";
+  const title = all ? p.matchingTitle : p.title(n);
+  const desc = all ? p.matchingDescription : p.description({ size: bytes ? fmtSize(bytes) : "" });
 
   const submit = async () => {
     setTried(true);
@@ -116,7 +112,7 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
       invalidate();
       onStarted(run, all ? null : items.length);
     } catch (e) {
-      toast(e instanceof ApiError && e.reason === "VISION_MODEL_UNAVAILABLE" ? VISION_UNAVAILABLE : errorMessage(e), { tone: "danger" });
+      toast(e instanceof ApiError && e.reason === "VISION_MODEL_UNAVAILABLE" ? p.visionUnavailable : errorMessage(e), { tone: "danger" });
     } finally {
       setBusy(false);
     }
@@ -134,11 +130,11 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void submit()} isPending={busy}>
             <Play className="i" aria-hidden />
-            {all ? "Xử lý" : `Xử lý ${plural(n, "document")}`}
+            {all ? t.ops.process : p.title(n)}
           </Button>
         </>
       }
@@ -146,14 +142,14 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
       <div className="proc">
         <section className="proc-sec">
           <div className="proc-sec__head">
-            <h3 className="proc-sec__label">Khái niệm trợ lý được dùng</h3>
+            <h3 className="proc-sec__label">{p.conceptsLabel}</h3>
             <Segmented
               value={scope}
               onChange={pickScope}
-              label="Khái niệm trợ lý được dùng"
+              label={p.conceptsLabel}
               options={[
-                { value: "all", label: "Tất cả" },
-                { value: "chosen", label: "Đã chọn" },
+                { value: "all", label: m.common.all },
+                { value: "chosen", label: p.chosen },
               ]}
             />
           </div>
@@ -167,7 +163,7 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
                   setTried(false);
                 }}
               >
-                {one ? `Dùng các khái niệm thường dùng của ${one}` : "Dùng các khái niệm thường dùng của các kho tài liệu chứa chúng"}
+                {one ? p.useUsual({ collection: one }) : p.useUsualMany}
               </LinkButton>
             ) : null}
           </p>
@@ -179,7 +175,7 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
                 setTried(false);
               }}
               taxonomy={taxonomy}
-              label="Khái niệm đã chọn"
+              label={p.chosenConcepts}
               broad
               limit={5}
               quiet
@@ -195,11 +191,11 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
         </section>
         <section className="proc-sec">
           <div className="proc-sec__head">
-            <h3 className="proc-sec__label">Hình ảnh</h3>
+            <h3 className="proc-sec__label">{p.images}</h3>
           </div>
           <SwitchRow
-            title="Đọc chữ trong hình ảnh"
-            description="Trợ lý đọc mọi hình ảnh, như trang chiếu lưu dạng ảnh và sơ đồ. Chậm hơn; các trang PDF quét luôn được đọc."
+            title={p.readImages}
+            description={p.readImagesHelp}
             isSelected={readImages}
             isDisabled={busy}
             onChange={setReadImages}
@@ -208,18 +204,19 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
         <section className="proc-sec">
           <div className="proc-sec__head">
             <h3 className="proc-sec__label">
-              Ngữ cảnh cho AI<span className="label__opt">(không bắt buộc)</span>
+              {p.context}
+              <span className="label__opt">{p.optional}</span>
             </h3>
             {noteOpen || note ? null : (
               <LinkButton size="sm" onPress={() => setNoteOpen(true)}>
-                Thêm
+                {p.add}
               </LinkButton>
             )}
           </div>
           {noteOpen || note ? (
-            <TextField value={note} onChange={setNote} maxLength={NOTE_MAX} isDisabled={busy} aria-label="Ngữ cảnh cho AI">
-              <Label className="sr-only">Ngữ cảnh cho AI</Label>
-              <TextArea rows={2} autoFocus placeholder="VD: Quyết định và thông báo bản quét, 2015–2024" />
+            <TextField value={note} onChange={setNote} maxLength={NOTE_MAX} isDisabled={busy} aria-label={p.context}>
+              <Label className="sr-only">{p.context}</Label>
+              <TextArea rows={2} autoFocus placeholder={p.contextPlaceholder} />
             </TextField>
           ) : null}
         </section>

@@ -1,10 +1,12 @@
 "use client";
 
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import { spacesText } from "@/i18n/messages/spaces";
 import { ApiError, resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { textOf, useLang } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { batchGetItems, listRootCollections, type Item } from "@/modules/knowledge/api";
@@ -48,13 +50,6 @@ export const spacesKeys = {
 
 export function invalidateSpaces(qc: QueryClient, ws: string) {
   return qc.invalidateQueries({ queryKey: spacesKeys.all(ws) });
-}
-
-/** Refresh helper bound to the active workspace. */
-export function useInvalidateSpaces() {
-  const { id } = useWorkspace();
-  const qc = useQueryClient();
-  return useCallback(() => invalidateSpaces(qc, id), [qc, id]);
 }
 
 /**
@@ -211,10 +206,13 @@ export function useUpNext({ space, limit = 6, queue = true }: { space?: string; 
   const scope = space ? resourceId(space) : "";
   const inScope = (spaces.data ?? []).filter((s) => (scope ? resourceId(s.name) === scope : !!s.callerRole));
   const scopeKey = inScope.map((s) => `${resourceId(s.name)}:${s.callerRole ?? ""}`).join(",");
+  // Titles and action labels are display text: the language is part of the key.
+  const lang = useLang();
   return useQuery({
-    queryKey: [...spacesKeys.upNext(id, scope || "mine"), scopeKey, limit, queue],
+    queryKey: [...spacesKeys.upNext(id, scope || "mine"), scopeKey, limit, queue, lang],
     enabled: hasModule("spaces") && spaces.isSuccess,
     queryFn: async (): Promise<UpNextItem[]> => {
+      const t = textOf(spacesText).upNext;
       const since = new Date(Date.now() - 2 * DAY).toISOString();
       const out: UpNextItem[] = [];
       await Promise.all(
@@ -230,7 +228,7 @@ export function useUpNext({ space, limit = 6, queue = true }: { space?: string; 
               kind: "event",
               space: sid,
               spaceName: s.displayName,
-              action: scope ? undefined : { label: "Mở", href: `/space/${sid}` },
+              action: scope ? undefined : { label: t.open, href: `/space/${sid}` },
               event: e,
             });
           }
@@ -245,12 +243,12 @@ export function useUpNext({ space, limit = 6, queue = true }: { space?: string; 
             if (first && open) {
               out.push({
                 id: `queue-${sid}`,
-                title: `${plural(open, services?.totalSize ? "request" : "question")} đang chờ`,
+                title: t.waiting(plural(open, services?.totalSize ? "request" : "question")),
                 at: first.dueTime ?? first.createTime ?? "",
                 kind: "queue",
                 space: sid,
                 spaceName: s.displayName,
-                action: { label: "Hàng đợi duyệt", href: `/space/${sid}?tab=queue` },
+                action: { label: t.reviewQueue, href: `/space/${sid}?tab=queue` },
               });
             }
           }
@@ -262,12 +260,12 @@ export function useUpNext({ space, limit = 6, queue = true }: { space?: string; 
           const sid = resourceId(r.space);
           out.push({
             id: r.name ?? "",
-            title: r.title || r.question || "Yêu cầu",
+            title: r.title || r.question || t.request,
             at: r.updateTime ?? r.createTime ?? "",
             kind: "reply",
             space: sid || undefined,
             spaceName: (spaces.data ?? []).find((s) => resourceId(s.name) === sid)?.displayName,
-            action: { label: "Trả lời", href: `/requests/${resourceId(r.name)}`, strong: true },
+            action: { label: t.reply, href: `/requests/${resourceId(r.name)}`, strong: true },
           });
         }
       }

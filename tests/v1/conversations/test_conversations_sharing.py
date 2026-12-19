@@ -126,7 +126,7 @@ async def test_people_share_is_refiltered_for_every_reader(chat: Chat) -> None:
         )
     owner_view = (await _messages(chat, code, chat.member)).json()["messages"][1]
     assert owner_view["text"] == "Free on weekends [1]."
-    assert owner_view["citations"] == [{"available": False}]
+    assert owner_view["citations"] == [{"available": False, "markers": [17]}]
 
 
 async def test_deleted_conversations_and_revoked_shares_stop_resolving(chat: Chat) -> None:

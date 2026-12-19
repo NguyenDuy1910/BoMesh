@@ -299,7 +299,8 @@ async def _attention(
         found = list(await session.scalars(ids.limit(2)))
         if not found:
             continue
-        count = await _count(session, ids)
+        # One row under LIMIT 2 is the whole result; only two need the count.
+        count = 1 if len(found) == 1 else await _count(session, ids)
         target = single(found[0]) if count == 1 else collection
         items.append(AttentionItem(kind, count, target))
     return tuple(items)

@@ -5,7 +5,6 @@ from __future__ import annotations
 from uuid import UUID
 
 from pydantic import Field
-from sqlalchemy import func
 
 from api.aip import filtering
 from api.aip.fieldmask import MutableFields
@@ -159,7 +158,7 @@ def _owner_reference(name: str) -> UUID | None:
 
 CONNECTION_FILTERS = FilterSchema(
     {
-        "state": filtering.enum(func.upper(IntegrationConnection.status), CONNECTION_STATES),
+        "state": filtering.stored_enum(IntegrationConnection.status, CONNECTION_STATES),
         "connector": filtering.resource_name(
             IntegrationConnection.connector_key, lambda name: parse_connector(name)
         ),

@@ -202,16 +202,21 @@ D.usage = { questions: Array.from({ length: 30 }, (_, i) => Math.round(420 + 180
 
 /* Conversations. Citations are written as an author knows them — { n, item, highlights: [{ pageNumber }], quote }: the page
    the passage is on; the mock index (content.js, X.cite.resolve) fills revision, structureVersion, refs, location and the
-   highlights indexing locates (boxes on the page, a sheet's cell range) the way ingestion does. c2's [2] was read from a
-   content version that has since been replaced (the spreadsheet was processed again): it still opens on its regions. */
+   highlights indexing locates (boxes on the page, a sheet's cell range) the way ingestion does. `markers` names the answer's
+   [n] markers a citation stands behind, by their order in the text (the API gives their text offsets): one document cited
+   for three claims is three citations, each marker opening its own passage. c2's [2] was read from a content version that
+   has since been replaced (the spreadsheet was processed again): it still opens on its regions. */
 D.convs = [
   { id: 'c1', title: 'Per diem for international travel', at: ago(35 * MIN), scope: [], messages: [
     { id: 'm1', role: 'user', text: 'What is the per diem for international travel, and do I need receipts for meals?' },
     { id: 'm2', role: 'assistant', activity: [{ kind: 'search', label: 'Searched HR Policies and Finance & Procurement', detail: '3 searches · 6 relevant passages' }],
       text: 'For international travel, the meal per diem is **USD 75 per day**, and it replaces itemized meal receipts for trips longer than one day [1].\n\nA few rules apply:\n- On the first and last day of travel you receive **75% of the daily rate** [1].\n- If a client or conference provides a meal, deduct that portion: 20% breakfast, 30% lunch, 50% dinner [1].\n- Hotel, airfare and ground transport still need itemized receipts, submitted within **30 days of returning** [2].\n\nFor high-cost cities listed in Appendix B, your manager can approve up to USD 110 per day before you travel [1].',
       citations: [
-        { n: 1, item: 'd-hr-travel', highlights: [{ pageNumber: 4 }], quote: 'Employees traveling internationally receive a meal per diem of USD 75 per calendar day. The per diem replaces itemized meal receipts for trips longer than one day.' },
-        { n: 2, item: 'd-hr-handbook', highlights: [{ pageNumber: 31 }], quote: 'Expenses for lodging, airfare and ground transportation must be supported by itemized receipts and submitted within 30 days of the employee’s return.' },
+        { n: 1, markers: [0], item: 'd-hr-travel', highlights: [{ pageNumber: 4 }], quote: 'Employees traveling internationally receive a meal per diem of USD 75 per calendar day. The per diem replaces itemized meal receipts for trips longer than one day.' },
+        { n: 1, markers: [1], item: 'd-hr-travel', highlights: [{ pageNumber: 4 }], quote: 'On the first and last day of travel you receive 75% of the daily rate.' },
+        { n: 1, markers: [2], item: 'd-hr-travel', highlights: [{ pageNumber: 4 }], quote: 'When a client, conference or hotel provides a meal, deduct its share of the daily rate: 20% for breakfast, 30% for lunch and 50% for dinner.' },
+        { n: 2, markers: [3], item: 'd-hr-handbook', highlights: [{ pageNumber: 31 }], quote: 'Expenses for lodging, airfare and ground transportation must be supported by itemized receipts and submitted within 30 days of the employee’s return.' },
+        { n: 1, markers: [4], item: 'd-hr-travel', highlights: [{ pageNumber: 6 }], quote: 'Your manager can approve a per diem of up to the rate below before you travel.' },
       ] },
   ] },
   { id: 'c2', title: 'Pending reimbursements over $500', at: ago(3 * HOUR), scope: ['kb-fin'], messages: [
@@ -229,7 +234,8 @@ D.convs = [
   { id: 'c5', title: 'Contractor onboarding steps', at: ago(3 * DAY), scope: [], messages: [] },
   { id: 'c6', title: 'QBR outline for Acme', at: ago(5 * DAY), scope: [], messages: [] },
   { id: 'c7', title: 'Remote work equipment stipend', at: ago(6 * DAY), scope: [], messages: [] },
-  { id: 'c8', title: 'Vendor security review checklist', at: ago(12 * DAY), scope: [], messages: [] },
+  // Pinned: stays at the top of Recent although it's the oldest.
+  { id: 'c8', title: 'Vendor security review checklist', at: ago(12 * DAY), scope: [], pinned: true, messages: [] },
   // Ben Walker's conversation, shared with Minh (features/shares.js): Minh reads it live and read-only.
   { id: 'c9', title: 'SSO setup steps for customers', at: ago(16 * DAY), scope: ['kb-product'], owner: 'u-ben', messages: [] },
 ];

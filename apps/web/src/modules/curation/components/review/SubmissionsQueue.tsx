@@ -7,9 +7,12 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { BulkBar, ErrorState, FileIcon, NoMatches, Pager, SearchInput, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import { curationCoreText } from "@/i18n/messages/curation-core";
+import { reviewText } from "@/i18n/messages/review";
 import { resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
-import { fmtNum, plural, relInline } from "@/lib/format";
+import { fmtNum, relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { getContribution } from "@/modules/knowledge/api";
 import { LifecycleChip } from "@/modules/knowledge/components/LifecycleChip";
@@ -99,11 +102,13 @@ function useAnalyzingWatch(loaded: readonly Submission[], loadedAt: number) {
  */
 export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: ReactNode }) {
   const { id: ws, can } = useWorkspace();
+  const t = useMessages(reviewText);
+  const core = useMessages(curationCoreText);
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const held = useHeldDecisions();
-  const taxonomy = useTaxonomy().data;
+  const taxonomy = useTaxonomy("classification").data;
   const bases = useReviewableBases();
   const invalidate = useInvalidateCuration();
 
@@ -155,12 +160,12 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
   const [readyTotal] = useCounts([{ of: "contributions", filter: REVIEW_READY }]).data;
   const queueTotal = Math.max(0, (readyTotal ?? 0) - heldContributions(held).length);
   const long = queueTotal > MANY;
-  const chips = QUEUE_FILTERS.filter(([k]) => k !== "all");
+  const chips = QUEUE_FILTERS.filter((k) => k !== "all");
   const chipCounts = useCounts(
-    chips.map(([k]) => ({ of: "contributions", filter: reviewFilter({ queue: k, collection: "", q: "" }, ws) })),
+    chips.map((k) => ({ of: "contributions", filter: reviewFilter({ queue: k, collection: "", q: "" }, ws) })),
     { enabled: long || filtered },
   ).data;
-  const chipCount = (k: QueueFilter) => (k === "all" ? queueTotal : (chipCounts[chips.findIndex(([c]) => c === k)] ?? 0));
+  const chipCount = (k: QueueFilter) => (k === "all" ? queueTotal : (chipCounts[chips.findIndex((c) => c === k)] ?? 0));
 
   const memberNames = useMemberNames(subs.flatMap((s) => [s.contribution.contributor, ...(s.contribution.events ?? []).map((e) => e.actor)]));
   // Targets are often folders: name them by their path ("Root › Folder").
@@ -178,7 +183,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
             sub: s,
             name: c.name ?? "",
             id: resourceId(c.name),
-            title: (s.item?.displayName || fileName || "Tài liệu chưa đặt tên").replace(/\.[a-z0-9]{1,5}$/i, ""),
+            title: (s.item?.displayName || fileName || core.untitled).replace(/\.[a-z0-9]{1,5}$/i, ""),
             displayName: s.item?.displayName || fileName,
             fileName,
             mime: s.item?.document?.mimeType ?? "",
@@ -191,7 +196,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
             flags: flagsOf(c),
           };
         }),
-    [subs, held, memberNames, baseNames],
+    [subs, held, memberNames, baseNames, core.untitled],
   );
 
   // The server filtered and searched them.
@@ -327,7 +332,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
     holdDecision({
       names: [...ids],
       message,
-      undoneMessage: subs.length === 1 ? `“${first.title}” đã quay lại chờ duyệt` : `${plural(subs.length, "document")} đã quay lại chờ duyệt`,
+      undoneMessage: subs.length === 1 ? t.submissions.backInReviewOne(first.title) : t.submissions.backInReviewMany(subs.length),
       send: async (init) => {
         await Promise.all(subs.map((v) => send(v, init)));
       },
@@ -372,11 +377,11 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
     if (!d || (v.sub.contribution.kind === "NEW_DOCUMENT" && !cleanName(d.title))) return;
     const msg =
       v.sub.contribution.kind === "NEW_REVISION"
-        ? `Đã công bố “${v.title}” thành phiên bản mới. Hãy xử lý ở mục “Đang xử lý” để tìm kiếm dùng phiên bản mới.`
-        : `Đã công bố “${titleOf(v, d) ?? v.title}” vào ${baseNames.get(d.kb) || "kho tài liệu chứa tài liệu"}. Tài liệu đang được index.`;
+        ? t.submissions.publishedVersion(v.title)
+        : t.submissions.publishedTo({ title: titleOf(v, d) ?? v.title, collection: baseNames.get(d.kb) || t.submissions.itsCollection });
     const item = v.sub.item;
     if (item && needsAcknowledgement(item)) {
-      openAcknowledge({ mode: "approve", item, audience: baseNames.get(d.kb) ? `Người đọc của ${baseNames.get(d.kb)}` : undefined, onConfirm: (note) => run([v], (x, init) => approveOne(x, d, init, note), msg) });
+      openAcknowledge({ mode: "approve", item, audience: baseNames.get(d.kb) ? t.submissions.readersOf(baseNames.get(d.kb) ?? "") : undefined, onConfirm: (note) => run([v], (x, init) => approveOne(x, d, init, note), msg) });
       return;
     }
     run([v], (x, init) => approveOne(x, d, init), msg);
@@ -389,17 +394,19 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
     const busy = subs.filter((v) => v.analyzing);
     const noBase = subs.filter((v) => !busy.includes(v) && !flagged.includes(v) && !draftOf(v)?.kb && v.sub.contribution.kind !== "NEW_REVISION");
     const ok = subs.filter((v) => !flagged.includes(v) && !busy.includes(v) && !noBase.includes(v));
-    const skipped = [flagged.length && `${flagged.length} có cảnh báo`, busy.length && `${busy.length} vẫn đang được phân tích`, noBase.length && `${noBase.length} chưa có kho tài liệu`]
-      .filter(Boolean)
-      .join(" và ");
+    const say = t.submissions;
+    const skipped = say.skippedList(
+      [flagged.length && say.skippedFlagged(flagged.length), busy.length && say.skippedAnalyzing(busy.length), noBase.length && say.skippedNoCollection(noBase.length)].filter(
+        (x): x is string => !!x,
+      ),
+    );
     if (!ok.length) {
-      toast(`Chưa công bố gì: ${skipped || "hãy chọn tài liệu chờ duyệt trước"}. Hãy duyệt từng mục một.`, { tone: "danger" });
+      toast(skipped ? say.nothingPublished(skipped) : say.nothingSelected, { tone: "danger" });
       return;
     }
     const decisions = new Map(ok.map((v) => [v.name, draftOf(v)!]));
     const versions = ok.filter((v) => v.sub.contribution.kind === "NEW_REVISION").length;
-    const after = versions ? ` · ${versions} phiên bản mới cần xử lý ở mục Đang xử lý` : "";
-    run(ok, (x, init) => approveOne(x, decisions.get(x.name)!, init), `Đã công bố ${plural(ok.length, "document")}${after}${skipped ? ` · đã bỏ qua ${skipped}` : ""}`);
+    run(ok, (x, init) => approveOne(x, decisions.get(x.name)!, init), say.bulkPublished({ n: ok.length, versions, skipped }));
     // Keep the skipped ones selected so they're easy to find.
     setSelected(new Set([...flagged, ...busy, ...noBase].map((v) => v.name)));
   };
@@ -422,9 +429,9 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
     if (!subs.length) return;
     const one = subs.length === 1;
     if (decide.mode === "changes") {
-      run(subs, (x, init) => requestContributionChanges(ws, x.name, message, x.sub.contribution.etag, init), one && subs[0].contributor ? `Đã yêu cầu ${subs[0].contributor} chỉnh sửa` : "Cần chỉnh sửa");
+      run(subs, (x, init) => requestContributionChanges(ws, x.name, message, x.sub.contribution.etag, init), one && subs[0].contributor ? t.common.askedChanges(subs[0].contributor) : t.common.changesRequested);
     } else {
-      run(subs, (x, init) => rejectContribution(ws, x.name, message, x.sub.contribution.etag, init), one ? `Đã từ chối “${subs[0].title}”` : `Đã từ chối ${plural(subs.length, "submission")}`);
+      run(subs, (x, init) => rejectContribution(ws, x.name, message, x.sub.contribution.etag, init), one ? t.common.declinedOne(subs[0].title) : t.submissions.declinedMany(subs.length));
     }
   };
 
@@ -452,11 +459,11 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
   // Collection: the target collections of the loaded submissions (`targetCollection`), and a preset one.
   const kbOptions = [
     ...new Map([
-      ...views.flatMap((v) => (v.sub.contribution.targetCollection ? [[resourceId(v.sub.contribution.targetCollection), baseNames.get(v.sub.contribution.targetCollection) || "Kho tài liệu"] as const] : [])),
-      ...(kb && !views.some((v) => resourceId(v.sub.contribution.targetCollection) === resourceId(kb)) ? [[resourceId(kb), baseNames.get(`workspaces/${ws}/items/${resourceId(kb)}`) || "Kho tài liệu"] as const] : []),
+      ...views.flatMap((v) => (v.sub.contribution.targetCollection ? [[resourceId(v.sub.contribution.targetCollection), baseNames.get(v.sub.contribution.targetCollection) || t.common.collection] as const] : [])),
+      ...(kb && !views.some((v) => resourceId(v.sub.contribution.targetCollection) === resourceId(kb)) ? [[resourceId(kb), baseNames.get(`workspaces/${ws}/items/${resourceId(kb)}`) || t.common.collection] as const] : []),
     ]).entries(),
   ].sort((a, b) => a[1].localeCompare(b[1]));
-  const canFilter = filtered || kbOptions.length > 1 || chips.some(([k]) => chipCount(k) > 0);
+  const canFilter = filtered || kbOptions.length > 1 || chips.some((k) => chipCount(k) > 0);
   const ids = rows.map((v) => v.name);
   const n = ids.filter((id) => picked.includes(id)).length;
   const toggleAll = (on: boolean) => setSelected(on ? new Set([...picked, ...ids]) : new Set(picked.filter((id) => !ids.includes(id))));
@@ -473,24 +480,24 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
         <div className={`cur-queue${n ? " has-sel" : ""}`} ref={queueRef}>
           {long || q || ((long || filtered) && canFilter) ? (
             <div className="cur-queue__tools">
-              {long || q ? <SearchInput value={q} onChange={setQ} placeholder="Tìm theo tên" fullWidth /> : null}
+              {long || q ? <SearchInput value={q} onChange={setQ} placeholder={t.submissions.searchByName} fullWidth /> : null}
               {(long || filtered) && canFilter ? (
                 <div className="cur-queue__filters">
                   <MenuFilter
-                    label={[filter !== "all" && QUEUE_FILTERS.find(([k]) => k === filter)?.[1], kb && kbOptions.find(([k]) => k === resourceId(kb))?.[1]].filter(Boolean).join(" · ")}
+                    label={[filter !== "all" && core.queueFilters[filter], kb && kbOptions.find(([k]) => k === resourceId(kb))?.[1]].filter(Boolean).join(" · ")}
                     sections={[
                       {
-                        title: "Hiển thị",
+                        title: t.submissions.show,
                         value: filter,
-                        options: QUEUE_FILTERS.filter(([k]) => k === "all" || k === filter || chipCount(k) > 0).map(([k, label]) => ({
+                        options: QUEUE_FILTERS.filter((k) => k === "all" || k === filter || chipCount(k) > 0).map((k) => ({
                           value: k,
-                          label,
+                          label: core.queueFilters[k],
                           meta: fmtNum(chipCount(k)),
                         })),
                         onChange: (v) => setFilter(v as QueueFilter),
                       },
                       ...(kbOptions.length > 1 || kb
-                        ? [{ title: "Kho tài liệu", value: resourceId(kb), options: [{ value: "", label: "Tất cả kho tài liệu" }, ...kbOptions.map(([value, label]) => ({ value, label, data: true }))], onChange: setKb }]
+                        ? [{ title: t.common.collection, value: resourceId(kb), options: [{ value: "", label: t.common.allCollections }, ...kbOptions.map(([value, label]) => ({ value, label, data: true }))], onChange: setKb }]
                         : []),
                     ]}
                     onClear={filtered ? () => {
@@ -504,12 +511,12 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
           ) : null}
           {n ? (
             <div className="cur-queue__sel">
-              <Checkbox isSelected={n === ids.length} isIndeterminate={n < ids.length} onChange={toggleAll} aria-label="Chọn tất cả">
+              <Checkbox isSelected={n === ids.length} isIndeterminate={n < ids.length} onChange={toggleAll} aria-label={t.submissions.selectAll}>
                 <Checkbox.Content>
                   <Checkbox.Control>
                     <Checkbox.Indicator />
                   </Checkbox.Control>
-                  <span className="checkbox__label">{n === ids.length ? "Đã chọn tất cả" : "Chọn tất cả"}</span>
+                  <span className="checkbox__label">{n === ids.length ? t.submissions.allSelected : t.submissions.selectAll}</span>
                 </Checkbox.Content>
               </Checkbox>
             </div>
@@ -534,7 +541,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
             </div>
           ) : (
             <div className="cur-queue__none">
-              <NoMatches what="bài gửi" onClear={clearFilters} />
+              <NoMatches what={t.common.submissions} onClear={clearFilters} />
             </div>
           )}
           {total > REVIEW_PAGE || page > 1 ? (
@@ -577,11 +584,11 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
       <BulkBar count={n} onClear={() => setSelected(new Set())}>
         <Button variant="ghost" size="sm" onPress={() => openDecide("decline", views.filter((v) => picked.includes(v.name)))}>
           <CircleX className="i" aria-hidden />
-          Từ chối…
+          {t.submissions.declineMenu}
         </Button>
         <Button variant="secondary" size="sm" onPress={bulkApprove}>
           <Check className="i" aria-hidden />
-          Duyệt và công bố
+          {t.submissions.approve}
         </Button>
       </BulkBar>
       <DecideDialog request={decide} onClose={() => setDecide(null)} onSubmit={submitDecide} />
@@ -598,6 +605,7 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
 
 function QueueItem({ view: v, active, checked, onCheck, onPick }: { view: SubView; active: boolean; checked: boolean; onCheck: (on: boolean) => void; onPick: () => void }) {
   const c = v.sub.contribution;
+  const t = useMessages(reviewText).submissions;
   const shown = v.flags.filter((f, i, all) => all.findIndex((x) => x.type === f.type) === i);
   return (
     <div
@@ -618,7 +626,7 @@ function QueueItem({ view: v, active, checked, onCheck, onPick }: { view: SubVie
       }}
     >
       <span className="cur-item__check">
-        <Checkbox isSelected={checked} onChange={onCheck} aria-label={`Chọn ${v.title}`}>
+        <Checkbox isSelected={checked} onChange={onCheck} aria-label={t.select(v.title)}>
           <Checkbox.Content>
             <Checkbox.Control>
               <Checkbox.Indicator />

@@ -9,12 +9,14 @@ import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { Tip } from "@/components/ui/Tip";
 import { toast } from "@/components/ui/Toast";
+import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { KnowledgeModal } from "../../components/KnowledgeModal";
 import { createAccessRequest } from "../api";
-import { ROLE_DESC, ROLE_LABEL, type Item } from "../model";
+import type { Item } from "../model";
 import { basesKeys, useMyAccessRequest } from "../queries";
 import { ownersLabel } from "./parts";
 
@@ -29,12 +31,14 @@ export interface RequestAccessDialogProps {
 export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAccessDialogProps) {
   const { id } = useWorkspace();
   const qc = useQueryClient();
+  const tt = useMessages(collectionsText);
+  const t = tt.request;
   const [role, setRole] = useState<"viewer" | "editor">("viewer");
   const [note, setNote] = useState("");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const noteRef = useRef<HTMLTextAreaElement>(null);
-  const error = touched && !note.trim() ? "Cho chủ sở hữu biết lý do bạn cần quyền truy cập." : "";
+  const error = touched && !note.trim() ? t.reasonRequired : "";
   const owners = ownersLabel(base);
 
   function close() {
@@ -56,7 +60,7 @@ export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAcces
       await createAccessRequest(id, { base, role, reason: note.trim() });
       await qc.invalidateQueries({ queryKey: basesKeys.requests(id) });
       close();
-      toast(`Đã gửi yêu cầu đến chủ sở hữu của ${base.displayName ?? ""}`);
+      toast(t.sent({ name: base.displayName ?? "" }));
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -71,8 +75,8 @@ export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAcces
       guard={busy}
       size="md"
       icon={Lock}
-      title="Yêu cầu quyền truy cập"
-      description={`Hãy đề nghị chủ sở hữu ${base.displayName ?? ""} chia sẻ với bạn.`}
+      title={t.title}
+      description={t.description({ name: base.displayName ?? "" })}
       footerStart={
         owners ? (
           <span className="row gap-6 t-xs muted">
@@ -84,34 +88,34 @@ export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAcces
       footer={
         <>
           <Button variant="ghost" onPress={close} isDisabled={busy}>
-            Hủy
+            {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void send()} isPending={busy}>
             {busy ? null : <Send className="i" aria-hidden />}
-            Gửi yêu cầu
+            {t.send}
           </Button>
         </>
       }
     >
       <div className="kn-form">
         <div className="field kb-req-access">
-          <span className="label">Quyền truy cập bạn cần</span>
+          <span className="label">{t.accessYouNeed}</span>
           <ChoiceGroup
-            label="Quyền truy cập bạn cần"
+            label={t.accessYouNeed}
             columns={2}
             value={role}
             onChange={setRole}
             isDisabled={busy}
             options={[
-              { value: "viewer", title: ROLE_LABEL.viewer, description: ROLE_DESC.viewer, icon: Eye },
-              { value: "editor", title: ROLE_LABEL.editor, description: ROLE_DESC.editor, icon: Pencil },
+              { value: "viewer", title: tt.roles.viewer.label, description: tt.roles.viewer.desc, icon: Eye },
+              { value: "editor", title: tt.roles.editor.label, description: tt.roles.editor.desc, icon: Pencil },
             ]}
           />
         </div>
         <TextField className="field" value={note} onChange={setNote} isRequired isInvalid={!!error} isDisabled={busy}>
-          <Label>Lý do</Label>
-          <TextArea ref={noteRef} rows={3} maxLength={300} placeholder="VD: Tôi cần giờ chốt quyết toán để rà soát sự cố" />
-          {error ? <FieldError>{error}</FieldError> : <Description>Chủ sở hữu sẽ thấy nội dung này cùng yêu cầu của bạn.</Description>}
+          <Label>{t.reason}</Label>
+          <TextArea ref={noteRef} rows={3} maxLength={300} placeholder={t.reasonPlaceholder} />
+          {error ? <FieldError>{error}</FieldError> : <Description>{t.reasonHint}</Description>}
         </TextField>
       </div>
     </KnowledgeModal>
@@ -124,15 +128,16 @@ export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAcces
  */
 export function RequestAccessCta({ base, variant = "secondary", size = "sm" }: { base: Item; variant?: "primary" | "secondary"; size?: "sm" | "md" }) {
   const { hasModule } = useWorkspace();
+  const t = useMessages(collectionsText).request;
   const mine = useMyAccessRequest(base.name);
   const [open, setOpen] = useState(false);
-  if (mine.data) return <StatusChip label="Đang chờ" tone="warning" icon={Clock} size={size === "sm" ? "sm" : "md"} />;
+  if (mine.data) return <StatusChip label={t.pending} tone="warning" icon={Clock} size={size === "sm" ? "sm" : "md"} />;
   if (!hasModule("requests")) {
     return (
-      <Tip content="Yêu cầu quyền truy cập đang tắt trong không gian làm việc này. Hãy hỏi trực tiếp chủ sở hữu.">
+      <Tip content={t.off}>
         <Button size={size} variant={variant} isDisabled>
           <Lock className="i" aria-hidden />
-          Yêu cầu quyền truy cập
+          {t.title}
         </Button>
       </Tip>
     );
@@ -141,7 +146,7 @@ export function RequestAccessCta({ base, variant = "secondary", size = "sm" }: {
     <>
       <Button size={size} variant={variant} onPress={() => setOpen(true)} isDisabled={mine.isPending}>
         <Lock className="i" aria-hidden />
-        Yêu cầu quyền truy cập
+        {t.title}
       </Button>
       <RequestAccessDialog base={base} isOpen={open} onOpenChange={setOpen} />
     </>

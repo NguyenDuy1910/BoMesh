@@ -7,8 +7,10 @@ import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react
 
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
+import { knowledgeText } from "@/i18n/messages/knowledge";
 import { ApiError, resourceId } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 
 import { RequestAccessCta } from "../bases/components/RequestAccessDialog";
 import { ResDot } from "../components/ResourceRow";
@@ -16,7 +18,7 @@ import { TrustChip, useTrust } from "../components/TrustChip";
 import { locationLabel } from "../content/reference";
 import type { Resource } from "../model";
 import { useDocumentOperations } from "../operations";
-import { readerHref, revisionNumber } from "../reader/links";
+import { askHref, readerHref, revisionNumber } from "../reader/links";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "../reader/components/DocumentSurface";
 import { QuoteCard } from "../reader/components/ReaderParts";
 import { useItem, useKnowledgeModel } from "../queries";
@@ -117,13 +119,14 @@ function ReadingBar({
   total: number;
   onHit: (delta: number) => void;
 }) {
+  const t = useMessages(knowledgeText).preview;
   if (show.citation) {
     const where = locationLabel(show.citation);
     return (
       <div className="pv-bar">
         <span className="pv-bar__label">
           <Quote className="i i-sm" aria-hidden />
-          <span>Đoạn được trích dẫn</span>
+          <span>{t.cited}</span>
           {where ? (
             <span className="pv-bar__where truncate" translate="no">
               <span aria-hidden>· </span>
@@ -134,9 +137,9 @@ function ReadingBar({
         <span className="grow" />
         {citations.length > 1 ? (
           <>
-            <span className="pv-bar__count num">{`Đoạn trích ${index + 1}/${citations.length}`}</span>
-            <IconButton icon={ChevronUp} tip="Đoạn trích trước" size="sm" isDisabled={index === 0} onPress={() => onStep(-1)} />
-            <IconButton icon={ChevronDown} tip="Đoạn trích sau" size="sm" isDisabled={index >= citations.length - 1} onPress={() => onStep(1)} />
+            <span className="pv-bar__count num">{t.passage({ at: index + 1, total: citations.length })}</span>
+            <IconButton icon={ChevronUp} tip={t.previousPassage} size="sm" isDisabled={index === 0} onPress={() => onStep(-1)} />
+            <IconButton icon={ChevronDown} tip={t.nextPassage} size="sm" isDisabled={index >= citations.length - 1} onPress={() => onStep(1)} />
           </>
         ) : null}
       </div>
@@ -148,14 +151,14 @@ function ReadingBar({
     <div className="pv-bar">
       <span className="pv-bar__label">
         <Search className="i i-sm" aria-hidden />
-        <span className="truncate">{`Kết quả khớp với “${show.q}”`}</span>
+        <span className="truncate">{t.matches({ q: show.q })}</span>
       </span>
       <span className="grow" />
       <span className="pv-bar__count num" aria-live="polite">
-        {total ? `${at + 1}/${total}` : "Không có kết quả khớp trên các trang này"}
+        {total ? `${at + 1}/${total}` : t.noMatches}
       </span>
-      <IconButton icon={ChevronUp} tip="Kết quả trước" size="sm" isDisabled={total < 2} onPress={() => onHit(-1)} />
-      <IconButton icon={ChevronDown} tip="Kết quả tiếp theo" size="sm" isDisabled={total < 2} onPress={() => onHit(1)} />
+      <IconButton icon={ChevronUp} tip={t.previousMatch} size="sm" isDisabled={total < 2} onPress={() => onHit(-1)} />
+      <IconButton icon={ChevronDown} tip={t.nextMatch} size="sm" isDisabled={total < 2} onPress={() => onHit(1)} />
     </div>
   );
 }
@@ -179,25 +182,26 @@ function MetaTrust({ resource }: { resource: Resource }) {
  * (the API answers 403 alike for missing and unshared documents and names no collection).
  */
 function LockedPreview({ show, onClose }: { show: Showing; onClose: () => void }) {
+  const t = useMessages(knowledgeText);
   const base = useItem(show.collection ?? null);
   const locked = base.data?.access === "LOCKED" ? base.data : null;
   return (
     <Modal.Backdrop isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
       <Modal.Container placement="auto">
-        <Modal.Dialog aria-label="Không có tài liệu">
-          <Modal.CloseTrigger aria-label="Đóng" />
+        <Modal.Dialog aria-label={t.common.unavailable}>
+          <Modal.CloseTrigger aria-label={t.common.close} />
           <Modal.Header>
             <span className="modal__icon">
               <Lock className="i" aria-hidden />
             </span>
-            <Modal.Heading>Không có tài liệu</Modal.Heading>
-            <p className="modal__description">Tài liệu đã bị gỡ hoặc chưa được chia sẻ với bạn.</p>
+            <Modal.Heading>{t.common.unavailable}</Modal.Heading>
+            <p className="modal__description">{t.common.unavailableDescription}</p>
           </Modal.Header>
           {show.citation?.quote ? (
             <Modal.Body>
               <QuoteCard quote={show.citation.quote} where={locationLabel(show.citation)} />
               {locked ? (
-                <p className="pv-quote__note">{`Hãy xin quyền từ chủ sở hữu ${locked.displayName ?? ""} để đọc toàn bộ tài liệu.`}</p>
+                <p className="pv-quote__note">{t.preview.askOwners({ name: locked.displayName ?? "" })}</p>
               ) : null}
             </Modal.Body>
           ) : null}
@@ -208,7 +212,7 @@ function LockedPreview({ show, onClose }: { show: Showing; onClose: () => void }
               </div>
             ) : null}
             <Button variant="primary" onPress={onClose}>
-              Đóng
+              {t.common.close}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>
@@ -229,9 +233,11 @@ function LockedPreview({ show, onClose }: { show: Showing; onClose: () => void }
  */
 export function DocumentPreview({ request, onClose }: { request: PreviewRequest; onClose: () => void }) {
   const router = useRouter();
+  const m = useMessages();
+  const t = useMessages(knowledgeText);
   const ops = useDocumentOperations();
   const citations = request.citations ?? [];
-  const start = Math.max(0, request.n ? citations.findIndex((c) => c.n === request.n) : 0);
+  const start = request.start ?? Math.max(0, request.n ? citations.findIndex((c) => c.n === request.n) : 0);
   const [index, setIndex] = useState(start);
   const [hit, setHit] = useState(0);
   const [total, setTotal] = useState(0);
@@ -252,7 +258,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
     onClose();
     router.push(href);
   };
-  const title = r?.title || "Tài liệu";
+  const title = r?.title || t.common.document;
   const href = readerHref({ item: show.item, reference: c, q: show.q, page: c ? undefined : show.page, from: show.from });
   // A citation reads the revision it was made from; the current one keeps its cover as page 1.
   const cited = c ? revisionNumber(c.revision) : undefined;
@@ -263,7 +269,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
     body = <PreviewOriginal key={`${show.item}:${revision ?? ""}`} show={show} resource={r} revision={revision} citations={citations} hit={hit} onTotal={setTotal} />;
   } else {
     body = (
-      <div className="pv-doc" aria-busy="true" aria-label="Đang tải">
+      <div className="pv-doc" aria-busy="true" aria-label={m.common.loading}>
         <span className="skeleton block" style={{ height: 420, borderRadius: "var(--radius-lg)" }} />
       </div>
     );
@@ -272,7 +278,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
     <Modal.Backdrop isOpen onOpenChange={(o) => !o && onClose()} isDismissable>
       <Modal.Container placement="auto" scroll="inside">
         <Modal.Dialog className="modal__dialog--preview" aria-label={title}>
-          <Modal.CloseTrigger aria-label="Đóng" />
+          <Modal.CloseTrigger aria-label={t.common.close} />
           <Modal.Header>
             <span className="modal__icon">
               <FileIcon type={r?.ext} mime={r?.mime} name={r?.fileName} />
@@ -284,7 +290,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
               {/* A <div>: the trust chip's tooltip trigger is a <div>, which a <p> cannot contain. */}
               <div className="modal__description">
                 <span className="pv-meta">
-                  <span>{r?.typeMeta.label ?? "Tài liệu"}</span>
+                  <span>{r?.typeMeta.label ?? t.common.document}</span>
                   {r?.base && !r.isPersonal ? (
                     <>
                       <ResDot />
@@ -294,7 +300,7 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
                   {r?.updated ? (
                     <>
                       <ResDot />
-                      <span>{`Đã cập nhật ${relInline(r.updated)}`}</span>
+                      <span>{t.common.updated({ when: relInline(r.updated) })}</span>
                     </>
                   ) : null}
                   {r ? <MetaTrust resource={r} /> : null}
@@ -321,20 +327,20 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
           <Modal.Body>{body}</Modal.Body>
           <Modal.Footer>
             {r ? (
-              <Button variant="ghost" className="pv-act" aria-label="Tải xuống" onPress={() => void ops.download(r)}>
+              <Button variant="ghost" className="pv-act" aria-label={t.common.download} onPress={() => void ops.download(r)}>
                 <Download className="i" aria-hidden />
-                <span>Tải xuống</span>
+                <span>{t.common.download}</span>
               </Button>
             ) : null}
             {r?.readable ? (
-              <Button variant="secondary" className="pv-act" aria-label="Hỏi về tài liệu này" onPress={() => open(readerHref({ item: show.item, from: show.from, ask: true }))}>
+              <Button variant="secondary" className="pv-act" aria-label={t.common.askAboutDocument} onPress={() => open(askHref(show.item))}>
                 <Sparkles className="i" aria-hidden />
-                <span>Hỏi về tài liệu này</span>
+                <span>{t.common.askAboutDocument}</span>
               </Button>
             ) : null}
             <Button variant="primary" onPress={() => open(href)}>
               <ArrowUpRight className="i" aria-hidden />
-              Mở toàn bộ tài liệu
+              {t.preview.openFull}
             </Button>
           </Modal.Footer>
         </Modal.Dialog>

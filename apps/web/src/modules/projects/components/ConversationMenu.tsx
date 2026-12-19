@@ -1,11 +1,13 @@
 "use client";
 
-import { Dropdown, Header, Label, Separator } from "@heroui/react";
-import { Folder, FolderPlus, MoreHorizontal, Pencil, Trash2, X } from "lucide-react";
+import { Dropdown, Label, Separator } from "@heroui/react";
+import { Folder, FolderPlus, MoreHorizontal, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
 import type { Key } from "react";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { projectsText } from "@/i18n/messages/projects";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { useProjectActions } from "../actions";
@@ -25,14 +27,16 @@ export interface ConversationMenuProps {
 }
 
 /**
- * The one conversation ⋯ menu (preview `conversations.js` `menu()`), wherever a conversation shows: Rename, Move to
- * project (other projects, New project…, Remove from project; only with projects), Delete conversation (at once, with Undo).
+ * The one conversation ⋯ menu (preview `conversations.js` `menu()`), wherever a conversation shows: Pin/Unpin, Rename,
+ * Move to project › (a submenu: other projects, New project…, Remove from project; only with projects), Delete
+ * conversation (at once, with Undo).
  */
 export function ConversationMenu({ conversation, size = "sm", className }: ConversationMenuProps) {
+  const t = useMessages(projectsText);
   const title = conversationTitle(conversation);
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={`Tùy chọn cho ${title}`} size={size} showTip={false} className={className} />
+      <IconButton icon={MoreHorizontal} tip={t.common.options({ name: title })} size={size} showTip={false} className={className} />
       <Dropdown.Popover placement="bottom end">
         <ConversationMenuItems conversation={conversation} title={title} />
       </Dropdown.Popover>
@@ -42,6 +46,7 @@ export function ConversationMenu({ conversation, size = "sm", className }: Conve
 
 /** Mounted only while the menu is open, so long lists don't each join conversations with projects. */
 function ConversationMenuItems({ conversation, title }: { conversation: Conversation; title: string }) {
+  const t = useMessages(projectsText);
   const { hasModule } = useWorkspace();
   // Without projects there is nothing to join, so the menu never loads every conversation.
   const model = useConversationModel(projectsAvailable);
@@ -51,10 +56,12 @@ function ConversationMenuItems({ conversation, title }: { conversation: Conversa
   // One level up from an open conversation: its project, its space, else New chat.
   const space = hasModule("spaces") ? conversation.scope?.spaces?.[0] : undefined;
   const parent = current ? `/project/${current.id}` : space ? `/space/${resourceId(space)}` : "/chat";
+  const move = current ? t.menu.moveToOther : t.menu.moveTo;
 
   const onAction = (key: Key) => {
     const id = String(key);
-    if (id === "rename") openProjectDialog({ kind: "rename-conversation", conversation });
+    if (id === "pin") void actions.setPinned(conversation, !conversation.pinned);
+    else if (id === "rename") openProjectDialog({ kind: "rename-conversation", conversation });
     else if (id === "delete") void actions.removeConversation(conversation, parent);
     else if (id === "new-project") openProjectDialog({ kind: "new-project", conversation });
     else if (id === "unfile") void actions.moveConversation(conversation, null, current);
@@ -65,41 +72,53 @@ function ConversationMenuItems({ conversation, title }: { conversation: Conversa
   };
 
   return (
-    <Dropdown.Menu aria-label={`Tùy chọn cho ${title}`} onAction={onAction}>
+    <Dropdown.Menu aria-label={t.common.options({ name: title })} onAction={onAction}>
       <Dropdown.Section>
-        <Dropdown.Item id="rename" textValue="Đổi tên">
-          <Pencil className="i" aria-hidden />
-          <Label>Đổi tên</Label>
+        <Dropdown.Item id="pin" textValue={conversation.pinned ? t.menu.unpin : t.menu.pin}>
+          {conversation.pinned ? <PinOff className="i" aria-hidden /> : <Pin className="i" aria-hidden />}
+          <Label>{conversation.pinned ? t.menu.unpin : t.menu.pin}</Label>
         </Dropdown.Item>
-      </Dropdown.Section>
-      {projectsAvailable ? (
-        <Dropdown.Section>
-          <Header>{current ? "Chuyển sang dự án khác" : "Chuyển vào dự án"}</Header>
-          {others.map(({ project }) => (
-            <Dropdown.Item key={project.id} id={`move:${project.id}`} textValue={project.displayName}>
+        <Dropdown.Item id="rename" textValue={t.common.rename}>
+          <Pencil className="i" aria-hidden />
+          <Label>{t.common.rename}</Label>
+        </Dropdown.Item>
+        {projectsAvailable ? (
+          <Dropdown.SubmenuTrigger>
+            <Dropdown.Item id="move" textValue={move}>
               <Folder className="i" aria-hidden />
-              <Label className="truncate" translate="no">
-                {project.displayName}
-              </Label>
+              <Label className="grow">{move}</Label>
+              <Dropdown.SubmenuIndicator />
             </Dropdown.Item>
-          ))}
-          <Dropdown.Item id="new-project" textValue="Dự án mới…">
-            <FolderPlus className="i" aria-hidden />
-            <Label>Dự án mới…</Label>
-          </Dropdown.Item>
-          {current ? (
-            <Dropdown.Item id="unfile" textValue="Gỡ khỏi dự án">
-              <X className="i" aria-hidden />
-              <Label>Gỡ khỏi dự án</Label>
-            </Dropdown.Item>
-          ) : null}
-        </Dropdown.Section>
-      ) : null}
+            <Dropdown.Popover>
+              <Dropdown.Menu aria-label={move} onAction={onAction}>
+                {others.map(({ project }) => (
+                  <Dropdown.Item key={project.id} id={`move:${project.id}`} textValue={project.displayName}>
+                    <Folder className="i" aria-hidden />
+                    <Label className="truncate" translate="no">
+                      {project.displayName}
+                    </Label>
+                  </Dropdown.Item>
+                ))}
+                <Dropdown.Item id="new-project" textValue={t.menu.newProject}>
+                  <FolderPlus className="i" aria-hidden />
+                  <Label>{t.menu.newProject}</Label>
+                </Dropdown.Item>
+                {current ? (
+                  <Dropdown.Item id="unfile" textValue={t.menu.removeFromProject}>
+                    <X className="i" aria-hidden />
+                    <Label>{t.menu.removeFromProject}</Label>
+                  </Dropdown.Item>
+                ) : null}
+              </Dropdown.Menu>
+            </Dropdown.Popover>
+          </Dropdown.SubmenuTrigger>
+        ) : null}
+      </Dropdown.Section>
       <Separator />
       <Dropdown.Section>
-        <Dropdown.Item id="delete" textValue="Xóa cuộc trò chuyện" variant="danger">
+        <Dropdown.Item id="delete" textValue={t.menu.deleteConversation} variant="danger">
           <Trash2 className="i" aria-hidden />
-          <Label>Xóa cuộc trò chuyện</Label>
+          <Label>{t.menu.deleteConversation}</Label>
         </Dropdown.Item>
       </Dropdown.Section>
     </Dropdown.Menu>

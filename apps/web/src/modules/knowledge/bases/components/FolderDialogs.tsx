@@ -7,13 +7,15 @@ import { useMemo, useState } from "react";
 import { IconButton } from "@/components/ui/IconButton";
 import { List, ListItem } from "@/components/ui/List";
 import { SearchInput } from "@/components/ui/SearchInput";
+import { collectionsText } from "@/i18n/messages/collections";
 import { resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { KnowledgeModal } from "../../components/KnowledgeModal";
 import { useWhoCanSeeAt } from "../../components/ResourceDetails";
 import { useFolderOperations } from "../operations";
-import { DESC_MAX, FOLDER_NAME_MAX, folderNameError, hasOwnAccess, ROLE_LABEL, ROLES, sharesOf, whereLabel, type FolderIndex, type Item, type Share } from "../model";
+import { DESC_MAX, FOLDER_NAME_MAX, folderNameError, hasOwnAccess, ROLES, sharesOf, whereLabel, type FolderIndex, type Item, type Share } from "../model";
 import { useBasePolicy } from "../queries";
 import { InlineSelect } from "./InlineSelect";
 import { ShareLead, useSharePeople, useShareOptions } from "./ShareDialog";
@@ -33,13 +35,15 @@ export interface FolderDialogProps {
 /** Preview `M['kb-folder']`: a new folder, or a folder's details (name, description). */
 export function FolderDialog({ collection, index, folder, parent, onClose, onOpen }: FolderDialogProps) {
   const ops = useFolderOperations();
+  const tt = useMessages(collectionsText);
+  const t = tt.folder;
   const [name, setName] = useState(folder?.displayName ?? "");
   const [desc, setDesc] = useState(folder?.collection?.description ?? "");
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const at = folder ? (folder.parentItem ?? collection.name ?? "") : parent;
-  const err = folderNameError(name, index.children.get(at) ?? [], folder?.name);
-  const shown = touched || err.includes("already") ? err : "";
+  const { error: err, taken } = folderNameError(name, index.children.get(at) ?? [], folder?.name);
+  const shown = touched || taken ? err : "";
   const who = useWhoCanSeeAt(collection, index, at === collection.name ? null : at);
   const WhoIcon = who.icon;
 
@@ -63,40 +67,40 @@ export function FolderDialog({ collection, index, folder, parent, onClose, onOpe
       guard={busy}
       size="md"
       icon={Folder}
-      title={folder ? "Chi tiết thư mục" : "Thư mục mới"}
-      description={`Trong ${whereLabel(collection.displayName ?? "", index, at === collection.name ? null : at)}`}
+      title={folder ? t.detailsTitle : t.newTitle}
+      description={t.in({ where: whereLabel(collection.displayName ?? "", index, at === collection.name ? null : at) })}
       footerStart={
         folder ? undefined : (
           <span className="row gap-6 t-xs muted">
             <WhoIcon className="i i-sm" aria-hidden />
-            {`Người đọc được: ${who.label}`}
+            {t.readableBy({ who: who.label })}
           </span>
         )
       }
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
             {folder || busy ? null : <FolderPlus className="i" aria-hidden />}
-            {folder ? "Lưu" : "Tạo thư mục"}
+            {folder ? tt.common.save : t.create}
           </Button>
         </>
       }
     >
       <div className="kn-form">
         <TextField className="field" value={name} onChange={setName} isRequired isInvalid={!!shown} isDisabled={busy} maxLength={FOLDER_NAME_MAX} autoFocus>
-          <Label>Tên</Label>
-          <Input placeholder="VD: Khiếu nại giao dịch" onKeyDown={onEnter} />
+          <Label>{tt.common.name}</Label>
+          <Input placeholder={t.namePlaceholder} onKeyDown={onEnter} />
           {shown ? <FieldError>{shown}</FieldError> : null}
         </TextField>
         <TextField className="field" value={desc} onChange={setDesc} isDisabled={busy} maxLength={DESC_MAX}>
           <Label>
-            Mô tả <span className="label__opt">(không bắt buộc)</span>
+            {tt.common.description} <span className="label__opt">{tt.common.optional}</span>
           </Label>
-          <Input placeholder="VD: Bộ chứng từ và mã lý do cho tra soát thẻ" onKeyDown={onEnter} />
-          <Description>Hiện trên Trang chủ khi có người chọn nó.</Description>
+          <Input placeholder={t.descriptionPlaceholder} onKeyDown={onEnter} />
+          <Description>{t.descriptionHint}</Description>
         </TextField>
       </div>
     </KnowledgeModal>
@@ -118,6 +122,8 @@ export interface FolderAccessDialogProps {
 export function FolderAccessDialog({ collection, index, folder, onClose }: FolderAccessDialogProps) {
   const { member, can } = useWorkspace();
   const ops = useFolderOperations();
+  const tt = useMessages(collectionsText);
+  const t = tt.folder;
   const own = hasOwnAccess(folder);
   const basePolicy = useBasePolicy(collection);
   const folderPolicy = useBasePolicy(own ? folder : null);
@@ -142,8 +148,8 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
   const taken = useMemo(() => new Set(shares.map((s) => s.principal)), [shares]);
   const options = useShareOptions(q, taken, 5, { enabled: !!q.trim() });
 
-  const error = tried && !shares.length ? "Thêm ít nhất một người hoặc nhóm." : "";
-  const nameOf = (s: Share) => people.get(s.principal)?.name ?? (s.kind === "group" ? "Nhóm" : "Ai đó");
+  const error = tried && !shares.length ? tt.common.addAtLeastOne : "";
+  const nameOf = (s: Share) => people.get(s.principal)?.name ?? (s.kind === "group" ? tt.common.group : tt.common.someone);
 
   async function save() {
     if (!shares.length) return setTried(true);
@@ -166,23 +172,23 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
       guard={busy}
       size="md"
       icon={Lock}
-      title={own ? `Ai đọc được “${folder.displayName}”` : `Đặt quyền truy cập riêng cho “${folder.displayName}”`}
-      description={`Chỉ những người và nhóm dưới đây đọc được thư mục này và mọi thứ bên trong. Người đọc được ${upName} không xem được bên trong nếu chưa được thêm vào đây. Quản trị viên không gian làm việc luôn xem được.`}
+      title={own ? t.whoReads({ name: folder.displayName ?? "" }) : t.giveOwnAccess({ name: folder.displayName ?? "" })}
+      description={t.accessDescription({ above: upName })}
       footerStart={
         own ? (
           <Button variant="ghost" onPress={() => void inherit()} isDisabled={busy}>
-            Dùng quyền truy cập của kho tài liệu
+            {t.useCollectionAccess}
           </Button>
         ) : undefined
       }
       footer={
         <>
           <Button variant="ghost" onPress={onClose} isDisabled={busy}>
-            Hủy
+            {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy} isDisabled={!start}>
             {busy ? null : <Lock className="i" aria-hidden />}
-            {own ? "Lưu" : "Giới hạn thư mục"}
+            {own ? tt.common.save : t.restrict}
           </Button>
         </>
       }
@@ -201,13 +207,13 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
                   actions={
                     <>
                       <InlineSelect
-                        label={`Vai trò của ${who}`}
+                        label={tt.common.roleOf({ name: who })}
                         value={s.role}
                         isDisabled={busy}
-                        options={ROLES.map((r) => [r, ROLE_LABEL[r]] as const)}
+                        options={ROLES.map((r) => [r, tt.roles[r].label] as const)}
                         onChange={(role) => setEdited(shares.map((x, j) => (j === i ? { ...x, role } : x)))}
                       />
-                      <IconButton icon={X} tip={`Gỡ ${who}`} size="sm" isDisabled={busy} onPress={() => setEdited(shares.filter((_, j) => j !== i))} />
+                      <IconButton icon={X} tip={tt.common.remove({ name: who })} size="sm" isDisabled={busy} onPress={() => setEdited(shares.filter((_, j) => j !== i))} />
                     </>
                   }
                 />
@@ -222,7 +228,7 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
           </div>
         ) : null}
         <div className="field">
-          <SearchInput className="kb-share-q" value={q} onChange={setQ} label="Thêm người hoặc nhóm" placeholder="Thêm người hoặc nhóm" size="md" fullWidth />
+          <SearchInput className="kb-share-q" value={q} onChange={setQ} label={t.addPeople} placeholder={t.addPeople} size="md" fullWidth />
           {q.trim() ? (
             options.length ? (
               <List className="kb-share-list">
@@ -239,12 +245,12 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
                       setQ("");
                       setTried(false);
                     }}
-                    label={`Thêm ${o.name}`}
+                    label={tt.common.add({ name: o.name })}
                   />
                 ))}
               </List>
             ) : (
-              <p className="kb-share-none">{`Không có ai tên “${q.trim()}” trong không gian làm việc này.`}</p>
+              <p className="kb-share-none">{tt.common.noOneCalled({ q: q.trim() })}</p>
             )
           ) : null}
         </div>

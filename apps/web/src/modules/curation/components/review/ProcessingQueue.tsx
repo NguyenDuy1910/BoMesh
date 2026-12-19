@@ -6,9 +6,10 @@ import { Play, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { ClearFilters, DataTable, ErrorState, FileIcon, FilterButton, NoMatches, Pager, SearchInput, SectionTabs, SkeletonRows, Tip, toast, type DataTableSort } from "@/components/ui";
+import { reviewText } from "@/i18n/messages/review";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
-import { fmtDateTime, plural, rel } from "@/lib/format";
+import { fmtDateTime, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { listItems } from "@/modules/knowledge/api";
@@ -36,16 +37,9 @@ const PER = 25;
  * The state pills (preview `PROC_PILLS`): what rows show, each pill only while a row shows it (or it's the filter) —
  * Waiting and Processed exist only while a run is in flight.
  */
-const PROC_PILLS: readonly (readonly [ShownProcessing, string])[] = [
-  ["pending", "Chưa xử lý"],
-  ["waiting", "Đang chờ"],
-  ["processing", "Đang xử lý"],
-  ["ready", "Đã xử lý"],
-  ["failed", "Lỗi"],
-  ["outdated", "Nguồn đã thay đổi"],
-];
+const PROC_PILLS = ["pending", "waiting", "processing", "ready", "failed", "outdated"] as const satisfies readonly ShownProcessing[];
 /** `?state=` presets a pill; anything else shows all. */
-const pillOf = (state: string) => (PROC_PILLS.some(([k]) => k === state) ? state : "");
+const pillOf = (state: string) => (PROC_PILLS.some((k) => k === state) ? state : "");
 /** The pills the server filters (the processing state); the others are the run's tasks. */
 const isServerPill = (state: string): state is ProcessingPill => state in PROCESSING_PILL_STATE;
 const SERVER_PILLS = Object.keys(PROCESSING_PILL_STATE) as ProcessingPill[];
@@ -125,6 +119,7 @@ async function readRunPage(ws: string, ids: readonly string[]): Promise<Entry[]>
 export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { kb: string; state: string; done: ReactNode }) {
   const { id: ws } = useWorkspace();
   const m = useMessages();
+  const t = useMessages(reviewText);
   const qc = useQueryClient();
   const held = useHeldDecisions();
   const { ctx } = useKnowledgeModel();
@@ -246,14 +241,22 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
     setCursors([FIRST_PAGE]);
   };
   // Collection: the collections the caller looks after (and a preset one).
-  const kbOpts = [...new Map([...docScope.bases.map((b) => [resourceId(b.name), b.displayName || "Kho tài liệu"] as const), ...(kb && !docScope.bases.some((b) => resourceId(b.name) === kb) ? [[kb, labels.get(kbName) || "Kho tài liệu"] as const] : [])]).entries()]
+  const kbOpts = [...new Map([...docScope.bases.map((b) => [resourceId(b.name), b.displayName || t.common.collection] as const), ...(kb && !docScope.bases.some((b) => resourceId(b.name) === kb) ? [[kb, labels.get(kbName) || t.common.collection] as const] : [])]).entries()]
     .sort((a, b) => a[1].localeCompare(b[1]))
     .map(([value, label]) => ({ value, label }));
   const shown = (r: DocRow) => shownProcessing(r.processing, tasks?.get(r.id));
   // The runs' counts: what Waiting and Processed hold across the runs in flight.
   const runCount = (k: "waiting" | "ready") => inFlightRuns.reduce((a, r) => a + Number((k === "waiting" ? r.counts?.queuedCount : r.counts?.succeededCount) ?? 0), 0);
-  const states = PROC_PILLS.filter(([k]) => k === state || (k === "waiting" || k === "ready" ? runCount(k) > 0 : pillCount(k as ProcessingPill) > 0));
-  const pills = [{ id: "all", label: m.common.all }, ...states.map(([id, label]) => ({ id, label }))];
+  const states = PROC_PILLS.filter((k) => k === state || (k === "waiting" || k === "ready" ? runCount(k) > 0 : pillCount(k) > 0));
+  const pillLabel: Readonly<Record<(typeof PROC_PILLS)[number], string>> = {
+    pending: m.state.processing.pending.label,
+    waiting: t.processing.waiting,
+    processing: m.state.processing.processing.label,
+    ready: m.state.processing.ready.label,
+    failed: t.processing.failed,
+    outdated: m.state.processing.outdated.label,
+  };
+  const pills = [{ id: "all", label: m.common.all }, ...states.map((id) => ({ id, label: pillLabel[id] }))];
   // The run's pages are filtered here (by collection and name); the server's are filtered already.
   const rows = runPill
     ? docs.filter((r) => shown(r) === runPill && (!kb || resourceId(r.base) === kb || (r.item?.ancestors ?? []).some((a) => resourceId(a.name) === kb)) && matches(q, r.title, baseLabel(r)))
@@ -289,7 +292,7 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
   const process = (picked: DocRow[]) => {
     const todo = picked.filter((r) => canProcess(r) && !inFlight(r));
     if (!todo.length) {
-      toast(picked.some((r) => r.processing === "processing" || inFlight(r)) ? "Các tài liệu này đang được xử lý" : "Không tài liệu nào xử lý được", { tone: "danger" });
+      toast(picked.some((r) => r.processing === "processing" || inFlight(r)) ? t.processing.alreadyProcessing : t.processing.nothingToProcess, { tone: "danger" });
       return;
     }
     setProcessing({ rows: todo, collections: [...new Set(todo.map((r) => r.base).filter(Boolean))] });
@@ -312,7 +315,7 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
     setSelected(new Map());
     const count = run.counts?.totalCount ?? n ?? 0;
     const subs = processing?.rows.filter((r) => isCandidate(r.contribution)).length ?? 0;
-    toast(`Đang xử lý ${plural(count, "document")}${subs ? ` · ${plural(subs, "submission")} sẽ chuyển sang mục Duyệt sau khi xử lý` : ""}`, { tone: "accent" });
+    toast(subs ? t.processing.startedWithSubmissions({ n: count, submissions: subs }) : t.processing.started(count), { tone: "accent" });
   };
   const submitDecide = async (message: string) => {
     if (!decide) return;
@@ -323,7 +326,7 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
     try {
       if (mode === "changes") await requestContributionChanges(ws, c.name, message, c.etag);
       else await rejectContribution(ws, c.name, message, c.etag);
-      toast(mode === "changes" ? (decide.contributor ? `Đã yêu cầu ${decide.contributor} chỉnh sửa` : "Cần chỉnh sửa") : `Đã từ chối “${row.title}”`);
+      toast(mode === "changes" ? (decide.contributor ? t.common.askedChanges(decide.contributor) : t.common.changesRequested) : t.common.declinedOne(row.title));
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
     } finally {
@@ -333,21 +336,21 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
 
   return (
     <div className="kh gov">
-      <p className="gov-summary">Chọn những gì cần xử lý: trợ lý sẽ đọc, phân loại và lập chỉ mục. Sau khi xử lý xong, tài liệu chờ duyệt chuyển sang mục Chờ duyệt.</p>
+      <p className="gov-summary">{t.processing.hint}</p>
       <div className="toolbar">
-        <SearchInput value={q} onChange={reset(setQ)} placeholder="Tìm kiếm tài liệu" />
-        {kbOpts.length > 1 || kb ? <FilterButton label="Kho tài liệu" options={kbOpts} value={kb} onChange={reset(setKb)} /> : null}
+        <SearchInput value={q} onChange={reset(setQ)} placeholder={t.common.searchDocuments} />
+        {kbOpts.length > 1 || kb ? <FilterButton label={t.common.collection} options={kbOpts} value={kb} onChange={reset(setKb)} /> : null}
         <ClearFilters isActive={!!kb} onClear={() => reset(setKb)("")} />
       </div>
       {pills.length > 2 || state ? (
         <div className="cur-pills">
-          <SectionTabs items={pills} active={state || "all"} variant="primary" label="Trạng thái xử lý" onChange={(id) => reset(setState)(id === "all" ? "" : id)} />
+          <SectionTabs items={pills} active={state || "all"} variant="primary" label={t.processing.stateLabel} onChange={(id) => reset(setState)(id === "all" ? "" : id)} />
         </div>
       ) : null}
       {rows.length ? (
         <div className="cur-proc">
           <DataTable
-            label="Chưa xử lý"
+            label={m.state.processing.pending.label}
             rows={rows}
             getRowId={(r) => r.id}
             sort={sort}
@@ -364,7 +367,7 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
             columns={[
               {
                 id: "name",
-                header: "Tên",
+                header: t.processing.name,
                 primary: true,
                 sortValue: (r) => r.title,
                 cell: (r) => (
@@ -379,11 +382,11 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
                           <>
                             <span className="cur-subm">
                               <Upload className="i i-xs" aria-hidden />
-                              <span>Tài liệu chờ duyệt</span>
+                              <span>{t.processing.submission}</span>
                             </span>
                             <span aria-hidden="true"> · </span>
                             <span translate="no">{r.source ? <SourceName source={r.source} /> : contributorName(r)}</span> <span aria-hidden="true">→</span>
-                            <span className="sr-only">vào</span> <span translate="no">{baseLabel(r)}</span>
+                            <span className="sr-only">{t.processing.into}</span> <span translate="no">{baseLabel(r)}</span>
                           </>
                         ) : (
                           <>
@@ -405,12 +408,12 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
               },
               {
                 id: "state",
-                header: "Trạng thái",
+                header: t.processing.state,
                 cell: (r) => <ProcessingState row={r} live={tasks?.get(r.id)} fix={fixButton(r)} />,
               },
               {
                 id: "updated",
-                header: "Đã cập nhật",
+                header: t.common.updated,
                 hideOnMobile: true,
                 sortValue: (r) => r.updated,
                 cell: (r) => (
@@ -426,14 +429,14 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
             bulkActions={() => (
               <Button variant="primary" size="sm" onPress={() => process([...selected.values()])}>
                 <Play className="i" aria-hidden />
-                Xử lý
+                {t.processing.process}
               </Button>
             )}
             footer={runPill ? <Pager page={runTasks.page} pageSize={PER} total={total} pageCount={rows.length} hasNext={runTasks.hasNext} onPageChange={toPage} /> : <Pager page={page} pageSize={PER} total={total} onPageChange={toPage} />}
           />
         </div>
       ) : (
-        <NoMatches what="tài liệu" onClear={clear} />
+        <NoMatches what={t.common.documents} onClear={clear} />
       )}
       <ProcessDialog request={processing} onClose={() => setProcessing(null)} onStarted={started} />
       <DecideDialog request={decide} onClose={() => setDecide(null)} onSubmit={(m) => void submitDecide(m)} />

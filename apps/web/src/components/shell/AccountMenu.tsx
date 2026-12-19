@@ -8,14 +8,17 @@ import { useRouter } from "next/navigation";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/components/ui/Toast";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { shellText } from "@/i18n/messages/shell";
 import { api, ApiError, call, errorMessage, resourceId } from "@/lib/api/client";
+import { textOf, useMessages } from "@/lib/i18n";
 import { LANDING_PATH, type ShellMode } from "@/lib/navigation";
 import { useSession } from "@/lib/session";
 import { MODE_LABEL, themeLabel } from "@/lib/theme";
 import { leaveWorkspace, useOptionalWorkspace, type WorkspaceContextValue } from "@/lib/workspace";
 import { signOut, useRoleDisplayName } from "@/modules/auth/api";
-import { canLeaveWorkspace } from "@/modules/workspace-settings/model";
+import { canLeaveWorkspace } from "@/modules/workspace-settings/leave";
 
+import { LanguageSubmenu } from "./LanguagePicker";
 import { openAppearance, openPreferences, openShortcuts, startTour } from "./overlays";
 import { useAppearance } from "./useAppearance";
 
@@ -24,7 +27,8 @@ export function useRoleLine(mode: ShellMode): string {
   const session = useSession();
   const ctx = useOptionalWorkspace();
   const role = useRoleDisplayName(ctx?.id, ctx?.member?.roles);
-  if (mode === "platform" || !ctx) return session?.user.platformRole === "ADMIN" ? "Quản trị viên nền tảng" : "Người vận hành nền tảng";
+  const t = useMessages(shellText);
+  if (mode === "platform" || !ctx) return session?.user.platformRole === "ADMIN" ? t.account.platformAdmin : t.account.platformOperator;
   return ctx.visitor ? (session?.user.email ?? "") : role;
 }
 
@@ -55,15 +59,15 @@ function useLeave(ctx: WorkspaceContextValue | null) {
   const queryClient = useQueryClient();
   return async () => {
     if (!ctx) return;
+    const t = textOf(shellText).account.leave;
     const name = ctx.workspace.displayName;
     const ok = await confirm({
-      title: `Rời ${name}?`,
+      title: t.title({ name }),
       tone: "danger",
-      confirmLabel: "Rời khỏi",
+      confirmLabel: t.confirm,
       description: (
         <>
-          <span>Bạn sẽ mất quyền truy cập tài liệu và các cuộc trò chuyện của mình ở đó, kể cả những gì chỉ được chia sẻ riêng với bạn.</span>{" "}
-          <span>{ctx.workspace.visibility === "PUBLIC" ? "Bạn có thể tham gia lại bất cứ lúc nào khi không gian làm việc còn công khai." : "Để quay lại, quản trị viên phải thêm hoặc mời bạn lần nữa."}</span>
+          <span>{t.loseAccess}</span> <span>{ctx.workspace.visibility === "PUBLIC" ? t.rejoinPublic : t.rejoinPrivate}</span>
         </>
       ),
     });
@@ -72,7 +76,7 @@ function useLeave(ctx: WorkspaceContextValue | null) {
       await leaveWorkspace(ctx.id);
     } catch (error) {
       const lastAdmin = error instanceof ApiError && error.reason === "LAST_ADMIN";
-      toast(lastAdmin ? "Bạn là quản trị viên cuối cùng của không gian làm việc. Hãy đặt người khác làm quản trị viên trước khi rời đi." : errorMessage(error), { tone: "danger" });
+      toast(lastAdmin ? t.lastAdmin : errorMessage(error), { tone: "danger" });
       return;
     }
     const next = ctx.workspaces.find((w) => w.name !== ctx.name && w.state !== "ARCHIVED");
@@ -82,7 +86,7 @@ function useLeave(ctx: WorkspaceContextValue | null) {
       queryClient.clear();
       router.replace(LANDING_PATH);
     }
-    toast(`Bạn đã rời ${name}`, { tone: "accent" });
+    toast(t.left({ name }), { tone: "accent" });
   };
 }
 
@@ -91,6 +95,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
   const router = useRouter();
   const session = useSession();
   const appearance = useAppearance();
+  const t = useMessages(shellText);
   const role = useRoleLine(mode);
   const name = session?.user.displayName || session?.user.email || "";
   const platform = mode === "platform";
@@ -103,7 +108,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
   const onSignOut = () => {
     void signOut().then(() => {
       router.replace("/");
-      toast("Đã đăng xuất", { tone: "accent" });
+      toast(textOf().auth.signedOut, { tone: "accent" });
     });
   };
 
@@ -111,11 +116,12 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
   const help = [!coarse && "shortcuts", !platform && "tour"].filter(Boolean);
   const ModeIcon = appearance.dark ? Moon : Sun;
 
-  // Who you are (opens Preferences), Appearance with its current value, Help, Sign out — Sign out is always visible.
+  // Who you are (opens Preferences), Appearance and Language with their current value, Help, Sign out — Sign out is
+  // always visible.
   // Mode and theme live in the Appearance drawer; the console in the workspace switcher.
   return (
     <Dropdown>
-      <Dropdown.Trigger className="user-button" aria-label="Tài khoản và tùy chọn">
+      <Dropdown.Trigger className="user-button" aria-label={t.account.trigger}>
         <UserAvatar name={name} />
         <span className="grow stack user-button__text">
           <span className="user-button__name truncate" translate="no" title={name}>
@@ -128,7 +134,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
         <ChevronsUpDown className="i i-sm" aria-hidden />
       </Dropdown.Trigger>
       <Dropdown.Popover placement="top start" offset={4}>
-        <Dropdown.Menu aria-label="Tài khoản">
+        <Dropdown.Menu aria-label={t.account.menu}>
           <Dropdown.Section>
             <Dropdown.Item id="me" textValue={name} onAction={() => openPreferences()}>
               <UserAvatar name={name} size="lg" />
@@ -145,34 +151,35 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
           </Dropdown.Section>
           <Separator />
           <Dropdown.Section>
-            <Dropdown.Item id="appearance" textValue="Giao diện" onAction={openAppearance}>
+            <Dropdown.Item id="appearance" textValue={t.appearance} onAction={openAppearance}>
               <ModeIcon className="i" aria-hidden />
-              <Label className="grow">Giao diện</Label>
+              <Label className="grow">{t.appearance}</Label>
               <span className="menu-item__meta">
                 {MODE_LABEL[appearance.mode]} · {themeLabel(appearance.look)}
               </span>
             </Dropdown.Item>
+            <LanguageSubmenu />
             {help.length ? (
               <Dropdown.SubmenuTrigger>
-                <Dropdown.Item id="help" textValue="Trợ giúp">
+                <Dropdown.Item id="help" textValue={t.account.help}>
                   <CircleHelp className="i" aria-hidden />
-                  <Label className="grow">Trợ giúp</Label>
+                  <Label className="grow">{t.account.help}</Label>
                   <Dropdown.SubmenuIndicator />
                 </Dropdown.Item>
                 <Dropdown.Popover>
-                  <Dropdown.Menu aria-label="Trợ giúp">
+                  <Dropdown.Menu aria-label={t.account.help}>
                     <Dropdown.Section>
-                      <Header>Trợ giúp</Header>
+                      <Header>{t.account.help}</Header>
                       {!coarse ? (
-                        <Dropdown.Item id="shortcuts" textValue="Phím tắt" onAction={openShortcuts}>
+                        <Dropdown.Item id="shortcuts" textValue={t.account.shortcuts} onAction={openShortcuts}>
                           <Command className="i" aria-hidden />
-                          <Label>Phím tắt</Label>
+                          <Label>{t.account.shortcuts}</Label>
                         </Dropdown.Item>
                       ) : null}
                       {!platform ? (
-                        <Dropdown.Item id="tour" textValue="Hướng dẫn sản phẩm" onAction={startTour}>
+                        <Dropdown.Item id="tour" textValue={t.account.tour} onAction={startTour}>
                           <Route className="i" aria-hidden />
-                          <Label>Hướng dẫn sản phẩm</Label>
+                          <Label>{t.account.tour}</Label>
                         </Dropdown.Item>
                       ) : null}
                     </Dropdown.Section>
@@ -184,14 +191,14 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
           <Separator />
           <Dropdown.Section>
             {!platform && ctx && leaveable ? (
-              <Dropdown.Item id="leave" textValue={`Rời ${ctx.workspace.displayName}`} onAction={() => void leave()}>
+              <Dropdown.Item id="leave" textValue={t.account.leaveItem({ name: ctx.workspace.displayName })} onAction={() => void leave()}>
                 <CircleX className="i" aria-hidden />
-                <Label>{`Rời ${ctx.workspace.displayName}`}</Label>
+                <Label>{t.account.leaveItem({ name: ctx.workspace.displayName })}</Label>
               </Dropdown.Item>
             ) : null}
-            <Dropdown.Item id="signout" textValue="Đăng xuất" onAction={onSignOut}>
+            <Dropdown.Item id="signout" textValue={t.signOut} onAction={onSignOut}>
               <LogOut className="i" aria-hidden />
-              <Label>Đăng xuất</Label>
+              <Label>{t.signOut}</Label>
             </Dropdown.Item>
           </Dropdown.Section>
         </Dropdown.Menu>

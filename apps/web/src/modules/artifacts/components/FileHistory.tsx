@@ -3,8 +3,10 @@
 import { Button, Chip } from "@heroui/react";
 import NextLink from "next/link";
 
+import { artifactsText } from "@/i18n/messages/artifacts";
 import { resourceId } from "@/lib/api/client";
-import { fmtDateTime, fmtSize, plural } from "@/lib/format";
+import { fmtDateTime, fmtSize } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { FileIcon, List, ListItem } from "@/components/ui";
 import { useItem } from "@/modules/knowledge/queries";
 
@@ -27,13 +29,14 @@ export function FileHistory({
   onView: (n: number) => void;
   onRestore: (n: number) => void;
 }) {
+  const t = useMessages(artifactsText);
   const latest = versions.at(-1)?.n ?? 0;
   const sources = artifact.sourceItems ?? [];
   const hidden = artifact.hiddenSourceCount ?? 0;
   return (
     <div className="stack gap-24">
       <div>
-        <div className="t-label mb-8">Phiên bản</div>
+        <div className="t-label mb-8">{t.versions.versions}</div>
         <List>
           {[...versions].reverse().map((v) => (
             <ListItem
@@ -44,21 +47,21 @@ export function FileHistory({
               titleExtra={
                 v.n === latest ? (
                   <Chip size="sm" color="accent" variant="soft">
-                    Mới nhất
+                    {t.versions.latest}
                   </Chip>
                 ) : null
               }
-              description={`${v.author === "you" ? "Do bạn chỉnh sửa" : "Do trợ lý tạo"} · ${fmtDateTime(v.createTime)} · ${fmtSize(v.sizeBytes)}`}
+              description={`${v.author === "you" ? t.versions.editedByYou : t.versions.byAssistant} · ${fmtDateTime(v.createTime)} · ${fmtSize(v.sizeBytes)}`}
               actions={
                 <>
                   {v.n !== current ? (
                     <Button size="sm" variant="ghost" onPress={() => onView(v.n)}>
-                      Xem
+                      {t.history.view}
                     </Button>
                   ) : null}
                   {canRestore && v.n !== latest ? (
                     <Button size="sm" variant="ghost" onPress={() => onRestore(v.n)}>
-                      Khôi phục
+                      {t.history.restore}
                     </Button>
                   ) : null}
                 </>
@@ -66,16 +69,16 @@ export function FileHistory({
             />
           ))}
         </List>
-        <p className="t-xs muted mt-8">Khôi phục sẽ tạo phiên bản mới. Không có gì bị ghi đè.</p>
+        <p className="t-xs muted mt-8">{t.history.restoreNote}</p>
       </div>
       {sources.length || hidden ? (
         <div>
-          <div className="t-label mb-8">Tạo từ</div>
+          <div className="t-label mb-8">{t.history.builtFrom}</div>
           <div className="row gap-6 wrap">
             {sources.map((source) => (
               <SourceChip key={source} item={source} conversation={artifact.conversation} />
             ))}
-            {hidden ? <span className="t-xs muted">{plural(hidden, "document")} bạn không mở được</span> : null}
+            {hidden ? <span className="t-xs muted">{t.history.hiddenSources(hidden)}</span> : null}
           </div>
         </div>
       ) : null}

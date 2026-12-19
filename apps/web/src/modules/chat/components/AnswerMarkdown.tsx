@@ -2,245 +2,276 @@
 
 import "katex/dist/katex.min.css";
 
-import { createContext, memo, useContext, useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
-import Link from "next/link";
-import ReactMarkdown, { type Components } from "react-markdown";
-import rehypeKatex from "rehype-katex";
-import remarkGfm from "remark-gfm";
-import remarkMath from "remark-math";
-import remend, { type RemendOptions } from "remend";
+import { memo, startTransition, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 
-import { locationLabel } from "@/modules/knowledge/content/reference";
+import { chatText } from "@/i18n/messages/chat";
+import { useMessages } from "@/lib/i18n";
 
-import { CITATION_NUMBER_PROP, rehypeCitationMarkers } from "../citation-markers";
-import { sourceLookup } from "../citations";
-import { RevealPacer, rehypeCaret, revealLength, splitStreamingMarkdown } from "../streaming-markdown";
-import type { AnswerSource } from "../turn";
-import { CitationMarker } from "./CitationMarker";
+import { markedText, sourceLookup } from "../citations";
+import { cancelFrame, onNextFrame } from "../frame";
+import { CitationContext, MarkdownBlock, Segments } from "../markdown-blocks";
+import { CommitEngine, type Hold } from "../reveal/commit";
+import { crossReferencesOf, RevealPacer, segmentMarkdown, snapToBoundary } from "../streaming-markdown";
+import type { AnswerMarker, AnswerSource } from "../turn";
 
 /**
  * An answer's Markdown with inline citation markers (preview `md()` + `.chat-answer`).
  *
- * A streamed answer renders as its finished blocks, each parsed once when it
- * completes, plus the block being written (`streaming-markdown.ts`); text flows
- * onto screen at the pace it arrives (`RevealPacer`) and a caret follows it. `[n]` becomes a
- * `CitationMarker` only when the answer cites `n`; numbers of documents the
- * reader can't open render nothing; any other `[n]` stays literal.
+ * A streamed answer renders as the pieces it is written in — blocks, and the items and rows of lists and tables —
+ * each parsed once when it is finished, plus the piece being written (`streaming-markdown.ts`, `markdown-blocks.ts`).
+ * It appears in units that are ready (`reveal/commit.ts`, conversation_loop.md "Answer reveal"); each unit fades in
+ * once. A marker a citation stands behind (`markers`) opens what was cited there; in an answer stored before markers
+ * were kept, `[n]` becomes a marker when the answer cites `n`. Markers of documents the reader can't open render
+ * nothing; any other `[n]` stays literal.
  */
 export interface AnswerMarkdownProps {
   text: string;
   sources: readonly AnswerSource[];
+  /** The answer's markers in text order (`Turn.markers`, `markersFromCitations`). */
+  markers?: readonly AnswerMarker[];
   streaming?: boolean;
   /** The source shown in the panel (its markers are pressed). */
   activeN?: number | null;
-  onCite?: (n: number) => void;
+  onCite?: (n: number, marker?: AnswerMarker) => void;
   className?: string;
 }
 
-interface CitationRendering {
-  lookup: ReadonlyMap<number, AnswerSource>;
-  activeN?: number | null;
-  onCite?: (n: number) => void;
-}
+const NO_MARKERS: readonly AnswerMarker[] = [];
 
-const CitationContext = createContext<CitationRendering>({ lookup: new Map() });
-
-export function AnswerMarkdown({ text, sources, streaming = false, activeN, onCite, className }: AnswerMarkdownProps) {
+export function AnswerMarkdown({ text, sources, markers = NO_MARKERS, streaming = false, activeN, onCite, className }: AnswerMarkdownProps) {
   const lookup = useMemo(() => sourceLookup(sources), [sources]);
-  const value = useMemo(() => ({ lookup, activeN, onCite }), [lookup, activeN, onCite]);
+  const value = useMemo(() => ({ lookup, markers, activeN, onCite }), [lookup, markers, activeN, onCite]);
+  const shown = useMemo(() => markedText(text, markers), [text, markers]);
   return (
     <CitationContext.Provider value={value}>
-      <div className={className ?? "chat-answer"} translate="no">
-        <StreamingMarkdown text={text} streaming={streaming} />
-      </div>
+      {LEGACY ? <LegacyMarkdown text={shown} streaming={streaming} className={className ?? "chat-answer"} /> : <UnitMarkdown text={shown} streaming={streaming} className={className ?? "chat-answer"} />}
     </CitationContext.Provider>
   );
 }
 
-function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElement>) {
-  const { lookup, activeN, onCite } = useContext(CitationContext);
-  const raw = (properties as Record<string, unknown>)[CITATION_NUMBER_PROP];
-  const n = typeof raw === "string" ? Number(raw) : Number.NaN;
-  const source = Number.isFinite(n) ? lookup.get(n) : undefined;
-  // Never a citation of this answer: keep the reader's text.
-  if (!source) return <>{children}</>;
-  if (!source.available) return null;
-  const where = locationLabel(source.references[0]);
-  const label = `Nguồn ${n}: ${source.title || "Tài liệu"}${where ? `, ${where}` : ""}`;
-  return <CitationMarker n={n} label={label} pressed={activeN === source.n} onPress={() => onCite?.(n)} />;
+/**
+ * The reveal before units (text paced character by character, a caret at its end): kept behind a flag for comparison
+ * until it is removed — `NEXT_PUBLIC_BOMESH_ANSWER_REVEAL=legacy` at build time, or `localStorage["bomesh.answerReveal"]`
+ * set to `legacy` (or `units`) in a browser.
+ */
+const LEGACY = (() => {
+  let chosen: string | null = null;
+  try {
+    chosen = typeof window !== "undefined" ? window.localStorage.getItem("bomesh.answerReveal") : null;
+  } catch {
+    // Storage may be unavailable (private mode, blocked): the build setting decides.
+  }
+  return (chosen ?? process.env.NEXT_PUBLIC_BOMESH_ANSWER_REVEAL) === "legacy";
+})();
+
+/* ═══════════════ Units ═══════════════ */
+
+interface RevealView {
+  /** The end of what is on screen. */
+  pos: number;
+  hold: Hold | null;
+  /** The stream ended: everything shows, and nothing fades any more. */
+  done: boolean;
+  /** Unit wrappers are gone: the DOM is the stored answer's. */
+  settled: boolean;
 }
 
-/* ═══════════════ Streaming ═══════════════ */
-
-// Only the block being written can hold a half-written marker; `text-only` keeps a partial link as text.
-const TAIL_REMEND: RemendOptions = { linkMode: "text-only" };
-
 /**
- * A stored answer parses once, as one document. A streamed answer renders as
- * its finished blocks plus the block being written, and keeps that shape after
- * it settles: the end of a stream (and the stored copy replacing the live one)
- * swaps no DOM, and a long answer never re-parses what is already on screen.
+ * One renderer for every answer, streamed or stored: the pieces it is written in (`segmentMarkdown`), so a streamed
+ * answer ends as exactly the stored one and replacing the live copy with the stored one swaps no DOM. A stored answer
+ * (not streaming when it mounts) shows at once, with no unit wrappers.
  */
-const StreamingMarkdown = memo(function StreamingMarkdown({ text, streaming }: { text: string; streaming: boolean }) {
-  const [streamed, setStreamed] = useState(streaming);
-  if (streaming && !streamed) setStreamed(true);
-  const revealed = useRevealedText(text, streaming);
-  const revealing = streaming || revealed.length < text.length;
-  const { stable, tail } = useMemo(() => (streamed ? splitStreamingMarkdown(revealed) : { stable: "", tail: "" }), [revealed, streamed]);
-  const blocks = useFinishedBlocks(stable);
-  if (!streamed) return <MarkdownBlock content={text} />;
+const UnitMarkdown = memo(function UnitMarkdown({ text, streaming, className }: { text: string; streaming: boolean; className: string }) {
+  const root = useRef<HTMLDivElement>(null);
+  const view = useReveal(text, streaming, root);
+  const shown = view.done ? text : text.slice(0, view.pos);
+  const open = !view.done;
+  const segments = useMemo(() => segmentMarkdown(shown, open), [shown, open]);
+  const refs = useMemo(() => crossReferencesOf(shown), [shown]);
   return (
-    <>
-      {blocks.map((content, i) => (
-        <MarkdownBlock key={i} content={content} caret={revealing && !tail && i === blocks.length - 1} />
-      ))}
-      {tail || (revealing && !blocks.length) ? <MarkdownBlock key={blocks.length} content={tail} partial={revealing} caret={revealing} /> : null}
-    </>
+    <div ref={root} className={view.done && !view.settled ? `${className} rv-ended` : className} translate="no" aria-busy={open || undefined}>
+      {segments.length ? <Segments segments={segments} open={open} refs={refs} reveal={!view.settled} /> : null}
+      {view.hold ? <HoldPlace lines={view.hold.lines} /> : null}
+    </div>
   );
 });
 
-/** The finished prefix as blocks, appended as they complete (a regenerated prefix starts over). */
-function useFinishedBlocks(stable: string): readonly string[] {
-  const [state, setState] = useState<{ text: string; blocks: readonly string[] }>({ text: "", blocks: [] });
-  if (state.text === stable) return state.blocks;
-  const next = state.text && stable.startsWith(state.text)
-    ? { text: stable, blocks: [...state.blocks, stable.slice(state.text.length)] }
-    : { text: stable, blocks: stable ? [stable] : [] };
-  setState(next);
-  return next.blocks;
+/** A held block's place while it is written: about as tall as it will be, busy, with a quiet sign of progress. */
+function HoldPlace({ lines }: { lines: number }) {
+  const t = useMessages(chatText);
+  return (
+    <div className="rv-hold" aria-busy="true" style={{ height: Math.max(44, lines * 28 + 16) }}>
+      <span className="rv-hold__label">{t.markdown.writing}</span>
+    </div>
+  );
 }
+
+function selectedInside(element: HTMLElement | null): boolean {
+  const selection = typeof getSelection === "function" ? getSelection() : null;
+  return !!element && !!selection && selection.rangeCount > 0 && !selection.isCollapsed && selection.containsNode(element, true);
+}
+
+/** What of `text` is on screen (`CommitEngine`), stepped in the chat's one frame loop (`frame.ts`). A hidden tab
+ *  shows what is ready at once. */
+function useReveal(text: string, streaming: boolean, root: RefObject<HTMLElement | null>): RevealView {
+  const [engine] = useState(() => {
+    const created = new CommitEngine();
+    if (!streaming) {
+      created.finish(text, 0);
+      created.settled = true;
+    }
+    return created;
+  });
+  const snapshot = (): RevealView => ({ pos: engine.pos, hold: engine.hold, done: engine.done, settled: engine.settled });
+  const [view, setView] = useState(snapshot);
+  const loop = useRef<{ paint: (now: number) => void; scheduled: boolean } | null>(null);
+
+  useEffect(() => {
+    const publish = () => setView(snapshot());
+    let state = loop.current;
+    if (!state) {
+      const created = {
+        scheduled: false,
+        paint: (now: number) => {
+          created.scheduled = false;
+          const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+          if (hidden ? engine.drain(now) : engine.step(now)) publish();
+          if (engine.pending) {
+            created.scheduled = true;
+            onNextFrame(created.paint);
+          }
+        },
+      };
+      state = loop.current = created;
+    }
+    const now = performance.now();
+    if (streaming) engine.push(text, now);
+    else if (!engine.done) {
+      engine.finish(text, now);
+      publish();
+    }
+    if (engine.pending && !state.scheduled) {
+      state.scheduled = true;
+      onNextFrame(state.paint);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the engine and its loop live as long as the component
+  }, [text, streaming]);
+
+  // Once the stream ended and the last fade is over, the wrappers go — not while text inside is selected.
+  useEffect(() => {
+    if (!view.done || view.settled) return;
+    const trySettle = () => {
+      if (!engine.settle(performance.now(), selectedInside(root.current))) return false;
+      startTransition(() => setView(snapshot()));
+      return true;
+    };
+    const onSelection = () => {
+      if (trySettle()) document.removeEventListener("selectionchange", onSelection);
+    };
+    const timer = setTimeout(() => {
+      if (!trySettle()) document.addEventListener("selectionchange", onSelection);
+    }, Math.max(0, engine.settleAt() - performance.now()));
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("selectionchange", onSelection);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the stream ends
+  }, [view.done, view.settled]);
+
+  useEffect(
+    () => () => {
+      const state = loop.current;
+      if (state?.scheduled) cancelFrame(state.paint);
+      if (state) state.scheduled = false;
+    },
+    [],
+  );
+  return view;
+}
+
+/* ═══════════════ Legacy ═══════════════ */
+
+const LegacyMarkdown = memo(function LegacyMarkdown({ text, streaming, className }: { text: string; streaming: boolean; className: string }) {
+  const revealed = useRevealedText(text, streaming);
+  const revealing = streaming || revealed.length < text.length;
+  const segments = useMemo(() => segmentMarkdown(revealed, revealing), [revealed, revealing]);
+  const refs = useMemo(() => crossReferencesOf(revealed), [revealed]);
+  return (
+    <div className={className} translate="no">
+      {segments.length ? <Segments segments={segments} open={revealing} refs={refs} /> : revealing ? <MarkdownBlock content="" partial caret /> : null}
+    </div>
+  );
+});
 
 interface Reveal {
   pacer: RevealPacer;
   text: string;
   streaming: boolean;
   shown: number;
-  frame: number;
+  /** Its paint waits for the next frame. */
+  scheduled: boolean;
   last: number;
+  paint: (now: number) => void;
 }
 
-/** The part of `text` on screen: paced to the arrival rate, whole words at a time, one state update per new word. */
+/** The part of `text` on screen: paced to the backlog (`RevealPacer`), cut only at a whole word (`snapToBoundary`),
+ *  one state update per new word. Its paints run in the chat's one frame loop (`frame.ts`), with the live turn's own
+ *  update. A hidden tab paints nothing, so everything received shows at once there. */
 function useRevealedText(text: string, streaming: boolean): string {
   const [initial] = useState(() => (streaming ? 0 : text.length));
   const [shown, setShown] = useState(initial);
   const reveal = useRef<Reveal | null>(null);
 
   useEffect(() => {
-    const r = (reveal.current ??= { pacer: new RevealPacer(initial), text, streaming, shown: initial, frame: 0, last: 0 });
+    let r = reveal.current;
+    if (!r) {
+      const created: Reveal = {
+        pacer: new RevealPacer(initial),
+        text,
+        streaming,
+        shown: initial,
+        scheduled: false,
+        last: 0,
+        paint: (now) => {
+          created.scheduled = false;
+          const elapsed = created.last ? Math.min(now - created.last, 100) : 16;
+          created.last = now;
+          const hidden = typeof document !== "undefined" && document.visibilityState === "hidden";
+          const next = hidden ? created.text.length : snapToBoundary(created.text, created.pacer.advance(created.text.length, elapsed, !created.streaming), created.shown);
+          if (hidden) created.pacer = new RevealPacer(next);
+          if (next !== created.shown) {
+            created.shown = next;
+            setShown(next);
+          }
+          if (created.shown < created.text.length) {
+            created.scheduled = true;
+            onNextFrame(created.paint);
+          } else created.last = 0;
+        },
+      };
+      r = reveal.current = created;
+    }
     const head = Math.min(64, r.shown);
     if (text.length < r.shown || text.slice(0, head) !== r.text.slice(0, head)) {
       // A regenerated answer replaces the text instead of extending it.
       r.pacer = new RevealPacer(text.length);
       r.shown = text.length;
       setShown(text.length);
-    } else {
-      r.pacer.arrive(text.length, performance.now());
     }
     r.text = text;
     r.streaming = streaming;
-    if (r.frame || r.shown >= text.length) return;
-    const paint = (now: number) => {
-      r.frame = 0;
-      const elapsed = r.last ? Math.min(now - r.last, 100) : 16;
-      r.last = now;
-      const next = revealLength(r.text, r.pacer.advance(r.text.length, elapsed, !r.streaming), r.shown);
-      if (next !== r.shown) {
-        r.shown = next;
-        setShown(next);
-      }
-      if (r.shown < r.text.length) r.frame = requestAnimationFrame(paint);
-      else r.last = 0;
-    };
-    r.frame = requestAnimationFrame(paint);
+    if (r.scheduled || r.shown >= text.length) return;
+    r.scheduled = true;
+    onNextFrame(r.paint);
   }, [text, streaming, initial]);
 
   useEffect(
     () => () => {
       const r = reveal.current;
-      if (r?.frame) cancelAnimationFrame(r.frame);
-      if (r) r.frame = 0;
+      if (r?.scheduled) cancelFrame(r.paint);
+      if (r) r.scheduled = false;
     },
     [],
   );
   return shown >= text.length ? text : text.slice(0, shown);
-}
-
-/* ═══════════════ Rendering ═══════════════ */
-
-const REMARK = [remarkGfm, remarkMath];
-const REHYPE = [rehypeKatex, rehypeCitationMarkers];
-const REHYPE_CARET = [rehypeKatex, rehypeCitationMarkers, rehypeCaret];
-
-function Heading({ children }: HTMLAttributes<HTMLHeadingElement>) {
-  return <h4>{children}</h4>;
-}
-
-/* react-markdown passes its `node`; keep it off the DOM. */
-function Table({ children, node: _node, ...props }: HTMLAttributes<HTMLTableElement> & { node?: unknown }) {
-  return (
-    <div className="chat-table">
-      <table {...props}>{children}</table>
-    </div>
-  );
-}
-
-/** Links inside the app stay in the app; external ones open a new tab; sandbox paths keep only their label. */
-function Anchor({ children, href }: AnchorHTMLAttributes<HTMLAnchorElement> & { children?: ReactNode }) {
-  if (!href || /^(sandbox|file|attachment):/i.test(href)) return <>{children}</>;
-  if (href.startsWith("/")) {
-    return (
-      <Link className="chat-link" href={href}>
-        {children}
-      </Link>
-    );
-  }
-  return (
-    <a className="chat-link" href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
-  );
-}
-
-function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement> & { node?: unknown }) {
-  return (
-    <pre className="chat-code" {...props}>
-      {children}
-    </pre>
-  );
-}
-
-const COMPONENTS: Components = { h1: Heading, h2: Heading, h3: Heading, h4: Heading, h5: Heading, h6: Heading, table: Table, a: Anchor, pre: Pre, cite: MarkdownCitation };
-
-/** One markdown block; `partial` = still being written (healed, math left as typed). */
-const MarkdownBlock = memo(function MarkdownBlock({ content, partial = false, caret = false }: { content: string; partial?: boolean; caret?: boolean }) {
-  const source = useMemo(() => (partial ? remend(content, TAIL_REMEND) : normalizeMarkdownMath(content)), [content, partial]);
-  if (!source && !caret) return null;
-  return (
-    <ReactMarkdown remarkPlugins={REMARK} rehypePlugins={caret ? REHYPE_CARET : REHYPE} components={COMPONENTS}>
-      {source}
-    </ReactMarkdown>
-  );
-});
-
-/** `\[…\]` / `\(…\)` → `$$…$$` / `$…$`, outside code fences. */
-function normalizeMarkdownMath(content: string): string {
-  if (!content || (content.match(/^```/gm)?.length ?? 0) % 2 === 1) return content;
-  const fence = /(^|\n)(```+|~~~+)[^\n]*\n[\s\S]*?\n\2[^\n]*(?=\n|$)/g;
-  let out = "";
-  let at = 0;
-  for (const match of content.matchAll(fence)) {
-    const index = match.index ?? 0;
-    out += mathText(content.slice(at, index)) + match[0];
-    at = index + match[0].length;
-  }
-  return out + mathText(content.slice(at));
-}
-
-function mathText(content: string): string {
-  return content
-    .replace(/\\\[/g, () => "$$")
-    .replace(/\\\]/g, () => "$$")
-    .replace(/\\\(/g, () => "$")
-    .replace(/\\\)/g, () => "$")
-    .replace(/\$\$([\s\S]*?)\$\$/g, (match, expression: string) => (expression.trim() ? `$$\n${expression.trim()}\n$$` : match));
 }

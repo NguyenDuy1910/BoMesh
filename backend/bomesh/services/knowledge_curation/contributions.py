@@ -597,15 +597,21 @@ async def contribution_records(
 ) -> list[ContributionRecord]:
     """Records of ``contributions`` (one workspace); related items, source codes, target
     titles and the candidates' titles and processing states load once for all of them."""
-    related = {
+    # Every item the loop below passes to is_visible: the flags' related items and the
+    # candidates of closed contributions of other contributors.
+    checked = {
         UUID(flag["related_item_id"])
         for contribution in contributions
         for flag in contribution.flags or []
         if flag.get("related_item_id")
+    } | {
+        c.item_id
+        for c in contributions
+        if c.contributor_user_id != principal.user_id and c.state not in OPEN_CONTRIBUTION_STATES
     }
-    if related:
-        await authorizer.ancestries(related)
-        await authorizer.collection_permissions_many(principal, [(i, False) for i in related])
+    if checked:
+        await authorizer.ancestries(checked)
+        await authorizer.collection_permissions_many(principal, [(i, False) for i in checked])
     sources = await source_codes(
         session, (c.ingestion_source_id for c in contributions if c.ingestion_source_id)
     )

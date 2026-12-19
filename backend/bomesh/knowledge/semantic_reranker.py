@@ -54,7 +54,6 @@ class SemanticReranker:
             model=self._model_name,
             input=prompt,
             max_output_tokens=self._max_output_tokens,
-            temperature=0,
         )
         raw_text = getattr(response, "output_text", None)
         if not isinstance(raw_text, str) or not raw_text.strip():

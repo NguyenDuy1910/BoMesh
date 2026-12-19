@@ -4,12 +4,14 @@ import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClien
 import { Building2, Lock, type LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useRef } from "react";
 
+import { curationCoreText } from "@/i18n/messages/curation-core";
 import { api, call, resourceId } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { batchGetItems, getItem, listItems, searchItems, type Concept } from "@/modules/knowledge/api";
 import { invalidateKnowledge, knowledgeKeys, useItem, useKnowledgeBases, useTaxonomy } from "@/modules/knowledge/queries";
-import { buildTaxonomy, classSchemes, type Taxonomy } from "@/modules/knowledge/taxonomy";
+import { classSchemes, schemeOfConcept } from "@/modules/knowledge/taxonomy";
 
 import {
   batchGetRunTasks,
@@ -20,7 +22,6 @@ import {
   listRunTasksPage,
   pageContributionsOf,
   type Contribution,
-  type IngestionRun,
   type IngestionTask,
   type Item,
 } from "./api";
@@ -49,7 +50,7 @@ export const curationKeys = {
   activeRuns: (ws: string) => [ws, "ingestionRuns", "active"] as const,
   /** The tasks of the documents on screen in a run in flight (under the active runs, so invalidating them reads them again). */
   runTasks: (ws: string, run: string) => [ws, "ingestionRuns", "active", "tasks", run] as const,
-  /** Classification › Gợi ý: the suggested-label facet and card lists (under items, so any document change refreshes them). */
+  /** Classification › Suggestions: the suggested-label facet and card lists (under items, so any document change refreshes them). */
   suggested: (ws: string) => [ws, "items", "suggested-concepts"] as const,
   /** Classification's side reads, under the taxonomy prefix so a taxonomy edit refreshes them. */
   schemePreview: (ws: string, scheme: string, etag: string) => [ws, "taxonomy", "preview", scheme, etag] as const,
@@ -191,6 +192,7 @@ export function useReviewableBases() {
  */
 export function useCollectionAudience(collection: string | undefined | null): { icon: LucideIcon; label: string } | null {
   const { id, workspace } = useWorkspace();
+  const t = useMessages(curationCoreText).audience;
   const baseId = resourceId(collection);
   const base = useItem(baseId || null);
   const root = base.data?.ancestors?.[0]?.name;
@@ -204,9 +206,9 @@ export function useCollectionAudience(collection: string | undefined | null): { 
   });
   // Nothing until it's known: a placeholder audience would flash before the real one.
   if (!baseId || base.isPending || (policy.isPending && policy.fetchStatus !== "idle")) return null;
-  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: `Mọi thành viên của ${workspace.displayName}` };
+  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: t.everyone(workspace.displayName ?? "") };
   const name = [...(base.data?.ancestors ?? []).map((a) => a.displayName), base.data?.displayName].filter(Boolean).join(" › ");
-  return { icon: Lock, label: name ? `Những người có quyền truy cập ${name}` : "Những người có quyền truy cập" };
+  return { icon: Lock, label: name ? t.withAccessTo(name) : t.withAccess };
 }
 
 export interface DocCountsData extends DocCounts {
@@ -234,7 +236,8 @@ export function useDocCounts(): { data?: DocCountsData; isPending: boolean } {
   const held = useHeldDecisions();
   const docScope = useDocScope({ enabled });
   const { scope } = docScope;
-  const { data: taxonomy } = useTaxonomy();
+  // The required schemes are all it needs: no concepts.
+  const { data: taxonomy } = useTaxonomy("schemes");
   // Document counts wait for the scope; the contribution counts don't.
   const doc = (filter: string): CountRead | undefined => (docScope.isPending ? undefined : scope.length ? { of: "items", filter } : null);
   const counts = useCounts(
@@ -296,21 +299,30 @@ export const countKey = (ws: string, read: NonNullable<CountRead>) => [ws, read.
 const countData = (results: readonly { data?: number; isPending: boolean }[]) => ({ data: results.map((r) => r.data), pending: results.map((r) => r.isPending) });
 
 /**
- * Server counts (`pageSize=1` → `totalSize`), each under its own key, in parallel. A changed filter keeps the count
- * last shown at that position until the new one arrives (so a search never blanks the view), and `isPending` is true
- * only while some count has never been known. A null read counts 0, an undefined one stays pending.
+ * Server counts (`pageSize=1` → `totalSize`), each under its own key, in parallel. Reads asking for the same count
+ * (a page with no filter counts what the "all" total counts) share one query. A changed filter keeps the count last
+ * shown at that position until the new one arrives (so a search never blanks the view), and `isPending` is true only
+ * while some count has never been known. A null read counts 0, an undefined one stays pending.
  */
 export function useCounts(reads: readonly (CountRead | undefined)[], { enabled = true }: { enabled?: boolean } = {}): { data: (number | undefined)[]; isPending: boolean } {
   const { id } = useWorkspace();
+  const distinct: NonNullable<CountRead>[] = [];
+  const slots = new Map<string, number>();
+  const slot = reads.map((r) => {
+    if (!r) return -1;
+    const key = `${r.of}\u0000${r.filter}`;
+    let at = slots.get(key);
+    if (at === undefined) slots.set(key, (at = distinct.push(r) - 1));
+    return at;
+  });
   const result = useQueries({
-    queries: reads.flatMap((r) => (r ? [{ queryKey: countKey(id, r), queryFn: () => (r.of === "items" ? countItems(id, r.filter) : countContributions(id, r.filter)), enabled }] : [])),
+    queries: distinct.map((r) => ({ queryKey: countKey(id, r), queryFn: () => (r.of === "items" ? countItems(id, r.filter) : countContributions(id, r.filter)), enabled })),
     combine: countData,
   });
   const shown = useRef<readonly (number | undefined)[]>([]);
-  let i = 0;
   let waiting = false;
   const data = reads.map((r, k) => {
-    const read = r ? i++ : -1;
+    const read = slot[k]!;
     const v = (read >= 0 ? result.data[read] : r === null && enabled ? 0 : undefined) ?? shown.current[k];
     // Unknown and still loading (or not readable yet): a failed count shows as missing instead of loading forever.
     if (v === undefined && (r === undefined || (read >= 0 && result.pending[read]))) waiting = true;
@@ -332,7 +344,7 @@ export function useContributionsOf(items: readonly string[]) {
   });
 }
 
-/* ═══════════════ Server-paged document lists (Quality lists, Classification › Gợi ý) ═══════════════ */
+/* ═══════════════ Server-paged document lists (Quality lists, Classification › Suggestions) ═══════════════ */
 
 /**
  * One server page of documents (ListItems FULL, `pageSize` per page) with the page tokens read so far: Previous goes
@@ -345,7 +357,7 @@ export function useItemPages(filter: string, orderBy: string, { pageSize = 20, e
   return { ...query, items: query.data?.items ?? [], pageSize };
 }
 
-/* ═══════════════ Classification (Studio › Phân loại) ═══════════════ */
+/* ═══════════════ Classification (Studio › Classification) ═══════════════ */
 
 /** Refresh the taxonomy and Classification's side reads (a working-copy edit: labels, counts of changes, previews). */
 export function useInvalidateTaxonomy() {
@@ -355,20 +367,18 @@ export function useInvalidateTaxonomy() {
 }
 
 /**
- * Writes a saved concept into the taxonomy at once (or takes a deleted one out), so the detail doesn't flash the old
- * values until the refetch that `invalidateCuration` starts.
+ * Writes a saved concept into its scheme's concept list at once (or takes a deleted one out), so the detail doesn't
+ * flash the old values until the refetch that `invalidateCuration` starts.
  */
 export function useRememberConcept() {
   const { id } = useWorkspace();
   const qc = useQueryClient();
   return useCallback(
     (concept: Concept, { removed = false }: { removed?: boolean } = {}) =>
-      qc.setQueryData<Taxonomy>(knowledgeKeys.taxonomy(id), (t) => {
-        if (!t) return t;
-        const all = [...t.byScheme.values()].flat();
-        const known = all.some((c) => c.name === concept.name);
-        const next = removed ? all.filter((c) => c.name !== concept.name) : known ? all.map((c) => (c.name === concept.name ? concept : c)) : [...all, concept];
-        return buildTaxonomy(t.schemes, next);
+      qc.setQueryData<Concept[]>(knowledgeKeys.taxonomyConcepts(id, schemeOfConcept(concept.name ?? "")), (list) => {
+        if (!list) return list;
+        const known = list.some((c) => c.name === concept.name);
+        return removed ? list.filter((c) => c.name !== concept.name) : known ? list.map((c) => (c.name === concept.name ? concept : c)) : [...list, concept];
       }),
     [qc, id],
   );
@@ -402,7 +412,7 @@ export function useSharedLabels({ enabled = true }: { enabled?: boolean } = {}) 
   return useQuery({ queryKey: curationKeys.sharedLabels(id), queryFn: () => listSharedLabels(id), enabled, staleTime: 60_000 });
 }
 
-/** Open concept proposals, both kinds (Gợi ý › New concept proposals and Learned from edits). */
+/** Open concept proposals, both kinds (Suggestions › New concept proposals and Learned from edits). */
 export function useOpenProposals({ enabled = true }: { enabled?: boolean } = {}) {
   const { id } = useWorkspace();
   return useQuery({ queryKey: curationKeys.proposals(id), queryFn: () => listOpenProposals(id), enabled, staleTime: 60_000 });
@@ -456,14 +466,14 @@ export interface ClassificationSuggestions {
 }
 
 /**
- * What waits in Classification › Gợi ý for the caller (preview `suggestionCount`): suggestion cards, Not classified pools
- * with documents, open proposals. `count` is the Gợi ý tab's number (and Overview's); `data` is undefined for callers
+ * What waits in Classification › Suggestions for the caller (preview `suggestionCount`): suggestion cards, Not classified pools
+ * with documents, open proposals. `count` is the Suggestions tab's number (and Overview's); `data` is undefined for callers
  * without the section or while it loads.
  */
 export function useClassificationSuggestions(): { data?: ClassificationSuggestions; count?: number; isPending: boolean; isError: boolean; error: unknown; refetch: () => void } {
   const { can } = useWorkspace();
   const enabled = can("conceptSchemes.update") || can("conceptProposals.decide");
-  const { data: t, isPending: taxonomyPending } = useTaxonomy();
+  const { data: t, isPending: taxonomyPending } = useTaxonomy("classification");
   const held = useHeldDecisions();
   const docScope = useDocScope({ enabled });
   const { scope } = docScope;
@@ -494,7 +504,7 @@ export function useClassificationSuggestions(): { data?: ClassificationSuggestio
   };
 }
 
-/** The Gợi ý tab's count, for Overview › Knowledge health (undefined without the section or while it loads). */
+/** The Suggestions tab's count, for Overview › Knowledge health (undefined without the section or while it loads). */
 export function useSuggestionCount(): { data?: number; isPending: boolean } {
   const s = useClassificationSuggestions();
   return { data: s.count, isPending: s.isPending };

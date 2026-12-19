@@ -4,7 +4,11 @@ import { loadEnvConfig } from "@next/env";
 import type { NextConfig } from "next";
 
 const repositoryRoot = path.resolve(__dirname, "../..");
-loadEnvConfig(repositoryRoot, process.env.NODE_ENV !== "production", undefined, true);
+// Only the public values are for this app: the rest of the root `.env` is the backend's (its proxy, its keys) and
+// must not steer `next build` — a backend-only HTTPS_PROXY sent the font downloads through a proxy that was down.
+// `parsedEnv` holds just what this call added, so variables set in the real environment stay.
+const { parsedEnv } = loadEnvConfig(repositoryRoot, process.env.NODE_ENV !== "production", undefined, true);
+for (const key of Object.keys(parsedEnv ?? {})) if (!key.startsWith("NEXT_PUBLIC_")) delete process.env[key];
 const nextConfig: NextConfig = {
   // The web app is run from `apps/web/`, while local configuration lives at
   // the repository root. Explicitly define public values so production builds
@@ -14,6 +18,8 @@ const nextConfig: NextConfig = {
     NEXT_PUBLIC_GOOGLE_CLIENT_ID: process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? "",
     NEXT_PUBLIC_BOMESH_DEV_ADAPTERS: process.env.NEXT_PUBLIC_BOMESH_DEV_ADAPTERS ?? "",
   },
+  // A production build beside a running `next dev` (measurements): NEXT_DIST_DIR=.next/prod keeps both apart.
+  distDir: process.env.NEXT_DIST_DIR || ".next",
   // Self-contained server (`.next/standalone/server.js`) for the container image.
   output: "standalone",
   devIndicators: false,
@@ -32,6 +38,13 @@ const nextConfig: NextConfig = {
       permanent: true,
     });
     return [
+      // Clients that ask for /favicon.ico regardless of the page's <link rel="icon"> get the app icon (app/icon.svg),
+      // instead of the catch-all rendering the whole workspace shell as a not-found page.
+      { source: "/favicon.ico", destination: "/icon.svg", permanent: true },
+      // `/` is where BoMesh opens, never a sign-in page: the landing (Knowledge, `LANDING_PATH`), which the workspace
+      // shell opens in the caller's workspace, else as a visitor of a public one, else on the welcome page. Answered
+      // here, so no page has to load and hydrate only to navigate away.
+      { source: "/", destination: "/knowledge", permanent: false },
       // Home was retired: its old address, like the Inbox page's, opens the landing (Knowledge, `LANDING_PATH`).
       { source: "/home", destination: "/knowledge", permanent: true },
       { source: "/inbox", destination: "/knowledge", permanent: true },

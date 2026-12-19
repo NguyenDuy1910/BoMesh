@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import type { Key } from "react";
 
 import { EmptyState, ItemIcon } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
 
@@ -33,17 +35,18 @@ export function FirstRun({ flows }: { flows: readonly Workflow[] }) {
   const router = useRouter();
   const requireMember = useRequireMember();
   const { hasModule } = useWorkspace();
+  const t = useMessages(workText).flows;
   if (!flows.length) {
     const spaces = hasModule("spaces");
     return (
       <EmptyState
         icon={Sparkles}
-        title="Chưa có gì để tạo ở đây"
-        description={spaces ? "Công việc bắt đầu từ tài liệu của cộng đồng. Hãy tham gia một khóa học, nhóm hoặc đội để bắt đầu." : "Hãy nhờ quản trị viên bật quy trình cho không gian làm việc này."}
+        title={t.nothingTitle}
+        description={spaces ? t.nothingSpaces : t.nothingAdmin}
         actions={
           spaces ? (
             <Button variant="primary" onPress={() => router.push("/spaces")}>
-              Xem các cộng đồng
+              {t.browseSpaces}
             </Button>
           ) : null
         }
@@ -54,8 +57,8 @@ export function FirstRun({ flows }: { flows: readonly Workflow[] }) {
   return (
     <>
       <div className="work-intro">
-        <div className="t-heading">Biến tài liệu thành sản phẩm hoàn chỉnh</div>
-        <p className="t-sm muted mt-4">Chọn nội dung bạn cần và tài liệu sử dụng. Mỗi phần đều trích dẫn trang nguồn.</p>
+        <div className="t-heading">{t.introTitle}</div>
+        <p className="t-sm muted mt-4">{t.introText}</p>
       </div>
       <FlowCards flows={flows} onPick={(workflow) => requireMember(null, () => router.push(newWorkHref({ workflow })))} />
     </>
@@ -67,6 +70,7 @@ export function FirstRun({ flows }: { flows: readonly Workflow[] }) {
 export function NewWorkMenu({ flows, space }: { flows: readonly Workflow[]; space?: string }) {
   const router = useRouter();
   const requireMember = useRequireMember();
+  const t = useMessages(workText).flows;
   const start = (workflow: WorkflowId) => requireMember(null, () => router.push(newWorkHref({ workflow, space })));
   const only = flows.length === 1 ? flows[0] : null;
   if (only)
@@ -80,11 +84,11 @@ export function NewWorkMenu({ flows, space }: { flows: readonly Workflow[]; spac
     <Dropdown>
       <Button variant="primary">
         <Plus className="i" aria-hidden />
-        Mới
+        {t.new}
         <ChevronDown className="i" aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
-        <Dropdown.Menu aria-label="Công việc mới" onAction={(key: Key) => start(String(key) as WorkflowId)}>
+        <Dropdown.Menu aria-label={t.newMenu} onAction={(key: Key) => start(String(key) as WorkflowId)}>
           {flows.map((f) => (
             <Dropdown.Item key={f.id} id={f.id} textValue={f.label}>
               <f.icon className="i" aria-hidden />

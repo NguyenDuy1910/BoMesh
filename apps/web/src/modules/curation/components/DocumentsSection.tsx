@@ -26,8 +26,10 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { resourceId } from "@/lib/api/client";
-import { fmtDateTime, fmtNum, plural, rel } from "@/lib/format";
+import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
+import { fmtDateTime, fmtNum, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useSources } from "@/modules/ingestion/queries";
@@ -92,6 +94,7 @@ const MATCHING_MAX = 1000;
 export function DocumentsSection() {
   const { can } = useWorkspace();
   const m = useMessages();
+  const t = useMessages(curationText).documents;
   const params = useSearchParams();
   const counts = useDocCounts();
   const c = counts.data;
@@ -112,7 +115,7 @@ export function DocumentsSection() {
   const upload = can("contributions.create") ? (
     <Button variant={view === "all" ? "primary" : "secondary"} onPress={() => openContribute(kb ? { collection: kb } : {})}>
       <Upload className="i" aria-hidden />
-      Thêm tài liệu
+      {t.add}
     </Button>
   ) : null;
   const tabs = DOC_VIEWS.map((id) => {
@@ -156,6 +159,7 @@ const ZERO: DocCounts = { review: 0, processing: 0, waiting: 0, submissions: 0, 
 
 /** A view that's done: say so, and point at the step that has something (preview `viewDone`). */
 function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; href: (v: DocView) => string }) {
+  const t = useMessages(curationText).documents;
   const next = (label: string, v: DocView) => (
     <LinkButton href={href(v)} icon={ArrowRight} variant="secondary">
       {label}
@@ -163,7 +167,7 @@ function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; hr
   );
   const all = (
     <LinkButton href={href("all")} variant="secondary">
-      Xem tất cả tài liệu
+      {t.seeAll}
     </LinkButton>
   );
   if (view === "processing") {
@@ -172,9 +176,9 @@ function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; hr
         icon={CircleCheck}
         tone="success"
         boxed
-        title="Mọi tài liệu đã được xử lý"
-        description="Tài liệu chờ duyệt và tài liệu chưa xử lý sẽ hiện ở đây. Sau khi xử lý xong, tài liệu chờ duyệt chuyển sang mục Chờ duyệt."
-        actions={counts.review ? next("Đến mục Chờ duyệt", "review") : all}
+        title={t.processingDone.title}
+        description={t.processingDone.description}
+        actions={counts.review ? next(t.processingDone.next, "review") : all}
       />
     );
   }
@@ -184,13 +188,9 @@ function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; hr
       icon={CircleCheck}
       tone="success"
       boxed
-      title="Không có gì cần duyệt"
-      description={
-        n
-          ? `${plural(n, "submission")} đang chờ xử lý. Hãy xử lý trước: trợ lý sẽ phân loại để bạn duyệt.`
-          : "Tài liệu chờ duyệt đã xử lý và phiên bản mới sẽ hiện ở đây, mỗi mục một quyết định."
-      }
-      actions={n ? next("Đến mục Đang xử lý", "processing") : all}
+      title={t.reviewDone.title}
+      description={n ? t.reviewDone.waiting(n) : t.reviewDone.description}
+      actions={n ? next(t.reviewDone.next, "processing") : all}
     />
   );
 }
@@ -204,6 +204,7 @@ function QualityList({ part, counts }: { part: QualityPart; counts: DocCounts | 
   const pathname = usePathname();
   const params = useSearchParams();
   const quality = useMessages().studio.quality;
+  const t = useMessages(curationText).documents;
   const setQuality = (v: string) => {
     const next = new URLSearchParams(params.toString());
     next.delete("sel");
@@ -217,7 +218,7 @@ function QualityList({ part, counts }: { part: QualityPart; counts: DocCounts | 
       <div className="cur-quality">
         <SectionTabs items={pills} active={part} variant="primary" label={quality.label} onChange={setQuality} />
         <TextAction size="sm" onPress={() => setQuality("")}>
-          Hiển thị mọi tài liệu
+          {t.showAll}
         </TextAction>
       </div>
       {part === "reverify" ? <ReverifyQueue /> : part === "details" ? <DetailsQueue /> : <DuplicatesQueue />}
@@ -225,7 +226,6 @@ function QualityList({ part, counts }: { part: QualityPart; counts: DocCounts | 
   );
 }
 
-const FACET_LABEL: Readonly<Record<DocFacet, string>> = { kb: "Kho tài liệu", pub: "Công bố", assess: "Đánh giá", flag: "Cảnh báo", src: "Nguồn gốc", type: "Loại", concept: "Khái niệm" };
 const NO_QUERY: Record<keyof DocQuery, string> = { processing: "", kb: "", pub: "", assess: "", flag: "", src: "", type: "", concept: "", q: "" };
 
 /** Publication as a quiet line with its icon (preview `pubCell`). */
@@ -245,6 +245,8 @@ const settled = (r: DocRow) => r.publication === "published" || r.publication ==
 function AllView({ counts }: { counts: DocCounts | undefined }) {
   const { id: ws } = useWorkspace();
   const msg = useMessages();
+  const t = useMessages(curationText);
+  const d = t.documents;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -257,7 +259,9 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   const query = docQueryOf((k) => params.get(k));
   const scopeBases = useMemo(() => (bases.data ?? []).filter((b) => b.itemType !== "PERSONAL" && (b.access === "EDITOR" || b.access === "OWNER")), [bases.data]);
   const scope = scopeBases.map((b) => b.name ?? "");
-  const documents = documentFilter(query, { workspace: ws, scope });
+  // The box shows the address as it is typed; the list reads the server once typing pauses, not per keystroke.
+  const sought = useDebounced(query.q, SEARCH_PAUSE_MS);
+  const documents = documentFilter({ ...query, q: sought }, { workspace: ws, scope });
   const filter = listFilter(documents);
   const filtered = Object.values({ ...query }).some(Boolean);
   const selId = params.get("sel") ?? "";
@@ -328,18 +332,18 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   }
   const total = list.data?.totalSize;
   if (!scope.length || (!filtered && !rows.length && page === 1)) {
-    return <EmptyState icon={Files} boxed title="Chưa có tài liệu" description="Tài liệu được thêm vào các kho tài liệu bạn phụ trách sẽ hiển thị ở đây, dù đến từ đâu." />;
+    return <EmptyState icon={Files} boxed title={d.empty.title} description={d.empty.description} />;
   }
 
   /* ── Facets: Collection only when there's more than one ── */
   const memberName = (r: DocRow) => memberNames.get(r.contributor ?? "") || "";
-  const originName = (r: DocRow) => (r.source ? sourceNames.get(r.source) || "Đồng bộ nguồn dữ liệu" : memberName(r));
-  const kbOpts = scopeBases.map((b) => [resourceId(b.name), b.displayName || "Kho tài liệu"] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
+  const originName = (r: DocRow) => (r.source ? sourceNames.get(r.source) || t.common.sourceSync : memberName(r));
+  const kbOpts = scopeBases.map((b) => [resourceId(b.name), b.displayName || t.common.collection] as [string, string]).sort((a, b) => a[1].localeCompare(b[1]));
   const allSources = new Map<string, string>((sources.data ?? []).map((s) => [s.name ?? "", s.displayName ?? ""]));
-  for (const s of pageSources) if (!allSources.has(s)) allSources.set(s, sourceNames.get(s) || "Đồng bộ nguồn dữ liệu");
+  for (const s of pageSources) if (!allSources.has(s)) allSources.set(s, sourceNames.get(s) || t.common.sourceSync);
   const originOpts: [string, string][] = [
-    ["upload", "Tệp tải lên và tài liệu đã gửi"],
-    ...[...allSources].map(([s, label]) => [resourceId(s), label || "Đồng bộ nguồn dữ liệu"] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])),
+    ["upload", d.uploads],
+    ...[...allSources].map(([s, label]) => [resourceId(s), label || t.common.sourceSync] as [string, string]).sort((a, b) => a[1].localeCompare(b[1])),
   ];
   // Type: the file class (`itemType`), derived from the file; any class a document can have.
   const typeOpts = docTypeOptions(Object.keys(DOC_TYPES) as DocTypeId[]);
@@ -358,7 +362,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
       ["published", msg.state.publication.published.label],
       ["unpublished", msg.state.publication.unpublished.label],
     ],
-    // Đánh giá: Cần duyệt is the value assessment's review queue (flagged, nobody acknowledged); Cảnh báo narrows by flag.
+    // Assessment: Needs review is the value assessment's review queue (flagged, nobody acknowledged); Flag narrows by flag.
     assess: ASSESS_FILTERS.map((k) => [k, ASSESS_FILTER_LABEL[k]] as [string, string]),
     flag: ASSESSMENT_FLAGS.map((k) => [k, ASSESS_FLAG_META[k].label] as [string, string]),
     src: originOpts,
@@ -366,17 +370,17 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
     concept: conceptOpts,
   };
   const facetValue = (k: DocFacet) => (k === "concept" ? conceptParam(query.concept) : resourceId(query[k]) || query[k]);
-  const facets = DOC_FACETS.filter((k) => facetOpts[k].length > 1 || query[k]).map((k) => [k, FACET_LABEL[k], facetOpts[k]] as const);
+  const facets = DOC_FACETS.filter((k) => facetOpts[k].length > 1 || query[k]).map((k) => [k, d.facets[k], facetOpts[k]] as const);
   const nSet = DOC_FACETS.filter((k) => query[k]).length;
   const clearFacets = () => setParam({ kb: "", pub: "", assess: "", flag: "", src: "", type: "", concept: "", processing: "" });
-  const sortLabel = sort.column === "name" ? "Tên" : "Mới cập nhật";
+  const sortLabel = sort.column === "name" ? d.columns.name : d.recentlyUpdated;
   const procOpts = PROCESSING_ORDER.map((k) => ({ value: k, label: msg.state.processing[k].label }));
   const qualityTotal = counts ? qualityCount(counts) : 0;
 
   const columns: DataTableColumn<DocRow>[] = [
     {
       id: "name",
-      header: "Tên",
+      header: d.columns.name,
       primary: true,
       sortValue: (r) => r.title.toLowerCase(),
       cell: (r) => {
@@ -408,7 +412,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
     },
     {
       id: "processing",
-      header: "Trạng thái xử lý",
+      header: d.columns.processing,
       cell: (r) => {
         if (!settled(r) && !isCandidate(r.contribution)) return <span className="cell-sub">—</span>;
         const line = processingLine(r);
@@ -424,7 +428,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
     },
     {
       id: "publication",
-      header: "Công bố",
+      header: d.columns.publication,
       hideOnMobile: true,
       cell: (r) => {
         const Icon = PUB_ICON[r.publication];
@@ -438,7 +442,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
     },
     {
       id: "concepts",
-      header: "Phân loại",
+      header: d.columns.concepts,
       hideOnMobile: true,
       cell: (r) => {
         // Its classification and who chose it (preview `conceptCell`): the primary concept of the first scheme as its tag,
@@ -452,16 +456,16 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
           .sort((a, b) => order.indexOf(schemeOf(a)) - order.indexOf(schemeOf(b)) || Number(!!b.primary) - Number(!!a.primary));
         if (!list.length) {
           const none =
-            r.processing === "failed" ? "Chưa phân loại: không có văn bản để đọc" : r.processing === "pending" ? "Phân loại khi được xử lý" : inReview ? "Đang phân loại…" : "Chưa có khái niệm";
+            r.processing === "failed" ? d.conceptNone.noText : r.processing === "pending" ? d.conceptNone.whenProcessed : inReview ? d.conceptNone.classifying : t.common.noConcepts;
           return <span className="cur-concept-cell is-none">{none}</span>;
         }
         const by = inReview
-          ? "Được đề xuất"
+          ? d.conceptBy.suggested
           : list.some((a) => a.state === "SUGGESTED")
-            ? "Chờ duyệt"
+            ? d.conceptBy.awaitingReview
             : list.every((a) => a.source !== "HUMAN")
-              ? "Trợ lý"
-              : "Do người chọn";
+              ? d.conceptBy.assistant
+              : d.conceptBy.person;
         const rest = list.slice(1).map((a) => conceptLabel(taxonomy, a.concept));
         return (
           <div className="stack gap-2 cur-concept-cell">
@@ -476,7 +480,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
     },
     {
       id: "updated",
-      header: "Đã cập nhật",
+      header: d.columns.updated,
       sortValue: (r) => r.updated,
       cell: (r) => (
         <Tip content={fmtDateTime(r.updated)}>
@@ -500,7 +504,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   const actOn = async (act: (rows: DocRow[], done: (keep?: readonly DocRow[]) => void) => Promise<void>) => {
     if (!allMatching) return act(selectedRows(), clearSelection);
     const items = await listAllItems(ws, { filter, view: "FULL" }, MATCHING_MAX);
-    if (items.length >= MATCHING_MAX) toast(`Chỉ bao gồm ${fmtNum(MATCHING_MAX)} tài liệu khớp đầu tiên`, { tone: "warning" });
+    if (items.length >= MATCHING_MAX) toast(d.firstMatching(MATCHING_MAX), { tone: "warning" });
     const pages = Array.from({ length: Math.ceil(items.length / PER) }, (_, i) => items.slice(i * PER, (i + 1) * PER).map((it) => it.name ?? ""));
     const latest = new Map((await Promise.all(pages.map((names) => pageContributionsOf(ws, names)))).flatMap((m) => [...m]));
     return act(
@@ -518,10 +522,10 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
     if (!todo.length) {
       toast(
         picked.some((r) => r.processing === "processing")
-          ? "Các tài liệu này đang được xử lý"
+          ? d.alreadyProcessing
           : picked.some((r) => r.processing === "unsupported")
-            ? "Không xử lý được hình ảnh và tệp nén."
-            : "Không tài liệu nào xử lý được",
+            ? d.unsupported
+            : d.noneProcessable,
         { tone: "danger" },
       );
       return;
@@ -532,39 +536,39 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
     setProcessing(null);
     clearSelection();
     const count = run.counts?.totalCount ?? n;
-    toast(count != null ? `Đang xử lý ${plural(count, "document")}` : "Đang xử lý các tài liệu khớp", {
+    toast(count != null ? d.processingDocs(count) : d.processingMatching, {
       tone: "accent",
-      action: { label: "Xem các tài liệu này", onPress: () => setParam({ processing: "processing" }) },
+      action: { label: d.showThem, onPress: () => setParam({ processing: "processing" }) },
     });
   };
 
   return (
     <>
       <div className="toolbar cur-toolbar">
-        <SearchInput value={query.q} onChange={(v) => setParam({ q: v })} placeholder="Tìm kiếm tài liệu" />
+        <SearchInput value={query.q} onChange={(v) => setParam({ q: v })} placeholder={d.search} />
         <div className="cur-filters--wide">
           {facets.map(([key, label, opts]) => (
             <FilterButton key={key} label={label} options={opts.map(([value, l]) => ({ value, label: l }))} value={facetValue(key)} onChange={(v) => setParam({ [key]: v })} />
           ))}
-          <FilterButton label="Trạng thái xử lý" options={procOpts} value={query.processing} onChange={(v) => setParam({ processing: v })} />
+          <FilterButton label={d.columns.processing} options={procOpts} value={query.processing} onChange={(v) => setParam({ processing: v })} />
           <ClearFilters isActive={!!nSet || !!query.processing} onClear={clearFacets} />
         </div>
         <div className="cur-filters--narrow">
           <MenuFilter
-            label={nSet || query.processing ? `Bộ lọc · ${nSet + (query.processing ? 1 : 0)}` : ""}
+            label={nSet || query.processing ? d.filters(nSet + (query.processing ? 1 : 0)) : ""}
             sections={[
               ...facets.map(([key, label, opts]) => ({
                 title: label,
                 value: facetValue(key),
                 options: [
-                  { value: "", label: "Bất kỳ" },
+                  { value: "", label: d.any },
                   // Collection, concept and source names are workspace data; "Uploads and contributions" and the
                   // "Source sync" fallback are UI copy.
-                  ...opts.map(([value, l]) => ({ value, label: l, data: key === "kb" || key === "concept" || (key === "src" && value !== "upload" && l !== "Đồng bộ nguồn dữ liệu") })),
+                  ...opts.map(([value, l]) => ({ value, label: l, data: key === "kb" || key === "concept" || (key === "src" && value !== "upload" && l !== t.common.sourceSync) })),
                 ],
                 onChange: (v: string) => setParam({ [key]: v }),
               })),
-              { title: "Trạng thái xử lý", value: query.processing, options: [{ value: "", label: "Bất kỳ" }, ...procOpts], onChange: (v: string) => setParam({ processing: v }) },
+              { title: d.columns.processing, value: query.processing, options: [{ value: "", label: d.any }, ...procOpts], onChange: (v: string) => setParam({ processing: v }) },
             ]}
             onClear={nSet || query.processing ? clearFacets : undefined}
           />
@@ -593,24 +597,24 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
         ) : null}
         <div className="toolbar__end cur-sortmenu">
           <Dropdown>
-            <Button variant="ghost" size="sm" aria-label={`Sắp xếp: ${sortLabel}`}>
+            <Button variant="ghost" size="sm" aria-label={d.sortedBy({ order: sortLabel })}>
               <ArrowUpDown className="i" aria-hidden />
               <span>{sortLabel}</span>
             </Button>
             <Dropdown.Popover placement="bottom end">
               <Dropdown.Menu
-                aria-label="Sắp xếp theo"
+                aria-label={d.sortBy}
                 selectionMode="single"
                 selectedKeys={new Set([sort.column === "name" ? "name" : "updated"])}
                 onAction={(key) => setSort(key === "name" ? { column: "name", direction: "ascending" } : { column: "updated", direction: "descending" })}
               >
                 <Dropdown.Section>
-                  <Dropdown.Item id="updated" textValue="Mới cập nhật">
-                    <Label>Mới cập nhật</Label>
+                  <Dropdown.Item id="updated" textValue={d.recentlyUpdated}>
+                    <Label>{d.recentlyUpdated}</Label>
                     <Dropdown.ItemIndicator />
                   </Dropdown.Item>
-                  <Dropdown.Item id="name" textValue="Tên">
-                    <Label>Tên</Label>
+                  <Dropdown.Item id="name" textValue={d.columns.name}>
+                    <Label>{d.columns.name}</Label>
                     <Dropdown.ItemIndicator />
                   </Dropdown.Item>
                 </Dropdown.Section>
@@ -624,7 +628,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
           {facets
             .filter(([key]) => query[key])
             .map(([key, label, opts]) => (
-              <button key={key} type="button" className="chip chip--soft chip--accent cur-fchip" aria-label={`Gỡ bộ lọc: ${label}`} onClick={() => setParam({ [key]: "" })}>
+              <button key={key} type="button" className="chip chip--soft chip--accent cur-fchip" aria-label={d.removeFilter({ name: label })} onClick={() => setParam({ [key]: "" })}>
                 {opts.find(([v]) => v === facetValue(key))?.[1] ?? query[key]}
                 <X className="i i-xs" aria-hidden />
               </button>
@@ -635,18 +639,18 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
         // Published but held back by its value assessment (preview notice "n published documents are waiting for your confirmation").
         <div className="cur-held-note" role="status">
           <ShieldCheck className="i i-sm" aria-hidden />
-          <span className="grow">{`${plural(counts.held, "published document")} đang chờ bạn xác nhận trước khi được index`}</span>
+          <span className="grow">{d.held(counts.held)}</span>
           <TextAction size="sm" onPress={() => setParam({ processing: "held" })}>
-            Xem
+            {d.view}
           </TextAction>
         </div>
       ) : null}
       {!rows.length ? (
-        <NoMatches what="tài liệu" onClear={() => setParam(NO_QUERY)} />
+        <NoMatches what={d.noMatches} onClear={() => setParam(NO_QUERY)} />
       ) : (
         <div className="cur-all">
           <DataTable
-            label="Tất cả tài liệu"
+            label={d.tableLabel}
             rows={rows}
             columns={columns}
             getRowId={(r) => r.id}
@@ -689,27 +693,27 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
               />
             }
           />
-          <BulkBar count={selected.size} label={allMatching ? "Đã chọn tất cả tài liệu khớp" : ""} onClear={() => clearSelection()}>
+          <BulkBar count={selected.size} label={allMatching ? d.allMatchingSelected : ""} onClear={() => clearSelection()}>
             {allPage && more && !allMatching ? (
               <TextAction size="sm" onPress={() => setAllMatching(true)}>
-                Chọn tất cả tài liệu khớp
+                {d.selectAllMatching}
               </TextAction>
             ) : null}
             <Button variant="secondary" size="sm" onPress={process}>
               <Play className="i" aria-hidden />
-              Xử lý
+              {t.ops.process}
             </Button>
             <Button variant="ghost" size="sm" onPress={() => void actOn(ops.bulkPublish)}>
               <Eye className="i" aria-hidden />
-              Công bố
+              {t.ops.republish}
             </Button>
             <Button variant="ghost" size="sm" onPress={() => void actOn((list, done) => ops.unpublish(list.filter(canUnpublishRow), done))}>
               <EyeOff className="i" aria-hidden />
-              Ngừng công bố
+              {t.ops.unpublish}
             </Button>
             <Button variant="ghost" size="sm" onPress={() => void actOn(ops.archive)}>
               <Archive className="i" aria-hidden />
-              Lưu trữ
+              {t.ops.archive}
             </Button>
           </BulkBar>
         </div>

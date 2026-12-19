@@ -2,15 +2,16 @@
 
 import { Avatar, Dropdown, Header, Label, Separator } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, RefreshCw, Search, User, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, Pin, RefreshCw, Search, User, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
+import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { IconButton } from "@/components/ui/IconButton";
 import { Kbd } from "@/components/ui/Kbd";
 import type { Messages } from "@/i18n/messages";
+import { shellText } from "@/i18n/messages/shell";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import {
@@ -39,8 +40,16 @@ import {
 import { isPlatformOperator, useSession } from "@/lib/session";
 import { useOptionalWorkspace, useWorkspace } from "@/lib/workspace";
 import { useOpenSignIn } from "@/modules/auth/gate";
-import { usePlatformNavBadges } from "@/modules/platform/queries";
-import { ConversationMenu, conversationTitle, projectsAvailable, useRecentConversations, type Conversation } from "@/modules/projects";
+import { useStreamingConversation } from "@/modules/chat/runtime";
+import {
+  ConversationMenu,
+  conversationTitle,
+  projectsAvailable,
+  RECENT_CONVERSATIONS,
+  usePinnedConversations,
+  useRecentConversations,
+  type Conversation,
+} from "@/modules/projects";
 
 import { AccountMenu } from "./AccountMenu";
 import { useNavBadges, useStudioSections, type Count } from "./badges";
@@ -109,6 +118,7 @@ const PREFETCHED: Readonly<Record<string, true>> = { knowledge: true, chat: true
 function NavRow({ item, active, rail, count, subs }: NavRowProps) {
   const router = useRouter();
   const m = useMessages();
+  const t = useMessages(shellText);
   const Icon = item.icon;
   const label = item.label(m);
   const kids = subs.length > 1 ? subs : [];
@@ -154,11 +164,11 @@ function NavRow({ item, active, rail, count, subs }: NavRowProps) {
         href={item.href}
         prefetch={PREFETCHED[item.id] ? undefined : false}
         aria-current={active && !inKid ? "page" : undefined}
-        data-tip={rail ? (soon ? `${label} · Sắp ra mắt` : label) : undefined}
+        data-tip={rail ? (soon ? t.comingSoonTip({ label }) : label) : undefined}
       >
         <Icon className="i" aria-hidden />
         <span className="nav-item__label">{label}</span>
-        {soon ? <span className="nav-item__soon">Sắp ra mắt</span> : null}
+        {soon ? <span className="nav-item__soon">{t.comingSoon}</span> : null}
         {shown.length ? null : <Badge count={count} />}
       </Link>
       {shown.length ? (
@@ -258,18 +268,35 @@ function changedLine(conversation: Conversation, m: Messages): string {
   return name ? m.nav.sidebar.sourceChanged({ name }) : m.nav.sidebar.someSourceChanged;
 }
 
-/** One Recent row (preview `conv-nav`): the title, ⟳ when a source changed (its tooltip says which), ⋯ on hover. */
-function RecentRow({ conversation, current }: { conversation: Conversation; current: boolean }) {
-  const why = changedLine(conversation, useMessages());
+/**
+ * One Recent row (preview `recentRow`): the title (it fades out at the row's end), one trailing mark — answering (a pulsing
+ * dot) else ⟳ when a source changed (its tooltip says which) — and the pin of a pinned one; ⋯ replaces the marks on hover.
+ */
+function RecentRow({ conversation, current, answering }: { conversation: Conversation; current: boolean; answering: boolean }) {
+  const m = useMessages();
+  const why = changedLine(conversation, m);
+  const mark = answering ? (
+    <span className="conv-nav__live" role="img" aria-label={m.nav.sidebar.answering} />
+  ) : why ? (
+    <span className="conv-nav__stale" role="img" data-tip={why} aria-label={why}>
+      <RefreshCw className="i i-xs" aria-hidden />
+    </span>
+  ) : null;
+  const pin = conversation.pinned ? (
+    <span className="conv-nav__pin" role="img" aria-label={m.nav.sidebar.pinned}>
+      <Pin className="i i-xs" aria-hidden />
+    </span>
+  ) : null;
   return (
     <div className={clsx("conv-nav", current && "is-current")}>
       <Link className="nav-item conv-nav__link" href={`/chat/${resourceId(conversation.name ?? "")}`} prefetch={false} aria-current={current ? "page" : undefined}>
         <span className="nav-item__label" translate="no">
           {conversationTitle(conversation)}
         </span>
-        {why ? (
-          <span className="conv-nav__stale" role="img" data-tip={why} aria-label={why}>
-            <RefreshCw className="i i-xs" aria-hidden />
+        {mark || pin ? (
+          <span className="conv-nav__marks">
+            {mark}
+            {pin}
           </span>
         ) : null}
       </Link>
@@ -281,14 +308,19 @@ function RecentRow({ conversation, current }: { conversation: Conversation; curr
 }
 
 /**
- * Recent (preview `recentGroup`): your conversations, newest first, as the sidebar's last group — the open one is the
- * current row. Collapsible like Your work; not in the icon rail.
+ * Recent (preview `recentGroup`, `sidebarRows`): your conversations as the sidebar's last group — pinned ones first, then the
+ * most recently active, newest first: 20, and Show more adds 20 at a time. The open one is the current row. Collapsible like
+ * Your work; not in the icon rail.
  */
 function RecentGroup({ groups, onToggle }: { groups: Record<string, boolean>; onToggle: (key: string) => void }) {
   const pathname = usePathname();
   const m = useMessages();
-  const conversations = useRecentConversations().data ?? [];
-  if (!conversations.length) return null;
+  const [count, setCount] = useState(RECENT_CONVERSATIONS);
+  const pinned = usePinnedConversations().data?.conversations ?? [];
+  const recent = useRecentConversations(count);
+  const answering = useStreamingConversation();
+  const rows = [...pinned, ...(recent.data?.conversations ?? [])];
+  if (!rows.length) return null;
   const open = groups.recent !== false;
   const openId = pathname.startsWith("/chat/") ? pathname.slice("/chat/".length) : null;
   return (
@@ -297,9 +329,19 @@ function RecentGroup({ groups, onToggle }: { groups: Record<string, boolean>; on
         <span className="sidebar__group-text">{m.nav.group.recent}</span>
         <ChevronDown className="i i-xs sidebar__group-chev" aria-hidden />
       </button>
-      {open
-        ? conversations.map((c) => <RecentRow key={c.name} conversation={c} current={resourceId(c.name ?? "") === openId} />)
-        : null}
+      {open ? (
+        <>
+          {rows.map((c) => {
+            const id = resourceId(c.name ?? "");
+            return <RecentRow key={c.name} conversation={c} current={id === openId} answering={id === answering} />;
+          })}
+          {recent.data?.more ? (
+            <button type="button" className="nav-item conv-nav-more" disabled={recent.isPlaceholderData} onClick={() => setCount((n) => n + RECENT_CONVERSATIONS)}>
+              {m.nav.sidebar.showMore}
+            </button>
+          ) : null}
+        </>
+      ) : null}
     </div>
   );
 }
@@ -422,9 +464,16 @@ function MemberNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
   );
 }
 
-/** Platform counts; only operators may read platform data. */
+/* The platform counts and the data layer behind them load only for an operator in the console. */
+const PlatformBadges = lazy(() => import("./PlatformBadges").then((m) => ({ default: m.PlatformBadges })));
+
+/** Platform counts; only operators may read platform data. The same rows without counts until their code arrives. */
 function OperatorPlatformNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
-  return <PlatformNav route={route} rail={rail} badges={usePlatformNavBadges()} />;
+  return (
+    <Suspense fallback={<PlatformNav route={route} rail={rail} />}>
+      <PlatformBadges>{(badges) => <PlatformNav route={route} rail={rail} badges={badges} />}</PlatformBadges>
+    </Suspense>
+  );
 }
 
 interface PlatformBadges {
@@ -504,8 +553,11 @@ export interface SidebarProps {
   onToggle: () => void;
 }
 
-/** Permission-aware sidebar (preview `sidebar()`): one shell for every persona and workspace template. */
-export function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: SidebarProps) {
+/**
+ * Permission-aware sidebar (preview `sidebar()`): one shell for every persona and workspace template. Memoized: the
+ * shell re-renders for its own state (overlays, the off-canvas sheet), which the sidebar's props rarely follow.
+ */
+export const Sidebar = memo(function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: SidebarProps) {
   const session = useSession();
   const operator = isPlatformOperator(session);
   const visitor = useOptionalWorkspace()?.visitor ?? false;
@@ -562,4 +614,4 @@ export function Sidebar({ mode, route, rail, narrow, hidden, onToggle }: Sidebar
       {tip.node}
     </aside>
   );
-}
+});

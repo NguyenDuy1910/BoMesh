@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from enum import StrEnum
 from collections.abc import Awaitable, Callable
 from typing import TYPE_CHECKING, Any, Literal, TypeAlias
-from uuid import UUID
 
 from bomesh.agent import ModelContent, ResourceRef, ResourceResolver
 from bomesh.agent.models import AgentContext, CitationReferences, ToolResult
@@ -37,6 +36,9 @@ class ToolSpec:
     # declares its own here. The orchestrator uses it in place of that budget,
     # so a slow tool is not cancelled before it can report its own outcome.
     timeout_seconds: float | None = None
+    # Exempt from the duplicate-call guard: re-running an identical call is
+    # legitimate (verification re-runs the same command after a fix).
+    repeatable: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -158,19 +160,6 @@ class Tool(ABC):
 ToolExecutor = Tool
 
 
-def uuid_or_none(value: object) -> UUID | None:
-    """Parse a model- or client-supplied identifier without trusting it."""
-
-    if isinstance(value, UUID):
-        return value
-    if not isinstance(value, str):
-        return None
-    try:
-        return UUID(value.strip())
-    except ValueError:
-        return None
-
-
 def safe_tool_failure(exc: Exception) -> ToolResult | None:
     """Turn a failure the model can act on into an observation, else ``None``.
 
@@ -226,5 +215,4 @@ __all__ = [
     "Tool",
     "format_size",
     "safe_tool_failure",
-    "uuid_or_none",
 ]

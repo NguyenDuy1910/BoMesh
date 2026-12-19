@@ -4,6 +4,9 @@ import { Drawer } from "@heroui/react";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
+import { curationText } from "@/i18n/messages/curation";
+import { useMessages } from "@/lib/i18n";
+
 export interface CurationDrawerProps {
   isOpen: boolean;
   onClose: () => void;
@@ -22,11 +25,12 @@ export interface CurationDrawerProps {
 
 /** The preview's drawer anatomy (`openDrawer`: lead, title, description, head actions, body, footer with a start slot) on HeroUI Drawer. */
 export function CurationDrawer({ isOpen, onClose, title, description, lead, headActions, size = "md", children, footer, footerStart }: CurationDrawerProps) {
+  const t = useMessages(curationText);
   return (
     <Drawer.Backdrop isOpen={isOpen} onOpenChange={(open) => (open ? undefined : onClose())}>
       <Drawer.Content placement="right">
         <Drawer.Dialog className={clsx(size !== "md" && `drawer__dialog--${size}`)}>
-          <Drawer.CloseTrigger aria-label="Đóng" />
+          <Drawer.CloseTrigger aria-label={t.common.close} />
           <Drawer.Header>
             <div className="row gap-12">
               {lead}

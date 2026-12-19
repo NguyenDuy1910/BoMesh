@@ -21,23 +21,24 @@ export type DocTypeId =
   | "archive"
   | "other";
 
-export const DOC_TYPE_LABELS: Readonly<Record<DocTypeId, string>> = {
-  pdf: "PDF",
-  word: "Word",
-  presentation: "Bản trình chiếu",
-  spreadsheet: "Bảng tính",
-  markdown: "Markdown",
-  html: "HTML",
-  plain_text: "Văn bản thuần",
-  data: "Dữ liệu",
-  image: "Hình ảnh",
-  audio: "Âm thanh",
-  video: "Video",
-  archive: "Tệp nén",
-  other: "Khác",
-};
+/** Every file class, in picker order; each is named in the catalog (`knowledgeCoreText.docTypes`). */
+export const DOC_TYPE_IDS: readonly DocTypeId[] = [
+  "pdf",
+  "word",
+  "presentation",
+  "spreadsheet",
+  "markdown",
+  "html",
+  "plain_text",
+  "data",
+  "image",
+  "audio",
+  "video",
+  "archive",
+  "other",
+];
 
-const isDocType = (v: string): v is DocTypeId => Object.hasOwn(DOC_TYPE_LABELS, v);
+const isDocType = (v: string): v is DocTypeId => (DOC_TYPE_IDS as readonly string[]).includes(v);
 
 /** A document's file class from its `itemType` (`PLAIN_TEXT` → `plain_text`); `other` when absent or unknown. */
 export function docTypeOf(itemType: string | undefined): DocTypeId {

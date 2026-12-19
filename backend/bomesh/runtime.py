@@ -13,12 +13,12 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from bomesh.agent import Agent, SessionConfiguration
+from bomesh.agent import Agent, SessionConfiguration, TurnLimits
+from bomesh.agent.skills import BUILTIN_SKILLS_DIR, FilesystemSkillSource, SkillRegistry
 from bomesh.agent.tools import ToolRegistry
 from bomesh.agent.tools.export_sandbox_file import ExportSandboxFile
 from bomesh.agent.tools.inspect_resource import InspectResource
 from bomesh.agent.tools.knowledge_search import KnowledgeSearch
-from bomesh.agent.tools.materialize_resource import MaterializeResource
 from bomesh.agent.tools.materialize_sandbox_resource import MaterializeSandboxResource
 from bomesh.agent.tools.read_resource import ReadResource
 from bomesh.agent.tools.run_shell import RunShell
@@ -89,6 +89,7 @@ class AppRuntime:
         self._conversations: ConversationService | None = None
         self._artifacts: ArtifactService | None = None
         self._agent: Agent | None = None
+        self._skills: SkillRegistry | None = None
         self._original_parser: OriginalParser | None = None
         self._parse_pool: ParsePool | None = None
         self._structures: StructureStore | None = None
@@ -295,6 +296,7 @@ class AppRuntime:
             contextualizer = None
             if self._config.model.contextualization_enabled:
                 self._contextualization_transport = OpenRouterTransport(
+                    api_key=self._config.model.openrouter_api_key,
                     base_url=self._config.model.openrouter_base_url,
                     model=self._config.model.contextualization_model,
                 )
@@ -336,7 +338,11 @@ class AppRuntime:
                 base_url=model.opencode_base_url,
                 embedding_model=model.embedding_model,
             )
-        return OpenRouterTransport(base_url=model.openrouter_base_url)
+        return OpenRouterTransport(
+            api_key=model.openrouter_api_key,
+            base_url=model.openrouter_base_url,
+            embedding_model=model.embedding_model,
+        )
 
     def processing_version(self) -> str:
         """The processing configuration a ready Document must match to be current."""
@@ -447,7 +453,8 @@ class AppRuntime:
 
         if self._model_transport is None:
             self._model_transport = OpenRouterTransport(
-                base_url=self._config.model.openrouter_base_url
+                api_key=self._config.model.openrouter_api_key,
+                base_url=self._config.model.openrouter_base_url,
             )
         return self._model_transport
 
@@ -502,6 +509,7 @@ class AppRuntime:
                 candidate_count=retrieval.hybrid_candidate_limit,
                 reranking_enabled=retrieval.reranking_enabled,
                 rerank_timeout_seconds=retrieval.rerank_timeout_seconds,
+                ranking_timeout_seconds=retrieval.ranking_deadline_seconds,
             )
         return self._retriever
 
@@ -527,14 +535,22 @@ class AppRuntime:
             registry.register(
                 ReadResource(max_characters=agent.max_resource_read_characters)
             )
-            registry.register(MaterializeResource())
             configuration = SessionConfiguration(
                 max_model_turns=agent.max_model_turns,
                 max_tool_rounds=agent.max_tool_rounds,
                 max_tool_calls=agent.max_tool_calls,
+                file_work_limits=TurnLimits(
+                    max_model_turns=agent.file_work_max_model_turns,
+                    max_tool_rounds=agent.file_work_max_tool_rounds,
+                    max_tool_calls=agent.file_work_max_tool_calls,
+                    max_turn_seconds=agent.file_work_max_turn_seconds,
+                ),
                 max_history_messages=agent.max_history_messages,
                 max_history_characters=agent.max_history_characters,
+                max_tool_result_characters=agent.max_tool_result_characters,
                 max_tool_context_characters=agent.max_tool_context_characters,
+                skills_index_max_tokens=agent.skills_index_max_tokens,
+                web_base_url=agent.web_base_url,
                 reasoning_effort=agent.reasoning_effort,
                 tool_timeout_seconds=agent.tool_timeout_seconds,
             )
@@ -553,8 +569,16 @@ class AppRuntime:
                 tools=registry,
                 configuration=configuration,
                 tracer=tracer,
+                skills=self.skills(),
             )
         return self._agent
+
+    def skills(self) -> SkillRegistry:
+        """The skills offered to sandbox sessions: the built-in ones."""
+
+        if self._skills is None:
+            self._skills = SkillRegistry([FilesystemSkillSource(BUILTIN_SKILLS_DIR)])
+        return self._skills
 
     def sandbox(self) -> DockerSandbox:
         if self._sandbox is None:
@@ -583,6 +607,7 @@ class AppRuntime:
             sessions=self.sandbox_session_service(),
             artifacts=self.artifact_service(),
             max_export_bytes=self._config.artifact.max_content_bytes,
+            skills=self.skills().bundle,
         )
 
     async def aclose(self) -> None:

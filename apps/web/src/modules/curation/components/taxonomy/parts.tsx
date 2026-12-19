@@ -5,7 +5,9 @@ import { Undo2 } from "lucide-react";
 import { useCallback, type CSSProperties, type ReactNode } from "react";
 
 import { PopoverSheet, toast } from "@/components/ui";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { errorMessage } from "@/lib/api/client";
+import { useMessages } from "@/lib/i18n";
 import { DOMAIN_COLORS } from "@/lib/tones";
 import { useWorkspace } from "@/lib/workspace";
 import { useSources } from "@/modules/ingestion/queries";
@@ -65,9 +67,10 @@ export function Sec({ title, desc, aside, children }: { title: string; desc?: Re
   );
 }
 
-/** A rule's condition in words (preview `ruleText`): “Tài liệu trong “Kho…””, “Tài liệu từ “Nguồn…””, “Tài liệu có “Khái niệm””;
- *  collections and sources are named by one batch read each. */
+/** A rule's condition in words (preview `ruleText`): “Documents in “Collection…””, “Documents from “Source…””,
+ *  “Documents filed under “Concept””; collections and sources are named by one batch read each. */
 export function useRuleWhen(t: Taxonomy, rules: readonly ConceptRule[]): (rule: ConceptRule) => string {
+  const tx = useMessages(taxonomyText);
   const collections = useItemsByName(
     rules.map((r) => r.when?.collection),
     { view: "BASIC" },
@@ -75,14 +78,16 @@ export function useRuleWhen(t: Taxonomy, rules: readonly ConceptRule[]): (rule: 
   const sources = useSources().data ?? [];
   return (r) => {
     const w = r.when ?? {};
-    if (w.collection) return `Tài liệu trong “${[...collections.values()].find((x) => x.name === w.collection)?.displayName ?? resourceKey(w.collection)}”`;
-    if (w.source) return `Tài liệu từ “${sources.find((s) => s.name === w.source)?.displayName ?? resourceKey(w.source)}”`;
-    return `Tài liệu có “${conceptLabel(t, w.concept)}”`;
+    if (w.collection)
+      return tx.rule.inCollection({ name: [...collections.values()].find((x) => x.name === w.collection)?.displayName ?? resourceKey(w.collection) });
+    if (w.source) return tx.rule.fromSource({ name: sources.find((s) => s.name === w.source)?.displayName ?? resourceKey(w.source) });
+    return tx.rule.withConcept({ name: conceptLabel(t, w.concept) });
   };
 }
 
-/** Up to three document titles, then “+n nữa” (preview `sample`). */
+/** Up to three document titles, then “+n more” (preview `sample`). */
 export function Sample({ titles, n = titles.length }: { titles: readonly string[]; n?: number }) {
+  const tx = useMessages(taxonomyText);
   return (
     <span className="tx-sug__sample">
       {titles.slice(0, 3).map((t, i) => (
@@ -91,7 +96,7 @@ export function Sample({ titles, n = titles.length }: { titles: readonly string[
           <span translate="no">{t}</span>
         </span>
       ))}
-      {n > 3 ? <span>{` +${n - 3} nữa`}</span> : null}
+      {n > 3 ? <span>{` ${tx.common.more(String(n - 3))}`}</span> : null}
     </span>
   );
 }
@@ -141,28 +146,29 @@ export function useEditConcept() {
  * closes it; a narrower concept with its own icon can go back to its broader concept's.
  */
 export function IconPicker({ shown, color, value, onPick, onReset }: { shown?: string; color: string; value: string; onPick: (icon: string) => void; onReset?: () => void }) {
+  const tx = useMessages(taxonomyText);
   const Icon = conceptIcon(shown);
   return (
     <PopoverSheet
-      title="Biểu tượng"
+      title={tx.icon.title}
       className="tx-icons-pop"
       footer={
         onReset ? (
           <Button slot="close" variant="ghost" size="sm" onPress={onReset}>
             <Undo2 className="i" aria-hidden />
-            Dùng biểu tượng của khái niệm cha
+            {tx.icon.useBroader}
           </Button>
         ) : undefined
       }
       trigger={
         <Pressable>
-          <button type="button" className="tx-icon-btn item-icon item-icon--tone" style={{ "--tone": color } as CSSProperties} aria-label="Đổi biểu tượng" title="Đổi biểu tượng">
+          <button type="button" className="tx-icon-btn item-icon item-icon--tone" style={{ "--tone": color } as CSSProperties} aria-label={tx.icon.change} title={tx.icon.change}>
             <Icon className="i" aria-hidden />
           </button>
         </Pressable>
       }
     >
-      <div className="tx-icons" role="group" aria-label="Biểu tượng">
+      <div className="tx-icons" role="group" aria-label={tx.icon.title}>
         {CONCEPT_ICONS.map(({ name, label, icon: Item }) => (
           <Tooltip key={name}>
             <Button slot="close" isIconOnly variant="ghost" aria-label={label} aria-pressed={name === value} className="tx-icons__item" onPress={() => onPick(name)}>
@@ -181,9 +187,10 @@ const NONE = "#000000";
 
 /** A top concept's color: swatches of the shared palette (preview `swatchPicker` over `DOMAIN_COLORS`). */
 export function ColorPicker({ value, onChange }: { value: string; onChange: (hex: string) => void }) {
+  const tx = useMessages(taxonomyText);
   const picked = DOMAIN_COLORS.find((c) => c.hex === value.toLowerCase())?.hex ?? NONE;
   return (
-    <ColorSwatchPicker aria-label="Màu khái niệm" value={picked} onChange={(c) => onChange(c.toString("hex").toLowerCase())}>
+    <ColorSwatchPicker aria-label={tx.icon.conceptColor} value={picked} onChange={(c) => onChange(c.toString("hex").toLowerCase())}>
       {DOMAIN_COLORS.map((c) => (
         <ColorSwatchPicker.Item key={c.hex} color={c.hex} aria-label={c.label}>
           {/* The palette's own name ("Cam"), not React Aria's generated English one. */}

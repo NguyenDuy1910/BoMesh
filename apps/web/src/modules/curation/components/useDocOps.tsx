@@ -5,8 +5,9 @@ import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { toast, type RowAction } from "@/components/ui";
+import { curationText } from "@/i18n/messages/curation";
 import { errorMessage, resourceId } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { publishItem, unpublishItem } from "@/modules/knowledge/api";
 import { openContribute } from "@/modules/knowledge/components/contribute-store";
@@ -19,24 +20,39 @@ import { canArchiveRow, canPublishRow, canUnpublishRow, docsHref, isRowFix, opsF
 import { openAcknowledge } from "./Assessment";
 import { useInvalidateCuration } from "../queries";
 
-export const OP_META: Readonly<Record<DocOp, { label: string; icon: LucideIcon; danger?: boolean }>> = {
-  review: { label: "Duyệt", icon: Check },
-  process: { label: "Xử lý", icon: Play },
-  retry: { label: "Xử lý lại", icon: RotateCcw },
-  replace: { label: "Thay tệp", icon: Upload },
-  update: { label: "Xử lý bản cập nhật", icon: RefreshCw },
-  source: { label: "Mở bản gốc", icon: Plug },
-  republish: { label: "Công bố", icon: Eye },
-  confirm: { label: "Xác nhận…", icon: ShieldCheck },
-  unpublish: { label: "Ngừng công bố", icon: EyeOff },
-  edit: { label: "Sửa chi tiết…", icon: Pencil },
-  move: { label: "Chuyển đến…", icon: Folder },
-  open: { label: "Mở", icon: FileText },
-  download: { label: "Tải xuống", icon: Download },
-  changes: { label: "Yêu cầu chỉnh sửa…", icon: Pencil },
-  decline: { label: "Từ chối…", icon: CircleX },
-  archive: { label: "Lưu trữ", icon: Archive, danger: true },
+const OP_LOOK: Readonly<Record<DocOp, { icon: LucideIcon; danger?: boolean }>> = {
+  review: { icon: Check },
+  process: { icon: Play },
+  retry: { icon: RotateCcw },
+  replace: { icon: Upload },
+  update: { icon: RefreshCw },
+  source: { icon: Plug },
+  republish: { icon: Eye },
+  confirm: { icon: ShieldCheck },
+  unpublish: { icon: EyeOff },
+  edit: { icon: Pencil },
+  move: { icon: Folder },
+  open: { icon: FileText },
+  download: { icon: Download },
+  changes: { icon: Pencil },
+  decline: { icon: CircleX },
+  archive: { icon: Archive, danger: true },
 };
+
+type OpMeta = { readonly label: string; icon: LucideIcon; danger?: boolean };
+
+/** Each operation's icon, and its label in the active language at each access. */
+export const OP_META = Object.fromEntries(
+  (Object.keys(OP_LOOK) as DocOp[]).map((op) => [
+    op,
+    {
+      ...OP_LOOK[op],
+      get label() {
+        return textOf(curationText).ops[op];
+      },
+    },
+  ]),
+) as Readonly<Record<DocOp, OpMeta>>;
 
 /** Request changes or Decline a submission waiting in Processing (the list that owns the message dialog). */
 export type DecideOp = (mode: "changes" | "decline", row: DocRow) => void;
@@ -63,6 +79,7 @@ export function useDocOps(decide?: DecideOp): DocOps {
   const router = useRouter();
   const docs = useDocumentOperations();
   const invalidate = useInvalidateCuration();
+  const t = useMessages(curationText).opsDone;
 
   return useMemo<DocOps>(() => {
     const fail = (error: unknown) => {
@@ -83,7 +100,7 @@ export function useDocOps(decide?: DecideOp): DocOps {
           try {
             await publishItem(ws, r.item!.name!, undefined, note);
             invalidate();
-            toast(mode === "release" ? `Đã xác nhận “${r.title}”. Tài liệu đang được index.` : `Đã công bố “${r.title}”. Tài liệu đang được index.`);
+            toast(mode === "release" ? t.confirmed({ title: r.title }) : t.publishedOne({ title: r.title }));
           } catch (error) {
             fail(error);
           }
@@ -98,13 +115,13 @@ export function useDocOps(decide?: DecideOp): DocOps {
     async function publish(rows: DocRow[], done?: (keep?: readonly DocRow[]) => void) {
       const candidates = rows.filter(canPublishRow);
       if (!candidates.length) {
-        toast("Không tài liệu nào đang ngừng công bố", { tone: "danger" });
+        toast(t.noneUnpublished, { tone: "danger" });
         return;
       }
       const { ok, flagged } = splitFlagged(candidates);
       if (candidates.length === 1 && flagged.length === 1) return acknowledge(flagged[0], "publish");
       if (!ok.length) {
-        toast(`Chưa công bố gì: cả ${plural(flagged.length, "document")} đều có cảnh báo. Hãy công bố từng tài liệu kèm ghi chú.`, { tone: "danger" });
+        toast(t.allFlagged(flagged.length), { tone: "danger" });
         return;
       }
       const results = await Promise.allSettled(ok.map((r) => publishItem(ws, r.item!.name!)));
@@ -116,16 +133,14 @@ export function useDocOps(decide?: DecideOp): DocOps {
       if (failed) fail(failed.reason);
       if (!list.length) {
         if (candidates.length === 1 && gated.length === 1) acknowledge(gated[0], "publish");
-        else if (!failed) toast(`Chưa công bố gì: ${plural(skipped, "document")} có cảnh báo. Hãy công bố từng tài liệu kèm ghi chú.`, { tone: "danger" });
+        else if (!failed) toast(t.someFlagged(skipped), { tone: "danger" });
         invalidate();
         return;
       }
       done?.([...flagged, ...gated]);
       invalidate();
       const one = list.length === 1 && !skipped;
-      const msg = one
-        ? `Đã công bố “${list[0].title}”. Tài liệu đang được index.`
-        : `Đã công bố ${plural(list.length, "document")} · đang index${skipped ? ` · bỏ qua ${skipped} tài liệu có cảnh báo (vẫn đang chọn)` : ""}`;
+      const msg = one ? t.publishedOne({ title: list[0].title }) : t.publishedMany({ n: list.length, skipped });
       toast(msg, { undo: () => void Promise.all(list.map((r) => unpublishItem(ws, r.item!.name!))).then(invalidate, fail) });
     }
 
@@ -143,7 +158,7 @@ export function useDocOps(decide?: DecideOp): DocOps {
     async function unpublish(rows: DocRow[], done?: () => void) {
       const list = rows.filter(canUnpublishRow);
       if (!list.length) {
-        toast("Chưa tài liệu nào được công bố", { tone: "danger" });
+        toast(t.nonePublished, { tone: "danger" });
         return;
       }
       const one = list.length === 1;
@@ -151,11 +166,11 @@ export function useDocOps(decide?: DecideOp): DocOps {
         await Promise.all(list.map((r) => unpublishItem(ws, r.item!.name!)));
         done?.();
         invalidate();
-        toast(one ? `Đã ngừng công bố “${list[0].title}”. Tài liệu không còn trong tìm kiếm và câu trả lời.` : `Đã ngừng công bố ${plural(list.length, "document")}. Chúng không còn trong tìm kiếm và câu trả lời.`, {
+        toast(one ? t.unpublishedOne({ title: list[0].title }) : t.unpublishedMany(list.length), {
           undo: () =>
             void Promise.all(list.map((r) => publishItem(ws, r.item!.name!))).then(() => {
               invalidate();
-              toast(one ? `“${list[0].title}” đã được công bố lại` : `${plural(list.length, "document")} đã được công bố lại`, { tone: "accent" });
+              toast(one ? t.republishedOne({ title: list[0].title }) : t.republishedMany(list.length), { tone: "accent" });
             }, fail),
         });
       } catch (error) {
@@ -166,7 +181,7 @@ export function useDocOps(decide?: DecideOp): DocOps {
     async function archive(rows: DocRow[], done?: () => void) {
       const list = rows.filter(canArchiveRow);
       if (!list.length) {
-        toast("Không lưu trữ được tài liệu đang chờ duyệt", { tone: "danger" });
+        toast(t.cantArchive, { tone: "danger" });
         return;
       }
       if (await docs.archive(list.map(ref))) {
@@ -183,14 +198,14 @@ export function useDocOps(decide?: DecideOp): DocOps {
           router.push(docsHref("review", { sel: resourceId(r.contribution?.name) }));
           return;
         case "process":
-          void process([r], `Đang xử lý ${r.title}`);
+          void process([r], t.processing({ title: r.title }));
           return;
         case "retry":
-          void process([r], `Đang xử lý lại ${r.title}`);
+          void process([r], t.processingAgain({ title: r.title }));
           return;
         case "update":
           // Changed at its source: process the source's version (never a file picker for synced documents).
-          void process([r], `Đang xử lý bản cập nhật của ${r.title}`);
+          void process([r], t.processingUpdate({ title: r.title }));
           return;
         case "source":
           after?.();
@@ -240,5 +255,5 @@ export function useDocOps(decide?: DecideOp): DocOps {
     }
 
     return { bulkPublish: publish, unpublish, archive, run, menu };
-  }, [ws, can, router, docs, invalidate, decide]);
+  }, [ws, can, router, docs, invalidate, decide, t]);
 }

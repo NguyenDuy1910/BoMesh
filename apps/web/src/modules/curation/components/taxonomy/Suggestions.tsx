@@ -8,8 +8,10 @@ import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState, ErrorState, FileIcon, IconButton, ItemIcon, Section, Segmented, SkeletonRows } from "@/components/ui";
+import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { listItems, type Item } from "@/modules/knowledge/api";
 import { ConceptTag } from "@/modules/knowledge/components/ConceptTag";
@@ -38,26 +40,28 @@ import { ActionsMenu, useApplyConcept } from "../shared";
 import { ConceptDraftDialog } from "./ConceptDialogs";
 import { DOT, Sample, type TaxonomyAccess } from "./parts";
 
-/** Documents a card lists when opened (preview: the pool shows 20, then “+n nữa”). */
+/** Documents a card lists when opened (preview: the pool shows 20, then “+n more”). */
 const OPEN_PAGE = 20;
 
-const ORIGIN = {
-  CLUSTER: ["Gom từ tài liệu chưa phân loại", Layers],
-  CORRECTION: ["Từ chỉnh sửa của người duyệt", Pencil],
-  MEMBER: ["Do thành viên đề xuất", User],
-  SOURCE: ["Từ danh mục nguồn đã nhập", Library],
+const ORIGIN_ICON = {
+  CLUSTER: Layers,
+  CORRECTION: Pencil,
+  MEMBER: User,
+  SOURCE: Library,
 } as const;
 
 /** A held per-document decision on a card's concept. */
 const docKey = (item: string, concept: string) => `${item}#${concept}`;
 
 /**
- * Classification › Gợi ý (preview `suggestionsView`), filtered by scheme: (1) labels awaiting review — the classifier's
+ * Classification › Suggestions (preview `suggestionsView`), filtered by scheme: (1) labels awaiting review — the classifier's
  * suggestions grouped by concept (Accept all, View: accept or reject one by one, Reject all) and each scheme's Not
  * classified pool (file a document under a concept); (2) new concept proposals (accepting adds a draft to the tree); (3)
  * labels learned from reviewers' edits. Every decision has Undo; people who can't decide see it read-only.
  */
 export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy; access: TaxonomyAccess; data: ClassificationSuggestions }) {
+  const m = useMessages();
+  const tx = useMessages(taxonomyText);
   const [scheme, setScheme] = useState("");
   const [done, setDone] = useState<Record<string, string>>({});
   const schemes = classSchemes(t);
@@ -80,10 +84,15 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
     <div className="tx-sug">
       {schemes.length > 1 ? (
         <div className="tx-sug__filter">
-          <Segmented label="Trục phân loại" value={scheme} onChange={setScheme} options={[{ value: "", label: "Tất cả" }, ...schemes.map((s) => ({ value: resourceKey(s.name), label: schemeLabel(s) }))]} />
+          <Segmented
+            label={m.studio.taxonomyViews.label}
+            value={scheme}
+            onChange={setScheme}
+            options={[{ value: "", label: m.common.all }, ...schemes.map((s) => ({ value: resourceKey(s.name), label: schemeLabel(s) }))]}
+          />
         </div>
       ) : null}
-      <Section title="Nhãn chờ duyệt" description="Trợ lý đã gợi ý các nhãn này nhưng chưa đủ chắc chắn để gán.">
+      <Section title={tx.suggestions.awaiting} description={tx.suggestions.awaitingDesc}>
         {groups.length || pools.length ? (
           <ul className="tx-cards">
             {groups.map((g) => (
@@ -94,10 +103,10 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
             ))}
           </ul>
         ) : (
-          <EmptyState icon={CircleCheck} tone="success" title="Không có gì chờ duyệt" description="Các nhãn trợ lý chưa chắc chắn và tài liệu trợ lý chưa phân loại được sẽ hiện ở đây." compact />
+          <EmptyState icon={CircleCheck} tone="success" title={tx.suggestions.awaitingNone} description={tx.suggestions.awaitingNoneDesc} compact />
         )}
       </Section>
-      <Section title="Đề xuất khái niệm mới" description="Chấp nhận sẽ thêm một bản nháp vào cây; tài liệu được phân loại theo khái niệm đó khi bạn công bố.">
+      <Section title={tx.suggestions.proposals} description={tx.suggestions.proposalsDesc}>
         {concepts.length || drafts.length ? (
           <ul className="tx-cards">
             {drafts.map(([p, c]) => (
@@ -109,7 +118,7 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
                       <span className="medium" translate="no">
                         {conceptLabel(t, c)}
                       </span>
-                      <span>giờ là bản nháp</span>
+                      <span>{tx.suggestions.nowDraft}</span>
                       {note(schemeOfConcept(c))}
                     </div>
                   </div>
@@ -126,13 +135,13 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
         ) : (
           <EmptyState
             icon={Lightbulb}
-            title="Chưa có đề xuất khái niệm mới"
-            description="Khi các tài liệu chưa phân loại tạo thành một nhóm, hoặc người duyệt lặp lại cùng một chỉnh sửa, khái niệm mới sẽ được đề xuất ở đây."
+            title={tx.suggestions.proposalsNone}
+            description={tx.suggestions.proposalsNoneDesc}
             compact
           />
         )}
       </Section>
-      <Section title="Học từ chỉnh sửa" description="Thêm nhãn giúp trợ lý xếp đúng tài liệu tương tự lần sau. Chưa có gì thay đổi cho đến khi bạn chấp nhận.">
+      <Section title={tx.suggestions.learned} description={tx.suggestions.learnedDesc}>
         {labels.length ? (
           <ul className="tx-cards">
             {labels.map((p) => (
@@ -140,7 +149,7 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
             ))}
           </ul>
         ) : (
-          <EmptyState icon={Sparkles} title="Chưa học được gì" description="Khi người duyệt chuyển tài liệu sang một khái niệm và tiêu đề của chúng có chung từ ngữ, các từ đó được gợi ý làm nhãn." compact />
+          <EmptyState icon={Sparkles} title={tx.suggestions.learnedNone} description={tx.suggestions.learnedNoneDesc} compact />
         )}
       </Section>
     </div>
@@ -148,16 +157,20 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
 }
 
 function OpenDraft({ concept }: { concept: string }) {
+  const tx = useMessages(taxonomyText);
   const router = useRouter();
   return (
     <Button variant="ghost" size="sm" onPress={() => router.push(taxonomyHref(resourceKey(schemeOfConcept(concept)), { node: resourceKey(concept) }))}>
-      Mở bản nháp
+      {tx.suggestions.openDraft}
       <ArrowRight className="i" aria-hidden />
     </Button>
   );
 }
 
-const decides = <span className="t-xs muted">Quản trị viên không gian làm việc quyết định</span>;
+function Decides() {
+  const tx = useMessages(taxonomyText);
+  return <span className="t-xs muted">{tx.suggestions.adminDecides}</span>;
+}
 
 /** A card's documents: a sample of three, or a page when opened. */
 function useCardDocs(filter: string, open: boolean) {
@@ -184,6 +197,7 @@ function DocLink({ item }: { item: Item }) {
 /* ── (1) Labels awaiting review: one card per concept ── */
 
 function GroupCard({ taxonomy: t, group: g, scope, access, note }: { taxonomy: Taxonomy; group: SuggestedGroup; scope: readonly string[]; access: TaxonomyAccess; note: ReactNode }) {
+  const tx = useMessages(taxonomyText);
   const invalidate = useInvalidateCuration();
   const held = useHeldDecisions();
   const [open, setOpen] = useState(false);
@@ -202,8 +216,8 @@ function GroupCard({ taxonomy: t, group: g, scope, access, note }: { taxonomy: T
     const what = item ? `“${item.displayName}”` : plural(count, "document");
     holdDecision({
       names: [item ? docKey(item.name ?? "", g.concept) : suggestedKey(g.concept)],
-      message: accept ? `Đã chấp nhận “${label}” cho ${what}` : `Đã từ chối “${label}” cho ${what}`,
-      undoneMessage: `“${label}” đã trở lại Nhãn chờ duyệt`,
+      message: accept ? tx.suggestions.accepted({ label, what }) : tx.suggestions.rejected({ label, what }),
+      undoneMessage: tx.suggestions.backInAwaiting({ label }),
       send: (init) => (accept ? confirmAssignments(g.concept, scopeFilter, init) : rejectAssignments(g.concept, scopeFilter, init)).then(() => undefined),
       onSent: invalidate,
       onFailed: invalidate,
@@ -237,18 +251,18 @@ function GroupCard({ taxonomy: t, group: g, scope, access, note }: { taxonomy: T
           {access.decide ? (
             <Button variant="secondary" size="sm" onPress={() => decide(true)}>
               <Check className="i" aria-hidden />
-              Chấp nhận tất cả
+              {tx.suggestions.acceptAll}
             </Button>
           ) : null}
           <Button variant="ghost" size="sm" onPress={() => setOpen((o) => !o)} aria-expanded={open}>
-            {open ? "Ẩn" : "Xem"}
+            {open ? tx.suggestions.hide : tx.suggestions.view}
             {open ? <ChevronUp className="i" aria-hidden /> : <ChevronDown className="i" aria-hidden />}
           </Button>
         </div>
       </div>
       {open ? (
         docs.isError ? (
-          <ErrorState title="Không tải được tài liệu" error={docs.error} onRetry={() => void docs.refetch()} boxed={false} compact />
+          <ErrorState title={tx.suggestions.docsFailed} error={docs.error} onRetry={() => void docs.refetch()} boxed={false} compact />
         ) : !docs.data ? (
           <SkeletonRows rows={3} />
         ) : (
@@ -260,25 +274,25 @@ function GroupCard({ taxonomy: t, group: g, scope, access, note }: { taxonomy: T
                   <li key={it.name} className="tx-sug-doc">
                     <DocLink item={it} />
                     {conf != null ? (
-                      <span className="tx-sug-doc__conf" title="Mức độ chắc chắn của trợ lý">
+                      <span className="tx-sug-doc__conf" title={tx.suggestions.confidence}>
                         {`${Math.round(conf * 100)}%`}
                       </span>
                     ) : null}
                     {access.decide ? (
                       <span className="tx-sug-doc__ops">
-                        <IconButton icon={Check} tip="Chấp nhận" size="sm" onPress={() => decide(true, it)} />
-                        <IconButton icon={X} tip="Từ chối" size="sm" onPress={() => decide(false, it)} />
+                        <IconButton icon={Check} tip={tx.common.accept} size="sm" onPress={() => decide(true, it)} />
+                        <IconButton icon={X} tip={tx.common.reject} size="sm" onPress={() => decide(false, it)} />
                       </span>
                     ) : null}
                   </li>
                 );
               })}
             </ul>
-            {n > OPEN_PAGE ? <p className="tx-sug__more muted">{`+${n - OPEN_PAGE} nữa`}</p> : null}
+            {n > OPEN_PAGE ? <p className="tx-sug__more muted">{tx.common.more(String(n - OPEN_PAGE))}</p> : null}
             {access.decide ? (
               <div className="tx-sug__more">
                 <Button variant="ghost" size="sm" onPress={() => decide(false)}>
-                  Từ chối tất cả
+                  {tx.suggestions.rejectAll}
                 </Button>
               </div>
             ) : null}
@@ -291,6 +305,7 @@ function GroupCard({ taxonomy: t, group: g, scope, access, note }: { taxonomy: T
 
 /** Not classified: what a scheme couldn't file with confidence. Filing one is a person's choice (and a correction). */
 function PoolCard({ taxonomy: t, scheme, filter, n, access }: { taxonomy: Taxonomy; scheme: string; filter: string; n: number; access: TaxonomyAccess }) {
+  const tx = useMessages(taxonomyText);
   const { toResource } = useKnowledgeModel();
   const apply = useApplyConcept();
   const docs = useCardDocs(filter, true);
@@ -301,7 +316,7 @@ function PoolCard({ taxonomy: t, scheme, filter, n, access }: { taxonomy: Taxono
       <div className="tx-card__head">
         <div className="tx-card__main">
           <div className="tx-card__title">
-            <span className="medium">Chưa phân loại</span>
+            <span className="medium">{tx.common.notClassified}</span>
             <span className="muted" translate="no">
               {schemeLabel(schemeByName(t, scheme))}
             </span>
@@ -311,14 +326,14 @@ function PoolCard({ taxonomy: t, scheme, filter, n, access }: { taxonomy: Taxono
             {access.decide ? null : (
               <>
                 {DOT}
-                {decides}
+                <Decides />
               </>
             )}
           </div>
         </div>
       </div>
       {docs.isError ? (
-        <ErrorState title="Không tải được tài liệu" error={docs.error} onRetry={() => void docs.refetch()} boxed={false} compact />
+        <ErrorState title={tx.suggestions.docsFailed} error={docs.error} onRetry={() => void docs.refetch()} boxed={false} compact />
       ) : !docs.data ? (
         <SkeletonRows rows={3} />
       ) : (
@@ -328,14 +343,20 @@ function PoolCard({ taxonomy: t, scheme, filter, n, access }: { taxonomy: Taxono
               <DocLink item={it} />
               {access.decide ? (
                 <span className="tx-sug-doc__ops">
-                  <PlainSelect label={`Xếp ${it.displayName ?? ""} vào`} placeholder="Xếp vào…" value="" options={options} onChange={(c) => c && void apply([toResource(it)], c)} />
+                  <PlainSelect
+                    label={tx.suggestions.fileUnder({ name: it.displayName ?? "" })}
+                    placeholder={tx.suggestions.fileUnderPlaceholder}
+                    value=""
+                    options={options}
+                    onChange={(c) => c && void apply([toResource(it)], c)}
+                  />
                 </span>
               ) : null}
             </li>
           ))}
         </ul>
       )}
-      {n > OPEN_PAGE ? <p className="tx-sug__more muted">{`+${n - OPEN_PAGE} nữa`}</p> : null}
+      {n > OPEN_PAGE ? <p className="tx-sug__more muted">{tx.common.more(String(n - OPEN_PAGE))}</p> : null}
     </li>
   );
 }
@@ -354,9 +375,12 @@ function Evidence({ names, n }: { names: readonly string[]; n: number }) {
 }
 
 function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { taxonomy: Taxonomy; proposal: ConceptProposal; access: TaxonomyAccess; note: ReactNode; onAccepted: (concept: string) => void }) {
+  const tx = useMessages(taxonomyText);
   const refresh = useInvalidateTaxonomy();
   const [accepting, setAccepting] = useState(false);
-  const [origin, Icon] = ORIGIN[p.origin ?? "MEMBER"];
+  const kind = p.origin ?? "MEMBER";
+  const origin = tx.suggestions.origin[kind];
+  const Icon = ORIGIN_ICON[kind];
   const n = p.evidence?.length ?? 0;
   const scheme = schemeByName(t, p.scheme);
   const broader = p.suggestedBroader && t.byName.has(p.suggestedBroader) ? p.suggestedBroader : "";
@@ -364,8 +388,8 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
   const reject = () =>
     holdDecision({
       names: [p.name ?? ""],
-      message: `Đã từ chối “${name}”`,
-      undoneMessage: `“${name}” đã trở lại Đề xuất khái niệm mới`,
+      message: tx.suggestions.proposalRejected({ name }),
+      undoneMessage: tx.suggestions.backInProposals({ name }),
       send: (init) => rejectProposal(p.name ?? "", init).then(() => undefined),
       onSent: refresh,
       onFailed: refresh,
@@ -374,8 +398,8 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
     if (!scheme?.name) return false;
     holdDecision({
       names: [p.name ?? ""],
-      message: `Đã thêm “${draft.name}” làm bản nháp trong ${schemeLabel(scheme)}`,
-      undoneMessage: `“${name}” đã trở lại Đề xuất khái niệm mới`,
+      message: tx.suggestions.addedAsDraft({ name: draft.name, scheme: schemeLabel(scheme) }),
+      undoneMessage: tx.suggestions.backInProposals({ name }),
       send: (init) =>
         acceptProposal(
           p.name ?? "",
@@ -403,7 +427,7 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
             </span>
             {broader ? (
               <>
-                <span className="muted">dưới</span>{" "}
+                <span className="muted">{tx.suggestions.under}</span>{" "}
                 <span className="muted" translate="no">
                   {conceptPathText(t, broader)}
                 </span>
@@ -432,14 +456,14 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
             <>
               <Button variant="secondary" size="sm" onPress={() => setAccepting(true)}>
                 <Check className="i" aria-hidden />
-                Chấp nhận
+                {tx.common.accept}
               </Button>
               <Button variant="ghost" size="sm" onPress={reject}>
-                Từ chối
+                {tx.common.reject}
               </Button>
             </>
           ) : (
-            decides
+            <Decides />
           )}
         </div>
       </div>
@@ -448,9 +472,9 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
           taxonomy={t}
           scheme={scheme}
           initial={{ name, broader, definition: p.definition ?? "" }}
-          title="Chấp nhận đề xuất"
-          description={`Đề xuất trở thành bản nháp trong ${schemeLabel(scheme)}.`}
-          submitLabel="Thêm bản nháp"
+          title={tx.suggestions.acceptTitle}
+          description={tx.suggestions.acceptDesc({ scheme: schemeLabel(scheme) })}
+          submitLabel={tx.suggestions.addDraft}
           icon={Plus}
           onSubmit={accept}
           onClose={() => setAccepting(false)}
@@ -463,6 +487,7 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
 /* ── (3) Learned from edits: labels reviewers' corrections share ── */
 
 function LabelCard({ taxonomy: t, proposal: p, access, note }: { taxonomy: Taxonomy; proposal: ConceptProposal; access: TaxonomyAccess; note: ReactNode }) {
+  const tx = useMessages(taxonomyText);
   const refresh = useInvalidateTaxonomy();
   const text = p.displayName ?? "";
   const target = conceptLabel(t, p.targetConcept);
@@ -470,8 +495,8 @@ function LabelCard({ taxonomy: t, proposal: p, access, note }: { taxonomy: Taxon
   const decide = (accept: boolean, labelKind: "ALT" | "HIDDEN" = "ALT") =>
     holdDecision({
       names: [p.name ?? ""],
-      message: accept ? `Đã thêm “${text}” vào ${target}` : `Đã bỏ qua “${text}”`,
-      undoneMessage: `“${text}” đã trở lại Học từ chỉnh sửa`,
+      message: accept ? tx.suggestions.labelAdded({ text, name: target }) : tx.suggestions.dismissed({ text }),
+      undoneMessage: tx.suggestions.backInLearned({ text }),
       send: (init) => (accept ? acceptProposal(p.name ?? "", { labelKind, languageCode: "vi" }, init) : rejectProposal(p.name ?? "", init)).then(() => undefined),
       onSent: refresh,
       onFailed: refresh,
@@ -482,11 +507,11 @@ function LabelCard({ taxonomy: t, proposal: p, access, note }: { taxonomy: Taxon
         <ItemIcon icon={Sparkles} tone="accent" size="sm" />
         <div className="tx-card__main">
           <div className="tx-card__title">
-            <span>{`Thêm “${text}” vào ${target}`}</span>
+            <span>{tx.suggestions.addLabel({ text, name: target })}</span>
             {note}
           </div>
           <div className="tx-card__meta">
-            <span>{`Có chung trong ${plural(n, "document")} đã sửa`}</span>
+            <span>{tx.suggestions.sharedBy(n)}</span>
             <Evidence names={p.evidence ?? []} n={n} />
           </div>
         </div>
@@ -495,15 +520,15 @@ function LabelCard({ taxonomy: t, proposal: p, access, note }: { taxonomy: Taxon
             <>
               <Button variant="secondary" size="sm" onPress={() => decide(true)}>
                 <Plus className="i" aria-hidden />
-                Chấp nhận
+                {tx.common.accept}
               </Button>
               <Button variant="ghost" size="sm" onPress={() => decide(false)}>
-                Bỏ qua
+                {tx.suggestions.dismiss}
               </Button>
-              <ActionsMenu label="Thao tác khác cho đề xuất này" actions={[{ id: "hidden", label: "Thêm làm nhãn ẩn", icon: EyeOff, onAction: () => decide(true, "HIDDEN") }]} />
+              <ActionsMenu label={tx.suggestions.moreActions} actions={[{ id: "hidden", label: tx.suggestions.addHidden, icon: EyeOff, onAction: () => decide(true, "HIDDEN") }]} />
             </>
           ) : (
-            decides
+            <Decides />
           )}
         </div>
       </div>

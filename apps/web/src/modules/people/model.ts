@@ -5,17 +5,13 @@
  * Add people email parsing. Covered by `tests/people-model.test.mts`.
  */
 
+import { peopleText, type PeopleText } from "@/i18n/messages/people";
+import { textOf } from "@/lib/i18n";
+
 export const ADMIN_ROLE = "roles/workspaceAdmin";
 export const MEMBER_ROLE = "roles/workspaceMember";
 /** Built-in workspace roles, in display order (preview "Workspace admin", "Member"). */
 export const BUILT_IN_ROLES = [ADMIN_ROLE, MEMBER_ROLE] as const;
-
-const BUILT_IN_LABEL: Record<string, string> = { [ADMIN_ROLE]: "Quản trị viên", [MEMBER_ROLE]: "Thành viên" };
-/** Product-language descriptions (preview `D.roles`): the catalog's are developer English and don't translate. */
-const BUILT_IN_DESCRIPTION: Record<string, string> = {
-  [ADMIN_ROLE]: "Toàn quyền với không gian làm việc này.",
-  [MEMBER_ROLE]: "Đặt câu hỏi, tra cứu tài liệu được phép truy cập và gửi tài liệu để duyệt.",
-};
 
 export interface PolicyBinding {
   role: string;
@@ -50,9 +46,12 @@ export const isBuiltIn = (role: string) => (BUILT_IN_ROLES as readonly string[])
 
 /** Built-ins first (admin, member), then custom roles by name. Other predefined roles (collection, space, platform) are not workspace roles. */
 export function workspaceRoles(predefined: readonly RoleLike[], custom: readonly RoleLike[]): WorkspaceRole[] {
+  // Product-language label and description (preview `D.roles`): the catalog's are developer English and don't translate.
+  const t = textOf(peopleText).builtIn;
   const builtIn = BUILT_IN_ROLES.map((name): WorkspaceRole => {
     const role = predefined.find((r) => r.name === name);
-    return { name, label: BUILT_IN_LABEL[name], description: BUILT_IN_DESCRIPTION[name], builtIn: true, permissions: role?.includedPermissions ?? [] };
+    const { label, description } = name === ADMIN_ROLE ? t.admin : t.member;
+    return { name, label, description, builtIn: true, permissions: role?.includedPermissions ?? [] };
   });
   const customRoles = custom
     .filter((r): r is RoleLike & { name: string } => Boolean(r.name))
@@ -150,16 +149,17 @@ export function isLastAdmin(member: GuardMember, members: readonly GuardMember[]
 
 /** Why this member's role can't change ('' when it can). */
 export function roleGuard(member: GuardMember, members: readonly GuardMember[], self: string): string {
-  if (member.user === self) return "Bạn không thể đổi vai trò của chính mình";
-  if (isLastAdmin(member, members)) return "Quản trị viên không gian làm việc cuối cùng phải giữ vai trò này";
+  const t = textOf(peopleText).guard;
+  if (member.user === self) return t.ownRole;
+  if (isLastAdmin(member, members)) return t.lastAdminRole;
   return "";
 }
 
 /** Why this member can't be suspended or removed ('' when they can). */
 export function accountGuard(member: GuardMember, members: readonly GuardMember[], self: string, verb: "suspend" | "remove"): string {
-  const action = verb === "suspend" ? "tạm ngưng" : "gỡ";
-  if (member.user === self) return `Bạn không thể ${action} chính mình`;
-  if (isLastAdmin(member, members)) return `Bạn không thể ${action} quản trị viên không gian làm việc cuối cùng`;
+  const t = textOf(peopleText).guard;
+  if (member.user === self) return verb === "suspend" ? t.suspendSelf : t.removeSelf;
+  if (isLastAdmin(member, members)) return verb === "suspend" ? t.suspendLastAdmin : t.removeLastAdmin;
   return "";
 }
 
@@ -172,16 +172,19 @@ export function leavesNoAdmin(changing: readonly GuardMember[], role: string, me
 
 /* ── Plain-language permissions ── */
 
+/** A heading or switch title picked from the People catalog at render. */
+export type PeopleMsg = (t: PeopleText) => string;
+
 export interface PermissionSwitch {
   id: string;
-  title: string;
+  title: PeopleMsg;
   /** Catalog permission IDs the switch grants together. */
   permissions: readonly string[];
 }
 export interface PermissionGroup {
   /** Stable key (icon, React key); `title` is the heading. */
   group: string;
-  title: string;
+  title: PeopleMsg;
   /** Shown only while this module is on. */
   module?: "spaces" | "requests";
   items: readonly PermissionSwitch[];
@@ -193,12 +196,12 @@ const crud = (resource: string, verbs: readonly string[]) => verbs.map((v) => `$
 export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   {
     group: "Workspace",
-    title: "Không gian làm việc",
+    title: (t) => t.permissions.groups.workspace,
     items: [
-      { id: "tenant.read", title: "Xem trang tổng quan không gian làm việc", permissions: ["workspaces.getOverview", "knowledgeGaps.list", "knowledgeGaps.get"] },
+      { id: "tenant.read", title: (t) => t.permissions.items.tenantRead, permissions: ["workspaces.getOverview", "knowledgeGaps.list", "knowledgeGaps.get"] },
       {
         id: "tenant.manage",
-        title: "Thay đổi cài đặt không gian làm việc và thiết lập trợ lý",
+        title: (t) => t.permissions.items.tenantManage,
         permissions: [
           "workspaces.update",
           "workspaces.updateSettings",
@@ -213,29 +216,29 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   },
   {
     group: "People",
-    title: "Người dùng & phân quyền",
+    title: (t) => t.permissions.groups.people,
     items: [
       {
         id: "user.manage",
-        title: "Thêm, tạm ngưng và gỡ thành viên",
+        title: (t) => t.permissions.items.userManage,
         permissions: [...crud("members", ["create", "delete", "suspend", "activate"]), "workspaces.getIamPolicy", "workspaces.setIamPolicy", "workspaces.analyzeIamPolicy"],
       },
-      { id: "group.manage", title: "Tạo và quản lý nhóm", permissions: [...crud("groups", ["create", "update", "delete"]), ...crud("memberships", ["create", "delete", "get", "list"])] },
-      { id: "role.manage", title: "Tạo và chỉnh sửa vai trò", permissions: crud("roles", ["create", "update", "delete", "undelete"]) },
+      { id: "group.manage", title: (t) => t.permissions.items.groupManage, permissions: [...crud("groups", ["create", "update", "delete"]), ...crud("memberships", ["create", "delete", "get", "list"])] },
+      { id: "role.manage", title: (t) => t.permissions.items.roleManage, permissions: crud("roles", ["create", "update", "delete", "undelete"]) },
       {
         id: "access.manage",
-        title: "Phê duyệt hoặc từ chối yêu cầu truy cập",
+        title: (t) => t.permissions.items.accessManage,
         permissions: [...crud("requests", ["get", "approve", "deny", "sendBack", "update", "close"]), ...crud("requestMessages", ["create", "get", "list"])],
       },
     ],
   },
   {
     group: "Knowledge",
-    title: "Tài liệu",
+    title: (t) => t.permissions.groups.knowledge,
     items: [
       {
         id: "knowledge.read",
-        title: "Đặt câu hỏi và tra cứu tài liệu",
+        title: (t) => t.permissions.items.knowledgeRead,
         permissions: [
           ...crud("conversations", ["create", "get", "list", "update", "delete", "undelete", "converse"]),
           ...crud("messages", ["get", "list", "submitFeedback"]),
@@ -248,10 +251,10 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
           ...crud("concepts", ["get", "list"]),
         ],
       },
-      { id: "knowledge.contribute", title: "Gửi tài liệu để duyệt", permissions: crud("contributions", ["create", "get", "list", "withdraw", "resubmit", "delete"]) },
+      { id: "knowledge.contribute", title: (t) => t.permissions.items.knowledgeContribute, permissions: crud("contributions", ["create", "get", "list", "withdraw", "resubmit", "delete"]) },
       {
         id: "knowledge.manage",
-        title: "Tạo kho tài liệu; duyệt và công bố tài liệu được gửi vào kho tài liệu họ sở hữu",
+        title: (t) => t.permissions.items.knowledgeManage,
         permissions: [
           ...crud("items", ["create", "update", "move", "publish", "verify", "delete", "undelete", "get", "getIamPolicy", "setIamPolicy"]),
           ...crud("itemShortcuts", ["create", "delete", "get", "list"]),
@@ -264,29 +267,29 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   },
   {
     group: "Sources",
-    title: "Nguồn dữ liệu",
+    title: (t) => t.permissions.groups.sources,
     items: [
       {
         id: "source.manage",
-        title: "Kết nối và quản lý nguồn dữ liệu cùng lịch đồng bộ",
+        title: (t) => t.permissions.items.sourceManage,
         permissions: [
           ...crud("sources", ["create", "update", "delete", "pause", "resume", "get", "list"]),
           ...crud("connections", ["create", "update", "delete", "get", "test", "reauthorize", "browseResources"]),
         ],
       },
-      { id: "ingestion.read", title: "Xem lịch sử đồng bộ", permissions: [...crud("syncs", ["get", "list"]), ...crud("ingestionRuns", ["get", "list", "summarize"]), ...crud("tasks", ["get", "list"])] },
-      { id: "ingestion.run", title: "Bắt đầu đồng bộ và xử lý lại tài liệu", permissions: ["syncs.create", "ingestionRuns.create"] },
-      { id: "ingestion.manage", title: "Hủy mọi lượt đồng bộ đang chạy", permissions: ["ingestionRuns.cancel"] },
+      { id: "ingestion.read", title: (t) => t.permissions.items.ingestionRead, permissions: [...crud("syncs", ["get", "list"]), ...crud("ingestionRuns", ["get", "list", "summarize"]), ...crud("tasks", ["get", "list"])] },
+      { id: "ingestion.run", title: (t) => t.permissions.items.ingestionRun, permissions: ["syncs.create", "ingestionRuns.create"] },
+      { id: "ingestion.manage", title: (t) => t.permissions.items.ingestionManage, permissions: ["ingestionRuns.cancel"] },
     ],
   },
   {
     group: "Spaces",
-    title: "Cộng đồng",
+    title: (t) => t.permissions.groups.spaces,
     module: "spaces",
     items: [
       {
         id: "space.manage",
-        title: "Tạo và quản lý cộng đồng",
+        title: (t) => t.permissions.items.spaceManage,
         permissions: [
           ...crud("spaces", ["create", "update", "delete", "undelete", "getIamPolicy", "setIamPolicy"]),
           ...crud("spaceMembers", ["create", "delete", "get", "list"]),
@@ -299,17 +302,17 @@ export const PERMISSION_GROUPS: readonly PermissionGroup[] = [
   },
   {
     group: "Requests",
-    title: "Yêu cầu",
+    title: (t) => t.permissions.groups.requests,
     module: "requests",
     items: [
-      { id: "request.types", title: "Thiết lập loại yêu cầu", permissions: crud("requestTypes", ["create", "update", "delete", "undelete"]) },
-      { id: "request.answer", title: "Trả lời câu hỏi gửi đến các nhóm dịch vụ", permissions: ["requests.answer"] },
+      { id: "request.types", title: (t) => t.permissions.items.requestTypes, permissions: crud("requestTypes", ["create", "update", "delete", "undelete"]) },
+      { id: "request.answer", title: (t) => t.permissions.items.requestAnswer, permissions: ["requests.answer"] },
     ],
   },
   {
     group: "Activity",
-    title: "Nhật ký hoạt động",
-    items: [{ id: "audit.read", title: "Xem nhật ký hoạt động và lượt đăng nhập", permissions: crud("auditEvents", ["list", "get", "export", "summarize"]) }],
+    title: (t) => t.permissions.groups.activity,
+    items: [{ id: "audit.read", title: (t) => t.permissions.items.auditRead, permissions: crud("auditEvents", ["list", "get", "export", "summarize"]) }],
   },
 ];
 
@@ -334,11 +337,12 @@ export function toggleSwitch(held: readonly string[], item: PermissionSwitch, on
 
 export const samePermissions = (a: readonly string[], b: readonly string[]) => [...a].sort().join() === [...b].sort().join();
 
-/** "Member copy", then "Member copy 2", … unique among `names` (case-insensitive). */
+/** "Member (copy)", then "Member (copy 2)", … unique among `names` (case-insensitive). */
 export function uniqueCopyName(base: string, names: readonly string[]): string {
+  const t = textOf(peopleText);
   const taken = new Set(names.map((n) => n.toLowerCase()));
-  let name = `${base} (bản sao)`;
-  for (let i = 2; taken.has(name.toLowerCase()); i++) name = `${base} (bản sao ${i})`;
+  let name = t.copyName(base);
+  for (let i = 2; taken.has(name.toLowerCase()); i++) name = t.copyNameNumbered({ base, n: i });
   return name;
 }
 
@@ -363,33 +367,47 @@ export function nameFromEmail(email: string): string {
   );
 }
 
-/** "A", "A và B", "A, B và C". */
+/** "A", "A and B", "A, B and C". */
 export function joinNames(names: readonly string[]): string {
-  return names.length <= 2 ? names.join(" và ") : `${names.slice(0, -1).join(", ")} và ${names[names.length - 1]}`;
+  return names.length < 2 ? names.join("") : textOf(peopleText).and({ first: names.slice(0, -1).join(", "), last: names[names.length - 1] });
 }
 
 /** Group name validation (create and rename). */
 export function groupNameError(name: string, others: readonly string[]): string {
+  const t = textOf(peopleText).nameError;
   const n = name.trim();
-  if (!n) return "Nhập tên nhóm.";
-  if (others.some((o) => o.toLowerCase() === n.toLowerCase())) return "Đã có nhóm với tên này.";
+  if (!n) return t.groupEmpty;
+  if (others.some((o) => o.toLowerCase() === n.toLowerCase())) return t.groupTaken;
   return "";
 }
 
 /** Role name validation (create and edit details). */
 export function roleNameError(name: string, others: readonly string[]): string {
+  const t = textOf(peopleText).nameError;
   const n = name.trim();
-  if (!n) return "Nhập tên vai trò.";
-  if (others.some((o) => o.toLowerCase() === n.toLowerCase())) return "Đã có vai trò với tên này.";
+  if (!n) return t.roleEmpty;
+  if (others.some((o) => o.toLowerCase() === n.toLowerCase())) return t.roleTaken;
   return "";
 }
 
-/** Collection role words, one map product-wide (preview `KB_ROLES`): Viewer · Editor · Owner. */
+/**
+ * Collection role words, one map product-wide (preview `KB_ROLES`): Viewer · Editor · Owner. Each word is read in the
+ * active language when it is looked up.
+ */
 export const ACCESS_LABEL: Readonly<Record<string, string>> = {
-  "roles/collectionOwner": "Chủ sở hữu",
-  "roles/collectionEditor": "Người chỉnh sửa",
-  "roles/collectionViewer": "Người xem",
+  get "roles/collectionOwner"() {
+    return textOf(peopleText).access.owner;
+  },
+  get "roles/collectionEditor"() {
+    return textOf(peopleText).access.editor;
+  },
+  get "roles/collectionViewer"() {
+    return textOf(peopleText).access.viewer;
+  },
 };
+
+/** A collection role's word; Viewer for a role without one. */
+export const accessLabel = (role: string | undefined): string => ACCESS_LABEL[role ?? ""] ?? textOf(peopleText).access.viewer;
 
 /** List tools (search, filters, bulk) appear from 7 rows, or while a filter is set (preview core `needsTools`). */
 export const needsTools = (rows: number, filtered: boolean) => rows >= 7 || filtered;

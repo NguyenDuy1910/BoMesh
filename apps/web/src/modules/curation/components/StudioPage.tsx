@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
@@ -8,25 +9,46 @@ import { NoAccess } from "@/components/shell/NoAccess";
 import { Page, PageHeader, SkeletonRows } from "@/components/ui";
 import { useMessages } from "@/lib/i18n";
 import { studioAddress, studioLanding, studioSections } from "@/lib/navigation";
-import { CollectionsSection } from "@/modules/knowledge/bases";
-import { SourcesSection, useSourcesNeedAttention } from "@/modules/ingestion";
+import { useSourcesNeedAttention } from "@/modules/ingestion";
 
 import { decisionCount } from "../model";
 import { useDocCounts } from "../queries";
 import { AckHost } from "./Assessment";
-import { DocumentsSection } from "./DocumentsSection";
-import { TaxonomySection } from "./TaxonomySection";
+
+/** What the page shows while it decides where to land, and while a section's code arrives. */
+function SectionPending() {
+  const m = useMessages();
+  return (
+    <>
+      <PageHeader title={m.nav.studio} />
+      <SkeletonRows rows={6} />
+    </>
+  );
+}
+
+/* One chunk per section: the page shows one at a time, so opening Studio loads that one, not all four. */
+const SECTIONS = {
+  documents: () => import("./DocumentsSection").then((mod) => mod.DocumentsSection),
+  collections: () => import("@/modules/knowledge/bases/components/CollectionsSection").then((mod) => mod.CollectionsSection),
+  taxonomy: () => import("./TaxonomySection").then((mod) => mod.TaxonomySection),
+  sources: () => import("@/modules/ingestion/components/SourcesSection").then((mod) => mod.SourcesSection),
+};
+const DocumentsSection = dynamic(() => SECTIONS.documents(), { ssr: false, loading: SectionPending });
+const CollectionsSection = dynamic(() => SECTIONS.collections(), { ssr: false, loading: SectionPending });
+const TaxonomySection = dynamic(() => SECTIONS.taxonomy(), { ssr: false, loading: SectionPending });
+const SourcesSection = dynamic(() => SECTIONS.sources(), { ssr: false, loading: SectionPending });
+/** How long after the page is up the sections not shown are fetched. */
+const WARM_AFTER_MS = 1500;
 
 /**
  * Knowledge Studio (`/studio`, preview `P.studio`): the one place knowledge is run, in four sections — Documents ·
- * Collections · Phân loại · Sources. They are sidebar sub-rows (no tab bar); `?tab=` picks one and each section draws its
+ * Collections · Classification · Sources. They are sidebar sub-rows (no tab bar); `?tab=` picks one and each section draws its
  * own header (title = section name and its one action). Without a `?tab=` the page opens on what needs the caller:
  * Documents when decisions wait, else Sources when something is broken, else the first section they may use. Old
  * addresses (`studioAddress`) are replaced with the current one.
  */
 export function StudioPage() {
   const access = useStudioAccess();
-  const m = useMessages();
   const sections = studioSections(access);
   const params = useSearchParams();
   const router = useRouter();
@@ -40,6 +62,15 @@ export function StudioPage() {
     if (next) router.replace(`${pathname}?${next}`, { scroll: false });
   }, [next, pathname, router]);
 
+  // The other sections' code follows a moment after the page is up, so switching sections stays instant.
+  const usable = sections.map((s) => s.id).join(" ");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      for (const id of usable.split(" ")) void SECTIONS[id as keyof typeof SECTIONS]?.();
+    }, WARM_AFTER_MS);
+    return () => window.clearTimeout(timer);
+  }, [usable]);
+
   const raw = params.get("tab") ?? "";
   const explicit = sections.some((s) => s.id === raw);
   const has = (id: string) => sections.some((s) => s.id === id);
@@ -51,10 +82,7 @@ export function StudioPage() {
   return (
     <Page width="wide" className="page--studio cur">
       {next || (!explicit && landingPending) ? (
-        <>
-          <PageHeader title={m.nav.studio} />
-          <SkeletonRows rows={6} />
-        </>
+        <SectionPending />
       ) : tab === "documents" ? (
         <DocumentsSection />
       ) : tab === "collections" ? (

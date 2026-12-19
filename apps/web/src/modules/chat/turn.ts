@@ -6,19 +6,26 @@
  * assistant message in `metadata.message`; every agent step adds output items
  * (`output_index` keeps counting across steps); one terminal event settles it
  * (`response.completed` · `response.incomplete` · `response.failed`).
- * The answer is the assistant text written after the last tool call. Text a
- * step wrote before calling a tool (or marked `phase: commentary`) is the
- * model saying what it does next: it becomes a note in the work flow, in order
- * with the tool steps (the server stores only the answer). Citations arrive as
- * `bomesh:document_citation` annotations bracketing the reader-facing `[n]`
- * already in the text; files the turn saved as `bomesh:artifact` annotations
- * or `artifact` tool progress. Tool activity becomes the work steps; a search
- * step carries what it found (`tool_completed.sources`).
+ * Everything the turn writes and runs is one flow in output order: assistant
+ * text and tool steps, each entry updated in place under one id. The answer is
+ * the assistant text written after the last tool call. Text a step wrote
+ * before calling a tool (or marked `phase: commentary`) is the model saying
+ * what it does next: the same entry becomes a note (the server stores only the
+ * answer). Citations arrive as `bomesh:document_citation` annotations
+ * bracketing the reader-facing `[n]` already in the text; files the turn saved
+ * as `bomesh:artifact` annotations or `artifact` tool progress. A search step
+ * names its query as its arguments stream and carries what it found
+ * (`tool_completed.sources`). A `runtime_limit` the turn ran into is one quiet
+ * entry where it happened (live only: the stored message doesn't keep it);
+ * like a call, it turns the text before it into a note.
  *
- * Pure and dependency-free so it runs under `node --test`.
+ * Pure (its only dependency is the chat catalog) so it runs under `node --test`.
  */
 
-import { referenceOfWire, sameReference, type Reference, type WireReferenceFields } from "../knowledge/content/reference.ts";
+import { chatText, type ChatText } from "@/i18n/messages/chat";
+import { textOf } from "@/lib/i18n";
+
+import { referenceOfWire, samePassage, type Reference, type WireReferenceFields } from "../knowledge/content/reference.ts";
 
 /* ═══════════════ Wire events (the subset the client reads) ═══════════════ */
 
@@ -40,6 +47,8 @@ export interface WireAnnotation {
 export interface WirePart {
   type?: string;
   text?: string;
+  /** A `refusal` part's text: shown as the answer's text, revealed like any other. */
+  refusal?: string;
   annotations?: WireAnnotation[];
 }
 
@@ -75,14 +84,17 @@ export type StreamEvent =
   | { type: "response.failed"; response: WireResponse; error?: WireStatus }
   | { type: "response.output_item.added" | "response.output_item.done"; output_index: number; item: WireItem }
   | { type: "response.content_part.added" | "response.content_part.done"; output_index: number; content_index: number; part: WirePart }
-  | { type: "response.output_text.delta"; output_index: number; content_index: number; delta: string }
+  | { type: "response.output_text.delta" | "response.refusal.delta"; output_index: number; content_index: number; delta: string }
   | { type: "response.output_text.done"; output_index: number; content_index: number; text: string }
+  | { type: "response.refusal.done"; output_index: number; content_index: number; refusal: string }
   | { type: "response.output_text.annotation.added"; output_index: number; content_index: number; annotation_index: number; annotation: WireAnnotation }
   | { type: "response.function_call_arguments.delta"; output_index: number; delta: string }
   | { type: "response.function_call_arguments.done"; output_index: number; arguments: string }
   | { type: "tool_started"; call_id: string; tool_name: string }
   | { type: "tool_progress"; call_id: string; tool_name: string; data?: Record<string, unknown> }
   | { type: "tool_completed"; call_id: string; tool_name: string; status: "completed" | "failed" | "timeout" | "skipped"; sources?: FoundSource[] }
+  /** The turn ran into a limit; `message` is model/ops facing, the client words it by `limit`. */
+  | { type: "runtime_limit"; limit: string; message?: string }
   | { type: "error"; error: { message?: string; code?: string } };
 
 /* ═══════════════ Client model ═══════════════ */
@@ -105,14 +117,24 @@ export interface AnswerSource {
   updateTime?: string;
 }
 
-export interface ShellRun {
-  cmd: string;
-  out: string;
-  exit: number;
-  timedOut?: boolean;
+/**
+ * One `[n]` marker of an answer: where it is in the answer text (`at`, the UTF-16 offset of its `[`), the number it
+ * shows, and the references cited at it — what the marker opens, not its document's first passage. Built from the
+ * stream's annotations (their `start_index`) or a stored answer's `Citation.markers`.
+ */
+export interface AnswerMarker {
+  at: number;
+  n: number;
+  references: Reference[];
+  /** False when the reader can no longer open what it cites: the marker shows nothing. */
+  available: boolean;
 }
 
-export type StepKind = "note" | "search" | "read" | "prepare" | "code" | "export" | "tool";
+export type StepKind = "search" | "read" | "view" | "skill" | "prepare" | "code" | "export" | "tool";
+
+/** What a `runtime_limit` event names: the turn's steps, tool calls or time ran out, or one command timed out or ran out
+ *  of resources. */
+export type RuntimeLimit = "steps" | "tool_calls" | "deadline" | "command_timeout" | "resources";
 
 /** A document a tool found (`tool_completed.sources`): readable by the caller. The card shows what it is, where it
  *  lives, how fresh, and its best match (quote and location); opening it shows the Original with that match marked. */
@@ -129,18 +151,32 @@ export interface WorkStep {
   id: string;
   tool: string;
   kind: StepKind;
+  /** The reader sees it (`SHOWN`): what was searched and found, what was read. The rest is work behind the answer. */
+  shown: boolean;
+  /** What it says (`stepLabel`), in the language it was folded in: the flow renders `stepLabel` in the active one. */
   label: string;
-  /** A note's words (`kind: note`). */
-  text?: string;
-  /** What a search looked for (its first query). */
+  /** What a search looks for (its first query), as soon as its arguments parse. */
   query?: string;
-  detail?: string;
+  /** What went wrong with it, as a catalog key (`steps.timedOut` / `steps.failed`). */
+  detail?: "timedOut" | "failed";
   live: boolean;
+  /** It failed (a tool error or timeout, a command that exited non-zero): file work that stops says so. */
   bad?: boolean;
-  runs?: ShellRun[];
   /** What the step found, as soon as it finished (a search's documents). */
   sources?: FoundSource[];
 }
+
+/**
+ * One entry of the turn's flow, in output order (conversation_loop.md "Clients see what ran"): text the assistant
+ * wrote, or an action it ran. An entry keeps its `id` for the whole turn, so the screen updates it in place.
+ */
+export type FlowEntry =
+  /** Consecutive assistant text items. `note`: commentary (marked so, or an action follows it), never the answer.
+   *  `commentary`: the model marked it so from its first word (`phase: commentary`). */
+  | { kind: "text"; id: string; text: string; note: boolean; commentary: boolean; live: boolean }
+  | { kind: "step"; id: string; step: WorkStep }
+  /** A limit the turn ran into, after what was written and run before it (`label`: in the language it was folded in). */
+  | { kind: "limit"; id: string; limit: RuntimeLimit; label: string };
 
 export type TurnStatus = "streaming" | "completed" | "interrupted" | "failed";
 
@@ -153,16 +189,24 @@ export interface Turn {
   reason?: string;
   /** The answer, with `[n]` markers. */
   text: string;
+  /** The answer's annotations (citations, artifacts), in arrival order, offsets into `text` (code points, as the server
+   *  counts): what its stored copy is built from. */
+  annotations: WireAnnotation[];
   sources: AnswerSource[];
+  /** The answer's markers in text order, each with the references cited at it. */
+  markers: AnswerMarker[];
   /** Artifact names (`workspaces/{w}/artifacts/{a}`) the turn saved. */
   artifacts: string[];
-  steps: WorkStep[];
+  /** Everything the turn wrote and ran, in output order (see {@link FlowEntry}). */
+  flow: FlowEntry[];
   startedAt: number;
   finishedAt?: number;
   /** @internal folded output items by `output_index`. */
   items: Record<number, FoldedItem>;
   /** @internal runtime tool facts by call id. */
   tools: Record<string, ToolFact>;
+  /** @internal limits the turn ran into, each after the output items seen before it (`after`: their last index). */
+  limits: LimitFact[];
 }
 
 interface FoldedPart {
@@ -189,8 +233,13 @@ interface ToolFact {
   sources?: FoundSource[];
 }
 
+interface LimitFact {
+  limit: RuntimeLimit;
+  after: number;
+}
+
 export function emptyTurn(startedAt = Date.now()): Turn {
-  return { status: "streaming", text: "", sources: [], artifacts: [], steps: [], startedAt, items: {}, tools: {} };
+  return { status: "streaming", text: "", annotations: [], sources: [], markers: [], artifacts: [], flow: [], startedAt, items: {}, tools: {}, limits: [] };
 }
 
 const TERMINAL = new Set(["response.completed", "response.incomplete", "response.failed", "error"]);
@@ -217,18 +266,22 @@ export function reduceTurn(turn: Turn, event: StreamEvent, now = Date.now()): Tu
     case "response.content_part.added":
     case "response.content_part.done": {
       const e = event;
+      const text = partText(e.part);
       return derive(withPart(turn, e.output_index, e.content_index, (p) => ({
-        text: typeof e.part?.text === "string" && (e.type.endsWith("done") || !p.text) ? e.part.text : p.text,
+        text: text !== undefined && (e.type.endsWith("done") || !p.text) ? text : p.text,
         annotations: mergeAnnotations(p.annotations, e.part?.annotations ?? []),
       })));
     }
-    case "response.output_text.delta": {
+    case "response.output_text.delta":
+    case "response.refusal.delta": {
       const e = event;
       return derive(withPart(turn, e.output_index, e.content_index, (p) => ({ ...p, text: p.text + (e.delta ?? "") })));
     }
-    case "response.output_text.done": {
+    case "response.output_text.done":
+    case "response.refusal.done": {
       const e = event;
-      return derive(withPart(turn, e.output_index, e.content_index, (p) => ({ ...p, text: e.text ?? p.text })));
+      const text = e.type === "response.refusal.done" ? e.refusal : e.text;
+      return derive(withPart(turn, e.output_index, e.content_index, (p) => ({ ...p, text: text ?? p.text })));
     }
     case "response.output_text.annotation.added": {
       const e = event;
@@ -254,6 +307,12 @@ export function reduceTurn(turn: Turn, event: StreamEvent, now = Date.now()): Tu
       const e = event;
       return derive({ ...turn, tools: { ...turn.tools, [e.call_id]: { tool: e.tool_name, state: e.status, ...(e.sources?.length ? { sources: e.sources } : {}) } } });
     }
+    case "runtime_limit": {
+      const e = event;
+      if (!isRuntimeLimit(e.limit)) return turn;
+      const after = Math.max(-1, ...Object.keys(turn.items).map(Number));
+      return derive({ ...turn, limits: [...turn.limits, { limit: e.limit, after }] });
+    }
     case "response.completed":
       return settle(derive(turn), "completed", now);
     case "response.incomplete":
@@ -261,11 +320,11 @@ export function reduceTurn(turn: Turn, event: StreamEvent, now = Date.now()): Tu
     case "response.failed": {
       const e = event;
       const reason = e.error?.details?.find((d) => d.reason)?.reason ?? e.response?.error?.code;
-      return settle(derive(turn), "failed", now, e.error?.message || e.response?.error?.message || "Câu trả lời đã dừng trước khi hoàn tất.", reason);
+      return settle(derive(turn), "failed", now, e.error?.message || e.response?.error?.message || textOf(chatText).ended.failed, reason);
     }
     case "error": {
       const e = event;
-      return settle(derive(turn), "failed", now, e.error?.message || "Câu trả lời đã dừng trước khi hoàn tất.", e.error?.code);
+      return settle(derive(turn), "failed", now, e.error?.message || textOf(chatText).ended.failed, e.error?.code);
     }
     default:
       return turn;
@@ -279,15 +338,21 @@ export function endTurn(turn: Turn, status: Exclude<TurnStatus, "streaming" | "c
 }
 
 function settle(turn: Turn, status: TurnStatus, now: number, error?: string, reason?: string): Turn {
-  const steps = turn.steps.map((s) => (s.live ? { ...s, live: false } : s));
-  return { ...turn, status, error, reason, steps, finishedAt: now };
+  const flow = turn.flow.map((e): FlowEntry => (e.kind === "step" ? (e.step.live ? { ...e, step: { ...e.step, live: false } } : e) : e.kind === "text" && e.live ? { ...e, live: false } : e));
+  return { ...turn, status, error, reason, flow, finishedAt: now };
+}
+
+/** A content part's text: an output text's, or a refusal's (shown as the answer). */
+function partText(part: WirePart | undefined): string | undefined {
+  return typeof part?.text === "string" ? part.text : typeof part?.refusal === "string" ? part.refusal : undefined;
 }
 
 function foldItem(previous: FoldedItem | undefined, item: WireItem, done: boolean): FoldedItem {
   const parts = Array.isArray(item.content)
     ? item.content.map((part, i) => {
         const before = previous?.parts[i];
-        const text = typeof part.text === "string" && (done || !before?.text) ? part.text : before?.text ?? "";
+        const own = partText(part);
+        const text = own !== undefined && (done || !before?.text) ? own : before?.text ?? "";
         return { text, annotations: mergeAnnotations(before?.annotations ?? [], part.annotations ?? []) };
       })
     : previous?.parts ?? [];
@@ -326,24 +391,34 @@ function mergeAnnotations(current: WireAnnotation[], next: WireAnnotation[]): Wi
   return out;
 }
 
-/** Recompute the answer text, sources, artifacts and steps from the folded items. */
+/** Recompute the answer text, sources, markers, artifacts and flow from the folded items. */
 function derive(turn: Turn): Turn {
   const indexes = Object.keys(turn.items).map(Number).sort((a, b) => a - b);
-  const lastCall = lastCallIndex(turn, indexes);
-  const answerItems = indexes.filter((i) => i > lastCall).map((i) => turn.items[i]!).filter((it) => isAssistantText(it) && it.phase !== "commentary");
-  const text = answerItems.flatMap((it) => it.parts.map((p) => p.text)).join("");
-  const annotations = answerItems.flatMap((it) => it.parts.flatMap((p) => p.annotations));
+  const lastAction = lastActionIndex(turn, indexes);
+  const answerItems = indexes.filter((i) => i > lastAction).map((i) => turn.items[i]!).filter((it) => isAssistantText(it) && it.phase !== "commentary");
+  const parts = answerItems.flatMap((it) => it.parts);
+  const text = parts.map((p) => p.text).join("");
+  // A part's annotations count from its own start: move them into the answer's text (code points, like the server).
+  const annotations: WireAnnotation[] = [];
+  let base = 0;
+  for (const p of parts) {
+    for (const a of p.annotations) annotations.push(base && typeof a.start_index === "number" ? { ...a, start_index: a.start_index + base, end_index: (a.end_index ?? a.start_index) + base } : a);
+    base += codePointLength(p.text);
+  }
   const sources = sourcesFromAnnotations(annotations);
+  const markers = markersFromAnnotations(text, annotations);
   let artifacts = turn.artifacts;
   for (const it of indexes.map((i) => turn.items[i]!)) {
     for (const p of it.parts) for (const a of p.annotations) if (a.type === "bomesh:artifact" && a.artifact?.id) artifacts = addArtifact(artifacts, artifactName(turn.message, a.artifact.id));
   }
-  return { ...turn, text, sources, artifacts, steps: stepsOf(turn, indexes, lastCall) };
+  return { ...turn, text, annotations, sources, markers, artifacts, flow: flowOf(turn, indexes, lastAction) };
 }
 
-function lastCallIndex(turn: Turn, indexes: number[]): number {
-  let last = -1;
-  for (const i of indexes) if (turn.items[i]!.type === "function_call") last = i;
+/** The last output index an action covers: a call, or the items before a limit the turn ran into. Text up to it is a
+ *  note; the text after it is the answer. */
+function lastActionIndex(turn: Turn, indexes: number[]): number {
+  let last = turn.limits.at(-1)?.after ?? -1;
+  for (const i of indexes) if (turn.items[i]!.type === "function_call" && i > last) last = i;
   return last;
 }
 
@@ -374,9 +449,52 @@ export function sourcesFromAnnotations(annotations: readonly WireAnnotation[]): 
       source = { n: c.number, item: reference.item, title: c.title ?? "", references: [], available: true };
       byNumber.set(c.number, source);
     }
-    if (!source.references.some((r) => sameReference(r, reference))) source.references.push(reference);
+    if (!source.references.some((r) => samePassage(r, reference))) source.references.push(reference);
   }
   return [...byNumber.values()].sort((a, b) => a.n - b.n);
+}
+
+/** The markers of a streamed answer, from its annotations (offsets into `text`, code points): each `[n]` with the
+ *  references cited at it, in text order. An annotation that does not land on its marker is left out (the marker then
+ *  stays text), never guessed. */
+export function markersFromAnnotations(text: string, annotations: readonly WireAnnotation[]): AnswerMarker[] {
+  const cited = annotations.filter((a) => a.type === "bomesh:document_citation" && typeof a.citation?.number === "number" && typeof a.start_index === "number");
+  const offsets = utf16Offsets(text, cited.map((a) => a.start_index!));
+  const byAt = new Map<number, AnswerMarker>();
+  cited.forEach((a, i) => {
+    const at = offsets[i]!;
+    const n = a.citation!.number!;
+    if (!text.startsWith(`[${n}]`, at)) return;
+    let marker = byAt.get(at);
+    if (!marker) byAt.set(at, (marker = { at, n, references: [], available: true }));
+    const reference = referenceOfWire(a.citation);
+    if (reference && !marker.references.some((r) => samePassage(r, reference))) marker.references.push(reference);
+  });
+  return [...byAt.values()].sort((a, b) => a.at - b.at);
+}
+
+/** How many code points `text` has (the server's offsets count code points; a JS string indexes UTF-16 units). */
+export function codePointLength(text: string): number {
+  let n = 0;
+  for (const _ of text) n++;
+  return n;
+}
+
+/** The UTF-16 offsets in `text` of code-point offsets, in one pass (the same numbers when `text` has no surrogate pair). */
+export function utf16Offsets(text: string, codePoints: readonly number[]): number[] {
+  if (!/[\uD800-\uDFFF]/.test(text)) return [...codePoints];
+  const order = codePoints.map((cp, i) => [cp, i] as const).sort((a, b) => a[0] - b[0]);
+  const out = new Array<number>(codePoints.length);
+  let units = 0;
+  let cp = 0;
+  let k = 0;
+  for (const ch of text) {
+    while (k < order.length && order[k]![0] <= cp) out[order[k++]![1]] = units;
+    units += ch.length;
+    cp++;
+  }
+  while (k < order.length) out[order[k++]![1]] = units;
+  return out;
 }
 
 /* ═══════════════ Work steps ═══════════════ */
@@ -385,114 +503,172 @@ const TOOL_KIND: Record<string, StepKind> = {
   knowledge_search: "search",
   read_resource: "read",
   inspect_resource: "read",
-  materialize_resource: "prepare",
   materialize_sandbox_resource: "prepare",
   run_shell: "code",
   export_sandbox_file: "export",
 };
 
-const LABELS: Record<StepKind, [live: string, done: string]> = {
-  note: ["", ""],
-  search: ["Đang tìm trong tài liệu", "Đã tìm trong tài liệu"],
-  read: ["Đang đọc tài liệu", "Đã đọc tài liệu"],
-  prepare: ["Đang chuẩn bị tệp", "Đã chuẩn bị tệp"],
-  code: ["Đang chạy mã", "Đã chạy mã"],
-  export: ["Đang lưu tệp", "Đã lưu tệp"],
-  tool: ["Đang xử lý", "Đã dùng công cụ"],
-};
+/**
+ * The kinds of step the reader sees. Only what the reader can use is shown — what was searched (with what it found)
+ * and what was read; the work behind an answer or a file (a secure workspace, instructions, code, looking at a file,
+ * saving it) is not: the answer and the file card are its result. While a step that isn't shown runs, the live row only
+ * says the assistant is working.
+ */
+const SHOWN: Partial<Record<StepKind, true>> = { search: true, read: true };
 
-/** The flow in output order: notes (text before the last tool call, or commentary) and tool steps. */
-function stepsOf(turn: Turn, indexes: number[], lastCall: number): WorkStep[] {
+/** What a step says in `t`'s language: what it does while it runs, then what it did. */
+export function stepLabel(t: ChatText, step: Pick<WorkStep, "kind" | "live">): string {
+  const kind = step.kind;
+  if (kind !== "search" && kind !== "read") return t.steps.working;
+  return step.live ? t.steps[kind].live : t.steps[kind].done;
+}
+
+const RUNTIME_LIMITS: Record<RuntimeLimit, true> = { steps: true, tool_calls: true, deadline: true, command_timeout: true, resources: true };
+const isRuntimeLimit = (limit: unknown): limit is RuntimeLimit => typeof limit === "string" && Object.hasOwn(RUNTIME_LIMITS, limit);
+
+/**
+ * The flow in output order: assistant text (consecutive items as one entry, keyed by the first one's index), tool
+ * steps, and the limits the turn ran into, each after the items seen before it. Text is a note when it is marked
+ * commentary or a call or limit follows it; the text after the last of them is the answer being written. Entries only
+ * ever append or change in place: an entry's id never changes.
+ */
+function flowOf(turn: Turn, indexes: number[], lastAction: number): FlowEntry[] {
   const streaming = turn.status === "streaming";
   const outputs = new Map<string, string>();
   for (const i of indexes) {
     const it = turn.items[i]!;
     if (it.type === "function_call_output" && it.callId) outputs.set(it.callId, it.output ?? "");
   }
-  const steps: WorkStep[] = [];
+  const flow: FlowEntry[] = [];
   const seen = new Set<string>();
-  const final = indexes.at(-1);
+  let open: Extract<FlowEntry, { kind: "text" }> | null = null;
+  let limit = 0;
+  const limitsBefore = (index: number) => {
+    for (; limit < turn.limits.length && turn.limits[limit]!.after < index; limit++) {
+      const fact = turn.limits[limit]!;
+      flow.push({ kind: "limit", id: `limit-${limit}`, limit: fact.limit, label: textOf(chatText).steps.limits[fact.limit] });
+      open = null;
+    }
+  };
   for (const i of indexes) {
+    limitsBefore(i);
     const it = turn.items[i]!;
-    if (isAssistantText(it) && (i < lastCall || it.phase === "commentary")) {
-      const text = it.parts.map((p) => p.text).join("").trim();
-      if (text) steps.push({ id: `note-${i}`, tool: "", kind: "note", label: "", text, live: streaming && !it.done && i === final });
+    if (isAssistantText(it)) {
+      const words = it.parts.map((p) => p.text).join("");
+      const note = i <= lastAction || it.phase === "commentary";
+      const live = streaming && !it.done;
+      // Consecutive items of one kind are one entry (a paragraph break between them); commentary and answer text
+      // never share one, so a note keeps its own placement.
+      if (open && open.commentary === (it.phase === "commentary")) {
+        open.text += `\n\n${words}`;
+        open.note ||= note;
+        open.live ||= live;
+      } else {
+        open = { kind: "text", id: `text-${i}`, text: words, note, commentary: it.phase === "commentary", live };
+        flow.push(open);
+      }
       continue;
     }
     if (it.type !== "function_call") continue;
+    open = null;
     const id = it.callId ?? `call-${i}`;
     seen.add(id);
-    steps.push(step(id, it.name ?? turn.tools[id]?.tool ?? "tool", turn.tools[id], outputs.get(id), it.arguments, streaming));
+    flow.push({ kind: "step", id: `step-${id}`, step: step(id, it.name ?? turn.tools[id]?.tool ?? "tool", turn.tools[id], outputs.get(id), it.arguments, streaming) });
   }
+  limitsBefore(Infinity);
   // Runtime facts for calls whose item hasn't arrived yet.
   for (const [id, fact] of Object.entries(turn.tools)) {
-    if (!seen.has(id)) steps.push(step(id, fact.tool, fact, outputs.get(id), undefined, streaming));
+    if (!seen.has(id)) flow.push({ kind: "step", id: `step-${id}`, step: step(id, fact.tool, fact, outputs.get(id), undefined, streaming) });
   }
-  return steps;
+  return flow.filter((e) => e.kind !== "text" || e.text.trim());
+}
+
+/** Where a note the model marked as commentary goes: into the flow, nowhere yet (still being written), or nowhere. */
+export type NotePlacement = "flow" | "wait" | "gone";
+
+/**
+ * What makes a note technical — about the work behind the answer rather than for the reader: code or markup, paths
+ * and file types of code, the tools and libraries the work runs, the commands it runs again and the errors it fixes.
+ * The tools' own names come from {@link TOOL_KIND}. Everything else the model says about what it does is for the reader.
+ */
+// i18n-exempt: Vietnamese and English words matched in the model's own commentary, not interface text.
+const TECHNICAL_NOTE: readonly RegExp[] = [
+  /`|[{}]|=>|==|\w\(\)/u,
+  /(?:^|[\s("“'])(?:~|\.{1,2})?\/[\w.-]+\/[\w./-]*/u,
+  /sandbox:|file:\/\/|\.(?:py|js|ts|sh|json|ipynb|log)\b/iu,
+  /\b(?:python|pip|openpyxl|pandas|numpy|matplotlib|libreoffice|soffice|reportlab|bash|shell|terminal|sandbox|script|stderr|stdout|traceback|exit code)\b/iu,
+  /(?:đường dẫn|thư mục|câu lệnh|dòng lệnh|chạy lệnh|chạy mã|chạy code|chạy lại|mã nguồn|thư viện|biến môi trường|cú pháp|bị lỗi|gặp lỗi|báo lỗi|sửa lỗi|không cho phép|không hợp lệ|không hỗ trợ|file path|command|run again|rerun|run the code|syntax error|library|not allowed|invalid|not supported)/iu,
+];
+const TOOL_NAMES = new RegExp(`\\b(?:${Object.keys(TOOL_KIND).join("|")})\\b`, "u");
+export const technicalNote = (text: string): boolean => TOOL_NAMES.test(text) || TECHNICAL_NOTE.some((pattern) => pattern.test(text));
+
+/**
+ * Each commentary note's place. A note shows once it is written, whole, where it was written (a note is one short unit:
+ * shown before it ends, a later word could still make it technical and take it back); a technical one never shows.
+ * What it is about, not what follows it, decides: a note above work the reader never sees still tells them what is
+ * being done. The answer (`answerId`) is never a note.
+ */
+export function notePlacement(entries: readonly FlowEntry[], answerId: string | undefined): Map<string, NotePlacement> {
+  const placed = new Map<string, NotePlacement>();
+  for (const e of entries) {
+    if (e.kind !== "text" || !e.commentary || e.id === answerId) continue;
+    placed.set(e.id, e.live ? "wait" : technicalNote(e.text) ? "gone" : "flow");
+  }
+  return placed;
 }
 
 function step(id: string, tool: string, fact: ToolFact | undefined, output: string | undefined, args: string | undefined, streaming: boolean): WorkStep {
-  const kind = TOOL_KIND[tool] ?? "tool";
+  const kind = TOOL_KIND[tool] === "read" ? resourceKind(args) : TOOL_KIND[tool] ?? "tool";
   const live = streaming && output === undefined && (!fact || fact.state === "active");
-  const bad = fact?.state === "failed" || fact?.state === "timeout";
-  const [liveLabel, doneLabel] = LABELS[kind];
-  const detail = fact?.state === "timeout" ? "Hết thời gian chờ" : fact?.state === "failed" ? "Lỗi" : undefined;
+  const shown = !!SHOWN[kind];
+  const bad = fact?.state === "failed" || fact?.state === "timeout" || (kind === "code" && shellFailed(output));
+  const detail = fact?.state === "timeout" ? "timedOut" : fact?.state === "failed" ? "failed" : undefined;
   const sources = !live && fact?.sources?.length ? fact.sources : undefined;
   const query = kind === "search" ? searchQuery(args) : undefined;
-  const s: WorkStep = { id, tool, kind, label: live ? liveLabel : doneLabel, live, ...(query ? { query } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
-  if (kind === "code") {
-    s.runs = shellRuns(args, output);
-    if (s.runs.some((r) => r.exit !== 0)) {
-      s.bad = true;
-      if (!live) s.label = "Đoạn mã gặp lỗi";
-    }
-  }
-  return s;
+  const label = stepLabel(textOf(chatText), { kind, live });
+  return { id, tool, kind, shown, label, live, ...(query ? { query } : {}), ...(detail ? { detail } : {}), ...(bad ? { bad } : {}), ...(sources ? { sources } : {}) };
 }
 
-/** The first query of a `knowledge_search` call (`{queries: [...]}`), once its arguments parse. */
+/** What a `read_resource` / `inspect_resource` call reads, once its `resource_id` is written out: a skill's
+ *  instructions (`/skills/…`), a document (its id, or its `…/items/…` name), else — a sandbox path or file name, or an
+ *  id not written out yet — a sandbox file: work behind the answer, never shown. */
+function resourceKind(args: string | undefined): StepKind {
+  const id = streamedString(args && /"resource_id"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(args)?.[1]) ?? "";
+  if (id.startsWith("/skills/")) return "skill";
+  return /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(id) || /(^|\/)items\/[^/]+$/.test(id) ? "read" : "view";
+}
+
+/** The first query of a `knowledge_search` call (`{queries: [...]}`), as far as its arguments have streamed: the live
+ *  row names what is searched while the model is still writing the call. */
 function searchQuery(args: string | undefined): string | undefined {
-  if (!args) return undefined;
+  return streamedString(args && /"quer(?:ies|y)"\s*:\s*\[?\s*"((?:[^"\\]|\\.)*)/.exec(args)?.[1])?.trim() || undefined;
+}
+
+/** A JSON string's streamed contents, decoded; a cut escape (`\`, `\u00`) waits for the rest of it. */
+function streamedString(written: string | undefined): string | undefined {
+  if (!written) return undefined;
   try {
-    const parsed = JSON.parse(args) as { queries?: unknown; query?: unknown };
-    const first = Array.isArray(parsed.queries) ? parsed.queries[0] : parsed.query;
-    return typeof first === "string" && first.trim() ? first.trim() : undefined;
+    return JSON.parse(`"${written.replace(/\\(u[0-9a-fA-F]{0,3})?$/, "")}"`) as string;
   } catch {
     return undefined;
   }
 }
 
-/** One entry of `run_shell`'s output JSON. */
+/** One entry of `run_shell`'s output JSON (only whether it failed matters here). */
 interface ShellResult {
   exit_code?: number;
   timed_out?: boolean;
-  stdout?: string;
-  stderr?: string;
 }
 
-/** `run_shell` commands paired with their results (conversation_loop.md "Clients see what ran"). */
-export function shellRuns(args: string | undefined, output: string | undefined): ShellRun[] {
-  let commands: string[] = [];
-  try {
-    const parsed = JSON.parse(args || "{}") as { commands?: unknown };
-    if (Array.isArray(parsed.commands)) commands = parsed.commands.map(String);
-  } catch {
-    /* arguments still streaming */
-  }
-  if (output === undefined) return [];
-  let results: ShellResult[] | null = null;
+/** Whether a `run_shell` call failed: a command exited non-zero or timed out, or the output is not its results JSON
+ *  (a tool error). */
+function shellFailed(output: string | undefined): boolean {
+  if (output === undefined) return false;
   try {
     const parsed = JSON.parse(output) as { results?: unknown };
-    if (Array.isArray(parsed.results)) results = parsed.results as ShellResult[];
+    if (!Array.isArray(parsed.results)) return true;
+    return (parsed.results as ShellResult[]).some((r) => r.timed_out || (r.exit_code ?? 0) !== 0);
   } catch {
-    results = null;
+    return true;
   }
-  // Not that JSON: a tool error reads as one failed run with its message.
-  if (!results) return [{ cmd: commands.join("\n"), out: output, exit: 1 }];
-  return results.map((r, i) => ({
-    cmd: commands[i] ?? "",
-    out: [r.stdout, r.stderr].filter(Boolean).join(r.stdout && r.stderr ? "\n" : ""),
-    exit: r.timed_out ? 124 : r.exit_code ?? 0,
-    ...(r.timed_out ? { timedOut: true } : {}),
-  }));
 }

@@ -65,10 +65,12 @@ function docFromAnswer(title, text) {
   m4.work = [
     { k: 'search', label: 'Searched Finance & Procurement' },
     { k: 'prepare', label: 'Opened Pending reimbursements Q3.xlsx in a secure workspace' },
+    { k: 'skill', label: 'Read the instructions' },
     { k: 'code', label: 'Ran code', runs: [
       { cmd: 'import pandas as pd\ndf = pd.read_csv("pending-reimb-q3/Claims.csv")\nbig = df[df["Amount (USD)"] > 500]\nprint(len(big), big["Amount (USD)"].sum())', out: '14 18940', exit: 0 },
       { cmd: 'big.groupby("Department")["Amount (USD)"].agg(["count", "sum"]).to_excel("claims_over_500_q3.xlsx")', out: 'Saved claims_over_500_q3.xlsx', exit: 0 },
     ] },
+    { k: 'view', label: 'Viewed a file' },
     { k: 'export', label: 'Created claims_over_500_q3.xlsx', d: 'Version 1' },
   ];
   delete m4.activity; m4.state = 'done';
@@ -140,7 +142,7 @@ function plan(q, conv, files, mod, edit) {
     const claims = !!base.artifact || /reimburse|claim/i.test(q);
     const title = claims ? 'Claims over $500 — Q3' : sheetFile ? `${sheetFile.name.replace(/\.[^.]+$/, '')} — reviewed` : C().makeTitle(q).replace(/…$/, '');
     const file = slug(title) + '.xlsx';
-    work.push({ k: 'prepare', label: 'Started a secure workspace', d: 'Python · no internet' },
+    work.push({ k: 'prepare', label: 'Started a secure workspace', d: 'Python · no internet' }, { k: 'skill', label: 'Read the instructions' },
       { k: 'code', label: 'Ran code', runs: claims ? [
         { cmd: 'import pandas as pd\ndf = pd.read_csv("pending-reimb-q3/Claims.csv")\nbig = df[df["Amount (USD)"] > 500]\nprint(len(big), big["Amount (USD)"].sum())', out: '14 18940', exit: 0 },
         { cmd: `big.groupby("Department")["Amount (USD)"].agg(["count", "sum"]).to_excel("${file}")`, out: `Saved ${file}`, exit: 0 },
@@ -148,6 +150,7 @@ function plan(q, conv, files, mod, edit) {
         { cmd: `import pandas as pd\ndf = pd.read_csv("${slug(sheetFile?.name || 'source')}.csv")\nprint(df.shape)`, out: '(212, 5)', exit: 0 },
         { cmd: `result.to_excel("${file}", index=False)`, out: `Saved ${file}`, exit: 0 },
       ] },
+      { k: 'view', label: 'Viewed a file' },
       { k: 'export', label: `Created ${file}`, d: 'Version 1' });
     if (!base.artifact) text = (text ? text + '\n\n' : '') + `I put the results in **${title}** so you can filter and share them.`;
     apply = () => [{ id: newArt({ conv: conv.id, title, file, type: 'xlsx', rev: { ...(claims ? claimsSheet() : vendorSheet()), summary: 'First version' }, sources: base.citations.map(c => c.item) }).id, rev: 1 }];
@@ -155,7 +158,7 @@ function plan(q, conv, files, mod, edit) {
     const t0 = q.replace(/\s+/g, ' ').trim().replace(/[?.!]+$/, '').replace(/^(please\s+)?(draft|write|create|make|prepare)\s+(me\s+)?(a|an|the)?\s*/i, '');
     const title = (t0.length > 60 ? t0.slice(0, 57).replace(/\s\S*$/, '') + '…' : t0).replace(/^./, c => c.toUpperCase());
     const file = slug(title).slice(0, 40) + '.docx';
-    work.push({ k: 'prepare', label: 'Started a secure workspace', d: 'Python · no internet' }, { k: 'code', label: 'Ran code', runs: [{ cmd: `from docx import Document\ndoc = Document()\ndoc.add_heading("${title}", 1)\n# sections from the cited passages\ndoc.save("${file}")`, out: `Saved ${file}`, exit: 0 }] }, { k: 'export', label: `Created ${file}`, d: 'Version 1' });
+    work.push({ k: 'prepare', label: 'Started a secure workspace', d: 'Python · no internet' }, { k: 'skill', label: 'Read the instructions' }, { k: 'code', label: 'Ran code', runs: [{ cmd: `from docx import Document\ndoc = Document()\ndoc.add_heading("${title}", 1)\n# sections from the cited passages\ndoc.save("${file}")`, out: `Saved ${file}`, exit: 0 }] }, { k: 'view', label: 'Viewed a file' }, { k: 'export', label: `Created ${file}`, d: 'Version 1' });
     const html = docFromAnswer(title, text);
     text += `\n\nI also saved this as **${title}** — a Word document you can edit and share.`;
     apply = () => [{ id: newArt({ conv: conv.id, title, file, type: 'docx', rev: { html, summary: 'First version' }, sources: base.citations.map(c => c.item) }).id, rev: 1 }];

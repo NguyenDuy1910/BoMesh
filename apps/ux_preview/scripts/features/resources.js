@@ -2,8 +2,8 @@
    and act on a resource — trust chips, provenance, the list row (Save and ⋯
    revealed on hover/focus, always on touch), the document card (a page
    preview with type badge and Save, title, summary, first concept; Browse grid),
-   the metadata list — and the shared actions: save, ask (always the Reader's
-   Ask panel: /doc/:id?ask=1), use in a workflow, edit details, link to
+   the metadata list — and the shared actions: save, ask (always New chat
+   with the document attached: /chat), use in a workflow, edit details, link to
    spaces, verify, copy link. The ⋯ menu never repeats what its surface shows
    and holds at most 8 entries. Pages (hub.js, library.js,
    reader.js, knowledge.js, spaces.js, governance.js) compose these; none
@@ -305,8 +305,8 @@
   };
   /** Copy link: a share of the document to the workspace (/s/{share}); it grants nothing (features/shares.js). */
   A['res-copy-link'] = el => X.shares.copyShare('doc', el.dataset.id);
-  /** Ask about one document: always the Reader with its Ask panel open (/doc/:id?ask=1), never a new conversation. */
-  A['res-ask'] = el => { const d = docById(el.dataset.id); if (!d) return; if (S.drawer) { S.drawer = null; renderLayer(); } go('/doc/' + d.id + '?ask=1' + (el.dataset.q ? '&q=' + encodeURIComponent(el.dataset.q) : '')); };
+  /** Ask about one document: always New chat (/chat) with the document attached in the composer, never a panel beside it. */
+  A['res-ask'] = el => { const d = docById(el.dataset.id); if (!d) return; if (S.drawer) { S.drawer = null; renderLayer(); } A['chat-ask']?.({ dataset: { doc: d.id } }); };
   A['res-verify'] = el => {
     const d = docById(el.dataset.id); if (!canEditRes(d)) return;
     const prev = d.verify ? { ...d.verify } : null;

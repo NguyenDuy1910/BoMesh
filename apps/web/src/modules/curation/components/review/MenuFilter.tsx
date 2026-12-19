@@ -4,6 +4,9 @@ import { Dropdown, Header, Label } from "@heroui/react";
 import clsx from "clsx";
 import { Check, ChevronDown, Filter, X } from "lucide-react";
 
+import { reviewText } from "@/i18n/messages/review";
+import { useMessages } from "@/lib/i18n";
+
 export interface MenuFilterSection {
   title: string;
   value: string;
@@ -18,6 +21,7 @@ export interface MenuFilterSection {
  * checked, then Clear filters. The trigger reads what's on ("Flagged · Payments") or "Filter".
  */
 export function MenuFilter({ label, sections, onClear }: { label: string; sections: readonly MenuFilterSection[]; onClear?: () => void }) {
+  const t = useMessages(reviewText).menuFilter;
   const set = !!label;
   const run = (key: string) => {
     if (key === "clear") return onClear?.();
@@ -28,11 +32,11 @@ export function MenuFilter({ label, sections, onClear }: { label: string; sectio
     <Dropdown>
       <Dropdown.Trigger className={clsx("filter-button", set && "is-set")}>
         {set ? null : <Filter className="i" aria-hidden />}
-        <span className="truncate">{label || "Lọc"}</span>
+        <span className="truncate">{label || t.filter}</span>
         <ChevronDown className="i" aria-hidden />
       </Dropdown.Trigger>
       <Dropdown.Popover placement="bottom start">
-        <Dropdown.Menu aria-label="Lọc" onAction={(key) => run(String(key))}>
+        <Dropdown.Menu aria-label={t.filter} onAction={(key) => run(String(key))}>
           <>
             {sections.map((s, i) => (
               <Dropdown.Section key={s.title}>
@@ -41,16 +45,16 @@ export function MenuFilter({ label, sections, onClear }: { label: string; sectio
                   <Dropdown.Item key={`${i}:${o.value}`} id={`${i}:${o.value}`} textValue={o.label}>
                     <Label translate={o.data ? "no" : undefined}>{o.label}</Label>
                     {o.meta ? <span className="filter-menu__count">{o.meta}</span> : null}
-                    {s.value === o.value ? <Check className="i filter-menu__check" aria-label="Đã chọn" /> : null}
+                    {s.value === o.value ? <Check className="i filter-menu__check" aria-label={t.checked} /> : null}
                   </Dropdown.Item>
                 ))}
               </Dropdown.Section>
             ))}
             {onClear ? (
               <Dropdown.Section>
-                <Dropdown.Item id="clear" textValue="Xóa bộ lọc">
+                <Dropdown.Item id="clear" textValue={t.clear}>
                   <X className="i" aria-hidden />
-                  <Label>Xóa bộ lọc</Label>
+                  <Label>{t.clear}</Label>
                 </Dropdown.Item>
               </Dropdown.Section>
             ) : null}
