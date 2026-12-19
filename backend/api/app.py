@@ -77,6 +77,8 @@ def create_app(runtime: AppRuntime | None = None) -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        # Browsers reuse a preflight for two hours (Starlette's default is 10 minutes).
+        max_age=7200,
     )
     # Outermost, so its headers reach every response, CORS preflights included.
     app.add_middleware(ApiTimingMiddleware, origins=origins)
