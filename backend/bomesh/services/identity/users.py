@@ -7,6 +7,7 @@ GetUser and UpdateUser accept ``users/me``; responses carry canonical names.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
@@ -122,7 +123,7 @@ class UserService:
             raise InvalidArgument.for_field("password", "A password is required.")
         PasswordCredentialService.require_acceptable(new.password)
         normalize_email(new.email)
-        password_hash = PasswordCredentialService.hash(new.password)
+        password_hash = await asyncio.to_thread(PasswordCredentialService.hash, new.password)
         async with transaction_scope(self._sessions) as session:
             idempotency = Idempotency(session, self._request_hash_secret())
             key = None
