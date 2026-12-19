@@ -1,8 +1,13 @@
 "use client";
 
+import dynamic from "next/dynamic";
+
 import { useIngestionOverlay, useIsDialogHost } from "../overlays";
-import { ConnectAccountDialog, ReconnectDialog } from "./AccountDialogs";
-import { ConnectWizard } from "./ConnectWizard";
+
+// Opened by a button on Studio, a collection and Overview: their code loads on first open, not with those pages.
+const ConnectWizard = dynamic(() => import("./ConnectWizard").then((m) => m.ConnectWizard), { ssr: false });
+const ConnectAccountDialog = dynamic(() => import("./AccountDialogs").then((m) => m.ConnectAccountDialog), { ssr: false });
+const ReconnectDialog = dynamic(() => import("./AccountDialogs").then((m) => m.ReconnectDialog), { ssr: false });
 
 /** Renders the open ingestion dialog (Add source wizard, Connect account, Reconnect); only the first mounted instance draws it. */
 export function IngestionDialogs() {
