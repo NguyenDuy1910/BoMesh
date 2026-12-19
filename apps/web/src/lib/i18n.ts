@@ -12,7 +12,7 @@ import { core, DEFAULT_LANG, LANG_COOKIE, type Catalog, type Lang, type Messages
  * first paint is already right and nothing rewrites the page.
  *
  * In Vietnamese, text the server sends in English (error messages, field violations) is looked up by `tr()` in
- * `src/i18n/vi.ts` (exact strings and `{0}` patterns), loaded in the background at startup (`preloadServerText`); in
+ * `src/i18n/vi.ts` (exact strings and `{0}` patterns), loaded in the background while Vietnamese is rendered (`preloadServerText`); in
  * English it is shown as sent.
  *
  * Content is never translated: documents, answers, quotes, user input and workspace data stay as written.
