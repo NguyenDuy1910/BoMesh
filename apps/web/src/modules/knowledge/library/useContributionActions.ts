@@ -10,7 +10,7 @@ import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 
 import { createContribution, deleteContribution, resubmitContribution, uploadDocument, withdrawContribution } from "../api";
-import { invalidateKnowledge, knowledgeKeys } from "../queries";
+import { invalidateKnowledge } from "../queries";
 import { UNDO_WINDOW_MS } from "./components/parts";
 import type { ContributionView } from "./useContributionViews";
 
@@ -40,10 +40,7 @@ export function useContributionActions() {
   const qc = useQueryClient();
 
   return useMemo(() => {
-    const refresh = () => {
-      invalidateKnowledge(qc, ws);
-      void qc.invalidateQueries({ queryKey: knowledgeKeys.contributions(ws) });
-    };
+    const refresh = () => invalidateKnowledge(qc, ws);
     const fail = (e: unknown) => toast(errorMessage(e), { tone: "danger" });
 
     /** Puts a withdrawn contribution back up for review (same document, same base and note), then drops the withdrawn record. */
