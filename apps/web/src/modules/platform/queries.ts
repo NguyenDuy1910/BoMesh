@@ -55,8 +55,14 @@ export function useInvalidatePlatform() {
   return (...keys: readonly (readonly unknown[])[]) => Promise.all(keys.map((queryKey) => client.invalidateQueries({ queryKey })));
 }
 
-export function usePlatformWorkspaces() {
-  return useQuery({ queryKey: pk.workspaces, queryFn: listWorkspaces, staleTime: 30_000 });
+export function usePlatformWorkspaces({ pollWhileCreating = false }: { pollWhileCreating?: boolean } = {}) {
+  return useQuery<Workspace[]>({
+    queryKey: pk.workspaces,
+    queryFn: listWorkspaces,
+    staleTime: 30_000,
+    // A new workspace is CREATING until provisioning finishes: the page that shows it asks again every 2 s.
+    refetchInterval: (q) => (pollWhileCreating && (q.state.data ?? []).some((w) => w.state === "CREATING") ? 2000 : false),
+  });
 }
 
 /** Workspace ID → Workspace, for joining names onto rows. */
