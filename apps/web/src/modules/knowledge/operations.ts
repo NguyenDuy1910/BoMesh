@@ -22,6 +22,7 @@ import {
   undeleteItem,
   unpublishItem,
   verifyItem,
+  type SavedItem,
 } from "./api";
 import { invalidateKnowledge, knowledgeKeys } from "./queries";
 
@@ -59,15 +60,26 @@ export function useDocumentOperations() {
     const fail = (error: unknown) => toast(errorMessage(error), { tone: "danger" });
 
     async function setSaved(doc: DocRef, saved: boolean, { quiet = false } = {}) {
+      // The bookmark follows the press at once (when the saved list is loaded); a refusal puts the list back.
+      const key = knowledgeKeys.saved(ws);
+      const id = resourceId(doc.name);
+      await qc.cancelQueries({ queryKey: key });
+      const before = qc.getQueryData<SavedItem[]>(key);
+      if (before) {
+        const others = before.filter((s) => resourceId(s.item) !== id);
+        qc.setQueryData<SavedItem[]>(key, saved ? [{ item: `workspaces/${ws}/items/${id}`, createTime: new Date().toISOString() }, ...others] : others);
+      }
       try {
         if (saved) await createSavedItem(ws, doc.name);
         else await deleteSavedItem(ws, doc.name);
-        void qc.invalidateQueries({ queryKey: knowledgeKeys.saved(ws) });
         if (!quiet) {
           toast(saved ? t.saved({ title: doc.title }) : t.unsaved({ title: doc.title }), { undo: () => void setSaved(doc, !saved, { quiet: true }) });
         }
       } catch (error) {
+        if (before) qc.setQueryData(key, before);
         fail(error);
+      } finally {
+        void qc.invalidateQueries({ queryKey: key });
       }
     }
 
