@@ -19,7 +19,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { quote, updateItem, type DocumentApplicability, type DocumentConcept, type DocumentIssuance, type Item } from "../api";
 import { useShareMemberSearch } from "../bases/queries";
 import { LANGS, languageName, toResource } from "../model";
-import { invalidateKnowledge, knowledgeKeys, useItem, useItemsByName, useKnowledgeModel, useListItems, useMember, useTaxonomy } from "../queries";
+import { invalidateKnowledge, useItem, useItemsByName, useKnowledgeModel, useListItems, useMember, useTaxonomy } from "../queries";
 import {
   acceptedConcepts,
   APPLICABILITY_LEVELS,
@@ -250,10 +250,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
       issuance: iss,
       applicability: app,
     };
-    const refresh = () => {
-      invalidateKnowledge(qc, ws);
-      void qc.invalidateQueries({ queryKey: knowledgeKeys.item(ws, r.id) });
-    };
+    const refresh = () => invalidateKnowledge(qc, ws);
     setBusy(true);
     try {
       const saved = await updateItem(ws, item.name ?? "", patchOf(next, item.etag), mask);

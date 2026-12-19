@@ -70,10 +70,7 @@ export function AccessTab({ base }: { base: Item }) {
   /** Owners decide their collection's requests here; people who manage People decide every request there. */
   const decidesHere = !can("members.create");
 
-  const refresh = () => {
-    void qc.invalidateQueries({ queryKey: basesKeys.policy(ws, resourceId(baseName)) });
-    invalidateKnowledge(qc, ws);
-  };
+  const refresh = () => invalidateKnowledge(qc, ws);
 
   /** Read–modify–write on the latest policy (avoids stale etags). */
   async function change(update: (p: Policy) => Policy): Promise<boolean> {
