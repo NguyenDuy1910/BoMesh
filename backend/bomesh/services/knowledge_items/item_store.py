@@ -301,15 +301,17 @@ async def collection_subtree(
     )
 
 
-async def has_open_contribution(session: AsyncSession, item_id: UUID) -> bool:
-    """Whether ``item_id`` is the candidate of an open contribution (frozen content)."""
+async def has_open_contribution(session: AsyncSession, *item_ids: UUID) -> bool:
+    """Whether any of ``item_ids`` is the candidate of an open contribution (frozen content)."""
     return (
         await session.scalar(
-            select(Contribution.id).where(
-                Contribution.item_id == item_id,
+            select(Contribution.id)
+            .where(
+                Contribution.item_id.in_(item_ids),
                 Contribution.state.in_(OPEN_CONTRIBUTION_STATES),
                 Contribution.deleted_at.is_(None),
             )
+            .limit(1)
         )
         is not None
     )
@@ -1096,8 +1098,15 @@ class ItemService:
         return item
 
     async def _refresh(self, items: Sequence[Item]) -> None:
-        for item in items:
-            await self._session.refresh(item)
+        """Reload ``items`` from the database in one statement."""
+        if not items:
+            return
+        rows = await self._session.scalars(
+            select(Item)
+            .where(Item.id.in_([item.id for item in items]))
+            .execution_options(populate_existing=True)
+        )
+        rows.all()
 
     async def _now(self) -> datetime:
         value = await self._session.scalar(select(func.now()))

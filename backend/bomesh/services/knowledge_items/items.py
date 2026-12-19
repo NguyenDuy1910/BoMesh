@@ -787,8 +787,7 @@ class KnowledgeItemService:
                     reason="COLLECTION_NOT_EMPTY",
                 )
             cohort = await items.live_subtree(item)
-            for member in cohort.items:
-                await require_no_open_contribution(session, member)
+            await require_no_open_contribution(session, *cohort.items)
             await _require_on_boundaries(ctx, workspace_id, cohort, item, "items.delete")
             await items.delete_cohort(cohort)
             await Audit(session).record(
