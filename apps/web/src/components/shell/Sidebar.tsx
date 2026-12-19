@@ -5,7 +5,7 @@ import clsx from "clsx";
 import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, Pin, RefreshCw, Search, User, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Fragment, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { IconButton } from "@/components/ui/IconButton";
@@ -41,7 +41,6 @@ import { isPlatformOperator, useSession } from "@/lib/session";
 import { useOptionalWorkspace, useWorkspace } from "@/lib/workspace";
 import { useOpenSignIn } from "@/modules/auth/gate";
 import { useStreamingConversation } from "@/modules/chat/runtime";
-import { usePlatformNavBadges } from "@/modules/platform/queries";
 import {
   ConversationMenu,
   conversationTitle,
@@ -465,9 +464,16 @@ function MemberNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
   );
 }
 
-/** Platform counts; only operators may read platform data. */
+/* The platform counts and the data layer behind them load only for an operator in the console. */
+const PlatformBadges = lazy(() => import("./PlatformBadges").then((m) => ({ default: m.PlatformBadges })));
+
+/** Platform counts; only operators may read platform data. The same rows without counts until their code arrives. */
 function OperatorPlatformNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
-  return <PlatformNav route={route} rail={rail} badges={usePlatformNavBadges()} />;
+  return (
+    <Suspense fallback={<PlatformNav route={route} rail={rail} />}>
+      <PlatformBadges>{(badges) => <PlatformNav route={route} rail={rail} badges={badges} />}</PlatformBadges>
+    </Suspense>
+  );
 }
 
 interface PlatformBadges {
