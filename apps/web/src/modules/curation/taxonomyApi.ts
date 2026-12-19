@@ -43,20 +43,6 @@ const schemePath = (scheme: string) => {
 
 /* ═══════════════ Schemes ═══════════════ */
 
-export type SchemePatch = Partial<
-  Pick<ConceptScheme, "displayName" | "description" | "position" | "cardinality" | "maxDepth" | "assignTopConcepts" | "sectionAssignments" | "llmPolicy" | "autoThreshold" | "reviewThreshold">
->;
-
-/** Changes only the fields in `patch` (`updateMask`); stale etag → ABORTED. */
-export function updateConceptScheme(scheme: ConceptScheme, patch: SchemePatch): Promise<ConceptScheme> {
-  return call(
-    api.PATCH("/api/v1/workspaces/{workspace}/conceptSchemes/{conceptScheme}", {
-      params: { path: schemePath(scheme.name ?? ""), query: { updateMask: Object.keys(patch).join(",") } },
-      body: { ...patch, etag: scheme.etag },
-    }),
-  );
-}
-
 /**
  * Publishes the working copy as the next version (done within the request). `validateOnly` stores nothing and returns
  * the version preview: `violations[]` (block), `warnings[]`, `changes[]` and `reclassification` (impact).

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 
 import { useTokenPages } from "@/lib/paging";
@@ -142,12 +142,6 @@ export function useMyConnectorRequests() {
   const query = useQuery({ queryKey: ingestionKeys.requests(id), queryFn: () => listMyConnectorRequests(id, me), enabled: !!me, retry: false });
   const requested = useMemo(() => new Set((query.data ?? []).map((r) => r.target ?? "")), [query.data]);
   return { ...query, requested };
-}
-
-/** A mutation that refreshes ingestion data afterwards. */
-export function useIngestionMutation<V, R>(fn: (vars: V) => Promise<R>) {
-  const invalidate = useInvalidateIngestion();
-  return useMutation({ mutationFn: fn, onSettled: invalidate });
 }
 
 /** Sources by the connection they read through. */

@@ -35,12 +35,11 @@ import {
   type ItemView,
   type ItemPermission,
   type ListItemsOptions,
-  type SavedItem,
   type SavedSearch,
   type SearchItemsRequest,
 } from "./api";
 import { toResource, type ModelContext, type Resource } from "./model";
-import { buildTaxonomy, EMPTY_TAXONOMY, isClassification, resourceKey, type Taxonomy } from "./taxonomy";
+import { buildTaxonomy, EMPTY_TAXONOMY, isClassification, resourceKey } from "./taxonomy";
 import type { Concept, ConceptScheme, Contribution } from "./api";
 
 /** Query keys. Every key starts with the workspace ID; mutations invalidate by prefix. */

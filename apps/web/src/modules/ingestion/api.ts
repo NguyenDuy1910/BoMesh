@@ -18,7 +18,6 @@ export type Source = Schema<"Source">;
 export type SourceSchedule = Schema<"SourceSchedule">;
 export type PublishingPolicy = NonNullable<Source["publishingPolicy"]>;
 export type Sync = Schema<"Sync">;
-export type SyncState = NonNullable<Sync["state"]>;
 export type IngestionRun = Schema<"IngestionRun">;
 export type Request = Schema<"Request">;
 

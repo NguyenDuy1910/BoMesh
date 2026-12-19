@@ -237,7 +237,4 @@ export function folderNameError(name: string, siblings: readonly Item[], selfNam
 
 /* ═══════════════ Requests ═══════════════ */
 
-/** Open COLLECTION_ACCESS request (waiting on the owners). */
-export const isPendingRequest = (r: AccessRequest) => r.state === "OPEN" || r.state === "NEEDS_INFO";
-
 export const requestRole = (r: AccessRequest): "viewer" | "editor" => (r.requestedRole === ROLE_OF.editor ? "editor" : "viewer");

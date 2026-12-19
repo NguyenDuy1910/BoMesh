@@ -84,7 +84,7 @@ import {
 import { FilterBar, useFacetName } from "./FilterBar";
 import { useFacetLabel } from "./labels";
 import { LockedCollection, LockedNote } from "./LockedCollections";
-import { useCatalog, type BrowseOption } from "./useCatalog";
+import { useCatalog } from "./useCatalog";
 import { ViewsMenu } from "./ViewsMenu";
 
 /** Documents per meaning while an ambiguous term's results are grouped. */

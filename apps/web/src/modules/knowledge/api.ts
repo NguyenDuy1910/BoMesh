@@ -129,12 +129,6 @@ export async function batchGetItems(
 /** AIP-160 string literal. */
 export const quote = (value: string) => `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
-/** Children of a collection (`parentItem = …`), collections first. */
-export function listChildren(workspace: string, parentItem: string, options: Omit<ListItemsOptions, "filter"> & { filter?: string } = {}) {
-  const parent = `parentItem = ${quote(itemName(workspace, parentItem))}`;
-  return listItems(workspace, { orderBy: "itemKind,displayName", ...options, filter: options.filter ? `${parent} AND (${options.filter})` : parent });
-}
-
 /**
  * Root collections (the access boundaries): the shared ones plus the caller's own `personalCollection` ("My files"),
  * never other members' (one per member, so it would grow with the people; admins can read them). `showLocked` adds

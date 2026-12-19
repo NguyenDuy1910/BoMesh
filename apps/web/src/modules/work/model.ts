@@ -70,10 +70,6 @@ export function sourceLine(a: Artifact): string {
   return plural((a.sourceItems?.length ?? 0) + (a.hiddenSourceCount ?? 0), "source");
 }
 
-/* ═══════════════ Documents ═══════════════ */
-
-export const docHref = (item: string) => `/doc/${tail(item)}`;
-
 /* ═══════════════ Evidence review ═══════════════ */
 
 /* Defaults follow the space: research groups and courses compare papers; teams and projects compare options. */

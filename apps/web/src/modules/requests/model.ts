@@ -21,7 +21,6 @@ export type Space = Schema<"Space">;
 
 /** Kinds handled on /requests (access, membership and connector asks are decided on their own surfaces). */
 export const REQUEST_KINDS = ["SERVICE", "QUESTION"] as const;
-export const isHandledKind = (r: Request) => r.kind === "SERVICE" || r.kind === "QUESTION";
 
 /** Preview status keys (`STATUS.svc`). */
 export type RequestStatus = "submitted" | "in_review" | "needs_info" | "approved" | "declined" | "completed" | "withdrawn";
@@ -91,13 +90,6 @@ export const createdMs = (r: Request) => ms(r.createTime) || 0;
 
 export const isOverdue = (r: Request, now = Date.now()) => isActionable(r) && Number.isFinite(dueMs(r)) && dueMs(r) < now;
 
-/** Soonest due first; requests waiting on the requester last (preview `byDue`). */
-export function byDue(a: Request, b: Request): number {
-  const wait = Number(a.state === "NEEDS_INFO") - Number(b.state === "NEEDS_INFO");
-  if (wait) return wait;
-  const da = dueMs(a), db = dueMs(b);
-  return (Number.isFinite(da) ? da : Infinity) - (Number.isFinite(db) ? db : Infinity);
-}
 export const byUpdated = (a: Request, b: Request) => updatedMs(b) - updatedMs(a);
 
 /** What the list shows as the request's name: the question, else the title or the type's name. */

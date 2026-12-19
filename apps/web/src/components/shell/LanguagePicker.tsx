@@ -4,7 +4,7 @@ import { Button, Dropdown, Header, Label } from "@heroui/react";
 import { Globe } from "lucide-react";
 
 import { Segmented } from "@/components/ui/Segmented";
-import { LANG_NAMES, LANGS, type Lang } from "@/i18n/messages";
+import { LANG_NAMES, LANGS } from "@/i18n/messages";
 import { setLanguage, useLang, useMessages } from "@/lib/i18n";
 
 /**
