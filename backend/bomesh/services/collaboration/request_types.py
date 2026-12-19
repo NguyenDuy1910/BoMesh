@@ -196,11 +196,12 @@ class RequestTypeService:
             else RequestType.deleted_at.is_(None)
         )
         async with transaction_scope(self._sessions) as session:
-            rows = await session.scalars(query.apply(statement))
-            return [
-                await _for_reader(session, ctx, workspace_id, space, row)
-                for row in rows
-            ]
+            rows = list(await session.scalars(query.apply(statement)))
+            # The policy citations of the whole page are resolved once.
+            readable = await readable_citations(
+                session, ctx, workspace_id, [rule for row in rows for rule in row.rules]
+            )
+            return [RequestTypeRecord(workspace_id, space.code, row, readable) for row in rows]
 
     async def update(
         self,
