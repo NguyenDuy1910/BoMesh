@@ -34,6 +34,7 @@ from bomesh.iam.authorizer import Authorizer, Principal
 from bomesh.iam.policy import PERSONAL_COLLECTION_TYPE
 from bomesh.iam.visibility import EDIT, below_document_reaching, governing_collection_id
 from bomesh.services import analysis_version
+from bomesh.services.knowledge_curation.access import reviewer_clause
 from bomesh.services.knowledge_items.item_store import collections_below, in_subtree
 from bomesh.services.taxonomy.ranking import labeled_with
 
@@ -310,9 +311,6 @@ async def assessment_scope(
     ``items.update`` on the governing collection, or reviewer of an open contribution on
     the document. The ``document.assessment.*`` filters match only inside it, so a reader
     filtering by them matches nothing (``api_design.md``: visible like ``qualityIssues``)."""
-    # Imported here: knowledge_curation imports this package.
-    from bomesh.services.knowledge_curation.access import reviewer_clause
-
     editable = list(await authorizer.allowed_collections(principal, workspace_id, EDIT))
     reviewed = await reviewer_clause(authorizer, principal, workspace_id)
     branches: list[ColumnElement[bool]] = [
