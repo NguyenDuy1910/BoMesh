@@ -256,8 +256,9 @@ def require_document(item: Item, *, error: type[InvalidArgument | FailedPrecondi
         raise error("This method applies to DOCUMENT items only.")
 
 
-async def require_no_open_contribution(session: AsyncSession, item: Item) -> None:
-    if await has_open_contribution(session, item.id):
+async def require_no_open_contribution(session: AsyncSession, *items: Item) -> None:
+    """None of ``items`` is frozen by an open contribution (one statement for all of them)."""
+    if await has_open_contribution(session, *(item.id for item in items)):
         raise FailedPrecondition(
             "A contribution on this item is open; its content cannot change.",
             reason="CONTRIBUTION_OPEN",
