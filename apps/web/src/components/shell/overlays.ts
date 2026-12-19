@@ -25,6 +25,8 @@ let state: OverlayState = { open: null, query: "", tour: false, prefsFocus: null
 const listeners = new Set<() => void>();
 
 function set(patch: Partial<OverlayState>) {
+  // Nothing changes (closing with nothing open, on every new address): subscribers are not re-rendered.
+  if ((Object.keys(patch) as (keyof OverlayState)[]).every((key) => state[key] === patch[key])) return;
   state = { ...state, ...patch };
   for (const l of listeners) l();
 }
