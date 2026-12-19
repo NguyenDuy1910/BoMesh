@@ -723,22 +723,6 @@ def _model_value(value: object) -> object:
     return value
 
 
-def _selected_history_indexes(
-    history: Sequence[object], selected: Sequence[object]
-) -> list[int]:
-    """Map selected messages to source indexes without confusing duplicates."""
-
-    indexes: list[int] = []
-    next_index = 0
-    for message in selected:
-        for index in range(next_index, len(history)):
-            if history[index] == message:
-                indexes.append(index)
-                next_index = index + 1
-                break
-    return indexes
-
-
 def _trace_value(value: object) -> object:
     if isinstance(value, TracePayload):
         return TraceSerializer.full_value(value.value)

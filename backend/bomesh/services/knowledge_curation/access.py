@@ -69,13 +69,6 @@ async def reviewer_clause(
     return decision_collection().in_(collections)
 
 
-async def is_any_reviewer(authorizer: Authorizer, principal: Principal, workspace_id: UUID) -> bool:
-    """Whether the caller reviews contributions anywhere in the workspace."""
-    if REVIEW in await authorizer.workspace_permissions(principal, workspace_id):
-        return True
-    return bool(await authorizer.allowed_collections(principal, workspace_id, REVIEW))
-
-
 async def readable_clause(
     authorizer: Authorizer, principal: Principal, workspace_id: UUID
 ) -> ColumnElement[bool]:
@@ -123,7 +116,6 @@ __all__ = [
     "REVIEW",
     "deciding_collection",
     "decision_collection",
-    "is_any_reviewer",
     "is_reviewer",
     "open_new_document_contributions",
     "readable_clause",

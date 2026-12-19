@@ -7,12 +7,4 @@ Services, one per resource: :class:`~.users.UserService` (``users``),
 :mod:`.auth` (credential checks), :mod:`.access_session` and :mod:`.jwt_tokens`
 (bearer sessions), :mod:`.identity_store`, :mod:`.passwords`, :mod:`.google`,
 :mod:`.reset_tokens` and :mod:`.password_reset_mail`.
-
-Cross-domain API (:mod:`.directory`; run in the caller's session, never authorize):
-
-- ``await get_user_record(session, user_id) -> UserRecord`` (NOT_FOUND if absent)
-- ``await get_user_records(session, user_ids) -> dict[UUID, UserRecord]``
-- ``await lookup_user(session, email) -> UserRecord | None`` (exact, case-insensitive)
-- ``await display_names(session, user_ids) -> dict[UUID, str]``: user name,
-  else login name, else email.
 """
