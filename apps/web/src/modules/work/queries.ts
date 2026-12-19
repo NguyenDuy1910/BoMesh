@@ -1,7 +1,6 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
 
 import { ApiError, call, api, resourceId, type Schema } from "@/lib/api/client";
 import { useTokenPages } from "@/lib/paging";
@@ -53,17 +52,10 @@ function workFilter(ws: string, me: string, { tab, kind, space, q }: WorkListFil
 export function useWorkList(filter: WorkListFilter) {
   const { id, member } = useWorkspace();
   const f = workFilter(id, member?.name ?? "", filter);
-  const pages = useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
+  return useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
     enabled: !!member?.name,
+    refetchInterval: (page) => ((page?.artifacts ?? []).some((a) => a.state === "GENERATING") ? 3000 : false),
   });
-  const generating = (pages.data?.artifacts ?? []).some((a) => a.state === "GENERATING");
-  const { refetch } = pages;
-  useEffect(() => {
-    if (!generating) return;
-    const t = window.setInterval(() => void refetch(), 3000);
-    return () => window.clearInterval(t);
-  }, [generating, refetch]);
-  return pages;
 }
 
 /** How many Work artifacts match a tab (`pageSize=1` → `totalSize`). */

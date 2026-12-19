@@ -43,24 +43,17 @@ export function WorkspacesPage() {
   const t = useMessages(platformText);
   const url = useUrlState();
   const isAdmin = useIsPlatformAdmin();
-  const workspaces = usePlatformWorkspaces();
+  const workspaces = usePlatformWorkspaces({ pollWhileCreating: true });
   const usage = useUsage("P30D");
   const [creating, setCreating] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const pending = useRef(new Set<string>());
-  const { refetch } = workspaces;
 
   const q = url.get("q");
   const status = url.get("status");
   const template = url.get("template");
 
-  // A new workspace is CREATING until provisioning finishes; poll and announce when it's ready.
-  const settingUp = (workspaces.data ?? []).filter((w) => w.state === "CREATING");
-  useEffect(() => {
-    if (!settingUp.length) return;
-    const timer = setInterval(() => void refetch(), 2000);
-    return () => clearInterval(timer);
-  }, [settingUp.length, refetch]);
+  // A new workspace is CREATING until provisioning finishes (the query polls meanwhile); announce when it's ready.
   useEffect(() => {
     for (const id of [...pending.current]) {
       const w = workspaces.data?.find((x) => lastSegment(x.name) === id);
