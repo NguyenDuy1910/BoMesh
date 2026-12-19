@@ -73,7 +73,16 @@ class AccessSessionService:
     async def authenticate(self, token: str) -> Principal:
         """Resolve a bearer token to its :class:`Principal`, or UNAUTHENTICATED."""
         claims = self._tokens.verify(token)
-        row = await self._session.get(AccessSession, claims.session_id)
+        # The session, its user and its sign-in identity (if any) in one statement.
+        found = (
+            await self._session.execute(
+                select(AccessSession, User, AuthIdentity)
+                .outerjoin(User, User.id == AccessSession.user_id)
+                .outerjoin(AuthIdentity, AuthIdentity.id == AccessSession.auth_identity_id)
+                .where(AccessSession.id == claims.session_id)
+            )
+        ).one_or_none()
+        row, user, identity = found if found is not None else (None, None, None)
         if row is None or row.user_id != claims.user_id:
             raise Unauthenticated("The session is unavailable.")
         now = datetime.now(UTC)
@@ -84,13 +93,12 @@ class AccessSessionService:
             raise Unauthenticated("The session has ended.")
         if row.token_version != claims.token_version:
             raise Unauthenticated("The access token was replaced.")
-        user = await self._session.get(User, row.user_id)
         if user is None or user.status != "active":
             raise Unauthenticated("The account is not active.")
-        if row.auth_identity_id is not None:
-            identity = await self._session.get(AuthIdentity, row.auth_identity_id)
-            if identity is None or identity.status != "active":
-                raise Unauthenticated("The sign-in identity is disabled.")
+        if row.auth_identity_id is not None and (
+            identity is None or identity.status != "active"
+        ):
+            raise Unauthenticated("The sign-in identity is disabled.")
         if row.last_seen_at is None or now - row.last_seen_at >= _LAST_SEEN_RESOLUTION:
             row.last_seen_at = now
             user.last_active_at = now
