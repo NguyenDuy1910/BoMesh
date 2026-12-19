@@ -10,7 +10,7 @@ import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, EmptyState, ErrorState, FileIcon, IconButton, List, ListItem, PageHeader, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
 import { ApiError, errorMessage, resourceId, type Schema } from "@/lib/api/client";
-import { plural, relInline } from "@/lib/format";
+import { relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useMemberNames } from "@/modules/knowledge/queries";

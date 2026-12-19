@@ -2,7 +2,7 @@
 
 import { StatusChip } from "@/components/ui/StatusChip";
 import { useMessages } from "@/lib/i18n";
-import { PROCESSING, PUBLICATION, type ProcessingKey, type PublicationKey } from "@/modules/curation/lifecycle";
+import { PROCESSING, type ProcessingKey } from "@/modules/curation/lifecycle";
 
 import type { Contribution, Item } from "../api";
 import { LIFECYCLE, lifecycleKey, type LifecycleKey } from "../model";
@@ -41,8 +41,3 @@ export function ProcessingChip({ state, size = "sm" }: { state: ProcessingKey; s
   return <StatusChip label={text.label} tone={p.tone} variant={state === "ready" ? "tertiary" : "soft"} dot live={!!p.live} size={size} tooltip={text.desc} />;
 }
 
-/** Whether readers can see a document, apart from processing; Published is quiet. */
-export function PublicationChip({ state, size = "sm" }: { state: PublicationKey; size?: "sm" | "md" | "lg" }) {
-  const text = useMessages().state.publication[state];
-  return <StatusChip label={text.label} tone={PUBLICATION[state].tone} variant={state === "published" ? "tertiary" : "soft"} dot size={size} tooltip={text.desc} />;
-}

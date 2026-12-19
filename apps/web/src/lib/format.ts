@@ -50,14 +50,6 @@ export function fmtNum(n: number | null | undefined): string {
   return Number(n ?? 0).toLocaleString(locale());
 }
 
-/** Compact count: `999`, `1.2k`, `12k`, `3.4M`, `12M`. */
-export function fmtCompact(n: number): string {
-  if (n >= 1e6) return (n / 1e6).toFixed(n >= 1e7 ? 0 : 1).replace(/\.0$/, "") + "M";
-  if (n >= 1e4) return Math.round(n / 1e3) + "k";
-  if (n >= 1e3) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "k";
-  return String(n);
-}
-
 /**
  * Count with noun: `12 tài liệu` / `12 documents`. The caller names the singular English noun. Vietnamese nouns don't
  * inflect: it is looked up in the counter nouns (`src/i18n/nouns.ts`). English takes its plural (`EN_PLURALS` for the

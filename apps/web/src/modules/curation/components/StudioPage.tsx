@@ -49,7 +49,6 @@ const WARM_AFTER_MS = 1500;
  */
 export function StudioPage() {
   const access = useStudioAccess();
-  const m = useMessages();
   const sections = studioSections(access);
   const params = useSearchParams();
   const router = useRouter();

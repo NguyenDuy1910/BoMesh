@@ -1,7 +1,7 @@
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { textOf } from "@/lib/i18n";
 
-import type { IngestionRun, IngestionTask } from "./api";
+import type { IngestionTask } from "./api";
 import type { ProcessingKey } from "./lifecycle";
 
 /**

@@ -11,7 +11,7 @@ export interface StatCardProps {
   icon: LucideIcon;
   /** Short metric label ("Questions this week"). */
   label: ReactNode;
-  /** Formatted value (use `fmtNum`/`fmtCompact`). */
+  /** Formatted value (use `fmtNum`). */
   value: ReactNode;
   /** One muted line under the value (trend, comparison, next step). */
   meta?: ReactNode;

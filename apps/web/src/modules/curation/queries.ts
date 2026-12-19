@@ -22,7 +22,6 @@ import {
   listRunTasksPage,
   pageContributionsOf,
   type Contribution,
-  type IngestionRun,
   type IngestionTask,
   type Item,
 } from "./api";

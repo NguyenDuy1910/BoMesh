@@ -1,6 +1,6 @@
 "use client";
 
-import { api, call, listAll, requestId, resourceId, type Schema } from "@/lib/api/client";
+import { api, call, requestId, resourceId, type Schema } from "@/lib/api/client";
 import { listItems, quote, searchItems, type Contribution, type Item, type ItemView } from "@/modules/knowledge/api";
 
 import { contributionsOf } from "./docFilter";
@@ -130,13 +130,6 @@ export function getRunTask(run: string, item: string): Promise<IngestionTask> {
 /** Stop: what's done stays processed; queued and running documents go back to Not processed (PENDING). */
 export function cancelIngestionRun(run: string): Promise<IngestionRun> {
   return call(api.POST("/api/v1/workspaces/{workspace}/ingestionRuns/{ingestionRun}:cancel", { params: { path: runPath(run) }, body: {} }));
-}
-
-/** A new run over the run's failed and cancelled documents, with the same classification. */
-export function retryIngestionRun(run: string): Promise<IngestionRun> {
-  return call(
-    api.POST("/api/v1/workspaces/{workspace}/ingestionRuns/{ingestionRun}:retry", { params: { path: runPath(run), query: { requestId: requestId() } }, body: {} }),
-  );
 }
 
 /** The concepts a collection's documents are filed under, most used first (the Process dialog's “Use the concepts of

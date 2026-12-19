@@ -1,6 +1,6 @@
 "use client";
 
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQuery, type QueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { spacesText } from "@/i18n/messages/spaces";
@@ -50,13 +50,6 @@ export const spacesKeys = {
 
 export function invalidateSpaces(qc: QueryClient, ws: string) {
   return qc.invalidateQueries({ queryKey: spacesKeys.all(ws) });
-}
-
-/** Refresh helper bound to the active workspace. */
-export function useInvalidateSpaces() {
-  const { id } = useWorkspace();
-  const qc = useQueryClient();
-  return useCallback(() => invalidateSpaces(qc, id), [qc, id]);
 }
 
 /**

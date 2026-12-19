@@ -70,10 +70,6 @@ export async function createWorkspace(input: CreateWorkspaceInput): Promise<Work
   return waitForOperation<Workspace>(op);
 }
 
-export function getWorkspace(id: string): Promise<Workspace> {
-  return call(api.GET("/api/v1/workspaces/{workspace}", { params: { path: { workspace: id } } }));
-}
-
 export function suspendWorkspace(w: Workspace): Promise<Workspace> {
   return call(api.POST("/api/v1/workspaces/{workspace}:suspend", { params: { path: { workspace: lastSegment(w.name) } }, body: {} }));
 }
