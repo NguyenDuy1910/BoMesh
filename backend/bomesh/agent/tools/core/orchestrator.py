@@ -185,6 +185,7 @@ class ToolOrchestrator:
             except TimeoutError:
                 output = ToolResult(content="", error="Tool execution timed out.", metadata={"outcome": "timeout", "result_count": 0})
             except Exception:  # noqa: BLE001 - tools expose only safe failures
+                _log.exception("tool_failed name=%s call_id=%s", call.name, call.call_id)
                 output = ToolResult(content="", error="Tool execution failed.", metadata={"outcome": "failed", "result_count": 0})
             trace.set_output(TraceSerializer.full(TraceSerializer.tool_output(output)))
             # Trace end: the safe structured tool result is attached before closing.
