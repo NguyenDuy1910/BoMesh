@@ -15,8 +15,8 @@ import { useWorkspace } from "@/lib/workspace";
 import { isSpaceStaff, newWorkHref, workflowsFor } from "../kinds";
 import { parseQuiz, QUIZ_KEYS, serializeQuiz, type QuizQuestion } from "../model";
 import { useArtifactText } from "../queries";
-import { WorkMarkdown } from "./parts";
 import type { WorkViewProps } from "./WorkItemPage";
+import { WorkMarkdown } from "./WorkMarkdown";
 
 /** "Publish to <space>" for a staff quiz still private (preview `quizActions`). Publishing shares it with the space. */
 export function QuizActions({ artifact: a, canEdit, space, actions }: WorkViewProps) {

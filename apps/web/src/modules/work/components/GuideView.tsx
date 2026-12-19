@@ -14,8 +14,8 @@ import { useWorkspace } from "@/lib/workspace";
 import { isSpaceStaff, newWorkHref, workflowsFor } from "../kinds";
 import { guideSections } from "../model";
 import { useArtifactText } from "../queries";
-import { WorkMarkdown } from "./parts";
 import type { WorkViewProps } from "./WorkItemPage";
+import { WorkMarkdown } from "./WorkMarkdown";
 
 /** "Practice quiz from this" + Download (preview `guideActions`). */
 export function GuideActions({ artifact: a, space, actions }: WorkViewProps) {
