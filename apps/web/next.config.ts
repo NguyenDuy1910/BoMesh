@@ -4,7 +4,11 @@ import { loadEnvConfig } from "@next/env";
 import type { NextConfig } from "next";
 
 const repositoryRoot = path.resolve(__dirname, "../..");
-loadEnvConfig(repositoryRoot, process.env.NODE_ENV !== "production", undefined, true);
+// Only the public values are for this app: the rest of the root `.env` is the backend's (its proxy, its keys) and
+// must not steer `next build` — a backend-only HTTPS_PROXY sent the font downloads through a proxy that was down.
+// `parsedEnv` holds just what this call added, so variables set in the real environment stay.
+const { parsedEnv } = loadEnvConfig(repositoryRoot, process.env.NODE_ENV !== "production", undefined, true);
+for (const key of Object.keys(parsedEnv ?? {})) if (!key.startsWith("NEXT_PUBLIC_")) delete process.env[key];
 const nextConfig: NextConfig = {
   // The web app is run from `apps/web/`, while local configuration lives at
   // the repository root. Explicitly define public values so production builds
