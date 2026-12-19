@@ -3,7 +3,7 @@
 import clsx from "clsx";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
@@ -87,6 +87,20 @@ function WorkspaceGate({ route, children }: { route: RouteInfo; children: ReactN
 }
 
 /**
+ * The tab's title: the page's own (what it declared for the top row), else the route's. A component of its own, so the
+ * shell does not subscribe to the page chrome — a page re-declares it on every render, and the sidebar and the shell
+ * overlays would re-render with it.
+ */
+function DocumentTitle({ route }: { route: RouteInfo }) {
+  const m = useMessages();
+  const title = usePageChrome().title || route.title(m);
+  useEffect(() => {
+    document.title = `${title} · BoMesh`;
+  }, [title]);
+  return null;
+}
+
+/**
  * The app shell (preview `render()` for workspace and platform modes): sidebar, the CompactHeader and the scrolling main
  * area, plus the shell overlays. Desktop: expanded or a 56 px icon rail (⌘\, remembered); below 1024 px the sidebar is
  * off-canvas with a backdrop, Escape closes it and focus stays on the control that toggles it.
@@ -94,8 +108,7 @@ function WorkspaceGate({ route, children }: { route: RouteInfo; children: ReactN
 function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const route = matchRoute(pathname);
-  const chrome = usePageChrome();
+  const route = useMemo(() => matchRoute(pathname), [pathname]);
   const overlays = useShellOverlays();
   const paletteOpened = useOpened(overlays.open === "palette");
   const preferencesOpened = useOpened(overlays.open === "preferences");
@@ -137,12 +150,6 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
     document.addEventListener("scroll", onScroll, true);
     return () => document.removeEventListener("scroll", onScroll, true);
   }, []);
-
-  const m = useMessages();
-  const title = chrome.title || route.title(m);
-  useEffect(() => {
-    document.title = `${title} · BoMesh`;
-  }, [title]);
 
   // Focus stays on the control that toggles the sidebar: its own button when it opens, the menu button when it closes.
   useEffect(() => {
@@ -194,6 +201,7 @@ function Shell({ mode, children }: { mode: Exclude<ShellMode, "auth">; children:
   const rail = collapsed && !narrow;
   return (
     <>
+      <DocumentTitle route={route} />
       <div className={clsx("app", rail && "is-collapsed", navOpen && "is-nav-open")}>
         <Sidebar mode={mode} route={route} rail={rail} narrow={narrow} hidden={narrow && !navOpen} onToggle={toggleNav} />
         <main className="main" id="main">
