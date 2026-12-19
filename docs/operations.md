@@ -306,6 +306,7 @@ every push to `main`:
 | --- | --- | --- |
 | `ghcr.io/nguyenduy1910/bomesh-api` | `backend/` (`backend/Dockerfile`) | API (`uvicorn api.app:create_app --factory`, port 8000); the worker uses the same image with `python -m bomesh.services.ingestion.worker` |
 | `ghcr.io/nguyenduy1910/bomesh-web` | `apps/web/` (`apps/web/Dockerfile`) | Next.js standalone server, port 3000, built with an empty `NEXT_PUBLIC_BOMESH_API_URL` (relative API URLs) |
+| `ghcr.io/nguyenduy1910/bomesh-sandbox` | `deployment/sandbox/` | The agent's file-work containers, started by the API in the stack's own Docker daemon |
 
 - **Tags and deploy:** images are tagged `sha-<7>` and `main`. The workflow
   only builds; deploying is manual. In the homelab repo, set the `api` and
@@ -317,8 +318,16 @@ every push to `main`:
   wheels are installed.
 - **Configuration:** the containers read only environment variables. These
   live in the homelab `env.yaml` section `stacks/bomesh`.
-- **Agent sandbox:** off (`BOMESH_SANDBOX_ENABLED=false`); it would need the
-  Docker socket.
+- **Agent sandbox:** the stack runs its own Docker daemon (`sandbox-docker`,
+  `docker:dind`, privileged). It listens only on a unix socket in a volume it
+  shares with the API (`DOCKER_HOST=unix:///run/sandbox-docker/docker.sock`,
+  group 10001 = the API image's user). Sandbox containers therefore live in
+  that daemon and never see or reach the server's other containers.
+  `BOMESH_SANDBOX_IMAGE` pins the `bomesh-sandbox` tag. The package is
+  private, so the API logs in to GHCR for the pull
+  (`BOMESH_SANDBOX_REGISTRY_USERNAME`/`_PASSWORD` in `env.yaml`); it pulls
+  on first start (a few minutes for about 1 GB), and sandbox tools appear
+  once the image is there.
 
 ### Switching providers
 
@@ -424,11 +433,14 @@ configuration, or audit-log content.
 The agent's `run_shell` tool runs in BoMesh-owned Docker containers (one per
 conversation, no network, non-root, resource-limited). The API process needs
 access to the Docker daemon (`DOCKER_HOST` or the default socket) and the
-image:
+image. Locally, build it once:
 
 ```bash
 docker build -t bomesh-sandbox:latest deployment/sandbox
 ```
+
+An image the daemon lacks is pulled at startup in the background (deployments
+name the `ghcr.io/nguyenduy1910/bomesh-sandbox:sha-<7>` tag).
 
 ```dotenv
 BOMESH_SANDBOX_ENABLED=true            # false: sandbox tools are never offered
@@ -438,11 +450,13 @@ BOMESH_SANDBOX_IDLE_TTL_SECONDS=1800   # idle conversation containers are remove
 BOMESH_SANDBOX_MEMORY=1g
 BOMESH_SANDBOX_CPUS=1.0
 BOMESH_SANDBOX_PIDS_LIMIT=256
-BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS=60
-BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS=8000
+BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS=120
+BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS=20000
+# BOMESH_SANDBOX_REGISTRY_USERNAME=    # login for pulling a private image;
+# BOMESH_SANDBOX_REGISTRY_PASSWORD=    # both or neither
 ```
 
-Without Docker or the image the API logs a warning and chat works without
+Without Docker or a usable image the API logs a warning and chat works without
 sandbox tools. Containers carry the label `bomesh.sandbox=1`
 (`docker ps --filter label=bomesh.sandbox=1`). See
 `backend/docs_design/conversation_loop.md` ("Sandbox shell work").

@@ -30,6 +30,10 @@ jobs:
             context: apps/web
             build-args: |
               NEXT_PUBLIC_GOOGLE_CLIENT_ID=${{ vars.NEXT_PUBLIC_GOOGLE_CLIENT_ID }}
+          # The agent's file-work sandbox; the API pulls it into its Docker daemon.
+          - name: sandbox
+            context: deployment/sandbox
+            build-args: ""
     steps:
       - uses: actions/checkout@v7
 

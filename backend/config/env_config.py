@@ -720,6 +720,10 @@ class SandboxConfig:
     #: command together); it stays below the agent's per-tool result cap. Cut
     #: output is kept in full in a spill file the result names.
     max_output_characters: int = 20_000
+    #: Credentials for pulling ``image`` from a private registry (the registry
+    #: is the image name's host); both or neither.
+    registry_username: str | None = None
+    registry_password: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         if not self.image.strip() or not self.memory.strip():
@@ -734,6 +738,11 @@ class SandboxConfig:
             raise RuntimeError("sandbox command timeout must be 1-600 seconds")
         if self.max_output_characters < 1_000:
             raise RuntimeError("sandbox output budget must be at least 1000 characters")
+        if (self.registry_username is None) != (self.registry_password is None):
+            raise RuntimeError(
+                "set both BOMESH_SANDBOX_REGISTRY_USERNAME and "
+                "BOMESH_SANDBOX_REGISTRY_PASSWORD, or neither"
+            )
 
     @classmethod
     def from_environment(cls) -> SandboxConfig:
@@ -751,6 +760,8 @@ class SandboxConfig:
             max_output_characters=integer(
                 "BOMESH_SANDBOX_MAX_OUTPUT_CHARACTERS", default=20_000
             ),
+            registry_username=optional_text("BOMESH_SANDBOX_REGISTRY_USERNAME"),
+            registry_password=optional_text("BOMESH_SANDBOX_REGISTRY_PASSWORD"),
         )
 
 

@@ -193,7 +193,9 @@ class DockerSandbox:
     # -- Lifecycle ------------------------------------------------------------
 
     async def start(self) -> None:
-        """Connect, reconcile containers left by a previous process, fill the pool."""
+        """Connect, pull a missing image, reconcile containers left by a previous
+        process, fill the pool. The API runs this as a background task, so a
+        first pull never delays startup; tools are offered once it finishes."""
 
         if not self._config.enabled:
             _log.info("sandbox disabled by BOMESH_SANDBOX_ENABLED")
@@ -201,17 +203,36 @@ class DockerSandbox:
         try:
             client = await self._call(self._client_factory)
             await self._call(client.ping)
-            await self._call(client.images.get, self._config.image)
-        except ImageNotFound:
-            _log.warning(
-                "sandbox image %s is missing; build it with "
-                "`docker build -t %s deployment/sandbox`. Sandbox tools are off.",
-                self._config.image,
-                self._config.image,
-            )
-            return
         except DockerException as exc:
             _log.warning("Docker is unavailable (%s); sandbox tools are off.", exc)
+            return
+        try:
+            await self._call(client.images.get, self._config.image)
+        except ImageNotFound:
+            _log.info("pulling sandbox image %s", self._config.image)
+            auth = (
+                {
+                    "username": self._config.registry_username,
+                    "password": self._config.registry_password,
+                }
+                if self._config.registry_username
+                else None
+            )
+            try:
+                await self._call(client.images.pull, self._config.image, auth_config=auth)
+            except DockerException as exc:
+                _log.warning(
+                    "sandbox image %s is missing and could not be pulled (%s); build it "
+                    "with `docker build -t %s deployment/sandbox`. Sandbox tools are off.",
+                    self._config.image,
+                    exc,
+                    self._config.image,
+                )
+                await self._call(client.close)
+                return
+        except DockerException as exc:
+            _log.warning("Docker is unavailable (%s); sandbox tools are off.", exc)
+            await self._call(client.close)
             return
         self._client = client
         await self._call(self._adopt_warm)
