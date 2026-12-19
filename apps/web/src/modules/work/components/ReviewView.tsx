@@ -32,8 +32,8 @@ import {
   type ReviewEntry,
 } from "../model";
 import { useDocs } from "../queries";
-import { WorkMarkdown } from "./parts";
 import type { WorkPanel, WorkViewProps } from "./WorkItemPage";
+import { WorkMarkdown } from "./WorkMarkdown";
 
 type CellKey = { option: string; criterion: string };
 

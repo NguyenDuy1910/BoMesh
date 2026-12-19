@@ -1,9 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-
 import { ItemIcon, StatusChip } from "@/components/ui";
 import type { Schema } from "@/lib/api/client";
 import { spaceColor } from "@/modules/spaces";
@@ -32,30 +28,5 @@ export function SpaceTag({ space }: { space: Schema<"Space"> }) {
         {space.displayName}
       </span>
     </span>
-  );
-}
-
-/** Generated Markdown (drafts, guides, quizzes, synthesis). Workspace content: never localized. */
-export function WorkMarkdown({ text, className }: { text: string; className?: string }) {
-  return (
-    <div className={className} translate="no">
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ href, children }) =>
-            href?.startsWith("/") ? (
-              <Link href={href} className="link">
-                {children}
-              </Link>
-            ) : (
-              <a href={href} target="_blank" rel="noreferrer" className="link">
-                {children}
-              </a>
-            ),
-        }}
-      >
-        {text}
-      </ReactMarkdown>
-    </div>
   );
 }
