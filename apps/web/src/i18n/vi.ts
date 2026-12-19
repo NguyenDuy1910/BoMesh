@@ -1,5 +1,5 @@
 /* English → Vietnamese for text the server sends in English (error messages, field violations), used by `tr()` in
-   src/lib/i18n.ts and loaded in the background at startup. The interface itself is written in Vietnamese; entries
+   src/lib/i18n.ts and loaded in the background while Vietnamese is the language rendered. The interface itself is written in Vietnamese; entries
    for interface strings that no longer exist are dead weight to prune. {0}, {1}… capture runtime values.
    Glossary: docs/DESIGN_SYSTEM.md (Language). */
 export const VI: Record<string, string> = {
