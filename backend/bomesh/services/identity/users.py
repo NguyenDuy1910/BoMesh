@@ -32,6 +32,7 @@ from bomesh.services.identity.identity_store import (
     IdentityStoreService,
     normalize_display_name,
     normalize_email,
+    require_new_email,
 )
 from bomesh.services.identity.passwords import PasswordCredentialService
 from bomesh.services.identity.records import (
@@ -122,7 +123,7 @@ class UserService:
         if new.password is None:
             raise InvalidArgument.for_field("password", "A password is required.")
         PasswordCredentialService.require_acceptable(new.password)
-        normalize_email(new.email)
+        require_new_email(new.email)
         password_hash = await asyncio.to_thread(PasswordCredentialService.hash, new.password)
         async with transaction_scope(self._sessions) as session:
             idempotency = Idempotency(session, self._request_hash_secret())

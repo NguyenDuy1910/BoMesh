@@ -102,6 +102,10 @@ export function SignUpPage() {
         focus("email");
       } else if (error instanceof ApiError && error.reason === "USERNAME_ALREADY_USED") {
         setErrors({ form: t.signUp.usernameTaken });
+      } else if (error instanceof ApiError && error.fieldViolations.some((v) => v.field === "email")) {
+        // The server is stricter than the pattern (no `a..b@x.com`, no `.local`): same message, on the field.
+        setErrors({ email: t.validation.emailRequired });
+        focus("email");
       } else if (error instanceof ApiError && error.fieldViolations.some((v) => v.field.includes("password"))) {
         const violation = error.fieldViolations.find((v) => v.field.includes("password"))?.description;
         setErrors({ pw: violation ? fieldMessage(violation) : undefined });

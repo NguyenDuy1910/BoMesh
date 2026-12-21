@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -64,7 +65,7 @@ class IdentityStoreService:
     async def check_new_account(self, email: str, *, username: str | None = None) -> NewAccount:
         """Normalize sign-up identifiers and fail when either is already used."""
         account = NewAccount(
-            email=normalize_email(email),
+            email=require_new_email(email),
             username=normalize_username(username) if username is not None else None,
         )
         if await self._session.scalar(select(User.id).where(User.email == account.email)):
@@ -314,6 +315,22 @@ def normalize_email(value: str, *, field: str = "email") -> str:
     return email
 
 
+def require_new_email(value: str, *, field: str = "email") -> str:
+    """:func:`normalize_email` for an address an account will be created with.
+
+    Lookups stay lenient (an address that is no account just isn't found); an
+    address that is stored must also be one mail can be sent to: a dotted
+    domain, no empty or doubled dots, no special-use name such as ``.local`` or
+    ``.test``. Syntax only: whether the mailbox exists is not checked here.
+    """
+    email = normalize_email(value, field=field)
+    try:
+        validate_email(email, check_deliverability=False)
+    except EmailNotValidError:
+        raise InvalidArgument.for_field(field, "Enter a valid email address.") from None
+    return email
+
+
 def normalize_username(value: str, *, field: str = "username") -> str:
     """Lower-cased handle of 3–64 letters, digits, ``.``, ``_`` or ``-``."""
     username = value.strip().casefold()
@@ -361,4 +378,5 @@ __all__ = [
     "normalize_display_name",
     "normalize_email",
     "normalize_username",
+    "require_new_email",
 ]

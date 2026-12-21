@@ -209,8 +209,8 @@ async def test_sandbox_recovery_state_is_private_to_its_conversation_owner(
         identity = IdentityStoreService(session)
         first_tenant = await identity.create_tenant("sandbox-one", "Sandbox one")
         second_tenant = await identity.create_tenant("sandbox-two", "Sandbox two")
-        owner = await identity.create_user("owner@sandbox.test")
-        other = await identity.create_user("other@sandbox.test")
+        owner = await identity.create_user("owner@sandbox.example.com")
+        other = await identity.create_user("other@sandbox.example.com")
         owner_access = await join_tenant(session_factory, session, owner, first_tenant.id)
         other_access = await join_tenant(session_factory, session, other, second_tenant.id)
         conversation = Conversation(
