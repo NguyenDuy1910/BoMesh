@@ -69,6 +69,11 @@ async def test_sign_up_rejects_a_used_email_or_username(
     ("body", "field"),
     [
         ({"email": "not-an-email", "password": "long enough"}, "email"),
+        # Shaped like an address, but mail can never reach it.
+        ({"email": "a@example", "password": "long enough"}, "email"),
+        ({"email": "a..b@example.com", "password": "long enough"}, "email"),
+        ({"email": "a@-example.com", "password": "long enough"}, "email"),
+        ({"email": "a@example.local", "password": "long enough"}, "email"),
         ({"email": "a@example.com", "password": "short"}, "password"),
         ({"email": "a@example.com"}, "password"),
         ({"password": "long enough"}, "email"),

@@ -126,6 +126,12 @@ The server assigns the ID and returns the User in `ACTIVE`; it does not sign
 the caller in, the client follows with CreateSession. Email or username in use
 returns `409 ALREADY_EXISTS` (`EMAIL_ALREADY_USED` / `USERNAME_ALREADY_USED`);
 invalid input `400 INVALID_ARGUMENT`; throttling `429` (target; not implemented yet).
+An email an account is created with must be a deliverable address in form: a
+dotted domain, no empty or doubled dots, no special-use name (`.local`, `.test`,
+`.invalid`, `localhost`…). Whether the mailbox exists is not checked: a
+mistyped but real domain (`gamil.com`) is accepted. Lookups by email
+(sign-in, LookupUser, SendPasswordReset) only normalize; an address that is no
+account is simply not found.
 
 ## Joining through an invite
 
