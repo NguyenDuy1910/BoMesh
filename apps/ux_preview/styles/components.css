@@ -610,7 +610,9 @@ a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .modal__header--icon .modal__heading { padding-top: 0; }
 .modal__description { font-size: 13px; line-height: 19px; color: var(--muted); margin-top: 2px; }
 .modal__close { margin: -6px -10px 0 auto; }
-.modal__body { padding: var(--space-5) var(--space-6) var(--space-6); overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+/* A modal body scrolls down only: overflow-y alone would make it scroll sideways too, so a few pixels of overhang (an
+   embedded widget, a focus ring) became a horizontal scrollbar. Wide content scrolls in its own box. */
+.modal__body { padding: var(--space-5) var(--space-6) var(--space-6); overflow: hidden auto; min-height: 0; flex: 1 1 auto; }
 .modal__head { padding: 14px 24px 0; }
 /* Footer: a quiet band that separates the decision from the form. */
 .modal__footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 24px; flex-wrap: wrap; border-top: 1px solid var(--separator); background: color-mix(in oklab, var(--surface-secondary) 55%, var(--overlay)); }

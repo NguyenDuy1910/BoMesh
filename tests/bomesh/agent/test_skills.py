@@ -292,7 +292,7 @@ def test_skill_names_in_command(command: str, expected: tuple[str, ...]) -> None
 def test_every_builtin_skill_validates() -> None:
     skills = {meta.name: meta for meta in FilesystemSkillSource(BUILTIN_SKILLS_DIR).list(strict=True)}
 
-    assert sorted(skills) == ["data-analysis", "docx", "pdf", "pptx", "xlsx"]
+    assert sorted(skills) == ["data-analysis", "docx", "pdf", "pptx", "quiz-writing", "xlsx"]
     for name in _FORMAT_SKILLS:
         meta = skills[name]
         assert meta.version == "1.0.0"
@@ -307,6 +307,23 @@ def test_every_builtin_skill_validates() -> None:
         assert len(body.splitlines()) <= 150, meta.name
         assert "~/sources.json" in body
         assert "ref_N" in body
+
+
+def test_quiz_writing_is_indexed_and_its_rules_are_a_reference_file() -> None:
+    registry = SkillRegistry([FilesystemSkillSource(BUILTIN_SKILLS_DIR)])
+    skill = registry.get("quiz-writing")
+
+    assert skill is not None
+    index = render_skill_index(registry.skills(), max_tokens=1200)
+    assert "- quiz-writing: " in index
+    assert "(/skills/quiz-writing/SKILL.md)" in index
+    rules = skill.meta.root / "reference" / "question-rules.md"
+    assert rules in skill.files()
+    text = rules.read_text(encoding="utf-8")
+    for rule in ("all of the above", "Easy", "Balanced", "Hard", "one sentence", "language"):
+        assert rule in text
+    # The rules reach the quiz generator's prompt: no sandbox file instructions in them.
+    assert "~/" not in text and "export_sandbox_file" not in text
 
 
 def test_builtin_scripts_compile_and_render_helpers_are_identical(tmp_path: Path) -> None:

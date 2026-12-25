@@ -6892,7 +6892,7 @@ paths:
         - Assistant
       operationId: CreateArtifact
       summary: Generate an artifact.
-      description: 'Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions'' Structured Documents through GetItemContent under the artifact''s read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
+      description: 'Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions'' Structured Documents through GetItemContent under the artifact''s read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A QUIZ is written from the full text of the sources its owner can read, as the canonical quiz Markdown whose answer key links every question to its passage (api_design.md "Artifact"; count, difficulty and focus travel in `generationInstructions`); when no source has readable text the operation fails FAILED_PRECONDITION before the model is asked.'
       x-permission: artifacts.create
       x-authorization: any workspace member; the caller becomes owner
       parameters:
@@ -14745,6 +14745,7 @@ components:
           items:
             type: string
             description: workspaces/{workspace}/artifacts/{artifact}
+          description: The artifacts the turn made that the caller may open (the owner's, or a SPACE artifact of a space the caller belongs to); others are not named.
         state:
           type: string
           enum:
@@ -15009,6 +15010,7 @@ components:
         progressPercent:
           type: integer
           format: int32
+          description: "Only rises; its bands tell the stage (api_design.md \"Artifact\", Progress). QUIZ: 0-30 reading sources, 30-85 writing (30 + 55·questions closed/asked), 85 answer complete, 95 validated. DRAFT, STUDY_GUIDE, FILE: 30 retrieved, 30-84 writing by length, 95 storing. EVIDENCE_REVIEW: 0-90 by cells done. 100 when finished."
         createTime:
           type: string
           format: date-time

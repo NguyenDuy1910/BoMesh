@@ -36,6 +36,7 @@ export const VI_NOUNS: Record<string, string> = {
 "knowledge gap": "khoảng trống tài liệu",
 "later message": "tin nhắn sau",
 "member": "thành viên",
+"missed question": "câu sai",
 "office request": "yêu cầu văn phòng",
 "other": "mục khác",
 "other source": "nguồn khác",

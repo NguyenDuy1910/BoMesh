@@ -1,8 +1,9 @@
 """ExportArtifact formats: Markdown, CSV, PDF and DOCX, rendered for one reader.
 
 Text revisions convert line by line (Markdown headings and bullets are kept
-as structure); an evidence review renders its matrix. Content the reader may
-not open arrives here already replaced by placeholders.
+as structure, a link prints as its label); an evidence review renders its
+matrix. Content the reader may not open arrives here already replaced by
+placeholders.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from bomesh.services.artifacts.records import (
     EvidenceReviewRecord,
     ReviewEntry,
 )
+from bomesh.services.artifacts.quiz import link_labels
 from bomesh.services.artifacts.support import UNAVAILABLE_TEXT
 
 MARKDOWN = "text/markdown"
@@ -145,7 +147,7 @@ def _from_markdown(markdown: str, target: str) -> bytes:
 def _docx(markdown: str) -> bytes:
     document = Document()
     for line in markdown.splitlines():
-        stripped = line.strip()
+        stripped = link_labels(line.strip())
         if not stripped:
             continue
         level = len(stripped) - len(stripped.lstrip("#"))
@@ -164,7 +166,7 @@ def _pdf(markdown: str) -> bytes:
     """A plain-text PDF (Helvetica, WinAnsi): one line per wrapped Markdown line."""
     lines: list[str] = []
     for line in markdown.splitlines():
-        lines += textwrap.wrap(line, _LINE_CHARACTERS) or [""]
+        lines += textwrap.wrap(link_labels(line), _LINE_CHARACTERS) or [""]
     per_page = (_PAGE_HEIGHT - 2 * _MARGIN) // _LEADING
     pages = [lines[start : start + per_page] for start in range(0, len(lines), per_page)] or [[]]
     objects: list[bytes] = [

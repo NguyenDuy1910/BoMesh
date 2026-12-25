@@ -245,7 +245,13 @@ Indexing is different: it happens only for published documents, and
 publishing starts it ("Analysis and indexing"). Rolling back a revision
 starts nothing. A `CONVERSATION_ATTACHMENT` needs no run to be usable in chat:
 the agent reads it through its Structured Document, which the first read
-parses and stores (never converting a legacy format in the request).
+parses and stores (never converting a legacy format in the request). A QUIZ
+artifact reads any source the same way, indexed or not, and cuts it into the
+chunks processing would index (`api_design.md` "Artifact"); it never converts
+either (highlights come from a PDF representation only when one is already
+stored). Neither read runs analysis or indexing or changes the document's
+deletion, content, publication or indexing state; the first parse records the
+stored Structured Document in the revision's `exports`, the only write.
 
 Runs and syncs execute in the ingestion worker
 (`python -m bomesh.services.ingestion.worker`), a process of its own with the

@@ -46,7 +46,8 @@ materials as subtrees and Document materials as single documents, or every
 readable collection when the scope is empty) and the attachments, and reads the
 workspace's assistant settings (`instructions` and `answerLength` become the
 static `<workspace_instructions>` section; `capabilities.fileWork` off hides
-the sandbox tools). `ChatService` then loads, concurrently and each in its
+the sandbox tools, and the Work module off (`WorkspaceSettings.modules.work`)
+hides `create_quiz`). `ChatService` then loads, concurrently and each in its
 own transaction, the conversation's referenced resources, this turn's
 attachments and its history, stores the user message
 (`ConversationService.start_turn`) and streams the reply.
@@ -261,7 +262,8 @@ authorized in one batched visibility check, not one per item.
   character tool-result cap): first every match (up to 1,600 characters
   each), then neighbours nearest first, strongest match first, up to 4,800
   characters a passage. Only rendered parts are citable. Search results
-  (SearchItems) and artifact generation read matches only. An answer stores
+  (SearchItems) and artifact generation read matches only (a QUIZ reads its
+  sources' full text instead, `api_design.md` "Artifact"). An answer stores
   each cited target once: the same blocks marked in the same regions (every
   row of a table is cut from one table node, so two rows are two citations).
 - **Fused order by default.** Reranking is off unless
@@ -326,9 +328,10 @@ are generic and the same for every format.
 - **File contract.** `~/inputs/` holds materialized resources, read-only for
   the `sandbox` user (root-owned files 0444 in a 0555 directory): uploads are
   never changed in place. Commands run in `~/work/` (scratch). Deliverables go
-  to `~/outputs/`; only `export_sandbox_file` makes an artifact, and it
-  accepts files under `~/outputs/` or `~/work/` (the artifact name is the
-  file's base name). `~/sources.json` lists the turn's sources (below).
+  to `~/outputs/`; only `export_sandbox_file` makes a file artifact (a quiz is
+  `create_quiz`, "Quizzes in chat"), and it accepts files under `~/outputs/`
+  or `~/work/` (the artifact name is the file's base name). `~/sources.json`
+  lists the turn's sources (below).
 - **`run_shell`** takes `commands` (1–5 strings) and `timeout_seconds`
   (integer or null, at most `BOMESH_SANDBOX_COMMAND_TIMEOUT_SECONDS`, default
   120). The orchestrator runs each command in order with one
@@ -573,6 +576,66 @@ are generic and the same for every format.
   the user already sees a download card, so the answer names the file
   instead of inventing a path.
 
+## Quizzes in chat (`create_quiz`)
+
+Asking in chat for a quiz on documents ("quiz me on these", "ten hard
+questions on chapter 3") makes the same QUIZ the Work module makes
+(`api_design.md` "Artifact", "Quiz"): the turn only asks for it, and never
+writes the questions itself.
+
+- **Offered with the Work module.** `create_quiz` is registered with every
+  agent (it needs no sandbox, so it is offered whether or not one is
+  available) and offered in a turn only while the workspace's Work module is
+  on, read from the workspace the converse request already opened. Its
+  description says when to use it — a quiz, test, practice or review
+  questions to take in the app, not a quiz as a file (file work with the
+  `quiz-writing` skill) — and that the generator writes every question with
+  the `quiz-writing` rules.
+- **Input.** `document_ids` (1–5 resource ids of documents among the step's
+  resources, as `read_resource` resolves them: attached, referenced, or found
+  by a search or a listing in an earlier step; a collection, a sandbox path or
+  any other id is `invalid_input` before anything is created), `title`,
+  `question_count` (5, 10 or 15, the web setup's choices, or null when the user
+  names no number — the web's *Auto*: no `Questions:` line, the generator writes
+  as many as the documents support), `difficulty` (`easy`, `balanced`, `hard`)
+  and `focus` (text or null).
+- **One CreateArtifact, as the converse request.** The tool hands the
+  validated request to the request-scoped `QuizCreator` port
+  (`ArtifactQuizCreator`, built per turn by `AppRuntime.chat_service` from the
+  converse request's own `RequestContext`, so its audit event carries the same
+  actor, session and IP address as a quiz made on the web), which calls
+  `ArtifactResourceService.create` with `kind: QUIZ`, `displayName` = the
+  title, `sourceItems` = the documents and `generationInstructions` = the
+  optional `Questions: N`, `Difficulty: …` and optional `Focus: …` lines the web client
+  writes (written and read by `QuizSettings` in the artifacts' `quiz.py`). The
+  service owns every rule — `artifacts.create`, the Work module
+  (`MODULE_DISABLED`), each source a DOCUMENT the member can read now
+  (`PERMISSION_DENIED`), `requestId` and the audit event — and its refusals
+  reach the model as tool errors (`invalid_input`, `failed_precondition`,
+  `forbidden`, `not_found`) it explains to the member. The tool holds no
+  database access and no generation logic.
+- **One quiz per call.** The `requestId` is a UUIDv5 of the agent turn's id and
+  the provider's `call_id`, so executing the same call again replays the
+  stored operation instead of making a second quiz. The guarantee covers one
+  call in one turn: a retried or edited message is a new turn and may make a
+  new quiz, and an identical second call in the same turn is refused by the
+  duplicate-call guard before it runs.
+- **Returns when writing starts.** CreateArtifact returns its Operation with
+  the artifact already `GENERATING`; the tool then reports it as the
+  `artifact` tool progress (`tool_progress` `data.artifact` = `{id, kind:
+  "QUIZ", title, operation}`, `id` the artifact ID and `operation` its
+  `operations/{id}`; an exported file's carries `{id, title, file_name,
+  mime_type, revision, size_bytes, updated_at}`) and tells the model the
+  member already sees a quiz card. The writing runs as the artifact's
+  operation; a failure there (no readable text, no valid question) is the
+  artifact's `FAILED` state, not the turn's.
+- **Linked to the answer.** The port remembers every artifact it started; when
+  the turn is stored (`finish_turn`, also when it was interrupted or failed)
+  they join the exported files in the assistant message's `artifacts[]` (the
+  `message_items` `artifact` relation), so a reloaded conversation lists the
+  quiz too. The web client shows an artifact of kind `QUIZ` as a quiz card that
+  opens `/work/{id}` instead of the file panel.
+
 ## Skills
 
 A skill is a folder in the open Agent Skills layout: `SKILL.md` (YAML
@@ -582,7 +645,12 @@ plus the instructions), and optional `scripts/`, `reference/`, `assets/`.
 Built-in skills (`backend/bomesh/agent/skills/builtin/`: `xlsx`, `docx`,
 `pptx`, `pdf`, `data-analysis`) teach cheap inspection, the libraries to use,
 a quality checklist and a verification recipe (render with LibreOffice, look
-at the pages, recount, re-open), with mechanical helpers in `scripts/`.
+at the pages, recount, re-open), with mechanical helpers in `scripts/`. The
+built-in `quiz-writing` teaches writing grounded multiple-choice questions and
+laying a quiz out as a file; its question rules (grounding, one defensible
+answer, distractors, difficulty, explanation, language) live only in its
+`reference/question-rules.md`, which QUIZ generation (`api_design.md`
+"Artifact") also reads from `runtime.skills()` into its prompt.
 
 - **Sources and precedence.** A `SkillRegistry` merges `SkillSource`s (user,
   then organization, then built-in; the first wins a name clash), validates
@@ -660,8 +728,11 @@ history.
   (`available: false`, no text, citations or artifacts), citations they
   cannot open are unavailable, feedback and the answer preview are never
   shown to them. A deleted conversation stops resolving its shares. Artifacts
-  are shared separately through their own `audience`, and their reads
-  likewise withhold content whose sources the reader cannot open. The share
+  are shared separately through their own `audience`: a message's
+  `artifacts[]` names only those the reader may open (the owner's, or a
+  `SPACE` artifact of a space they belong to), as an absent one is not named,
+  and their reads likewise withhold content whose sources the reader cannot
+  open. The share
   URL `/s/{share}` opens the read-only conversation page.
 
 Implementation status: the Message resource has no `workLog`, follow-up

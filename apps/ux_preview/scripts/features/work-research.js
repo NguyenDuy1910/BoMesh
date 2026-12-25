@@ -80,7 +80,14 @@
   const PASSAGES = {
     'fx-eng-adr031': [[1, 'Every POST to a payment API must carry an Idempotency-Key header.'], [2, 'The gateway stores the first response for 24 hours and replays it for any retry with the same key.']],
   };
+  /* Sample findings written for UTE's documents (data/campus.js STUDY_BANK.compare) join the bank. */
+  if (typeof STUDY_BANK !== 'undefined') Object.assign(BANK, STUDY_BANK.compare || {});
   const CRIT_KEYS = [
+    // Criteria a reader decides by (policies, programmes, offers): who it's for, how much, by when, how to apply.
+    [/eligib|who it|who can|điều kiện|đối tượng/i, 'elig'],
+    [/amount|how much|value|benefit|mức|giá trị/i, 'amount'],
+    [/deadline|due date|by when|thời hạn|hạn nộp|hạn chót/i, 'deadline'],
+    [/how to apply|application|apply|hồ sơ|cách nộp/i, 'apply'],
     [/residency|region|sovereign|locali[sz]ation/i, 'res'],
     [/throughput|latency|peak|scal(e|ability)/i, 'perf'],
     [/exactly.?once|semantic|guarantee|delivery/i, 'eos'],
@@ -181,14 +188,16 @@
     d.papers ??= []; d.criteria ??= []; d.cells ??= {};
     // Seeded reviews may list sources and criteria only: read any missing cell from the evidence bank.
     d.papers.forEach(p => { const row = (d.cells[p] ??= {}); d.criteria.forEach(c => { row[c.id] ??= finding(p, c.label); }); });
-    const empty = !d.papers.length || !d.criteria.length;
+    // A row whose source the viewer can no longer open is left out (its name and findings with it).
+    const papers = d.papers.filter(X.work.readable), view = papers.length === d.papers.length ? w : { ...w, data: { ...d, papers } };
+    const empty = !papers.length || !d.criteria.length;
     // The bar holds the table's tools: add a criterion (also at the table's edge) and synthesize (until a synthesis exists, which then owns Update).
     const synth = can && !empty && !d.synthesis && !u.synth ? btn('Synthesize', { v: 'secondary', icon: 'sparkles', size: 'sm', act: 'rv-synth', data: { w: w.id } }) : '';
     const addCrit = can && !empty ? btn('Add criterion', { v: 'ghost', size: 'sm', icon: 'plus', act: 'rv-add-crit', data: { w: w.id } }) : '';
     return `<div class="rv">
       ${u.synth ? synthSkeleton() : d.synthesis ? synthCard(w, can) : ''}
       ${empty ? '' : `<div class="rv-bar"><span class="t-sm muted rv-bar__hint">Select a cell to see its evidence</span><span class="row gap-8">${addCrit}${synth}</span></div>`}
-      ${!empty ? matrix(w, can, u) + cards(w, can, u) : emptyState({ icon: 'table', title: d.papers.length ? 'No criteria yet' : 'No sources yet', desc: d.papers.length ? 'Add what you want to compare, like Cost or Risks.' : 'Add documents from this space’s knowledge to compare them.', actions: can ? btn(d.papers.length ? 'Add criterion' : 'Add sources', { v: 'primary', icon: 'plus', act: d.papers.length ? 'rv-add-crit' : 'rv-add-paper', data: { w: w.id } }) : '', boxed: true })}
+      ${!empty ? matrix(view, can, u) + cards(view, can, u) : emptyState({ icon: 'table', title: papers.length ? 'No criteria yet' : 'No sources yet', desc: papers.length ? 'Add what you want to compare, like Cost or Risks.' : 'Add documents from this space’s knowledge to compare them.', actions: can ? btn(papers.length ? 'Add criterion' : 'Add sources', { v: 'primary', icon: 'plus', act: papers.length ? 'rv-add-crit' : 'rv-add-paper', data: { w: w.id } }) : '', boxed: true })}
     </div>`;
   }
   const isSel = (u, p, c) => !!u.sel && !u.sel.cite && u.sel.p === p && u.sel.c === c;
@@ -478,8 +487,10 @@
 
   WORK_KINDS.review = {
     label: 'Evidence review', icon: 'table', noun: 'review', layout: 'wide', maxSources: MAX_SOURCES,
+    what: 'comparison', making: 'Building your comparison', made: 'Built the comparison', isEmpty: data => !data.papers?.length || !data.criteria?.length, nextSkip: ['draft'],
     options: rvOptions,
-    title: ctx => { const sp = spOf(ctx?.space); return sp ? `${sp.name} — evidence review` : 'Evidence review'; },
+    // In a space: the space's review. From New chat: what is compared.
+    title: ctx => { const sp = spOf(ctx?.space); if (sp) return `${sp.name} — evidence review`; const ns = idsOf(ctx?.sources).map(docById).filter(Boolean).map(d => docTitle(d)); return ns.length ? `Compare — ${ns.slice(0, 2).join(' · ')}${ns.length > 2 ? ` +${ns.length - 2}` : ''}` : 'Evidence review'; },
     generate: rvGenerate,
     render: rvRender,
     panel: rvPanel,
@@ -550,6 +561,13 @@
   /** A sentence about any source: curated sentence, else built from review cells or evidence. */
   function paperSentence(id, review) {
     if (LIT[id]) return LIT[id];
+    if (typeof STUDY_BANK !== 'undefined' && STUDY_BANK.draft?.[id]) return STUDY_BANK.draft[id];
+    // A Vietnamese document outside the banks: its own summary, cited to its closest passage.
+    const dv = docById(id);
+    if (dv?.lang === 'vi' && dv.summary) {
+      const ch = X.cite.best(dv, dv.summary) || X.docModel(dv)?.chunks?.[0];
+      return [`${docTitle(dv)}: ${dv.summary.replace(/\.$/, '').replace(/^./, c => c.toLowerCase())}`, ...(ch ? [X.cite.fromChunk(dv, ch)] : []), '.'];
+    }
     const pp = paper(id);
     const cellBy = key => { if (review) { const c = review.data.criteria.find(x => critKey(x.label) === key); const cell = c && review.data.cells[id]?.[c.id]; if (cell?.cite) return cell; } const f = finding(id, key === 'method' ? 'Method' : key === 'result' ? 'Result' : 'Limitations'); return f.cite ? f : null; };
     const m = cellBy('method'), r = cellBy('result'), l = cellBy('limit');
@@ -623,12 +641,46 @@
       return h;
     },
   };
+  /* Sources in Vietnamese get a draft in Vietnamese (a draft follows its sources, like an answer). Each line about a source
+     is its cited sentence (paperSentence); what the person typed in New chat (o.focus) becomes the subject. */
+  const VI = {
+    greet: (tone, who) => `${({ formal: 'Kính gửi', neutral: 'Chào', friendly: 'Chào' })[tone] || 'Chào'} ${who},`,
+    signoff: tone => ({ formal: 'Trân trọng,', neutral: 'Cảm ơn,', friendly: 'Cảm ơn nhé,' })[tone] || 'Cảm ơn,',
+  };
+  const lines = (docs, o, wr, review, n) => docs.slice(0, n).map(id => `<li>${wr.say(paperSentence(id, review))}</li>`).join('');
+  const GEN_VI = {
+    decision({ docs, o, wr, review }) {
+      let h = `<h2>Trạng thái</h2><p>Đề xuất</p><h2>Bối cảnh</h2><p>${docs.slice(0, 1).map(id => wr.say(paperSentence(id, review))).join('')}</p>`;
+      if (docs.length > 1) h += `<h2>Các phương án đã xem xét</h2><ul>${lines(docs.slice(1), o, wr, review, o.length === 'short' ? 2 : 4)}</ul>`;
+      h += `<h2>Quyết định</h2><p>${esc(o.focus || 'Chọn phương án đáp ứng tốt nhất các tiêu chí đã nêu; bằng chứng của từng phương án được trích dẫn ở trên.')}</p>`;
+      if (o.length !== 'short') h += '<h2>Hệ quả</h2><ul><li>Những người liên quan được thông báo trước khi áp dụng.</li><li>Quyết định được xem lại khi một tiêu chí thay đổi.</li></ul>';
+      return h;
+    },
+    proposal({ docs, o, wr, review }) {
+      let h = `<h2>Bối cảnh</h2><p>${esc(o.focus ? `Đề xuất: ${o.focus}.` : 'Chúng tôi đề xuất công việc dưới đây.')} ${docs.slice(0, 1).map(p => wr.say(paperSentence(p, review))).join('')}</p>`;
+      if (docs.length > 1) h += `<ul>${lines(docs.slice(1), o, wr, review, o.length === 'short' ? 1 : 3)}</ul>`;
+      if (o.length !== 'short') h += '<h3>Mục tiêu</h3><ol><li>Nêu rõ vấn đề và cách đo kết quả.</li><li>Làm phần nhỏ nhất có ích trước.</li><li>Xem lại kết quả với những người liên quan rồi quyết định bước tiếp theo.</li></ol>';
+      return h;
+    },
+    announcement({ docs, o, wr, review }) {
+      let h = `<h2>${esc(o.focus || 'Thông báo')}</h2><p>${esc(VI.greet(o.tone, 'các bạn'))}</p><p>Dưới đây là những điểm cần nắm.</p>`;
+      h += `<ul>${lines(docs, o, wr, review, o.length === 'short' ? 2 : o.length === 'long' ? 6 : 4)}</ul>`;
+      if (o.length !== 'short') h += `<p>${o.tone === 'friendly' ? 'Có gì chưa rõ thì cứ hỏi nhé.' : 'Nếu có điểm nào chưa rõ, vui lòng phản hồi để được giải đáp.'}</p>`;
+      return h + `<p>${esc(VI.signoff(o.tone))}<br>${esc(me().name)}</p>`;
+    },
+    email({ docs, o, wr, review }) {
+      let h = `<p><b>Tiêu đề:</b> ${esc(o.focus || `Tóm tắt ${docs.length} tài liệu`)}</p><p>${esc(VI.greet(o.tone, o.tone === 'formal' ? 'Thầy/Cô' : 'mọi người'))}</p><p>Em/mình gửi tóm tắt nhanh những gì trong tài liệu:</p>`;
+      h += `<ul>${lines(docs, o, wr, review, o.length === 'short' ? 1 : o.length === 'long' ? 5 : 3)}</ul>`;
+      return h + `<p>${o.tone === 'friendly' ? 'Mọi người xem giúp trong tuần này nhé.' : 'Rất mong nhận được góp ý trong tuần này.'}</p><p>${esc(VI.signoff(o.tone))}<br>${esc(me().name)}</p>`;
+    },
+  };
   function drGenerate(ctx) {
     const sp = spOf(ctx.space), o = { type: 'email', tone: 'formal', length: 'medium', ...(ctx.options || {}) };
     const docs = idsOf(ctx.sources).filter(id => docById(id));
     const review = o.fromReview ? W(o.fromReview) : null;
     const wr = writer();
-    const html = (GEN[o.type] || GEN.email)({ sp, docs, o, wr, review });
+    const vi = docs.length && docs.every(id => docById(id)?.lang === 'vi') && GEN_VI[o.type];
+    const html = (vi || GEN[o.type] || GEN.email)({ sp, docs, o, wr, review });
     return { type: o.type, tone: o.tone, length: o.length, fromReview: o.fromReview || null, html, cites: wr.cites, versions: [{ at: Date.now(), html, note: 'First draft' }] };
   }
 
@@ -904,13 +956,14 @@
   }
 
   WORK_KINDS.draft = {
-    label: 'Draft', icon: 'pencil', noun: 'draft', layout: 'doc', initialStatus: 'draft',
+    label: 'Draft', icon: 'pencil', noun: 'draft', layout: 'doc', initialStatus: 'draft', making: 'Writing your draft', made: 'Wrote the draft', isEmpty: data => !data.html,
     options: drOptions,
     title: ctx => {
       const sp = spOf(ctx?.space), o = ctx?.options || {}, docs = idsOf(ctx?.sources);
       const t = o.type || defaultType(sp, docs);
       if (t === 'decision' && docs.includes('fx-eng-adr027')) return 'ADR — Ledger service design';
-      return `${typeLabel(t)}${sp ? ' — ' + sp.name : ''}`;
+      const first = !sp && docs[0] && docById(docs[0]);
+      return `${typeLabel(t)}${sp ? ' — ' + sp.name : first ? ' — ' + docTitle(first) : ''}`;
     },
     generate: drGenerate,
     render: drRender,

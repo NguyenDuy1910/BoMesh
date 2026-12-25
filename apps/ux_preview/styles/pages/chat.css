@@ -18,6 +18,8 @@
 .chat-starter:hover { background: var(--surface-secondary); }
 .chat-starter:hover .i { color: var(--accent); }
 .chat-starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* An idea names a document: it stays one short pill (the full name is in its tooltip). */
+.chat-starter[data-act="chat-idea"] { max-width: 300px; }
 
 /* ───── Composer (HeroUI TextArea in a surface card) ───── */
 .chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
@@ -279,6 +281,9 @@
 .wk-card.is-on { box-shadow: var(--surface-shadow), inset 0 0 0 1.5px var(--accent); }
 .wk-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus); }
 .wk-card__title { font-weight: 500; }
+/* A quiz the answer started: a link to its Work page (never the file panel). */
+.wk-card--work { color: var(--foreground); text-decoration: none; padding-right: 14px; }
+.wk-card__go { flex: none; color: var(--muted); }
 
 /* Attachments and context chips */
 .wk-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 300px; height: 32px; padding: 0 4px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-size: 12px; line-height: 16px; overflow: hidden; color: var(--foreground); }
@@ -407,6 +412,75 @@ a.wk-chip:hover { background: var(--default); }
 .chat-canvas__title { margin: 0 0 8px; text-align: center; font-size: var(--text-2xl); line-height: var(--leading-2xl); font-weight: var(--weight-semibold); letter-spacing: -0.015em; text-wrap: balance; }
 /* The composer and its suggestions: the product tour's first target. */
 .chat-ask { display: flex; flex-direction: column; gap: 16px; }
+
+/* ───── New chat's jobs (features/chat-modes.js) ─────
+   Selector: HeroUI Tabs, underline variant, centred, no rule under it — the selected job is the darker label on its
+   underline, never a filled pill (the composer's primary is the only solid shape). Narrow screens get one menu button
+   naming the current job (the menu lists all five with what each does), so nothing scrolls sideways out of sight. */
+.chat-modes { display: flex; justify-content: center; margin-bottom: -4px; }
+.chat-modes__tabs.tabs--secondary { border-bottom: 0; }
+.chat-modes__tabs .tabs__list { gap: 2px; }
+.chat-modes__tabs .tabs__tab { height: 38px; padding: 0 12px; gap: 7px; font-size: var(--text-md); }
+.chat-modes__tabs .tabs__tab > .i { color: var(--muted); transition: color var(--dur-fast); }
+.chat-modes__tabs .tabs__tab[aria-pressed="true"] > .i, .chat-modes__tabs .tabs__tab:hover > .i { color: var(--foreground); }
+.chat-modes__tabs .tabs__tab:active { transform: translateY(0.5px); }
+.chat-modes__menu { display: none; }
+.chat-modes__item { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; line-height: 18px; }
+.chat-modes__desc { font-size: var(--text-xs); line-height: 16px; color: var(--muted); }
+
+/* The job's composer: Ask's composer, unchanged in shape — document chips above the box, then the bar: Add · the options
+   button · the one primary. Its height animates when the job changes (chat-modes.js after). */
+.cm-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.chat-composer--mode.is-invalid { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent); }
+.cm-files { padding-top: 2px; }
+.cm-doc { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: min(320px, 100%); min-width: 0; height: 32px; padding: 0 3px 0 7px; border-radius: var(--radius-lg); background: var(--surface-secondary); font-size: var(--text-sm); overflow: hidden; }
+.cm-doc > .file-icon, .cm-doc__warn { flex: none; }
+.cm-doc__name { min-width: 56px; font-weight: var(--weight-medium); }
+.cm-doc__state { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-xs); color: var(--muted); }
+.cm-doc__state .spinner { width: 11px; height: 11px; }
+.cm-doc.is-busy .cm-doc__name { color: var(--muted); }
+.cm-doc.is-bad { background: var(--warning-soft); }
+.cm-doc.is-bad .cm-doc__warn, .cm-doc.is-bad .cm-doc__state { color: var(--warning-soft-foreground); }
+.cm-doc__x { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-md); color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
+.cm-doc__x:hover { background: var(--default); color: var(--foreground); }
+.cm-doc__x:focus-visible, .cm-crit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cm-doc__bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width 160ms linear; }
+.chat-composer--mode .chat-composer__input { min-height: 48px; }
+.cm-add { flex: none; }
+.cm-set { flex: 0 1 auto; min-width: 0; max-width: 100%; --button-fg: var(--muted); }
+.cm-set__text { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.cm-set__text > span { flex: none; }
+.cm-set__text > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cm-set__dot { opacity: .6; }
+.cm-go { flex: none; margin-left: 4px; }
+.cm-err { margin: -8px 0 0; padding: 0 18px; }
+.cm-gone { display: flex; align-items: center; gap: 6px; margin: -8px 0 0; padding: 0 18px; font-size: var(--text-xs); color: var(--muted); }
+.cm-recents .chat-context__label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* Practice sets up in the box (chat-modes.js practiceSetup): a drop zone until a document is chosen; then the options as
+   small labelled toggle groups that wrap, with one line on what the format means. */
+.cm-drop { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 20px 16px 18px; border: 1px dashed var(--border); border-radius: var(--radius-xl); text-align: center; }
+.cm-drop__icon { width: 20px; height: 20px; margin-bottom: 6px; color: var(--muted); }
+.cm-drop__title { margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-medium); }
+.cm-drop__note { margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.cm-drop__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.cm-rows { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; padding: 6px 2px 2px; }
+.cm-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cm-row__label { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
+.cm-rows__note { flex-basis: 100%; margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+/* The options popover: one group per row, its label above, one line on what the choice means. */
+.cm-pop { display: flex; flex-direction: column; gap: 16px; padding: 2px 0 4px; }
+.cm-opt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.cm-opt__label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--foreground); }
+.cm-opt__label > .i { color: var(--muted); }
+.cm-opt__note { margin: -2px 0 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.cm-opt--switch { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
+.cm-opt--switch > .i { color: var(--muted); }
+.cm-crits { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.cm-crit { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: var(--radius-full); background: transparent; box-shadow: inset 0 0 0 1px var(--border); font-size: var(--text-sm); color: var(--foreground); transition: background-color var(--dur-fast), box-shadow var(--dur-fast), color var(--dur-fast); }
+.cm-crit:hover { background: var(--surface-secondary); }
+.cm-crit[aria-pressed="true"] { background: var(--accent-soft); box-shadow: none; color: var(--accent-soft-foreground); font-weight: var(--weight-medium); }
+.cm-crit--add { color: var(--muted); }
+.cm-crit-add .input { width: 180px; height: 30px; border-radius: var(--radius-full); }
 .chat-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
 .chat-context__label { flex-basis: 100%; text-align: center; font-size: 12px; color: var(--muted); }
 .chat-context__doc { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 30px; padding: 0 8px 0 6px; border-radius: var(--radius-lg); background: transparent; box-shadow: inset 0 0 0 1px var(--separator); font-size: 12.5px; color: var(--foreground); transition: background-color var(--dur-fast); }
@@ -438,6 +512,17 @@ a.wk-chip:hover { background: var(--default); }
   .wk-panel--full { width: min(720px, 100%); }
 }
 @container app (max-width: 679px) {
+  .chat-modes { justify-content: flex-start; margin-bottom: 0; }
+  .chat-modes__tabs { display: none; }
+  .chat-modes__menu { display: inline-flex; }
+  .chat-composer--mode .chat-composer__bar { flex-wrap: wrap; row-gap: 8px; }
+  .chat-composer--mode .chat-composer__bar > .grow { display: none; }
+  .cm-set { flex: 1 1 0; }
+  .cm-go { width: 100%; margin-left: 0; }
+  .cm-err, .cm-gone { padding: 0 6px; }
+  .cm-pop { width: 100%; }
+  .cm-opt .toggle-group { display: flex; flex-wrap: wrap; height: auto; }
+  .cm-opt .toggle-group > button { flex: 1 1 auto; }
   .chat-thread { padding: 20px 16px 16px; gap: 24px; }
   .chat-dock { padding: 0 12px 12px; }
   .chat-user { max-width: 88%; }

@@ -6,8 +6,8 @@ import posixpath
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from time import perf_counter
-from typing import TYPE_CHECKING, Any, Protocol, TypeAlias
-from uuid import uuid4
+from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias
+from uuid import UUID, uuid4
 
 from bomesh.agent.execution import SANDBOX_HOME, SKILLS_ROOT, ShellCommandResult, ShellRun
 from bomesh.agent.models import (
@@ -272,6 +272,62 @@ class SandboxRuntime(Protocol):
         ...
 
 
+QuizDifficulty: TypeAlias = Literal["easy", "balanced", "hard"]
+
+
+@dataclass(frozen=True, slots=True)
+class QuizRequest:
+    """One quiz the agent asks for, already validated by the ``create_quiz`` tool.
+
+    ``request_id`` makes the creation idempotent: the same id never makes a
+    second quiz. ``source_ids`` are documents of the turn (1–5).
+    ``question_count`` ``None`` leaves the number to the generator.
+    """
+
+    request_id: UUID
+    source_ids: tuple[str, ...]
+    title: str
+    question_count: int | None
+    difficulty: QuizDifficulty
+    focus: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StartedArtifact:
+    """A Work artifact whose generation has started; its operation finishes it."""
+
+    id: str
+    kind: str
+    title: str
+    #: The generation's ``operations/{id}``.
+    operation: str
+
+    def reference(self) -> dict[str, Any]:
+        """The client-facing description (the ``artifact`` tool-progress payload)."""
+
+        return {
+            "id": self.id,
+            "kind": self.kind,
+            "title": self.title,
+            "operation": self.operation,
+        }
+
+
+class QuizCreator(Protocol):
+    """Request-scoped CreateArtifact of a QUIZ, as the turn's caller.
+
+    The artifact service behind it owns every rule (Work module, permissions,
+    readable sources, audit); the agent only asks.
+    """
+
+    async def create_quiz(self, request: QuizRequest) -> StartedArtifact: ...
+
+    @property
+    def artifacts(self) -> tuple[StartedArtifact, ...]:
+        """The artifacts started in this request, each once, in order."""
+        ...
+
+
 if TYPE_CHECKING:
     from bomesh.agent.hooks import TurnHook
     from bomesh.agent.skills import SkillRegistry
@@ -442,6 +498,8 @@ class SessionServices:
     skills: SkillRegistry | None = None
     # Pre-finish hooks, asked in order when the model returns a final answer.
     hooks: tuple[TurnHook, ...] = ()
+    # Request-scoped CreateArtifact of quizzes (``create_quiz``), bound to the caller.
+    quiz_creator: QuizCreator | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -740,6 +798,9 @@ __all__ = [
     "FILE_WORK_LIMITS",
     "FileActivity",
     "PRESENT_TOOL_NAME",
+    "QuizCreator",
+    "QuizDifficulty",
+    "QuizRequest",
     "ShellCommandResult",
     "ShellRun",
     "AttachmentInput",
@@ -754,6 +815,7 @@ __all__ = [
     "SandboxArtifact",
     "SandboxMaterialization",
     "SandboxRuntime",
+    "StartedArtifact",
     "ResolvedStepSettings",
     "Session",
     "SessionConfiguration",

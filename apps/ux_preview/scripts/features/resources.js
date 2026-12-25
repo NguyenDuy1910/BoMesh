@@ -83,9 +83,9 @@
   }
   /** Knowledge page header: Browse is titled Knowledge, a library section by its name (the top row holds it). `center`: tools centred
       in the top row (Browse's search and Ask AI). */
-  function hubHeader(active, { actions = '', center = '' } = {}) {
+  function hubHeader(active, { actions = '', center = '', meta = '' } = {}) {
     const title = librarySections().find(t => t.id === active)?.label || 'Knowledge';
-    return pageHeader({ title, extra: demoChip(), actions, center });
+    return pageHeader({ title, extra: demoChip(), actions, center, meta });
   }
   /** Knowledge header entry point: Contribute (review before publishing) for contributors; otherwise upload to My files. */
   const uploadBtn = (v = 'secondary') => (canContribute() ? btn('Contribute', { v, icon: 'upload', act: 'contribute' }) : visibleKbs().some(k => k.personal) ? btn('Upload', { v, icon: 'upload', act: 'contribute', data: { private: '1' } }) : '');
@@ -285,7 +285,7 @@
     ]) + issuance(d);
   }
 
-  X.res = { trustChip, statusChip, saveBtn, moreBtn, provenance, conceptOrder, conceptChips, schemeRows, conceptsByScheme, issuance, demoChip, hubHeader, libraryNav, libraryTab, uploadBtn, row, rows, card, cover, blurb, matchPassage, details, canEditRes, linkableSpaces };
+  X.res = { trustChip, statusChip, saveBtn, moreBtn, provenance, conceptOrder, conceptChips, schemeRows, conceptsByScheme, issuance, demoChip, hubHeader, libraryNav, libraryTab, uploadBtn, row, rows, card, media: preview, cover, blurb, matchPassage, details, canEditRes, linkableSpaces };
 
   /* ═══════════════ Actions ═══════════════ */
   /** Knowledge dialogs validate on submit, then clear the error as soon as the field is filled (data-input="kn-revalidate"
@@ -338,6 +338,8 @@
       { label: 'Copy link', icon: 'link', run: () => A['res-copy-link']({ dataset: { id: d.id } }) },
       { label: 'Download', icon: 'download', run: () => X.downloadDocument?.(d) },
       ...(reader ? X.rdr?.panels?.(d, el) || [] : []),
+      // A private file reaches the team only through review (My files has no other way to share).
+      personal && isMine(d) && canContribute() && contributionTargets().length && { label: 'Share as knowledge…', icon: 'share', run: () => A['ctb-share']?.({ dataset: { id: d.id } }) },
     ].filter(Boolean);
     const use = readable ? useItems(d) : [];
     const head = [...reading, ...(use.length ? [{ section: 'Use in' }, ...use] : [])];

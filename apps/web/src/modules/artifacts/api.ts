@@ -190,6 +190,11 @@ export function getOperation(name: string): Promise<Operation> {
   return call(api.GET("/api/v1/operations/{operation}", { params: { path: { operation: resourceId(name) } } }));
 }
 
+/** CancelOperation: best effort; the operation ends with error CANCELLED (an artifact being generated is left FAILED). */
+export function cancelOperation(name: string): Promise<unknown> {
+  return call(api.POST("/api/v1/operations/{operation}:cancel", { params: { path: { operation: resourceId(name) } }, body: {} }));
+}
+
 /**
  * Polls an operation until `done` (or the signal aborts). Resolves with the
  * finished operation; a failed one still resolves — check `error`.

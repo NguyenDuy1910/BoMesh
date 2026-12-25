@@ -5,6 +5,8 @@ import type { Schema } from "@/lib/api/client";
 import { textOf } from "@/lib/i18n";
 import { isStaffRole } from "@/modules/spaces/types";
 
+import type { QuizFormat } from "./quiz";
+
 /**
  * Work kinds and workflows (preview `WORK_KINDS`, `WORKFLOWS`, `workflowsFor`).
  * A workflow is what a person starts ("Evidence review"); it produces an
@@ -158,4 +160,29 @@ export function newWorkHref({ workflow, space, docs, title }: { workflow?: Workf
   if (title) q.set("title", title);
   const s = q.toString();
   return s ? `/work/new?${s}` : "/work/new";
+}
+
+/** A quiz's setup, to set Practice up again in New chat ("New quiz", "Add documents"); each part is optional. */
+export interface PracticeSetup {
+  count?: number | "auto";
+  mix?: "easy" | "balanced" | "hard";
+  format?: QuizFormat;
+  minutes?: number;
+  focus?: string;
+}
+
+/**
+ * New chat in Practice with these documents and setup: `/chat?mode=practice&doc=a,b&count=&mix=&format=&minutes=&q=`
+ * (the focus is the composer's draft, `q`). ChatHome reads it once and ignores values Practice doesn't offer. IDs are bare.
+ */
+export function practiceHref(docs: readonly string[] = [], { count, mix, format, minutes, focus }: PracticeSetup = {}): string {
+  const q = new URLSearchParams({ mode: "practice" });
+  const ids = docs.map((d) => d.split("/").pop() ?? d).filter(Boolean);
+  if (ids.length) q.set("doc", ids.join(","));
+  if (count) q.set("count", String(count));
+  if (mix) q.set("mix", mix);
+  if (format) q.set("format", format);
+  if (minutes) q.set("minutes", String(minutes));
+  if (focus?.trim()) q.set("q", focus.trim());
+  return `/chat?${q.toString().replace(/%2C/g, ",")}`;
 }

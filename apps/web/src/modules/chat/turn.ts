@@ -506,6 +506,8 @@ const TOOL_KIND: Record<string, StepKind> = {
   materialize_sandbox_resource: "prepare",
   run_shell: "code",
   export_sandbox_file: "export",
+  // Starts a Work quiz; its card under the answer is the result.
+  create_quiz: "export",
 };
 
 /**

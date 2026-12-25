@@ -2,13 +2,18 @@
 
 import { Skeleton } from "@heroui/react";
 import clsx from "clsx";
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import type { KeyboardEvent } from "react";
 
 import { artifactsText } from "@/i18n/messages/artifacts";
+import { resourceId } from "@/lib/api/client";
 import { fmtSize } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
-import { FileIcon } from "@/components/ui";
+import { FileIcon, ItemIcon } from "@/components/ui";
+import { kindMeta } from "@/modules/work/kinds";
 
+import type { Artifact } from "../api";
 import { fileNameOf, formatLabel, revisionNumber } from "../model";
 import { useArtifact, useVersions } from "../queries";
 import { DownloadMenu } from "./ArtifactMenus";
@@ -21,11 +26,11 @@ export interface ArtifactCardProps {
   onOpen: (artifact: string) => void;
 }
 
-/** A file inside an answer (preview `wk-card`): icon, title, version · format · size, download. */
+/** A file inside an answer (preview `wk-card`): icon, title, version · format · size, download. A quiz the answer started opens its Work page instead. */
 export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardProps) {
   const query = useArtifact(name);
   const artifact = query.data;
-  const versions = useVersions(name, artifact?.revision);
+  const versions = useVersions(artifact?.kind === "QUIZ" ? null : name, artifact?.revision);
   const t = useMessages(artifactsText);
   if (query.isError) return null;
   if (!artifact) {
@@ -39,6 +44,7 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
       </div>
     );
   }
+  if (artifact.kind === "QUIZ") return <QuizCard artifact={artifact} />;
   const n = revisionNumber(artifact.revision);
   const current = versions.versions.find((v) => v.n === n) ?? versions.versions.at(-1);
   const title = artifact.displayName || t.file.untitled;
@@ -79,6 +85,26 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
         </span>
       ) : null}
     </div>
+  );
+}
+
+/** A quiz the answer started (create_quiz, preview `quizCard`): a link to `/work/{id}`, never the file panel. */
+function QuizCard({ artifact }: { artifact: Artifact }) {
+  const t = useMessages(artifactsText).card;
+  const meta = kindMeta("QUIZ");
+  const title = artifact.displayName || meta.label;
+  const state = artifact.state === "GENERATING" ? t.quizWriting : artifact.state === "FAILED" ? t.quizFailed : "";
+  return (
+    <Link className="wk-card wk-card--work" href={`/work/${resourceId(artifact.name)}`} aria-label={t.openQuiz(title)}>
+      <ItemIcon icon={meta.icon} tone={meta.tone} />
+      <div className="grow" style={{ minWidth: 0 }}>
+        <div className="wk-card__title truncate" translate="no">
+          {title}
+        </div>
+        <div className="t-xs muted truncate">{[t.quiz, state].filter(Boolean).join(" · ")}</div>
+      </div>
+      <ArrowRight className="i i-sm wk-card__go" aria-hidden />
+    </Link>
   );
 }
 

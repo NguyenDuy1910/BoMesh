@@ -110,6 +110,7 @@ const transform = (a, instr) => { const base = clone(latest(a)); return KIND(a.t
 /* ═══════════════ Planning a turn (canned, permission-aware) ═══════════════ */
 const SHEET_RX = /spreadsheet|excel|xlsx|csv|table of|filter|totals?\b|sum of|count|list (every|all)|analy[sz]e|clean/i;
 const DOC_RX = /\b(draft|write|memo|one.?pager|report|proposal|document|docx|letter|brief)\b/i;
+const QUIZ_RX = /\b(quiz|mock exam|test me|practi[cs]e questions)\b|trắc nghiệm|bài kiểm tra|bài luyện tập|thi thử/i;
 function targetArt(conv, q) {
   const arts = Object.values(D.artifacts).filter(a => a.conv === conv.id);
   const named = arts.find(a => q.includes(`“${a.title}”`) || q.toLowerCase().includes(a.title.toLowerCase()) || q.includes(a.file));
@@ -137,6 +138,19 @@ function plan(q, conv, files, mod, edit) {
   const seen = new Set();
   const work = C().flowOf(q, base).filter(s => s.k !== 'code').filter(s => { if (s.k !== 'read') return true; if (seen.has(s.label)) return false; seen.add(s.label); return true; });
   const sheetFile = files.find(f => ['xlsx', 'csv'].includes(f.type));
+  // Asking for a quiz (create_quiz): a Work quiz from this turn's documents (attached first, then what it found), started
+  // here without leaving the chat. Its card under the answer opens it; the format is chosen on its cover.
+  const quizDocs = [...new Set([...files.map(f => f.doc), ...base.citations.map(c => c.item)])].filter(id => id && docById(id) && X.work?.readable(id)).slice(0, 5);
+  if (!base.noResults && QUIZ_RX.test(q) && quizDocs.length && hasModule('work')) {
+    const ctx = { workflow: 'practice-quiz', space: null, sources: quizDocs, options: { count: 10, mix: 'balanced' } };
+    let title = '';
+    try { title = WORK_KINDS.quiz?.title?.(ctx) || ''; } catch (_) { /* default title */ }
+    const names = quizDocs.map(id => docTitle(docById(id)));
+    work.push({ k: 'skill', label: 'Read the instructions' }, { k: 'export', label: 'Created a quiz', d: plural(quizDocs.length, 'document') });
+    text = `I started a practice quiz from ${names.join(', ')}: 10 questions, each with the passage it comes from. It takes a moment; open it below when it’s ready.`;
+    const apply = () => [{ work: X.work.create({ ...ctx, title: title || WORKFLOWS['practice-quiz'].label, quiet: true }).id }];
+    return { text, citations: base.citations, noResults: null, partial: base.partial, next: null, gap: null, lowConf: false, work, apply };
+  }
   let apply = null;
   if (!base.noResults && sheetOk && (base.artifact || sheetFile || SHEET_RX.test(q))) {
     const claims = !!base.artifact || /reimburse|claim/i.test(q);
@@ -178,12 +192,18 @@ function afterStream(am, pl) {
 
 /* ═══════════════ Answer cards ═══════════════ */
 function cards(m) {
-  const refs = (m.artifacts || []).filter(r => art(r.id)); if (!refs.length) return '';
+  const refs = (m.artifacts || []).filter(r => (r.work ? X.work?.byId(r.work) : art(r.id))); if (!refs.length) return '';
   const p = panelState();
   return `<div class="wk-cards" role="group" aria-label="Files from this answer">${refs.map(r => {
+    if (r.work) return quizCard(X.work.byId(r.work));
     const a = art(r.id), rev = revOf(a, r.rev), last = latest(a);
     return `<div class="${cx('wk-card', p?.art === a.id && p.rev === rev.n && 'is-on')}" role="button" tabindex="0" data-act="wk-open" data-id="${a.id}" data-rev="${rev.n}" aria-label="Open ${esc(a.title)}${a.revs.length > 1 ? `, version ${rev.n}` : ''}">${fileIcon(a.type, 'lg')}<div class="grow"><div class="wk-card__title truncate">${esc(a.title)}</div><div class="t-xs muted truncate">${a.revs.length > 1 ? `Version ${rev.n} · ` : ''}${FMT[a.type] || a.type.toUpperCase()} · ${fmtSize(rev.size)}${last.n > rev.n ? ` · <span class="text-accent">Version ${last.n} available</span>` : ''}</div></div>${iconBtn('download', 'Download', { size: 'sm', menu: 'wk-dl', data: { id: a.id, rev: rev.n } })}</div>`;
   }).join('')}</div>`;
+}
+/** A quiz the answer started (create_quiz): it opens its Work page, never the file panel. */
+function quizCard(w) {
+  const state = w.status === 'generating' ? 'Writing questions' : w.status === 'failed' ? 'Not created' : '';
+  return `<a class="wk-card wk-card--work" href="#/work/${w.id}" aria-label="Open ${esc(w.title)}">${X.work.tile(w, 'lg')}<div class="grow"><div class="wk-card__title truncate" translate="no">${esc(w.title)}</div><div class="t-xs muted truncate">${esc(['Practice quiz', state].filter(Boolean).join(' · '))}</div></div>${ic('arrow-right', 'i-sm wk-card__go')}</a>`;
 }
 
 /* ═══════════════ A document revision's Structured Document (GetItemContent, mock) ═══════════════
@@ -580,7 +600,7 @@ function paintFiles(key) {
 async function addFiles(list, key = C().composerKey()) {
   const c = C().composer(key); const fresh = [];
   for (const raw of list) {
-    if (c.files.length >= MAX) { toast(`You can add up to ${MAX} files to one message.`, { tone: 'accent' }); break; }
+    if (c.files.length >= MAX) { toast(X.chatModes?.current() !== 'ask' && key === 'new' ? `Up to ${MAX} documents. Remove one to add another.` : `You can add up to ${MAX} files to one message.`, { tone: 'accent' }); break; }
     const name = raw.name, type = name.split('.').pop().toLowerCase();
     const f = { name, type, kind: 'upload', ready: false, progress: 0, size: raw.size || 120e3 };
     if (BLOCKED.test(name)) { f.error = 'Video and app files can’t be attached'; f.progress = null; }
@@ -620,10 +640,11 @@ document.addEventListener('drop', e => {
   e.preventDefault(); const fs = [...(e.dataTransfer?.files || [])].map(f => ({ name: f.name, size: f.size })); if (fs.length) addFiles(fs, zone.dataset.drop);
 });
 
-/* Add from knowledge: reference documents instead of re-uploading — to this message, or (wkPick.project) to a project.
+/* Add from knowledge: reference documents instead of re-uploading — to this message, to a New chat job's documents
+   (forMode: Practice, Study, Compare, Draft) or (wkPick.project) to a project.
    One scrollable option list grouped by collection; long groups show the newest few until expanded or searched. */
 const PICK_FEW = 5;
-function openPicker() { S.ui.wkPick = { q: '', sel: {}, more: {} }; openModal('wk-pick'); }
+function openPicker({ forMode = false } = {}) { S.ui.wkPick = { q: '', sel: {}, more: {}, forMode }; openModal('wk-pick'); }
 M['wk-pick'] = () => {
   const p = ui('wkPick', { q: '', sel: {}, more: {} }); p.more ??= {}; const q = p.q.trim().toLowerCase(), toks = tokens(p.q);
   const proj = p.project && X.projects?.byId(p.project), c = proj ? null : C().composer(C().composerKey());
@@ -645,10 +666,10 @@ M['wk-pick'] = () => {
     ${groups.length ? `<div class="option-list wk-pick__list" role="group" aria-label="Documents">${groups.map(group).join('')}</div>` : empty}</div>`;
   const left = Math.max(0, room - n);
   const footStart = p.tried && !n ? `<span class="field-error" role="alert">${ic('alert-circle')}<span>Select at least one document.</span></span>`
-    : room <= 0 ? `<span class="muted">${proj ? `This project already has ${X.projects.max} documents.` : `This message already has ${MAX} files.`}</span>`
+    : room <= 0 ? `<span class="muted">${proj ? `This project already has ${X.projects.max} documents.` : p.forMode ? `You’ve chosen ${MAX} documents, the most it can use.` : `This message already has ${MAX} files.`}</span>`
     : `<span class="muted">${n ? `${n} selected · ${left ? `you can add ${left} more` : 'that’s the limit'}` : `You can add ${room} more`}</span>`;
-  return { size: 'lg', icon: 'book', title: proj ? `Add documents to ${proj.name}` : 'Add from knowledge',
-    desc: proj ? 'New chats in this project start with these. Nothing is copied; access rules still apply.' : 'The assistant reads these where they are. Nothing is copied; access rules still apply.', body, footStart,
+  return { size: 'lg', icon: p.forMode ? 'library' : 'book', title: proj ? `Add documents to ${proj.name}` : p.forMode ? 'Choose from the library' : 'Add from knowledge',
+    desc: proj ? 'New chats in this project start with these. Nothing is copied; access rules still apply.' : p.forMode ? 'The assistant works only from the documents you choose. Nothing is copied; access rules still apply.' : 'The assistant reads these where they are. Nothing is copied; access rules still apply.', body, footStart,
     foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(n ? `Add ${plural(n, 'document')}` : 'Add documents', { v: 'primary', icon: 'plus', act: 'wk-pick-add' }) };
 };
 A['wk-pick-more'] = el => { ui('wkPick').more[el.dataset.kb] = true; refreshLayer(); };
@@ -663,5 +684,5 @@ A['wk-pick-add'] = () => {
   closeModal(); refresh(); C().focusComposer();
 };
 
-X.chatFiles = { plan, afterStream, migrate, cards, panel, chip: chipHtml, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks };
+X.chatFiles = { plan, afterStream, migrate, cards, panel, chip: chipHtml, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
 })();

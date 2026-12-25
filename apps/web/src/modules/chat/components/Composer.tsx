@@ -33,7 +33,8 @@ export function setDraft(key: string, value: string) {
   for (const l of draftListeners) l();
 }
 
-function useDraft(key: string): string {
+/** A place's draft, re-rendering only the caller when it changes. */
+export function useDraft(key: string): string {
   return useSyncExternalStore(subscribeDrafts, () => getDraft(key), () => "");
 }
 

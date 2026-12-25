@@ -14,13 +14,14 @@ from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 from uuid import UUID
 
-from sqlalchemy import Select, select
+from sqlalchemy import Select, and_, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh.db.engine import SessionFactory, transaction_scope
-from bomesh.db.models import Conversation, Message, MessageItem
+from bomesh.db.models import Artifact, Conversation, Item, Message, MessageItem
 from bomesh.errors import FailedPrecondition, InvalidArgument, NotFound
 from bomesh.iam.authorizer import WorkspaceRef
+from bomesh.services.collaboration.membership import member_space_ids
 from bomesh.services.conversations.citations import (
     citation_record,
     current_revisions,
@@ -156,7 +157,7 @@ async def _records(
 ) -> list[MessageRecord]:
     """``rows`` for the caller; a shared reader (``owner=False``) never sees feedback,
     and a turn citing a source they cannot read now is withheld (``available=False``)."""
-    artifacts = await _artifacts(session, [row.id for row in rows])
+    artifacts = await _artifacts(session, ctx, conversation.tenant_id, [row.id for row in rows])
     stored = await message_citations(session, (row.id for row in rows))
     summaries = await get_item_summaries(
         session,
@@ -196,15 +197,32 @@ async def _records(
     return records
 
 
-async def _artifacts(session: AsyncSession, message_ids: Sequence[UUID]) -> dict[UUID, tuple[UUID, ...]]:
+async def _artifacts(
+    session: AsyncSession, ctx: RequestContext, workspace_id: UUID, message_ids: Sequence[UUID]
+) -> dict[UUID, tuple[UUID, ...]]:
+    """Each message's artifacts the caller may open, in order.
+
+    The artifact read rule (``api_design.md`` "Artifact": the owner, or members of
+    its space when its audience is SPACE): a shared reader is never told the
+    name of an artifact they cannot open, as an absent one is not named.
+    """
     if not message_ids:
         return {}
+    spaces = await member_space_ids(session, workspace_id, ctx.user_id)
+    shared = and_(
+        Artifact.audience == "space",
+        Artifact.space_id.in_(spaces) if spaces else false(),
+        Item.deleted_at.is_(None),
+    )
     rows = await session.execute(
         select(MessageItem.message_id, MessageItem.item_id)
+        .join(Item, Item.id == MessageItem.item_id)
+        .join(Artifact, Artifact.item_id == MessageItem.item_id)
         .where(
             MessageItem.message_id.in_(message_ids),
             MessageItem.relation_type == "artifact",
             MessageItem.deleted_at.is_(None),
+            or_(Item.owner_user_id == ctx.user_id, shared),
         )
         .order_by(MessageItem.message_id, MessageItem.position)
     )

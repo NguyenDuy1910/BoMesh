@@ -388,7 +388,7 @@
     goThen(to, () => openGate({ mode: 'plain', ws: S.ws, path: to, action: null, resume: null, away: false }, prefill));
   }
   /** The one sentence naming the action. A document or a space is named only when the visitor can see it. */
-  const GATE_SENTENCES = { ask: 'Sign in to ask the assistant.', contribute: 'Sign in to submit a document.', project: 'Sign in to start a project.', request: 'Sign in to make a request.' };
+  const GATE_SENTENCES = { ask: 'Sign in to ask the assistant.', contribute: 'Sign in to submit a document.', project: 'Sign in to start a project.', request: 'Sign in to make a request.', practice: 'Sign in to create your quiz.', study: 'Sign in to create your study guide.', compare: 'Sign in to build your comparison.', draft: 'Sign in to write your draft.' };
   function gateSentence(action, ws) {
     const d = action?.doc && docById(action.doc);
     if (d && canOpenRes(d)) return `Sign in to open “${docTitle(d)}”.`;

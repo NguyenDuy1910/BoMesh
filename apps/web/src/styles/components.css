@@ -388,7 +388,9 @@ input[type="radio"]:focus-visible + .radio__control { box-shadow: 0 0 0 2px var(
    in a row (preview: icon · text block). */
 .modal__header { flex-direction: column; align-items: stretch; gap: 0; padding: var(--space-6) 56px 0 var(--space-6); }
 .modal__header:has(> .modal__icon) { flex-direction: row; align-items: flex-start; gap: 14px; }
-.modal__body { margin: 0; padding: var(--space-5) var(--space-6) var(--space-6); overflow-y: auto; min-height: 0; flex: 1 1 auto; }
+/* A modal body scrolls down only: overflow-y alone would make it scroll sideways too, so a few pixels of overhang (an
+   embedded widget, a focus ring) became a horizontal scrollbar. Wide content scrolls in its own box. */
+.modal__body { margin: 0; padding: var(--space-5) var(--space-6) var(--space-6); overflow: hidden auto; min-height: 0; flex: 1 1 auto; }
 .modal__header + .modal__footer { margin-top: var(--space-5); }
 .modal__footer { margin: 0; padding: 14px 24px; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--separator); background: color-mix(in oklab, var(--surface-secondary) 55%, var(--overlay)); }
 .modal__close-trigger { top: 18px; inset-inline-end: 16px; }

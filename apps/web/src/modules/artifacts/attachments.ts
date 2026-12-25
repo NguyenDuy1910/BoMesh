@@ -82,7 +82,8 @@ export interface ComposerAttachments {
   ready: boolean;
   /** Item names for `ConverseRequest.attachments`. */
   attachments: string[];
-  addFiles: (files: FileList | File[]) => void;
+  /** `fullText`: what to say when the files pass the limit (a message's files by default). */
+  addFiles: (files: FileList | File[], options?: { fullText?: string }) => void;
   addRefs: (items: Item[]) => void;
   remove: (index: number) => void;
   clear: () => void;
@@ -101,13 +102,13 @@ export function useComposerFiles(key: string): ComposerAttachments {
   const files = useSyncExternalStore(subscribe, () => stores.get(storeKey) ?? EMPTY, () => EMPTY);
 
   const addFiles = useCallback(
-    (list: FileList | File[]) => {
+    (list: FileList | File[], { fullText }: { fullText?: string } = {}) => {
       const t = textOf(artifactsText).attach;
       const current = [...(stores.get(storeKey) ?? [])];
       const fresh: { file: File; entry: ComposerFile }[] = [];
       for (const file of Array.from(list)) {
         if (current.length >= MAX_ATTACHMENTS) {
-          toast(t.tooMany(MAX_ATTACHMENTS), { tone: "accent" });
+          toast(fullText ?? t.tooMany(MAX_ATTACHMENTS), { tone: "accent" });
           break;
         }
         const entry: ComposerFile = { key: `f${++seq}`, name: file.name, mime: mimeOf(file), kind: "upload", ready: false, progress: 0 };

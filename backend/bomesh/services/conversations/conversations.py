@@ -54,7 +54,7 @@ from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.idempotency import Idempotency
 from bomesh.services.kernel.listing import ListQuery
 from bomesh.services.kernel.retention import require_restorable
-from bomesh.services.kernel.workspaces import WorkspaceResolver
+from bomesh.services.kernel.workspaces import WorkspaceResolver, module_enabled
 from bomesh.services.workspaces.settings import assistant_settings
 from bomesh.services.workspaces.shares import conversation_shared_with
 
@@ -271,7 +271,7 @@ class ConversationResourceService:
         becomes the stored user message's ID; an ID already used is
         ``ALREADY_EXISTS``, so a resent request never starts a second turn.
         """
-        await self._resolver.open(
+        workspace = await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.converse", write=True
         )
         text = message.strip()
@@ -314,13 +314,14 @@ class ConversationResourceService:
                 assistant.instructions, assistant.answer_length
             ),
             file_work=assistant.file_work,
+            work_module=module_enabled(workspace, "work"),
             metadata={
                 "conversation": conversation_name(workspace_id, code),
                 "message": message_name(workspace_id, code, message_id),
                 "question": message_name(workspace_id, code, question_id),
             },
         )
-        return await self._chat().stream_turn(ctx.in_workspace(workspace_id), turn)
+        return await self._chat().stream_turn(ctx, workspace_id, turn)
 
 
 # -- Loading ---------------------------------------------------------------------

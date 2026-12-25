@@ -16,6 +16,7 @@ from bomesh.agent import (
     Session,
     SessionConfiguration,
     SessionServices,
+    QuizCreator,
     ResourceResolver,
     SandboxRuntime,
     TextInput,
@@ -81,6 +82,7 @@ class Agent:
         self,
         resource_resolver: ResourceResolver | None,
         sandbox_runtime: SandboxRuntime | None,
+        quiz_creator: QuizCreator | None,
     ) -> Session:
         return Session(
             self.configuration,
@@ -92,6 +94,7 @@ class Agent:
                 tracer=self._tracer,
                 skills=self._skills,
                 hooks=self._hooks,
+                quiz_creator=quiz_creator,
             ),
             ContextManager(configuration=self.configuration, skills=self._skills),
         )
@@ -103,6 +106,7 @@ class Agent:
         *,
         resource_resolver: ResourceResolver | None = None,
         sandbox_runtime: SandboxRuntime | None = None,
+        quiz_creator: QuizCreator | None = None,
     ) -> AsyncIterator[AgentStreamEvent]:
         """Yield ordered response state mutations for one conversation turn.
 
@@ -130,7 +134,7 @@ class Agent:
             return
 
         session = self._session(
-            resource_resolver or self._resource_resolver, sandbox_runtime
+            resource_resolver or self._resource_resolver, sandbox_runtime, quiz_creator
         )
         settings = ResolvedStepSettings(
             model=self.configuration.model,

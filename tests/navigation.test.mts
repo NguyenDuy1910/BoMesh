@@ -61,11 +61,12 @@ const admin = access(
   ["spaces", "work", "requests"],
 );
 
-test("everyone gets Knowledge then New chat; Requests follows its module; Work (a later phase) shows as coming soon", () => {
-  assert.deepEqual(ids(memberNav(member)), ["knowledge", "chat", "work"]);
-  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["knowledge", "chat", "work", "requests"]);
+test("everyone gets Knowledge then New chat; Work and Requests follow their modules; nothing is held back as coming soon", () => {
+  assert.deepEqual(ids(memberNav(member)), ["knowledge", "chat"]);
+  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["knowledge", "chat", "requests"]);
+  assert.deepEqual(ids(memberNav(access([], ["work"]))), ["knowledge", "chat", "work"]);
   assert.deepEqual(ids(memberNav(admin)), ids(MEMBER_NAV));
-  assert.deepEqual(memberNav(member).filter(isComingSoon).map((i) => i.id), ["work"]);
+  assert.deepEqual(MEMBER_NAV.filter(isComingSoon).map((i) => i.id), []);
 });
 
 test("Your work: Projects only while projects are available, Spaces with its module, My contributions for contributors", () => {
@@ -189,6 +190,10 @@ test("permission is checked before the module, and gated routes render a state i
   assert.equal(routeGate(matchRoute("/spaces"), member), "module");
   assert.equal(routeGate(matchRoute("/space/s1"), admin), null);
   assert.equal(routeGate(matchRoute(LANDING_PATH), member), null);
+  for (const path of ["/work", "/work/new", "/work/w1"]) {
+    assert.equal(routeGate(matchRoute(path), member), "module", path);
+    assert.equal(routeGate(matchRoute(path), admin), null, path);
+  }
 });
 
 test("a visitor opens the member sidebar's pages and documents as they are; any other workspace page is gated", () => {

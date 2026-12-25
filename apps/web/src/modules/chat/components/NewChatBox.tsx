@@ -1,47 +1,40 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { CircleCheck, FileText, List, MessageSquare, Sparkles, Table2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
+import { SectionTabs } from "@/components/ui/SectionTabs";
 import { Tip } from "@/components/ui/Tip";
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { useComposerFiles, useFileDrop } from "@/modules/artifacts";
+import { MAX_ATTACHMENTS, useComposerFiles, useFileDrop, type ComposerAttachments } from "@/modules/artifacts";
 import { useRequireMember } from "@/modules/auth/gate";
 import { useMemberHome } from "@/modules/member-home/queries";
 import { useMySpaces } from "@/modules/spaces";
 import { newWorkHref, workflowsFor } from "@/modules/work/kinds";
 
 import type { ConversationScope } from "../api";
+import { openAsk, setNewChatStart, useNewChatStart, type ChatMode } from "../newChat";
 import { useAssistant } from "../queries";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
 import { Composer, setDraft } from "./Composer";
+import { PracticeBox } from "./PracticeBox";
 import { useScope } from "./ScopePicker";
 
-/* The new-chat composer's scope and project survive navigation like its draft (preview `composer('new')`). */
-interface NewChatStart {
-  scope: ConversationScope;
-  project: string | null;
-}
-let newChatStart: NewChatStart = { scope: {}, project: null };
-const listeners = new Set<() => void>();
-
-/** Sets the new-chat composer's scope and project (URL entry on `/chat`). */
-export function setNewChatStart(next: Partial<NewChatStart>) {
-  newChatStart = { ...newChatStart, ...next };
-  for (const l of listeners) l();
+/** Practice is offered while the Work module and its QUIZ workflow are on (Settings › Workspace setup). */
+function usePracticeOn(): boolean {
+  const { hasModule, settings } = useWorkspace();
+  return hasModule("work") && workflowsFor(settings).some((w) => w.id === "QUIZ");
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-function useNewChatStart(): NewChatStart {
-  return useSyncExternalStore(subscribe, () => newChatStart, () => newChatStart);
+/** The mode New chat shows: Practice falls back to Ask while it isn't offered. */
+export function useChatMode(): ChatMode {
+  const { mode } = useNewChatStart();
+  const practiceOn = usePracticeOn();
+  return mode === "practice" && practiceOn ? "practice" : "ask";
 }
 
 /** Puts the caret at the end of the composer's text. */
@@ -55,14 +48,27 @@ export function focusComposer() {
 }
 
 /**
- * Starts a conversation (New chat, `#chat-ask`: the product tour's first target): the large composer with its scope and
- * attachments, a drop zone for files, then one row of suggestions. Sending creates the conversation and opens its thread.
- * A visitor writes freely; sending asks them to sign in first, then the question is sent as written.
+ * Starts a conversation or a quiz (New chat, `#chat-ask`: the product tour's first target). The mode selector (underline
+ * tabs, shown while Practice is offered) switches the box between Ask and Practice; both keep the same documents and typed
+ * text. Ask: the large composer with its scope and attachments, then one row of suggestions; sending creates the
+ * conversation and opens its thread. Practice: `PracticeBox`. The whole box takes dropped files. A visitor writes freely;
+ * sending asks them to sign in first, then the question is sent as written.
  */
 export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
-  const files = useComposerFiles("new");
+  const tt = useMessages(chatText);
+  const t = tt.modes;
+  const composerFiles = useComposerFiles("new");
+  const { scope, project, practice, leftOut } = useNewChatStart();
+  const mode = useChatMode();
+  const practiceOn = usePracticeOn();
+  /* Practice counts documents, not a message's files: adding past the limit says so in its words (preview `tooMany`). */
+  const full = tt.practice.tooMany(MAX_ATTACHMENTS);
+  const practiceFiles = useMemo<ComposerAttachments>(
+    () => ({ ...composerFiles, addFiles: (list) => composerFiles.addFiles(list, { fullText: full }) }),
+    [composerFiles, full],
+  );
+  const files = mode === "practice" ? practiceFiles : composerFiles;
   const drop = useFileDrop(files);
-  const { scope, project } = useNewChatStart();
   const { start, pending } = useStartConversation();
   const requireMember = useRequireMember();
 
@@ -78,33 +84,84 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
   return (
     <div className="chat-start chat-drop" id="chat-ask" {...drop.dropProps}>
       {drop.overlay}
-      <Composer
-        lg
-        draftKey="new"
-        attachments={files}
-        scope={scope}
-        onScopeChange={(next) => setNewChatStart({ scope: next })}
-        autoFocus={autoFocus}
-        onSend={(question) => requireMember("ask", () => void send(question))}
-      />
-      <Suggestions
-        scope={scope}
-        onPrompt={(prompt) => {
-          setDraft("new", prompt);
-          focusComposer();
-        }}
-      />
+      {practiceOn ? (
+        <SectionTabs
+          className="chat-modes"
+          label={t.label}
+          active={mode}
+          keyboardActivation="manual"
+          items={[
+            { id: "ask", label: t.ask, icon: MessageSquare },
+            { id: "practice", label: t.practice, icon: CircleCheck },
+          ]}
+          onChange={(id) => {
+            setNewChatStart({ mode: id as ChatMode });
+            focusComposer();
+          }}
+        />
+      ) : null}
+      {mode === "practice" ? (
+        <PracticeBox
+          files={files}
+          options={practice}
+          onOptions={(next) => setNewChatStart({ practice: { ...practice, ...next } })}
+          leftOut={leftOut}
+          onCreated={openAsk}
+          autoFocus={autoFocus}
+        />
+      ) : (
+        <>
+          <Composer
+            lg
+            draftKey="new"
+            attachments={files}
+            scope={scope}
+            onScopeChange={(next) => setNewChatStart({ scope: next })}
+            autoFocus={autoFocus}
+            onSend={(question) => requireMember("ask", () => void send(question))}
+          />
+          <Suggestions
+            scope={scope}
+            attached={files.attachments.length + files.files.length > 0}
+            practiceOn={practiceOn}
+            onPrompt={(prompt) => {
+              setDraft("new", prompt);
+              focusComposer();
+            }}
+          />
+        </>
+      )}
     </div>
   );
 }
 
+/** What a question can ask for (preview `INTENTS`). Quiz me is left out while Practice is offered (its tab does that job,
+ * as a work item); Create a file while the assistant may not create files. */
+const INTENTS = [
+  { id: "summary", icon: List },
+  { id: "compare", icon: Table2 },
+  { id: "quiz", icon: CircleCheck },
+  { id: "file", icon: FileText },
+] as const;
+
 /**
  * One suggestion area under the composer, as short labels (preview `suggestions`): a chosen space (or one collection that a
- * space of yours has among its materials) with AI workflows shows its workflows; otherwise the starter prompts for your role
- * (a visitor: the assistant's every-role starters).
- * A starter fills the box without sending; its full prompt shows on hover.
+ * space of yours has among its materials) with AI workflows shows its workflows; otherwise what a question can ask for
+ * (INTENTS), then the starter prompts for your role (a visitor: the assistant's every-role starters), six at most.
+ * Either fills the box without sending — an intent as a sentence to finish, or a whole one about the attached documents —
+ * and its full prompt shows on hover.
  */
-function Suggestions({ scope, onPrompt }: { scope: ConversationScope; onPrompt: (prompt: string) => void }) {
+function Suggestions({
+  scope,
+  attached,
+  practiceOn,
+  onPrompt,
+}: {
+  scope: ConversationScope;
+  attached: boolean;
+  practiceOn: boolean;
+  onPrompt: (prompt: string) => void;
+}) {
   const t = useMessages(chatText);
   const { settings, hasModule, visitor } = useWorkspace();
   const where = useScope(scope);
@@ -129,11 +186,22 @@ function Suggestions({ scope, onPrompt }: { scope: ConversationScope; onPrompt: 
       </div>
     );
 
+  const fileWork = assistant.data?.capabilities?.fileWork === true;
+  const intents = INTENTS.filter((x) => (x.id !== "quiz" || !practiceOn) && (x.id !== "file" || fileWork));
   const prompts: readonly { title?: string; prompt?: string }[] = (visitor ? assistant.data?.starterPrompts : home.data?.starterPrompts) ?? [];
-  const starters = prompts.filter((s) => s.prompt?.trim()).slice(0, 4);
-  if (!starters.length) return null;
+  const starters = prompts.filter((s) => s.prompt?.trim()).slice(0, 6 - intents.length);
   return (
     <div className="chat-starters" id="chat-starters" role="group" aria-label={t.home.suggested}>
+      {intents.map(({ id, icon: Icon }) => {
+        const it = t.home.intents[id];
+        const prompt = attached ? it.attached : it.open;
+        return (
+          <Pill key={id} tip={prompt.trim()} onClick={() => onPrompt(prompt)}>
+            <Icon className="i i-sm" aria-hidden />
+            <span className="truncate">{it.label}</span>
+          </Pill>
+        );
+      })}
       {starters.map((s, i) => (
         <Pill key={`${s.title}-${i}`} tip={s.title ? s.prompt : undefined} onClick={() => onPrompt(s.prompt!.trim())}>
           <Sparkles className="i i-sm" aria-hidden />

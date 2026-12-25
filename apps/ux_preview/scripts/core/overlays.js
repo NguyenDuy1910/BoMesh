@@ -33,7 +33,7 @@ function renderLayer(fromRender) {
   if (S.menu) {
     h += `<div class="menu" role="menu" id="menu" data-anim="menu:${S.menu.key}" style="left:${S.menu.x}px;top:${S.menu.y}px">${S.menu.items.map((it, i) =>
       it.sep ? '<div class="menu-separator" role="separator"></div>'
-        : it.section ? `<div class="menu-section">${esc(it.section)}</div>`
+        : it.section ? `<div class="menu-section">${it.icon ? ic(it.icon, 'i-sm') : ''}${esc(it.section)}</div>`
           : `<button type="button" class="${cx('menu-item', it.danger && 'menu-item--danger', it.back && 'menu-item--back')}" role="${it.checked != null ? 'menuitemradio' : 'menuitem'}" ${it.checked != null ? `aria-checked="${!!it.checked}"` : ''} ${it.sub ? 'aria-haspopup="menu"' : ''} data-mi="${i}" ${it.disabled ? 'disabled' : ''}>${it.html || ((it.icon ? ic(it.icon) : '') + `<span class="grow truncate">${esc(it.label)}</span>` + (it.meta ? `<span class="menu-item__meta">${esc(it.meta)}</span>` : ''))}${it.checked ? `<span class="menu-item__check">${ic('check')}</span>` : ''}${it.sub ? `<span class="menu-item__trail">${ic('chevron-right')}</span>` : ''}</button>`).join('')}</div>`;
   }
   const layer = $('#layer');

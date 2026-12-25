@@ -59,7 +59,7 @@
       const sp = spaceById(w.space);
       if (w.kind === 'quiz' && w.status === 'published' && w.visibility === 'space' && sp && spaceRole(sp) && !isSpaceStaff(sp) && !attempted(w) && (!w.due || w.due > now())) {
         const n = w.data?.questions?.length || 0;
-        out.push({ id: 'quiz-' + w.id, icon: WORKFLOWS[w.workflow]?.icon || 'list', tone: 'info', title: `New quiz in ${sp.name}: ${w.title}`, body: [plural(n, 'question'), w.data?.timeLimit && `${w.data.timeLimit} min`, w.due && `closes ${fmtDateTime(w.due)}`].filter(Boolean).join(' · '), at: w.published || w.updated, due: w.due, to: '/work/' + w.id, needs: true, quiz: true, space: sp.id });
+        out.push({ id: 'quiz-' + w.id, icon: WORKFLOWS[w.workflow]?.icon || 'list', tone: 'info', title: `New quiz in ${sp.name}: ${w.title}`, body: [plural(n, 'question'), w.due && `closes ${fmtDateTime(w.due)}`].filter(Boolean).join(' · '), at: w.published || w.updated, due: w.due, to: '/work/' + w.id, needs: true, quiz: true, space: sp.id });
       }
       const st = w.data?.stats;
       if (w.kind === 'quiz' && w.owner === me().id && w.status === 'published' && st?.attempts > 0) {

@@ -118,8 +118,9 @@
   /** Flagged documents waiting for a confirmation: Documents → All, Assessment: Needs review. */
   const showHeld = { label: 'Review', run: () => go(docsHref('all', { assess: 'needs' })) };
   /** A few documents at once (a row's fix, My files, publishing): one toast when they're done. `mode` 'index' only
-      indexes (publishing an analyzed document reuses its analysis). */
-  function processDocs(docs, { msg, quiet, mode } = {}) {
+      indexes (publishing an analyzed document reuses its analysis). `notify: false`: work the system starts on its own (My files
+      prepares every upload): the page shows each file's state, so only a failure toasts. */
+  function processDocs(docs, { msg, quiet, mode, notify = true } = {}) {
     docs = docs.filter(processable);
     if (!docs.length) return 0;
     const now = Date.now();
@@ -139,11 +140,13 @@
       const okSub = ok.filter(isCandidate), okOwn = ok.filter(own), rest = ok.filter(d => !own(d) && !isCandidate(d));
       const okPub = rest.filter(d => d.status === 'ready'), okAn = rest.filter(d => d.status === 'analyzed'), held = rest.filter(d => d.status === 'held');
       const done = (list, one, many, noun = 'document') => list.length && toast(list.length === 1 ? one.replace('{0}', list[0].name) : many.replace('{0}', plural(list.length, noun)), { action: list.length === 1 ? { label: 'Open', run: () => go('/doc/' + list[0].id) } : undefined });
-      done(okPub, '{0} is processed', '{0} are processed');
-      done(okAn, '{0} is analyzed. It’s indexed once it’s published.', '{0} are analyzed. They’re indexed once they’re published.');
-      done(okOwn, '{0} is ready', '{0} are ready', 'file');
-      if (held.length) toast(held.length === 1 ? `${held[0].name} is waiting for your confirmation before it’s indexed` : `${plural(held.length, 'document')} are waiting for your confirmation before they’re indexed`, { tone: 'accent', action: showHeld });
-      if (okSub.length) toast(okSub.length === 1 ? `${okSub[0].name} is processed and ready for review` : `${plural(okSub.length, 'submission')} are processed and ready for review`, { action: reviewNow(okSub) });
+      if (notify) {
+        done(okPub, '{0} is processed', '{0} are processed');
+        done(okAn, '{0} is analyzed. It’s indexed once it’s published.', '{0} are analyzed. They’re indexed once they’re published.');
+        done(okOwn, '{0} is ready', '{0} are ready', 'file');
+        if (held.length) toast(held.length === 1 ? `${held[0].name} is waiting for your confirmation before it’s indexed` : `${plural(held.length, 'document')} are waiting for your confirmation before they’re indexed`, { tone: 'accent', action: showHeld });
+        if (okSub.length) toast(okSub.length === 1 ? `${okSub[0].name} is processed and ready for review` : `${plural(okSub.length, 'submission')} are processed and ready for review`, { action: reviewNow(okSub) });
+      }
       bad.forEach(d => toast(own(d) ? `Couldn’t prepare ${d.name}` : `Couldn’t process ${d.name}`, { tone: 'danger', action: own(d) || !can('knowledge.manage') || !canReviewKb(kbById(d.kb)) ? { label: 'Open', run: () => go('/doc/' + d.id) } : showFailed }));
     }, 450);
     return docs.length;
@@ -566,6 +569,23 @@
     ['Julia Chen', 'Marketing', 'Printing', 460, 'Aug 14'], ['Tuan Le', 'Engineering', 'Meals', 155, 'Aug 2'],
   ];
   const AUTHORED = {
+    /* UTE's sample exam paper (with its answers): New chat's Quiz and Study cite these exact lines (data/campus.js STUDY_BANK). */
+    'ute-csdl-de2025': () => build(b => {
+      b.page(1).title('Đề thi giữa kỳ — Cơ sở dữ liệu (IT3090)', 'Trường Đại học UTE · Khoa Công nghệ Thông tin · Học kỳ 1, năm học 2025–2026')
+        .p('Đề thi gồm 5 câu, mỗi câu 2 điểm, thời gian làm bài 60 phút; nội dung gồm đại số quan hệ, SQL và chuẩn hóa lược đồ.')
+        .p('Cho các lược đồ SinhVien(MaSV, HoTen, MaLop), HocPhan(MaHP, TenHP, MaKhoa) và DangKy(MaSV, MaHP, Diem).')
+        .h('Câu 1 — Đại số quan hệ (2 điểm)').p('Viết biểu thức đại số quan hệ tìm họ tên các sinh viên đã đăng ký học phần IT3090.')
+        .p('Đáp án Câu 1: π HoTen (σ MaHP = \'IT3090\' (SinhVien ⋈ DangKy)); phép chọn lọc các bộ đăng ký IT3090, phép chiếu giữ lại cột HoTen.');
+      b.page(2).h('Câu 2 — Phép chia (2 điểm)').p('Tìm mã các sinh viên đã đăng ký tất cả học phần của khoa Công nghệ Thông tin.')
+        .p('Đáp án Câu 2: DangKy[MaSV, MaHP] ÷ HocPhan[MaHP] trả về những MaSV xuất hiện cùng mọi MaHP của khoa.');
+      b.page(3).h('Câu 3 — SQL (2 điểm)').p('Viết câu lệnh SQL liệt kê các học phần có từ 40 sinh viên đăng ký trở lên.')
+        .p('Đáp án Câu 3: SELECT MaHP, COUNT(MaSV) FROM DangKy GROUP BY MaHP HAVING COUNT(MaSV) >= 40; điều kiện trên nhóm phải đặt trong HAVING, không đặt trong WHERE.')
+        .p('Lưu ý: LEFT JOIN giữ lại mọi sinh viên kể cả khi không có bộ tương ứng trong DangKy; các cột của DangKy khi đó nhận giá trị NULL.');
+      b.page(4).h('Câu 4 — Dạng chuẩn (2 điểm)').p('Cho lược đồ R(MaSV, MaHP, TenSV, Diem) với khóa chính (MaSV, MaHP) và phụ thuộc hàm MaSV → TenSV. Xác định dạng chuẩn cao nhất của R và tách nếu cần.')
+        .p('Đáp án Câu 4: R đạt 1NF nhưng không đạt 2NF vì TenSV phụ thuộc vào một phần của khóa chính; tách thành SinhVien(MaSV, TenSV) và Diem(MaSV, MaHP, Diem).');
+      b.page(5).h('Câu 5 — Bao đóng và khóa (2 điểm)').p('Cho R(A, B, C) với F = {A → B, B → C}. Tính bao đóng A⁺ và cho biết A có phải là khóa của R không; R đạt dạng chuẩn nào?')
+        .p('Đáp án Câu 5: A⁺ = {A, B, C} nên A là khóa; R vi phạm 3NF do phụ thuộc bắc cầu A → B → C.');
+    }),
     'd-hr-travel': () => build(b => {
       b.page(1).title('Travel & Expense Policy', 'Northwind Group · People Ops · Version 6, effective January 1, 2026')
         .h('Purpose').p('This policy explains how to plan business travel, what Northwind pays for, and how to claim it back. It aims to keep travel *safe, fair and cost-conscious*.')

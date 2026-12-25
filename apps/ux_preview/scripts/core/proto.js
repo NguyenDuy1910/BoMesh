@@ -63,6 +63,7 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'wsadmin', title: 'Configure the workspace', run: () => go('/settings?tab=setup') },
   { ws: 'ws-finx', who: 'wsadmin', title: 'Manage the workspace’s invite links', run: () => goThen('/people', () => A['sh-invite']?.({ dataset: { type: 'workspace' } })) },
   { ws: 'ws-campus', who: 'newstudent', title: 'First week: what to ask, read and save', run: () => go('/chat') },
+  { ws: 'ws-campus', who: 'student', title: 'Practise from an exam paper', run: () => go('/chat?mode=practice') },
   { ws: 'ws-campus', who: 'student', title: 'Find a form on the university map (faculty › department › major)', run: () => go('/knowledge/map') },
   { ws: 'ws-campus', who: 'lecturer', title: 'Look after your department’s materials on the knowledge map', run: () => go('/knowledge/map') },
   { ws: 'ws-campus', who: 'campusadmin', title: 'Check how faculties, offices and forms are organised', run: () => go('/knowledge/map') },

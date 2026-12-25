@@ -96,13 +96,16 @@ const activeKey = (user: string) => `bomesh.workspace.${resourceId(user)}`;
 
 /**
  * The shell's last context on this device (workspace list, membership, settings, permissions; never documents), so a
- * reload draws the sidebar and header at once and only the page's own data loads. Always refetched on mount; dropped
- * when the session ends or switches account (`forgetShellContexts`), and ignored once another workspace is chosen.
+ * reload draws the sidebar and header at once and only the page's own data loads. Kept for whoever is on this device —
+ * the signed-in user, or a visitor (`VISITOR`) — and for whichever workspace was on screen, their own or a previewed
+ * public one. Always refetched on mount; dropped when the session ends or switches account (`forgetShellContexts`), and
+ * ignored once another workspace is chosen.
  */
 const CONTEXT_PREFIX = "bomesh.shellContext.";
-const contextKey = (user: string) => `${CONTEXT_PREFIX}${resourceId(user)}`;
+const VISITOR = "visitor";
+const contextKey = (user: string | undefined) => `${CONTEXT_PREFIX}${user ? resourceId(user) : VISITOR}`;
 
-function keepShellContext(user: string, loaded: Loaded | null) {
+function keepShellContext(user: string | undefined, loaded: Loaded | null) {
   try {
     if (loaded) window.localStorage.setItem(contextKey(user), JSON.stringify(loaded));
     else window.localStorage.removeItem(contextKey(user));
@@ -112,12 +115,13 @@ function keepShellContext(user: string, loaded: Loaded | null) {
 }
 
 function keptShellContext(user: string | undefined): Loaded | undefined {
-  // A previewed public workspace is on screen instead of the remembered one: nothing kept applies.
-  if (!user || typeof window === "undefined" || previewedWorkspace()) return undefined;
+  if (typeof window === "undefined") return undefined;
   try {
+    // The workspace that will open: a previewed public one, else the user's remembered one. A context kept for another
+    // workspace would draw the wrong sidebar, so it is not used.
+    const opening = previewedWorkspace() ?? (user ? window.localStorage.getItem(activeKey(user)) : null);
     const kept = JSON.parse(window.localStorage.getItem(contextKey(user)) ?? "null") as Loaded | null;
-    const remembered = window.localStorage.getItem(activeKey(user));
-    return kept?.workspace?.name && resourceId(kept.workspace.name) === remembered ? kept : undefined;
+    return opening && kept?.workspace?.name && resourceId(kept.workspace.name) === opening ? kept : undefined;
   } catch {
     return undefined;
   }
@@ -304,6 +308,14 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
  * authorizes each call.
  */
 async function loadWorkspace(queryClient: QueryClient): Promise<Loaded | null> {
+  const user = getSession()?.user.name;
+  const loaded = await resolveWorkspaceContext(queryClient);
+  // Whatever opened — the user's own workspace or a previewed public one — draws the next reload at once.
+  keepShellContext(user, loaded);
+  return loaded;
+}
+
+async function resolveWorkspaceContext(queryClient: QueryClient): Promise<Loaded | null> {
   const session = getSession();
   const preview = previewedWorkspace();
   if (!session) return loadVisitor(preview, [], true);
@@ -326,15 +338,10 @@ async function loadWorkspace(queryClient: QueryClient): Promise<Loaded | null> {
   }
   chosen ??= await resolveWorkspace(workspaces, queryClient);
   const workspace = workspaces.find((w) => resourceId(w.name) === chosen);
-  if (!workspace || !chosen) {
-    keepShellContext(user, null);
-    return workspaces.length ? null : loadVisitor(null, workspaces, true);
-  }
+  if (!workspace || !chosen) return workspaces.length ? null : loadVisitor(null, workspaces, true);
   const context = early && chosen === remembered ? await early : await loadContext(chosen);
   window.localStorage.setItem(activeKey(user), chosen);
-  const loaded: Loaded = { workspaces, workspace, ...context };
-  keepShellContext(user, loaded);
-  return loaded;
+  return { workspaces, workspace, ...context };
 }
 
 export const workspaceQueryKey = ["workspace-context"] as const;

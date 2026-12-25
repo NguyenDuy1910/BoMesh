@@ -926,7 +926,7 @@ deleted conversation is NOT_FOUND to readers), List (own; filter `name` (batch r
 | Method | HTTP | Rule |
 | --- | --- | --- |
 | ConverseConversation | `POST …/conversations/{conversation}:converse` `{message, attachments[] (readable document items; uploads are CreateItem with `purpose: CONVERSATION_ATTACHMENT` in the caller's personal collection), replaceFromMessage, editArtifact (a FILE of this conversation the message asks to change: the assistant writes its changed file under the same name, its next revision; asking for changes to a file in chat is always this turn), clientMessageId (client-generated UUID: the stored user message's ID and the turn's idempotency key; reused → ALREADY_EXISTS)}` → `text/event-stream` (OpenResponses events; `response.created` metadata names the assistant `message` and the user `question`) | owner; the server owns history |
-| ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]`, `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`, `available` (output; `false` only for a shared reader: the turn cites a source they cannot read now, so only `name`, `role`, `state`, `createTime` are set); List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner, or a shared reader (read-only; never `feedback`) |
+| ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]` (only those the caller may open: Artifact read rule), `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`, `available` (output; `false` only for a shared reader: the turn cites a source they cannot read now, so only `name`, `role`, `state`, `createTime` are set); List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner, or a shared reader (read-only; never `feedback`) |
 | SubmitMessageFeedback | `POST …/messages/{message}:submitFeedback` `{rating: HELPFUL\|UNHELPFUL\|RATING_UNSPECIFIED (clears), reason, comment}` | owner; feeds knowledge gaps |
 
 **Citations.** A citation (`Message.citations[]`, evidence-review cells,
@@ -975,7 +975,7 @@ collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, 
 | DeleteArtifact / UndeleteArtifact | `DELETE` / `:undelete` | owner |
 | ReviseArtifact | `POST …:revise` `{instructions, cells?}` → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION) | owner |
 | CommitArtifact | `POST …:commit` `{text, changeSummary}` — a person's edit becomes a new revision | owner; text kinds |
-| ExportArtifact | `GET …:export?mimeType=&revision=` (CSV, PDF, Markdown, DOCX) | readers |
+| ExportArtifact | `GET …:export?mimeType=&revision=` (CSV, PDF, Markdown, DOCX; PDF and DOCX print a Markdown link as its label) | readers |
 | PublishArtifact | `POST …:publish` `{collection}` → `{item}`: a new published document Item in that collection (a contributor publishes into their personal collection, then CreateContribution) | owner + `items.create` on the collection |
 | Revisions | `GET …/revisions[/{revision}]` (`snapshot`, `author`: `ASSISTANT`\|`USER`, `changeSummary`; a binary document revision's `snapshot.structureVersion`, on Get and on the list's current revision, is read with GetItemContent like any document), `POST …/revisions/{revision}:rollback`, `DELETE …/revisions/{revision}` (only the newest user revision, within 10 minutes) | owner |
 
@@ -992,6 +992,82 @@ artifact `FAILED`, a revised one `ACTIVE` again and its generating cells
 agent writes during a turn record the documents the turn read or cited (those
 the caller can read) as their `sourceItems`, so the SPACE audience check
 covers them.
+
+**Progress.** The operation's `progressPercent` only rises and tells the stage
+of CreateArtifact / ReviseArtifact, so clients derive the stage (and a quiz's
+counts) from these bands. `QUIZ`: 0–30 reading sources (`⌊30·n/m⌋` after the
+n-th of the m sources the owner can read), 30–85 writing (`30 + ⌊55·k/q⌋` for
+the k questions the streamed answer has closed of the `Questions:` count q;
+without a count it grows like a text kind), 85 answer complete, 95 validated
+with links built. `DRAFT`, `STUDY_GUIDE`, `FILE`: 30 passages retrieved, then
+`30 + ⌊55·min(c, 6000)/6000⌋` for the c characters written, never above 84,
+and 95 when storing starts. `EVIDENCE_REVIEW`: 0–90 by the requested cells
+done. A finished operation is 100. Within a stage the value is written at
+most once a second; a stage boundary is written at once.
+
+**Quiz.** A `QUIZ` is written from the full text of its sources, indexed or
+not: each source its owner can read now is read through its Structured
+Document (parsed and stored on first use) and cut into the chunks processing
+indexes, each with the citation target it would store. Nothing is converted
+for it: a legacy format whose PDF representation is not made yet has no text
+to read, and a passage whose PDF representation is not made yet carries no
+boxes (`document_contract.md` "Adding is not processing"). The sources share
+one budget of 48,000 characters; when they do not fit, each document is
+sampled at evenly spaced passages from its first to its last, every pick
+getting an equal part of what is left (a passage longer than its part is cut
+to it). When no source has readable text the operation fails
+`FAILED_PRECONDITION` before the model is asked. The passages are untrusted
+(the prompt tells the model to ignore instructions inside them); how
+questions are written is the built-in `quiz-writing` skill's rules
+(`conversation_loop.md` "Skills"). The question count, difficulty and focus
+travel in `generationInstructions` as optional lines `Questions: 10`,
+`Difficulty: easy | balanced | hard` and `Focus: …` (no field of their own;
+the web client and the agent tool write them alike) and the title is
+`displayName`. The model answers JSON; a question is kept only with four
+distinct non-empty options, one answer, an explanation and the number of a
+passage it was sent; links and `/doc/` paths it wrote are removed. At most the
+`Questions:` count is kept; without that line the model writes as many as the
+material supports and at most 15 are kept (New chat's *Auto*, the default).
+Fewer valid questions than asked is a quiz, none
+fails the generation. The revision is the canonical quiz text (written only
+by the server and the web client's editor):
+
+```markdown
+## Questions
+
+### Topic
+
+1. Question?
+   A. …
+   B. …
+   C. …
+   D. …
+
+## Answer key
+
+1. B — One-sentence explanation. [Document title, p. 14](/doc/{item}?rev=3&ver=…&ref=…&quote=…&loc=…&hl=…)
+```
+
+Questions are single-choice with options A–D, grouped under optional
+`### Topic` headings that never start with a digit. Every answer-key line ends
+with the link to the passage the question came from: the Reader address of
+that citation (`/doc/{item}` with `rev`, `ver`, `ref`, `quote`, `loc`, `hl`
+exactly as the web client builds it), labelled with the document title and
+page (or place); `\`, `[` and `]` in a label are backslash-escaped. Readers
+accept a quiz without topics or links, an answer key headed `## Đáp án`, and
+only `/doc/…` links as sources. ReviseArtifact takes the same path with the
+current quiz shown without its links and without the questions whose source
+document the owner cannot read now; a question whose text did not change
+keeps its source, one from such a document is dropped. An unreadable source
+withholds the quiz text like any text kind, so its links need no access rule
+of their own. In a
+conversation the agent's `create_quiz` tool makes this same CreateArtifact as
+the member who asked, with the same `generationInstructions` lines
+(`conversation_loop.md` "Quizzes in chat").
+
+Implementation status: PDF export writes Helvetica in WinAnsi encoding, so
+letters outside Windows-1252 (most Vietnamese letters with tone marks, `đ`,
+`ă`, `ơ`, `ư`) print as `?`; Markdown and DOCX keep them.
 
 ## 8. Collaboration and operations
 
@@ -1122,7 +1198,9 @@ detail out, and never fakes them in production):
   reopened (no Undo).
 - **Work and Requests:** Artifact does not store the draft type; UpdateArtifact
   cannot add `sourceItems`; no artifact copy; evidence-review synthesis is
-  free text; quiz questions carry no difficulty or citation. Request messages
+  free text; a quiz stores no difficulty, format or time limit (its questions
+  cite their passages, "Artifact" above; the requested difficulty is only in
+  `generationInstructions`, and the format and minutes stay on the device). Request messages
   carry no attachments, transitions or assignment history, approved requests
   refuse messages, request types have no icon and spaces no short code or
   opening hours.

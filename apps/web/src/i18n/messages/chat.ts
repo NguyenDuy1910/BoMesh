@@ -50,6 +50,7 @@ const vi = {
   flow: {
     thinking: "Đang suy nghĩ",
     filesCreated: "Đã tạo tệp",
+    quizCreated: "Đã tạo bài kiểm tra",
     howFound: "Cách tìm ra câu trả lời này",
     untitled: "Tài liệu chưa đặt tên",
     found: "Tài liệu tìm thấy",
@@ -112,7 +113,75 @@ const vi = {
     /** After the document's name. */
     changed: ({ when }: { when: string }) => ` đã thay đổi${when}`,
     startWork: ({ name }: { name: string }) => `Bắt đầu công việc trong ${name}`,
-    suggested: "Câu hỏi gợi ý",
+    suggested: "Gợi ý",
+    /** What a question can ask for (preview `INTENTS`): `open` is finished by the person, `attached` reads the attached documents. */
+    intents: {
+      summary: { label: "Tóm tắt", open: "Tóm tắt những điểm chính về ", attached: "Tóm tắt những điểm chính của các tài liệu đính kèm." },
+      compare: {
+        label: "So sánh",
+        open: "So sánh điểm giống và khác nhau giữa ",
+        attached: "So sánh điểm giống và khác nhau giữa các tài liệu đính kèm.",
+      },
+      quiz: {
+        label: "Tạo câu hỏi",
+        open: "Soạn 10 câu hỏi trắc nghiệm để tôi tự kiểm tra về ",
+        attached: "Soạn 10 câu hỏi trắc nghiệm từ các tài liệu đính kèm để tôi tự kiểm tra.",
+      },
+      file: { label: "Soạn tệp", open: "Soạn một tệp Word về ", attached: "Soạn một tệp Word từ các tài liệu đính kèm về " },
+    },
+  },
+
+  /** New chat's modes (preview `chat-modes.js`): Ask, or Practice — a quiz made from the documents chosen here. */
+  modes: {
+    label: "Việc cần làm",
+    ask: "Hỏi",
+    practice: "Luyện tập",
+  },
+
+  /** New chat in Practice: the documents, the quiz's options, the focus line and Create. */
+  practice: {
+    title: "Luyện tập từ tài liệu của bạn",
+    lead: "Chọn một đề thi hoặc bài giảng. Mỗi đáp án đều chỉ ra trang tài liệu chứa nó.",
+    placeholder: "Muốn tập trung vào phần nào? Ví dụ: chuẩn hóa (không bắt buộc)",
+    /** Named by how it's taken, never by a count (Auto leaves the count to the assistant). */
+    create: (format: "practice" | "exam") => (format === "exam" ? "Tạo đề thi thử" : "Tạo bài luyện tập"),
+    documents: "Tài liệu sẽ dùng",
+    dropTitle: "Thêm tài liệu bạn muốn luyện tập",
+    dropNote: "Thả tệp vào đây · PDF, Office và văn bản, tối đa 100 MB",
+    upload: "Tải lên",
+    library: "Chọn từ mục Tài liệu",
+    /** The Add menu once documents are chosen. */
+    addMenu: "Thêm",
+    uploadMenu: "Tải lên…",
+    libraryMenu: "Từ mục Tài liệu…",
+    justRead: "Dùng tài liệu bạn vừa đọc",
+    questions: "Câu hỏi",
+    /** No number asked: as many as the documents support. */
+    auto: "Tự động",
+    difficulty: "Độ khó",
+    easy: "Dễ",
+    balanced: "Cân bằng",
+    hard: "Khó",
+    /** "Format" alone is a file's format (Định dạng): how the quiz is taken has its own word. */
+    format: "Hình thức",
+    practiceFormat: "Luyện tập",
+    exam: "Thi thử",
+    minutes: "Số phút",
+    practiceNote: "Mỗi câu được chấm ngay, kèm nguồn.",
+    examNote: "Tính giờ. Đáp án và nguồn hiện sau khi nộp bài.",
+    /** The library dialog's primary. */
+    add: (n: number) => (n ? `Thêm ${fmtNum(n)} tài liệu` : "Thêm tài liệu"),
+    /** What stops Create, said under the box. */
+    needDoc: "Chọn ít nhất một tài liệu.",
+    uploading: ({ name }: { name: string }) => `Chờ ${name} tải lên xong.`,
+    preparing: ({ name }: { name: string }) => `${name} đang được chuẩn bị, chờ một chút.`,
+    remove: ({ name, why }: { name: string; why: string }) => `Gỡ ${name} để tiếp tục (${why}).`,
+    /** Why a chosen document can't be used (inside `remove`). */
+    noText: "Không có văn bản đọc được",
+    notProcessed: "Không xử lý được",
+    tooMany: (n: number) => `Tối đa ${fmtNum(n)} tài liệu. Gỡ bớt một tài liệu để thêm tài liệu khác.`,
+    /** Documents an address asked for that the person can no longer open; never named. */
+    leftOut: (n: number) => (n === 1 ? "Đã bỏ qua một tài liệu bạn không còn mở được." : `Đã bỏ qua ${fmtNum(n)} tài liệu bạn không còn mở được.`),
   },
 
   /** A conversation's thread (`/chat/[id]`). */
@@ -301,6 +370,7 @@ export const chatText = defineMessages(vi, {
   flow: {
     thinking: "Thinking",
     filesCreated: "Created a file",
+    quizCreated: "Created a quiz",
     howFound: "How this answer was found",
     untitled: "Untitled document",
     found: "Documents found",
@@ -354,7 +424,64 @@ export const chatText = defineMessages(vi, {
     sourcesChanged: ({ count, when }) => `${fmtNum(count)} sources changed${when}`,
     changed: ({ when }) => ` changed${when}`,
     startWork: ({ name }) => `Start work in ${name}`,
-    suggested: "Suggested questions",
+    suggested: "Suggestions",
+    intents: {
+      summary: { label: "Summarize", open: "Summarize the key points about ", attached: "Summarize the key points of the attached documents." },
+      compare: {
+        label: "Compare",
+        open: "Compare the similarities and differences between ",
+        attached: "Compare the similarities and differences between the attached documents.",
+      },
+      quiz: {
+        label: "Quiz me",
+        open: "Write 10 multiple-choice questions to test me on ",
+        attached: "Write 10 multiple-choice questions from the attached documents to test me.",
+      },
+      file: { label: "Create a file", open: "Draft a Word document about ", attached: "Draft a Word document from the attached documents about " },
+    },
+  },
+
+  modes: {
+    label: "What to do",
+    ask: "Ask",
+    practice: "Practice",
+  },
+
+  practice: {
+    title: "Practise from your documents",
+    lead: "Pick an exam paper or a lecture. Every answer shows the page it comes from.",
+    placeholder: "Anything to focus on? For example, normalization (optional)",
+    create: (format) => (format === "exam" ? "Create mock exam" : "Create practice"),
+    documents: "Documents to use",
+    dropTitle: "Add the documents to practise from",
+    dropNote: "Drop files here · PDF, Office and text, up to 100 MB",
+    upload: "Upload",
+    library: "Choose from library",
+    addMenu: "Add",
+    uploadMenu: "Upload…",
+    libraryMenu: "From the library…",
+    justRead: "Use what you just read",
+    questions: "Questions",
+    auto: "Auto",
+    difficulty: "Difficulty",
+    easy: "Easy",
+    balanced: "Balanced",
+    hard: "Hard",
+    format: "Format",
+    practiceFormat: "Practice",
+    exam: "Mock exam",
+    minutes: "Minutes",
+    practiceNote: "Each answer is checked right away, with its source.",
+    examNote: "Timed. Answers and sources show after you submit.",
+    add: (n) => (!n ? "Add documents" : n === 1 ? "Add 1 document" : `Add ${fmtNum(n)} documents`),
+    needDoc: "Choose at least one document.",
+    uploading: ({ name }) => `Wait for ${name} to finish uploading.`,
+    preparing: ({ name }) => `${name} is still being prepared. It takes a moment.`,
+    remove: ({ name, why }) => `Remove ${name} to continue (${why}).`,
+    noText: "No readable text",
+    notProcessed: "Couldn’t be processed",
+    tooMany: (n) => `Up to ${fmtNum(n)} documents. Remove one to add another.`,
+    leftOut: (n) => (n === 1 ? "A document you can no longer open was left out." : `${fmtNum(n)} documents you can no longer open were left out.`),
   },
 
   thread: {

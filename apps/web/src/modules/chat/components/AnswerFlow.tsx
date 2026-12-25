@@ -22,14 +22,18 @@ const STEP_ICON: Partial<Record<StepKind, LucideIcon>> = { search: Search, read:
 /** Documents a search shows before "Show more" while the answer is still being found. */
 const FOUND_SHOWN = 3;
 
-/** The folded flow in one line (preview `stepsSummary`): what was done, never how many or how long. */
+/** The folded flow in one line (preview `stepsSummary`): what was done, never how many or how long. `files`: the answer
+ *  has artifacts; a quiz it started (create_quiz) is said as a quiz, not a file. */
 function summary(t: ChatText, steps: readonly WorkStep[], files: boolean): string {
   const parts: string[] = [];
   for (const s of steps) {
+    if (!s.shown) continue;
     const label = stepLabel(t, s);
     if (!parts.includes(label)) parts.push(label);
   }
-  if (files) parts.push(t.flow.filesCreated);
+  const quiz = steps.some((s) => s.tool === "create_quiz");
+  if (quiz) parts.push(t.flow.quizCreated);
+  if (files && (!quiz || steps.some((s) => s.tool === "export_sandbox_file"))) parts.push(t.flow.filesCreated);
   return parts.join(" · ");
 }
 
@@ -325,7 +329,7 @@ export function AnswerFlow({ flow, text, sources, markers, state, show, files = 
       <div key="summary" className="chat-flow__item chat-steps">
         <button type="button" className="chat-steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
-          <span className="truncate">{summary(t, steps.filter((s) => s.shown), files) || t.flow.howFound}</span>
+          <span className="truncate">{summary(t, steps, files) || t.flow.howFound}</span>
         </button>
       </div>,
     );

@@ -352,6 +352,17 @@ test("artifact annotations and progress become artifact names once each", () => 
   assert.deepEqual(turn.artifacts, ["workspaces/w1/artifacts/a1"]);
 });
 
+test("a quiz started in chat becomes the answer's artifact, and its step is work behind the card", () => {
+  const turn = run([
+    { type: "response.created", response: { metadata: { message: msg } } },
+    { type: "response.output_item.added", output_index: 0, item: { type: "function_call", call_id: "c3", name: "create_quiz", arguments: '{"document_ids":["d1"]}' } },
+    { type: "tool_progress", call_id: "c3", tool_name: "create_quiz", data: { artifact: { id: "q1", kind: "QUIZ", title: "Practice — Sorting", operation: "operations/o1" } } },
+  ]);
+  assert.deepEqual(turn.artifacts, ["workspaces/w1/artifacts/q1"]);
+  const step = turn.flow.flatMap((e) => (e.kind === "step" ? [e.step] : []))[0]!;
+  assert.deepEqual([step.tool, step.kind, step.shown], ["create_quiz", "export", false]);
+});
+
 test("terminal events settle the turn", () => {
   const ok = run([{ type: "response.completed", response: {} }]);
   assert.equal(ok.status, "completed");

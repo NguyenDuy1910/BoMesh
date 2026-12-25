@@ -581,8 +581,9 @@ function stepsSummary(m) {
   const search = steps.find(s => s.k === 'search'); if (search) parts.push(clean(search.label));
   const reads = steps.filter(s => s.k === 'read');
   if (reads.length) parts.push(reads.length === 1 && reads[0].doc ? `Read ${stemName(docById(reads[0].doc)?.name)}` : 'Read the closest matches');
-  const arts = m.artifacts || [];
-  if (arts.length) parts.push(arts.some(r => r.rev <= 1) ? 'Created a file' : 'Updated a file');
+  const arts = m.artifacts || [], files = arts.filter(r => !r.work);
+  if (arts.some(r => r.work)) parts.push('Created a quiz');
+  if (files.length) parts.push(files.some(r => r.rev <= 1) ? 'Created a file' : 'Updated a file');
   return parts.join(' · ');
 }
 /** A one-time entrance although paint() re-renders: a negative delay resumes the animation where it stands (a later
@@ -861,54 +862,73 @@ function closePanel() { cui().panel = null; refresh(); focusComposer(); }
 A['chat-panel-close'] = () => { if (X.chatFiles?.leaveEdit && !X.chatFiles.leaveEdit(closePanel)) return; closePanel(); };
 
 /* ═══════════════ Pages ═══════════════ */
-/** One suggestion area under New chat's composer, as short labels (the full question fills the box and shows on hover). Searching a
-    space (or one collection that a space of yours has among its materials) with AI workflows swaps the starter questions for that
-    space's workflows — same pills, so the row never grows a second set of ideas. */
-function suggestions(c) {
-  const viaKb = c.scope.length === 1 && hasModule('spaces') ? (D.spaces || []).find(s => !s.archived && spaceRole(s) && s.kbs?.includes(c.scope[0])) : null;
-  const sp = hasModule('work') && (holderSpace(c) || viaKb) || null;
-  const wfs = sp ? workflowsFor(sp).slice(0, 3) : [];
+/** What a question can ask for, as templates that fill the box (the person finishes the sentence, or sends it as is when
+    documents are attached). Each shows only while no mode does the same job (features/chat-modes.js: a mode makes the
+    result a work item), and Create a file only while the assistant may create files. */
+const INTENTS = [
+  { id: 'summary', mode: 'study', icon: 'list', label: 'Summarize', open: 'Summarize the key points about ', attached: 'Summarize the key points of the attached documents.' },
+  { id: 'compare', mode: 'compare', icon: 'table', label: 'Compare', open: 'Compare the similarities and differences between ', attached: 'Compare the similarities and differences between the attached documents.' },
+  { id: 'quiz', mode: 'practice', icon: 'check-circle', label: 'Quiz me', open: 'Write 10 multiple-choice questions to test me on ', attached: 'Write 10 multiple-choice questions from the attached documents to test me.' },
+  { id: 'file', mode: 'draft', icon: 'file', label: 'Create a file', open: 'Draft a Word document about ', attached: 'Draft a Word document from the attached documents about ', files: true },
+];
+const intentPrompt = x => (composer(composerKey()).files.length ? x.attached : x.open);
+/** One suggestion area under New chat's composer (Ask), as short labels, at most six: what a question can ask for
+    (INTENTS), the assistant's starter questions (the full question fills the box and shows on hover), then — from what you
+    just read — one idea per other job (Practice, Study), each with the icon of the mode it opens (features/chat-modes.js ideas). */
+function suggestions() {
   const pill = (attrs, icon, label, tip, own) => `<button type="button" class="chat-starter" ${attrs}${tip ? ` data-tip="${esc(tip)}"` : ''}>${ic(icon, 'i-sm')}<span class="truncate"${own ? ' translate="no"' : ''}>${esc(label)}</span></button>`;
-  if (wfs.length) return `<div class="chat-starters" id="chat-starters" role="group" aria-label="${esc(`Start work in ${sp.name}`)}">${wfs.map(w => pill(`data-act="chat-workflow" data-workflow="${esc(w.id)}" data-space="${esc(sp.id)}"`, w.icon, w.label, w.desc, false)).join('')}</div>`;
-  const picks = (X.assistantStarters?.() || D.assistant.starters || []).filter(s => s?.prompt).slice(0, 4);
-  return picks.length ? `<div class="chat-starters" id="chat-starters" role="group" aria-label="Suggested questions">${picks.map(s => pill(`data-act="chat-starter" data-prompt="${esc(s.prompt)}"`, 'sparkles', s.title || s.prompt, s.title ? s.prompt : '', true)).join('')}</div>` : '';
+  const intents = INTENTS.filter(x => !X.chatModes?.isOn(x.mode) && (!x.files || D.assistant.caps?.files));
+  const ideas = X.chatModes?.ideas() || [];
+  const picks = (X.assistantStarters?.() || D.assistant.starters || []).filter(s => s?.prompt).slice(0, Math.max(0, 6 - intents.length - ideas.length));
+  const items = [...intents.map(x => pill(`data-act="chat-intent" data-id="${x.id}"`, x.icon, x.label, intentPrompt(x).trim(), false)),
+    ...picks.map(s => pill(`data-act="chat-starter" data-prompt="${esc(s.prompt)}"`, 'message', s.title || s.prompt, s.title ? s.prompt : '', true)),
+    ...ideas.map(x => pill(`data-act="chat-idea" data-mode="${x.mode}" data-id="${esc(x.doc.id)}"`, x.icon, x.label, x.doc.name, false))];
+  return items.length ? `<div class="chat-starters" id="chat-starters" role="group" aria-label="Suggestions">${items.join('')}</div>` : '';
 }
-A['chat-workflow'] = el => {
-  const { workflow, space } = el.dataset; const data = { workflow, ...(space ? { space } : {}) };
-  if (A['work-start']) A['work-start']({ dataset: data }); else go(NEXT_ROUTE['work-start'](data));
+/** An intent fills the box in the interface language, the caret after it, never sending. */
+A['chat-intent'] = el => {
+  const x = INTENTS.find(i => i.id === el.dataset.id); if (!x) return;
+  const text = intentPrompt(x);
+  composer(composerKey()).draft = tr(text) ?? text; refresh(); focusComposer();
 };
-/** New chat (the sidebar's second row, ⌘K, ⌘⇧O): the composer with nothing open. */
-A['chat-new'] = () => { if (S.navOpen) S.navOpen = false; if (S.cur?.r.page !== 'chats') go('/chat'); else refresh(); setTimeout(focusComposer, 0); };
+/** New chat (the sidebar's second row, ⌘K, ⌘⇧O): the composer with nothing open, in Ask. */
+A['chat-new'] = () => { if (S.navOpen) S.navOpen = false; if (S.cur?.r.page !== 'chats' || S.cur?.query?.mode) go('/chat'); else refresh(); setTimeout(focusComposer, 0); };
 /** A document as context for the next question (a one-click chip on the new-chat canvas). */
 A['chat-ref'] = el => {
   const d = docById(el.dataset.id), c = composer(composerKey());
   if (d && canDoc(d) && c.files.length < 5 && !c.files.some(f => f.doc === d.id)) c.files.push({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true });
   refresh(); focusComposer();
 };
-/** New chat (/chat): the heading (the assistant's welcome — a new member's name and what the place is for), the
-    composer and its suggestions, Getting started for new members (onboarding.js), what you just read as one-click context, and —
-    when some exist — the conversations whose answers rely on documents that changed since, each one click away. All your
-    conversations are the sidebar's Recent list. */
-P.chats = () => {
+/** New chat (/chat): the heading, the job selector (features/chat-modes.js) and the composer. In Ask: its suggestions,
+    Getting started for new members (onboarding.js), what you just read as one-click context and — when some exist — the
+    conversations whose answers rely on documents that changed since. In another job the composer holds its documents and
+    options, and nothing else competes with it. All your conversations are the sidebar's Recent list. */
+P.chats = ({ query = {} } = {}) => {
   const c = composer('new');
   pageHeader({ title: 'New chat' });
-  const recent = recentResources(8).map(x => x.doc).filter(d => !c.files.some(f => f.doc === d.id)).slice(0, 3);
-  const context = recent.length ? `<div class="chat-context" role="group" aria-label="Ask about what you just read"><span class="chat-context__label">Ask about what you just read</span>${recent.map(d => `<button type="button" class="chat-context__doc" data-act="chat-ref" data-id="${esc(d.id)}">${fileIcon(d.type, 'sm')}<span class="truncate" translate="no">${esc(docTitle(d))}</span>${ic('plus', 'i-xs')}</button>`).join('')}</div>` : '';
-  const stale = myConvs().filter(cv => outdatedAnswers(cv).length).sort((a, b) => b.at - a.at);
-  const review = stale.length ? `<section class="chat-review" aria-labelledby="chat-review-h">
-    <h2 class="chat-review__title" id="chat-review-h">${ic('retry', 'i-sm')}<span>${esc(stale.length === 1 ? '1 conversation relies on a document that changed' : `${stale.length} conversations rely on documents that changed`)}</span></h2>
-    ${stale.slice(0, 3).map(cv => `<a class="chat-review__item" href="#/chat/${esc(cv.id)}"><span class="chat-review__name truncate" translate="no">${esc(cv.title)}</span>${X.conversations.staleLine(cv)}</a>`).join('')}
-  </section>` : '';
+  const M = X.chatModes, mode = M ? M.sync(query) : 'ask', ask = mode === 'ask';
   const welcome = X.onboarding.title();
-  return `<div class="chat-canvas chat-drop" data-drop="new"><div class="chat-canvas__inner">
-    <h1 class="chat-canvas__title">${esc(welcome?.title || D.assistant?.welcome || 'What can I help you find?')}</h1>
-    ${welcome ? `<p class="chat-canvas__lead">${esc(welcome.lead)}</p>` : ''}
-    <div class="chat-ask" id="chat-ask">${composerHtml({ key: 'new', holder: c, lg: true })}
-    ${suggestions(c)}</div>
-    ${X.onboarding.gettingStarted()}${context}${review}
+  // Every job has a title and one lead line, so the composer sits at the same height whichever job is chosen.
+  const head = ask ? { title: welcome?.title || D.assistant?.welcome || 'What can I help you find?', lead: welcome?.lead || 'Answers come from the documents you can read, each with its source.' } : M.head(mode);
+  let rest = '';
+  if (ask) {
+    const recent = recentResources(8).map(x => x.doc).filter(d => !c.files.some(f => f.doc === d.id)).slice(0, 3);
+    const context = recent.length ? `<div class="chat-context" role="group" aria-label="Ask about what you just read"><span class="chat-context__label">Ask about what you just read</span>${recent.map(d => `<button type="button" class="chat-context__doc" data-act="chat-ref" data-id="${esc(d.id)}">${fileIcon(d.type, 'sm')}<span class="truncate" translate="no">${esc(docTitle(d))}</span>${ic('plus', 'i-xs')}</button>`).join('')}</div>` : '';
+    const stale = myConvs().filter(cv => outdatedAnswers(cv).length).sort((a, b) => b.at - a.at);
+    const review = stale.length ? `<section class="chat-review" aria-labelledby="chat-review-h">
+      <h2 class="chat-review__title" id="chat-review-h">${ic('retry', 'i-sm')}<span>${esc(stale.length === 1 ? '1 conversation relies on a document that changed' : `${stale.length} conversations rely on documents that changed`)}</span></h2>
+      ${stale.slice(0, 3).map(cv => `<a class="chat-review__item" href="#/chat/${esc(cv.id)}"><span class="chat-review__name truncate" translate="no">${esc(cv.title)}</span>${X.conversations.staleLine(cv)}</a>`).join('')}
+    </section>` : '';
+    rest = `${X.onboarding.gettingStarted()}${context}${review}`;
+  }
+  return `<div class="chat-canvas chat-drop" data-drop="new" data-mode="${mode}"><div class="chat-canvas__inner">
+    <h1 class="chat-canvas__title">${esc(head.title)}</h1>
+    ${head.lead ? `<p class="chat-canvas__lead">${esc(head.lead)}</p>` : ''}
+    <div class="chat-ask" id="chat-ask">${M ? M.selector(mode) : ''}${ask ? composerHtml({ key: 'new', holder: c, lg: true }) + suggestions() : M.composer(mode)}</div>
+    ${rest}
   </div></div>`;
 };
-AFTER.chats = ({ changed }) => { if (changed) { cui().panel = null; cui().edit = null; } afterComposer(changed); };
+AFTER.chats = ({ changed }) => { if (changed) { cui().panel = null; cui().edit = null; } afterComposer(changed); X.chatModes?.after(); };
 function threadSkel() {
   return `<div class="chat-thread" aria-busy="true" aria-label="Loading">${[0, 1].map(i => `<div class="chat-msg chat-msg--user"><span class="skeleton" style="width:${300 - i * 80}px;height:44px;border-radius:var(--radius-3xl)"></span></div><div class="stack gap-8"><span class="skeleton skeleton--line" style="width:40%;height:10px"></span><span class="skeleton skeleton--line" style="width:96%"></span><span class="skeleton skeleton--line" style="width:88%"></span><span class="skeleton skeleton--line" style="width:72%"></span></div>`).join('')}</div>`;
 }
@@ -1071,8 +1091,10 @@ function start(q, { scope = [], files = [], space = null, project = null } = {})
   ask(conv, q, files);
   return conv;
 }
-/** Send the composer's question. A visitor can write it; sending asks them to sign in first, then it's sent as written. */
+/** Send the composer's question. A visitor can write it; sending asks them to sign in first, then it's sent as written.
+    In another job (Quiz, Study, Compare, Draft) the same press — button or Enter — creates it (features/chat-modes.js). */
 A['chat-send'] = () => {
+  if (composerKey() === 'new' && X.chatModes && X.chatModes.current() !== 'ask') { X.chatModes.create(); return; }
   if (!composer(composerKey()).draft.trim()) { $('#chat-input')?.focus(); return; }
   requireMember('ask', sendComposer);
 };

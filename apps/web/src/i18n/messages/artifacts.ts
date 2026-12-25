@@ -187,6 +187,11 @@ const vi = {
       `Phiên bản ${n} · ${format}${size ? ` · ${size}` : ""}`,
     open: ({ title, n }: { title: string; n: number }) => `Mở ${title}, phiên bản ${n}`,
     cards: "Tệp từ câu trả lời này",
+    /** A quiz the answer started (create_quiz): it opens its Work page. */
+    quiz: "Bài luyện tập",
+    quizWriting: "Đang viết câu hỏi",
+    quizFailed: "Chưa tạo được",
+    openQuiz: (title: string) => `Mở ${title}`,
   },
 
   /** Paperclip menu, drop zone and composer attachments. */
@@ -425,6 +430,10 @@ export const artifactsText = defineMessages(vi, {
     meta: ({ n, format, size }) => `Version ${n} · ${format}${size ? ` · ${size}` : ""}`,
     open: ({ title, n }) => `Open ${title}, version ${n}`,
     cards: "Files from this answer",
+    quiz: "Practice quiz",
+    quizWriting: "Writing questions",
+    quizFailed: "Not created",
+    openQuiz: (title) => `Open ${title}`,
   },
 
   attach: {

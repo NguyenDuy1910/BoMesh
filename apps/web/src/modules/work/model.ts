@@ -3,11 +3,12 @@ import type { Schema } from "@/lib/api/client";
 import { plural } from "@/lib/format";
 import { textOf } from "@/lib/i18n";
 
-import { kindMeta, type WorkKind, type WorkflowId } from "./kinds";
+import { kindMeta, type PracticeSetup, type WorkKind, type WorkflowId } from "./kinds";
+import type { QuizFormat } from "./quiz";
 
 /**
  * Pure Work model: statuses, summaries, generation instructions, and the
- * Markdown shapes the study guide and quiz renderers read and write.
+ * Markdown shape the study guide renderer reads (quiz grammar is `./quiz`).
  */
 
 export type Artifact = Schema<"Artifact">;
@@ -180,9 +181,11 @@ export interface WorkOptions {
   /* study guide */
   depth?: "quick" | "full";
   check?: boolean;
-  /* quiz */
-  count?: number;
+  /* quiz (api_design.md, Artifact: the generator reads these as `Questions:` / `Difficulty:` / `Focus:` lines) */
+  /** `auto`: no `Questions:` line — the generator writes as many as the documents support. */
+  count?: number | "auto";
   mix?: "easy" | "balanced" | "hard";
+  focus?: string;
 }
 
 /** Instructions the assistant receives with CreateArtifact (`generationInstructions`). */
@@ -199,13 +202,9 @@ export function generationInstructions(kind: WorkKind, o: WorkOptions, { staffQu
       o.check === false ? "" : "Under “Check yourself”, a few open questions to test understanding.",
     );
   } else if (kind === "QUIZ") {
-    const mix = { easy: "mostly easy", balanced: "a balanced mix of easy, medium and hard", hard: "mostly challenging" }[o.mix ?? "balanced"];
-    lines.push(
-      `${o.count ?? (staffQuiz ? 8 : 5)} multiple-choice questions, ${mix}; 4 answers each (A–D), exactly one correct.`,
-      "Format: a “## Questions” section with numbered questions, each followed by its answers as “A. …” to “D. …” on their own lines;",
-      "then a “## Answer key” section with one line per question: “1. B — one-sentence explanation”.",
-      staffQuiz ? "The quiz is for students; the teaching team reviews it before publishing." : "It is a private practice quiz.",
-    );
+    // The server owns the quiz's format and writing rules; it reads only these settings.
+    const count = o.count === "auto" ? "" : `Questions: ${o.count ?? (staffQuiz ? 8 : 5)}`;
+    lines.push(count, `Difficulty: ${o.mix ?? "balanced"}`, o.focus?.trim() ? `Focus: ${o.focus.trim().replace(/\s+/g, " ")}` : "");
   }
   if (extra) lines.push(extra);
   const text = lines.filter(Boolean).join("\n");
@@ -226,13 +225,18 @@ function subjectsLine(names: readonly string[]) {
   return short.join(" & ") + (names.length > 2 ? ` +${names.length - 2}` : "");
 }
 
-export function defaultTitle(kind: WorkKind, { spaceName, docNames, options, staffQuiz }: { spaceName?: string; docNames: readonly string[]; options: WorkOptions; staffQuiz?: boolean }): string {
+/** `format`: how a private quiz is taken (New chat's Practice): a Mock exam is titled as one. */
+export function defaultTitle(
+  kind: WorkKind,
+  { spaceName, docNames, options, staffQuiz, format }: { spaceName?: string; docNames: readonly string[]; options: WorkOptions; staffQuiz?: boolean; format?: QuizFormat },
+): string {
   const titles = textOf(workText).titles;
   if (kind === "EVIDENCE_REVIEW") return spaceName ? titles.review(spaceName) : kindMeta(kind).label;
   if (kind === "DRAFT") return `${draftTypeLabel(options.type ?? "email")}${spaceName ? ` — ${spaceName}` : ""}`;
   if (!docNames.length) return kindMeta(kind).label;
   if (kind === "STUDY_GUIDE") return titles.studyGuide(subjectsLine(docNames));
-  return staffQuiz ? titles.quiz(subjectsLine(docNames)) : titles.practice(subjectsLine(docNames));
+  if (staffQuiz) return titles.quiz(subjectsLine(docNames));
+  return format === "exam" ? titles.mockExam(subjectsLine(docNames)) : titles.practice(subjectsLine(docNames));
 }
 
 /* ═══════════════ Retry recipe ═══════════════ */
@@ -252,6 +256,12 @@ export interface Recipe {
   instructions?: string;
   options?: ReviewEntry[];
   criteria?: ReviewEntry[];
+  /** Quiz: how it is taken; without it (another device, a shared quiz) the cover lets the person choose. */
+  format?: QuizFormat;
+  /** Quiz: the Mock exam time limit. */
+  minutes?: number;
+  /** Quiz: the number of questions asked for, so the cover can say when fewer were written. */
+  count?: number;
 }
 
 const recipeKey = (artifact: string) => `bomesh.work.recipe.${tail(artifact)}`;
@@ -262,10 +272,20 @@ export function saveRecipe(artifact: string, recipe: Recipe) {
     /* storage full or blocked: Try again falls back to the artifact's own fields */
   }
 }
+/** The recipe this device kept; a quiz's `format`, `minutes` and `count` are kept only when they are values this code writes. */
 export function loadRecipe(artifact: string): Recipe | null {
   try {
     const raw = localStorage.getItem(recipeKey(artifact));
-    return raw ? (JSON.parse(raw) as Recipe) : null;
+    const recipe = raw ? (JSON.parse(raw) as Recipe | null) : null;
+    if (!recipe || typeof recipe !== "object") return null;
+    const count = (n: unknown) => typeof n === "number" && Number.isInteger(n) && n > 0;
+    const { format, minutes, count: asked, ...rest } = recipe;
+    return {
+      ...rest,
+      ...(format === "practice" || format === "exam" ? { format } : {}),
+      ...(count(minutes) ? { minutes } : {}),
+      ...(count(asked) ? { count: asked } : {}),
+    };
   } catch {
     return null;
   }
@@ -276,6 +296,13 @@ export function dropRecipe(artifact: string) {
   } catch {
     /* ignore */
   }
+}
+
+const DIFFICULTIES = ["easy", "balanced", "hard"] as const;
+/** The difficulty a quiz was asked for: the `Difficulty:` line `generationInstructions` wrote into its recipe. */
+export function recipeDifficulty(recipe: Recipe | null | undefined): (typeof DIFFICULTIES)[number] | undefined {
+  const value = /^Difficulty: (\w+)$/m.exec(recipe?.instructions ?? "")?.[1];
+  return DIFFICULTIES.find((d) => d === value);
 }
 
 /** The recipe to start an artifact again: the stored one, else its own kind, title, space, sources and matrix. */
@@ -292,6 +319,19 @@ export function recipeOf(a: Artifact): Recipe {
     options: a.evidenceReview?.options,
     criteria: a.evidenceReview?.criteria,
   };
+}
+
+/**
+ * A quiz's setup as this device started it, for `practiceHref`: count, format and minutes from the recipe; difficulty and
+ * focus read back from its instructions (`generationInstructions` writes them as `Difficulty:` / `Focus:` lines). A quiz
+ * whose instructions name no number was made with Auto.
+ */
+export function practiceSetupOf(recipe: Recipe): PracticeSetup {
+  const text = recipe.instructions ?? "";
+  const mix = /^Difficulty: (easy|balanced|hard)$/m.exec(text)?.[1] as PracticeSetup["mix"];
+  const focus = /^Focus: (.+)$/m.exec(text)?.[1];
+  const count = recipe.count ?? (/^Questions: /m.test(text) ? undefined : "auto");
+  return { count, mix, format: recipe.format, minutes: recipe.minutes, focus };
 }
 
 /* ═══════════════ Markdown text ═══════════════ */
@@ -333,77 +373,3 @@ export function guideSections(markdown: string): GuideSection[] {
   }
   return out.map((s) => ({ ...s, body: s.body.trim() })).filter((s) => s.title || s.body);
 }
-
-/* ── Quiz: numbered questions, A–D answers, an answer key ── */
-
-export interface QuizQuestion {
-  id: string;
-  q: string;
-  options: string[];
-  /** Index of the correct answer; −1 when the key doesn't name it. */
-  answer: number;
-  explain: string;
-}
-
-const KEYS = "ABCD";
-const strip = (s: string) => s.replace(/\*\*|__/g, "").trim();
-
-/**
- * Reads a quiz the assistant wrote in Markdown. Returns `null` when the text
- * doesn't look like a multiple-choice quiz, so the page shows it as text.
- */
-export function parseQuiz(markdown: string): QuizQuestion[] | null {
-  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  const keyStart = lines.findIndex((l) => /^\s*(#{1,6}\s*)?(\*\*)?\s*answer(s| key)\b/i.test(l));
-  const body = keyStart >= 0 ? lines.slice(0, keyStart) : lines;
-  const keyLines = keyStart >= 0 ? lines.slice(keyStart + 1) : [];
-  const qs: QuizQuestion[] = [];
-  let cur: QuizQuestion | null = null;
-  for (const raw of body) {
-    const line = raw.trim();
-    if (!line) continue;
-    const opt = /^[-*]?\s*\(?([A-Da-d])[.)]\s+(.+)$/.exec(line);
-    if (opt && cur && cur.options.length < 4) {
-      let text = strip(opt[2]);
-      if (/[✓✔]|\(correct\)/i.test(text)) {
-        cur.answer = cur.options.length;
-        text = text.replace(/\s*([✓✔]|\(correct\))\s*/gi, " ").trim();
-      }
-      cur.options.push(text);
-      continue;
-    }
-    const q = /^(?:#{1,6}\s*)?(?:\*\*)?\s*(?:Q(?:uestion)?\s*)?(\d+)[.):]\s*(?:\*\*)?\s*(.+)$/i.exec(line);
-    if (q) {
-      cur = { id: `q${q[1]}`, q: strip(q[2]), options: [], answer: -1, explain: "" };
-      qs.push(cur);
-      continue;
-    }
-    const inline = /^(?:\*\*)?\s*(?:correct\s+)?answer\s*[:：]\s*(?:\*\*)?\s*\(?([A-D])\b[).]?\s*(?:[—–:-]\s*)?(.*)$/i.exec(line);
-    if (inline && cur) {
-      cur.answer = KEYS.indexOf(inline[1].toUpperCase());
-      if (inline[2]) cur.explain = strip(inline[2]);
-      continue;
-    }
-    const explain = /^(?:\*\*)?\s*explanation\s*[:：]\s*(?:\*\*)?\s*(.+)$/i.exec(line);
-    if (explain && cur) cur.explain = strip(explain[1]);
-  }
-  for (const raw of keyLines) {
-    const m = /^\s*[-*]?\s*(?:\*\*)?\s*(?:Q(?:uestion)?\s*)?(\d+)\s*[.):]?\s*(?:\*\*)?\s*[:–—-]?\s*\(?([A-Da-d])\b[).]?\s*(?:\*\*)?\s*(?:[—–:-]\s*)?(.*)$/i.exec(raw);
-    if (!m) continue;
-    const q = qs.find((x) => x.id === `q${m[1]}`);
-    if (!q) continue;
-    q.answer = KEYS.indexOf(m[2].toUpperCase());
-    if (m[3]) q.explain = strip(m[3]);
-  }
-  const valid = qs.filter((q) => q.q && q.options.length >= 2);
-  return valid.length && valid.length === qs.length ? valid : null;
-}
-
-/** The canonical Markdown a quiz is stored as after a person edits it. */
-export function serializeQuiz(qs: readonly QuizQuestion[]): string {
-  const questions = qs.map((q, i) => [`${i + 1}. ${q.q}`, ...q.options.map((o, j) => `   ${KEYS[j]}. ${o}`)].join("\n")).join("\n\n");
-  const key = qs.map((q, i) => `${i + 1}. ${q.answer >= 0 ? KEYS[q.answer] : "?"}${q.explain ? ` — ${q.explain}` : ""}`).join("\n");
-  return `## Questions\n\n${questions}\n\n## Answer key\n\n${key}\n`;
-}
-
-export const QUIZ_KEYS = KEYS;

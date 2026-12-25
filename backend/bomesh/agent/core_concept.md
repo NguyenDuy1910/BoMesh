@@ -89,7 +89,10 @@ decides how to inspect, plan, build and verify (taught by the base prompt's
 - **File contract** (`execution.py` constants, enforced by the sandbox):
   `~/inputs/` read-only materialized resources, `~/work/` scratch and the
   command cwd, `~/outputs/` deliverables, `~/sources.json` sources,
-  `/skills/` read-only skills. Only presented files become artifacts.
+  `/skills/` read-only skills. Only presented files become file artifacts;
+  the one other way a turn makes an artifact is `create_quiz`, which asks the
+  artifact service (CreateArtifact `QUIZ`, through the request-scoped
+  `QuizCreator` port) and never writes content itself.
 - **Output hygiene.** Every tool result is capped
   (`max_tool_result_characters`); a cut result names the spill file under
   `~/work/.tool-output/` holding the rest. stderr and exit codes stay verbatim

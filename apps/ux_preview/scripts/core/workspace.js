@@ -109,8 +109,9 @@ const mapLevels = (ws = curWs()) => [...(ws?.mapLevels || wsTemplate(ws).levels)
       summary(work) → one line for lists }. */
 const WORK_KINDS = {};
 /** Modules held back for a later phase: hidden everywhere as if the workspace had them off (nav, routes, entry points,
-    Settings). Their code and data stay; drop the id here to bring the module back. */
-const LATER_PHASE_MODULES = new Set(['work']);
+    Settings). Their code and data stay; add an id here to hold a module back. Empty: Work is back in the preview, where
+    New chat's jobs (Quiz, Study, Compare, Draft) open its results; apps/web still holds it back. */
+const LATER_PHASE_MODULES = new Set();
 /** Is a module on in the active workspace? Workspace overrides win over template defaults. */
 function hasModule(m, ws = curWs()) { return !LATER_PHASE_MODULES.has(m) && (ws?.modules?.[m] ?? wsTemplate(ws).modules[m] ?? false); }
 const spaceTypeIds = (ws = curWs()) => ws?.spaceTypes || wsTemplate(ws).spaceTypes;

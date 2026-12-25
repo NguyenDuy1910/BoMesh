@@ -1,7 +1,7 @@
 "use client";
 
-import { Button, Drawer, Dropdown, Input, Label, ProgressBar, Separator, Spinner, TextField } from "@heroui/react";
-import { ChevronRight, CircleCheck, CircleDashed, Download, FileText, History, Lock, MoreHorizontal, Pencil, Search, Share2, Table, Trash2, TriangleAlert, Users } from "lucide-react";
+import { Button, Drawer, Dropdown, Input, Label, Separator, TextField } from "@heroui/react";
+import { ChevronRight, Download, FileText, History, Lock, MoreHorizontal, Pencil, Search, Share2, Table, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type Key, type MutableRefObject, type ReactNode } from "react";
@@ -9,18 +9,19 @@ import { useRef, useState, type Key, type MutableRefObject, type ReactNode } fro
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, EmptyState, ErrorState, FileIcon, IconButton, List, ListItem, PageHeader, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
-import { ApiError, errorMessage, resourceId, type Schema } from "@/lib/api/client";
+import { ApiError, resourceId, type Schema } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { useMemberNames } from "@/modules/knowledge/queries";
 import { useSpace } from "@/modules/spaces";
 
-import { useStartWork, useWorkActions, type DownloadFormat, type WorkActions } from "../actions";
+import { useWorkActions, type DownloadFormat, type WorkActions } from "../actions";
 import { isSpaceStaff, kindMeta } from "../kinds";
-import { dropRecipe, loadRecipe, recipeOf, reviewSources, sourceLine, type Artifact } from "../model";
-import { useDocs, useOperation, useWorkItem } from "../queries";
+import { reviewSources, sourceLine, type Artifact } from "../model";
+import { useDocs, useWorkItem } from "../queries";
 import { DraftActions, DraftView } from "./DraftView";
+import { FailedRun, FinishedRun, GeneratingRun } from "./GenerationFlow";
 import { GuideActions, GuideView } from "./GuideView";
 import { SpaceTag, WorkStatusChip, WorkTile } from "./parts";
 import { QuizActions, QuizView } from "./QuizView";
@@ -117,8 +118,16 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
   const flush = useRef<() => Promise<void>>(async () => undefined);
   const [sourcesOpen, setSourcesOpen] = useState(false);
   const [panel, setPanel] = useState<WorkPanel | null>(null);
-  /* First generation shows progress; a revision of existing work keeps its view (busy) like the preview. */
+  /* First generation reads as a chat turn; a revision of existing work keeps its view (busy) like the preview. */
   const generating = a.state === "GENERATING" && !a.revision;
+  /* A first generation watched to its end on this page: its run stays above the result, folded into one line, with
+     how long it took (server times). A later visit shows the result alone. */
+  const [watching, setWatching] = useState(generating);
+  const [took, setTook] = useState<number | null>(null);
+  if (watching && !generating) {
+    setWatching(false);
+    if (a.state === "ACTIVE") setTook(Math.max(0, Date.parse(a.updateTime ?? "") - Date.parse(a.createTime ?? "")) || 0);
+  }
   const failed = a.state === "FAILED";
   const layout = meta.layout === "wide" ? "page--wide work-page--wide" : meta.layout === "doc" ? "page--wide work-page--doc" : "work-page";
 
@@ -131,13 +140,20 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
     else if (a.kind === "QUIZ") kindActions = <QuizActions {...view} />;
   }
   let body: ReactNode;
-  if (generating) body = <GeneratingState artifact={a} />;
-  else if (failed) body = <FailedState artifact={a} isOwner={isOwner} actions={actions} />;
+  if (generating) body = <GeneratingRun artifact={a} isOwner={isOwner} />;
+  else if (failed) body = <FailedRun artifact={a} isOwner={isOwner} actions={actions} />;
   else if (a.kind === "EVIDENCE_REVIEW") body = <ReviewView {...view} />;
   else if (a.kind === "DRAFT") body = <DraftView {...view} />;
   else if (a.kind === "STUDY_GUIDE") body = <GuideView {...view} />;
   else if (a.kind === "QUIZ") body = <QuizView {...view} />;
   else body = <EmptyState icon={meta.icon} title={t.unknownTitle} description={t.unknownText({ kind: meta.label })} boxed />;
+  if (took !== null && !generating && !failed)
+    body = (
+      <>
+        <FinishedRun artifact={a} took={took} />
+        <div className="work-run__result is-fresh">{body}</div>
+      </>
+    );
 
   /* Drafts open their own citations rail; the rest list the documents in a drawer. */
   const openSources = () => {
@@ -149,7 +165,7 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
     <div className="split work-split">
       <div className="split__main">
         <WorkScroll>
-          <div className={`trang ${layout}`}>
+          <div className={`page ${layout}`}>
             <Header
               artifact={a}
               space={space}
@@ -346,105 +362,6 @@ function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifa
         </Dropdown.Menu>
       </Dropdown.Popover>
     </Dropdown>
-  );
-}
-
-/* ═══════════════ Generating / failed ═══════════════ */
-
-function GeneratingState({ artifact: a }: { artifact: Artifact }) {
-  const t = useMessages(workText).generating;
-  const recipe = a.name ? loadRecipe(a.name) : null;
-  const op = useOperation(recipe?.operation);
-  const docs = useDocs(a.sourceItems ?? []);
-  const pct = Number(op.data?.metadata?.progressPercent ?? 0) || 0;
-  const step = pct >= 67 ? 2 : pct >= 34 ? 1 : 0;
-  const n = (a.sourceItems?.length ?? 0) + (a.hiddenSourceCount ?? 0);
-  const steps = [t.reading(n), t.drafting({ noun: kindMeta(a.kind).noun }), t.checking];
-  const shown = (a.sourceItems ?? []).map((s) => docs.byName.get(s)).filter((d) => !!d);
-  return (
-    <div className="card card--lg work-gen" role="status" aria-live="polite">
-      <div>
-        <div className="t-heading">{t.title}</div>
-        <div className="t-sm muted mt-4">{t.text}</div>
-      </div>
-      <ProgressBar aria-label={t.progress} value={Math.max(8, Math.round(((step + 0.6) / steps.length) * 100))}>
-        <ProgressBar.Track>
-          <ProgressBar.Fill />
-        </ProgressBar.Track>
-      </ProgressBar>
-      <ol className="work-gen__steps">
-        {steps.map((s, i) => (
-          <li key={s} className={`work-gen__step ${i < step ? "is-done" : i === step ? "is-current" : ""}`}>
-            {i < step ? <CircleCheck className="i" aria-hidden /> : i === step ? <Spinner size="sm" /> : <CircleDashed className="i" aria-hidden />}
-            <span>{s}</span>
-          </li>
-        ))}
-      </ol>
-      {shown.length ? (
-        <div className="work-gen__docs">
-          {shown.slice(0, 6).map((d) => (
-            <span key={d.name} className="work-doc-pill">
-              <FileIcon mime={d.document?.mimeType} name={d.document?.fileName} size="sm" />
-              <span className="truncate" translate="no">
-                {d.displayName}
-              </span>
-            </span>
-          ))}
-          {shown.length > 6 ? <span className="work-doc-pill">+{shown.length - 6}</span> : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** Honest failure: the assistant couldn't generate it (the reason from the operation when known). */
-function FailedState({ artifact: a, isOwner, actions }: { artifact: Artifact; isOwner: boolean; actions: WorkActions }) {
-  const t = useMessages(workText).failed;
-  const router = useRouter();
-  const startWork = useStartWork();
-  const recipe = a.name ? loadRecipe(a.name) : null;
-  const op = useOperation(recipe?.operation);
-  const [busy, setBusy] = useState(false);
-  const reason = op.data?.error?.message;
-  const retry = async () => {
-    setBusy(true);
-    try {
-      const next = recipeOf(a);
-      await startWork({ ...next, operation: undefined }, { replace: true });
-      await actions.discard();
-    } catch (e) {
-      toast(errorMessage(e), { tone: "danger" });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="work-gen card card--lg" role="alert">
-      <Callout
-        tone="danger"
-        icon={TriangleAlert}
-        title={t.title}
-        description={reason || t.text}
-      />
-      {isOwner ? (
-        <div className="row gap-8 wrap">
-          <Button variant="primary" onPress={() => void retry()} isPending={busy}>
-            {t.retry}
-          </Button>
-          <Button
-            variant="ghost"
-            onPress={() => {
-              void actions.discard().then(() => {
-                if (a.name) dropRecipe(a.name);
-                router.push("/work");
-              });
-            }}
-          >
-            {t.discard}
-          </Button>
-        </div>
-      ) : null}
-    </div>
   );
 }
 

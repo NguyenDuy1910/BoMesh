@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from bomesh.agent import Agent, SessionConfiguration, TurnLimits
 from bomesh.agent.skills import BUILTIN_SKILLS_DIR, FilesystemSkillSource, SkillRegistry
 from bomesh.agent.tools import ToolRegistry
+from bomesh.agent.tools.create_quiz import CreateQuiz
 from bomesh.agent.tools.export_sandbox_file import ExportSandboxFile
 from bomesh.agent.tools.inspect_resource import InspectResource
 from bomesh.agent.tools.knowledge_search import KnowledgeSearch
@@ -41,7 +42,9 @@ from bomesh.provider_gate import configure_provider_gates
 from bomesh.services import current_processing_version
 from bomesh.services.agent_runtime.docker_sandbox import DockerSandbox
 from bomesh.services.agent_runtime.item_resource_resolver import ItemResourceResolver
+from bomesh.services.agent_runtime.quiz_creator import ArtifactQuizCreator
 from bomesh.services.agent_runtime.sandbox_workspace import SandboxWorkspace
+from bomesh.services.artifacts.artifacts import ArtifactResourceService
 from bomesh.services.artifacts.artifact_store import ArtifactService
 from bomesh.services.conversations.chat import ChatService
 from bomesh.services.conversations.sandbox_session import SandboxSessionService
@@ -122,6 +125,9 @@ class AppRuntime:
                 max_read_characters=self._config.agent.max_resource_read_characters,
             ),
             sandbox_runtime=self._sandbox_workspace,
+            quiz_creator=lambda ctx, workspace_id: ArtifactQuizCreator(
+                ArtifactResourceService.from_runtime(self), ctx=ctx, workspace_id=workspace_id
+            ),
         )
 
     def ingestion_run_service(self) -> IngestionRunService:
@@ -535,6 +541,8 @@ class AppRuntime:
             registry.register(
                 ReadResource(max_characters=agent.max_resource_read_characters)
             )
+            # Offered per turn only while the workspace's Work module is on (ChatService).
+            registry.register(CreateQuiz())
             configuration = SessionConfiguration(
                 max_model_turns=agent.max_model_turns,
                 max_tool_rounds=agent.max_tool_rounds,

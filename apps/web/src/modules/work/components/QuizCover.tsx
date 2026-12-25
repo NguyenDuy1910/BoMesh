@@ -1,0 +1,152 @@
+"use client";
+
+import { Button } from "@heroui/react";
+import { Check, ChevronDown, Eye, Info, Play } from "lucide-react";
+
+import { LinkButton, Segmented } from "@/components/ui";
+import { workText } from "@/i18n/messages/work";
+import { fmtNum } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
+
+import { practiceHref } from "../kinds";
+import { practiceSetupOf, recipeOf, type Artifact } from "../model";
+import { QUIZ_KEYS, type QuizFormat, type QuizQuestion } from "../quiz";
+import type { TakeSetup } from "./QuizTake";
+
+const MINUTES = ["10", "15", "30"] as const;
+
+/**
+ * The cover (preview `coverView`): questions, time, difficulty and format; three short rules; Start. A quiz without a
+ * stored recipe lets its owner choose the format here. Practice can preview its questions, never the answers.
+ */
+export function QuizCover({
+  artifact: a,
+  quiz,
+  written,
+  setup,
+  own,
+  choose,
+  onChoose,
+  difficulty,
+  requested,
+  onStart,
+}: {
+  artifact: Artifact;
+  quiz: readonly QuizQuestion[];
+  /** Every question the quiz holds (also any without an answer key), for the "fewer than asked" note. */
+  written: number;
+  setup: TakeSetup;
+  own: boolean;
+  /** The owner chooses the format (no recipe on this device). */
+  choose: boolean;
+  onChoose: (next: Partial<TakeSetup>) => void;
+  difficulty?: "easy" | "balanced" | "hard";
+  /** Questions asked for (the recipe), to say when the documents held fewer. */
+  requested?: number;
+  onStart: () => void;
+}) {
+  const t = useMessages(workText).quiz;
+  const n = quiz.length;
+  const facts: [string, string][] = [
+    [t.questions, fmtNum(n)],
+    [t.time, setup.minutes ? t.minutesValue(setup.minutes) : t.noTimeLimit],
+  ];
+  if (difficulty) facts.push([t.difficulty, t.difficulties[difficulty]]);
+  if (!choose) facts.push([t.format, t.formats[setup.format]]);
+  const rules = setup.format === "practice" ? t.rulesPractice : [setup.minutes ? t.ruleTimed(setup.minutes) : t.ruleUntimed, t.ruleChange, t.ruleAfter];
+  // Fewer questions than asked for: the documents held no more, and none is made up to reach the number.
+  const want = own && requested && requested > written && !a.hiddenSourceCount ? requested : 0;
+  const recipe = recipeOf(a);
+
+  return (
+    <section className="card card--lg quiz-cover" aria-labelledby="quiz-cover-h">
+      <h2 className="sr-only" id="quiz-cover-h">
+        {t.formats[setup.format]}
+      </h2>
+      <dl className="quiz-cover__facts">
+        {facts.map(([k, v]) => (
+          <div key={k} className="quiz-cover__fact">
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {choose ? (
+        <div className="quiz-cover__choose">
+          <div className="field">
+            <span className="label">{t.format}</span>
+            <Segmented<QuizFormat>
+              label={t.format}
+              value={setup.format}
+              options={[
+                { value: "practice", label: t.formats.practice },
+                { value: "exam", label: t.formats.exam },
+              ]}
+              onChange={(format) => onChoose({ format })}
+            />
+          </div>
+          {setup.format === "exam" ? (
+            <div className="field">
+              <span className="label">{t.minutes}</span>
+              <Segmented
+                label={t.minutes}
+                value={String(setup.minutes)}
+                options={MINUTES.map((m) => ({ value: m, label: m }))}
+                onChange={(m) => onChoose({ minutes: Number(m) })}
+              />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {want ? (
+        <div className="quiz-cover__note">
+          <Info className="i i-sm" aria-hidden />
+          <p>
+            <span className="medium">{t.thin({ n: written, want })}</span> <span>{t.thinText}</span>
+          </p>
+          <LinkButton href={practiceHref(recipe.sources, practiceSetupOf(recipe))}>{t.addDocuments}</LinkButton>
+        </div>
+      ) : null}
+      <ul className="quiz-cover__rules">
+        {rules.map((r) => (
+          <li key={r}>
+            <Check className="i i-sm" aria-hidden />
+            <span>{r}</span>
+          </li>
+        ))}
+      </ul>
+      {setup.format === "practice" ? (
+        <details className="quiz-cover__preview">
+          <summary>
+            <Eye className="i i-sm" aria-hidden />
+            <span>{t.previewQuestions}</span>
+            <ChevronDown className="i i-sm quiz-cover__chev" aria-hidden />
+          </summary>
+          <ol className="quiz-cover__qs" translate="no">
+            {quiz.map((q) => (
+              <li key={q.id}>
+                <p className="quiz-cover__q">{q.q}</p>
+                <ol className="quiz-cover__opts">
+                  {q.options.map((o, j) => (
+                    <li key={j}>
+                      <span className="quiz-opt__key" aria-hidden>
+                        {QUIZ_KEYS[j]}
+                      </span>
+                      <span>{o}</span>
+                    </li>
+                  ))}
+                </ol>
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+      <div className="quiz-cover__go">
+        <Button id="quiz-start" variant="primary" onPress={onStart}>
+          <Play className="i" aria-hidden />
+          {t.start}
+        </Button>
+      </div>
+    </section>
+  );
+}

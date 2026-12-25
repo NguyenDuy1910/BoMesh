@@ -60,6 +60,32 @@
 .chat-scope > span { overflow: hidden; text-overflow: ellipsis; }
 .chat-scope--on { --button-bg: var(--accent-soft); --button-bg-hover: var(--accent-soft-hover); --button-fg: var(--accent-soft-foreground); }
 
+/* ───── New chat's modes (NewChatBox, preview chat-modes.js) ─────
+   Selector: HeroUI Tabs, underline variant, centred, no rule under it — the selected mode is the darker label on its
+   underline, never a filled pill (the composer's primary is the only solid shape). */
+.chat-modes { align-self: center; margin-bottom: -4px; }
+.chat-modes.tabs--secondary > .tabs__list-container { border-bottom: 0; }
+.chat-modes .tabs__list { gap: 2px; }
+.chat-modes .tabs__tab { height: 38px; padding: 0 12px; gap: 7px; font-size: var(--text-md); }
+.chat-modes .tabs__tab > .i { color: var(--muted); transition: color var(--dur-fast); }
+.chat-modes .tabs__tab[data-selected="true"] > .i, .chat-modes .tabs__tab:hover > .i { color: var(--foreground); }
+/* Practice sets up in the box (PracticeBox): a drop zone until a document is chosen; then the options as small labelled
+   toggle groups that wrap, with one line on what the format means; the bar holds Add and the one primary. */
+.chat-composer--mode.is-invalid { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent); }
+.cm-drop { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 20px 16px 18px; border: 1px dashed var(--border); border-radius: var(--radius-xl); text-align: center; }
+.cm-drop__icon { width: 20px; height: 20px; margin-bottom: 6px; color: var(--muted); }
+.cm-drop__title { margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-medium); }
+.cm-drop__note { margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.cm-drop__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
+.cm-rows { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; padding: 6px 2px 2px; }
+.cm-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cm-row__label { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
+.cm-rows__note { flex-basis: 100%; margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.cm-go { flex: none; margin-left: 4px; }
+.cm-err { margin: -8px 0 0; padding: 0 18px; }
+.cm-err:focus { outline: none; }
+.cm-gone { display: flex; align-items: center; gap: 6px; margin: -8px 0 0; padding: 0 18px; font-size: var(--text-xs); color: var(--muted); }
+
 /* Scope picker (Popover): one "Search in" choice; "Specific knowledge bases" reveals a checklist */
 .chat-scope-pop { display: flex; flex-direction: column; gap: 4px; min-width: min(320px, 100%); }
 .chat-scope-pop__group { display: flex; flex-direction: column; gap: 2px; }
@@ -307,6 +333,9 @@
 .wk-card.is-on { box-shadow: var(--surface-shadow), inset 0 0 0 1.5px var(--accent); }
 .wk-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus); }
 .wk-card__title { font-weight: 500; }
+/* A quiz the answer started: a link to its Work page (never the file panel). */
+.wk-card--work { color: var(--foreground); text-decoration: none; padding-right: 14px; }
+.wk-card__go { flex: none; color: var(--muted); }
 
 /* Attachments and context chips */
 .wk-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 300px; height: 32px; padding: 0 4px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-size: 12px; line-height: 16px; overflow: hidden; color: var(--foreground); }
@@ -440,6 +469,10 @@ a.wk-chip:hover { background: var(--default); }
   .chat-dock { padding: 0 12px 12px; }
   .chat-user { max-width: 88%; }
   .chat-scope { max-width: 170px; }
+  .chat-composer--mode .chat-composer__bar { flex-wrap: wrap; row-gap: 8px; }
+  .chat-composer--mode .chat-composer__bar > .grow { display: none; }
+  .cm-go { width: 100%; margin-left: 0; }
+  .cm-err, .cm-gone { padding: 0 6px; }
   .chat-answer { font-size: 15px; }
   .chat-actions .button { min-width: 40px; min-height: 40px; }
   .wk-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
