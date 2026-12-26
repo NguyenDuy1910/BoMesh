@@ -239,6 +239,27 @@
   --tone-amber: oklch(74% 0.15 70);
   --tone-pink: oklch(65% 0.19 350);
   --tone-green: oklch(66% 0.15 150);
+  /* Template tones (ArtifactTemplate.tone, api_design.md › Library): the look of a document type — a pastel tile
+     (`-bg`) and the deep ink drawn on it (`-fg`), eight names the profiles may choose from. Pastel in the light theme,
+     dusky in the dark one; the ink keeps contrast on both. Never a status colour: red here is a mock exam, not an error. */
+  --tone-blue-bg: oklch(93% 0.045 255);   --tone-blue-fg: oklch(42% 0.14 255);
+  --tone-orange-bg: oklch(93% 0.05 50);   --tone-orange-fg: oklch(45% 0.13 45);
+  --tone-green-bg: oklch(93.5% 0.05 150); --tone-green-fg: oklch(42% 0.11 150);
+  --tone-purple-bg: oklch(93% 0.045 295); --tone-purple-fg: oklch(42% 0.15 295);
+  --tone-red-bg: oklch(93% 0.045 20);     --tone-red-fg: oklch(44% 0.15 20);
+  --tone-pink-bg: oklch(93% 0.045 350);   --tone-pink-fg: oklch(44% 0.15 350);
+  --tone-teal-bg: oklch(93.5% 0.045 190); --tone-teal-fg: oklch(40% 0.09 190);
+  --tone-amber-bg: oklch(94% 0.055 75);   --tone-amber-fg: oklch(45% 0.11 70);
+}
+[data-theme="dark"] {
+  --tone-blue-bg: oklch(30% 0.06 255);   --tone-blue-fg: oklch(84% 0.08 255);
+  --tone-orange-bg: oklch(30% 0.06 50);  --tone-orange-fg: oklch(84% 0.09 55);
+  --tone-green-bg: oklch(30% 0.055 150); --tone-green-fg: oklch(84% 0.09 150);
+  --tone-purple-bg: oklch(30% 0.06 295); --tone-purple-fg: oklch(84% 0.08 295);
+  --tone-red-bg: oklch(30% 0.06 20);     --tone-red-fg: oklch(84% 0.08 20);
+  --tone-pink-bg: oklch(30% 0.06 350);   --tone-pink-fg: oklch(84% 0.08 350);
+  --tone-teal-bg: oklch(30% 0.05 190);   --tone-teal-fg: oklch(84% 0.07 190);
+  --tone-amber-bg: oklch(30% 0.06 75);   --tone-amber-fg: oklch(86% 0.09 80);
 }
 
 /* Native document viewer. Files keep their own look in every theme — a PDF or Word page is white paper with

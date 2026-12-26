@@ -1,6 +1,6 @@
 "use client";
 
-import { Button, Chip, Input, Spinner, TextField } from "@heroui/react";
+import { Button, Input, Spinner, TextField } from "@heroui/react";
 import { ArrowUp, Check, Clock, List as ListIcon, Pencil, Quote, Send, Sparkles, TriangleAlert, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,16 +10,15 @@ import remarkGfm from "remark-gfm";
 import { Callout, EmptyState, ErrorState, IconButton, Segmented, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
-import { plural, rel, relInline } from "@/lib/format";
+import { plural, relInline } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
-import { useWorkspace } from "@/lib/workspace";
 import { useMemberNames } from "@/modules/knowledge/queries";
-import { rollbackRevision } from "@/modules/artifacts/api";
 import { htmlToMarkdown } from "@/modules/artifacts/html-markdown";
 import { useVersions } from "@/modules/artifacts/queries";
 
 import { draftQuickAsks, draftTypeLabel, recipeDraftType, sourceLine, wordCount, type Artifact } from "../model";
 import { useArtifactText, useDocs } from "../queries";
+import { VersionList } from "./VersionList";
 import type { WorkViewProps } from "./WorkItemPage";
 
 type SaveState = "saved" | "saving" | "error";
@@ -324,25 +323,10 @@ function DraftRail({
   beforeRestore: () => Promise<void>;
   onRestored: (next: Artifact) => void;
 }) {
-  const { id: ws } = useWorkspace();
   const t = useMessages(workText).draft;
   const docs = useDocs(a.sourceItems ?? []);
   const { versions, isPending } = useVersions(a.name, a.revision);
-  const [restoring, setRestoring] = useState(0);
   const sources = a.sourceItems ?? [];
-  const current = versions.find((v) => v.name === a.revision)?.n ?? versions.at(-1)?.n;
-  const restore = async (n: number) => {
-    setRestoring(n);
-    try {
-      await beforeRestore();
-      onRestored(await rollbackRevision(ws, resourceId(a.name), n));
-      toast(t.restored);
-    } catch (e) {
-      toast(errorMessage(e), { tone: "danger" });
-    } finally {
-      setRestoring(0);
-    }
-  };
   return (
     <aside className="dr-rail" aria-label={t.rail}>
       <div className="dr-rail__head">
@@ -385,31 +369,8 @@ function DraftRail({
             ) : (
               <EmptyState icon={Quote} title={t.noSourcesTitle} description={t.noSourcesText} compact />
             )
-          ) : isPending ? (
-            <SkeletonRows rows={3} />
-          ) : versions.length ? (
-            [...versions].reverse().map((v) => (
-              <div key={v.n} className="dr-ver">
-                <div className="grow" style={{ minWidth: 0 }}>
-                  <div className="medium truncate">{v.n === 1 && v.author === "assistant" ? t.firstDraft : v.summary}</div>
-                  <div className="t-xs muted">
-                    {rel(v.createTime)}
-                    {v.text !== undefined ? ` · ${plural(wordCount(v.text), "word")}` : ""}
-                  </div>
-                </div>
-                {v.n === current ? (
-                  <Chip size="sm" variant="tertiary">
-                    {t.current}
-                  </Chip>
-                ) : canEdit ? (
-                  <Button size="sm" variant="ghost" onPress={() => void restore(v.n)} isPending={restoring === v.n} isDisabled={!!restoring || a.state === "GENERATING"}>
-                    {t.restore}
-                  </Button>
-                ) : null}
-              </div>
-            ))
           ) : (
-            <EmptyState icon={Undo2} title={t.noVersionsTitle} description={t.noVersionsText} compact />
+            <VersionList artifact={a} canEdit={canEdit} beforeRestore={beforeRestore} onRestored={onRestored} />
           )}
       </div>
     </aside>

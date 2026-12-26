@@ -11,6 +11,8 @@ export interface PageHeaderProps {
   title: string;
   /** Custom title markup for hero pages (e.g. an inline rename button). `title` still names the page. */
   heading?: ReactNode;
+  /** Hero pages: the title as the top row peeks it once the hero scrolls away, when plain characters would not do. */
+  peek?: ReactNode;
   /** Chips beside the title (e.g. `<PreviewChip/>`, "Demo data"). Preview `extra`. */
   chips?: ReactNode;
   /** A short dynamic status ("4 things need you", "Updated 2 min ago"). Never a static purpose sentence. */
@@ -35,7 +37,7 @@ export interface PageHeaderProps {
  * trail to the shell's single top row. Index pages render nothing in the page; entity pages (`lead`) render a
  * compact hero. An area's sections are never tabs here: they are sidebar sub-rows (`navigation.ts` sections).
  */
-export function PageHeader({ title, heading, chips, meta, actions, center, crumbs, lead, children }: PageHeaderProps) {
+export function PageHeader({ title, heading, peek, chips, meta, actions, center, crumbs, lead, children }: PageHeaderProps) {
   if (!lead) {
     return (
       <>
@@ -46,7 +48,7 @@ export function PageHeader({ title, heading, chips, meta, actions, center, crumb
   }
   return (
     <>
-      <PageChrome title={title} actions={actions} crumbs={crumbs} hero />
+      <PageChrome title={title} peek={peek} actions={actions} crumbs={crumbs} hero />
       <header className="page-hero" id="page-hero">
         <div className="page-hero__lead">{lead}</div>
         <div className="page-hero__body">

@@ -18,7 +18,7 @@ from bomesh.db.models import Artifact, ArtifactSourceItem, AuditLog, Item, Tenan
 from bomesh.errors import FailedPrecondition
 from bomesh.iam.authorizer import Principal
 from bomesh.iam.catalog import _WORKSPACE_MEMBER
-from bomesh.services.agent_runtime.quiz_creator import ArtifactQuizCreator
+from bomesh.services.agent_runtime.work_creator import ArtifactWorkCreator
 from bomesh.services.artifacts.artifacts import ArtifactResourceService
 from bomesh.services.kernel.context import RequestContext
 from conftest import Chat
@@ -219,9 +219,9 @@ async def test_a_member_who_may_not_create_artifacts_is_refused_by_the_service(c
     assert await _answer_artifacts(chat, code, reader) == []
 
 
-def _creator(chat: Chat) -> ArtifactQuizCreator:
+def _creator(chat: Chat) -> ArtifactWorkCreator:
     ctx = RequestContext(principal=Principal(chat.member.id), authorizer=chat.runtime.authorizer_factory())
-    return ArtifactQuizCreator(
+    return ArtifactWorkCreator(
         ArtifactResourceService.from_runtime(chat.runtime), ctx=ctx, workspace_id=chat.workspace.id
     )
 

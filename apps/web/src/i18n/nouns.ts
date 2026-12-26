@@ -28,6 +28,7 @@ export const VI_NOUNS: Record<string, string> = {
 "file": "tệp",
 "filter": "bộ lọc",
 "gap": "lỗ hổng",
+"front part": "phần mở đầu",
 "group": "nhóm",
 "incident": "sự cố",
 "item": "mục",

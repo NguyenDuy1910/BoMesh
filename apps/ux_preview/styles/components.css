@@ -539,6 +539,13 @@ a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .skeleton--line { height: 12px; }
 .skeleton--title { height: 20px; }
 .skeleton--circle { border-radius: 50%; }
+/* A line of text inside the element that will hold it (its own font and line-height): exactly one line box tall. Stack
+   several in a flex column, where their margins don't collapse. */
+.skeleton--text { height: 0.8em; margin-block: calc((1lh - 0.8em) / 2); border-radius: var(--radius-sm); }
+/* Arrival: content that lands after first paint fades in once, opacity only (the web's `.appear`); skeletons never get it.
+   Core `arrival()` (ui.js) adds the class for the fade after the page's reads land. */
+.appear { animation: fade 160ms var(--ease-out) both; }
+@media (prefers-reduced-motion: reduce) { .appear { animation: none; } }
 
 /* ───── Empty state ───── */
 .empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 48px 24px; gap: 4px; }

@@ -6,8 +6,10 @@ import type { QuizQuestion } from "../src/modules/work/quiz.ts";
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { parseQuiz, quizParts, serializeQuiz } = await import("../src/modules/work/quiz.ts");
-const { flagged, isLocked, isPaused, loadAttempt, missed, ranOut, reduceAttempt, resultByTopic, saveAttempt, score, startAttempt, timeLeft, unanswered, verdict } = await import("../src/modules/work/attempt.ts");
+const { parseQuiz, quizParts, replaceInstructions, serializeQuiz } = await import("../src/modules/work/quiz.ts");
+const { flagged, gradedAttempts, isLocked, isPaused, loadAttempt, missed, ranOut, reduceAttempt, resultByTopic, saveAttempt, score, startAttempt, timeLeft, unanswered, verdict, weakTopics } = await import(
+  "../src/modules/work/attempt.ts"
+);
 const { parseReaderQuery, readerHref, referenceOfReaderHref } = await import("../src/modules/knowledge/reader/links.ts");
 
 class MemoryStorage {
@@ -20,6 +22,12 @@ class MemoryStorage {
   }
   removeItem(key: string) {
     this.values.delete(key);
+  }
+  get length() {
+    return this.values.size;
+  }
+  key(index: number) {
+    return [...this.values.keys()][index] ?? null;
   }
 }
 const storage = new MemoryStorage();
@@ -327,4 +335,68 @@ test("a question's verdict: unanswered, right or wrong", () => {
   a = reduceAttempt(a, { type: "answer", id: "q1", choice: 1, now: 1 });
   a = reduceAttempt(a, { type: "answer", id: "q2", choice: 3, now: 2 });
   assert.deepEqual([verdict(a, quiz[0]), verdict(a, quiz[1])], ["right", "wrong"]);
+});
+
+test("a key line without a link is a question from general knowledge: no source, and it stays so when saved", () => {
+  const text = `## Questions\n\n### Đạo hàm\n\n1. Đạo hàm của $x^2$ là gì?\n   A. $2x$\n   B. $x$\n   C. $2$\n   D. $x^2$\n\n2. Trang nào nói về giới hạn?\n   A. 1\n   B. 2\n   C. 3\n   D. 4\n\n## Answer key\n\n1. A — Theo quy tắc lũy thừa $(x^n)' = nx^{n-1}$. Với $n = 2$ ta được $2x$. Vì vậy chọn A.\n2. C — Xem chương 3. [Giải tích 1, tr. 3](${href})\n`;
+  const qs = parseQuiz(text)!;
+  assert.equal(qs[0].source, undefined);
+  assert.equal(qs[0].answer, 0);
+  // Up to three sentences of explanation, formulas kept as written.
+  assert.equal(qs[0].explain, "Theo quy tắc lũy thừa $(x^n)' = nx^{n-1}$. Với $n = 2$ ta được $2x$. Vì vậy chọn A.");
+  assert.equal(qs[0].q, "Đạo hàm của $x^2$ là gì?");
+  assert.deepEqual(qs[0].options, ["$2x$", "$x$", "$2$", "$x^2$"]);
+  assert.equal(qs[1].source?.label, "Giải tích 1, tr. 3");
+  assert.equal(serializeQuiz(qs), text);
+});
+
+test("a new question in place of one asks the server for that number, with how it should differ on one line", () => {
+  assert.equal(replaceInstructions(3), "Replace: 3");
+  assert.equal(replaceInstructions(3, "   "), "Replace: 3");
+  assert.equal(replaceInstructions(12, "  khó hơn,\n hỏi theo tình huống "), "Replace: 12\nkhó hơn, hỏi theo tình huống");
+});
+
+test("weak topics come from graded attempts only: most missed first, with the documents the missed questions cite", () => {
+  const q = (id: string, topic: string | undefined, doc?: string): QuizQuestion => ({
+    id,
+    q: id,
+    options: ["a", "b", "c", "d"],
+    answer: 0,
+    explain: "",
+    ...(topic ? { topic } : {}),
+    ...(doc ? { source: { label: doc, href: `/doc/${doc}?rev=1` } } : {}),
+  });
+  const paper = [q("q1", "SQL", "d1"), q("q2", "Chuẩn hóa", "d2"), q("q3", "Chuẩn hóa", "d3"), q("q4", "Chuẩn hóa"), q("q5", undefined, "d9")];
+  let a = startAttempt({ mode: "exam", questions: paper.map((x) => x.id), limitMs: null, now: 0 });
+  a = reduceAttempt(a, { type: "answer", id: "q1", choice: 1, now: 1 });
+  a = reduceAttempt(a, { type: "answer", id: "q2", choice: 0, now: 2 });
+  a = reduceAttempt(a, { type: "answer", id: "q3", choice: 2, now: 3 });
+  // Still being taken: nothing is known yet.
+  assert.deepEqual(weakTopics([{ attempt: a, quiz: paper }]), []);
+  a = reduceAttempt(a, { type: "submit", now: 4 });
+  // q4 and q5 were left unanswered: missed too; q5 has no topic to name.
+  assert.deepEqual(weakTopics([{ attempt: a, quiz: paper }]), [
+    { topic: "Chuẩn hóa", missed: 2, docs: ["d3"] },
+    { topic: "SQL", missed: 1, docs: ["d1"] },
+  ]);
+  // Two quizzes add up.
+  let b = startAttempt({ mode: "practice", questions: ["q1"], limitMs: null, now: 0 });
+  b = reduceAttempt(reduceAttempt(b, { type: "answer", id: "q1", choice: 3, now: 1 }), { type: "submit", now: 2 });
+  // A tie keeps the order the topics were met in.
+  assert.deepEqual(weakTopics([{ attempt: a, quiz: paper }, { attempt: b, quiz: [q("q1", "SQL", "d7")] }]).map((t) => [t.topic, t.missed, t.docs]), [
+    ["SQL", 2, ["d1", "d7"]],
+    ["Chuẩn hóa", 2, ["d3"]],
+  ]);
+
+  // What the device kept: graded attempts only, newest first, each with its quiz and revision.
+  saveAttempt("workspaces/w/artifacts/weak-1", "workspaces/w/artifacts/weak-1/revisions/2", a, 100);
+  saveAttempt("workspaces/w/artifacts/weak-2", "workspaces/w/artifacts/weak-2/revisions/1", b, 300);
+  saveAttempt("workspaces/w/artifacts/weak-3", "r", startAttempt({ mode: "exam", questions: ["q1"], limitMs: null, now: 0 }), 500);
+  storage.setItem("bomesh.work.attempt.weak-4", "{broken");
+  const kept = gradedAttempts().filter((k) => k.artifact.startsWith("weak-"));
+  assert.deepEqual(kept.map((k) => [k.artifact, k.revision, k.savedAt]), [
+    ["weak-2", "workspaces/w/artifacts/weak-2/revisions/1", 300],
+    ["weak-1", "workspaces/w/artifacts/weak-1/revisions/2", 100],
+  ]);
+  assert.equal(kept[1].attempt.submitted, true);
 });

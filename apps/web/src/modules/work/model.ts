@@ -251,6 +251,8 @@ export interface Recipe {
   title: string;
   /** The generation operation (its `error` explains a failure). */
   operation?: string;
+  /** The request lines of the run `operation` is, when it revises existing work (a report's `Write: 3`): what it works on. */
+  revise?: string;
   space?: string;
   sources: string[];
   instructions?: string;
@@ -332,6 +334,18 @@ export function practiceSetupOf(recipe: Recipe): PracticeSetup {
   const focus = /^Focus: (.+)$/m.exec(text)?.[1];
   const count = recipe.count ?? (/^Questions: /m.test(text) ? undefined : "auto");
   return { count, mix, format: recipe.format, minutes: recipe.minutes, focus };
+}
+
+/** Whether a kept request asks for a report: its instructions hold a `Report:` line (key in any case, as the server reads it). */
+export function isReportRecipe(recipe: { kind?: string; instructions?: string } | null | undefined): boolean {
+  return recipe?.kind === "DRAFT" && /^report:[ \t]*\S/im.test(recipe.instructions ?? "");
+}
+
+/** The questions a quiz asked for: the count this device kept, else the `Questions:` line of its instructions. */
+export function askedQuestions(recipe: { count?: number; instructions?: string } | null | undefined): number | undefined {
+  if (recipe?.count) return recipe.count;
+  const n = Number(/^Questions: (\d+)$/m.exec(recipe?.instructions ?? "")?.[1]);
+  return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
 /* ═══════════════ Markdown text ═══════════════ */

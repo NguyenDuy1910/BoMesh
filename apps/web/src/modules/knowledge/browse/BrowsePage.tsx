@@ -1,6 +1,7 @@
 "use client";
 
 import { Button, Dropdown, Header, Label, SearchField, Tooltip } from "@heroui/react";
+import { usePrefetchQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { AlertCircle, ArrowRight, ArrowUpDown, BookOpen, ChevronDown, ChevronRight, LayoutGrid, List, Network, Plus, RotateCw, Search, Sparkles, X } from "lucide-react";
 import NextLink from "next/link";
@@ -18,6 +19,7 @@ import { SectionTabs } from "@/components/ui/SectionTabs";
 import { Segmented } from "@/components/ui/Segmented";
 import { browseText } from "@/i18n/messages/browse";
 import { resourceId } from "@/lib/api/client";
+import { useAppear } from "@/lib/appear";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -50,7 +52,7 @@ import {
   type UnderstoodTerm,
 } from "../model";
 import { openDocumentPreview } from "../preview/store";
-import { useKnowledgeBases, useKnowledgeModel, useSavedSearches } from "../queries";
+import { savedItemsQuery, useKnowledgeBases, useKnowledgeModel, useSavedSearches } from "../queries";
 import {
   conceptLabel,
   conceptState,
@@ -166,7 +168,9 @@ function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; cou
 /**
  * Explore by (preview `explorer`): one lens per classification scheme (compact tabs flush left; "Explore by" stays the
  * section's accessible name; with one scheme its name is the visible heading), then the lens's top concepts that hold
- * documents as a topic index (the first ten, then Show all).
+ * documents as a topic index (the first ten, then Show all). Until the catalog's counts arrive (`loading`) the tabs are
+ * there and the index is skeleton rows of its size: one per top concept up to ten, and Show all's line when there are
+ * more; the rows fade in (`appear`).
  */
 function Explorer({
   schemes,
@@ -175,6 +179,8 @@ function Explorer({
   taxonomy: t,
   hrefOf,
   onLens,
+  loading,
+  appear,
 }: {
   schemes: readonly BrowseFacetDef[];
   lens: BrowseFacetDef;
@@ -182,10 +188,13 @@ function Explorer({
   taxonomy: Taxonomy;
   hrefOf: (concept: string) => string;
   onLens: (id: string) => void;
+  loading: boolean;
+  appear?: string;
 }) {
   const bt = useMessages(browseText);
   const [allOf, setAllOf] = useState<Record<string, boolean>>({});
-  const tops = topConcepts(t, lens.scheme!).filter((c) => count(c.name));
+  const every = topConcepts(t, lens.scheme!);
+  const tops = every.filter((c) => count(c.name));
   const all = !!allOf[lens.id];
   const shown = all ? tops : tops.slice(0, TILE_TOP);
   return (
@@ -210,9 +219,13 @@ function Explorer({
           </h2>
         )}
       </div>
-      {tops.length ? (
+      {loading ? (
+        // No counts yet: a row per top concept (ten at most) and Show all past ten; before the lens's concepts are in, a
+        // full index's (ten rows and Show all), the usual shape.
+        <TopicSkeletons rows={every.length ? Math.min(every.length, TILE_TOP) : TILE_TOP} more={!every.length || every.length > TILE_TOP} />
+      ) : tops.length ? (
         <>
-          <ul className="cat-topics">
+          <ul className={clsx("cat-topics", appear)}>
             {shown.map((c) => (
               <li key={c.name}>
                 <Topic concept={c} count={count} taxonomy={t} href={hrefOf(c.name ?? "")} />
@@ -220,15 +233,51 @@ function Explorer({
             ))}
           </ul>
           {tops.length > TILE_TOP ? (
-            <button type="button" className="cat-more cat-explore__more" onClick={() => setAllOf({ ...allOf, [lens.id]: !all })}>
+            <button type="button" className={clsx("cat-more cat-explore__more", appear)} onClick={() => setAllOf({ ...allOf, [lens.id]: !all })}>
               {all ? bt.showLess : bt.showAll(tops.length)}
             </button>
           ) : null}
         </>
       ) : (
-        <p className="cat-none">{bt.explore.nothingFiled}</p>
+        <p className={clsx("cat-none", appear)}>{bt.explore.nothingFiled}</p>
       )}
     </section>
+  );
+}
+
+/** Topic rows while the counts load, laid out like {@link Topic} (icon, name, definition, narrower line) so nothing moves
+ *  when the topics arrive; `more`: Show all's line under them. */
+function TopicSkeletons({ rows, more }: { rows: number; more: boolean }) {
+  return (
+    <>
+      <ul className="cat-topics" aria-hidden>
+        {Array.from({ length: rows }, (_, i) => (
+          <li key={i}>
+            <div className="cat-topic cat-topic--skel">
+              <span className="cat-topic__ic">
+                <span className="skeleton cat-skel-ic" />
+              </span>
+              <span className="cat-topic__main">
+                <span className="cat-topic__name">
+                  <span className="skeleton skeleton--text" style={{ width: "40%" }} />
+                </span>
+                <span className="cat-topic__def">
+                  <span className="skeleton skeleton--text" style={{ width: "85%" }} />
+                </span>
+                <span className="cat-topic__kids">
+                  <span className="skeleton skeleton--text" style={{ width: "60%" }} />
+                </span>
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {more ? (
+        <span className="cat-more cat-explore__more" aria-hidden>
+          <span className="skeleton skeleton--text" style={{ width: 72 }} />
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -450,16 +499,24 @@ function Interpretation({
 
 /* ═══════════════ Loading and empty ═══════════════ */
 
+/** A page of results while they load, each card laid out like `ResourceCard` (cover, a two-line title, its concept tag). */
 const CardSkeletons = () => (
   <div className="cat-results" aria-busy="true">
     <div className="cat-cards">
-      {Array.from({ length: 6 }, (_, i) => (
+      {Array.from({ length: PER_PAGE }, (_, i) => (
         <div key={i} className="doc-card" aria-hidden>
           <span className="skeleton cat-skel-media" />
           <div className="doc-card__body">
-            <span className="skeleton skeleton--line" style={{ width: "70%" }} />
-            <span className="skeleton skeleton--line" style={{ width: "95%", height: 10 }} />
-            <span className="skeleton skeleton--line" style={{ width: "40%", height: 10 }} />
+            {/* The title clamps as a box: its two lines are line boxes of one inline run. */}
+            <span className="doc-card__title">
+              <span>
+                <span className="skeleton skeleton--text" style={{ width: "92%" }} />
+                <span className="skeleton skeleton--text" style={{ width: "55%" }} />
+              </span>
+            </span>
+            <span className="doc-card__tags">
+              <span className="skeleton cat-skel-tag" />
+            </span>
           </div>
         </div>
       ))}
@@ -467,21 +524,17 @@ const CardSkeletons = () => (
   </div>
 );
 
-function LoadingBody() {
+/** Explore by before the scheme list is in (none kept on this device yet): the tabs' place and a full index (ten rows and
+ *  Show all), the usual shape. */
+function ExplorerSkeleton() {
   const m = useMessages();
   return (
-    <div aria-busy="true" aria-label={m.common.loading}>
-      <ul className="cat-topics" aria-hidden>
-        {Array.from({ length: 6 }, (_, i) => (
-          <li key={i} className="cat-skel-topic">
-            <span className="skeleton skeleton--line" style={{ width: "40%" }} />
-            <span className="skeleton skeleton--line" style={{ width: "85%", height: 10 }} />
-            <span className="skeleton skeleton--line" style={{ width: "60%", height: 10 }} />
-          </li>
-        ))}
-      </ul>
-      <CardSkeletons />
-    </div>
+    <section className="cat-explore" aria-busy="true" aria-label={m.common.loading}>
+      <div className="cat-explore__head" aria-hidden>
+        <span className="skeleton cat-skel-tabs" />
+      </div>
+      <TopicSkeletons rows={TILE_TOP} more />
+    </section>
   );
 }
 
@@ -651,7 +704,9 @@ export function BrowsePage() {
   const bt = useMessages(browseText);
   const rt = bt.results;
   const search = useSearchParams();
-  const { hasModule, visitor } = useWorkspace();
+  const { id: ws, hasModule, visitor } = useWorkspace();
+  // Every card's Save reads the saved list: it starts with the search, so the cards arrive with their Save state.
+  usePrefetchQuery(savedItemsQuery(ws, visitor));
   const requireMember = useRequireMember();
   const { toResource, taxonomy } = useKnowledgeModel();
   const allFacets = useMemo(() => browseFacets(hasModule("spaces"), taxonomy), [hasModule, taxonomy]);
@@ -766,7 +821,8 @@ export function BrowsePage() {
   };
   const lockedBases = (allBases.data ?? []).filter((b) => b.access === "LOCKED");
   const lockedFilter = (p.filters.kb ?? []).map((id) => lockedBases.find((b) => resourceId(b.name) === id)).find((b) => !!b);
-  const loadingFirst = cat.isPending && !cat.rows.length && !cat.isError;
+  /** The first results (and the landing's topics, counted by them) fade in once they arrive after the first paint. */
+  const appear = useAppear(cat.isPending);
   const emptyCatalog = cat.poolSize === 0 && landing;
 
   const title = landing ? rt.recent : p.q ? rt.results : rt.documents;
@@ -804,7 +860,7 @@ export function BrowsePage() {
     const inGroups = new Set(groups.flatMap((g) => (g.results ?? []).map((x) => x.item?.name)));
     const others = rows.filter(({ r }) => !inGroups.has(r.name)).slice(0, GROUP_TOP);
     return (
-      <div className="cat-results cat-qgroups">
+      <div className={clsx("cat-results cat-qgroups", appear)}>
         {groups.map((g) => {
           const option = open?.options?.find((o) => o.displayName === g.option);
           const set = toRows((g.results ?? []).filter((x) => x.item));
@@ -872,7 +928,7 @@ export function BrowsePage() {
     grouped()
   ) : cat.total ? (
     <>
-      <div className="cat-results">{resultSet(rows)}</div>
+      <div className={clsx("cat-results", appear)}>{resultSet(rows)}</div>
       {cat.total > PER_PAGE ? (
         <Pager
           page={cat.page}
@@ -933,6 +989,8 @@ export function BrowsePage() {
           <LinkButton onPress={clearFilters}>{rt.clearAll}</LinkButton>
         </div>
       ) : null}
+      {/* A slow search's status sits in this row (never a line of its own that would push the results down). */}
+      <SearchProgress active={cat.isSearching} />
       <span className="grow" />
       {/* Saved views, sort and layout: how the results are listed (Ask AI sits in the top row). */}
       <div className="cat-head__end">
@@ -995,8 +1053,6 @@ export function BrowsePage() {
       />
       {emptyCatalog ? (
         <EmptyKnowledge />
-      ) : loadingFirst && landing && cat.poolSize === null ? (
-        <LoadingBody />
       ) : (
         <>
           {landing && lens ? (
@@ -1007,7 +1063,12 @@ export function BrowsePage() {
               taxonomy={taxonomy}
               hrefOf={(concept) => addressOf(withConcept(p, allFacets, concept), lens.id)}
               onLens={(id) => apply(p, { lens: id })}
+              loading={cat.isPending}
+              appear={appear}
             />
+          ) : landing && cat.isPending ? (
+            // The scheme list isn't in yet (the search waits for it): Explore by's place.
+            <ExplorerSkeleton />
           ) : anchor ? (
             <ConceptHeader concept={anchor} count={countsOf(cat.facets[anchorFacet])} order={countsOf(cat.catalogCounts[anchorFacet])} taxonomy={taxonomy} onConcept={goConcept} onScheme={goScheme} />
           ) : null}
@@ -1027,7 +1088,6 @@ export function BrowsePage() {
               </>
             )}
             {resultsHead}
-            <SearchProgress active={cat.isSearching} />
             {results}
           </section>
           {lockedBases.length && !lockedFilter ? <LockedNote bases={lockedBases} /> : null}

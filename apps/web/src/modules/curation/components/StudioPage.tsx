@@ -77,7 +77,15 @@ export function StudioPage() {
   const landingPending = access.pending || (has("documents") && counts.isPending);
   const tab = explicit ? raw : studioLanding(sections, { documents: counts.data ? decisionCount(counts.data) : 0, sources: broken ? 1 : 0 });
 
-  if (!sections.length) return access.pending ? <SkeletonRows rows={6} /> : <NoAccess />;
+  // Still pending: the same page frame (width, header) as the loaded page, so the top row never moves when it lands.
+  if (!sections.length)
+    return access.pending ? (
+      <Page width="wide" className="page--studio cur">
+        <SectionPending />
+      </Page>
+    ) : (
+      <NoAccess />
+    );
 
   return (
     <Page width="wide" className="page--studio cur">

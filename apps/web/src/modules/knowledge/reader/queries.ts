@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
+import { queryOptions, useMutation, usePrefetchQuery, useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { useCallback } from "react";
 
 import { toast } from "@/components/ui/Toast";
@@ -11,7 +11,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { createIngestionRun, listContributionsPage } from "@/modules/curation/api";
 
 import { getItem, getItemPreview, itemName, quote, searchItems, type ItemPreview } from "../api";
-import { invalidateKnowledge, knowledgeKeys } from "../queries";
+import { invalidateKnowledge, itemPermissionsQuery, knowledgeKeys, savedItemsQuery } from "../queries";
 import { conversationCitations, getItemRevision, listItemRevisions } from "./api";
 
 const SETTLING: Readonly<Record<string, true>> = { PENDING: true, RUNNING: true };
@@ -27,6 +27,23 @@ export function useReaderItem(item: string) {
   });
 }
 
+/**
+ * Starts the Reader's reads that need only the document's ID together with the document (GetItem), not once it has
+ * arrived: the caller's abilities on it, its versions, the contribution it may be the candidate of, the saved list
+ * (Save) and — unless the address opens another revision (`current` false) — the current revision's preview. The
+ * components that show them read their own queries as before; this only starts them.
+ */
+export function useStartReaderReads(item: string, current: boolean) {
+  const { id } = useWorkspace();
+  const qc = useQueryClient();
+  usePrefetchQuery(itemPermissionsQuery(id, item));
+  usePrefetchQuery(revisionsQuery(id, item));
+  usePrefetchQuery(submissionQuery(id, item));
+  usePrefetchQuery(savedItemsQuery(id));
+  const preview = itemPreviewQuery(id, item, undefined);
+  if (current && !qc.getQueryState(preview.queryKey)) void qc.prefetchQuery(preview);
+}
+
 /** A preview is read again this long before its signed URLs expire, so a view never starts on a dead URL. */
 const URL_MARGIN_MS = 30_000;
 /** While the preview engine makes the representation (`PREPARING`). */
@@ -38,6 +55,19 @@ export type ItemPreviewQuery = UseQueryResult<ItemPreview> & {
   refresh: () => Promise<ItemPreview | undefined>;
 };
 
+/** `GetItemPreview` of one revision (current when empty): fresh until shortly before its signed URLs expire. */
+export function itemPreviewQuery(ws: string, item: string, revision: string | undefined) {
+  return queryOptions({
+    queryKey: [...knowledgeKeys.item(ws, item), "preview", revision ?? ""],
+    queryFn: () => getItemPreview(ws, item, revision),
+    retry: false,
+    staleTime: (q) => {
+      const expires = Date.parse(q.state.data?.representation?.expireTime ?? q.state.data?.original?.expireTime ?? "");
+      return Number.isFinite(expires) ? Math.max(0, expires - Date.now() - URL_MARGIN_MS) : 0;
+    },
+  });
+}
+
 /**
  * How to show one revision of a document (current when `revision` is empty): `GetItemPreview`,
  * independent of processing. Polled every two seconds while PREPARING; fresh until shortly before
@@ -47,14 +77,8 @@ export type ItemPreviewQuery = UseQueryResult<ItemPreview> & {
 export function useItemPreview(item: string, revision: string | undefined, { enabled = true }: { enabled?: boolean } = {}): ItemPreviewQuery {
   const { id } = useWorkspace();
   const query = useQuery({
-    queryKey: [...knowledgeKeys.item(id, item), "preview", revision ?? ""],
-    queryFn: () => getItemPreview(id, item, revision),
+    ...itemPreviewQuery(id, item, revision),
     enabled,
-    retry: false,
-    staleTime: (q) => {
-      const expires = Date.parse(q.state.data?.representation?.expireTime ?? q.state.data?.original?.expireTime ?? "");
-      return Number.isFinite(expires) ? Math.max(0, expires - Date.now() - URL_MARGIN_MS) : 0;
-    },
     refetchInterval: (q) => (q.state.data?.state === "PREPARING" ? PREPARING_POLL_MS : false),
   });
   const { refetch } = query;
@@ -62,9 +86,13 @@ export function useItemPreview(item: string, revision: string | undefined, { ena
   return { ...query, refresh };
 }
 
+export function revisionsQuery(ws: string, item: string) {
+  return queryOptions({ queryKey: [...knowledgeKeys.item(ws, item), "revisions"], queryFn: () => listItemRevisions(ws, item), staleTime: 60_000 });
+}
+
 export function useRevisions(item: string, { enabled = true }: { enabled?: boolean } = {}) {
   const { id } = useWorkspace();
-  return useQuery({ queryKey: [...knowledgeKeys.item(id, item), "revisions"], queryFn: () => listItemRevisions(id, item), enabled, staleTime: 60_000 });
+  return useQuery({ ...revisionsQuery(id, item), enabled });
 }
 
 /** One older version by number (`?v=` past the listed page). */
@@ -118,20 +146,23 @@ export function useRelated(item: string, { enabled = true }: { enabled?: boolean
 }
 
 /** The open (or declined) contribution this document is the candidate of, when the caller can see one (one read, by `item`). */
-export function useSubmission(item: string, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id } = useWorkspace();
-  return useQuery({
-    queryKey: [...knowledgeKeys.contributions(id), "candidate", item],
+export function submissionQuery(ws: string, item: string) {
+  return queryOptions({
+    queryKey: [...knowledgeKeys.contributions(ws), "candidate", item],
     queryFn: async () => {
-      const page = await listContributionsPage(id, {
-        filter: `item = ${quote(itemName(id, item))} AND (state = ANALYZING OR state = IN_REVIEW OR state = CHANGES_REQUESTED OR state = REJECTED)`,
+      const page = await listContributionsPage(ws, {
+        filter: `item = ${quote(itemName(ws, item))} AND (state = ANALYZING OR state = IN_REVIEW OR state = CHANGES_REQUESTED OR state = REJECTED)`,
         orderBy: "updateTime desc",
         view: "FULL",
         pageSize: 1,
       });
       return page.contributions?.[0] ?? null;
     },
-    enabled,
     staleTime: 30_000,
   });
+}
+
+export function useSubmission(item: string, { enabled = true }: { enabled?: boolean } = {}) {
+  const { id } = useWorkspace();
+  return useQuery({ ...submissionQuery(id, item), enabled });
 }

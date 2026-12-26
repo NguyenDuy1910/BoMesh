@@ -5,14 +5,14 @@
    (core/workspace.js) and the caller has the permission. */
 
 /** WORKSPACE: where the organisation's knowledge and work live, filtered by workspace modules. Inbox is the topbar bell (a popover).
-    Knowledge comes first: it is where everyone lands; New chat is second. Conversations are the sidebar's last group, Recent (as
+    New chat comes first: it is where everyone lands; Knowledge is second. Conversations are the sidebar's last group, Recent (as
     ChatGPT lists chats); projects have their own page, never listed inline. Knowledge opens its personal sections (Saved · My
     files) as sub-rows while you're in it. */
 function memberNav() {
   return [
-    { id: 'knowledge', label: 'Knowledge', icon: 'book', to: '/knowledge', home: 'Browse', children: () => X.res?.libraryNav?.() || [] },
     // Starting a conversation is a place of its own; the conversations themselves are listed under Recent, at the sidebar's end.
     { id: 'chat', label: 'New chat', icon: 'message-plus', to: '/chat' },
+    { id: 'knowledge', label: 'Knowledge', icon: 'book', to: '/knowledge', home: 'Browse', children: () => X.res?.libraryNav?.() || [] },
     // Work is held back for a later phase: its row stays as "Coming soon" so people know it's on the way.
     (hasModule('work') || LATER_PHASE_MODULES.has('work')) && { id: 'work', label: 'Work', icon: 'sparkles', to: '/work', soon: LATER_PHASE_MODULES.has('work') },
     hasModule('requests') && { id: 'requests', label: 'Requests', icon: 'clipboard', to: '/requests', count: () => X.requestsBadge?.() || 0 },
@@ -286,14 +286,14 @@ M.shortcuts = () => ({
 });
 
 function noAccessPage() {
-  return `<div class="page">${emptyState({ icon: 'lock', title: 'You don’t have access to this page', desc: 'Ask a workspace admin if you need it. Everything you can use is in the sidebar.', actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) + btn('New chat', { href: '/chat' }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'lock', title: 'You don’t have access to this page', desc: 'Ask a workspace admin if you need it. Everything you can use is in the sidebar.', actions: btn('Browse knowledge', { v: 'primary', href: '/knowledge' }) + btn('New chat', { href: '/chat' }) })}</div>`;
 }
 /** A route whose module this workspace hasn't turned on. */
 function moduleOffPage(m) {
-  return `<div class="page">${emptyState({ icon: 'layers', title: `${MODULES[m]?.label || 'This feature'} isn’t on in ${esc(curWs().name)}`, desc: esc(MODULES[m]?.desc || '') + (isAdmin() ? ' You can turn it on in Settings → Workspace setup.' : ' Ask a workspace admin if your team needs it.'), actions: (isAdmin() ? btn('Open workspace setup', { v: 'primary', href: '/settings?tab=setup' }) : '') + btn('Browse knowledge', { href: landingRoute() }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'layers', title: `${MODULES[m]?.label || 'This feature'} isn’t on in ${esc(curWs().name)}`, desc: esc(MODULES[m]?.desc || '') + (isAdmin() ? ' You can turn it on in Settings → Workspace setup.' : ' Ask a workspace admin if your team needs it.'), actions: (isAdmin() ? btn('Open workspace setup', { v: 'primary', href: '/settings?tab=setup' }) : '') + btn('Browse knowledge', { href: '/knowledge' }) })}</div>`;
 }
 /** A module held back for a later phase (LATER_PHASE_MODULES): what it will do, and that it's on the way. */
 function comingSoonPage(m) {
-  return `<div class="page">${emptyState({ icon: 'sparkles', title: `${MODULES[m]?.label || 'This feature'} is coming soon`, desc: `${MODULES[m]?.desc || ''} It arrives in an upcoming update.`, actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) })}</div>`;
+  return `<div class="page">${emptyState({ icon: 'sparkles', title: `${MODULES[m]?.label || 'This feature'} is coming soon`, desc: `${MODULES[m]?.desc || ''} It arrives in an upcoming update.`, actions: btn('Browse knowledge', { v: 'primary', href: '/knowledge' }) })}</div>`;
 }
-P.notFound = () => `<div class="page">${emptyState({ icon: 'search', title: 'This page doesn’t exist', desc: 'The link may be old or mistyped.', actions: btn('Browse knowledge', { v: 'primary', href: landingRoute() }) })}</div>`;
+P.notFound = () => `<div class="page">${emptyState({ icon: 'search', title: 'This page doesn’t exist', desc: 'The link may be old or mistyped.', actions: btn('Browse knowledge', { v: 'primary', href: '/knowledge' }) })}</div>`;

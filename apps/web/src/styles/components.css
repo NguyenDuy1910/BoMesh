@@ -289,6 +289,9 @@ input[type="radio"]:focus-visible + .radio__control { box-shadow: 0 0 0 2px var(
 .skeleton--line { height: 12px; }
 .skeleton--title { height: 20px; }
 .skeleton--circle { border-radius: 50%; }
+/* A bar inside the element the text will fill (a title, a meta line): the element keeps its own line box, so the text
+   takes the skeleton's place exactly. */
+.skeleton--text { display: inline-block; max-width: 100%; height: 10px; vertical-align: middle; }
 
 /* Empty state (HeroUI EmptyState root, preview anatomy). */
 .empty-state { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 48px 24px; gap: 4px; color: var(--foreground); }
@@ -573,6 +576,55 @@ a.item { cursor: pointer; transition: background-color var(--dur-fast); }
 .tone-pink { --tone: var(--tone-pink); }
 .tone-green { --tone: var(--tone-green); }
 .item-icon--tone { background: color-mix(in oklab, var(--tone) 15%, transparent); color: color-mix(in oklab, var(--tone) 78%, var(--foreground)); }
+/* Template tones (contract §G; tokens.css `--tone-*-bg/-fg`): the pastel tile and deep ink a template tile or a work
+   thumbnail is drawn in. `tone-*` carries both pairs; three hues (orange, purple, red) exist only here. */
+.tone-orange { --tone: var(--tone-orange); }
+.tone-purple { --tone: var(--tone-purple); }
+.tone-red { --tone: var(--tone-red); }
+.tone-blue { --tone-bg: var(--tone-blue-bg); --tone-fg: var(--tone-blue-fg); }
+.tone-orange { --tone-bg: var(--tone-orange-bg); --tone-fg: var(--tone-orange-fg); }
+.tone-green { --tone-bg: var(--tone-green-bg); --tone-fg: var(--tone-green-fg); }
+.tone-purple { --tone-bg: var(--tone-purple-bg); --tone-fg: var(--tone-purple-fg); }
+.tone-red { --tone-bg: var(--tone-red-bg); --tone-fg: var(--tone-red-fg); }
+.tone-pink { --tone-bg: var(--tone-pink-bg); --tone-fg: var(--tone-pink-fg); }
+.tone-teal { --tone-bg: var(--tone-teal-bg); --tone-fg: var(--tone-teal-fg); }
+.tone-amber { --tone-bg: var(--tone-amber-bg); --tone-fg: var(--tone-amber-fg); }
+
+/* Template tile (modules/templates/TemplateTile; contract §H, preview `templateTile()`): a pastel tile in the template's
+   tone with the scene drawn from its data (`templateArt`: pages or an answer sheet, tilted by `--tilt`), its icon
+   bottom-left on a white square, the title and description under it. The whole thing is one control — a link, or the
+   button that chooses it — so there is nothing else to press on it. Hover lifts it 2px and straightens the scene;
+   180ms ease-out, none under reduced motion. */
+.tpl { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; text-align: left; color: var(--foreground); border-radius: var(--radius-lg); transition: opacity 180ms var(--ease-out); }
+.tpl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tpl-tile { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-xl); background: var(--tone-bg); color: var(--tone-fg); transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out); }
+.tpl-tile__art { position: absolute; inset: 0; display: block; }
+.tpl-art { display: block; width: 100%; height: 100%; }
+.tpl-art__scene { transform: rotate(var(--tilt, 0deg)); transform-origin: 50% 50%; transform-box: view-box; transition: transform 180ms var(--ease-out); }
+@media (hover: hover) {
+  .tpl:hover .tpl-tile { transform: translateY(-2px); box-shadow: var(--lift-shadow); }
+  .tpl:hover .tpl-art__scene { transform: rotate(0deg); }
+  .tpl:hover .tpl-tile.is-selected { box-shadow: inset 0 0 0 2px var(--tone-fg), var(--lift-shadow); }
+}
+.tpl:active .tpl-tile { transform: none; box-shadow: none; }
+.tpl-tile.is-selected { box-shadow: inset 0 0 0 2px var(--tone-fg); }
+.tpl-tile__badge { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--surface); color: var(--tone-fg); box-shadow: 0 1px 2px rgba(16, 24, 20, 0.1); }
+.tpl-tile__icon { width: 16px; height: 16px; stroke-width: 1.75; }
+.tpl-tile__check { position: absolute; top: 10px; right: 10px; width: 18px; height: 18px; padding: 2px; border-radius: var(--radius-full); background: var(--tone-fg); color: var(--tone-bg); }
+.tpl-tile__label { font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.tpl-tile__desc { margin-top: -5px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.tpl--sm { flex: none; width: 148px; gap: 6px; }
+.tpl--sm .tpl-tile { aspect-ratio: 148 / 104; border-radius: var(--radius-lg); }
+.tpl--sm .tpl-tile__badge { left: 8px; bottom: 8px; width: 24px; height: 24px; border-radius: var(--radius-sm); }
+.tpl--sm .tpl-tile__icon { width: 14px; height: 14px; }
+.tpl--sm .tpl-tile__label { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tpl--skeleton { pointer-events: none; }
+.tpl-tile__skel { aspect-ratio: 4 / 3; width: 100%; border-radius: var(--radius-xl); }
+@media (prefers-reduced-motion: reduce) {
+  .tpl, .tpl-tile, .tpl-art__scene { transition: none; }
+  .tpl:hover .tpl-tile { transform: none; }
+  .tpl:hover .tpl-art__scene { transform: rotate(var(--tilt, 0deg)); }
+}
 
 /* Tick (components/ui/Tick, preview `tick()`): a yes/no cell of a comparison table. Yes is a soft-success disc with a bold
    check, no is a quiet dash, so both answers read at a glance and an empty cell never means "unknown". */

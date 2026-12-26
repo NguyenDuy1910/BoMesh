@@ -8,7 +8,16 @@ from uuid import UUID
 from pydantic import Field
 
 from api.aip.fieldmask import FieldMask
-from api.aip.filtering import FilterSchema, enum, resource_name, string
+from api.aip.filtering import (
+    FilterSchema,
+    Operator,
+    Restriction,
+    enum,
+    filter_error,
+    parse,
+    resource_name,
+    string,
+)
 from api.aip.messages import Int64, ProtoMessage, Timestamp
 from api.aip.ordering import OrderSchema
 from api.dto.conversations import CitationMessage, citation_message
@@ -29,6 +38,7 @@ from bomesh.services.artifacts.records import (
     RevisionRecord,
 )
 from bomesh.services.artifacts.support import revision_name
+from bomesh.services.artifacts.templates import TEMPLATE_KINDS, ArtifactTemplate, TemplateKind
 from bomesh.services.collaboration.membership import space_id_by_code
 from bomesh.services.collaboration.support import parse_space_name
 from bomesh.services.conversations.references import (
@@ -102,6 +112,84 @@ class ListArtifactsResponse(ProtoMessage):
     artifacts: list[ArtifactMessage]
     next_page_token: str | None = None
     total_size: int | None = None
+
+
+# -- ArtifactTemplate ----------------------------------------------------------------------
+
+
+class ChapterRange(ProtoMessage):
+    min: int
+    max: int
+
+
+class OutlineMessage(ProtoMessage):
+    """``ArtifactTemplate.outline``: the parts of a DRAFT template's document."""
+
+    cover: list[str]
+    front: list[str]
+    chapters: ChapterRange
+
+
+class ArtifactTemplateMessage(ProtoMessage):
+    """``ArtifactTemplate``. Output only."""
+
+    name: str
+    kind: TemplateKind
+    key: str
+    title: dict[str, str]
+    description: dict[str, str]
+    instructions: str
+    examples: list[dict[str, str]]
+    icon: str | None = None
+    tone: str | None = None
+    outline: OutlineMessage | None = None
+    options: dict[str, str] | None = None
+
+
+class ListArtifactTemplatesResponse(ProtoMessage):
+    artifact_templates: list[ArtifactTemplateMessage]
+    next_page_token: str | None = None
+
+
+def artifact_template_message(workspace_id: UUID, template: ArtifactTemplate) -> ArtifactTemplateMessage:
+    outline = template.outline
+    return ArtifactTemplateMessage(
+        name=f"workspaces/{workspace_id}/artifactTemplates/{template.id}",
+        kind=template.kind,
+        key=template.key,
+        title=dict(template.title),
+        description=dict(template.description),
+        instructions=template.instructions,
+        examples=[dict(example) for example in template.examples],
+        icon=template.icon,
+        tone=template.tone,
+        outline=(
+            OutlineMessage(
+                cover=list(outline.cover),
+                front=list(outline.front),
+                chapters=ChapterRange(min=outline.chapters[0], max=outline.chapters[1]),
+            )
+            if outline is not None
+            else None
+        ),
+        options=dict(template.options) if template.options is not None else None,
+    )
+
+
+def template_kind_filter(filter: str | None) -> TemplateKind | None:
+    """``filter`` of ListArtifactTemplates: ``kind = DRAFT`` or ``kind = QUIZ``, or nothing.
+
+    The list is a handful of static entries, so the filter is one equality on
+    ``kind``; anything else is INVALID_ARGUMENT like an unknown field would be.
+    """
+    node = parse(filter)
+    if node is None:
+        return None
+    if not isinstance(node, Restriction) or node.field != "kind" or node.operator is not Operator.EQ:
+        raise filter_error("only 'kind = DRAFT' or 'kind = QUIZ' is supported")
+    if node.value.text not in TEMPLATE_KINDS:
+        raise filter_error(f"invalid value for kind: expected one of {', '.join(TEMPLATE_KINDS)}")
+    return node.value.text  # type: ignore[return-value]
 
 
 def artifact_message(record: ArtifactRecord) -> ArtifactMessage:
@@ -368,8 +456,10 @@ __all__ = [
     "ARTIFACT_ORDER",
     "ArtifactMessage",
     "ArtifactRevisionMessage",
+    "ArtifactTemplateMessage",
     "CommitArtifactRequest",
     "ListArtifactRevisionsResponse",
+    "ListArtifactTemplatesResponse",
     "ListArtifactsResponse",
     "PublishArtifactRequest",
     "PublishArtifactResponse",
@@ -379,8 +469,10 @@ __all__ = [
     "View",
     "artifact_filters",
     "artifact_message",
+    "artifact_template_message",
     "artifact_update",
     "new_artifact",
     "parse_revision",
     "revision_message",
+    "template_kind_filter",
 ]

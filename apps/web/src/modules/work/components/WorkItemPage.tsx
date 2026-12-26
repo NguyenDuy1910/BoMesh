@@ -4,7 +4,7 @@ import { Button, Drawer, Dropdown, Input, Label, Separator, TextField } from "@h
 import { ChevronRight, Download, FileText, History, Lock, MoreHorizontal, Pencil, Search, Share2, Table, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState, type Key, type MutableRefObject, type ReactNode } from "react";
+import { useMemo, useRef, useState, type Key, type MutableRefObject, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, EmptyState, ErrorState, FileIcon, IconButton, List, ListItem, PageHeader, SkeletonRows, Tip, toast } from "@/components/ui";
@@ -13,24 +13,29 @@ import { ApiError, resourceId, type Schema } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { withoutMathMarks } from "@/modules/chat/math";
 import { useMemberNames } from "@/modules/knowledge/queries";
 import { useSpace } from "@/modules/spaces";
 
 import { useWorkActions, type DownloadFormat, type WorkActions } from "../actions";
 import { isSpaceStaff, kindMeta } from "../kinds";
 import { reviewSources, sourceLine, type Artifact } from "../model";
-import { useDocs, useWorkItem } from "../queries";
+import { useArtifactText, useDocs, useWorkItem } from "../queries";
+import { reportUi, type ReportUi } from "../report/context";
+import { isReport, parseReport, ReportError } from "../report/model";
+import { ReportActions, ReportView } from "../report/ReportView";
 import { DraftActions, DraftView } from "./DraftView";
 import { FailedRun, FinishedRun, GeneratingRun } from "./GenerationFlow";
 import { GuideActions, GuideView } from "./GuideView";
+import { MathText } from "./MathText";
 import { SpaceTag, WorkStatusChip, WorkTile } from "./parts";
 import { QuizActions, QuizView } from "./QuizView";
 import { EvidencePanel, ReviewActions, ReviewView } from "./ReviewView";
 
 type Space = Schema<"Space">;
 
-/** The one side panel a work page may have open (preview: one panel at a time). */
-export type WorkPanel = { kind: "cell"; option: string; criterion: string } | { kind: "rail"; tab: "sources" | "versions" };
+/** The one side panel a work page may have open (preview: one panel at a time); a report keeps its page state here too. */
+export type WorkPanel = { kind: "cell"; option: string; criterion: string } | { kind: "rail"; tab: "sources" | "versions" } | ReportUi;
 
 /** What every kind's view gets. */
 export interface WorkViewProps {
@@ -129,25 +134,44 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
     if (a.state === "ACTIVE") setTook(Math.max(0, Date.parse(a.updateTime ?? "") - Date.parse(a.createTime ?? "")) || 0);
   }
   const failed = a.state === "FAILED";
-  const layout = meta.layout === "wide" ? "page--wide work-page--wide" : meta.layout === "doc" ? "page--wide work-page--doc" : "work-page";
+  /* A draft whose text opens with the report header is a report (authoring contract §3): its own page, shown as soon
+     as its first revision is there — also while the assistant still writes, and with whatever a stopped run saved. */
+  const text = useArtifactText(a.kind === "DRAFT" ? a : undefined);
+  const report = a.kind === "DRAFT" && !!a.revision && isReport(text.data);
+  /* A header the page cannot read leaves the raw text to repair: Print view, the Download dialog and the Versions
+     panel need the report read, so the page keeps a draft's own actions and ⋯ its plain downloads until it is. */
+  const readable = useMemo(() => {
+    if (!report || text.data === undefined) return false;
+    try {
+      parseReport(text.data);
+      return true;
+    } catch (error) {
+      if (error instanceof ReportError) return false;
+      throw error;
+    }
+  }, [report, text.data]);
+  const layout = report ? "page--wide work-page--report" : meta.layout === "wide" ? "page--wide work-page--wide" : meta.layout === "doc" ? "page--wide work-page--doc" : "work-page";
 
   const view: WorkViewProps = { artifact: a, canEdit: isOwner, space, actions, flush, panel, setPanel };
   let kindActions: ReactNode = null;
-  if (!generating && !failed) {
+  if (readable) kindActions = <ReportActions {...view} />;
+  else if (report) kindActions = generating ? null : <DraftActions {...view} />;
+  else if (!generating && !failed) {
     if (a.kind === "EVIDENCE_REVIEW") kindActions = <ReviewActions {...view} />;
     else if (a.kind === "DRAFT") kindActions = <DraftActions {...view} />;
     else if (a.kind === "STUDY_GUIDE") kindActions = <GuideActions {...view} />;
     else if (a.kind === "QUIZ") kindActions = <QuizActions {...view} />;
   }
   let body: ReactNode;
-  if (generating) body = <GeneratingRun artifact={a} isOwner={isOwner} />;
+  if (generating) body = <GeneratingRun artifact={a} />;
+  else if (report) body = <ReportView {...view} />;
   else if (failed) body = <FailedRun artifact={a} isOwner={isOwner} actions={actions} />;
   else if (a.kind === "EVIDENCE_REVIEW") body = <ReviewView {...view} />;
   else if (a.kind === "DRAFT") body = <DraftView {...view} />;
   else if (a.kind === "STUDY_GUIDE") body = <GuideView {...view} />;
   else if (a.kind === "QUIZ") body = <QuizView {...view} />;
   else body = <EmptyState icon={meta.icon} title={t.unknownTitle} description={t.unknownText({ kind: meta.label })} boxed />;
-  if (took !== null && !generating && !failed)
+  if (took !== null && !generating && !failed && !report)
     body = (
       <>
         <FinishedRun artifact={a} took={took} />
@@ -155,11 +179,18 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
       </>
     );
 
-  /* Drafts open their own citations rail; the rest list the documents in a drawer. */
+  /* Drafts open their own citations rail; the rest (a report too) list the documents in a drawer. */
   const openSources = () => {
-    if (a.kind === "DRAFT" && !generating && !failed) setPanel(panel?.kind === "rail" && panel.tab === "sources" ? null : { kind: "rail", tab: "sources" });
+    if (a.kind === "DRAFT" && !report && !generating && !failed) setPanel(panel?.kind === "rail" && panel.tab === "sources" ? null : { kind: "rail", tab: "sources" });
     else setSourcesOpen(true);
   };
+  const openVersions = report
+    ? readable
+      ? () => setPanel({ ...reportUi(panel), view: "write", tab: "versions", drawer: "panel" })
+      : undefined
+    : a.kind === "DRAFT" && !generating && !failed
+      ? () => setPanel({ kind: "rail", tab: "versions" })
+      : undefined;
 
   return (
     <div className="split work-split">
@@ -174,7 +205,8 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
               kindActions={kindActions}
               crumbs={crumbs}
               onSources={openSources}
-              onVersions={a.kind === "DRAFT" && !generating && !failed ? () => setPanel({ kind: "rail", tab: "versions" }) : undefined}
+              onVersions={openVersions}
+              ownDownload={readable}
             />
             {body}
           </div>
@@ -198,6 +230,7 @@ function Header({
   crumbs,
   onSources,
   onVersions,
+  ownDownload,
 }: {
   artifact: Artifact;
   space: Space | null;
@@ -207,6 +240,8 @@ function Header({
   crumbs: { label: string; href: string }[];
   onSources: () => void;
   onVersions?: () => void;
+  /** The kind's own actions hold its download (a report's dialog): ⋯ doesn't repeat it. */
+  ownDownload?: boolean;
 }) {
   const t = useMessages(workText).item;
   const [renaming, setRenaming] = useState(false);
@@ -278,18 +313,21 @@ function Header({
           setRenaming(true);
         }}
       >
-        {a.displayName}
+        <MathText text={a.displayName ?? ""} />
         <Pencil className="i work-title__pen" aria-hidden />
       </button>
     </Tip>
   ) : (
-    <span translate="no">{a.displayName}</span>
+    <span translate="no">
+      <MathText text={a.displayName ?? ""} />
+    </span>
   );
 
   return (
     <PageHeader
-      title={a.displayName ?? t.workFallback}
+      title={withoutMathMarks(a.displayName ?? t.workFallback)}
       heading={heading}
+      peek={a.displayName?.includes("$") ? <MathText text={a.displayName} /> : undefined}
       lead={<WorkTile kind={a.kind} />}
       chips={renaming ? null : <WorkStatusChip artifact={a} staffQuiz={isSpaceStaff(space)} />}
       meta={
@@ -308,7 +346,7 @@ function Header({
         kindActions || !busy ? (
           <>
             {kindActions}
-            {busy ? null : <MoreMenu artifact={a} space={space} isOwner={isOwner} actions={actions} onVersions={onVersions} />}
+            {busy ? null : <MoreMenu artifact={a} space={space} isOwner={isOwner} actions={actions} onVersions={onVersions} ownDownload={ownDownload} />}
           </>
         ) : null
       }
@@ -318,13 +356,13 @@ function Header({
 }
 
 /** ⋯ (preview `moreItems`): the kind's own entries, downloads, sharing, then Delete. */
-function MoreMenu({ artifact: a, space, isOwner, actions, onVersions }: { artifact: Artifact; space: Space | null; isOwner: boolean; actions: WorkActions; onVersions?: () => void }) {
+function MoreMenu({ artifact: a, space, isOwner, actions, onVersions, ownDownload }: { artifact: Artifact; space: Space | null; isOwner: boolean; actions: WorkActions; onVersions?: () => void; ownDownload?: boolean }) {
   const t = useMessages(workText).item;
   const failed = a.state === "FAILED";
   /* A staff quiz publishes through its own action; a draft is shared by sending it for review. */
   const ownFlow = (a.kind === "QUIZ" && isSpaceStaff(space)) || a.kind === "DRAFT";
   const canShare = isOwner && !failed && !!space && !ownFlow;
-  const canDownload = !failed && a.kind !== "STUDY_GUIDE";
+  const canDownload = !failed && a.kind !== "STUDY_GUIDE" && !ownDownload;
   const items: { id: string; label: string; icon: typeof Trash2 }[] = [];
   if (onVersions) items.push({ id: "versions", label: t.versionHistory, icon: History });
   if (canDownload) {

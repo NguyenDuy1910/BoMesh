@@ -1,0 +1,354 @@
+{
+  "header": {
+    "report": 1,
+    "type": "course",
+    "language": "vi",
+    "course": "",
+    "title": "Ứng dụng \"ghi chú\" cho sinh viên: bản nháp",
+    "supervisor": "TS. Trần Văn \"An\"",
+    "students": [
+      {
+        "name": "Lê Thị Hoa",
+        "student_id": "22119999",
+        "work": "",
+        "share": ""
+      },
+      {
+        "name": "Phạm Văn Nam",
+        "student_id": "22118888",
+        "work": "",
+        "share": "40%"
+      }
+    ],
+    "layout": {
+      "font": "Arial",
+      "size": 14.0,
+      "line": 1.5,
+      "top": 2.5,
+      "bottom": 2.5,
+      "left": 3.5,
+      "right": 2.0,
+      "page_number": "bottom-center",
+      "header": "none"
+    },
+    "front": [
+      "contents",
+      "declaration"
+    ],
+    "declaration": "Tôi xin cam đoan đây là bài làm của nhóm.\n\nMọi tài liệu tham khảo đều được trích dẫn.\n",
+    "abbreviations": {
+      "SQL": "Structured Query Language",
+      "CSDL": "Cơ sở dữ liệu"
+    },
+    "references": {
+      "sgk": {
+        "text": "Giáo trình Cơ sở dữ liệu, NXB Giáo dục, 2020."
+      },
+      "web": {
+        "text": "Trang \"W3Schools\": SQL Tutorial",
+        "source": "/doc/00000000-0000-0000-0000-000000000005"
+      }
+    }
+  },
+  "canonicalHeader": "---\nreport: 1\ntype: course\nlanguage: vi\ncourse: \"\"\ntitle: \"Ứng dụng \\\"ghi chú\\\" cho sinh viên: bản nháp\"\nsupervisor: TS. Trần Văn \"An\"\nstudents:\n  - {name: Lê Thị Hoa, student_id: \"22119999\", work: \"\", share: \"\"}\n  - {name: Phạm Văn Nam, student_id: \"22118888\", work: \"\", share: \"40%\"}\nlayout: {font: Arial, size: 14, line: 1.5, top: 2.5, bottom: 2.5, left: 3.5, right: 2.0, page_number: bottom-center, header: none}\nfront: [contents, declaration]\ndeclaration: \"Tôi xin cam đoan đây là bài làm của nhóm.\\n\\nMọi tài liệu tham khảo đều được trích dẫn.\\n\"\nabbreviations:\n  SQL: Structured Query Language\n  CSDL: Cơ sở dữ liệu\nreferences:\n  sgk: {text: \"Giáo trình Cơ sở dữ liệu, NXB Giáo dục, 2020.\"}\n  web: {text: \"Trang \\\"W3Schools\\\": SQL Tutorial\", source: /doc/00000000-0000-0000-0000-000000000005}\n---\n",
+  "blocks": [
+    {
+      "kind": "paragraph",
+      "start": 0,
+      "end": 99
+    },
+    {
+      "kind": "heading",
+      "start": 102,
+      "end": 119,
+      "level": 1,
+      "title": "Giới thiệu",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 120,
+      "end": 210
+    },
+    {
+      "kind": "paragraph",
+      "start": 212,
+      "end": 249
+    },
+    {
+      "kind": "heading",
+      "start": 251,
+      "end": 266,
+      "level": 2,
+      "title": "Mục tiêu",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "list",
+      "start": 267,
+      "end": 354
+    },
+    {
+      "kind": "list",
+      "start": 360,
+      "end": 383
+    },
+    {
+      "kind": "heading",
+      "start": 385,
+      "end": 420,
+      "level": 3,
+      "title": "Tiêu đề cấp bốn đọc như cấp ba",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 422,
+      "end": 581
+    },
+    {
+      "kind": "paragraph",
+      "start": 583,
+      "end": 626
+    },
+    {
+      "kind": "code",
+      "start": 628,
+      "end": 740
+    },
+    {
+      "kind": "code",
+      "start": 742,
+      "end": 765
+    },
+    {
+      "kind": "heading",
+      "start": 767,
+      "end": 776,
+      "level": 1,
+      "title": "Cài đặt",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "heading",
+      "start": 777,
+      "end": 779,
+      "level": 2,
+      "title": "",
+      "numbered": true,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 780,
+      "end": 828
+    },
+    {
+      "kind": "paragraph",
+      "start": 830,
+      "end": 855
+    },
+    {
+      "kind": "table",
+      "start": 856,
+      "end": 980,
+      "caption": "Các bảng dữ liệu",
+      "name": "bang-du-lieu"
+    },
+    {
+      "kind": "table",
+      "start": 982,
+      "end": 1025,
+      "caption": null,
+      "name": null
+    },
+    {
+      "kind": "paragraph",
+      "start": 1027,
+      "end": 1116
+    },
+    {
+      "kind": "figure",
+      "start": 1118,
+      "end": 1163,
+      "caption": "Ảnh chụp màn hình",
+      "name": "man-hinh",
+      "src": "erd.png"
+    },
+    {
+      "kind": "paragraph",
+      "start": 1165,
+      "end": 1226
+    },
+    {
+      "kind": "heading",
+      "start": 1228,
+      "end": 1241,
+      "level": 1,
+      "title": "Kết luận",
+      "numbered": false,
+      "appendix": false
+    },
+    {
+      "kind": "paragraph",
+      "start": 1243,
+      "end": 1278
+    },
+    {
+      "kind": "code",
+      "start": 1280,
+      "end": 1322
+    }
+  ],
+  "sections": [
+    {
+      "index": 1,
+      "level": 1,
+      "title": "Giới thiệu",
+      "numbered": true,
+      "appendix": false,
+      "number": "1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        2,
+        3
+      ]
+    },
+    {
+      "index": 2,
+      "level": 2,
+      "title": "Mục tiêu",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        5,
+        6
+      ]
+    },
+    {
+      "index": 3,
+      "level": 3,
+      "title": "Tiêu đề cấp bốn đọc như cấp ba",
+      "numbered": true,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        8,
+        9,
+        10,
+        11
+      ]
+    },
+    {
+      "index": 4,
+      "level": 1,
+      "title": "Cài đặt",
+      "numbered": true,
+      "appendix": false,
+      "number": "2",
+      "empty": false,
+      "hasGap": false,
+      "blocks": []
+    },
+    {
+      "index": 5,
+      "level": 2,
+      "title": "",
+      "numbered": true,
+      "appendix": false,
+      "number": "2.1",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20
+      ]
+    },
+    {
+      "index": 6,
+      "level": 1,
+      "title": "Kết luận",
+      "numbered": false,
+      "appendix": false,
+      "number": "",
+      "empty": false,
+      "hasGap": false,
+      "blocks": [
+        22,
+        23
+      ]
+    }
+  ],
+  "numbering": {
+    "captions": {
+      "bang-du-lieu": "Bảng 2.1",
+      "man-hinh": "Hình 2.1"
+    },
+    "captionLabels": [
+      [
+        856,
+        "Bảng 2.1"
+      ],
+      [
+        1118,
+        "Hình 2.1"
+      ]
+    ],
+    "citations": [
+      "sgk",
+      "web"
+    ]
+  },
+  "checks": [
+    {
+      "code": "cover_gap",
+      "section": null,
+      "block": null,
+      "key": "course",
+      "detail": ""
+    },
+    {
+      "code": "section_gap",
+      "section": null,
+      "block": 1,
+      "key": null,
+      "detail": "[CẦN BỔ SUNG: chuyển vào phần mở đầu]"
+    },
+    {
+      "code": "crossref_unknown",
+      "section": 3,
+      "block": 1,
+      "key": "y",
+      "detail": ""
+    },
+    {
+      "code": "caption_unmentioned",
+      "section": 5,
+      "block": 4,
+      "key": null,
+      "detail": ""
+    },
+    {
+      "code": "figure_missing_file",
+      "section": 5,
+      "block": 6,
+      "key": "man-hinh",
+      "detail": "Hình 2.1"
+    }
+  ]
+}

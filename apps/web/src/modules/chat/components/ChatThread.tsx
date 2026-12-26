@@ -18,6 +18,7 @@ import { Tip } from "@/components/ui/Tip";
 import { toast } from "@/components/ui/Toast";
 import { chatText } from "@/i18n/messages/chat";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
+import { useAppear } from "@/lib/appear";
 import { textOf, useMessages as useCatalogMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
 import { useWorkspace } from "@/lib/workspace";
@@ -124,6 +125,8 @@ export function ChatThread({ id }: { id: string }) {
   const busy = !!streamingIn;
   const error = conversation.error ?? messages.error;
   const loading = conversation.isPending || (messages.isPending && !live);
+  /** A thread read after the first paint fades in over its skeleton's place (not one already cached or streaming in). */
+  const appear = useAppear(loading);
   // Someone else's conversation opens here only through a live share that includes you: read-only (SharedThread).
   // `me` = the membership hasn't resolved to an ID: never treat your own conversation as someone else's.
   const readOnly = !!conv?.owner && memberId !== "me" && resourceId(conv.owner) !== memberId;
@@ -465,7 +468,7 @@ export function ChatThread({ id }: { id: string }) {
               <ErrorState error={error} onRetry={() => void Promise.all([conversation.refetch(), messages.refetch()])} />
             </div>
           ) : (
-            <div className="chat-thread">
+            <div className={clsx("chat-thread", appear)}>
               {turns.map((turn, i) => (
                 <div key={turn.key} className={clsx("chat-turn", pinned && i === turns.length - 1 && "is-pinned")}>
                   {turn.rows.map(renderRow)}

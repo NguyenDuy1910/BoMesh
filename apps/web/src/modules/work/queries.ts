@@ -1,17 +1,19 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 
 import { ApiError, call, api, resourceId, type Schema } from "@/lib/api/client";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
-import { getArtifact, getOperation, getRevision, listArtifacts } from "@/modules/artifacts/api";
+import { getArtifact, getOperation, getRevision, listArtifacts, listOperations } from "@/modules/artifacts/api";
 import { artifactKeys } from "@/modules/artifacts/queries";
 import { batchGetItems, listItems, quote, type Item } from "@/modules/knowledge/api";
 import { useItemsByName } from "@/modules/knowledge/queries";
 
 import { WORK_KINDS, type WorkKind } from "./kinds";
 import { reviewGenerating, type Artifact } from "./model";
+import { thumbOf, type ThumbText } from "./thumb";
 
 type Space = Schema<"Space">;
 
@@ -21,15 +23,13 @@ export const workKeys = {
   docs: (ws: string, scope: string) => [ws, "items", "work-docs", scope] as const,
 };
 
-/** Rows per page of `/work`. */
-export const WORK_PAGE = 25;
+/** Cards per page of `/work`: whole rows at three, two and one columns. */
+export const WORK_PAGE = 24;
 
 /** Only Work kinds (FILE artifacts are attachments, never listed as work). */
 const WORK_KIND_FILTER = `(${(Object.keys(WORK_KINDS) as WorkKind[]).map((k) => `kind = ${k}`).join(" OR ")})`;
 
 export interface WorkListFilter {
-  /** Mine (owned by the caller) or shared with me (SPACE-audience work of my spaces owned by others). */
-  tab: "mine" | "shared";
   kind?: string;
   /** Bare space ID. */
   space?: string;
@@ -37,31 +37,29 @@ export interface WorkListFilter {
   q?: string;
 }
 
-function workFilter(ws: string, me: string, { tab, kind, space, q }: WorkListFilter): string {
-  return [
-    kind ? `kind = ${kind}` : WORK_KIND_FILTER,
-    tab === "mine" ? `owner = ${quote(me)}` : `NOT owner = ${quote(me)}`,
-    space && `space = ${quote(`workspaces/${ws}/spaces/${space}`)}`,
-    q && `displayName = ${quote(`*${q}*`)}`,
-  ]
+function workFilter(ws: string, { kind, space, q }: WorkListFilter): string {
+  return [kind ? `kind = ${kind}` : WORK_KIND_FILTER, space && `space = ${quote(`workspaces/${ws}/spaces/${space}`)}`, q && `displayName = ${quote(`*${q}*`)}`]
     .filter(Boolean)
     .join(" AND ");
 }
 
-/** One page of Work artifacts the caller can read, newest first; re-read every 3 s while a row on it is being generated. */
+/**
+ * One page of the Work artifacts the caller can read — mine and those shared with my spaces, the page groups them
+ * (`groupWork`) — newest first; re-read every 3 s while a card on it is being generated.
+ */
 export function useWorkList(filter: WorkListFilter) {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, member?.name ?? "", filter);
+  const f = workFilter(id, filter);
   return useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
     enabled: !!member?.name,
     refetchInterval: (page) => ((page?.artifacts ?? []).some((a) => a.state === "GENERATING") ? 3000 : false),
   });
 }
 
-/** How many Work artifacts match a tab (`pageSize=1` → `totalSize`). */
-export function useWorkCount(tab: WorkListFilter["tab"]) {
+/** How many Work artifacts the caller can read, unfiltered (`pageSize=1` → `totalSize`): first run or a list, tools or not. */
+export function useWorkCount() {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, member?.name ?? "", { tab });
+  const f = workFilter(id, {});
   return useQuery({
     queryKey: [...workKeys.list(id), "count", f],
     queryFn: async () => (await listArtifacts(id, { filter: f, pageSize: 1 })).totalSize ?? 0,
@@ -86,8 +84,12 @@ export function useWorkItem(artifact: string) {
   });
 }
 
-/** The operation that last generated an artifact on this device (its error explains a failure). */
-export function useOperation(name: string | null | undefined) {
+/**
+ * The operation that last generated an artifact on this device (its error explains a failure). `poll`: re-read every
+ * 1.5 s while it is not done — the fallback of `useOperationRun` when its stream is unavailable; a page that watches
+ * the stream reads the operation once.
+ */
+export function useOperation(name: string | null | undefined, { poll = true }: { poll?: boolean } = {}) {
   const { id } = useWorkspace();
   return useQuery({
     queryKey: workKeys.operation(id, name ?? ""),
@@ -95,9 +97,33 @@ export function useOperation(name: string | null | undefined) {
     enabled: !!name,
     retry: false,
     staleTime: 60_000,
-    refetchInterval: (query) => (query.state.data && !query.state.data.done ? 1500 : false),
+    refetchInterval: (query) => (poll && query.state.data && !query.state.data.done ? 1500 : false),
   });
 }
+
+/**
+ * The operation of an artifact's run: the one this device kept (`known`), else — the run was started elsewhere: by the
+ * assistant in a chat, or on another device — the caller's latest operation on the artifact, looked up while it is
+ * being generated or after it failed. So Stop, the run's stage and the reason of a failure are there wherever the run
+ * began.
+ */
+export function useRunOperation(artifact: Artifact | undefined, known: string | null | undefined): string | null {
+  const { id } = useWorkspace();
+  const name = artifact?.name ?? "";
+  const state = artifact?.state;
+  const found = useQuery({
+    queryKey: [...workKeys.operation(id, ""), "of", name],
+    queryFn: async () => (await listOperations({ filter: `metadata.target = ${quote(name)}`, pageSize: 1 })).operations?.[0]?.name ?? null,
+    enabled: !!name && !known && (state === "GENERATING" || state === "FAILED"),
+    staleTime: 60_000,
+    retry: false,
+  });
+  return known ?? found.data ?? null;
+}
+
+/** The current revision's text, by artifact and revision: `useArtifactText` and `useArtifactPreview` share one cache entry. */
+const textKey = (workspace: string, artifact: string, revision: string) => [...artifactKeys.one(workspace, artifact), "text", revision] as const;
+const readText = async (workspace: string, artifact: string, revision: string) => (await getRevision(workspace, artifact, resourceId(revision))).snapshot?.text ?? "";
 
 /**
  * The current revision of a text kind (DRAFT, STUDY_GUIDE, QUIZ) as Markdown, from the revision's snapshot
@@ -108,14 +134,51 @@ export function useArtifactText(artifact: Artifact | undefined) {
   const key = resourceId(artifact?.name);
   const revision = artifact?.revision ?? "";
   return useQuery({
-    queryKey: [...artifactKeys.one(id, key), "text", revision],
-    queryFn: async () => (await getRevision(id, key, resourceId(revision))).snapshot?.text ?? "",
+    queryKey: textKey(id, key, revision),
+    queryFn: () => readText(id, key, revision),
     enabled: !!key && !!revision && artifact?.kind !== "EVIDENCE_REVIEW",
     staleTime: Infinity,
     /* A new revision of the same artifact keeps the previous text until it arrives (no skeleton flash). */
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey.includes(key) ? previous : undefined),
     retry: false,
   });
+}
+
+/** At most this many thumbnail reads at once: a page of cards scrolled past must not queue thirty requests ahead of what the person opens. */
+const PREVIEW_PARALLEL = 4;
+let previewActive = 0;
+const previewWaiting: (() => void)[] = [];
+async function gated<T>(work: () => Promise<T>): Promise<T> {
+  // lib es2022: no `Promise.withResolvers`.
+  if (previewActive >= PREVIEW_PARALLEL) await new Promise<void>((resolve) => previewWaiting.push(resolve));
+  previewActive++;
+  try {
+    return await work();
+  } finally {
+    previewActive--;
+    previewWaiting.shift()?.();
+  }
+}
+
+/**
+ * What a work card's thumbnail says of the document (contract §G): the current revision's text — the same cache entry
+ * the work page reads, so opening the card costs nothing more — read once `wanted` (the card is in view), at most
+ * {@link PREVIEW_PARALLEL} at a time, never while it is being generated. Null until the text is here.
+ */
+export function useArtifactPreview(artifact: Artifact, wanted: boolean): ThumbText | null {
+  const { id } = useWorkspace();
+  const key = resourceId(artifact.name);
+  const revision = artifact.revision ?? "";
+  const text = useQuery({
+    queryKey: textKey(id, key, revision),
+    queryFn: () => gated(() => readText(id, key, revision)),
+    enabled: wanted && !!key && !!revision && artifact.kind !== "EVIDENCE_REVIEW" && artifact.state !== "GENERATING",
+    staleTime: Infinity,
+    retry: false,
+  });
+  const kind = artifact.kind;
+  const title = artifact.displayName;
+  return useMemo(() => (text.data === undefined ? null : thumbOf(kind, text.data, title)), [text.data, kind, title]);
 }
 
 /** Documents (FULL items) for names, in one batch read; unreadable ones are left out. */

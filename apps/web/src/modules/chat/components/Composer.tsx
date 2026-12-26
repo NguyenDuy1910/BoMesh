@@ -7,7 +7,7 @@ import { memo, useEffect, useRef, useSyncExternalStore, type KeyboardEvent, type
 
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
-import { AttachMenu, AttachmentChip, type ComposerAttachments } from "@/modules/artifacts";
+import { AttachMenu, AttachmentCard, type ComposerAttachments } from "@/modules/artifacts";
 
 import type { ConversationScope } from "../api";
 import { ScopePicker, useScope } from "./ScopePicker";
@@ -106,7 +106,7 @@ export const Composer = memo(function Composer({ draftKey, attachments, scope, o
       <div className="chat-composer__files" id="chat-files" hidden={!chips && !attachments.files.length}>
         {chips}
         {attachments.files.map((file, i) => (
-          <AttachmentChip key={`${file.name}-${i}`} file={file} onRemove={() => attachments.remove(i)} />
+          <AttachmentCard key={`${file.name}-${i}`} file={file} onRemove={() => attachments.remove(i)} />
         ))}
       </div>
       <TextArea

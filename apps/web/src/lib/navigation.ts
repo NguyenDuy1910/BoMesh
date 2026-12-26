@@ -37,11 +37,14 @@ import type { WorkspaceModule, WorkspacePermission } from "@/lib/workspace";
 export type ShellMode = "auth" | "workspace" | "platform";
 
 /**
- * Where people land (preview `landingRoute()`): Knowledge › Browse, in every workspace — where BoMesh opens (a visitor's
- * preview too), after sign-in, a workspace switch, joining or accepting an invite, and Back to workspace. New chat is the
- * sidebar row below it.
+ * Where people land (preview `landingRoute()`): New chat, in every workspace — where BoMesh opens (a visitor's preview
+ * too), after sign-in, a workspace switch, joining or accepting an invite, and Back to workspace. Knowledge › Browse is
+ * the sidebar row below it.
  */
-export const LANDING_PATH = "/knowledge";
+export const LANDING_PATH = "/chat";
+
+/** Knowledge › Browse: the workspace's knowledge, and where a visitor's address outside the preview (or their search) goes. */
+export const BROWSE_PATH = "/knowledge";
 
 /** The catalog's place names (`m.nav.knowledge`, …): the string entries of `nav`. */
 type PlaceName = { [K in keyof Messages["nav"]]: Messages["nav"][K] extends string ? K : never }[keyof Messages["nav"]];
@@ -235,12 +238,12 @@ export interface NavAccess {
 
 /**
  * WORKSPACE: where the organisation's knowledge and work live, filtered by workspace modules. Inbox is the top-row bell.
- * Knowledge comes first (it is where everyone lands); New chat starts a conversation, and the conversations themselves are
- * the sidebar's last group, Recent.
+ * New chat comes first (it is where everyone lands); Knowledge is second; the conversations themselves are the sidebar's
+ * last group, Recent.
  */
 export const MEMBER_NAV: readonly NavItem[] = [
-  { id: "knowledge", label: place("knowledge"), icon: BookOpen, href: "/knowledge", sections: "library", home: place("browse") },
   { id: "chat", label: place("newChat"), icon: MessageSquarePlus, href: "/chat" },
+  { id: "knowledge", label: place("knowledge"), icon: BookOpen, href: "/knowledge", sections: "library", home: place("browse") },
   { id: "work", label: place("work"), icon: Sparkles, href: "/work", module: "work" },
   { id: "requests", label: place("requests"), icon: ClipboardList, href: "/requests", module: "requests", badge: "requests" },
 ];
@@ -419,7 +422,7 @@ export function visitorAddress(pathname: string, query: URLSearchParams): { to: 
   const route = matchRoute(path);
   const words = path === "/knowledge" || path === "/search" ? (query.get("q") ?? "").trim() : "";
   if (route.mode !== "workspace" || (route.visitor && !words)) return null;
-  let to = VISITOR_BASE.find(([re]) => re.test(path))?.[1] ?? LANDING_PATH;
+  let to = VISITOR_BASE.find(([re]) => re.test(path))?.[1] ?? BROWSE_PATH;
   if (path === "/knowledge") {
     const rest = new URLSearchParams([...query].filter(([k, v]) => k !== "q" && v)).toString();
     if (rest) to += `?${rest}`;

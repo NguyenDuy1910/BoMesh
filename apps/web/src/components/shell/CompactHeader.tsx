@@ -83,7 +83,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
               <h1 className="topbar__title truncate">{title}</h1>
             ) : (
               <span className="topbar__title topbar__title--peek truncate" aria-hidden translate="no">
-                {title}
+                {chrome.peek ?? title}
               </span>
             )
           ) : null}

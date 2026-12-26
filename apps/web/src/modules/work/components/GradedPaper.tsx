@@ -2,7 +2,7 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { BookOpen, ChevronDown, CircleCheck, CircleDashed, CircleX, Clock, Plus, RefreshCw, RotateCcw } from "lucide-react";
+import { BookOpen, ChevronDown, CircleCheck, CircleDashed, CircleX, Clock, Pencil, Plus, RefreshCw, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -17,13 +17,15 @@ import { missed, ranOut, resultByTopic, roundQuestions, score, verdict, type Att
 import { newWorkHref, practiceHref, workflowsFor } from "../kinds";
 import { practiceSetupOf, recipeOf } from "../model";
 import { QUIZ_KEYS, quizParts, type QuizQuestion } from "../quiz";
-import { OptionMark, PaperParts, SourceButton } from "./paper";
+import { MathText } from "./MathText";
+import { OptionMark, PaperParts, QuestionSource } from "./paper";
 import type { WorkViewProps } from "./WorkItemPage";
 
 /**
  * The graded paper (preview `gradedView`): the score out of 10, one line on how it went, the result per part, then the
  * same paper with every question marked. Wrong answers are open with their explanation and source; right ones open on
- * demand. The owner redoes what was missed (or starts a new quiz from the same documents when nothing was).
+ * demand. The owner redoes what was missed (or starts a new quiz from the same documents when nothing was), and can
+ * open the questions to change them (*View and edit*).
  */
 export function GradedPaper({
   artifact: a,
@@ -33,7 +35,8 @@ export function GradedPaper({
   quiz,
   onRedo,
   onRestart,
-}: WorkViewProps & { attempt: Attempt; quiz: readonly QuizQuestion[]; onRedo: () => void; onRestart: () => void }) {
+  onEdit,
+}: WorkViewProps & { attempt: Attempt; quiz: readonly QuizQuestion[]; onRedo: () => void; onRestart: () => void; onEdit?: () => void }) {
   const w = useMessages(workText);
   const t = w.quiz;
   const router = useRouter();
@@ -76,6 +79,12 @@ export function GradedPaper({
           <RefreshCw className="i" aria-hidden />
           {redoRound ? t.takeWhole : t.takeAgain}
         </Button>
+        {onEdit ? (
+          <Button id="quiz-edit" variant="ghost" onPress={onEdit}>
+            <Pencil className="i" aria-hidden />
+            {t.viewEdit}
+          </Button>
+        ) : null}
       </>
     );
   } else {
@@ -186,7 +195,7 @@ function GradedQuestion({ q, n, attempt }: { q: QuizQuestion; n: number; attempt
         <summary className="pq__sum">
           <span className="pq__n">{n}</span>
           <span className="pq__q" translate="no">
-            {q.q}
+            <MathText text={q.q} />
           </span>
           <span className="pq__mark">
             <Icon className="i i-sm" aria-hidden />
@@ -203,7 +212,9 @@ function GradedQuestion({ q, n, attempt }: { q: QuizQuestion; n: number; attempt
                   <span className="quiz-opt__key" aria-hidden>
                     {QUIZ_KEYS[j]}
                   </span>
-                  <span className="quiz-opt__text">{o}</span>
+                  <span className="quiz-opt__text">
+                    <MathText text={o} />
+                  </span>
                   {j === q.answer || picked ? <OptionMark right={j === q.answer} picked={picked} /> : null}
                 </li>
               );
@@ -211,14 +222,12 @@ function GradedQuestion({ q, n, attempt }: { q: QuizQuestion; n: number; attempt
           </ol>
           {q.explain ? (
             <p className="pq__why" translate="no">
-              {q.explain}
+              <MathText text={q.explain} />
             </p>
           ) : null}
-          {q.source ? (
-            <div className="pq__foot">
-              <SourceButton source={q.source} />
-            </div>
-          ) : null}
+          <div className="pq__foot">
+            <QuestionSource source={q.source} />
+          </div>
         </div>
       </details>
     </li>

@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { readerText } from "@/i18n/messages/reader";
 import { ApiError } from "@/lib/api/client";
+import { useAppear } from "@/lib/appear";
 import { fmtDate } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
@@ -28,7 +29,7 @@ import { DemoChip } from "../../components/KnowledgeHeader";
 import { ResourceMenu, SaveButton, type MenuEntry } from "../../components/ResourceActions";
 import { TrustChip, useTrust } from "../../components/TrustChip";
 import { askHref, citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
-import { useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useSubmission } from "../queries";
+import { useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useStartReaderReads, useSubmission } from "../queries";
 import { AboutPane } from "./AboutPane";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "./DocumentSurface";
 import { Meta, ProcessingNote, RAIL_MIN, Rail, RailSkeleton, ReaderHead, SkeletonPage, Unavailable, Updated, useCollapsingHead, useWidth } from "./ReaderParts";
@@ -115,12 +116,21 @@ function VisitorDocumentView({ resource: r }: { resource: Resource }) {
 
 function MemberReader({ itemId }: { itemId: string }) {
   const t = useMessages(readerText);
+  const params = useSearchParams();
+  const address = useMemo(() => parseReaderQuery(params), [params]);
+  // The reads that need only the ID start now, alongside the document; an older version or citations (`v`, a citation,
+  // a conversation's citations) may open another revision, whose preview waits for the document.
+  useStartReaderReads(itemId, !address.v && !address.target && parseOrigin(address.from)?.kind !== "conversation");
   const item = useReaderItem(itemId);
   const { toResource } = useKnowledgeModel();
   const resource = useMemo(() => (item.data ? toResource(item.data) : null), [item.data, toResource]);
   const published = item.data?.document?.publicationState !== "UNPUBLISHED";
-  // A member's candidate document lives in their "My files": show it as a submission while a contribution is open.
-  const submission = useSubmission(itemId, { enabled: !!resource && (!published || !resource.isPersonal) });
+  // A member's candidate document lives in their "My files": show it as a submission while a contribution is open. The
+  // read started with the document; a published personal document doesn't use it.
+  const wantsSubmission = !!resource && (!published || !resource.isPersonal);
+  const submission = useSubmission(itemId, { enabled: wantsSubmission });
+  const candidacy = wantsSubmission ? submission.data : undefined;
+  const appear = useAppear(item.isPending);
 
   if (item.isPending) return <ReaderSkeleton />;
   if (item.isError) {
@@ -136,22 +146,32 @@ function MemberReader({ itemId }: { itemId: string }) {
     );
   }
   if (!resource || resource.item.itemKind !== "DOCUMENT" || resource.deleted) return <Unavailable />;
-  if (submission.data || !published) {
+  if (candidacy || !published) {
     if (submission.isPending && published) return <ReaderSkeleton />;
-    return <SubmissionView key={resource.id} resource={resource} contribution={submission.data ?? null} />;
+    return <SubmissionView key={resource.id} resource={resource} contribution={candidacy ?? null} />;
   }
-  return <Reader key={resource.id} resource={resource} />;
+  return <Reader key={resource.id} resource={resource} appear={appear} />;
 }
 
+/** The Reader while the document loads; its head is laid out like {@link ReaderHead} (file tile, title line, meta line), so
+ *  the document's identity takes its place without moving anything. */
 function ReaderSkeleton() {
   return (
     <div className="rdr">
       <header className="rdr-head">
         <div className="rdr-head__row">
-          <span className="skeleton" style={{ width: 40, height: 40, borderRadius: 10 }} />
-          <div className="rdr-head__main stack gap-6">
-            <span className="skeleton skeleton--title" style={{ width: "40%" }} />
-            <span className="skeleton skeleton--line" style={{ width: "30%" }} />
+          <span className="skeleton rdr-skel-icon" />
+          <div className="rdr-head__main">
+            <div className="rdr-head__title-row">
+              <span className="rdr-head__title">
+                <span className="skeleton skeleton--text" style={{ width: 280 }} />
+              </span>
+            </div>
+            <div className="rdr-head__meta">
+              <span>
+                <span className="skeleton skeleton--text" style={{ width: 200 }} />
+              </span>
+            </div>
           </div>
         </div>
       </header>
@@ -169,7 +189,7 @@ type Tab = "about" | "related";
 /** The address's query keys the Reader rewrites in place. */
 type QueryKey = "q" | "page" | "from" | "v" | "rev" | "ver" | "ref" | "quote" | "loc" | "hl";
 
-function Reader({ resource: r }: { resource: Resource }) {
+function Reader({ resource: r, appear }: { resource: Resource; appear?: string }) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -444,7 +464,7 @@ function Reader({ resource: r }: { resource: Resource }) {
   return (
     <div className={clsx("rdr", collapsed && "is-collapsed")} ref={rootRef}>
       <PageChrome hero title={r.title} extra={chips} meta={<Meta parts={meta} className="row gap-6" />} actions={actions} crumbs={crumbs} />
-      <ReaderHead resource={r} chips={chips} meta={meta} headRef={headRef}>
+      <ReaderHead resource={r} chips={chips} meta={meta} headRef={headRef} appear={appear}>
         {hits}
       </ReaderHead>
       <div className={clsx("rdr-body", open && "has-rail")}>

@@ -4,7 +4,46 @@
 .work-space { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 13px; color: var(--foreground); }
 .work-space .space-dot { margin: 0 2px 0 0; width: 8px; height: 8px; }
 
-/* ───── /work list (the shared work row: X.workItem) ───── */
+/* ───── /work "Make something new" (MakeNewRow; contract §G): compact template tiles in one row that scrolls sideways,
+   the page's gutter kept clear so the last tile can run under the edge. ───── */
+.work-new { display: flex; flex-direction: column; gap: 10px; margin-bottom: var(--space-8); }
+.work-new__title { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); color: var(--muted); }
+.work-new__row { display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 2px 2px 6px; margin: -2px -2px -6px; scrollbar-width: thin; }
+.work-new__row > .tpl { scroll-snap-align: start; }
+/* While the templates load: compact tiles of the same size (tile 148/104, one 19px label line), so the grid below never moves. */
+.work-new__skel-tile { display: block; width: 100%; aspect-ratio: 148 / 104; border-radius: var(--radius-lg); }
+.work-new__skel-label { display: block; width: 70%; height: 12px; margin: 3.5px 0; }
+
+/* ───── /work grid (X.workCard): sections (In progress · Ready · Shared with me) of cards, three a row (base.css .cols-3:
+   two, then one, as the page narrows). The title is the link, stretched over the whole card; Stop sits above it. A
+   ready card opens on its thumbnail (WorkThumb): the document's first page as a white sheet, serif, on the kind's tone,
+   cropped by the card with a soft fade; the status chip sits over its corner. ───── */
+.work-sections > .section + .section { margin-top: var(--space-8); }
+.work-grid { gap: 12px; }
+.work-card { position: relative; gap: 8px; padding: 16px; }
+.work-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.work-card__top > .chip { position: relative; z-index: 1; }
+.work-card.has-thumb { padding: 8px 8px 14px; }
+.work-card.has-thumb .work-card__top { position: relative; display: block; margin-bottom: 4px; }
+.work-card.has-thumb .work-card__top > .chip { position: absolute; top: 8px; right: 8px; }
+.work-card.has-thumb .work-card__title, .work-card.has-thumb .work-card__meta, .work-card.has-thumb .work-card__foot { padding-inline: 8px; }
+.work-thumb { position: relative; height: 150px; overflow: hidden; border-radius: var(--radius-xl); background: var(--tone-bg); color: var(--tone-fg); }
+.work-thumb__sheet { position: absolute; left: 12%; right: 12%; top: 18px; bottom: -8px; padding: 14px 14px 0; border-radius: 6px 6px 0 0; background: var(--paper); color: var(--paper-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 14px -6px rgba(0, 0, 0, 0.14); font-family: Georgia, "Times New Roman", Times, serif; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, var(--black) 62%, transparent 100%); mask-image: linear-gradient(to bottom, var(--black) 62%, transparent 100%); }
+.work-thumb__title { font-size: 13px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.work-thumb__date { display: inline-block; margin-top: 5px; padding: 1px 5px; border-radius: 3px; background: var(--paper-rule); font-family: var(--font-sans); font-size: 7px; line-height: 10px; font-weight: 500; color: var(--paper-muted); }
+.work-thumb__heading { margin-top: 10px; font-size: 9px; line-height: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.work-thumb__line { margin: 3px 0 0; font-family: var(--font-sans); font-size: 7px; line-height: 10px; color: var(--paper-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.work-thumb__heading + .work-thumb__line { margin-top: 4px; }
+.work-thumb__icon { position: absolute; left: 10px; bottom: 8px; width: 18px; height: 18px; stroke-width: 1.75; opacity: 0.9; }
+.work-card__title { font-size: 15px; line-height: 22px; font-weight: var(--weight-semibold); color: var(--foreground); outline: none; overflow-wrap: anywhere; }
+.work-card__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.work-card:has(.work-card__title:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.work-card__meta { font-size: 13px; line-height: 18px; color: var(--muted); }
+.work-card__run { margin-top: 2px; min-width: 0; }
+.work-card__foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 24px; padding-top: 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.work-card__stop { position: relative; z-index: 1; }
+
+/* ───── /work first run (X.firstRun) ───── */
 .work-intro { margin-bottom: 16px; }
 .work-flows { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .work-flow { flex-direction: row; align-items: flex-start; gap: 12px; width: 100%; }
@@ -95,16 +134,16 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .work-run__toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 .work-run__docs { margin-top: 8px; }
 .work-run__why { margin: 2px 0 0; color: var(--muted); }
-.work-run__foot { margin: 0; padding-left: 24px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.work-run__foot .button--link { min-height: 0; padding: 0; vertical-align: baseline; }
-.work-run__time { font-variant-numeric: tabular-nums; }
 .work-run__acts { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 24px; }
 .work-run__result { margin-top: 20px; }
 .work-run__result.is-fresh { animation: chat-fade .32s ease-out both; }
 @media (prefers-reduced-motion: reduce) { .work-run__result.is-fresh { animation: none; } }
 
 /* ───── Quiz ───── */
-.quiz-status { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin: -8px 0 16px; font-size: 13px; color: var(--muted); }
+/* One icon beside its sentence: on a phone the sentence wraps beside the icon, never under it. */
+.quiz-status { display: flex; align-items: flex-start; gap: 8px; margin: -8px 0 16px; font-size: 13px; color: var(--muted); }
+.quiz-status > .i { flex: none; margin-top: 3px; }
+.quiz-status > span { min-width: 0; }
 .quiz-tabs { margin-bottom: 16px; }
 .quiz-list { display: flex; flex-direction: column; gap: 12px; }
 .quiz-q { gap: 12px; }
@@ -129,6 +168,12 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .quiz-src { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-size: 12px; color: var(--muted); }
 .quiz-src .cite { flex: none; }
 .quiz-add { margin-top: 12px; }
+/* The editing view's own row: back to the cover (the owner), then Download. */
+.quiz-edit-bar { display: flex; align-items: center; gap: 8px; margin: -4px 0 16px; min-width: 0; }
+.quiz-edit-bar + .quiz-status { margin-top: 0; }
+/* One new question in place of this one: how it should differ, then go. */
+.quiz-replace { display: flex; flex-direction: column; margin-left: 36px; padding: 12px; border-radius: var(--radius-lg); background: var(--surface-secondary); }
+.quiz-replace .quiz-edit__foot { margin-top: 12px; padding-top: 0; border-top: 0; }
 .quiz-q--edit { box-shadow: var(--surface-shadow), inset 0 0 0 2px var(--accent); gap: 0; }
 .quiz-q--edit > .t-subheading { margin-bottom: 12px; }
 .quiz-q--edit > .field + .field, .quiz-q--edit > .field + .field-error { margin-top: 16px; }
@@ -157,6 +202,9 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .work-source > .i { flex: none; }
 .work-source__name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .work-source__go { opacity: .7; }
+/* Where a source would be for a question written without a document. */
+.quiz-general { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px 0 8px; border-radius: var(--radius-lg); background: var(--surface-secondary); color: var(--muted); font-size: var(--text-sm); font-weight: var(--weight-medium); white-space: nowrap; }
+.quiz-general > .i { flex: none; }
 
 /* Cover: the facts as a quiet grid, the format (a quiz without a recipe), three rules, an optional preview, Start. */
 .quiz-cover { gap: 20px; padding: 24px 28px; }
@@ -184,7 +232,7 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .quiz-cover__opts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); line-height: var(--leading-sm); }
 .quiz-cover__opts li { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
 .quiz-cover__opts .quiz-opt__key { width: 20px; height: 20px; font-size: 11px; }
-.quiz-cover__go { display: flex; }
+.quiz-cover__go { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Paper and answer sheet: the paper scrolls with the page, the sheet stays in view beside it. Phones (below) keep the
    paper alone and open the sheet from a bottom bar. */

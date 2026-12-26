@@ -41,13 +41,13 @@ const nextConfig: NextConfig = {
       // Clients that ask for /favicon.ico regardless of the page's <link rel="icon"> get the app icon (app/icon.svg),
       // instead of the catch-all rendering the whole workspace shell as a not-found page.
       { source: "/favicon.ico", destination: "/icon.svg", permanent: true },
-      // `/` is where BoMesh opens, never a sign-in page: the landing (Knowledge, `LANDING_PATH`), which the workspace
+      // `/` is where BoMesh opens, never a sign-in page: the landing (New chat, `LANDING_PATH`), which the workspace
       // shell opens in the caller's workspace, else as a visitor of a public one, else on the welcome page. Answered
       // here, so no page has to load and hydrate only to navigate away.
-      { source: "/", destination: "/knowledge", permanent: false },
-      // Home was retired: its old address, like the Inbox page's, opens the landing (Knowledge, `LANDING_PATH`).
-      { source: "/home", destination: "/knowledge", permanent: true },
-      { source: "/inbox", destination: "/knowledge", permanent: true },
+      { source: "/", destination: "/chat", permanent: false },
+      // Home was retired: its old address, like the Inbox page's, opens the landing (New chat, `LANDING_PATH`).
+      { source: "/home", destination: "/chat", permanent: true },
+      { source: "/inbox", destination: "/chat", permanent: true },
       // All conversations and the Recent page became the sidebar's Recent list.
       { source: "/chats", destination: "/chat", permanent: true },
       { source: "/recent", destination: "/chat", permanent: true },

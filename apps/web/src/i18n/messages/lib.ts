@@ -196,6 +196,19 @@ const vi = {
       RESOURCE_EXHAUSTED: "Có quá nhiều yêu cầu. Hãy đợi một lát rồi thử lại.",
       UNAUTHENTICATED: "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục.",
     },
+    /** By the server's own sentence (the key, word for word), for a failure that carries no reason but says exactly
+     *  what to fix: a run of the assistant that could not read its sources, a change the text does not allow. */
+    message: {
+      "A scanned source cannot be read right now: the service that reads text in pictures is not available. Try again later, or use a document whose text can be selected.":
+        "Hiện chưa đọc được tài liệu dạng ảnh quét vì dịch vụ đọc chữ trong ảnh đang không dùng được. Hãy thử lại sau, hoặc dùng tài liệu có chữ bôi chọn được.",
+      "None of the quiz's sources has text that can be read.": "Không tài liệu nào của bài luyện tập có văn bản đọc được.",
+      "None of the report's sources has text that can be read.": "Không tài liệu nào của báo cáo có văn bản đọc được.",
+      "The file to continue has no text that can be read.": "Tệp đang viết dở không có văn bản đọc được.",
+      "Every section of the report already has text.": "Mọi mục của báo cáo đều đã có nội dung.",
+      "This quiz is not in the canonical form; it cannot be changed by question.": "Bài luyện tập này không còn ở dạng chuẩn nên không đổi được từng câu hỏi.",
+      "Only a paragraph can be changed this way.": "Chỉ đoạn văn mới đổi được theo cách này.",
+      "The Layout line is not a valid page layout.": "Bố cục trang gửi kèm không hợp lệ. Hãy chọn lại tệp mẫu hoặc dùng bố cục chuẩn.",
+    },
     unknown: "Đã xảy ra lỗi. Hãy thử lại.",
   },
 };
@@ -371,6 +384,17 @@ export const libText = defineMessages(vi, {
       OUT_OF_RANGE: EN_CHECK_INPUT,
       RESOURCE_EXHAUSTED: "Too many requests. Wait a moment, then try again.",
       UNAUTHENTICATED: "Your session expired. Sign in again to continue.",
+    },
+    message: {
+      "A scanned source cannot be read right now: the service that reads text in pictures is not available. Try again later, or use a document whose text can be selected.":
+        "A scanned document can’t be read right now: the service that reads text in pictures isn’t available. Try again later, or use a document whose text can be selected.",
+      "None of the quiz's sources has text that can be read.": "None of the practice set’s documents has text that can be read.",
+      "None of the report's sources has text that can be read.": "None of the report’s documents has text that can be read.",
+      "The file to continue has no text that can be read.": "Your unfinished file has no text that can be read.",
+      "Every section of the report already has text.": "Every section of the report already has text.",
+      "This quiz is not in the canonical form; it cannot be changed by question.": "This practice set is no longer in its standard form, so single questions can’t be changed.",
+      "Only a paragraph can be changed this way.": "Only a paragraph can be changed this way.",
+      "The Layout line is not a valid page layout.": "The page layout sent with the request isn’t valid. Choose the sample again or use the standard layout.",
     },
     unknown: "Something went wrong. Try again.",
   },

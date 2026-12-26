@@ -59,6 +59,26 @@
     for (let i = 0; banks.some(b => i < b.length); i++) banks.forEach(b => b[i] && out.push(b[i]));
     return out;
   }
+  /** A quiz asked for by topic alone looks in the library the person can read: the written set of the document that
+      best matches the topic (its title counts double), its questions keeping their source. When nothing matches (fewer
+      than most of the topic's words), the closest set stands in without sources — shown as General knowledge. The
+      prototype can't write new questions; the server writes those from the model's own knowledge. Null when there is
+      no set to read at all. */
+  function topicSet(topic) {
+    const words = [...new Set(tokens(topic))];
+    const sets = Object.keys(BANK.quiz || {}).map(docById).filter(d => d && X.work.readable(d.id)).map(d => {
+      const title = new Set(tokens(docTitle(d))), hay = new Set(tokens([docTitle(d), d.summary || '', ...BANK.quiz[d.id].map(q => `${q.topic || ''} ${q.q}`)].join(' ')));
+      const hits = words.filter(t => hay.has(t)).length;
+      return { doc: d.id, hits, rank: hits + words.filter(t => title.has(t)).length };
+    }).sort((a, b) => b.rank - a.rank);
+    const top = sets[0]; if (!top) return null;
+    return { doc: top.doc, grounded: top.hits > 0 && top.hits >= Math.ceil(words.length * 0.6) };
+  }
+  /** The questions a quiz draws on: its documents' sets, or the set found for its topic (unsourced when not grounded). */
+  function poolOf(sources, from) {
+    if ((sources || []).length || !from) return pool(sources || []);
+    return (BANK.quiz[from.doc] || []).map(q => (from.grounded ? q : { ...q, cite: null }));
+  }
 
   /* ═══════════════ Quiz kind ═══════════════
      Every question is single choice: four options (A–D), one right answer, a topic (the paper's parts) and the passage it
@@ -131,7 +151,8 @@
   function generateQuiz(ctx) {
     // Auto (no number asked): as many as the documents support, up to 15 — and no "fewer than asked" note.
     const o = ctx.options || {}, auto = o.count === 'auto', mix = o.mix || 'balanced';
-    let p = pool(ctx.sources || []);
+    const from = (ctx.sources || []).length ? null : topicSet(o.focus || ctx.title || '');
+    let p = poolOf(ctx.sources, from);
     if (mix !== 'balanced') { const order = mix === 'easy' ? ['easy', 'medium', 'hard'] : ['hard', 'medium', 'easy']; p = p.map((q, i) => [q, i]).sort((a, b) => order.indexOf(a[0].difficulty) - order.indexOf(b[0].difficulty) || a[1] - b[1]).map(x => x[0]); }
     // What the person asked to focus on comes first (matched against each question's topic and wording).
     const words = tokens(o.focus || '');
@@ -143,6 +164,8 @@
       // Only a mock exam set up in New chat is timed; a course quiz has no time limit for its students.
       timeLimit: practice && o.format === 'exam' ? o.minutes || 15 : null, attemptsAllowed: practice ? 0 : 1, requested: auto ? null : n,
       questions: picks.map((q, i) => ({ id: 'q' + (i + 1), ...clone(q) })),
+      // Every question was answered again without its key before it was kept (the run's last stage).
+      solved: true, ...(from ? { from } : {}),
       stats: { attempts: 0, avg: 0, byQuestion: [] }, attempts: [],
     };
   }
@@ -154,6 +177,7 @@
   }
 
   function renderQuiz(w, ctx) {
+    if (managing(w, ctx)) return manageView(w, ctx);
     return ctx.canEdit && !isPractice(w) ? staffView(w, ctx) : takeFlow(w, ctx);
   }
   /** A private quiz's journey: Set up · Generating · Take the quiz · Results (work.js journey). */
@@ -181,21 +205,29 @@
   A['quiz-tab'] = el => { const w = curWork(); if (!w) return; qb(w).tab = el.dataset.value; refresh(); };
   function questionsView(w, ctx) {
     const qs = w.data?.questions || [], u = qb(w), s = w.data?.stats || {};
-    const cards = qs.map((q, i) => (u.edit === q.id ? editCard(w, q, i) : u.busy === q.id ? `<div class="card quiz-q" aria-busy="true"><span class="skeleton skeleton--line" style="width:70%"></span><span class="skeleton skeleton--line" style="width:45%"></span><span class="skeleton skeleton--line" style="width:55%"></span></div>` : qCard(w, q, i, ctx, s.byQuestion?.[i])));
+    const cards = qs.map((q, i) => (u.edit === q.id ? editCard(w, q, i) : u.busy?.id === q.id ? busyCard(q, i, u.busy.stage) : qCard(w, q, i, ctx, s.byQuestion?.[i])));
     if (!qs.length) return emptyState({ icon: 'list', title: 'No questions yet', desc: 'Add one by hand.', actions: ctx.canEdit ? btn('Add question', { v: 'primary', icon: 'plus', act: 'quiz-add', data: { id: w.id } }) : '', boxed: true });
     return `<div class="quiz-list">${cards.join('')}</div>${ctx.canEdit && !u.edit ? `<div class="quiz-add">${btn('Add question', { icon: 'plus', act: 'quiz-add', data: { id: w.id } })}</div>` : ''}`;
   }
+  /** Where a question comes from: its passage, or — written without one — General knowledge (said in words). */
+  const sourceOf = q => (q.cite?.item ? citeRef(q) : `<span class="quiz-src quiz-src--none">${ic('globe', 'i-xs')}<span>General knowledge</span></span>`);
   function qCard(w, q, i, ctx, rate) {
-    const [dl, dt] = DIFF[q.difficulty] || DIFF.medium;
-    const acts = ctx.canEdit ? `<div class="quiz-q__acts">${iconBtn('pencil', 'Edit', { size: 'sm', act: 'quiz-edit', data: { id: w.id, q: q.id } })}${iconBtn('refresh', 'Regenerate', { size: 'sm', act: 'quiz-regen', data: { id: w.id, q: q.id } })}${iconBtn('trash', 'Remove', { size: 'sm', act: 'quiz-remove', data: { id: w.id, q: q.id } })}</div>` : '';
+    const diff = DIFF[q.difficulty], data = { id: w.id, q: q.id };
+    // The three things a person does to one question, named: a paper is edited here, so they are never hover-only.
+    const acts = ctx.canEdit ? `<div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'quiz-edit', data })}${btn('New question in its place', { v: 'ghost', size: 'sm', icon: 'refresh', act: 'quiz-regen', data })}${btn('Delete', { v: 'ghost', size: 'sm', icon: 'trash', act: 'quiz-remove', data })}</div>` : '';
     const key = `<ol class="quiz-key">${q.options.map((o, j) => `<li class="quiz-key__opt ${j === q.answer ? 'is-correct' : ''}"><span class="quiz-opt__key">${KEYS[j]}</span><span class="grow">${esc(o)}</span>${j === q.answer ? `<span class="quiz-key__tag">${ic('check', 'i-sm')}Correct</span>` : ''}</li>`).join('')}</ol>`;
     return `<div class="card quiz-q" id="quiz-q-${q.id}">
-      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text">${esc(q.q)}</div>${acts}</div>
+      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text" translate="no">${esc(q.q)}</div></div>
       ${key}
-      <div class="quiz-q__explain">${esc(q.explain || '')}</div>
-      <div class="quiz-q__foot">${chip(dl, { tone: dt, size: 'sm' })}${rate != null && w.status === 'published' ? chip(`${Math.round(rate * 100)}% correct`, { size: 'sm', variant: 'outline' }) : ''}<span class="grow"></span>${citeRef(q)}</div>
+      <div class="quiz-q__explain" translate="no">${esc(q.explain || '')}</div>
+      <div class="quiz-q__foot">${sourceOf(q)}${diff ? chip(diff[0], { tone: diff[1], size: 'sm' }) : ''}${rate != null && w.status === 'published' ? chip(`${Math.round(rate * 100)}% correct`, { size: 'sm', variant: 'outline' }) : ''}<span class="grow"></span>${acts}</div>
     </div>`;
   }
+  /** One question being written again: the others stay as they are. */
+  const busyCard = (q, i, stage) => `<div class="card quiz-q quiz-q--busy" id="quiz-q-${q.id}" aria-busy="true">
+      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><p class="quiz-q__wait" role="status">${spinner('sm')}<span>${stage === 'solve' ? 'Solving it again to check the answer…' : 'Writing a new question…'}</span></p></div>
+      <span class="skeleton skeleton--line" style="width:70%"></span><span class="skeleton skeleton--line" style="width:45%"></span><span class="skeleton skeleton--line" style="width:55%"></span>
+    </div>`;
   function editCard(w, q, i) {
     const e = S.ui.quizEdit || {};
     const missing = e.err ? e.options.map(o => !o.trim()) : [];
@@ -203,60 +235,99 @@
       <div class="t-subheading">${e.isNew ? 'New question' : `Edit question ${i + 1}`}</div>
       ${field({ id: 'qe-q', label: 'Question', required: true, control: textarea({ id: 'qe-q', bind: 'quizEdit.q', value: e.q, rows: 2, invalid: e.err && !e.q.trim() }) })}
       <div class="field"><span class="label">Answers<span class="label__req" aria-hidden="true">*</span></span><div class="quiz-edit__opts">${e.options.map((o, j) => `<div class="quiz-edit__opt"><button type="button" class="quiz-edit__key ${e.answer === j ? 'is-on' : ''}" data-act="quiz-edit-answer" data-value="${j}" aria-pressed="${e.answer === j}" aria-label="Mark answer ${KEYS[j]} as correct" data-tip="Mark as correct">${e.answer === j ? ic('check', 'i-sm') : KEYS[j]}</button>${input({ id: 'qe-o' + j, bind: 'quizEdit.options.' + j, value: o, placeholder: `Answer ${KEYS[j]}`, attrs: `aria-label="Answer ${KEYS[j]}"`, invalid: missing[j] })}</div>`).join('')}</div><div class="description">Select a letter to mark the correct answer.</div></div>
-      <div class="field"><span class="label">Difficulty</span>${seg({ value: e.difficulty, options: [['easy', 'Easy'], ['medium', 'Medium'], ['hard', 'Hard']], act: 'quiz-edit-diff', label: 'Difficulty' })}</div>
-      ${field({ id: 'qe-x', label: 'Explanation', optional: true, desc: 'Students see it after they answer.', control: textarea({ id: 'qe-x', bind: 'quizEdit.explain', value: e.explain, rows: 2 }) })}
+      ${field({ id: 'qe-x', label: 'Explanation', optional: true, desc: 'Shown after the question is answered.', control: textarea({ id: 'qe-x', bind: 'quizEdit.explain', value: e.explain, rows: 2 }) })}
       ${e.err ? `<div class="field-error" role="alert">${ic('alert-circle')}<span>${esc(e.err)}</span></div>` : ''}
-      <div class="quiz-edit__foot">${citeRef(q)}<span class="grow"></span>${btn('Cancel', { v: 'ghost', act: 'quiz-edit-cancel' })}${btn('Save', { v: 'primary', act: 'quiz-edit-save' })}</div>
+      <div class="quiz-edit__foot">${e.isNew ? '' : sourceOf(q)}<span class="grow"></span>${btn('Cancel', { v: 'ghost', act: 'quiz-edit-cancel' })}${btn('Save', { v: 'primary', act: 'quiz-edit-save' })}</div>
     </div>`;
   }
   function openEdit(w, q, isNew) {
-    S.ui.quizEdit = { wid: w.id, qid: q.id, q: q.q, options: [...q.options], answer: q.answer, difficulty: q.difficulty || 'medium', explain: q.explain || '', isNew, err: '' };
+    S.ui.quizEdit = { wid: w.id, qid: q.id, q: q.q, options: [...q.options], answer: q.answer, explain: q.explain || '', isNew, err: '' };
     qb(w).edit = q.id; refresh();
     requestAnimationFrame(() => { $('#quiz-q-' + q.id)?.scrollIntoView({ block: 'nearest' }); $('#qe-q')?.focus(); });
   }
   A['quiz-edit'] = el => { const w = X.work.byId(el.dataset.id), q = w?.data.questions.find(x => x.id === el.dataset.q); if (q && X.work.canEdit(w)) openEdit(w, q, false); };
   A['quiz-edit-answer'] = el => { S.ui.quizEdit.answer = +el.dataset.value; refresh(); };
-  A['quiz-edit-diff'] = el => { S.ui.quizEdit.difficulty = el.dataset.value; refresh(); };
   A['quiz-edit-cancel'] = () => {
     const e = S.ui.quizEdit, w = X.work.byId(e?.wid); if (!w) return;
     if (e.isNew) { const i = w.data.questions.findIndex(q => q.id === e.qid); if (i >= 0) w.data.questions.splice(i, 1); }
     Object.assign(qb(w), { edit: null, pubErr: '' }); S.ui.quizEdit = null; refresh();
   };
+  /** What stops an edited question from being saved, said under the form; '' when it can be. */
+  function editProblem(e) {
+    const opts = e.options.map(o => o.trim());
+    if (!e.q.trim() || opts.some(o => !o)) return 'Write the question and all four answers.';
+    return new Set(opts.map(fold)).size < opts.length ? 'Two answers are the same. Make each one different.' : '';
+  }
   A['quiz-edit-save'] = () => {
     const e = S.ui.quizEdit, w = X.work.byId(e?.wid); if (!w) return;
-    if (!e.q.trim() || e.options.some(o => !o.trim())) { e.err = 'Write the question and all four answers.'; refresh(); return; }
+    e.err = editProblem(e);
+    if (e.err) { refresh(); requestAnimationFrame(() => (!e.q.trim() ? $('#qe-q') : $('.quiz-edit__opt .input[aria-invalid="true"]') || $('#qe-o0'))?.focus()); return; }
     const q = w.data.questions.find(x => x.id === e.qid); if (!q) return;
-    Object.assign(q, { q: e.q.trim(), options: e.options.map(o => o.trim()), answer: e.answer, difficulty: e.difficulty, explain: e.explain.trim() });
+    // A question written or changed by hand is kept as written: it is no longer one the run solved again.
+    Object.assign(q, { q: e.q.trim(), options: e.options.map(o => o.trim()), answer: e.answer, explain: e.explain.trim(), edited: true });
     delete q.focus;
     Object.assign(qb(w), { edit: null, pubErr: '' }); S.ui.quizEdit = null; X.work.save(w); refresh();
     toast(e.isNew ? 'Question added' : 'Question saved');
+    requestAnimationFrame(() => $(`#quiz-q-${CSS.escape(q.id)} [data-act="quiz-edit"]`)?.focus());
   };
   A['quiz-add'] = el => {
     const w = X.work.byId(el.dataset.id); if (!w || !X.work.canEdit(w)) return;
-    const q = { id: uid('q'), q: '', options: ['', '', '', ''], answer: 0, difficulty: 'medium', explain: '', cite: null };
+    const q = { id: uid('q'), q: '', options: ['', '', '', ''], answer: 0, explain: '', cite: null };
     w.data.questions ??= []; w.data.questions.push(q); openEdit(w, q, true);
   };
+  /* New question in its place: a run on that one question (written, then solved again); every other question stays as
+     it is. The new one has its own id, so earlier attempts never grade it with an answer given to the old one. */
   A['quiz-regen'] = async el => {
-    const w = X.work.byId(el.dataset.id); if (!w) return;
-    const qs = w.data.questions, i = qs.findIndex(x => x.id === el.dataset.q); if (i < 0) return;
+    const w = X.work.byId(el.dataset.id); if (!w || !X.work.canEdit(w)) return;
+    const qs = w.data.questions, u = qb(w), prev = qs.find(x => x.id === el.dataset.q); if (!prev || u.busy) return;
     const used = new Set(qs.map(q => q.q));
-    const next = pool(w.sources).find(q => !used.has(q.q));
-    if (!next) { toast('No other questions in these materials. Edit this one instead.', { tone: 'accent' }); return; }
-    qb(w).busy = qs[i].id; refresh();
-    await sleep(700);
-    const prev = qs[i], s = w.data.stats || {}, prevRate = s.byQuestion?.[i];
-    qs[i] = { id: prev.id, ...clone(next) };
+    const next = poolOf(w.sources, w.data.from).find(q => !used.has(q.q));
+    if (!next) { toast('There is no other question to offer here. Edit this one instead.', { tone: 'warning' }); return; }
+    const busy = (u.busy = { id: prev.id, stage: 'write' }); refresh();
+    await sleep(900);
+    if (u.busy !== busy) return;
+    busy.stage = 'solve'; refresh();
+    await sleep(800);
+    if (u.busy !== busy) return;
+    u.busy = null;
+    const i = qs.indexOf(prev); if (i < 0) { refresh(); return; }
+    const s = w.data.stats || {}, prevRate = s.byQuestion?.[i], fresh = { id: uid('q'), ...clone(next) };
+    qs[i] = fresh;
     if (s.byQuestion && i < s.byQuestion.length) s.byQuestion[i] = null;
-    qb(w).busy = null; X.work.save(w); refresh();
-    toast('Question replaced', { action: { label: 'Undo', run: () => { const j = qs.findIndex(x => x.id === prev.id); if (j >= 0) { qs[j] = prev; if (s.byQuestion && j < s.byQuestion.length) s.byQuestion[j] = prevRate; } X.work.save(w); refresh(); } } });
+    X.work.save(w); refresh();
+    requestAnimationFrame(() => $(`#quiz-q-${CSS.escape(fresh.id)} [data-act="quiz-regen"]`)?.focus());
+    toast(`Question ${i + 1} replaced`, { action: { label: 'Undo', run: () => { const j = qs.indexOf(fresh); if (j >= 0) { qs[j] = prev; if (s.byQuestion && j < s.byQuestion.length) s.byQuestion[j] = prevRate; } X.work.save(w); refresh(); } } });
   };
   A['quiz-remove'] = el => {
-    const w = X.work.byId(el.dataset.id); if (!w) return;
+    const w = X.work.byId(el.dataset.id); if (!w || !X.work.canEdit(w)) return;
     const qs = w.data.questions, i = qs.findIndex(x => x.id === el.dataset.q); if (i < 0) return;
     if (qs.length === 1) { toast('A quiz needs at least one question.', { tone: 'danger' }); return; }
     const [q] = qs.splice(i, 1), s = w.data.stats || {}, rate = s.byQuestion?.splice(i, 1);
     X.work.save(w); refresh();
-    toast(`Removed question ${i + 1}`, { action: { label: 'Undo', run: () => { qs.splice(i, 0, q); if (rate?.length) s.byQuestion.splice(i, 0, rate[0]); X.work.save(w); refresh(); } } });
+    requestAnimationFrame(() => ($(`#quiz-q-${CSS.escape((qs[i] || qs[i - 1]).id)} [data-act="quiz-edit"]`) || $('[data-act="quiz-add"]'))?.focus());
+    toast(`Deleted question ${i + 1}`, { action: { label: 'Undo', run: () => { qs.splice(Math.min(i, qs.length), 0, q); if (rate?.length) s.byQuestion.splice(i, 0, rate[0]); X.work.save(w); refresh(); } } });
+  };
+
+  /* ── View and edit (a practice quiz's owner): every question with its answer, explanation and source, and the three
+     things done to one question — Edit, New question in its place, Delete — plus Add question. Each change is saved at
+     once. Never mid-paper: the answers would show. ── */
+  const managing = (w, ctx) => isPractice(w) && ctx.isOwner && !!qb(w).manage && take(w).mode !== 'taking';
+  function manageView(w, ctx) {
+    const qs = w.data?.questions || [], own = qs.filter(q => q.edited).length;
+    const kept = own ? ` <span>${own === 1 ? 'The question you wrote or changed is kept as you wrote it.' : `The ${own} questions you wrote or changed are kept as you wrote them.`}</span>` : '';
+    const note = w.data?.solved ? `<p class="quiz-note">${ic('shield-check', 'i-sm')}<span><span>The answers were checked by solving each question again.</span>${kept}</span></p>` : '';
+    return `<section class="quiz-manage" aria-labelledby="quiz-manage-h">
+      <header class="quiz-manage__head"><h2 class="quiz-manage__title" id="quiz-manage-h" tabindex="-1">View and edit</h2><span class="quiz-manage__count">${plural(qs.length, 'question')}</span><span class="grow"></span>${btn('Done', { v: 'secondary', size: 'sm', icon: 'check', act: 'quiz-manage', data: { id: w.id, off: 1 } })}</header>
+      ${note}${questionsView(w, ctx)}
+    </section>`;
+  }
+  A['quiz-manage'] = el => {
+    const w = X.work.byId(el.dataset.id); if (!w || !isPractice(w) || !mine(w) || take(w).mode === 'taking') return;
+    const u = qb(w), on = !el.dataset.off;
+    // Leaving with a question still open in its form drops what wasn't saved, as Cancel does.
+    if (!on && S.ui.quizEdit?.wid === w.id) A['quiz-edit-cancel']();
+    u.manage = on; u.ask = null; refresh(); scrollTop();
+    requestAnimationFrame(() => (on ? $('#quiz-manage-h') : $('#quiz-manage-open'))?.focus({ preventScroll: true }));
   };
 
   function resultsView(w, ctx) {
@@ -341,10 +412,12 @@
     return coverView(w, t);
   }
 
-  /* ── Cover: what it is (questions, time, difficulty, format), three short rules, Start. A quiz without a stored recipe
-     lets its owner choose the format here; Practice can preview its questions (never the answers). ── */
+  /* ── Cover: what it is (questions, time, difficulty, format), three short rules, Start; its owner can also View and
+     edit the paper. A quiz without a stored recipe lets its owner choose the format here; Practice can preview its
+     questions (never the answers). ── */
   function rulesOf(w, t) {
-    if (formatOf(w, t) === 'practice') return ['Choose an answer to check it. It can’t be changed afterwards.', 'Each answer shows why, with the page it comes from.', 'Answer in any order, on the paper or on the answer sheet.'];
+    const why = visibleQs(w).every(q => q.cite?.item) ? 'Each answer shows why, with the page it comes from.' : 'Each answer shows why, with its source when it comes from a document.';
+    if (formatOf(w, t) === 'practice') return ['Choose an answer to check it. It can’t be changed afterwards.', why, 'Answer in any order, on the paper or on the answer sheet.'];
     const m = minutesOf(w, t);
     return [m ? `${m} minutes. The clock pauses when you leave the page, and your answers are submitted at zero.` : 'No time limit. Take the time you need.',
       'Change any answer until you submit. Flag a question to come back to it.',
@@ -357,17 +430,20 @@
         <div class="field"><span class="label">${esc(inLang('Format', 'Hình thức'))}</span>${seg({ value: f, options: [['practice', 'Practice'], ['exam', 'Mock exam']], act: 'quiz-format', data: { id: w.id }, label: inLang('Format', 'Hình thức') })}</div>
         ${f === 'exam' ? `<div class="field"><span class="label">Minutes</span>${seg({ value: m, options: [[10, '10'], [15, '15'], [30, '30']], act: 'quiz-minutes', data: { id: w.id }, label: 'Minutes' })}</div>` : ''}
       </div>` : '';
-    // Fewer questions than asked for: the documents held no more, and none is made up to reach the number.
+    // Fewer questions than asked for: there was no more to write them from, and none is made up to reach the number.
     const want = w.data?.requested || 0, thin = own && want > n && (w.sources || []).every(id => X.work.readable(id));
-    const thinHtml = thin ? `<div class="quiz-cover__note">${ic('info', 'i-sm')}<p><span class="medium">These documents hold enough for ${plural(n, 'question')}, not ${want}.</span> <span>No question is made up to reach the number. Add documents to get more.</span></p>${linkBtn('Add documents', { act: 'work-setup', data: { id: w.id } })}</div>` : '';
+    const enough = (w.sources || []).length ? `These documents hold enough for ${plural(n, 'question')}, not ${want}.` : `The library holds enough on this topic for ${plural(n, 'question')}, not ${want}.`;
+    const thinHtml = thin ? `<div class="quiz-cover__note">${ic('info', 'i-sm')}<p><span class="medium">${esc(enough)}</span> <span>No question is made up to reach the number. Add documents to get more.</span></p>${linkBtn('Add documents', { act: 'work-setup', data: { id: w.id } })}</div>` : '';
+    // Ready: what the run's last stage did, said once where the paper starts.
+    const solved = own && w.data?.solved ? `<p class="quiz-note">${ic('shield-check', 'i-sm')}<span>The answers were checked by solving each question again.</span></p>` : '';
     const preview = f === 'practice' ? `<details class="quiz-cover__preview"><summary>${ic('eye', 'i-sm')}<span>Preview the questions</span>${ic('chevron-down', 'i-sm quiz-cover__chev')}</summary><ol class="quiz-cover__qs">${roundQs(w, t).map(q => `<li><p class="quiz-cover__q">${esc(q.q)}</p><ol class="quiz-cover__opts">${q.options.map((o, j) => `<li><span class="quiz-opt__key" aria-hidden="true">${KEYS[j]}</span><span>${esc(o)}</span></li>`).join('')}</ol></li>`).join('')}</ol></details>` : '';
     return `<section class="card card--lg quiz-cover" aria-labelledby="quiz-cover-h">
       <h2 class="sr-only" id="quiz-cover-h">${esc(formatLabel(f))}</h2>
       <dl class="quiz-cover__facts">${facts.map(([k, v]) => `<div class="quiz-cover__fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
       ${pickFormat}${thinHtml}
       <ul class="quiz-cover__rules">${rulesOf(w, t).map(r => `<li>${ic('check', 'i-sm')}<span>${esc(r)}</span></li>`).join('')}</ul>
-      ${preview}
-      <div class="quiz-cover__go">${btn('Start', { v: 'primary', icon: 'play', act: 'quiz-start', data: { id: w.id }, id: 'quiz-start' })}</div>
+      ${preview}${solved}
+      <div class="quiz-cover__go">${btn('Start', { v: 'primary', icon: 'play', act: 'quiz-start', data: { id: w.id }, id: 'quiz-start' })}${own ? btn('View and edit', { v: 'secondary', icon: 'pencil', act: 'quiz-manage', data: { id: w.id }, id: 'quiz-manage-open' }) : ''}</div>
     </section>`;
   }
   A['quiz-format'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; take(w).format = el.dataset.value; refresh(); };
@@ -688,26 +764,102 @@
   }
   A['esc-page'] = (prev => () => { const w = S.cur?.r.page === 'workItem' && curWork(); if (w && qb(w).ask) { qb(w).ask = null; refresh(); return true; } return prev ? prev() : false; })(A['esc-page']);
 
+  /** Header actions: Download (Word · PDF) whenever the paper may be downloaded; a course quiz's team also publishes. */
   function quizActions(w, ctx) {
-    if (isPractice(w) || !ctx.canEdit || w.status === 'published' || !ctx.sp) return '';
-    return btn(`Publish to ${ctx.sp.code || ctx.sp.name}`, { v: 'primary', icon: 'send', act: 'quiz-publish', data: { id: w.id } });
+    const dl = WORK_KINDS.quiz.canDownload(w, ctx) ? X.work.downloadBtn(w) : '';
+    if (isPractice(w) || !ctx.canEdit || w.status === 'published' || !ctx.sp) return dl;
+    return dl + btn(`Publish to ${ctx.sp.code || ctx.sp.name}`, { v: 'primary', icon: 'send', act: 'quiz-publish', data: { id: w.id } });
   }
-  const quizHtml = w => `<ol>${(w.data.questions || []).map(q => `<li><p>${esc(q.q)}</p><ol type="A">${q.options.map((o, j) => `<li>${esc(o)}${j === q.answer ? ' <b>(correct)</b>' : ''}</li>`).join('')}</ol>${q.explain ? `<p><i>${esc(q.explain)}</i></p>` : ''}${q.cite?.item ? `<p><small>Source: ${esc(docById(q.cite.item)?.name || '')}, ${esc(X.cite.where(q.cite))}</small></p>` : ''}</li>`).join('')}</ol>`;
-  const quizLines = w => (w.data.questions || []).flatMap((q, i) => [`${i + 1}. ${q.q}`, ...q.options.map((o, j) => `   ${KEYS[j]}. ${o}${j === q.answer ? '  (correct)' : ''}`), q.explain ? `   ${q.explain}` : '', '']);
+  /* The downloaded paper: a name line, the questions by part with their options, then — on a new page — the answer key
+     with each explanation and source. */
+  const keyLine = (q, i) => `${i + 1}. ${KEYS[q.answer]}${q.explain ? ` — ${q.explain}` : ''}`;
+  /** A question's source as the downloaded key prints it, in the interface language (a file is plain text: nothing localizes it later). */
+  const srcLine = q => { const at = q.cite?.item ? X.cite.where(q.cite) : 'General knowledge'; return q.cite?.item ? `${docById(q.cite.item)?.name || ''}, ${tr(at) ?? at}` : tr(at) ?? at; };
+  function quizHtml(w) {
+    const qs = partsOf(w.data.questions || []).flatMap(p => p.qs); let n = 0;
+    const paper = partsOf(qs).map((p, k) => `${p.topic ? `<h2>${esc(`${inLang('Part', 'Phần')} ${k + 1}. ${p.topic}`)}</h2>` : ''}${p.qs.map(q => `<p><b>${++n}.</b> ${esc(q.q)}</p><ol type="A">${q.options.map(o => `<li>${esc(o)}</li>`).join('')}</ol>`).join('')}`).join('');
+    const key = qs.map((q, i) => `<p>${esc(keyLine(q, i))}<br><small>${esc(srcLine(q))}</small></p>`).join('');
+    return `<p>${esc(inLang('Name', 'Họ và tên'))}: ........................................</p>${paper}<br clear="all" style="page-break-before:always"><h2>${esc(inLang('Answer key', 'Đáp án'))}</h2>${key}`;
+  }
+  function quizLines(w) {
+    const qs = partsOf(w.data.questions || []).flatMap(p => p.qs); let n = 0;
+    const paper = partsOf(qs).flatMap((p, k) => [...(p.topic ? [`${inLang('Part', 'Phần')} ${k + 1}. ${p.topic}`, ''] : []), ...p.qs.flatMap(q => [`${++n}. ${q.q}`, ...q.options.map((o, j) => `   ${KEYS[j]}. ${o}`), ''])]);
+    return [`${inLang('Name', 'Họ và tên')}: ........................................`, '', ...paper, '', inLang('Answer key', 'Đáp án'), ...qs.flatMap((q, i) => [keyLine(q, i), `   ${srcLine(q)}`])];
+  }
+
+  /* ═══════════════ What the results say (the Work page; New chat's Practice starts) ═══════════════ */
+  /** My whole-quiz attempts, oldest first (a redo of the missed ones is a round of its own and doesn't count). */
+  const wholeTries = w => (w.data?.attempts || []).filter(a => a.user === me().id && !a.retry);
+  /** Topics I keep missing: every question of my latest whole try at each of my practice quizzes, by topic, weakest first.
+      Only topics with a miss; the readable documents the missed questions cite are where to practise them. */
+  function weakTopics() {
+    const by = new Map(); let quizzes = 0;
+    (D.works || []).filter(w => isPractice(w) && mine(w) && w.status === 'ready').forEach(w => {
+      const a = wholeTries(w).at(-1); if (!a) return;
+      quizzes++;
+      attemptQs(w, a).forEach(q => {
+        if (!q.topic) return;
+        if (!by.has(q.topic)) by.set(q.topic, { topic: q.topic, right: 0, total: 0, docs: new Set(), from: new Set() });
+        const t = by.get(q.topic);
+        t.total++;
+        if (isRight(q, answerOf(a, q))) t.right++; else { if (q.cite?.item) t.docs.add(q.cite.item); t.from.add(w.id); }
+      });
+    });
+    const rows = [...by.values()].filter(t => t.right < t.total)
+      .map(t => ({ topic: t.topic, right: t.right, total: t.total, missed: t.total - t.right, quizzes: t.from.size, docs: [...t.docs].filter(X.work.readable) }))
+      .sort((a, b) => a.right / a.total - b.right / b.total || b.missed - a.missed);
+    return { quizzes, rows };
+  }
+  /** For the people who teach a course: the most-missed question of each published quiz they can edit, under 60% correct. */
+  function classMisses() {
+    return (D.works || []).filter(w => w.kind === 'quiz' && !isPractice(w) && w.status === 'published' && X.work.canEdit(w) && w.data?.stats?.attempts).map(w => {
+      const by = w.data.stats.byQuestion || [], qs = w.data.questions || [], i = by.length ? by.indexOf(Math.min(...by)) : -1;
+      return i >= 0 && qs[i] && by[i] < 0.6 ? { w, q: qs[i], n: i + 1, rate: by[i] } : null;
+    }).filter(Boolean).sort((a, b) => a.rate - b.rate);
+  }
+  X.quizReview = { weakTopics, classMisses };
+  /** A quiz on its Work card (core/sketch.js thumb): the paper's first question with its first two options. */
+  function quizSheet(w) {
+    const q = visibleQs(w)[0]; if (!q) return {};
+    return { heading: `1. ${q.q}`, lines: (q.options || []).slice(0, 2).map((o, i) => `${'ABCD'[i]}. ${o}`) };
+  }
+  /** The tone behind it: the template's it was set up from — a mock exam red, hard questions green, the rest amber. */
+  const quizTone = w => (w.options?.format === 'exam' ? 'red' : w.options?.mix === 'hard' ? 'green' : 'amber');
+  /** What a quiz waits on from me (the Work page's Continue): a paper I left halfway, a practice quiz I made but haven't
+      taken, a course quiz still open for me. */
+  function quizWaiting(w) {
+    const n = visibleQs(w).length; if (!n) return null;
+    if (isPractice(w) && mine(w) && w.status === 'ready') {
+      const t = take(w);
+      if (t.mode === 'taking') {
+        const round = roundQs(w, t), done = round.filter(q => t.answers[q.id] != null).length, mins = minutesOf(w, t);
+        const left = mins ? Math.max(1, Math.ceil((mins * 60000 - (t.elapsed || 0)) / 60000)) : 0;
+        return { state: inLang('In progress', 'Đang làm dở'), detail: [`${done} of ${round.length} answered`, left ? `${left} min left` : ''].filter(Boolean), action: 'Continue', pct: round.length ? done / round.length : 0 };
+      }
+      if (!wholeTries(w).length) return { state: 'Not taken yet', detail: [plural(n, 'question'), formatOf(w) === 'exam' ? `Mock exam ${minutesOf(w)} min` : 'Practice'], action: 'Start' };
+      return null;
+    }
+    if (w.status === 'published' && !X.work.canEdit(w) && !X.work.myAttempt(w) && !(w.due && w.due < Date.now())) return { state: 'To do', detail: [plural(n, 'question'), w.due ? `Due ${fmtDateTime(w.due)}` : ''].filter(Boolean), action: 'Take quiz' };
+    return null;
+  }
 
   WORK_KINDS.quiz = {
-    label: 'Quiz', icon: 'check-circle', noun: 'questions', what: 'quiz', making: 'Making your quiz', writing: 'Writing questions', wrote: 'Wrote the questions', quietReady: true,
+    label: 'Quiz', icon: 'check-circle', noun: 'questions', what: 'quiz', making: 'Making your quiz', quietReady: true,
+    // A topic alone: the run's SEARCH step names the library document its questions are taken from (none when nothing matches).
+    library: w => { const s = topicSet(w.options?.focus || w.title || ''); return s?.grounded ? [s.doc] : []; },
     // The request as the person made it (its run shows it as their message): count, difficulty, and how it's taken.
     request: w => { const o = w.options || {}; return [o.count === 'auto' ? '' : plural(o.count || 8, 'question'), MIX[o.mix], hasRecipe(w) ? (o.format === 'exam' ? `Mock exam ${o.minutes || 15} min` : 'Practice') : ''].filter(Boolean); },
-    options: quizOptions, title: quizTitle, generate: generateQuiz, render: renderQuiz, actions: quizActions, summary: quizSummary,
+    options: quizOptions, title: quizTitle, generate: generateQuiz, render: renderQuiz, actions: quizActions, summary: quizSummary, sheet: quizSheet, tone: quizTone, waiting: quizWaiting,
+    cardLabel: w => (isPractice(w) ? formatLabel(w.options?.format || 'practice') : 'Quiz'),
     journey: quizJourney, panel: askPanel, isEmpty: data => !data.questions?.length,
     // The paper and its answer sheet take a wider page; a private quiz's cover and graded paper are one focused column.
     // The quiet way on to other jobs shows with the graded paper, never mid-paper.
     layout: w => (take(w).mode === 'taking' ? 'paper' : isPractice(w) ? 'focus' : ''),
-    showNext: (w, ctx) => isPractice(w) && ctx.isOwner && !!X.work.myAttempt(w) && take(w).mode !== 'taking',
-    exportHtml: quizHtml, exportLines: quizLines,
+    showNext: (w, ctx) => isPractice(w) && ctx.isOwner && !!X.work.myAttempt(w) && take(w).mode !== 'taking' && !qb(w).manage,
+    exportHtml: quizHtml, exportLines: quizLines, ownDownload: true,
     // No answer key mid-paper.
     canDownload: (w, ctx) => take(w).mode !== 'taking' && (ctx.canEdit || isPractice(w) || !!X.work.myAttempt(w)),
+    menu: (w, ctx) => (isPractice(w) && ctx.isOwner && take(w).mode !== 'taking' && !qb(w).manage ? [{ label: 'View and edit', icon: 'pencil', run: () => A['quiz-manage']({ dataset: { id: w.id } }) }] : []),
   };
 
   /* ═══════════════ Study guide kind ═══════════════ */
@@ -847,6 +999,8 @@
     label: 'Study guide', icon: 'book', noun: 'study guide', making: 'Making your study guide', made: 'Wrote the study guide', isEmpty: data => !data.sections?.length,
     options: guideOptions, title: guideTitle, generate: generateGuide, render: renderGuide, actions: guideActions,
     summary: w => `${plural(w.data?.sections?.length || 0, 'section')}${w.data?.depth === 'quick' ? ' · quick summary' : ''}`,
+    // On its Work card: the guide's first section — its heading and first lines.
+    sheet: w => { const first = (w.data?.sections || [])[0]; return first ? { heading: first.title, lines: [X.work.textOf(first.html)] } : {}; },
     exportHtml: guideHtml, exportLines: guideLines,
   };
 })();

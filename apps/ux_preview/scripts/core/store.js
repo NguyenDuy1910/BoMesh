@@ -12,6 +12,7 @@ const S = {
   collapsed: false,               // desktop sidebar as the 56 px icon rail
   pageState: 'live',              // prototype state: live | loading | empty | error
   navLoading: false, visited: new Set(),
+  arrivedAt: 0,                   // when the current page's simulated reads landed (core/ui.js arrival)
   cur: null, lastPath: null, crumbs: null, head: null,   // head: the page's pageHeader() declaration for the top row
   device: 'desktop', protoMin: false,
   inbox: { read: new Set(), dismissed: new Set() },

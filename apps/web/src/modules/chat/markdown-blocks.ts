@@ -15,9 +15,7 @@
 import { createContext, createElement as h, Fragment, isValidElement, memo, startTransition, useContext, useEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type HTMLAttributes, type ReactNode } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
-import { fromHtmlIsomorphic } from "hast-util-from-html-isomorphic";
 import { urlAttributes } from "html-url-attributes";
-import katex from "katex";
 import Link from "next/link";
 import { Check, Copy, Info, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import { defaultUrlTransform } from "react-markdown";
@@ -33,6 +31,7 @@ import { useMessages } from "@/lib/i18n";
 
 import { locationLabel } from "../knowledge/content/reference.ts";
 import { CITATION_MARKER_PROP, CITATION_NUMBER_PROP, rehypeCitationMarkers } from "./citations.ts";
+import { rehypeKatexCached, type HastNode } from "./math.ts";
 import { policyOf } from "./reveal/kinds.ts";
 import { LOCKED_MARK, NOTE_MARK, openMathAsCode, rehypeCaret, tableCells, withCrossReferences, type CrossReferences, type Segment } from "./streaming-markdown.ts";
 import type { AnswerMarker, AnswerSource } from "./turn.ts";
@@ -70,79 +69,12 @@ function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElemen
   return h("button", { type: "button", className: "cite", "aria-pressed": activeN === source.n, "aria-label": label, onClick: () => onCite?.(n, marker) }, n);
 }
 
-/* ═══════════════ Math ═══════════════ */
+/* ═══════════════ Math (`math.ts`) ═══════════════ */
 
-export interface HastNode {
-  type: string;
-  tagName?: string;
-  value?: string;
-  properties?: Record<string, unknown>;
-  children?: HastNode[];
-}
-
-/** Rendered formulas by `(display, TeX)`, oldest first: a formula re-parsed in the piece being written, or the same
- *  formula in another answer, is copied instead of typeset again. Bounded so a long session never grows it. */
-const formulas = new Map<string, HastNode[]>();
-const MAX_FORMULAS = 500;
+export type { HastNode };
 
 function textOf(node: HastNode): string {
   return node.type === "text" ? (node.value ?? "") : (node.children ?? []).map(textOf).join("");
-}
-
-// i18n-exempt: the letters and words quoted below are examples of answer content, not interface text.
-/**
- * A formula as KaTeX markup; one KaTeX cannot read stays its TeX, in a quiet code span (`.math-error`). KaTeX's own
- * error rendering is not used: it is red, and it prints "undefined" for any expression containing î, ï, í or ì
- * (KaTeX 0.17 `SymbolNode` maps the whole expression through its single-letter `iCombinations` table), which every
- * Vietnamese sentence swallowed by a broken formula ("trình", "tính") does.
- */
-function typeset(tex: string, displayMode: boolean): HastNode[] {
-  const key = `${displayMode ? "D" : "I"}\u0000${tex}`;
-  let nodes = formulas.get(key);
-  if (!nodes) {
-    try {
-      const html = katex.renderToString(tex, { displayMode, throwOnError: true, strict: "ignore" });
-      nodes = fromHtmlIsomorphic(html, { fragment: true }).children as HastNode[];
-    } catch {
-      const className = displayMode ? ["math-error", "math-error--display"] : ["math-error"];
-      nodes = [{ type: "element", tagName: "code", properties: { className }, children: [{ type: "text", value: tex }] }];
-    }
-    formulas.set(key, nodes);
-    if (formulas.size > MAX_FORMULAS) formulas.delete(formulas.keys().next().value!);
-  }
-  // Later plugins change the tree and React reads it: every use gets its own copy.
-  return structuredClone(nodes);
-}
-
-function classes(node: HastNode): readonly unknown[] {
-  const value = node.properties?.className;
-  return Array.isArray(value) ? value : [];
-}
-
-function typesetMath(parent: HastNode): void {
-  const children = parent.children;
-  if (!children) return;
-  for (let index = 0; index < children.length; index += 1) {
-    const child = children[index]!;
-    if (child.type !== "element") continue;
-    // A ` ```math ` fence: the whole `<pre>` is display math.
-    const fenced = child.tagName === "pre" && child.children?.length === 1 && classes(child.children[0]!).includes("language-math");
-    const own = classes(child);
-    if (fenced || own.includes("math-inline") || own.includes("math-display") || own.includes("language-math")) {
-      const tex = textOf(child).trim();
-      // An empty formula (`$$ $$`, a fence with nothing in it) shows nothing.
-      const nodes = tex ? typeset(tex, fenced || own.includes("math-display")) : [];
-      children.splice(index, 1, ...nodes);
-      index += nodes.length - 1;
-      continue;
-    }
-    typesetMath(child);
-  }
-}
-
-/** remark-math's `math-inline`/`math-display` (and ` ```math ` fences) as KaTeX markup, like rehype-katex, cached. */
-function rehypeKatexCached() {
-  return (tree: HastNode) => typesetMath(tree);
 }
 
 /* ═══════════════ Elements ═══════════════ */

@@ -16,6 +16,8 @@
 .rdr-head__title-row .chip { flex: none; }
 .rdr-head__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; font-size: 13px; line-height: 18px; color: var(--muted); min-width: 0; }
 .rdr-head__meta .res-dot { color: var(--muted); }
+/* The file tile's place while the document loads (the `lg` file icon: 40 px). */
+.rdr-skel-icon { flex: none; width: 40px; height: 40px; border-radius: 10px; }
 .rdr-hits { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 12px; border-radius: var(--radius-xl); background: var(--evidence); font-size: 13px; font-weight: 500; }
 .rdr-hits .button--ghost { --button-bg-hover: var(--evidence-strong); }
 .rdr-hits__n { flex: none; font-variant-numeric: tabular-nums; }
@@ -160,7 +162,7 @@
 @container app (max-width: 679px) {
   .rdr-head { padding: 6px 8px 6px 12px; gap: 6px; }
   .rdr-head__row { gap: 4px; }
-  .rdr-head__row > .file-icon, .rdr-head__meta, .rdr-head__title-row .chip { display: none; }
+  .rdr-head__row > .file-icon, .rdr-head__row > .rdr-skel-icon, .rdr-head__meta, .rdr-head__title-row .chip { display: none; }
   .rdr-head__title { font-size: 15px; line-height: 22px; }
   .topbar__actions .res-save:not(.is-on) { background: transparent; box-shadow: none; }
   .rdr-back { margin-left: -8px; min-width: 40px; height: 40px; }

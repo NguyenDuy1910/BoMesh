@@ -54,6 +54,13 @@ export function byStatus(code: string): DescribedError | undefined {
   return has(text, code) ? { message: text[code], action: STATUS_ACTION[code] ?? "none" } : undefined;
 }
 
+/** By the server's own sentence, for the failures the catalog lists word for word (they carry no reason). */
+export function byMessage(message: string): DescribedError | undefined {
+  const text = textOf(libText).errors.message;
+  const sentence = message.trim().replace(/\s+/g, " ");
+  return has(text, sentence) ? { message: text[sentence], action: "none" } : undefined;
+}
+
 export function unknownError(): DescribedError {
   return { message: textOf(libText).errors.unknown, action: "retry" };
 }

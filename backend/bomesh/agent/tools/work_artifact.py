@@ -1,0 +1,85 @@
+"""What the tools that start a Work artifact share (``create_quiz``, ``create_report``).
+
+Such a tool validates what the model sent, asks the request-scoped
+``WorkCreator`` port once and reports the started artifact; it never writes
+content and holds no database access.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable
+from uuid import UUID, uuid5
+
+from bomesh.agent import StartedArtifact
+from bomesh.agent.models import ToolResult
+from bomesh.agent.tools import ToolInvocation, safe_tool_failure
+from bomesh.errors import FailedPrecondition, InvalidArgument
+
+
+def failure(message: str, outcome: str) -> ToolResult:
+    return ToolResult(content="", error=message, metadata={"outcome": outcome, "result_count": 0})
+
+
+def call_request_id(namespace: UUID, invocation: ToolInvocation) -> UUID:
+    """The CreateArtifact ``requestId`` of this call.
+
+    Derived from the turn and the call, so running the same call again replays
+    the stored operation instead of making a second artifact; another call or
+    another turn (a retry of the message included) is another request.
+    """
+
+    return uuid5(namespace, f"{invocation.turn.id}:{invocation.call_id}")
+
+
+def document_problem(invocation: ToolInvocation, document: str) -> str | None:
+    """Why ``document`` cannot be a source item of the artifact, or ``None``.
+
+    A source is a document of the step's resources (attached, referenced or
+    found), the same snapshot the other resource tools resolve ids against;
+    whether its owner can read it is the service's check.
+    """
+
+    resource = invocation.resource(document)
+    if resource is None or resource.is_collection or not _is_uuid(document):
+        return (
+            f"{document} is not a document of this conversation. Use the resource id of an "
+            "attached, referenced or found document."
+        )
+    return None
+
+
+async def start_artifact(
+    invocation: ToolInvocation, started: Awaitable[StartedArtifact]
+) -> StartedArtifact | ToolResult:
+    """Await the port's CreateArtifact and show the artifact, or return the refusal for the model.
+
+    The service's refusals the member can act on (a bad argument, the Work
+    module off, a source they may not read) become tool errors the model
+    explains; anything else stays an internal failure of the executor.
+    """
+
+    try:
+        artifact = await started
+    except InvalidArgument as exc:
+        return failure(exc.message, "invalid_input")
+    except FailedPrecondition as exc:
+        # MODULE_DISABLED, a workspace that is not usable: the model tells the user.
+        return failure(exc.message, "failed_precondition")
+    except Exception as exc:
+        refusal = safe_tool_failure(exc)
+        if refusal is None:
+            raise
+        return refusal
+    await invocation.report_progress("artifact", {"artifact": artifact.reference()})
+    return artifact
+
+
+def _is_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+    except ValueError:
+        return False
+    return True
+
+
+__all__ = ["call_request_id", "document_problem", "failure", "start_artifact"]

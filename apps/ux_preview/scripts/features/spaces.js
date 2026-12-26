@@ -132,8 +132,6 @@
     return (D.works || []).filter(w => w.space === sp.id && (w.owner === me().id || (w.visibility === 'space' && (staff || (member && (sp.type !== 'course' || w.status === 'published'))))))
       .sort((a, b) => b.updated - a.updated);
   }
-  // The one work row; inside a space it doesn't repeat the space's name.
-  const workRow = w => X.workItem(w, { from: 'space', hideSpace: true });
   function nameError(name, selfId) {
     const n = (name || '').trim();
     if (!n) return 'Enter a name.';
@@ -583,7 +581,8 @@
     const works = worksIn(sp), wf = workflowsFor(sp);
     const starts = wf.slice(0, 2).map((w, i) => btn(w.label, { v: i || newInHeader ? 'tertiary' : 'primary', icon: w.icon, act: 'sp-work', data: { workflow: w.id, space: sp.id } })).join('') + (wf.length > 2 ? btn('More', { v: 'ghost', iconRight: 'chevron-down', menu: 'sp-new', data: { id: sp.id } }) : '');
     const empty = () => emptyState({ icon: 'sparkles', title: 'No work here yet', desc: staff ? 'What you make from this space’s materials shows up here. Drafts stay private until you share or send them for review.' : 'Things you make here, and work the team shares, show up here.', actions: starts, boxed: true });
-    const body = gate({ loading: () => skelRows(4), empty, ok: () => (works.length ? list(works.map(workRow), 'work-list') : empty()) });
+    // The same cards as Work; inside a space a card doesn't repeat the space's name.
+    const body = gate({ loading: () => skelRows(4), empty, ok: () => (works.length ? X.work.grid(works, { from: 'space', hideSpace: true }) : empty()) });
     // Where the header has no New (members, office staff), work starts here.
     const newBtn = !newInHeader && wf.length && works.length && S.pageState === 'live' ? `<div class="toolbar"><div class="toolbar__end">${newWork(sp, 'tertiary')}</div></div>` : '';
     return newBtn + body;

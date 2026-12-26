@@ -61,10 +61,10 @@ const admin = access(
   ["spaces", "work", "requests"],
 );
 
-test("everyone gets Knowledge then New chat; Work and Requests follow their modules; nothing is held back as coming soon", () => {
-  assert.deepEqual(ids(memberNav(member)), ["knowledge", "chat"]);
-  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["knowledge", "chat", "requests"]);
-  assert.deepEqual(ids(memberNav(access([], ["work"]))), ["knowledge", "chat", "work"]);
+test("everyone gets New chat then Knowledge; Work and Requests follow their modules; nothing is held back as coming soon", () => {
+  assert.deepEqual(ids(memberNav(member)), ["chat", "knowledge"]);
+  assert.deepEqual(ids(memberNav(access([], ["requests"]))), ["chat", "knowledge", "requests"]);
+  assert.deepEqual(ids(memberNav(access([], ["work"]))), ["chat", "knowledge", "work"]);
   assert.deepEqual(ids(memberNav(admin)), ids(MEMBER_NAV));
   assert.deepEqual(MEMBER_NAV.filter(isComingSoon).map((i) => i.id), []);
 });
@@ -137,7 +137,7 @@ test("route titles are catalog names", () => {
 
 test("sidebar rows and sections are named from the catalog (product language §2.1)", () => {
   const names = (items: readonly { label: (m: typeof vi) => string }[]) => items.map((item) => item.label(vi));
-  assert.deepEqual(names(MEMBER_NAV), ["Tài liệu", "Trò chuyện mới", "Công việc", "Yêu cầu"]);
+  assert.deepEqual(names(MEMBER_NAV), ["Trò chuyện mới", "Tài liệu", "Công việc", "Yêu cầu"]);
   assert.deepEqual(names(YOUR_WORK_NAV), ["Dự án", "Cộng đồng", "Tài liệu tôi đã gửi"]);
   assert.deepEqual(names(manageNav(access(["workspaces.getOverview", "members.create", "auditEvents.list"]), true)), [
     "Tổng quan",
@@ -145,7 +145,7 @@ test("sidebar rows and sections are named from the catalog (product language §2
     "Người dùng & phân quyền",
     "Nhật ký hoạt động",
   ]);
-  assert.equal(MEMBER_NAV[0].home?.(vi), "Tra cứu");
+  assert.equal(MEMBER_NAV.find((item) => item.id === "knowledge")?.home?.(vi), "Tra cứu");
   const studio = studioSections({ can: () => true, managesCollections: true });
   assert.deepEqual(names(studio), ["Tài liệu", "Kho tài liệu", "Phân loại", "Nguồn dữ liệu"]);
   assert.deepEqual(studio.map((s) => s.id), ["documents", "collections", "taxonomy", "sources"]);
@@ -220,7 +220,7 @@ test("a visitor outside the preview lands on the nearest page they may open, wit
   assert.deepEqual(away("/project/p1"), { to: "/projects", words: null });
   assert.deepEqual(away("/work/new"), { to: "/work", words: null });
   assert.deepEqual(away("/work/w1"), { to: "/work", words: null });
-  for (const href of ["/spaces", "/space/s1", "/chat/c1", "/studio?tab=sources", "/settings"]) assert.deepEqual(away(href), { to: LANDING_PATH, words: null }, href);
+  for (const href of ["/spaces", "/space/s1", "/chat/c1", "/studio?tab=sources", "/settings"]) assert.deepEqual(away(href), { to: "/knowledge", words: null }, href);
 });
 
 test("every sidebar destination has a route with the same gate", () => {

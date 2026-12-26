@@ -280,8 +280,9 @@ class QuizRequest:
     """One quiz the agent asks for, already validated by the ``create_quiz`` tool.
 
     ``request_id`` makes the creation idempotent: the same id never makes a
-    second quiz. ``source_ids`` are documents of the turn (1–5).
-    ``question_count`` ``None`` leaves the number to the generator.
+    second quiz. ``source_ids`` are documents of the turn (0–5); with none the
+    quiz is on a topic alone, which ``focus`` then names. ``question_count`` is
+    1–40, or ``None`` to leave the number to the generator.
     """
 
     request_id: UUID
@@ -290,6 +291,25 @@ class QuizRequest:
     question_count: int | None
     difficulty: QuizDifficulty
     focus: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReportRequest:
+    """One report the agent asks for, already validated by the ``create_report`` tool.
+
+    ``request_id`` makes the creation idempotent, as for a quiz. ``title`` is
+    the topic; ``type`` a report profile key or ``auto`` (the generator picks).
+    ``source_ids`` are documents of the turn to write from, ``draft_id`` the
+    author's own unfinished text to continue (a document of the turn too) and
+    ``requirements`` the lecturer's or the author's words, as given.
+    """
+
+    request_id: UUID
+    title: str
+    type: str
+    source_ids: tuple[str, ...]
+    draft_id: str | None
+    requirements: str | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -313,14 +333,16 @@ class StartedArtifact:
         }
 
 
-class QuizCreator(Protocol):
-    """Request-scoped CreateArtifact of a QUIZ, as the turn's caller.
+class WorkCreator(Protocol):
+    """Request-scoped CreateArtifact of Work artifacts a turn starts, as its caller.
 
     The artifact service behind it owns every rule (Work module, permissions,
     readable sources, audit); the agent only asks.
     """
 
     async def create_quiz(self, request: QuizRequest) -> StartedArtifact: ...
+
+    async def create_report(self, request: ReportRequest) -> StartedArtifact: ...
 
     @property
     def artifacts(self) -> tuple[StartedArtifact, ...]:
@@ -498,8 +520,9 @@ class SessionServices:
     skills: SkillRegistry | None = None
     # Pre-finish hooks, asked in order when the model returns a final answer.
     hooks: tuple[TurnHook, ...] = ()
-    # Request-scoped CreateArtifact of quizzes (``create_quiz``), bound to the caller.
-    quiz_creator: QuizCreator | None = None
+    # Request-scoped CreateArtifact of Work artifacts (``create_quiz``,
+    # ``create_report``), bound to the caller.
+    work_creator: WorkCreator | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -798,9 +821,9 @@ __all__ = [
     "FILE_WORK_LIMITS",
     "FileActivity",
     "PRESENT_TOOL_NAME",
-    "QuizCreator",
     "QuizDifficulty",
     "QuizRequest",
+    "ReportRequest",
     "ShellCommandResult",
     "ShellRun",
     "AttachmentInput",
@@ -827,6 +850,7 @@ __all__ = [
     "TextInput",
     "UserInput",
     "UserTurn",
+    "WorkCreator",
     "duration_ms",
     "sandbox_path",
 ]

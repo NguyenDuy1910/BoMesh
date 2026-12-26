@@ -207,6 +207,12 @@ function gate({ ok, loading, empty, error }) {
   if (st === 'empty' && empty) return empty();
   return ok();
 }
+/** The page's reads are still in flight (a first visit's simulated load, or the forced Loading state). */
+const pageLoading = () => S.navLoading || S.pageState === 'loading';
+/** Content that lands after first paint fades in once (`.appear`, components.css): the class while the fade after the
+    page's reads landed (S.arrivedAt) is running, nothing on later renders or when it was there at first paint. */
+const APPEAR_MS = 160;
+const arrival = () => (Date.now() - S.arrivedAt < APPEAR_MS ? 'appear' : '');
 
 /* ── Forms ── */
 /** Labelled field. control is the input HTML; error replaces the description. */

@@ -1,0 +1,94 @@
+{
+  "vi": {
+    "chapter": "CHƯƠNG",
+    "figure": "Hình",
+    "table": "Bảng",
+    "front": {
+      "declaration": "Lời cam đoan",
+      "acknowledgements": "Lời cảm ơn",
+      "summary": "Tóm tắt",
+      "contents": "Mục lục",
+      "figures": "Danh mục hình",
+      "tables": "Danh mục bảng",
+      "abbreviations": "Danh mục chữ viết tắt",
+      "assignments": "Bảng phân công nhiệm vụ",
+      "supervisor_comments": "Nhận xét của giảng viên"
+    },
+    "references": "Tài liệu tham khảo",
+    "appendix": "Phụ lục",
+    "gap": "CẦN BỔ SUNG",
+    "cover": {
+      "supervisor": "Giảng viên hướng dẫn",
+      "class_code": "Lớp học phần",
+      "students": "Sinh viên thực hiện",
+      "course": "Học phần",
+      "title": "Đề tài"
+    },
+    "aiStatement": "Khai báo sử dụng AI",
+    "abbreviationColumns": [
+      "Chữ viết tắt",
+      "Ý nghĩa"
+    ],
+    "assignmentColumns": [
+      "STT",
+      "Họ và tên",
+      "MSSV",
+      "Nhiệm vụ",
+      "Tỷ lệ"
+    ],
+    "captionWords": [
+      "Bảng",
+      "Table"
+    ],
+    "appendixWords": [
+      "phụ lục",
+      "appendix"
+    ]
+  },
+  "en": {
+    "chapter": "CHAPTER",
+    "figure": "Figure",
+    "table": "Table",
+    "front": {
+      "declaration": "Declaration",
+      "acknowledgements": "Acknowledgements",
+      "summary": "Abstract",
+      "contents": "Table of contents",
+      "figures": "List of figures",
+      "tables": "List of tables",
+      "abbreviations": "List of abbreviations",
+      "assignments": "Task assignment",
+      "supervisor_comments": "Supervisor's comments"
+    },
+    "references": "References",
+    "appendix": "Appendix",
+    "gap": "TO ADD",
+    "cover": {
+      "supervisor": "Supervisor",
+      "class_code": "Class",
+      "students": "Students",
+      "course": "Course",
+      "title": "Topic"
+    },
+    "aiStatement": "Statement on AI use",
+    "abbreviationColumns": [
+      "Abbreviation",
+      "Meaning"
+    ],
+    "assignmentColumns": [
+      "No.",
+      "Full name",
+      "Student ID",
+      "Tasks",
+      "Share"
+    ],
+    "captionWords": [
+      "Bảng",
+      "Table"
+    ],
+    "appendixWords": [
+      "phụ lục",
+      "appendix"
+    ]
+  }
+}

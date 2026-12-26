@@ -1,6 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
+import clsx from "clsx";
 import { Pencil, Upload } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -17,6 +18,7 @@ import { SearchInput } from "@/components/ui/SearchInput";
 import { Segmented } from "@/components/ui/Segmented";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { libraryText } from "@/i18n/messages/library";
+import { useAppear } from "@/lib/appear";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -52,6 +54,8 @@ export function ContributionsPage() {
   const term = useDebounced(q, SEARCH_PAUSE_MS).trim().replace(/\*/g, "");
   const query = useMyContributionPage(seg, term ? `itemDisplayName = ${quote(`*${term}*`)}` : "");
   const counts = useMyContributionCounts();
+  /** The list read after the first paint fades in where its skeleton rows were. */
+  const appear = useAppear(!visitor && query.isPending);
   const [open, setOpen] = useState<{ id: string; revise?: boolean } | null>(null);
   const canContribute = can("contributions.create");
 
@@ -83,6 +87,7 @@ export function ContributionsPage() {
         title={t.contributions.emptyTitle}
         description={canContribute ? t.contributions.emptyCanContribute : t.contributions.empty}
         boxed
+        className={appear}
       />
     );
   } else {
@@ -94,7 +99,7 @@ export function ContributionsPage() {
     });
     body = (
       <>
-        <div className="toolbar lib-bar">
+        <div className={clsx("toolbar lib-bar", appear)}>
           <div className="lib-ctb-seg">
             <Segmented value={seg} label={t.contributions.show} onChange={setSeg} options={options} />
           </div>
@@ -102,7 +107,7 @@ export function ContributionsPage() {
         </div>
         {rows.length ? (
           <>
-            <List className="lib-list">
+            <List className={clsx("lib-list", appear)}>
               {rows.map((v) => (
                 <ListItem
                   key={v.id}

@@ -18,6 +18,8 @@ export type ArtifactSnapshot = Schema<"ArtifactSnapshot">;
 export type Operation = Schema<"Operation">;
 export type ReviseArtifactRequest = Schema<"ReviseArtifactRequest">;
 export type CommitArtifactRequest = Schema<"CommitArtifactRequest">;
+export type ArtifactTemplate = Schema<"ArtifactTemplate">;
+export type ArtifactTemplateKind = NonNullable<ArtifactTemplate["kind"]>;
 
 const path = (workspace: string, artifact: string) => ({ workspace, artifact: resourceId(artifact) });
 const revPath = (workspace: string, artifact: string, revision: string | number) => ({
@@ -51,6 +53,12 @@ export async function getArtifact(workspace: string, artifact: string, view: "BA
   // The media binding shares this path; without `alt=media` the body is always the Artifact.
   if (typeof data === "string") throw new Error("Unexpected artifact response.");
   return data;
+}
+
+/** ListArtifactTemplates: the ready-made ways to ask for a report (DRAFT) or a quiz (QUIZ); static per deployment, one page holds them all. */
+export async function listArtifactTemplates(workspace: string): Promise<ArtifactTemplate[]> {
+  const data = await call(api.GET("/api/v1/workspaces/{workspace}/artifactTemplates", { params: { path: { workspace }, query: { pageSize: 100 } } }));
+  return data.artifactTemplates ?? [];
 }
 
 /** CreateArtifact → Operation (`response` is the Artifact when done; the artifact exists at once, GENERATING). */
@@ -117,6 +125,16 @@ export async function listRevisions(workspace: string, artifact: string): Promis
     }),
   );
   return page.revisions ?? [];
+}
+
+/** One page of revisions, newest first; `nextPageToken` reads the older ones (ListArtifactRevisions pages by token). */
+export async function listRevisionPage(workspace: string, artifact: string, { pageSize, pageToken }: { pageSize: number; pageToken?: string }): Promise<{ revisions: ArtifactRevision[]; nextPageToken: string | null }> {
+  const page = await call(
+    api.GET("/api/v1/workspaces/{workspace}/artifacts/{artifact}/revisions", {
+      params: { path: path(workspace, artifact), query: { pageSize, pageToken } },
+    }),
+  );
+  return { revisions: page.revisions ?? [], nextPageToken: page.nextPageToken || null };
 }
 
 /** One revision with its snapshot and, for a binary document, its `structureVersion` (read with GetItemContent). */
@@ -188,6 +206,11 @@ export function saveFile({ blob, fileName }: DownloadedFile): void {
 
 export function getOperation(name: string): Promise<Operation> {
   return call(api.GET("/api/v1/operations/{operation}", { params: { path: { operation: resourceId(name) } } }));
+}
+
+/** ListOperations: the caller's own operations, newest first. `filter`: `done`, `metadata.target` (the resource acted on). */
+export function listOperations(query: { filter?: string; pageSize?: number } = {}): Promise<Schema<"ListOperationsResponse">> {
+  return call(api.GET("/api/v1/operations", { params: { query } }));
 }
 
 /** CancelOperation: best effort; the operation ends with error CANCELLED (an artifact being generated is left FAILED). */

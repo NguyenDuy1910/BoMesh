@@ -576,21 +576,35 @@ A['wk-pub-save'] = async () => {
 /* ═══════════════ Attachments ═══════════════ */
 const BLOCKED = /\.(mp4|mov|avi|mkv|exe|dmg|iso|app|msi)$/i;
 const MAX = 5, MAXB = 100 * 1048576;
-/** f.proj: a project document pre-attached to a new chat in the project (its × leaves it out of this chat only). */
+/** File card (`.file-card`): one small box per attached file — on top the document itself (`X.res.media`: its cover, the
+    first page, slide, sheet or picture, made when the content arrives; the type tile until then), under it the name (the
+    full name in its tooltip) and one muted line (the state while it isn't ready, else the type · the collection of a
+    reference or the size); × in the corner while it can be removed (`x`); selecting it opens the document preview once
+    the file is stored (`doc`). Shared by Ask's composer, the job composer, sent messages and a run's request. */
+function fileCard({ name, type, doc, meta = '', state = '', busy, pct = 0, bad, err, locked, ref, draft, x = '', tip = '' }) {
+  const t = type || name.split('.').pop().toLowerCase();
+  const shown = name.toLowerCase().endsWith('.' + t) ? bareName(name) : name;
+  const open = doc && !locked && !busy && !err;
+  const d = doc && docById(doc);
+  const tile = (tone, icon) => `<div class="${cx('doc-thumb doc-thumb--blank', tone && 'doc-thumb--' + tone)}" aria-hidden="true">${icon}</div>`;
+  const media = err ? tile('danger', ic('alert-circle', 'file-card__warn')) : locked ? tile('', ic('lock')) : d && !busy ? X.res.media(d) : tile('', fileIcon(t, 'lg'));
+  const lead = busy === 'prep' ? spinner('sm') : bad ? ic('alert', 'i-xs file-card__warn') : '';
+  const line = state ? `<span class="truncate">${esc(state)}</span>` : `<span class="truncate" translate="no">${esc([t.toUpperCase().slice(0, 4), meta].filter(Boolean).join(' · '))}</span>`;
+  const cls = cx('file-card', open && 'is-open', busy && 'is-busy', bad && 'is-bad', err && 'is-err', locked && 'is-locked', ref && 'is-ref', draft && 'is-draft');
+  return `<div class="${cls}" role="group" aria-label="${esc([name, meta, state].filter(Boolean).join(', '))}" ${tip ? `data-tip="${esc(tip)}"` : ''}><div class="file-card__media">${media}</div><span class="file-card__body"><span class="file-card__name truncate" translate="no">${esc(shown)}</span><span class="file-card__meta num">${lead}${line}</span></span>${open ? `<button type="button" class="file-card__open" data-act="doc-preview" data-id="${esc(doc)}" aria-label="Open ${esc(name)}"></button>` : ''}${x}${busy === 'upload' ? `<span class="file-card__bar" style="width:${pct}%"></span>` : ''}</div>`;
+}
+/** An attachment as its card. f.proj: a project document pre-attached to a new chat in the project (its × leaves it out of this chat only). */
 function chipHtml(f, i, inComposer) {
-  const t = f.type || f.name.split('.').pop().toLowerCase();
   const doc = f.doc && docById(f.doc); const locked = f.kind === 'ref' && doc && !C().canDoc(doc);
   const x = !inComposer || !(f.ready || f.error) ? ''
-    : f.proj ? `<button type="button" class="wk-chip__x" data-act="wk-unref" data-doc="${esc(f.doc)}" aria-label="Leave ${esc(f.name)} out of this chat" data-tip="Leave out of this chat">${ic('x', 'i-xs')}</button>`
-    : `<button type="button" class="wk-chip__x" data-act="wk-unattach" data-i="${i}" aria-label="Remove ${esc(f.name)}" data-tip="Remove">${ic('x', 'i-xs')}</button>`;
-  if (f.error) return `<span class="wk-chip is-err" role="group" aria-label="${esc(f.name)}: ${esc(f.error)}" data-tip="${esc(f.error)}">${ic('alert-circle', 'i-sm')}<span class="wk-chip__name truncate">${esc(f.name)}</span><span class="wk-chip__meta">Can’t attach</span>${x}</span>`;
+    : f.proj ? `<button type="button" class="file-card__x" data-act="wk-unref" data-doc="${esc(f.doc)}" aria-label="Leave ${esc(f.name)} out of this chat" data-tip="Leave out of this chat">${ic('x', 'i-xs')}</button>`
+    : `<button type="button" class="file-card__x" data-act="wk-unattach" data-i="${i}" aria-label="Remove ${esc(f.name)}" data-tip="Remove">${ic('x', 'i-xs')}</button>`;
+  if (f.error) return fileCard({ name: f.name, type: f.type, err: true, state: 'Can’t attach', x, tip: f.error });
   const uploading = f.progress != null && f.progress < 100;
-  const state = uploading ? `<span class="wk-chip__meta num">${Math.round(f.progress)}%</span>` : !f.ready && inComposer ? '<span class="wk-chip__meta">Reading…</span>' : '';
-  const meta = f.proj ? '<span class="wk-chip__meta">Project</span>' : f.kind === 'ref' ? `<span class="wk-chip__meta truncate">${locked ? 'No access' : esc(kbById(doc?.kb)?.name || 'Knowledge')}</span>` : '';
-  const inner = `${locked ? ic('lock', 'i-sm') : fileIcon(t, 'sm')}<span class="wk-chip__name truncate">${esc(f.name)}</span>${meta}${state}${x}${uploading ? `<span class="wk-chip__bar" style="width:${f.progress}%"></span>` : ''}`;
-  const cls = cx('wk-chip', f.kind === 'ref' && 'is-ref', locked && 'is-locked');
-  const tip = f.proj ? 'Project document — every new chat here starts with it' : f.kind === 'ref' ? 'From knowledge — read in place, not copied' : 'Saved to My files';
-  return !inComposer && doc && !locked ? `<a class="${cls}" href="#/doc/${doc.id}" data-tip="${tip}">${inner}</a>` : `<span class="${cls}" ${f.ready ? `data-tip="${tip}"` : ''}>${inner}</span>`;
+  const state = uploading ? `Uploading ${Math.round(f.progress)}%` : !f.ready && inComposer ? 'Reading…' : '';
+  const size = f.size || doc?.size;
+  const meta = f.proj ? 'Project' : f.kind === 'ref' ? (locked ? 'No access' : kbById(doc?.kb)?.name || 'Knowledge') : size ? fmtSize(size) : '';
+  return fileCard({ name: f.name, type: f.type, doc: f.ready || !inComposer ? doc?.id : null, meta, state, busy: uploading ? 'upload' : state ? 'prep' : null, pct: f.progress, locked, ref: f.kind === 'ref', x, tip: f.name });
 }
 function paintFiles(key) {
   if (C().composerKey() !== key) return;
@@ -684,5 +698,5 @@ A['wk-pick-add'] = () => {
   closeModal(); refresh(); C().focusComposer();
 };
 
-X.chatFiles = { plan, afterStream, migrate, cards, panel, chip: chipHtml, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
+X.chatFiles = { plan, afterStream, migrate, cards, panel, chip: chipHtml, fileCard, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
 })();

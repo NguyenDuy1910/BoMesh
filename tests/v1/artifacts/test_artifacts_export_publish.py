@@ -17,7 +17,7 @@ from bomesh.db.models import Artifact, Conversation, Item
 from bomesh.iam.authorizer import Principal, WorkspaceAccess
 from bomesh.runtime import AppRuntime
 from bomesh.services import ArtifactValidationError
-from harness import Sessions, World
+from harness import Fakes, Sessions, World
 
 pytestmark = pytest.mark.asyncio
 
@@ -54,7 +54,7 @@ async def export(scene: Scene, name: str, mime_type: str, **params: str) -> obje
 # -- Export -----------------------------------------------------------------------------------
 
 
-async def test_text_exports_as_markdown_pdf_and_docx(scene: Scene, runtime: AppRuntime) -> None:
+async def test_text_exports_as_markdown_pdf_and_docx(scene: Scene, runtime: AppRuntime, fakes: Fakes) -> None:
     artifact = await draft(scene, runtime, "# Travel\n\n- Book economy\n")
 
     markdown = await export(scene, artifact["name"], "text/markdown")
@@ -64,10 +64,14 @@ async def test_text_exports_as_markdown_pdf_and_docx(scene: Scene, runtime: AppR
 
     assert markdown.status_code == 200  # type: ignore[attr-defined]
     assert markdown.content == b"# Travel\n\n- Book economy"  # type: ignore[attr-defined]
-    assert pdf.content.startswith(b"%PDF-1.4") and b"(# Travel) Tj" in pdf.content  # type: ignore[attr-defined]
+    assert pdf.status_code == 200 and pdf.content.startswith(b"%PDF")  # type: ignore[attr-defined]
     assert pdf.headers["content-type"] == "application/pdf"  # type: ignore[attr-defined]
-    with zipfile.ZipFile(io.BytesIO(docx.content)) as archive:  # type: ignore[attr-defined]
-        assert "Book economy" in archive.read("word/document.xml").decode()
+    # The PDF is the Word file converted: the converter received what the DOCX export returns.
+    ((route, _, converted),) = fakes.gotenberg.conversions
+    assert route == "/forms/libreoffice/convert"
+    for data in (converted, docx.content):  # type: ignore[attr-defined]
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            assert "Book economy" in archive.read("word/document.xml").decode()
     assert csv.status_code == 400  # type: ignore[attr-defined]
 
 

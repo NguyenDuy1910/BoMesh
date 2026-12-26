@@ -503,6 +503,11 @@
     sourceLine: w => { const n = w.data?.papers?.length || 0, c = contextDocs(w).length; return `${plural(n, 'source')} compared${c ? ` · ${plural(c, 'context document')}` : ''}`; },
     sourceGroups: w => [{ title: 'Compared', ids: w.data?.papers || [] }, { title: 'Context', ids: contextDocs(w) }],
     summary: w => `${plural(w.data?.papers?.length || 0, 'source')} · ${plural(w.data?.criteria?.length || 0, 'criterion', 'criteria')}${w.data?.synthesis ? ' · synthesized' : ''}`,
+    // On its Work card: what was compared, on which criteria — the criteria as the heading, the sources as the lines.
+    sheet: w => {
+      const crit = (w.data?.criteria || []).map(c => c.label), docs = (w.data?.papers || []).filter(X.work.readable).map(id => docTitle(docById(id)));
+      return { heading: crit.join(' · '), lines: docs };
+    },
     exportHtml: rvExportHtml,
     exportLines: rvExportLines,
   };
@@ -956,6 +961,8 @@
   }
 
   WORK_KINDS.draft = {
+    // A draft whose text is a report has its own page (features/work-report.js): one document system, two editors.
+    variant: w => (X.report?.isReport(w) ? X.report.kind : null),
     label: 'Draft', icon: 'pencil', noun: 'draft', layout: 'doc', initialStatus: 'draft', making: 'Writing your draft', made: 'Wrote the draft', isEmpty: data => !data.html,
     options: drOptions,
     title: ctx => {
@@ -973,6 +980,11 @@
     sourceLine: drSourceLine,
     menu: w => [{ label: 'Version history', icon: 'history', run: () => { const u = dru(w); u.rail = true; u.tab = 'versions'; refresh(); } }],
     summary: w => `${typeLabel(drType(w))} · ${plural(words(w.data?.html), 'word')}`,
+    // On its Work card: the draft's own heading and first lines.
+    sheet: w => {
+      const html = String(w.data?.html || ''), h = html.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i);
+      return { heading: h ? X.work.textOf(h[1]) : '', lines: [X.work.textOf(h ? html.replace(h[0], '') : html)] };
+    },
     exportHtml: drExportHtml,
     exportLines: drExportLines,
   };

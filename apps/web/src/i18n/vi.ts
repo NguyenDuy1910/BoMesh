@@ -1922,7 +1922,6 @@ export const VI: Record<string, string> = {
 "None of these can be retried. {0} need{1} the workspace to replace the file.": "Không thử lại được các tác vụ này. {0} cần không gian làm việc thay tệp.{1}",
 "None of these files can be added. Add a supported file.": "Không tệp nào thêm được. Hãy thêm tệp được hỗ trợ.",
 "None of these need publishing": "Không tài liệu nào cần công bố",
-"None of the quiz's sources has text that can be read.": "Không tài liệu nào của bài luyện tập có văn bản đọc được.",
 "None selected": "Chưa chọn",
 "None selected · up to {0}": "Chưa chọn · tối đa {0}",
 "None yet": "Chưa có",

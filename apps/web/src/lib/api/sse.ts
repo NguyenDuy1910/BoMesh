@@ -1,9 +1,10 @@
 /**
- * Server-Sent Events framing for `:converse` (WHATWG event-stream format).
+ * Server-Sent Events framing (WHATWG event-stream format) for the API's streams: `:converse` (chat) and
+ * `operations/{op}:watch`. Both send `id:`, `event:` and `data:` frames and a `: ping` comment every 15 s.
  *
  * Bytes arrive in arbitrary chunks: a frame, a line, even a multi-byte UTF-8
  * character can be split across reads. The decoder keeps the unfinished tail
- * and emits only complete frames: `event:` names the OpenResponses event type,
+ * and emits only complete frames: `event:` names the event type,
  * `id:` the event's sequence number, `data:` lines (possibly several) join
  * with "\n" into the JSON payload. Comment lines (`:`, the heartbeat) and
  * unknown fields are ignored. Each push scans only the chunk it was given and

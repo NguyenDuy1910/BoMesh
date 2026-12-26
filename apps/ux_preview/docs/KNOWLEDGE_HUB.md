@@ -36,7 +36,7 @@ A document's **type** is its file class, derived from the file (`items.item_type
 ## Information architecture
 
 ```text
-Knowledge (first sidebar row = Browse, the landing route; sub-rows Saved · My files while in Knowledge, no tab bar):
+Knowledge (second sidebar row, under New chat = Browse; sub-rows Saved · My files while in Knowledge, no tab bar):
 ├── Browse (/knowledge) ─ the organization's knowledge. Top row: title · Search field and Ask AI centred over the page · map · Contribute.
 │                      Landing: Explore by (a lens per classification scheme: its top concepts as a topic index — icon, name, definition,
 │                      narrower concepts as one quiet line) then the newest documents · one concept chosen: its section header (path,

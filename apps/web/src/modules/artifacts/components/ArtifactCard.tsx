@@ -7,11 +7,15 @@ import Link from "next/link";
 import type { KeyboardEvent } from "react";
 
 import { artifactsText } from "@/i18n/messages/artifacts";
+import { flowText } from "@/i18n/messages/flow";
 import { resourceId } from "@/lib/api/client";
 import { fmtSize } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { FileIcon, ItemIcon } from "@/components/ui";
+import { StepRail, flowSteps } from "@/modules/flow";
+import { useOperationRun } from "@/modules/operations";
 import { kindMeta } from "@/modules/work/kinds";
+import { useRunOperation } from "@/modules/work/queries";
 
 import type { Artifact } from "../api";
 import { fileNameOf, formatLabel, revisionNumber } from "../model";
@@ -26,11 +30,12 @@ export interface ArtifactCardProps {
   onOpen: (artifact: string) => void;
 }
 
-/** A file inside an answer (preview `wk-card`): icon, title, version · format · size, download. A quiz the answer started opens its Work page instead. */
+/** A file inside an answer (preview `wk-card`): icon, title, version · format · size, download. Work the answer started — a quiz, a report — opens its Work page instead. */
 export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardProps) {
   const query = useArtifact(name);
   const artifact = query.data;
-  const versions = useVersions(artifact?.kind === "QUIZ" ? null : name, artifact?.revision);
+  const work = artifact?.kind === "QUIZ" || artifact?.kind === "DRAFT";
+  const versions = useVersions(work ? null : name, artifact?.revision);
   const t = useMessages(artifactsText);
   if (query.isError) return null;
   if (!artifact) {
@@ -44,7 +49,7 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
       </div>
     );
   }
-  if (artifact.kind === "QUIZ") return <QuizCard artifact={artifact} />;
+  if (artifact.kind === "QUIZ" || artifact.kind === "DRAFT") return <WorkCard artifact={artifact} kind={artifact.kind} />;
   const n = revisionNumber(artifact.revision);
   const current = versions.versions.find((v) => v.n === n) ?? versions.versions.at(-1);
   const title = artifact.displayName || t.file.untitled;
@@ -88,12 +93,19 @@ export function ArtifactCard({ artifact: name, active, onOpen }: ArtifactCardPro
   );
 }
 
-/** A quiz the answer started (create_quiz, preview `quizCard`): a link to `/work/{id}`, never the file panel. */
-function QuizCard({ artifact }: { artifact: Artifact }) {
+/** Work the answer started (create_quiz, create_report; preview `quizCard`): a link to `/work/{id}`, never the file
+ *  panel — a quiz is taken there, a report (a draft the assistant writes chapter by chapter) is read and edited there.
+ *  While it is made the card's second line is the run's live step (WatchOperation), as the Work page shows it. */
+function WorkCard({ artifact, kind }: { artifact: Artifact; kind: "QUIZ" | "DRAFT" }) {
   const t = useMessages(artifactsText).card;
-  const meta = kindMeta("QUIZ");
+  const f = useMessages(flowText);
+  const meta = kindMeta(kind);
+  const quiz = kind === "QUIZ";
   const title = artifact.displayName || meta.label;
-  const state = artifact.state === "GENERATING" ? t.quizWriting : artifact.state === "FAILED" ? t.quizFailed : "";
+  const generating = artifact.state === "GENERATING";
+  const operation = useRunOperation(generating ? artifact : undefined, null);
+  const run = useOperationRun(generating ? operation : null);
+  const state = artifact.state === "FAILED" ? t.quizFailed : "";
   return (
     <Link className="wk-card wk-card--work" href={`/work/${resourceId(artifact.name)}`} aria-label={t.openQuiz(title)}>
       <ItemIcon icon={meta.icon} tone={meta.tone} />
@@ -101,7 +113,13 @@ function QuizCard({ artifact }: { artifact: Artifact }) {
         <div className="wk-card__title truncate" translate="no">
           {title}
         </div>
-        <div className="t-xs muted truncate">{[t.quiz, state].filter(Boolean).join(" · ")}</div>
+        {generating ? (
+          <div className="t-xs muted">
+            <StepRail steps={flowSteps(f, run.steps, () => undefined)} compact idle={quiz ? t.quizWriting : t.reportWriting} />
+          </div>
+        ) : (
+          <div className="t-xs muted truncate">{[quiz ? t.quiz : t.report, state].filter(Boolean).join(" · ")}</div>
+        )}
       </div>
       <ArrowRight className="i i-sm wk-card__go" aria-hidden />
     </Link>

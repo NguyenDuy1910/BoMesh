@@ -179,13 +179,18 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .topbar__extra { display: inline-flex; flex: none; }
 /* The status line gives way first: the title keeps its width until the status line is gone. */
 .topbar__meta { flex: 0 1000 auto; min-width: 0; padding-left: 4px; font-size: var(--text-sm); line-height: 20px; color: var(--muted); }
-.topbar__end { display: flex; align-items: center; gap: 8px; flex: none; min-width: 0; }
+/* The end slot's own start is its right edge (`direction: rtl`, its row reversed back so actions still lead and its
+   contents still read left to right): page actions that mount once their item has loaded grow it leftwards without
+   moving its start, so arriving actions never count as a layout shift. */
+.topbar__end { display: flex; flex-direction: row-reverse; align-items: center; gap: 8px; flex: none; min-width: 0; direction: rtl; }
+.topbar__end > * { direction: ltr; }
 .topbar__actions { display: flex; align-items: center; gap: 6px; min-width: 0; }
 /* Page actions sit in the top row at the compact control size, whatever size the page asked for. */
 .topbar__actions .button:not(.button--sm) { height: var(--control-sm); padding: 0 12px; font-size: var(--text-sm); }
 .topbar__actions .button--icon-only:not(.button--sm) { width: var(--control-sm); padding: 0; }
 .topbar__global { display: flex; align-items: center; gap: 2px; }
-.topbar__actions + .topbar__global { padding-left: 8px; margin-left: 2px; box-shadow: inset 1px 0 0 var(--separator); }
+/* The separator belongs to the actions (their trailing edge), so the global controls keep their box when actions arrive. */
+.topbar__actions:has(+ .topbar__global) { padding-right: 10px; box-shadow: inset -1px 0 0 var(--separator); }
 .topbar-bell { position: relative; }
 .topbar-bell[aria-expanded="true"] { --button-fg: var(--foreground); background: var(--default); }
 .topbar-bell__badge { position: absolute; top: 1px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--radius-full); background: var(--accent); color: var(--accent-foreground); font-size: 10px; line-height: 16px; font-weight: 600; text-align: center; box-shadow: 0 0 0 2px var(--background); font-variant-numeric: tabular-nums; }
@@ -281,7 +286,7 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
   .topbar__actions .button:has(> .i):not(.button--icon-only) { width: var(--control-sm); padding: 0; }
   .topbar__actions .button:has(> .i):not(.button--icon-only) > span:not(.spinner) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .topbar__actions .button:has(> .i):not(.button--icon-only) > span ~ .i { display: none; }
-  .topbar__actions + .topbar__global { padding-left: 4px; margin-left: 0; }
+  .topbar__actions:has(+ .topbar__global) { padding-right: 8px; margin-right: -4px; }
   .auth__form { padding: 16px 20px; }
 }
 @container app (max-width: 1023px) {

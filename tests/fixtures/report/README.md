@@ -1,0 +1,5 @@
+Report texts (`<name>.md`) and what `backend/bomesh/services/artifacts/report` reads from them (`<name>.json`: header, canonical header, blocks, sections, numbering, checks); `labels.json` is the fixed words in both languages.
+The JSON is written by `tests/bomesh/services/artifacts/test_report_text.py` (`UPDATE_REPORT_FIXTURES=1` regenerates it; review the diff) and asserted there and by `apps/web/tests/work-report-model.test.mts`.
+`start` / `end` are character offsets into the body (the text after the header's closing `---` line), `end` exclusive; sections list their own blocks by index into `blocks`, and a check's `block` is 1-based within its section.
+Keep every `.md` inside the Basic Multilingual Plane (no emoji, no rare CJK) and free of carriage returns: Python counts code points and JavaScript UTF-16 units, and only there do the offsets agree.
+`thesis-gaps.md` and `english.md` are written exactly as the server writes a header; `standard.md` and `handwritten.md` are headers typed by hand.

@@ -5,7 +5,7 @@ import createClient, { type Middleware } from "openapi-fetch";
 import { libText } from "@/i18n/messages/lib";
 import type { components, paths } from "@/lib/api/schema";
 import { getApiUrl } from "@/lib/api/config";
-import { byReason, byStatus, unknownError, type DescribedError } from "@/lib/errors";
+import { byMessage, byReason, byStatus, unknownError, type DescribedError } from "@/lib/errors";
 import { textOf, tr } from "@/lib/i18n";
 import { getExpiredSession, handleUnauthenticated, sessionToken } from "@/lib/session";
 
@@ -198,8 +198,9 @@ const SPECIFIC = new Set(["INVALID_ARGUMENT", "ALREADY_EXISTS", "FAILED_PRECONDI
 const INPUT = new Set(["INVALID_ARGUMENT", "OUT_OF_RANGE"]);
 
 /**
- * What a failure says to the person and what to offer (`lib/errors.ts`): by its reason, else a Vietnamese sentence the
- * dictionary has for the server's message of a client mistake, else its status family. Never the raw server message.
+ * What a failure says to the person and what to offer (`lib/errors.ts`): by its reason, else — for a client mistake —
+ * the catalog's sentence for the server's message (both languages) or a Vietnamese sentence the dictionary has for it,
+ * else its status family. Never the raw server message.
  * `load`: the failure of a read nobody typed anything for (an error state), never "check what you entered".
  */
 export function describeError(error: unknown, { load = false }: { load?: boolean } = {}): DescribedError {
@@ -207,6 +208,8 @@ export function describeError(error: unknown, { load = false }: { load?: boolean
   if (error instanceof ApiError) {
     const known = error.reason ? byReason(error.reason) : undefined;
     if (known) return known;
+    const said = SPECIFIC.has(error.code) && !load ? byMessage(error.message) : undefined;
+    if (said) return said;
     const translated = SPECIFIC.has(error.code) && !load ? tr(error.message) : null;
     if (translated) return { message: translated, action: "none" };
     if (process.env.NODE_ENV !== "production") console.warn("[errors] not in the catalog:", error.code, error.reason ?? "(no reason)", error.message);

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from io import BytesIO
@@ -513,11 +513,15 @@ class FakeGotenberg:
 
     ``statuses`` scripts the next answers (popped first); ``unreachable``
     refuses connections. ``conversions`` records ``(route, uploaded file
-    name, uploaded bytes)``.
+    name, uploaded bytes)`` and ``fields`` the form fields sent beside each
+    file. ``answer``, when set, makes the PDF of a conversion from the
+    uploaded bytes.
     """
 
     def __init__(self) -> None:
         self.conversions: list[tuple[str, str, bytes]] = []
+        self.fields: list[dict[str, str]] = []
+        self.answer: Callable[[bytes], bytes] | None = None
         self.statuses: list[int] = []
         self.unreachable = False
         self.healthy = True
@@ -529,20 +533,31 @@ class FakeGotenberg:
             raise httpx.ConnectError("connection refused", request=request)
         if request.url.path == "/health":
             return httpx.Response(200 if self.healthy else 503, json={"status": "up"})
-        body = request.content
-        name = re.search(rb'filename="([^"]+)"', body)
-        header_end = body.find(b"\r\n\r\n")
-        boundary = body[: body.find(b"\r\n")]
-        uploaded = body[header_end + 4 : body.rfind(b"\r\n" + boundary)] if header_end >= 0 else b""
-        self.conversions.append(
-            (request.url.path, name.group(1).decode() if name else "", uploaded)
-        )
+        name, uploaded, fields = _multipart(request.content)
+        self.conversions.append((request.url.path, name, uploaded))
+        self.fields.append(fields)
         status = self.statuses.pop(0) if self.statuses else 200
         if status != 200:
             return httpx.Response(status, text=f"scripted HTTP {status}")
-        return httpx.Response(
-            200, content=pdf_page(self.color), headers={"Content-Type": "application/pdf"}
-        )
+        content = self.answer(uploaded) if self.answer is not None else pdf_page(self.color)
+        return httpx.Response(200, content=content, headers={"Content-Type": "application/pdf"})
+
+
+def _multipart(body: bytes) -> tuple[str, bytes, dict[str, str]]:
+    """The uploaded file's name and bytes and the plain form fields of a multipart body."""
+    boundary = body[: body.find(b"\r\n")]
+    name, uploaded, fields = "", b"", {}
+    for part in body.split(b"\r\n" + boundary)[:-1]:
+        head, separator, content = part.removeprefix(boundary).partition(b"\r\n\r\n")
+        if not separator:
+            continue
+        file_name = re.search(rb'filename="([^"]+)"', head)
+        field = re.search(rb'name="([^"]+)"', head)
+        if file_name:
+            name, uploaded = file_name.group(1).decode(), content
+        elif field:
+            fields[field.group(1).decode()] = content.decode()
+    return name, uploaded, fields
 
 
 __all__ = [

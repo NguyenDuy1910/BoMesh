@@ -57,6 +57,7 @@ from bomesh.services import (
     ArtifactValidationError,
     InvalidDocumentStateError,
 )
+from bomesh.services.kernel.operations import OPERATION_ACTIVITY
 from bomesh.services.kernel.workspaces import workspace_code
 from bomesh.services.knowledge_items.file_types import (
     ITEM_TYPE_MISMATCH,
@@ -228,13 +229,19 @@ class ArtifactService:
             return None
         return parsed.manifest.fingerprint
 
-    # -- Running generations -------------------------------------------------
-
     def start(self, operation_id: UUID, work: Coroutine[Any, Any, None]) -> None:
-        """Run ``work`` for ``operation_id`` in the background; it settles the operation."""
+        """Run ``work`` for ``operation_id`` in the background; it settles the operation.
+
+        Its activity log (WatchOperation) opens here and, should the work end
+        without settling the operation, closes with it."""
+        OPERATION_ACTIVITY.open(operation_id)
         task = asyncio.create_task(work, name=f"artifact-operation-{operation_id}")
         self._jobs[operation_id] = task
-        task.add_done_callback(lambda _: self._jobs.pop(operation_id, None))
+        task.add_done_callback(lambda _: self._ended(operation_id))
+
+    def _ended(self, operation_id: UUID) -> None:
+        self._jobs.pop(operation_id, None)
+        OPERATION_ACTIVITY.finish(operation_id, succeeded=False)
 
     def cancel(self, operation_id: UUID) -> bool:
         """Stop the work of a cancelled operation; ``False`` if none is running here."""

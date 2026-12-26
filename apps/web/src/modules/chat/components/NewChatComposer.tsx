@@ -3,7 +3,7 @@
 import { useState } from "react";
 
 import { useWorkspace } from "@/lib/workspace";
-import { AttachmentChip, chipFileFromItem, useComposerFiles } from "@/modules/artifacts";
+import { AttachmentCard, chipFileFromItem, useComposerFiles } from "@/modules/artifacts";
 import { useProjectReferences } from "@/modules/projects";
 
 import type { ConversationScope } from "../api";
@@ -57,7 +57,7 @@ export function NewChatComposer({ placeholder, project, lg }: NewChatComposerPro
   };
 
   const chips = attached.length
-    ? attached.map((item) => <AttachmentChip key={item.name} file={chipFileFromItem(item, personal)} onRemove={() => setOff([...off, item.name!])} />)
+    ? attached.map((item) => <AttachmentCard key={item.name} file={chipFileFromItem(item, personal)} onRemove={() => setOff([...off, item.name!])} />)
     : null;
 
   return (

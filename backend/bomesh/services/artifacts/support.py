@@ -43,6 +43,7 @@ from bomesh.services.artifacts.records import (
     ReviewEntry,
     SnapshotRecord,
 )
+from bomesh.services.artifacts.templates import ArtifactTemplate
 from bomesh.services.collaboration.membership import (
     is_space_member,
     space_codes,
@@ -72,6 +73,8 @@ class ArtifactDeps:
     engine: ArtifactService
     workspaces: WorkspaceResolver
     request_hash_secret: bytes
+    #: The report and quiz templates the skills ship, read once per process.
+    templates: tuple[ArtifactTemplate, ...]
 
     @classmethod
     def from_runtime(cls, runtime: AppRuntime) -> ArtifactDeps:
@@ -82,6 +85,7 @@ class ArtifactDeps:
             engine=runtime.artifact_service(),
             workspaces=WorkspaceResolver(),
             request_hash_secret=runtime.request_hash_secret(),
+            templates=runtime.artifact_templates(),
         )
 
 

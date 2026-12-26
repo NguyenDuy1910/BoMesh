@@ -51,6 +51,7 @@ from bomesh.services.artifacts.rendering import (
     MARKDOWN,
     ExportSource,
     export_file_name,
+    library_pictures,
     render,
     review_markdown,
 )
@@ -72,6 +73,7 @@ from bomesh.services.artifacts.support import (
     revision_review,
     withheld,
 )
+from bomesh.services.artifacts.templates import ArtifactTemplate
 from bomesh.services.collaboration.membership import member_space_ids
 from bomesh.services.conversations.references import own_conversation_id
 from bomesh.services.kernel.audit import Audit
@@ -343,6 +345,16 @@ class ArtifactResourceService:
             records = await artifact_records(session, ctx, workspace_id, rows, full=full)
         return records, int(total or 0)
 
+    async def templates(
+        self, ctx: RequestContext, workspace_id: UUID, *, kind: str | None = None
+    ) -> tuple[ArtifactTemplate, ...]:
+        """The templates a caller who may create artifacts can start from (static per process)."""
+        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "artifacts.create", write=False)
+        templates = self._deps.templates
+        if kind is not None:
+            templates = tuple(template for template in templates if template.kind == kind)
+        return templates
+
     # -- Update and lifecycle -------------------------------------------------------------------
 
     async def update(
@@ -534,7 +546,13 @@ class ArtifactResourceService:
                 session, ctx, workspace_id, item, artifact, stored.mime_type, data
             )
         return Download(
-            data=render(source, mime_type),
+            data=await render(
+                source,
+                mime_type,
+                converter=self._deps.runtime.gotenberg(),
+                # A report's pictures are read as the caller, now: what they may not open is not exported.
+                read_picture=library_pictures(self._deps.engine, ctx.in_workspace(workspace_id)),
+            ),
             mime_type=mime_type,
             file_name=export_file_name(stored.file_name, mime_type),
         )
@@ -553,6 +571,7 @@ class ArtifactResourceService:
             return ExportSource(
                 title=item.item_name,
                 mime_type=mime_type,
+                kind=artifact.kind,
                 review=await revision_review(session, ctx, workspace_id, artifact, data),
             )
         hidden = await withheld(session, ctx, workspace_id, artifact, None)
@@ -560,11 +579,12 @@ class ArtifactResourceService:
             return ExportSource(
                 title=item.item_name,
                 mime_type=mime_type,
+                kind=artifact.kind,
                 text=UNAVAILABLE_TEXT if hidden else data.decode("utf-8", errors="replace"),
             )
         if hidden:
             raise PermissionDenied("The artifact contains content from sources you cannot read now.")
-        return ExportSource(title=item.item_name, mime_type=mime_type, data=data)
+        return ExportSource(title=item.item_name, mime_type=mime_type, kind=artifact.kind, data=data)
 
     async def publish(
         self,

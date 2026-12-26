@@ -1,4 +1,4 @@
-"""create_quiz: validates what the model sent, asks the quiz port once per call, reports the artifact."""
+"""create_quiz: validates what the model sent, asks the Work port once per call, reports the artifact."""
 
 from __future__ import annotations
 
@@ -41,7 +41,7 @@ from bomesh.agent.tools.create_quiz import CreateQuiz
 from bomesh.agent.turn import run_turn
 from bomesh.errors import FailedPrecondition, InvalidArgument, PermissionDenied
 from bomesh.iam.authorizer import Principal
-from bomesh.services.agent_runtime.quiz_creator import ArtifactQuizCreator
+from bomesh.services.agent_runtime.work_creator import ArtifactWorkCreator
 from bomesh.services.artifacts.quiz import QuizSettings
 from bomesh.services.kernel.context import RequestContext
 
@@ -53,7 +53,7 @@ FOLDER = ResourceRef(id="6f1d4c2a-0000-4000-8000-000000000003", name="Policies",
 ARTIFACT_ID = "6f1d4c2a-0000-4000-8000-0000000000aa"
 
 
-class FakeQuizCreator:
+class FakeWorkCreator:
     """The port: records each request; the same ``request_id`` returns the same artifact."""
 
     def __init__(self, error: Exception | None = None) -> None:
@@ -124,19 +124,19 @@ def _turn(*resources: ResourceRef) -> TurnContext:
     )
 
 
-def _session(transport: ScriptedResponsesTransport, creator: FakeQuizCreator | None) -> Session:
+def _session(transport: ScriptedResponsesTransport, creator: FakeWorkCreator | None) -> Session:
     registry = ToolRegistry()
     registry.register(CreateQuiz())
     configuration = SessionConfiguration(max_model_turns=4, max_tool_rounds=2)
     # No sandbox: the tool does not need one.
     return Session(
         configuration,
-        SessionServices(model=transport, tool_registry=registry, quiz_creator=creator),
+        SessionServices(model=transport, tool_registry=registry, work_creator=creator),
         ContextManager(configuration=configuration),
     )
 
 
-async def _run(creator: FakeQuizCreator | None, arguments: dict[str, Any], *resources: ResourceRef):
+async def _run(creator: FakeWorkCreator | None, arguments: dict[str, Any], *resources: ResourceRef):
     transport = ScriptedResponsesTransport([_call(arguments), _answer()])
     events = [event async for event in run_turn(_session(transport, creator), _turn(*resources))]
     outputs = [item["output"] for item in transport.requests[1]["input"] if item.get("type") == "function_call_output"]
@@ -144,7 +144,7 @@ async def _run(creator: FakeQuizCreator | None, arguments: dict[str, Any], *reso
 
 
 async def test_a_quiz_is_asked_for_once_and_reported_as_an_artifact() -> None:
-    creator = FakeQuizCreator()
+    creator = FakeWorkCreator()
 
     events, outputs, transport = await _run(
         creator,
@@ -169,7 +169,7 @@ async def test_a_quiz_is_asked_for_once_and_reported_as_an_artifact() -> None:
 
 
 async def test_a_document_the_turn_does_not_have_is_refused_before_the_port() -> None:
-    creator = FakeQuizCreator()
+    creator = FakeWorkCreator()
 
     for document in ("6f1d4c2a-0000-4000-8000-0000000000ff", FOLDER.id, "~/outputs/quiz.docx"):
         _, outputs, _ = await _run(creator, _arguments(document_ids=[document]), HANDBOOK, FOLDER)
@@ -179,19 +179,53 @@ async def test_a_document_the_turn_does_not_have_is_refused_before_the_port() ->
         ]
     _, outputs, _ = await _run(creator, _arguments(title="   "), HANDBOOK)
     assert outputs == ["Tool error: title must not be blank."]
-    _, outputs, _ = await _run(creator, _arguments(question_count=7), HANDBOOK)
-    assert outputs == ["Tool error: question_count must be 5, 10, 15 or null."]
     assert creator.requests == []
 
 
+async def test_a_topic_alone_is_a_quiz_without_documents() -> None:
+    creator = FakeWorkCreator()
+
+    events, outputs, _ = await _run(
+        creator, _arguments(document_ids=[], title="Normal forms", focus=" third  normal form ")
+    )
+
+    [request] = creator.requests
+    assert (request.source_ids, request.title, request.focus) == ((), "Normal forms", "third normal form")
+    assert [event.data["artifact"]["title"] for event in events if event.type == "tool_progress"] == ["Normal forms"]
+    assert outputs[0].startswith("Started the quiz Normal forms (10 questions, balanced).")
+
+
+async def test_neither_a_document_nor_a_topic_is_refused_before_the_port() -> None:
+    creator = FakeWorkCreator()
+
+    for focus in (None, "", "  \n "):
+        _, outputs, _ = await _run(creator, _arguments(document_ids=[], focus=focus), HANDBOOK)
+        assert outputs == ["Tool error: Give at least one document id or a focus (the topic)."]
+    assert creator.requests == []
+
+
+async def test_the_count_is_the_number_the_user_names_from_1_to_40() -> None:
+    creator = FakeWorkCreator()
+
+    for count in (0, 41, -3):
+        _, outputs, _ = await _run(creator, _arguments(question_count=count), HANDBOOK)
+        assert outputs == ["Tool error: question_count must be a whole number from 1 to 40, or null."]
+    assert creator.requests == []
+
+    for count, said in ((1, "1 question"), (7, "7 questions"), (40, "40 questions")):
+        _, outputs, _ = await _run(creator, _arguments(question_count=count), HANDBOOK)
+        assert outputs[0].startswith(f"Started the quiz Travel quiz ({said}, balanced).")
+    assert [request.question_count for request in creator.requests] == [1, 7, 40]
+
+
 async def test_without_a_number_the_count_is_left_to_the_generator() -> None:
-    creator = FakeQuizCreator()
+    creator = FakeWorkCreator()
 
     _, outputs, _ = await _run(creator, _arguments(question_count=None), HANDBOOK)
 
     [request] = creator.requests
     assert request.question_count is None
-    assert outputs[0].startswith("Started the quiz Travel quiz (as many questions as the documents support, balanced).")
+    assert outputs[0].startswith("Started the quiz Travel quiz (as many questions as the material supports, balanced).")
 
 
 @pytest.mark.parametrize(
@@ -209,7 +243,7 @@ async def test_without_a_number_the_count_is_left_to_the_generator() -> None:
     ],
 )
 async def test_a_service_refusal_reaches_the_model_and_reports_no_artifact(error: Exception, expected: str) -> None:
-    creator = FakeQuizCreator(error)
+    creator = FakeWorkCreator(error)
 
     events, outputs, _ = await _run(creator, _arguments(), HANDBOOK)
 
@@ -235,7 +269,7 @@ def _invocation(
 
 async def test_the_request_id_is_one_per_call_of_a_turn() -> None:
     """Running the same call again cannot make a second quiz; another call or turn is another request."""
-    creator = FakeQuizCreator()
+    creator = FakeWorkCreator()
     session = _session(ScriptedResponsesTransport([]), creator)
     turn = _turn(HANDBOOK)
     tool = CreateQuiz()
@@ -251,7 +285,7 @@ async def test_the_request_id_is_one_per_call_of_a_turn() -> None:
 
 async def test_sources_come_from_the_steps_resources_not_the_live_turn() -> None:
     """Like read_resource: a document a search of the same batch adds to the turn is not yet a source."""
-    creator = FakeQuizCreator()
+    creator = FakeWorkCreator()
     session = _session(ScriptedResponsesTransport([]), creator)
     turn = _turn(HANDBOOK)
     turn.add_resources((MINUTES,))
@@ -292,7 +326,7 @@ async def test_the_port_sends_the_web_quiz_request_as_the_converse_request() -> 
         principal=Principal(UUID(int=7)), authorizer=object(),  # type: ignore[arg-type]
         request_id="req-1", ip_address="203.0.113.9",
     )
-    creator = ArtifactQuizCreator(service, ctx=ctx, workspace_id=workspace)  # type: ignore[arg-type]
+    creator = ArtifactWorkCreator(service, ctx=ctx, workspace_id=workspace)  # type: ignore[arg-type]
     request = QuizRequest(
         request_id=UUID("00000000-0000-4000-8000-0000000000dd"),
         source_ids=(HANDBOOK.id, MINUTES.id),
@@ -322,7 +356,7 @@ async def test_the_port_sends_the_web_quiz_request_as_the_converse_request() -> 
 async def test_without_a_focus_the_instructions_are_what_generation_reads_back() -> None:
     service = RecordingArtifacts()
     ctx = RequestContext(principal=Principal(UUID(int=7)), authorizer=object())  # type: ignore[arg-type]
-    creator = ArtifactQuizCreator(service, ctx=ctx, workspace_id=UUID(int=9))  # type: ignore[arg-type]
+    creator = ArtifactWorkCreator(service, ctx=ctx, workspace_id=UUID(int=9))  # type: ignore[arg-type]
 
     for count, expected in ((5, "Questions: 5\nDifficulty: balanced"), (None, "Difficulty: balanced")):
         service.calls.clear()
@@ -332,3 +366,21 @@ async def test_without_a_focus_the_instructions_are_what_generation_reads_back()
         instructions = service.calls[0]["spec"].instructions
         assert instructions == expected
         assert QuizSettings.parse(instructions) == QuizSettings(questions=count, difficulty="balanced")
+
+
+async def test_a_topic_only_quiz_has_no_source_items_and_its_focus_is_the_request() -> None:
+    service = RecordingArtifacts()
+    ctx = RequestContext(principal=Principal(UUID(int=7)), authorizer=object())  # type: ignore[arg-type]
+    creator = ArtifactWorkCreator(service, ctx=ctx, workspace_id=UUID(int=9))  # type: ignore[arg-type]
+
+    started = await creator.create_quiz(
+        QuizRequest(
+            request_id=UUID(int=1), source_ids=(), title="Normal forms", question_count=None,
+            difficulty="hard", focus="third normal form",
+        )
+    )
+
+    spec = service.calls[0]["spec"]
+    assert (spec.kind, spec.display_name, spec.source_items) == ("QUIZ", "Normal forms", ())
+    assert spec.instructions == "Difficulty: hard\nFocus: third normal form"
+    assert (started.kind, started.title) == ("QUIZ", "Normal forms")

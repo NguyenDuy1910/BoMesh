@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Check, ChevronDown, Eye, Info, Play } from "lucide-react";
+import { Check, ChevronDown, Eye, Info, Pencil, Play } from "lucide-react";
 
 import { LinkButton, Segmented } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
@@ -11,13 +11,15 @@ import { useMessages } from "@/lib/i18n";
 import { practiceHref } from "../kinds";
 import { practiceSetupOf, recipeOf, type Artifact } from "../model";
 import { QUIZ_KEYS, type QuizFormat, type QuizQuestion } from "../quiz";
+import { MathText } from "./MathText";
 import type { TakeSetup } from "./QuizTake";
 
 const MINUTES = ["10", "15", "30"] as const;
 
 /**
  * The cover (preview `coverView`): questions, time, difficulty and format; three short rules; Start. A quiz without a
- * stored recipe lets its owner choose the format here. Practice can preview its questions, never the answers.
+ * stored recipe lets its owner choose the format here. Practice can preview its questions, never the answers; the
+ * owner can open them with their answers to change them (*View and edit*).
  */
 export function QuizCover({
   artifact: a,
@@ -30,6 +32,7 @@ export function QuizCover({
   difficulty,
   requested,
   onStart,
+  onEdit,
 }: {
   artifact: Artifact;
   quiz: readonly QuizQuestion[];
@@ -44,6 +47,8 @@ export function QuizCover({
   /** Questions asked for (the recipe), to say when the documents held fewer. */
   requested?: number;
   onStart: () => void;
+  /** The owner's way to the questions with their answers; absent for everyone else. */
+  onEdit?: () => void;
 }) {
   const t = useMessages(workText).quiz;
   const n = quiz.length;
@@ -53,7 +58,9 @@ export function QuizCover({
   ];
   if (difficulty) facts.push([t.difficulty, t.difficulties[difficulty]]);
   if (!choose) facts.push([t.format, t.formats[setup.format]]);
-  const rules = setup.format === "practice" ? t.rulesPractice : [setup.minutes ? t.ruleTimed(setup.minutes) : t.ruleUntimed, t.ruleChange, t.ruleAfter];
+  // A quiz none of whose questions cites a document (written from a topic alone) promises explanations, not pages.
+  const practiceRules = quiz.some((q) => q.source) ? t.rulesPractice : [t.rulesPractice[0], t.ruleExplained, t.rulesPractice[2]];
+  const rules = setup.format === "practice" ? practiceRules : [setup.minutes ? t.ruleTimed(setup.minutes) : t.ruleUntimed, t.ruleChange, t.ruleAfter];
   // Fewer questions than asked for: the documents held no more, and none is made up to reach the number.
   const want = own && requested && requested > written && !a.hiddenSourceCount ? requested : 0;
   const recipe = recipeOf(a);
@@ -102,7 +109,7 @@ export function QuizCover({
         <div className="quiz-cover__note">
           <Info className="i i-sm" aria-hidden />
           <p>
-            <span className="medium">{t.thin({ n: written, want })}</span> <span>{t.thinText}</span>
+            <span className="medium">{recipe.sources.length ? t.thin({ n: written, want }) : t.thinTopic({ n: written, want })}</span> <span>{t.thinText}</span>
           </p>
           <LinkButton href={practiceHref(recipe.sources, practiceSetupOf(recipe))}>{t.addDocuments}</LinkButton>
         </div>
@@ -125,14 +132,18 @@ export function QuizCover({
           <ol className="quiz-cover__qs" translate="no">
             {quiz.map((q) => (
               <li key={q.id}>
-                <p className="quiz-cover__q">{q.q}</p>
+                <p className="quiz-cover__q">
+                  <MathText text={q.q} />
+                </p>
                 <ol className="quiz-cover__opts">
                   {q.options.map((o, j) => (
                     <li key={j}>
                       <span className="quiz-opt__key" aria-hidden>
                         {QUIZ_KEYS[j]}
                       </span>
-                      <span>{o}</span>
+                      <span>
+                        <MathText text={o} />
+                      </span>
                     </li>
                   ))}
                 </ol>
@@ -146,6 +157,12 @@ export function QuizCover({
           <Play className="i" aria-hidden />
           {t.start}
         </Button>
+        {onEdit ? (
+          <Button id="quiz-edit" variant="secondary" onPress={onEdit}>
+            <Pencil className="i" aria-hidden />
+            {t.viewEdit}
+          </Button>
+        ) : null}
       </div>
     </section>
   );

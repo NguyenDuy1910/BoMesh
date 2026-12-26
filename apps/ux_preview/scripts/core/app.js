@@ -8,7 +8,7 @@ function render() {
   const changed = cur.path !== S.lastPath;
   if (changed) {
     S.lastPath = cur.path; S.pageState = 'live'; S.menu = null; S.navOpen = false; S.palette = null; S.drawer = null; S.modal = null; S.popover = null;
-    if (cur.r.simLoad && !S.visited.has(cur.path)) { S.navLoading = true; setTimeout(() => { S.navLoading = false; render(); }, 380); }
+    if (cur.r.simLoad && !S.visited.has(cur.path)) { S.navLoading = true; setTimeout(() => { S.navLoading = false; S.arrivedAt = Date.now(); render(); }, 380); }
     S.visited.add(cur.path);
     if (visitorReturn && cur.full !== visitorReturn.at) visitorReturn = null;   // they went elsewhere: the address they asked for is forgotten
   }
@@ -99,7 +99,7 @@ A['nav-toggle'] = () => {
 };
 A['nav-close'] = () => { S.navOpen = false; refresh(); $('#topbar-menu')?.focus(); };
 A.go = el => go(el.dataset.to);
-A['retry-load'] = () => { S.pageState = 'live'; S.navLoading = true; refresh(); setTimeout(() => { S.navLoading = false; refresh(); }, 600); };
+A['retry-load'] = () => { S.pageState = 'live'; S.navLoading = true; refresh(); setTimeout(() => { S.navLoading = false; S.arrivedAt = Date.now(); refresh(); }, 600); };
 A.sort = el => { const u = ui(el.dataset.ui); const k = el.dataset.key; u.sort = u.sort?.key === k ? (u.sort.dir === 'asc' ? { key: k, dir: 'desc' } : null) : { key: k, dir: 'asc' }; refresh(); };
 A['ui-clear-q'] = el => { const u = ui(el.dataset.ui); u.q = ''; u.page = 1; refresh(); $('#' + el.dataset.ui + '-q')?.focus(); };
 /** searchField's × (and Escape): empty the input and replay the input event, so uiKey / bind / act handlers all see it. */

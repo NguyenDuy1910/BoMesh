@@ -37,8 +37,8 @@ export interface TakeSetup {
  * The saved attempt is the truth across tabs: another tab's save is taken over here (paused), coming back to this tab
  * reads it again before the clock resumes, and the clock runs only in the tab being used.
  */
-export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[] }) {
-  const { artifact: a, canEdit: own, questions } = props;
+export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /** The owner opens the questions with their answers, to change them. */ onEdit?: () => void }) {
+  const { artifact: a, canEdit: own, questions, onEdit } = props;
   const t = useMessages(workText).quiz;
   /** Every gradable question in paper order: part by part, numbered straight through. */
   const paper = useMemo(() => quizParts(questions.filter((q) => q.answer >= 0)).flatMap((p) => p.questions), [questions]);
@@ -182,6 +182,7 @@ export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[] }) {
         difficulty={recipeDifficulty(recipe)}
         requested={recipe?.count}
         onStart={begin}
+        onEdit={onEdit}
       />
     );
   else if (attempt.submitted) body = <GradedPaper {...props} attempt={attempt} quiz={paper} onRedo={redo} onRestart={again} />;

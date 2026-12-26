@@ -27,7 +27,7 @@ print (:func:`link_labels`). Everything here is pure: no I/O, no model call.
 
 from __future__ import annotations
 
-import json
+import hashlib
 import math
 import re
 from collections.abc import Collection, Mapping, Sequence
@@ -40,6 +40,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, ValidationError
 
 from bomesh.document_structure import CitationTarget, Highlight
 from bomesh.knowledge import Evidence
+from bomesh.services.artifacts.answers import json_value, restore_latex
 
 #: Characters of source text one quiz prompt carries, shared by all its sources.
 SOURCE_CHARACTERS = 48_000
@@ -53,6 +54,8 @@ LETTERS = "ABCD"
 DIFFICULTIES = ("easy", "balanced", "hard")
 #: Questions kept when the request names no number (question-rules.md says the same to the model).
 MAX_UNASKED_QUESTIONS = 15
+#: The most questions one quiz holds, whoever asks.
+MAX_QUESTIONS = 40
 
 #: A Markdown link or image: ``[label](url "title")``; ``\`` escapes in the label.
 _LINK = re.compile(r"!?\[((?:\\.|[^\\\]])*)\]\(\s*<?[^()\s<>]*>?(?:\s+\"[^\"]*\")?\s*\)")
@@ -72,7 +75,10 @@ _NUMBERED_PART = re.compile(rf"^(?:\d+(?:[.)]|\s*[:–—-])|{_ROMAN}[.)])\s+")
 _LEADING_LETTER = re.compile(r"^[A-Da-d][.)]\s+")
 _QUESTION_LINE = re.compile(r"^(\d+)[.)]\s+(.+)$")
 _KEY_LINE = re.compile(r"^(\d+)[.)]\s+([A-D])\b(.*)$")
-_JSON = (re.compile(r"\{.*\}", re.DOTALL), re.compile(r"\[.*\]", re.DOTALL))
+_OPTION_LINE = re.compile(r"^\s+([A-D])[.)]\s+(.+)$")
+_KEY_SEPARATOR = re.compile(r"^\s*[—–:-]\s*")
+#: A number an option starts with: ``12``, ``-3,5``, ``0.25`` (a unit may follow).
+_LEADING_NUMBER = re.compile(r"^[-−]?\d+(?:[.,]\d+)?(?![\d.,]*\d)")
 _REQUEST_LINE = re.compile(r"^\s*(questions|difficulty|focus)\s*:\s*(.*?)\s*$", re.IGNORECASE)
 
 
@@ -129,7 +135,7 @@ class QuizSettings:
         count = found.get("questions", "")
         difficulty = found.get("difficulty", "").casefold()
         return cls(
-            questions=int(count) if count.isdigit() and int(count) > 0 else None,
+            questions=min(int(count), MAX_QUESTIONS) if count.isdigit() and int(count) > 0 else None,
             difficulty=difficulty if difficulty in DIFFICULTIES else None,
             focus=_one_line(found.get("focus", "")) or None,
         )
@@ -166,14 +172,18 @@ class QuizSource:
 
 @dataclass(frozen=True, slots=True)
 class QuizQuestion:
-    """One valid question: four distinct options, one answer, a source."""
+    """One valid question: four distinct options, one answer, and its source.
+
+    ``source`` is ``None`` for a question no passage grounds: one written from
+    general knowledge for a topic the library holds nothing about.
+    """
 
     topic: str
     text: str
     options: tuple[str, str, str, str]
     answer: int
     explanation: str
-    source: QuizSource
+    source: QuizSource | None
 
 
 class ModelQuestion(BaseModel):
@@ -267,7 +277,9 @@ def _cut(text: str, limit: int) -> str:
 def parse_questions(
     text: str,
     sources: Sequence[QuizSource],
-    kept: Mapping[str, QuizSource] | None = None,
+    kept: Mapping[str, QuizSource | None] | None = None,
+    *,
+    ungrounded: bool = False,
 ) -> list[QuizQuestion]:
     """The valid questions of the model's answer, in its order; ``[]`` when it is not JSON.
 
@@ -275,20 +287,13 @@ def parse_questions(
     with a non-empty text and explanation, four distinct non-empty options, an
     answer index 0-3 and a passage that was sent — or, when revising, a text
     unchanged from the previous revision (``kept``, by :func:`question_key`),
-    which keeps that revision's source. Links, ``/doc/`` paths and passage
-    markers the model wrote are removed; a topic is never numbered.
+    which keeps that revision's source. ``ungrounded`` (a topic was asked, no
+    document) also keeps a question without a passage: it then has no source.
+    Links, ``/doc/`` paths and passage markers the model wrote are removed; a
+    topic is never numbered.
     """
     kept = kept or {}
-    data: Any = None
-    for pattern in _JSON:
-        match = pattern.search(text)
-        if match is None:
-            continue
-        try:
-            data = json.loads(match.group(0))
-        except json.JSONDecodeError:
-            continue
-        break
+    data = json_value(text)
     entries = data.get("questions") if isinstance(data, dict) else data
     if not isinstance(entries, list):
         return []
@@ -298,10 +303,20 @@ def parse_questions(
             raw = ModelQuestion.model_validate(entry)
         except ValidationError:
             continue
-        question = _question(raw, sources, kept)
+        question = _question(raw, sources, kept, ungrounded)
         if question is not None:
             questions.append(question)
     return questions
+
+
+def requested_count(text: str) -> int | None:
+    """``requested_questions`` of the model's answer: the number of questions the person's
+    own words asked for (1 to ``MAX_QUESTIONS``), which no request line carried."""
+    data = json_value(text)
+    value = data.get("requested_questions") if isinstance(data, dict) else None
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        return None
+    return min(value, MAX_QUESTIONS)
 
 
 def written_questions(partial: str) -> int:
@@ -351,7 +366,10 @@ def written_questions(partial: str) -> int:
 
 
 def _question(
-    raw: ModelQuestion, sources: Sequence[QuizSource], kept: Mapping[str, QuizSource]
+    raw: ModelQuestion,
+    sources: Sequence[QuizSource],
+    kept: Mapping[str, QuizSource | None],
+    ungrounded: bool,
 ) -> QuizQuestion | None:
     text = _NUMBERED.sub("", _plain(raw.question))
     options = [_LEADING_LETTER.sub("", _plain(option)) for option in raw.options]
@@ -362,11 +380,13 @@ def _question(
         return None
     if not 0 <= raw.answer < len(LETTERS):
         return None
-    source = kept.get(question_key(text))
-    if source is None:
-        if raw.passage is None or not 1 <= raw.passage <= len(sources):
+    key = question_key(text)
+    source = kept.get(key)
+    if key not in kept:
+        if raw.passage is not None and 1 <= raw.passage <= len(sources):
+            source = sources[raw.passage - 1]
+        elif not ungrounded:
             return None
-        source = sources[raw.passage - 1]
     return QuizQuestion(
         topic=topic_heading(raw.topic),
         text=text,
@@ -375,6 +395,34 @@ def _question(
         explanation=explanation,
         source=source,
     )
+
+
+def arrange(question: QuizQuestion) -> QuizQuestion:
+    """``question`` with its options in the order a paper prints them.
+
+    A model favours some positions for the correct option however it is told
+    not to, so the server orders the options: four numeric options ascend, as
+    a paper lists figures; any others are shuffled by the question's text, so
+    the same question always gets the same order and the correct letters of a
+    quiz spread evenly.
+    """
+    numbers = [_leading_number(option) for option in question.options]
+    if all(number is not None for number in numbers) and len(set(numbers)) == len(LETTERS):
+        order = sorted(range(len(LETTERS)), key=lambda index: numbers[index] or 0.0)
+    else:
+        digest = hashlib.sha256(question_key(question.text).encode()).digest()
+        order = sorted(range(len(LETTERS)), key=lambda index: (digest[index], index))
+    first, second, third, fourth = (question.options[index] for index in order)
+    return replace(
+        question, options=(first, second, third, fourth), answer=order.index(question.answer)
+    )
+
+
+def _leading_number(option: str) -> float | None:
+    match = _LEADING_NUMBER.match(option)
+    if match is None:
+        return None
+    return float(match.group(0).replace("−", "-").replace(",", "."))
 
 
 def topic_heading(value: str) -> str:
@@ -408,10 +456,79 @@ def render_quiz(questions: Sequence[QuizQuestion]) -> str:
         lines.append("")
     lines += [ANSWER_KEY_HEADING, ""]
     lines += [
-        f"{number}. {LETTERS[question.answer]} — {question.explanation} {question.source.markdown()}"
+        " ".join(
+            part
+            for part in (
+                f"{number}. {LETTERS[question.answer]} — {question.explanation}".rstrip(" —"),
+                question.source.markdown() if question.source is not None else "",
+            )
+            if part
+        )
         for number, question in enumerate(ordered, start=1)
     ]
     return "\n".join(lines) + "\n"
+
+
+def read_quiz(markdown: str) -> list[QuizQuestion] | None:
+    """The questions of a stored quiz in its order, or ``None`` when the text is not a quiz.
+
+    Reads what :func:`render_quiz` and the web client's editor write (an answer
+    key headed ``## Đáp án`` too): every question needs its four options and a
+    key line. ``render_quiz(read_quiz(text))`` gives a canonical text back
+    unchanged, which is how one question is replaced without touching the others.
+    """
+    topic = ""
+    section = None
+    drafts: dict[str, dict[str, Any]] = {}
+    order: list[str] = []
+    current: dict[str, Any] | None = None
+    keys: dict[str, tuple[int, str, QuizSource | None]] = {}
+    for line in markdown.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            section = _section(stripped)
+            current = None
+            continue
+        if section == "questions":
+            if stripped.startswith("### "):
+                topic = stripped[4:].strip()
+                current = None
+            elif question := _QUESTION_LINE.match(line):
+                current = {"topic": topic, "text": question.group(2).strip(), "options": []}
+                drafts[question.group(1)] = current
+                order.append(question.group(1))
+            elif current is not None and (option := _OPTION_LINE.match(line)):
+                current["options"].append(option.group(2).strip())
+            elif current is not None and stripped and not current["options"]:
+                current["text"] = f"{current['text']} {stripped}"
+        elif section == "key" and (key := _KEY_LINE.match(stripped)):
+            rest = key.group(3)
+            link = _SOURCE_LINK.search(rest)
+            source = (
+                QuizSource(label=_unescape(link.group(1)), href=link.group(2))
+                if link is not None
+                else None
+            )
+            explanation = _KEY_SEPARATOR.sub("", rest[: link.start()] if link else rest).strip()
+            keys[key.group(1)] = (LETTERS.index(key.group(2)), explanation, source)
+    questions: list[QuizQuestion] = []
+    for number in order:
+        draft = drafts[number]
+        if len(draft["options"]) != len(LETTERS) or number not in keys:
+            return None
+        answer, explanation, source = keys[number]
+        first, second, third, fourth = draft["options"]
+        questions.append(
+            QuizQuestion(
+                topic=draft["topic"],
+                text=draft["text"],
+                options=(first, second, third, fourth),
+                answer=answer,
+                explanation=explanation,
+                source=source,
+            )
+        )
+    return questions or None
 
 
 def stored_sources(markdown: str) -> dict[str, QuizSource]:
@@ -529,8 +646,9 @@ def _form(value: str) -> str:
 
 
 def _plain(value: str) -> str:
-    """One line without the links, ``/doc/`` paths and passage markers the model wrote."""
-    text = link_labels(value)
+    """One line without the links, ``/doc/`` paths and passage markers the model wrote;
+    a formula keeps the LaTeX a JSON escape may have damaged."""
+    text = link_labels(restore_latex(value))
     text = _AUTOLINK.sub("", text)
     text = _DOC_PATH.sub("", text)
     text = _MARKER.sub("", text)
@@ -564,6 +682,7 @@ __all__ = [
     "link_labels",
     "parse_questions",
     "question_key",
+    "read_quiz",
     "reader_href",
     "render_quiz",
     "stored_sources",

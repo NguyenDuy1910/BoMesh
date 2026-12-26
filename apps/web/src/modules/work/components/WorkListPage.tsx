@@ -1,37 +1,43 @@
 "use client";
 
-import { Users } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
-import { ClearFilters, EmptyState, ErrorState, FilterButton, List, NoMatches, Page, PageHeader, Pager, SearchInput, SectionTabs, SkeletonRows } from "@/components/ui";
+import { ClearFilters, ErrorState, FilterButton, NoMatches, Page, PageHeader, Pager, SearchInput, Section, SkeletonCards } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
+import { useArtifactTemplates } from "@/modules/artifacts";
 import { useMemberNames } from "@/modules/knowledge/queries";
 import { useSpaces } from "@/modules/spaces";
 
-import { isSpaceStaff, kindMeta, WORK_KINDS, workflowsFor } from "../kinds";
+import { kindMeta, WORK_KINDS, workflowsFor } from "../kinds";
+import { groupWork } from "../list";
 import type { Artifact } from "../model";
 import { useWorkCount, useWorkList, WORK_PAGE } from "../queries";
+import { MakeNewRow } from "./MakeNewRow";
 import { FirstRun, NewWorkMenu } from "./WorkFlows";
-import { WorkItemRow } from "./WorkItemRow";
+import { WorkGrid } from "./WorkGrid";
 
 /** List tools (search, filters) appear from this many items, or while one is in use (preview `needsTools`). */
 const TOOLS_MIN = 7;
 
-/** `/work` — my AI-made work (preview `P.work`): Mine · Shared with me are views of one list. A visitor has none (nothing is
- *  read): the first run, each workflow asking them to sign in first. */
+/** `/work` — my AI-made work (preview `P.work`; contract §E, §G): "Make something new" (the templates as tiles, each a
+ *  link to New chat), then one grid of cards in three sections, each only when it has cards — In progress (mine, being
+ *  generated: the live step and Stop), Ready (mine, failed ones included), Shared with me.
+ *  A visitor has none (nothing is read): the first run, each workflow asking them to sign in first. */
 export function WorkListPage() {
   const m = useMessages();
   const t = useMessages(workText).list;
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const { settings, hasModule, visitor } = useWorkspace();
+  const { id: ws, settings, hasModule, visitor, member } = useWorkspace();
+  /* Read from the first render, beside the list, so "Make something new" is usually ready when the cards are. */
+  const templates = useArtifactTemplates(visitor ? "" : ws);
   const spacesQuery = useSpaces();
   const spaces = useMemo(() => spacesQuery.data ?? [], [spacesQuery.data]);
   const flows = workflowsFor(settings, null, { mySpaces: spaces.filter((s) => s.callerRole), spacesOn: hasModule("spaces") });
@@ -52,22 +58,31 @@ export function WorkListPage() {
     router.replace(s ? `${pathname}?${s}` : pathname, { scroll: false });
   };
 
-  const mineCount = useWorkCount("mine");
-  const sharedCount = useWorkCount("shared");
-  /* "Shared with me" only earns a tab once something has been shared. */
-  const showTabs = !!sharedCount.data || params.get("tab") === "shared";
-  const tab = showTabs && params.get("tab") === "shared" ? "shared" : "mine";
-  const tabCount = (tab === "mine" ? mineCount : sharedCount).data ?? 0;
+  const total = useWorkCount();
   /* Newest first: the order people come back to work in. Search matches titles on the server. */
-  const list = useWorkList({ tab, kind, space, q: useDebounced(q.trim(), SEARCH_PAUSE_MS) });
-  const rows = list.data?.artifacts ?? [];
+  const list = useWorkList({ kind, space, q: useDebounced(q.trim(), SEARCH_PAUSE_MS) });
+  const rows = useMemo(() => list.data?.artifacts ?? [], [list.data]);
+  const groups = useMemo(() => groupWork(rows, member?.name ?? ""), [rows, member?.name]);
   const spaceOf = (a: Artifact) => (a.space ? spaces.find((s) => s.name === a.space) : undefined);
-  const owners = useMemberNames(tab === "shared" ? rows.map((a) => a.owner) : []);
+  const owners = useMemberNames(groups.shared.map((a) => a.owner));
+
+  /* The old Mine · Shared tabs: a `?tab=shared` link lands on the Shared section, then the parameter goes. */
+  const toShared = useRef(params.get("tab") === "shared");
+  useEffect(() => {
+    if (params.has("tab")) setParam({ tab: "" });
+    // The URL is rewritten once, on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!toShared.current || !groups.shared.length) return;
+    toShared.current = false;
+    document.getElementById("work-shared")?.scrollIntoView({ block: "start" });
+  }, [groups.shared.length]);
 
   const kindOpts = Object.keys(WORK_KINDS).map((k) => ({ value: k, label: kindMeta(k).label }));
   const spaceOpts = spaces.filter((s) => s.callerRole).map((s) => ({ value: resourceId(s.name), label: s.displayName ?? resourceId(s.name) }));
   const filtering = !!(q || kind || space);
-  const tools = tabCount >= TOOLS_MIN || filtering;
+  const tools = (total.data ?? 0) >= TOOLS_MIN || filtering;
   const search = (v: string) => {
     setQ(v);
     setParam({ q: v });
@@ -83,41 +98,39 @@ export function WorkListPage() {
       {kindOpts.length > 1 ? <FilterButton label={t.type} options={kindOpts} value={kind} onChange={(v) => setParam({ kind: v })} /> : null}
       {spaceOpts.length > 1 && hasModule("spaces") ? <FilterButton label={t.space} options={spaceOpts} value={space} onChange={(v) => setParam({ space: v })} /> : null}
       <ClearFilters isActive={!!(kind || space)} onClear={() => setParam({ kind: "", space: "" })} />
-      {/* The tab (or the list itself) already shows how many there are; a count only helps while filtering. */}
+      {/* The grid itself shows how many there are; a count only helps while filtering. */}
       {filtering ? <span className="toolbar__end t-sm muted num">{plural(list.total ?? rows.length, "item")}</span> : null}
     </div>
   ) : null;
 
   let body: React.ReactNode;
   if (visitor) body = <FirstRun flows={flows} />;
-  else if (list.isPending || (tab === "mine" ? mineCount : sharedCount).isPending || (!tabCount && !flowsReady)) body = <SkeletonRows rows={5} />;
+  else if (list.isPending || total.isPending || (!total.data && !flowsReady)) body = <SkeletonCards cards={6} />;
   else if (list.isError) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
-  else if (!tabCount && !rows.length)
-    body =
-      tab === "mine" ? (
-        <FirstRun flows={flows} />
-      ) : (
-        <EmptyState icon={Users} title={t.sharedEmptyTitle} description={t.sharedEmptyDescription} boxed />
-      );
+  else if (!total.data && !rows.length) body = <FirstRun flows={flows} />;
   else
     body = (
       <>
+        <MakeNewRow templates={templates} />
         {toolbar}
         {rows.length ? (
-          <List className="work-list">
-            {rows.map((a) => {
-              const sp = spaceOf(a);
-              return (
-                <WorkItemRow
-                  key={a.name}
-                  artifact={a}
-                  spaceName={sp?.displayName}
-                  ownerName={tab === "shared" ? owners.get(a.owner ?? "") || undefined : undefined}
-                  staffQuiz={isSpaceStaff(sp)}
-                />
-              );
-            })}
-          </List>
+          <div className="work-sections">
+            {groups.active.length ? (
+              <Section title={t.inProgress}>
+                <WorkGrid artifacts={groups.active} spaceOf={spaceOf} />
+              </Section>
+            ) : null}
+            {groups.ready.length ? (
+              <Section title={t.ready}>
+                <WorkGrid artifacts={groups.ready} spaceOf={spaceOf} />
+              </Section>
+            ) : null}
+            {groups.shared.length ? (
+              <Section title={t.shared} id="work-shared">
+                <WorkGrid artifacts={groups.shared} spaceOf={spaceOf} ownerOf={(a) => owners.get(a.owner ?? "") || undefined} />
+              </Section>
+            ) : null}
+          </div>
         ) : (
           <NoMatches what={t.noMatchesWhat} onClear={clear} />
         )}
@@ -127,18 +140,7 @@ export function WorkListPage() {
 
   return (
     <Page width="wide">
-      <PageHeader title={m.nav.work} actions={flowsReady && flows.length ? <NewWorkMenu flows={flows} /> : null}>
-        {showTabs ? (
-          <SectionTabs
-            items={[
-              { id: "mine", label: t.mine, count: mineCount.data || null },
-              { id: "shared", label: t.shared, count: sharedCount.data || null },
-            ]}
-            active={tab}
-            base="/work"
-          />
-        ) : null}
-      </PageHeader>
+      <PageHeader title={m.nav.work} actions={flowsReady && flows.length ? <NewWorkMenu flows={flows} /> : null} />
       {body}
     </Page>
   );

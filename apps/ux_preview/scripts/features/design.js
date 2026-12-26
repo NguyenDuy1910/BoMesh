@@ -178,7 +178,7 @@
       ${demo('Icon choices', choices)}
       ${demo('Disclosure and option list', `<p class="t-sm muted mb-12">Advanced options and long pickers fold away; the summary shows the current choice.</p><div class="ds-picker">${picker}</div>`)}
       ${demo('Clickable cards', `<p class="t-sm muted mb-12">The whole card is the target: it lifts on hover and presses on click. Only cards that do something lift.</p>${lift}`, 'ds-demo--flat')}
-      ${demo('Report layout from a department sample', `<p class="t-sm muted mb-12">For the report setup (design 02). The web client reads the .docx in the browser and uploads nothing. The prototype can’t read Word files, so a .docx shows the department sample from the design; a .doc, a file over 20 MB or another type shows its real failure.</p>
+      ${demo('Report layout from a department sample', `<p class="t-sm muted mb-12">For Report’s options in New chat and a report’s Layout panel (design 02). The web client reads the .docx in the browser and uploads nothing. The prototype can’t read Word files, so a .docx shows the department sample from the design; a .doc, a file over 20 MB or another type shows its real failure.</p>
         <div class="stack gap-16">${X.reportLayout.html('ds')}
         ${[['reading', 'Reading'], ['partly', 'Partly read'], ['failed', 'Failed, previous layout kept']].map(([k, l]) => `<div><div class="t-label mb-8">${esc(l)}</div>${X.reportLayout.example(k)}</div>`).join('')}</div>`)}
     </div>`, { id: 'ds-patterns', desc: 'Dialogs, choices and pickers built from the same parts everywhere.' });

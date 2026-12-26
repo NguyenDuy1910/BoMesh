@@ -1286,3 +1286,76 @@ const STUDY_BANK = (() => {
     },
   };
 })();
+
+/* Minh Anh's own practice, made in New chat › Practice (after STUDY_BANK: its questions are the bank's), so Work and New
+   chat have her results to read: a mock exam taken twice (5/10, then 7/10), a practice round on Chapter 5 (3/5) and a mock
+   exam she made but hasn't taken. Her misses fall mostly on Chuẩn hóa. */
+seedWorkspace('ws-campus', () => {
+  const P = (d, h = 0) => NOW - d * DAY - h * HOUR;
+  const DE = 'ute-csdl-de2025', C5 = 'ute-csdl-c5', bank = STUDY_BANK.quiz;
+  const qs = list => list.map((q, i) => ({ id: 'q' + (i + 1), ...clone(q) }));
+  /** A finished attempt: every answer right except the questions at `wrong` (those chose the next option). */
+  const attempt = (questions, at, wrong, format) => {
+    const answers = questions.map((q, i) => (wrong.includes(i) ? (q.answer + 1) % 4 : q.answer));
+    return { id: uid('at'), user: 'u-ute-anh', at, answers, qids: questions.map(q => q.id), score: questions.length - wrong.length, total: questions.length, format };
+  };
+  const quiz = (id, title, sources, options, questions, created, attempts) => ({
+    id, kind: 'quiz', workflow: 'practice-quiz', title, space: null, owner: 'u-ute-anh', status: 'ready', visibility: 'private',
+    created, updated: attempts.length ? attempts.at(-1).at : created, sources, options,
+    data: { timeLimit: options.format === 'exam' ? options.minutes : null, attemptsAllowed: 0, requested: Number.isInteger(options.count) ? options.count : null, questions, solved: true, stats: { attempts: 0, avg: 0, byQuestion: [] }, attempts },
+  });
+  const exam = qs(bank[DE]), c5 = qs(bank[C5]), mixed = qs([...bank[C5], ...bank[DE].slice(0, 7)]);
+  D.works.push(
+    quiz('w-ute-pr-exam', 'Thi thử — Đề thi giữa kỳ Cơ sở dữ liệu 2025', [DE], { count: 10, mix: 'balanced', format: 'exam', minutes: 30 }, exam, P(4, 2),
+      [attempt(exam, P(4, 1), [1, 4, 6, 7, 9], 'exam'), attempt(exam, P(1, 3), [6, 7, 9], 'exam')]),
+    quiz('w-ute-pr-c5', 'Luyện tập — Chương 5 — Chuẩn hóa lược đồ', [C5], { count: 'auto', mix: 'balanced', format: 'practice' }, c5, P(2, 5),
+      [attempt(c5, P(2, 4), [3, 4], 'practice')]),
+    quiz('w-ute-pr-mix', 'Thi thử — Chuẩn hóa và đề giữa kỳ', [C5, DE], { count: 'auto', mix: 'hard', format: 'exam', minutes: 15 }, mixed, P(0, 3), []),
+  );
+});
+
+/* Minh Anh's course report, written in New chat › Report from Chapter 5 and the midterm paper (features/work-report.js
+   holds the model): what the assistant wrote cites those two documents and restates only what they say; the opening,
+   the requirements and the table of relations are her own words; results, the supervisor, the class and the references'
+   authors are gaps — nothing is made up. One figure has no picture yet, so Check has something of every kind to show. */
+seedWorkspace('ws-campus', () => {
+  const C5 = 'ute-csdl-c5', DE = 'ute-csdl-de2025', at = NOW - 2 * DAY - 3 * HOUR, title = 'Thiết kế cơ sở dữ liệu quản lý đăng ký học phần';
+  let n = 0;
+  const block = (kind, o) => ({ id: 'rb-' + (++n), kind, ...o }), p = text => block('p', { text });
+  const sec = (id, level, name, blocks = [], numbered = true) => ({ id, level, title: name, numbered, blocks });
+  const gap = what => `[CẦN BỔ SUNG: ${what}]`;
+  const sections = [
+    sec('rs-intro', 1, 'Mở đầu', [
+      p('Đăng ký học phần là nghiệp vụ lặp lại mỗi học kỳ và liên quan tới sinh viên, giảng viên và phòng đào tạo. Khi dữ liệu được lưu trong một bảng tính chung, cùng một thông tin về học phần hoặc giảng viên bị ghi lại nhiều lần và dễ lệch nhau sau mỗi lần sửa.'),
+      p('Báo cáo này thiết kế một cơ sở dữ liệu quan hệ cho nghiệp vụ đăng ký học phần, dùng phụ thuộc hàm và các dạng chuẩn để loại bỏ dư thừa. Phạm vi gồm phân tích yêu cầu, thiết kế lược đồ và cài đặt truy vấn chính.'),
+    ], false),
+    sec('rs-c1', 1, 'Cơ sở lý thuyết'),
+    sec('rs-c11', 2, 'Các dạng chuẩn', [
+      p(`Chương 5 trình bày các dạng chuẩn từ 1NF đến BCNF, trong đó 2NF đòi mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính [@${C5}]. [#dang-chuan] tóm tắt điều kiện của từng dạng chuẩn dùng trong báo cáo.`),
+      block('table', { caption: 'Điều kiện của các dạng chuẩn', name: 'dang-chuan', rows: [['Dạng chuẩn', 'Điều kiện'], ['1NF', 'Mọi thuộc tính chỉ chứa giá trị nguyên tố'], ['2NF', 'Ở 1NF và mọi thuộc tính không khóa phụ thuộc đầy đủ vào khóa chính'], ['3NF', 'Không có thuộc tính không khóa nào phụ thuộc bắc cầu vào khóa chính'], ['BCNF', 'Với mọi phụ thuộc hàm X → Y không tầm thường, X là siêu khóa']] }),
+    ]),
+    sec('rs-c12', 2, 'Phép tách lược đồ', [p(`Phép tách về BCNF luôn bảo toàn thông tin (kết nối không mất mát) nhưng có thể không bảo toàn phụ thuộc hàm [@${C5}].`)]),
+    sec('rs-c2', 1, 'Phân tích và thiết kế'),
+    sec('rs-c21', 2, 'Yêu cầu nghiệp vụ', [block('list', { ordered: false, text: 'Sinh viên đăng ký, hủy và xem các học phần đã đăng ký trong học kỳ.\nPhòng đào tạo mở lớp học phần và đặt sĩ số tối đa.\nGiảng viên xem danh sách sinh viên của lớp mình dạy.' })]),
+    sec('rs-c22', 2, 'Lược đồ quan hệ', [
+      p(`Đề thi giữa kỳ dùng lược đồ R(MaSV, MaHP, TenSV, Diem): R đạt 1NF nhưng không đạt 2NF vì TenSV phụ thuộc vào một phần của khóa chính; R được tách thành SinhVien(MaSV, TenSV) và Diem(MaSV, MaHP, Diem) [@${DE}].`),
+      block('figure', { caption: 'Sơ đồ thực thể – kết hợp của hệ thống đăng ký học phần', name: 'erd', file: '' }),
+    ]),
+    sec('rs-c3', 1, 'Cài đặt và đánh giá'),
+    sec('rs-c31', 2, 'Truy vấn kiểm tra sĩ số', [
+      p(`Điều kiện trên nhóm phải đặt trong HAVING, không đặt trong WHERE [@${DE}]. Truy vấn sau liệt kê các học phần có từ 40 sinh viên đăng ký trở lên:`),
+      block('code', { text: 'SELECT MaHP, COUNT(MaSV)\nFROM DangKy\nGROUP BY MaHP\nHAVING COUNT(MaSV) >= 40;' }),
+    ]),
+    sec('rs-c32', 2, 'Kết quả thử nghiệm', [p(gap('số bản ghi thử nghiệm, thời gian chạy và ảnh kết quả do nhóm thực hiện'))]),
+    sec('rs-end', 1, 'Kết luận', [p('Báo cáo đã trình bày các nội dung: Cơ sở lý thuyết; Phân tích và thiết kế; Cài đặt và đánh giá.'), p(gap('kết quả đạt được, hạn chế và hướng phát triển'))], false),
+  ];
+  const ref = (id, name) => ({ key: id, text: `${gap('tác giả')}. “${name}”. ${gap('năm, nơi công bố')}.`, source: id });
+  const report = {
+    type: 'course', lang: 'vi',
+    cover: { school: 'TRƯỜNG ĐẠI HỌC UTE', faculty: 'KHOA CÔNG NGHỆ THÔNG TIN', kind_label: 'Báo cáo môn học', course: 'Cơ sở dữ liệu', title, supervisor: '', class_code: '', students: [{ name: 'Nguyễn Minh Anh', student_id: '22110101', work: '', share: '' }, { name: 'Trần Quốc Bảo', student_id: '22110102', work: '', share: '' }], place_date: 'TP. Hồ Chí Minh, tháng 12 năm 2026' },
+    layout: { font: 'Times New Roman', size: 13, line: 1.5, top: 2.5, bottom: 2.5, left: 3, right: 2, page_number: 'bottom-center', header: 'chapter' },
+    front: ['assignments', 'contents', 'figures', 'tables', 'abbreviations'], text: { declaration: '', acknowledgements: '', summary: '' }, abbr: 'CSDL: Cơ sở dữ liệu\nBCNF: Dạng chuẩn Boyce–Codd',
+    sections, refs: [ref(C5, 'Chương 5 — Chuẩn hóa lược đồ quan hệ (1NF–BCNF)'), ref(DE, 'Đề thi giữa kỳ Cơ sở dữ liệu 2025 (có đáp án)')], evidence: [C5, DE], used: [], ai: { on: false, text: '' }, versions: [],
+  };
+  D.works.push({ id: 'w-ute-report', kind: 'draft', workflow: 'draft', title, autoTitle: false, space: null, owner: 'u-ute-anh', status: 'draft', visibility: 'private', created: at, updated: at, sources: [C5, DE], options: { focus: title, report: { type: 'auto', layout: null, draft: null } }, data: { report } });
+});

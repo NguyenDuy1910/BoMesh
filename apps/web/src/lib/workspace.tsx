@@ -76,6 +76,10 @@ export interface WorkspaceContextValue {
   /** Bare member ID for `members/{member}` paths; null for a visitor. */
   memberId: string | null;
   settings: Schema<"WorkspaceSettings"> | null;
+  /** The published assistant (welcome line, starters, capabilities; a visitor's reduced form), read and kept with the
+   *  context so New chat's heading is final at the first paint. Null when it couldn't be read; undefined in a context
+   *  kept before it was part of it. */
+  assistant: Schema<"WorkspaceAssistant"> | null | undefined;
   /** The caller's own workspaces (none signed out). */
   workspaces: Schema<"Workspace">[];
   /** A visitor's switcher: the public workspaces they aren't in, in directory order (empty for a member). */
@@ -95,8 +99,9 @@ const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 const activeKey = (user: string) => `bomesh.workspace.${resourceId(user)}`;
 
 /**
- * The shell's last context on this device (workspace list, membership, settings, permissions; never documents), so a
- * reload draws the sidebar and header at once and only the page's own data loads. Kept for whoever is on this device —
+ * The shell's last context on this device (workspace list, membership, settings, the published assistant, permissions;
+ * never documents), so a reload draws the sidebar, the header and New chat's heading at once and only the page's own
+ * data loads. Kept for whoever is on this device —
  * the signed-in user, or a visitor (`VISITOR`) — and for whichever workspace was on screen, their own or a previewed
  * public one. Always refetched on mount; dropped when the session ends or switches account (`forgetShellContexts`), and
  * ignored once another workspace is chosen.
@@ -244,18 +249,26 @@ interface Loaded {
   workspace: Schema<"Workspace">;
   member: Schema<"Member"> | null;
   settings: Schema<"WorkspaceSettings"> | null;
+  /** Absent in contexts kept before the assistant was part of it. */
+  assistant?: Schema<"WorkspaceAssistant"> | null;
   permissions: string[];
   visitor?: boolean;
 }
 
-type Context = Pick<Loaded, "member" | "settings" | "permissions">;
+type Context = Pick<Loaded, "member" | "settings" | "assistant" | "permissions">;
 
-/** The caller's membership, the workspace settings and the shell's permissions, in parallel. */
+/** The published assistant (readable by members and visitors alike); null when it can't be read. */
+function loadAssistant(workspace: string): Promise<Schema<"WorkspaceAssistant"> | null> {
+  return call(api.GET("/api/v1/workspaces/{workspace}/assistant", { params: { path: { workspace } } })).catch(() => null);
+}
+
+/** The caller's membership, the workspace settings, the published assistant and the shell's permissions, in parallel. */
 async function loadContext(workspace: string): Promise<Context> {
   const path = { workspace };
-  const [member, settings, permissions] = await Promise.all([
+  const [member, settings, assistant, permissions] = await Promise.all([
     call(api.GET("/api/v1/workspaces/{workspace}/members/{member}", { params: { path: { ...path, member: "me" } } })),
     call(api.GET("/api/v1/workspaces/{workspace}/settings", { params: { path } })).catch(() => null),
+    loadAssistant(workspace),
     call(
       api.POST("/api/v1/workspaces/{workspace}:testIamPermissions", {
         params: { path },
@@ -263,7 +276,7 @@ async function loadContext(workspace: string): Promise<Context> {
       }),
     ),
   ]);
-  return { member, settings, permissions: permissions.permissions ?? [] };
+  return { member, settings, assistant, permissions: permissions.permissions ?? [] };
 }
 
 /** The predefined role a visitor is shown as (auth_contract.md "Visitor preview": GetPredefinedRole). */
@@ -272,7 +285,7 @@ const MEMBER_ROLE = "workspaceMember";
 /**
  * A visitor's context (no members/me, no testIamPermissions): the public workspace `target` when it is still in the
  * directory — else, with `fallback`, the directory's first — with its identity, its settings reduced to modules and
- * branding, and the Member role's permissions. Null when there is nothing to preview.
+ * branding, the assistant's reduced form and the Member role's permissions. Null when there is nothing to preview.
  */
 async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], fallback: boolean): Promise<Loaded | null> {
   const directory = await listPublicWorkspaces();
@@ -280,9 +293,10 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
   if (!choice) return null;
   const id = resourceId(choice.name);
   const path = { workspace: id };
-  const [workspace, settings, role] = await Promise.all([
+  const [workspace, settings, assistant, role] = await Promise.all([
     call(api.GET("/api/v1/workspaces/{workspace}", { params: { path } })),
     call(api.GET("/api/v1/workspaces/{workspace}/settings", { params: { path } })).catch(() => null),
+    loadAssistant(id),
     call(api.GET("/api/v1/roles/{role}", { params: { path: { role: MEMBER_ROLE } } })),
   ]);
   previewWorkspace(id);
@@ -293,6 +307,7 @@ async function loadVisitor(target: string | null, mine: Schema<"Workspace">[], f
     workspace,
     member: null,
     settings,
+    assistant,
     permissions: role.includedPermissions ?? [],
     visitor: true,
   };
@@ -348,7 +363,10 @@ export const workspaceQueryKey = ["workspace-context"] as const;
 
 /** Patches the cached workspace context in place (navigation and every page follow a change at once), then refetches it.
     `workspace` fields merge over the cached Workspace (e.g. only `logoUri` after a logo change). */
-export function patchWorkspaceContext(qc: QueryClient, patch: { workspace?: Partial<Schema<"Workspace">>; settings?: Schema<"WorkspaceSettings"> }) {
+export function patchWorkspaceContext(
+  qc: QueryClient,
+  patch: { workspace?: Partial<Schema<"Workspace">>; settings?: Schema<"WorkspaceSettings">; assistant?: Schema<"WorkspaceAssistant"> },
+) {
   qc.setQueriesData<Loaded | null>({ queryKey: workspaceQueryKey }, (old) => {
     if (!old) return old;
     const workspace = patch.workspace ? { ...old.workspace, ...patch.workspace } : old.workspace;
@@ -357,6 +375,7 @@ export function patchWorkspaceContext(qc: QueryClient, patch: { workspace?: Part
       workspace,
       workspaces: old.workspaces.map((w) => (w.name === workspace.name ? workspace : w)),
       settings: patch.settings ?? old.settings,
+      assistant: patch.assistant ?? old.assistant,
     };
   });
   void qc.invalidateQueries({ queryKey: workspaceQueryKey });
@@ -418,6 +437,7 @@ export function WorkspaceProvider({
       member: data.member,
       memberId: data.member ? resourceId(data.member.name) || "me" : null,
       settings: data.settings,
+      assistant: data.assistant,
       workspaces: data.workspaces,
       publicWorkspaces: data.publicWorkspaces ?? [],
       visitor,

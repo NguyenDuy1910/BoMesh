@@ -173,7 +173,8 @@ export interface PracticeSetup {
 
 /**
  * New chat in Practice with these documents and setup: `/chat?mode=practice&doc=a,b&count=&mix=&format=&minutes=&q=`
- * (the focus is the composer's draft, `q`). ChatHome reads it once and ignores values Practice doesn't offer. IDs are bare.
+ * (`q` is the composer's text: only ever the focus the person typed — the quiz's stored `Focus:` line — never its title
+ * or its documents' names). ChatHome reads it once and ignores values Practice doesn't offer. IDs are bare.
  */
 export function practiceHref(docs: readonly string[] = [], { count, mix, format, minutes, focus }: PracticeSetup = {}): string {
   const q = new URLSearchParams({ mode: "practice" });
@@ -185,4 +186,36 @@ export function practiceHref(docs: readonly string[] = [], { count, mix, format,
   if (minutes) q.set("minutes", String(minutes));
   if (focus?.trim()) q.set("q", focus.trim());
   return `/chat?${q.toString().replace(/%2C/g, ",")}`;
+}
+
+/** A report's setup, to set Report up again in New chat (Change setup); each part is optional. */
+export interface ReportSetupLink {
+  /** The `Report:` line's value. */
+  type?: string;
+  /** The person's own words (the composer's text). */
+  topic?: string;
+  /** Bare ID of the document that is the author's unfinished text (it is also one of `docs`). */
+  draft?: string;
+  /** The `Layout:` line's value, when the report follows a department sample. */
+  layout?: object | null;
+}
+
+/** New chat in Report with these documents and setup: `/chat?mode=report&doc=a,b&type=&draft=&layout=&q=`. IDs are bare. */
+export function reportHref(docs: readonly string[] = [], { type, topic, draft, layout }: ReportSetupLink = {}): string {
+  const q = new URLSearchParams({ mode: "report" });
+  const ids = docs.map((d) => d.split("/").pop() ?? d).filter(Boolean);
+  if (ids.length) q.set("doc", ids.join(","));
+  if (type) q.set("type", type);
+  if (draft) q.set("draft", draft.split("/").pop() ?? draft);
+  if (layout) q.set("layout", JSON.stringify(layout));
+  if (topic?.trim()) q.set("q", topic.trim());
+  return `/chat?${q.toString().replace(/%2C/g, ",")}`;
+}
+
+/**
+ * New chat with a template chosen (the Work page's "Make something new" row; contract §G): a QUIZ template opens
+ * Practice, a DRAFT one Report, `template` its key. ChatHome reads it once (`practiceFromParams`, `reportFromParams`).
+ */
+export function templateHref(template: Pick<Schema<"ArtifactTemplate">, "kind" | "key">): string {
+  return `/chat?${new URLSearchParams({ mode: template.kind === "QUIZ" ? "practice" : "report", template: template.key ?? "" })}`;
 }

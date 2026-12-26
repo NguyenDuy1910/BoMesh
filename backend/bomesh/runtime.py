@@ -8,6 +8,7 @@ services share (object storage, vector index, model transports, the agent).
 from __future__ import annotations
 
 from functools import partial
+from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -17,6 +18,7 @@ from bomesh.agent import Agent, SessionConfiguration, TurnLimits
 from bomesh.agent.skills import BUILTIN_SKILLS_DIR, FilesystemSkillSource, SkillRegistry
 from bomesh.agent.tools import ToolRegistry
 from bomesh.agent.tools.create_quiz import CreateQuiz
+from bomesh.agent.tools.create_report import CreateReport
 from bomesh.agent.tools.export_sandbox_file import ExportSandboxFile
 from bomesh.agent.tools.inspect_resource import InspectResource
 from bomesh.agent.tools.knowledge_search import KnowledgeSearch
@@ -42,10 +44,11 @@ from bomesh.provider_gate import configure_provider_gates
 from bomesh.services import current_processing_version
 from bomesh.services.agent_runtime.docker_sandbox import DockerSandbox
 from bomesh.services.agent_runtime.item_resource_resolver import ItemResourceResolver
-from bomesh.services.agent_runtime.quiz_creator import ArtifactQuizCreator
 from bomesh.services.agent_runtime.sandbox_workspace import SandboxWorkspace
+from bomesh.services.agent_runtime.work_creator import ArtifactWorkCreator
 from bomesh.services.artifacts.artifacts import ArtifactResourceService
 from bomesh.services.artifacts.artifact_store import ArtifactService
+from bomesh.services.artifacts.templates import ArtifactTemplate, read_templates
 from bomesh.services.conversations.chat import ChatService
 from bomesh.services.conversations.sandbox_session import SandboxSessionService
 from bomesh.services.conversations.turn_store import ConversationService
@@ -93,6 +96,7 @@ class AppRuntime:
         self._artifacts: ArtifactService | None = None
         self._agent: Agent | None = None
         self._skills: SkillRegistry | None = None
+        self._templates: tuple[ArtifactTemplate, ...] | None = None
         self._original_parser: OriginalParser | None = None
         self._parse_pool: ParsePool | None = None
         self._structures: StructureStore | None = None
@@ -125,7 +129,7 @@ class AppRuntime:
                 max_read_characters=self._config.agent.max_resource_read_characters,
             ),
             sandbox_runtime=self._sandbox_workspace,
-            quiz_creator=lambda ctx, workspace_id: ArtifactQuizCreator(
+            work_creator=lambda ctx, workspace_id: ArtifactWorkCreator(
                 ArtifactResourceService.from_runtime(self), ctx=ctx, workspace_id=workspace_id
             ),
         )
@@ -543,6 +547,7 @@ class AppRuntime:
             )
             # Offered per turn only while the workspace's Work module is on (ChatService).
             registry.register(CreateQuiz())
+            registry.register(CreateReport())
             configuration = SessionConfiguration(
                 max_model_turns=agent.max_model_turns,
                 max_tool_rounds=agent.max_tool_rounds,
@@ -588,6 +593,20 @@ class AppRuntime:
             self._skills = SkillRegistry([FilesystemSkillSource(BUILTIN_SKILLS_DIR)])
         return self._skills
 
+    def artifact_templates(self) -> tuple[ArtifactTemplate, ...]:
+        """The report and quiz templates the skills ship, read once per process."""
+
+        if self._templates is None:
+
+            def skill_root(name: str) -> Path:
+                skill = self.skills().get(name)
+                if skill is None:
+                    raise RuntimeError(f"the built-in {name} skill is missing")
+                return skill.meta.root
+
+            self._templates = read_templates(skill_root)
+        return self._templates
+
     def sandbox(self) -> DockerSandbox:
         if self._sandbox is None:
             self._sandbox = DockerSandbox(
@@ -598,6 +617,7 @@ class AppRuntime:
     async def start(self) -> None:
         """Start background resources that must be ready before the first request."""
 
+        self.artifact_templates()
         await self.sandbox().start()
 
     def _sandbox_workspace(

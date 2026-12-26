@@ -21,6 +21,7 @@ from api.dto.artifacts import (
     CommitArtifactRequest,
     ListArtifactRevisionsResponse,
     ListArtifactsResponse,
+    ListArtifactTemplatesResponse,
     PublishArtifactRequest,
     PublishArtifactResponse,
     ReviseArtifactRequest,
@@ -29,10 +30,12 @@ from api.dto.artifacts import (
     View,
     artifact_filters,
     artifact_message,
+    artifact_template_message,
     artifact_update,
     new_artifact,
     parse_revision,
     revision_message,
+    template_kind_filter,
 )
 from api.dto.operations import OperationMessage, operation_message
 from api.v1.deps import Context, service
@@ -65,6 +68,7 @@ _FIELDS = MutableFields(
 _ARTIFACTS = "/workspaces/{workspace:id}/artifacts"
 _ARTIFACT = f"{_ARTIFACTS}/{{artifact:id}}"
 _REVISION = f"{_ARTIFACT}/revisions/{{revision:id}}"
+_TEMPLATES = "/workspaces/{workspace:id}/artifactTemplates"
 
 
 def _download(download: Download) -> Response:
@@ -211,6 +215,30 @@ async def publish_artifact(
         ctx, workspace, artifact, collection, etag=body.etag, request_id=request_id
     )
     return PublishArtifactResponse(item=item)
+
+
+# -- Templates --------------------------------------------------------------------------------
+
+
+@router.get(_TEMPLATES, name="ListArtifactTemplates")
+async def list_artifact_templates(
+    workspace: UUID,
+    params: Annotated[ListParams, Depends()],
+    ctx: Context,
+    artifacts: Artifacts,
+) -> ListArtifactTemplatesResponse:
+    kind = template_kind_filter(params.filter)
+    paging = PageRequest.from_params(
+        params.page_size,
+        params.page_token,
+        query_fingerprint(parent=f"workspaces/{workspace}", filter=params.filter or ""),
+    )
+    templates = await artifacts.templates(ctx, workspace, kind=kind)
+    page = paging.page(templates[paging.offset : paging.offset + paging.fetch_limit])
+    return ListArtifactTemplatesResponse(
+        artifact_templates=[artifact_template_message(workspace, template) for template in page.items],
+        next_page_token=page.next_page_token or None,
+    )
 
 
 # -- Revisions --------------------------------------------------------------------------------

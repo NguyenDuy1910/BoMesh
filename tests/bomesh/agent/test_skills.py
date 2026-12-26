@@ -292,7 +292,7 @@ def test_skill_names_in_command(command: str, expected: tuple[str, ...]) -> None
 def test_every_builtin_skill_validates() -> None:
     skills = {meta.name: meta for meta in FilesystemSkillSource(BUILTIN_SKILLS_DIR).list(strict=True)}
 
-    assert sorted(skills) == ["data-analysis", "docx", "pdf", "pptx", "quiz-writing", "xlsx"]
+    assert sorted(skills) == ["data-analysis", "docx", "pdf", "pptx", "quiz-writing", "student-report", "xlsx"]
     for name in _FORMAT_SKILLS:
         meta = skills[name]
         assert meta.version == "1.0.0"
@@ -324,6 +324,25 @@ def test_quiz_writing_is_indexed_and_its_rules_are_a_reference_file() -> None:
         assert rule in text
     # The rules reach the quiz generator's prompt: no sandbox file instructions in them.
     assert "~/" not in text and "export_sandbox_file" not in text
+
+
+def test_student_report_is_indexed_and_its_rules_and_types_are_reference_files() -> None:
+    registry = SkillRegistry([FilesystemSkillSource(BUILTIN_SKILLS_DIR)])
+    skill = registry.get("student-report")
+
+    assert skill is not None
+    index = render_skill_index(registry.skills(), max_tokens=1200)
+    assert "- student-report: " in index
+    assert "(/skills/student-report/SKILL.md)" in index
+    reference = skill.meta.root / "reference"
+    rules = reference / "writing-rules.md"
+    types = [reference / "types" / f"{key}.md" for key in ("course", "project", "thesis", "internship")]
+    for path in (rules, *types):
+        assert path.is_file(), path
+        assert path in skill.files()
+        # These files reach the report writer's prompts: no sandbox file instructions in them.
+        text = path.read_text(encoding="utf-8")
+        assert "~/" not in text and "export_sandbox_file" not in text, path
 
 
 def test_builtin_scripts_compile_and_render_helpers_are_identical(tmp_path: Path) -> None:

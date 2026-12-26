@@ -6886,6 +6886,35 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/workspaces/{workspace}/artifactTemplates:
+    get:
+      tags:
+        - Assistant
+      operationId: ListArtifactTemplates
+      summary: List the ready-made templates for generating an artifact.
+      description: "Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `reference/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `reference/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language."
+      x-permission: artifacts.create
+      x-authorization: any workspace member
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/PageToken'
+        - $ref: '#/components/parameters/Filter'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListArtifactTemplatesResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/workspaces/{workspace}/artifacts:
     post:
       tags:
@@ -7205,7 +7234,7 @@ paths:
         - Assistant
       operationId: ExportArtifact
       summary: Export an artifact.
-      description: 'Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).'
+      description: 'Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper with its answer key, or a plain document); PDF is that Word document converted by the document converter, which a report''s DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).'
       x-permission: artifacts.export
       x-authorization: owner, or space members when audience is SPACE
       parameters:
@@ -9411,6 +9440,42 @@ paths:
           $ref: '#/components/responses/PermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/operations/{operation}:watch:
+    get:
+      tags:
+        - Operations
+      operationId: WatchOperation
+      summary: Stream an operation's live activity.
+      description: "Streams the steps of a running operation as Server-Sent Events, the same transport as ConverseConversation: bearer header (use `fetch` plus the SSE parser, not EventSource), frames `id: <sequence>` (1-based, per connection), `event: <name>`, `data: <JSON>`, and a `: ping` comment every 15 s. Events:\n- `operation.step` — data: `OperationStep`. The same `name` may be sent again with a newer `state`/`count`/`items`/`endTime`; the client replaces the step by `name`, order = first appearance.\n- `operation.progress` — data: `{\"progressPercent\": 0..100}` (the typed metadata's `progressPercent`).\n- `operation.done` — data: the final `Operation` (`done: true`, with `response` or `error`). The stream closes after it.\nOn connect the server first replays every step recorded so far (in order, latest state of each step), then streams live. A done operation sends only `operation.done` and closes. An operation that is not running in this process (the API restarted) is settled as UNAVAILABLE by the Operation rule and sends `operation.done` with that error. Steps are kept in memory while the operation runs in this process and for 60 s after it is done; they are not persisted. Operations started by others → 403; unknown → 404."
+      x-permission: none
+      x-authorization: own (the caller started the operation)
+      parameters:
+        - $ref: '#/components/parameters/PathOperation'
+      responses:
+        '200':
+          description: SSE stream of operation events.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Server-Sent Events stream (`operation.step`, `operation.progress`, `operation.done`).
+              x-event-data:
+                operation.step:
+                  $ref: '#/components/schemas/OperationStep'
+                operation.progress:
+                  type: object
+                  properties:
+                    progressPercent:
+                      type: integer
+                      format: int32
+                operation.done:
+                  $ref: '#/components/schemas/Operation'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     bearerAuth:
@@ -10807,6 +10872,70 @@ components:
             $ref: '#/components/schemas/Operation'
         nextPageToken:
           type: string
+    OperationStep:
+      type: object
+      additionalProperties: false
+      description: "One action of a running operation, streamed by WatchOperation as `operation.step`. Output only. The server sends no free-text label: clients label a step from `kind` + `subject` + `count` with a vocabulary shared by chat and Work (api_design.md \"Operations\", WatchOperation). The same step is re-sent when its `state`, `count`, `items` or `endTime` change; clients replace it by `name`."
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: operations/{operation}/steps/{step}; `step` is a short per-operation sequence (`1`, `2`, …). Order of first appearance is the display order.
+        kind:
+          type: string
+          readOnly: true
+          enum:
+            - READ
+            - SEARCH
+            - OUTLINE
+            - WRITE
+            - CHECK
+            - SAVE
+          description: READ a source document; SEARCH the library for a topic; OUTLINE (plan the document); WRITE (text, a chapter, questions, cells); CHECK (solve each question again); SAVE (store the result).
+        state:
+          type: string
+          readOnly: true
+          enum:
+            - RUNNING
+            - DONE
+            - FAILED
+          description: A step that raises is FAILED before the operation fails; cancelling marks the running step FAILED and the operation CANCELLED.
+        subject:
+          type: string
+          readOnly: true
+          description: Optional; what the step is about — the document title (READ), the topic (SEARCH), the chapter or section title, `Question N`, `Summary`, `References` (WRITE). Absent when the step is about the whole artifact.
+        count:
+          allOf:
+            - $ref: '#/components/schemas/OperationStepCount'
+          readOnly: true
+          description: Optional progress inside the step (questions written over requested, questions solved over written, cells done over total).
+        items:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Optional; documents read (READ) or found (SEARCH) as `workspaces/{workspace}/items/{item}`, only those the caller can read.
+        startTime:
+          type: string
+          format: date-time
+          readOnly: true
+        endTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: Set once `state` is not RUNNING.
+    OperationStepCount:
+      type: object
+      additionalProperties: false
+      properties:
+        done:
+          type: integer
+          format: int32
+          readOnly: true
+        total:
+          type: integer
+          format: int32
+          readOnly: true
     CancelOperationRequest:
       type: object
       additionalProperties: false
@@ -14896,7 +15025,7 @@ components:
         generationInstructions:
           type: string
           writeOnly: true
-          description: 'Input only: instructions for the assistant on CreateArtifact.'
+          description: 'Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person''s own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`).'
     EvidenceReview:
       type: object
       additionalProperties: false
@@ -14999,6 +15128,113 @@ components:
         totalSize:
           type: integer
           format: int32
+    ArtifactTemplate:
+      type: object
+      additionalProperties: false
+      description: "A ready-made way to ask for an artifact (api_design.md \"ArtifactTemplate\"). Read-only and static per deployment: one per student-report profile (kind DRAFT) and one per quiz template (kind QUIZ), read at startup from the skills' profile files. The client shows title, description, outline and examples, and sends `instructions` as the first lines of CreateArtifact `generationInstructions` before the person's own text. `icon` and `tone` are the look the profile declares for its tile; the client falls back to the kind's icon and a palette colour when they are absent."
+      properties:
+        name:
+          type: string
+          readOnly: true
+          description: workspaces/{workspace}/artifactTemplates/{artifactTemplate}; the id is `<kind lowercase>-<key>` (for example `draft-thesis`).
+        kind:
+          type: string
+          readOnly: true
+          enum:
+            - DRAFT
+            - QUIZ
+        key:
+          type: string
+          readOnly: true
+          description: The profile key (`thesis`, `exam`, …), as written in the `Report:` line or the quiz template file.
+        title:
+          type: object
+          readOnly: true
+          additionalProperties:
+            type: string
+          description: Display title keyed by language (`vi`, `en`).
+        description:
+          type: object
+          readOnly: true
+          additionalProperties:
+            type: string
+          description: One sentence on when to use it, keyed by language.
+        instructions:
+          type: string
+          readOnly: true
+          description: 'The `Key: value` lines the client puts first in `generationInstructions` (for example `Report: thesis`).'
+        examples:
+          type: array
+          readOnly: true
+          items:
+            type: object
+            additionalProperties:
+              type: string
+          description: Example topics or sentences keyed by language; each is a verbatim fill-in for the composer.
+        icon:
+          type: string
+          readOnly: true
+          pattern: '^[a-z][a-z0-9-]{0,31}$'
+          description: 'Optional; the icon of the template''s tile, a name from the client''s icon set: `file-text`, `book-open`, `layers`, `graduation-cap`, `briefcase`, `clock`, `zap`, `trending-up`, `target`. A name the client does not know is shown as the kind''s icon.'
+        tone:
+          type: string
+          readOnly: true
+          pattern: '^(blue|orange|green|purple|red|pink|teal|amber)$'
+          description: 'Optional; the colour of the template''s tile, a CSS tone name rather than an enum: one of `blue`, `orange`, `green`, `purple`, `red`, `pink`, `teal`, `amber` (the client''s `--tone-<name>-bg` / `--tone-<name>-fg` pair). Absent → the client picks a palette colour by the template''s index.'
+        outline:
+          allOf:
+            - $ref: '#/components/schemas/ArtifactTemplateOutline'
+          readOnly: true
+          description: DRAFT only; what the finished document contains.
+        options:
+          type: object
+          readOnly: true
+          additionalProperties:
+            type: string
+          description: 'QUIZ only; the `Key: value` request options this template preselects (`questions`, `difficulty`, `minutes`).'
+    ArtifactTemplateOutline:
+      type: object
+      additionalProperties: false
+      description: Shape of a student-report profile.
+      properties:
+        cover:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Cover parts in order (`school`, `faculty`, `title`, `supervisor`, `students`, `place_date`).
+        front:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Front-matter parts in order (`declaration`, `acknowledgements`, `summary`, `contents`, …).
+        chapters:
+          allOf:
+            - $ref: '#/components/schemas/ArtifactTemplateChapterRange'
+          readOnly: true
+    ArtifactTemplateChapterRange:
+      type: object
+      additionalProperties: false
+      properties:
+        min:
+          type: integer
+          format: int32
+          readOnly: true
+        max:
+          type: integer
+          format: int32
+          readOnly: true
+    ListArtifactTemplatesResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        artifactTemplates:
+          type: array
+          items:
+            $ref: '#/components/schemas/ArtifactTemplate'
+        nextPageToken:
+          type: string
     ArtifactOperationMetadata:
       type: object
       additionalProperties: false
@@ -15010,7 +15246,7 @@ components:
         progressPercent:
           type: integer
           format: int32
-          description: "Only rises; its bands tell the stage (api_design.md \"Artifact\", Progress). QUIZ: 0-30 reading sources, 30-85 writing (30 + 55·questions closed/asked), 85 answer complete, 95 validated. DRAFT, STUDY_GUIDE, FILE: 30 retrieved, 30-84 writing by length, 95 storing. EVIDENCE_REVIEW: 0-90 by cells done. 100 when finished."
+          description: "Only rises; a coarse completion figure for clients that poll. The stage itself (which document is being read, which chapter is being written, questions checked so far) is not derived from it any more: WatchOperation streams typed `OperationStep` events and clients label those. Bands, for reference (api_design.md \"Artifact\", Progress): QUIZ: 0-30 reading sources, 30-80 writing (30 + 50·questions closed/written), 80-95 checking each question by solving it again, 95 storing. A report (a DRAFT asked with a `Report:` line): 0-10 reading sources, 10-25 planning the outline (25: the outline is saved as the first revision), 25-95 writing (25 + 70·sections written/sections to write). Other DRAFTs, STUDY_GUIDE, FILE: 30 retrieved, 30-84 writing by length, 95 storing. EVIDENCE_REVIEW: 0-90 by cells done. 100 when finished."
         createTime:
           type: string
           format: date-time
@@ -15027,6 +15263,7 @@ components:
       properties:
         instructions:
           type: string
+          description: 'What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored; a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT.'
         cells:
           type: array
           items:

@@ -31,12 +31,12 @@ from bomesh.agent import (
     AttachmentInput,
     AttachmentRef,
     ImageInput,
-    QuizCreator,
     ResourceRef,
     ResourceResolver,
     SandboxRuntime,
     TextInput,
     UserTurn,
+    WorkCreator,
 )
 from bomesh.agent.models import AgentContext
 from bomesh.agent.protocol import (
@@ -76,7 +76,7 @@ _SANDBOX_TOOL_NAMES = frozenset(
     {"run_shell", "materialize_sandbox_resource", "export_sandbox_file"}
 )
 #: Tools that create Work artifacts: offered only while the Work module is on.
-_WORK_TOOL_NAMES = frozenset({"create_quiz"})
+_WORK_TOOL_NAMES = frozenset({"create_quiz", "create_report"})
 _STEP_START_EVENTS = (ResponseCreatedEvent, ResponseQueuedEvent, ResponseInProgressEvent)
 
 _log = logging.getLogger(__name__)
@@ -105,7 +105,8 @@ class TurnRequest:
     document_ids: tuple[UUID, ...]
     workspace_instructions: str
     file_work: bool
-    #: The workspace's Work module is on: the turn may create Work artifacts (``create_quiz``).
+    #: The workspace's Work module is on: the turn may create Work artifacts
+    #: (``create_quiz``, ``create_report``).
     work_module: bool
     #: The artifact of this conversation the message asks to change (``editArtifact``).
     edit_artifact_id: UUID | None = None
@@ -130,14 +131,14 @@ class ChatService:
         resource_resolver: Callable[[WorkspaceAccess], ResourceResolver] | None = None,
         sandbox_runtime: Callable[[WorkspaceAccess, UUID], SandboxRuntime | None]
         | None = None,
-        quiz_creator: Callable[[RequestContext, UUID], QuizCreator] | None = None,
+        work_creator: Callable[[RequestContext, UUID], WorkCreator] | None = None,
     ) -> None:
         self._sessions = session_factory
         self._agent = agent
         self._conversations = conversations
         self._resource_resolver = resource_resolver
         self._sandbox_runtime = sandbox_runtime
-        self._quiz_creator = quiz_creator
+        self._work_creator = work_creator
 
     async def stream_turn(
         self, ctx: RequestContext, workspace_id: UUID, turn: TurnRequest
@@ -194,9 +195,9 @@ class ChatService:
             if self._sandbox_runtime is not None and turn.file_work
             else None
         )
-        quizzes = (
-            self._quiz_creator(ctx, workspace_id)
-            if self._quiz_creator is not None and turn.work_module
+        work = (
+            self._work_creator(ctx, workspace_id)
+            if self._work_creator is not None and turn.work_module
             else None
         )
         # Built for every turn: documents a search finds are resources too. It only
@@ -207,13 +208,13 @@ class ChatService:
             context,
             resource_resolver=resolver,
             sandbox_runtime=sandbox,
-            quiz_creator=quizzes,
+            work_creator=work,
         )
         return self._fold(
             events,
             _Turn(access=access, request=turn, question_id=question.id),
             sandbox=sandbox,
-            quizzes=quizzes,
+            work=work,
         )
 
     async def _fold(
@@ -222,7 +223,7 @@ class ChatService:
         turn: _Turn,
         *,
         sandbox: SandboxRuntime | None,
-        quizzes: QuizCreator | None,
+        work: WorkCreator | None,
     ) -> AsyncGenerator[AgentStreamEvent, None]:
         """The turn's stream. A client that goes away closes it (``aclose``, which the API
         does as soon as the response ends): the partial answer is then stored as interrupted."""
@@ -243,7 +244,7 @@ class ChatService:
             # Persist even when the client went away: the stored message is
             # the record of the turn, so cancellation must not skip it.
             with anyio.CancelScope(shield=True):
-                await self._store(turn, reply, _artifact_ids(sandbox, quizzes))
+                await self._store(turn, reply, _artifact_ids(sandbox, work))
         yield reply.terminal()
 
     async def _store(self, turn: _Turn, reply: _Reply, artifact_ids: tuple[UUID, ...]) -> None:
@@ -263,8 +264,8 @@ class ChatService:
 
         Resource tools are always offered: any turn can find documents (one
         resource concept), and every read re-checks access. The sandbox tools
-        need the workspace's file-work capability; the Work tools (``create_quiz``)
-        need its Work module, and do not need the sandbox.
+        need the workspace's file-work capability; the Work tools (``create_quiz``,
+        ``create_report``) need its Work module, and do not need the sandbox.
         """
 
         return tuple(
@@ -468,14 +469,14 @@ def _user_turn(text: str, attachments: Sequence[ResourceRef], *, editing: Resour
 
 
 def _artifact_ids(
-    sandbox: SandboxRuntime | None, quizzes: QuizCreator | None
+    sandbox: SandboxRuntime | None, work: WorkCreator | None
 ) -> tuple[UUID, ...]:
     """The artifacts the turn made, each once: files it exported, then Work artifacts it started."""
 
     result: list[UUID] = []
     for artifact in (
         *(sandbox.artifacts if sandbox is not None else ()),
-        *(quizzes.artifacts if quizzes is not None else ()),
+        *(work.artifacts if work is not None else ()),
     ):
         try:
             artifact_id = UUID(artifact.id)

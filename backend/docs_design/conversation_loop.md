@@ -47,7 +47,8 @@ readable collection when the scope is empty) and the attachments, and reads the
 workspace's assistant settings (`instructions` and `answerLength` become the
 static `<workspace_instructions>` section; `capabilities.fileWork` off hides
 the sandbox tools, and the Work module off (`WorkspaceSettings.modules.work`)
-hides `create_quiz`). `ChatService` then loads, concurrently and each in its
+hides `create_quiz` and `create_report`). `ChatService` then loads,
+concurrently and each in its
 own transaction, the conversation's referenced resources, this turn's
 attachments and its history, stores the user message
 (`ConversationService.start_turn`) and streams the reply.
@@ -329,7 +330,8 @@ are generic and the same for every format.
   the `sandbox` user (root-owned files 0444 in a 0555 directory): uploads are
   never changed in place. Commands run in `~/work/` (scratch). Deliverables go
   to `~/outputs/`; only `export_sandbox_file` makes a file artifact (a quiz is
-  `create_quiz`, "Quizzes in chat"), and it accepts files under `~/outputs/`
+  `create_quiz`, "Quizzes in chat"; a report is `create_report`, "Reports in
+  chat"), and it accepts files under `~/outputs/`
   or `~/work/` (the artifact name is the file's base name). `~/sources.json`
   lists the turn's sources (below).
 - **`run_shell`** takes `commands` (1–5 strings) and `timeout_seconds`
@@ -578,10 +580,10 @@ are generic and the same for every format.
 
 ## Quizzes in chat (`create_quiz`)
 
-Asking in chat for a quiz on documents ("quiz me on these", "ten hard
-questions on chapter 3") makes the same QUIZ the Work module makes
-(`api_design.md` "Artifact", "Quiz"): the turn only asks for it, and never
-writes the questions itself.
+Asking in chat for a quiz ("quiz me on these", "ten hard questions on
+chapter 3", "test me on normal forms") makes the same QUIZ the Work module
+makes (`api_design.md` "Artifact", "Quiz"): the turn only asks for it, and
+never writes the questions itself.
 
 - **Offered with the Work module.** `create_quiz` is registered with every
   agent (it needs no sandbox, so it is offered whether or not one is
@@ -589,19 +591,25 @@ writes the questions itself.
   on, read from the workspace the converse request already opened. Its
   description says when to use it — a quiz, test, practice or review
   questions to take in the app, not a quiz as a file (file work with the
-  `quiz-writing` skill) — and that the generator writes every question with
-  the `quiz-writing` rules.
-- **Input.** `document_ids` (1–5 resource ids of documents among the step's
+  `quiz-writing` skill) — that the generator writes every question with
+  the `quiz-writing` rules, and that every question is solved again by an
+  independent check before the quiz is shown.
+- **Input.** `document_ids` (0–5 resource ids of documents among the step's
   resources, as `read_resource` resolves them: attached, referenced, or found
   by a search or a listing in an earlier step; a collection, a sandbox path or
   any other id is `invalid_input` before anything is created), `title`,
-  `question_count` (5, 10 or 15, the web setup's choices, or null when the user
-  names no number — the web's *Auto*: no `Questions:` line, the generator writes
-  as many as the documents support), `difficulty` (`easy`, `balanced`, `hard`)
-  and `focus` (text or null).
+  `question_count` (1–40, the number the user names, or null — the web's
+  *Auto*: no `Questions:` line, the generator writes as many as the material
+  supports), `difficulty` (`easy`, `balanced`, `hard`) and `focus` (text or
+  null).
+- **Documents or a topic.** With no document the quiz is on a topic alone and
+  `focus` is required (neither is `invalid_input`). CreateArtifact then has no
+  `sourceItems` and the `Focus:` line is the request: the generator searches
+  the library the member can read and marks what it writes from general
+  knowledge (an answer-key line without a link).
 - **One CreateArtifact, as the converse request.** The tool hands the
-  validated request to the request-scoped `QuizCreator` port
-  (`ArtifactQuizCreator`, built per turn by `AppRuntime.chat_service` from the
+  validated request to the request-scoped `WorkCreator` port
+  (`ArtifactWorkCreator`, built per turn by `AppRuntime.chat_service` from the
   converse request's own `RequestContext`, so its audit event carries the same
   actor, session and IP address as a quiz made on the web), which calls
   `ArtifactResourceService.create` with `kind: QUIZ`, `displayName` = the
@@ -626,15 +634,53 @@ writes the questions itself.
   "QUIZ", title, operation}`, `id` the artifact ID and `operation` its
   `operations/{id}`; an exported file's carries `{id, title, file_name,
   mime_type, revision, size_bytes, updated_at}`) and tells the model the
-  member already sees a quiz card. The writing runs as the artifact's
-  operation; a failure there (no readable text, no valid question) is the
-  artifact's `FAILED` state, not the turn's.
+  member already sees a quiz card. The writing and the independent solve run
+  as the artifact's operation; a failure there (no readable text, no question
+  that passes the check) is the artifact's `FAILED` state, not the turn's.
 - **Linked to the answer.** The port remembers every artifact it started; when
   the turn is stored (`finish_turn`, also when it was interrupted or failed)
   they join the exported files in the assistant message's `artifacts[]` (the
   `message_items` `artifact` relation), so a reloaded conversation lists the
   quiz too. The web client shows an artifact of kind `QUIZ` as a quiz card that
   opens `/work/{id}` instead of the file panel.
+
+## Reports in chat (`create_report`)
+
+Asking in chat to write, draft, outline or continue a course report, project
+report, essay, thesis or internship report makes the same report the Work
+module makes: a `DRAFT` artifact whose `generationInstructions` carry a
+`Report:` line. The turn only asks for it; the outline, the chapters and the
+references are the report generator's. A short answer stays an answer and a
+file made in the sandbox stays file work.
+
+- **Same port, same gate.** `create_report` is the second tool of the
+  `WorkCreator` port: registered with every agent, offered only while the
+  Work module is on, no sandbox needed. Everything said of `create_quiz` about
+  the converse request's context, the service owning every rule, refusals
+  reaching the model, the `requestId` (a UUIDv5 of turn and call in the tool's
+  own namespace) and the link to the answer holds here.
+- **Input.** `title` (the topic, in the user's language), `type` (`auto`
+  unless the user names the kind; otherwise a report profile key such as
+  `course`, `project`, `thesis`, `internship` — any key matching
+  `^[a-z][a-z0-9_-]{0,31}$`, so a new profile needs no change in the tool),
+  `document_ids` (0–10 documents of the step's resources to write from),
+  `draft_document_id` (the user's own unfinished text to continue, a document
+  of the step's resources, or null) and `requirements` (the lecturer's or the
+  user's requirements, verbatim, or null). A collection, a sandbox path or an
+  id the step does not have — as a document or as the draft — is
+  `invalid_input` before anything is created.
+- **The request it makes.** `ArtifactResourceService.create` with `kind:
+  DRAFT`, `displayName` = the title, `sourceItems` = the documents plus the
+  draft document (once) and `generationInstructions` = `Report: <type>`, then
+  `Continue: <draft item id>` when a draft was given, then the requirements as
+  written. The request lines come first: the server reads the first occurrence
+  of a key, so nothing in the requirements can replace them.
+- **Returns when writing starts.** The tool reports `data.artifact` = `{id,
+  kind: "DRAFT", title, operation}` and tells the model to say in one sentence
+  that the report is being written and is opened from its card. The web client
+  shows the card, which opens `/work/{id}`: the report is written there chapter
+  by chapter (each saved as its own revision), checked and downloaded as Word.
+  A run that fails or is cancelled is the artifact's state, not the turn's.
 
 ## Skills
 
@@ -648,9 +694,17 @@ a quality checklist and a verification recipe (render with LibreOffice, look
 at the pages, recount, re-open), with mechanical helpers in `scripts/`. The
 built-in `quiz-writing` teaches writing grounded multiple-choice questions and
 laying a quiz out as a file; its question rules (grounding, one defensible
-answer, distractors, difficulty, explanation, language) live only in its
+answer solved before it is written, distractors, difficulty, explanation,
+language, formulas, a topic without documents) live only in its
 `reference/question-rules.md`, which QUIZ generation (`api_design.md`
-"Artifact") also reads from `runtime.skills()` into its prompt.
+"Artifact") also reads from `runtime.skills()` into its prompt. The built-in
+`student-report` does the same for a student's academic document:
+`reference/writing-rules.md` (grounding, what stays a gap, style, coherence,
+references) and one profile per document type under `reference/types/` (a
+YAML header — the type's key, its name, the cover keys, the front parts, the
+number of chapters — and the structure the outline is planned with). Report
+generation reads both from `runtime.skills()`, so a new type of document is a
+new file there and no code.
 
 - **Sources and precedence.** A `SkillRegistry` merges `SkillSource`s (user,
   then organization, then built-in; the first wins a name clash), validates

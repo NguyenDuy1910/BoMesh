@@ -4,13 +4,91 @@
 .work-space { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 13px; color: var(--foreground); }
 .work-space .space-dot { margin: 0 2px 0 0; width: 8px; height: 8px; }
 
-/* ───── /work list (the shared work row: X.workItem) ───── */
+/* ───── /work (work.js P.work): cards grouped by state — In progress, Continue, Worth reviewing, Ready, Shared with me ───── */
 .work-intro { margin-bottom: 16px; }
 .work-flows { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
 .work-flow { flex-direction: row; align-items: flex-start; gap: 12px; width: 100%; }
 .work-flow__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .work-flow__title { font-weight: 600; font-size: 14px; line-height: 20px; }
 .work-flow__desc { font-size: 13px; line-height: 18px; color: var(--muted); }
+.wl-page .section { margin-top: var(--space-8); }
+.wl-page .section:first-child { margin-top: 0; }
+/* Continue: what waits on you, at most three — its state, title, where it stands and the way back in. */
+.wl-nexts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+.wl-next { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; padding: 14px 16px; color: var(--foreground); }
+.wl-next__head { display: flex; align-items: center; gap: 8px; }
+.wl-next__state { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
+.wl-next__title { font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wl-next__detail { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.wl-next__go { display: inline-flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 6px; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--accent); }
+.wl-bar { display: block; height: 4px; border-radius: var(--radius-full); background: var(--default); overflow: hidden; }
+.wl-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
+/* Worth reviewing: one row per topic (or class question) — name and why, how often right, the one way to act on it. */
+.wl-weak { margin: 0; padding: 4px 16px; list-style: none; }
+.wl-weak__row { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(72px, auto) auto; align-items: center; gap: 16px; min-height: 56px; padding: 8px 0; }
+.wl-weak__row + .wl-weak__row { border-top: 1px solid var(--separator); }
+.wl-weak__main { display: flex; flex-direction: column; min-width: 0; }
+.wl-weak__name { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-weak__note { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wl-weak__bar { display: block; height: 6px; border-radius: var(--radius-full); background: var(--danger-soft); overflow: hidden; }
+.wl-weak__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--success); }
+.wl-weak__num { font-size: var(--text-sm); color: var(--muted); text-align: right; white-space: nowrap; }
+.wl-weak__act { display: flex; justify-content: flex-end; min-width: 0; }
+/* Make something new: the templates as tiles (chat.css `.tt`, TemplateTile — the same scene art as New chat's strip,
+   varied by place in the row) in one row that scrolls sideways, each a way into New chat with that template chosen. */
+.wl-make__title { margin: 0 0 10px; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); color: var(--muted); }
+.wl-make__row { display: flex; gap: 16px; margin: 0 -4px; padding: 4px 4px 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.tt-link { flex: none; display: flex; flex-direction: column; gap: 8px; width: 160px; border-radius: var(--radius-xl); color: var(--foreground); scroll-snap-align: start; }
+.tt-link:hover .tt { transform: translateY(-2px); box-shadow: var(--lift-shadow); }
+.tt-link:hover .tt__scene { transform: rotate(0deg); }
+.tt-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.tt-link__label { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The cards: a picture of the result on top — the document's first page as a white sheet (core/sketch.js thumb) over
+   the kind's tone (`tt--<tone>`, chat.css) — then title and what it is. */
+.wl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.wl-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; padding: 0; overflow: hidden; color: var(--foreground); }
+.wl-card__thumb { display: flex; flex-direction: column; justify-content: center; gap: 10px; height: 148px; padding: 18px 24px 0; background: var(--t-bg, var(--surface-secondary)); overflow: hidden; }
+.wl-card__thumb:has(.sk-page) { justify-content: flex-start; }
+.wl-card__body { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px; min-width: 0; }
+.wl-card__title { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wl-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.wl-card__meta > .i { flex: none; }
+.wl-card--skel .wl-card__thumb { border-radius: 0; }
+.wl-thumb__state { display: inline-flex; align-items: center; gap: 8px; padding-bottom: 18px; font-size: var(--text-sm); color: var(--muted); }
+.wl-thumb__state.is-bad { color: var(--danger-soft-foreground); }
+/* The sheet: paper in every theme (the viewer's paper tokens), its top rounded, cropped by the card's picture — a serif
+   title, the date as a small tag, the first heading, the first lines. */
+.sk-page { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-height: 0; padding: 16px 18px 0; border-radius: 6px 6px 0 0; background: var(--paper); color: var(--paper-ink); box-shadow: var(--paper-shadow); overflow: hidden; }
+.sk-page > * { flex: none; }
+.sk-page__title { font-family: Georgia, 'Times New Roman', serif; font-size: 15px; line-height: 19px; font-weight: 600; letter-spacing: -.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.sk-page__date { align-self: flex-start; padding: 0 5px; border-radius: 3px; background: color-mix(in oklab, var(--paper-ink) 7%, var(--paper)); font-size: 8px; line-height: 13px; font-weight: 500; color: var(--paper-muted); }
+.sk-page__h { margin-top: 4px; font-family: Georgia, 'Times New Roman', serif; font-size: 11px; line-height: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sk-page__p { font-size: 9px; line-height: 13px; color: color-mix(in oklab, var(--paper-ink) 78%, var(--paper)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wl-card:hover .sk-page { box-shadow: var(--paper-shadow), 0 10px 24px -12px rgba(0, 0, 0, .25); }
+/* In progress: the picture is the run's live step (the chat's dots and sweeping label, features/flow.js compact rail)
+   with Stop; the body opens the page. The rail loses its left line here: one step, no list. */
+.wl-card--live .wl-card__thumb--live { justify-content: space-between; align-items: stretch; gap: 8px; padding: 14px 16px; }
+.wl-card--live .wl-card__thumb--live > .button { align-self: flex-end; }
+.wl-card--live .chat-flow--compact { flex: 1 1 auto; min-width: 0; margin: 0; }
+.wl-card--live .chat-flow--compact .chat-flow__item { margin-left: 0; padding: 0; border-left: 0; }
+.wl-card--live .chat-flow--compact .chat-step { flex-wrap: nowrap; align-items: flex-start; }
+.wl-card--live .chat-flow--compact .chat-step > .chat-think { margin-top: 5px; }
+.wl-card--live .chat-flow--compact .chat-steps__q { flex: none; }
+.wl-card--live .chat-flow--compact .chat-steps__label { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.wl-card--live .wl-card__body { color: var(--foreground); border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
+.wl-card--live .wl-card__body:hover .wl-card__title { color: var(--accent); }
+.wl-card--live .wl-card__body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+@media (max-width: 640px) {
+  .wl-weak { padding: 4px 12px; }
+  .wl-weak__row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
+  .wl-weak__bar { grid-column: 1; grid-row: 2; }
+  .wl-weak__num { grid-column: 2; grid-row: 2; }
+  .wl-weak__act { grid-column: 2; grid-row: 1; }
+  .wl-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .wl-card__thumb { height: 112px; padding: 12px 14px 0; }
+  .wl-card--live .wl-card__thumb--live { padding: 12px; }
+  .sk-page { padding: 12px 12px 0; }
+}
 
 /* ───── /work/new ───── */
 .work-steps { display: flex; align-items: center; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; min-width: 0; }
@@ -96,9 +174,6 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .work-run__toggle:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 2px; }
 .work-run__docs { margin-top: 8px; }
 .work-run__why { margin: 2px 0 0; color: var(--muted); }
-.work-run__foot { margin: 0; padding-left: 24px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.work-run__foot .button--link { height: auto; min-height: 0; padding: 0; font-size: inherit; vertical-align: baseline; }
-.work-run__time { font-variant-numeric: tabular-nums; }
 .work-run__acts { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 24px; }
 .work-run__result { margin-top: 20px; }
 .work-run__result.is-fresh { animation: chat-fade .32s ease-out both; }
@@ -133,11 +208,12 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .quiz-q__n.is-right { background: var(--success-soft); color: var(--success-soft-foreground); }
 .quiz-q__n.is-wrong { background: var(--danger-soft); color: var(--danger-soft-foreground); }
 .quiz-q__text { flex: 1 1 auto; min-width: 0; font-size: 15px; line-height: 22px; font-weight: 500; overflow-wrap: anywhere; }
-.quiz-q__acts { display: flex; gap: 2px; flex: none; margin: -4px -6px 0 0; }
-/* Per-question and per-section tools are secondary: they show on hover or keyboard focus (always on touch). */
+/* What is done to one question is named and always there (a paper is edited here); a study guide's section tools stay
+   secondary: on hover or keyboard focus (always on touch). */
+.quiz-q__acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; flex: 0 1 auto; margin: -2px -8px -2px 0; }
 @media (hover: hover) {
-  .quiz-q__acts, .guide-sec__acts { opacity: 0; transition: opacity var(--dur-fast); }
-  .quiz-q:hover .quiz-q__acts, .quiz-q__acts:focus-within, .guide-sec:hover .guide-sec__acts, .guide-sec__acts:focus-within { opacity: 1; }
+  .guide-sec__acts { opacity: 0; transition: opacity var(--dur-fast); }
+  .guide-sec:hover .guide-sec__acts, .guide-sec__acts:focus-within { opacity: 1; }
 }
 .quiz-key { list-style: none; margin: 0; padding: 0 0 0 36px; display: flex; flex-direction: column; gap: 4px; }
 .quiz-key__opt { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: var(--radius-lg); font-size: 14px; line-height: 20px; min-width: 0; }
@@ -152,6 +228,17 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .quiz-q__foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-left: 36px; min-width: 0; }
 .quiz-src { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; font-size: 12px; color: var(--muted); }
 .quiz-src .cite { flex: none; }
+.quiz-src--none > .i { flex: none; }
+/* One question written again: its number stays, a line says what is happening. */
+.quiz-q__wait { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; margin: 2px 0 0; font-size: var(--text-sm); color: var(--muted); }
+/* What the run's check did, said once (the cover, View and edit). */
+.quiz-note { display: flex; align-items: flex-start; gap: 8px; margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.quiz-note > .i { flex: none; margin-top: 2px; color: var(--success-soft-foreground); }
+/* View and edit: the whole paper with its answers, for its owner. */
+.quiz-manage { display: flex; flex-direction: column; gap: 14px; }
+.quiz-manage__head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.quiz-manage__title { margin: 0; font-size: var(--text-xl); line-height: var(--leading-xl); font-weight: var(--weight-semibold); outline: none; }
+.quiz-manage__count { font-size: var(--text-sm); color: var(--muted); }
 .quiz-add { margin-top: 12px; }
 .quiz-q--edit { box-shadow: var(--surface-shadow), inset 0 0 0 2px var(--accent); gap: 0; }
 .quiz-q--edit > .t-subheading { margin-bottom: 12px; }
@@ -200,7 +287,7 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .quiz-cover__opts { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); line-height: var(--leading-sm); }
 .quiz-cover__opts li { display: flex; align-items: flex-start; gap: 8px; overflow-wrap: anywhere; }
 .quiz-cover__opts .quiz-opt__key { width: 20px; height: 20px; font-size: var(--text-2xs); }
-.quiz-cover__go { display: flex; }
+.quiz-cover__go { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Paper and answer sheet: the paper scrolls with the page, the sheet stays in view beside it. Phones (below) keep the
    paper alone and open the sheet from a bottom bar. */
@@ -430,14 +517,14 @@ details[open] > summary .guide-check__show { visibility: hidden; }
   .work-journey .work-steps { display: none; }
   .work-journey__now { display: flex; }
   .work-journey { margin-bottom: 14px; }
-  .guide-sec__acts, .quiz-q__acts { opacity: 1; }
+  .guide-sec__acts { opacity: 1; }
+  .quiz-q__acts { justify-content: flex-start; margin: 0 0 0 -8px; }
 }
 
-/* ───── Report layout from a department sample (features/report-layout.js) ───── */
-.rl-panel { margin-top: 8px; padding: 12px 14px; border-radius: var(--radius-xl); background: var(--surface-secondary); }
+/* ───── Report layout from a department sample (features/report-layout.js): what was read from the file ───── */
+.rl-panel { padding: 12px 14px; border-radius: var(--radius-xl); background: var(--surface-secondary); }
 .rl-notes { margin: 0; padding-left: 18px; color: var(--muted); }
 .rl-notes li + li { margin-top: 2px; }
 @container app (max-width: 679px) {
-  .rl .choice-group { grid-template-columns: minmax(0, 1fr) !important; }
   .rl-panel .toggle-group { display: flex; flex-wrap: wrap; border-radius: var(--radius-xl); }
 }

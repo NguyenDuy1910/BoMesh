@@ -15,10 +15,13 @@
  *
  *     ## Answer key
  *
- *     1. B — One-sentence explanation. [Document title, p. 14](/doc/{item}?rev=…&ver=…&ref=…&quote=…&loc=…&hl=…)
+ *     1. B — Explanation, one to three sentences. [Document title, p. 14](/doc/{item}?rev=…&ver=…&ref=…&quote=…&loc=…&hl=…)
  *
- * Topics and sources are optional when reading, so quizzes written before them (or by the assistant in chat)
- * still open. The key may also be headed `## Đáp án` when a model translated the heading.
+ * A key line may end without a link: the question was written from general knowledge (a topic with nothing in the
+ * library), and views say so where the source would be. Formulas are LaTeX between `$…$` in a question, its options and
+ * its explanation (`components/MathText.tsx` typesets them). Topics are optional when reading, so quizzes written
+ * before them (or by the assistant in chat) still open. The key may also be headed `## Đáp án` when a model translated
+ * the heading.
  */
 
 /** How a quiz is taken: graded after each answer, or a (possibly timed) paper graded on submit. */
@@ -175,4 +178,13 @@ export function serializeQuiz(qs: readonly QuizQuestion[]): string {
     return `${i + 1}. ${q.answer >= 0 ? QUIZ_KEYS[q.answer] : "?"}${explain}${source}`;
   });
   return `## Questions\n\n${blocks.join("\n\n")}\n\n## Answer key\n\n${key.join("\n")}\n`;
+}
+
+/**
+ * What ReviseArtifact is asked for one new question in place of question `n` (1-based): the `Replace: N` line the server
+ * reads — every other question stays byte for byte — then, on one line, how the person wants the new one to differ.
+ */
+export function replaceInstructions(n: number, note = ""): string {
+  const how = note.trim().replace(/\s+/g, " ");
+  return how ? `Replace: ${n}\n${how}` : `Replace: ${n}`;
 }

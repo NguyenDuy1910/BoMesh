@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 export interface ContextBarProps {
-  /** The tabs (`<SectionTabs/>`) — views of ONE thing: an entity's tabs or one list's views (Mine · Shared). */
+  /** The tabs (`<SectionTabs/>`) — views of ONE thing: an entity's tabs or one list's views (My requests · Queue). */
   children: ReactNode;
   /** Compact tools on the right of the row. */
   tools?: ReactNode;

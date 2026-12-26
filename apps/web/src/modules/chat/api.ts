@@ -9,9 +9,9 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { chatText } from "@/i18n/messages/chat";
 import { api, call, rawFetch, requestId, type Schema } from "@/lib/api/client";
+import { SseDecoder, parseFrame, type SseFrame } from "@/lib/api/sse";
 import { textOf } from "@/lib/i18n";
 
-import { SseDecoder, parseFrame, type SseFrame } from "./sse.ts";
 import { emptyTurn, endTurn, isTerminalEvent, reduceTurn, type StreamEvent, type Turn } from "./turn.ts";
 
 export type Conversation = Schema<"Conversation">;

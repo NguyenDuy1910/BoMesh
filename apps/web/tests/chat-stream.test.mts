@@ -6,7 +6,7 @@ import type { FlowEntry, StreamEvent, Turn, WireAnnotation } from "../src/module
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { parseFrame, SseDecoder } = await import("../src/modules/chat/sse.ts");
+const { parseFrame, SseDecoder } = await import("../src/lib/api/sse.ts");
 const { emptyTurn, endTurn, notePlacement, reduceTurn, sourcesFromAnnotations, technicalNote } = await import("../src/modules/chat/turn.ts");
 
 // --- SSE framing ----------------------------------------------------------

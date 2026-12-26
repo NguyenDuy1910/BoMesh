@@ -160,6 +160,35 @@ export function resultByTopic(a: Attempt, quiz: readonly QuizQuestion[]): (Score
   return [...parts].map(([topic, { correct, total }]) => ({ ...scoreOf(correct, total), ...(topic ? { topic } : {}) }));
 }
 
+/** A topic the person missed questions on, with how many and the documents (bare item IDs) those questions cite. */
+export interface MissedTopic {
+  topic: string;
+  missed: number;
+  docs: string[];
+}
+
+/**
+ * Where a person is weakest, over graded attempts with the quiz each was taken on: the topics of the questions they
+ * missed, most missed first (ties keep the order met). Questions without a topic name none; a question written from
+ * general knowledge cites no document.
+ */
+export function weakTopics(results: readonly { attempt: Attempt; quiz: readonly QuizQuestion[] }[]): MissedTopic[] {
+  const topics = new Map<string, { missed: number; docs: Set<string> }>();
+  for (const { attempt, quiz } of results) {
+    if (!attempt.submitted) continue;
+    for (const q of roundQuestions(attempt, quiz)) {
+      const topic = q.topic?.trim();
+      if (!topic || isRight(attempt, q)) continue;
+      const entry = topics.get(topic) ?? { missed: 0, docs: new Set<string>() };
+      entry.missed += 1;
+      const doc = /^\/doc\/([^/?#]+)/.exec(q.source?.href ?? "")?.[1];
+      if (doc) entry.docs.add(doc);
+      topics.set(topic, entry);
+    }
+  }
+  return [...topics].map(([topic, { missed, docs }]) => ({ topic, missed, docs: [...docs] })).sort((a, b) => b.missed - a.missed);
+}
+
 /* ═══════════════ Storage (this device) ═══════════════ */
 
 interface StoredAttempt {
@@ -208,6 +237,39 @@ export function loadAttempt(artifact: string, revision: string): Attempt | null 
   } catch {
     return null;
   }
+}
+
+/** A graded attempt kept on this device: the quiz (bare artifact ID) and the revision it was taken on. */
+export interface KeptAttempt {
+  artifact: string;
+  revision: string;
+  savedAt: number;
+  attempt: Attempt;
+}
+
+/** Every graded attempt this device kept, newest first (what `weakTopics` reads once each quiz's text is loaded). */
+export function gradedAttempts(): KeptAttempt[] {
+  const prefix = attemptKey("");
+  const out: KeptAttempt[] = [];
+  const keys: string[] = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (key?.startsWith(prefix)) keys.push(key);
+    }
+  } catch {
+    /* storage blocked: nothing was kept */
+  }
+  for (const key of keys) {
+    try {
+      const stored = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<StoredAttempt> | null;
+      if (!stored || typeof stored.revision !== "string" || !isTime(stored.savedAt) || !isAttempt(stored.attempt) || !stored.attempt.submitted) continue;
+      out.push({ artifact: key.slice(prefix.length), revision: stored.revision, savedAt: stored.savedAt, attempt: stored.attempt });
+    } catch {
+      /* a damaged entry is not an attempt */
+    }
+  }
+  return out.sort((a, b) => b.savedAt - a.savedAt);
 }
 
 export function saveAttempt(artifact: string, revision: string, attempt: Attempt, now: number) {

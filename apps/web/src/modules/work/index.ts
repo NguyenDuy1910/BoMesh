@@ -1,5 +1,5 @@
 /** Work module: pieces other slices import (Spaces, Library, Reader, palette, New chat's Practice). */
-export { WorkItemRow, type WorkItemRowProps } from "./components/WorkItemRow";
+export { WorkGrid, type WorkGridProps } from "./components/WorkGrid";
 export { NewWorkMenu } from "./components/WorkFlows";
 export { MaterialsPicker } from "./components/MaterialsPicker";
 export { useStartWork } from "./actions";

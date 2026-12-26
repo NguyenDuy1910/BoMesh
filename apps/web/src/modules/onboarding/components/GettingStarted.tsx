@@ -9,7 +9,7 @@ import { startTour } from "@/components/shell/overlays";
 import { IconButton, LinkButton, ProgressBar, toast } from "@/components/ui";
 import { onboardingText } from "@/i18n/messages/onboarding";
 import { useMessages } from "@/lib/i18n";
-import { LANDING_PATH } from "@/lib/navigation";
+import { BROWSE_PATH } from "@/lib/navigation";
 import { focusComposer } from "@/modules/chat/components/NewChatBox";
 import { ResDot } from "@/modules/knowledge/components/ResourceRow";
 
@@ -21,7 +21,7 @@ import type { StartSteps } from "../model";
  * focuses the composer, Browse opens Knowledge, Find one opens Knowledge and says where Save is. Once all three are done it
  * says so until the member hides it. "Take the tour" restarts the product tour; × hides it, with Undo.
  */
-export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (hidden: boolean) => void }) {
+export function GettingStarted({ steps, onHide, className }: { steps: StartSteps; onHide: (hidden: boolean) => void; className?: string }) {
   const t = useMessages(onboardingText).start;
   const action = buttonVariants({ size: "sm", variant: "tertiary" });
   const hide = () => {
@@ -44,7 +44,7 @@ export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (
       title: t.open.title,
       desc: t.open.desc,
       action: (
-        <NextLink href={LANDING_PATH} className={action}>
+        <NextLink href={BROWSE_PATH} className={action}>
           {t.open.action}
         </NextLink>
       ),
@@ -54,7 +54,7 @@ export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (
       title: t.save.title,
       desc: t.save.desc,
       action: (
-        <NextLink href={LANDING_PATH} className={action} onClick={() => toast(t.save.hint)}>
+        <NextLink href={BROWSE_PATH} className={action} onClick={() => toast(t.save.hint)}>
           {t.save.action}
         </NextLink>
       ),
@@ -64,7 +64,7 @@ export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (
 
   if (done === list.length)
     return (
-      <section className="onb-start onb-start--done" aria-labelledby="onb-start-title">
+      <section className={clsx("onb-start onb-start--done", className)} aria-labelledby="onb-start-title">
         <div className="onb-start__head">
           <span className="onb-start__ok" aria-hidden>
             <Check className="i i-sm" />
@@ -83,7 +83,7 @@ export function GettingStarted({ steps, onHide }: { steps: StartSteps; onHide: (
     );
 
   return (
-    <section className="onb-start" aria-labelledby="onb-start-title">
+    <section className={clsx("onb-start", className)} aria-labelledby="onb-start-title">
       <div className="onb-start__head">
         <div className="grow">
           <h2 className="onb-start__title" id="onb-start-title">

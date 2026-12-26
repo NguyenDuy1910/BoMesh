@@ -192,6 +192,8 @@ const vi = {
     quizWriting: "Đang viết câu hỏi",
     quizFailed: "Chưa tạo được",
     openQuiz: (title: string) => `Mở ${title}`,
+    report: "Báo cáo",
+    reportWriting: "Đang viết",
   },
 
   /** Paperclip menu, drop zone and composer attachments. */
@@ -220,11 +222,11 @@ const vi = {
   chip: {
     remove: "Gỡ",
     removeName: (name: string) => `Gỡ ${name}`,
+    open: (name: string) => `Mở ${name}`,
+    uploading: (pct: number) => `Đang tải lên ${fmtNum(pct)}%`,
     cantAttach: "Không đính kèm được",
     noAccess: "Không có quyền truy cập",
     reading: "Đang đọc…",
-    refTip: "Từ tài liệu — đọc tại chỗ, không sao chép",
-    uploadTip: "Đã lưu vào Tệp của tôi",
   },
 
   /** Add from knowledge (documents referenced in place). */
@@ -434,6 +436,8 @@ export const artifactsText = defineMessages(vi, {
     quizWriting: "Writing questions",
     quizFailed: "Not created",
     openQuiz: (title) => `Open ${title}`,
+    report: "Report",
+    reportWriting: "Being written",
   },
 
   attach: {
@@ -460,11 +464,11 @@ export const artifactsText = defineMessages(vi, {
   chip: {
     remove: "Remove",
     removeName: (name) => `Remove ${name}`,
+    open: (name) => `Open ${name}`,
+    uploading: (pct) => `Uploading ${fmtNum(pct)}%`,
     cantAttach: "Can’t attach",
     noAccess: "No access",
     reading: "Reading…",
-    refTip: "From knowledge — read in place, not copied",
-    uploadTip: "Saved to My files",
   },
 
   picker: {

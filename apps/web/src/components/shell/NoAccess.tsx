@@ -8,7 +8,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Page } from "@/components/ui/Page";
 import { shellText } from "@/i18n/messages/shell";
 import { useMessages } from "@/lib/i18n";
-import { LANDING_PATH } from "@/lib/navigation";
+import { BROWSE_PATH } from "@/lib/navigation";
 
 /** A screen the caller may not open (preview `noAccessPage`, also used for the platform console). Renders no data. */
 export function NoAccess() {
@@ -22,7 +22,7 @@ export function NoAccess() {
         description={t.noAccess.description}
         actions={
           <>
-            <Link href={LANDING_PATH} className={buttonVariants({ variant: "primary" })}>
+            <Link href={BROWSE_PATH} className={buttonVariants({ variant: "primary" })}>
               {t.browseKnowledge}
             </Link>
             <Link href="/chat" className={buttonVariants({ variant: "tertiary" })}>

@@ -240,6 +240,20 @@
   --tone-amber: oklch(74% 0.15 70);
   --tone-pink: oklch(65% 0.19 350);
   --tone-green: oklch(66% 0.15 150);
+  /* Template tones (contract §G): eight hues for template tiles and work thumbnails, each as a pastel tile (`-bg`)
+     and deep ink (`-fg`) mixed from the surface and foreground, so they read in both themes. Three hues beyond the
+     six above; purple is violet by another name. */
+  --tone-orange: oklch(68% 0.16 45);
+  --tone-purple: var(--tone-violet);
+  --tone-red: oklch(60% 0.19 20);
+  --tone-blue-bg: color-mix(in oklab, var(--tone-blue) 16%, var(--surface)); --tone-blue-fg: color-mix(in oklab, var(--tone-blue) 72%, var(--foreground));
+  --tone-orange-bg: color-mix(in oklab, var(--tone-orange) 16%, var(--surface)); --tone-orange-fg: color-mix(in oklab, var(--tone-orange) 72%, var(--foreground));
+  --tone-green-bg: color-mix(in oklab, var(--tone-green) 16%, var(--surface)); --tone-green-fg: color-mix(in oklab, var(--tone-green) 72%, var(--foreground));
+  --tone-purple-bg: color-mix(in oklab, var(--tone-purple) 16%, var(--surface)); --tone-purple-fg: color-mix(in oklab, var(--tone-purple) 72%, var(--foreground));
+  --tone-red-bg: color-mix(in oklab, var(--tone-red) 16%, var(--surface)); --tone-red-fg: color-mix(in oklab, var(--tone-red) 72%, var(--foreground));
+  --tone-pink-bg: color-mix(in oklab, var(--tone-pink) 16%, var(--surface)); --tone-pink-fg: color-mix(in oklab, var(--tone-pink) 72%, var(--foreground));
+  --tone-teal-bg: color-mix(in oklab, var(--tone-teal) 16%, var(--surface)); --tone-teal-fg: color-mix(in oklab, var(--tone-teal) 72%, var(--foreground));
+  --tone-amber-bg: color-mix(in oklab, var(--tone-amber) 16%, var(--surface)); --tone-amber-fg: color-mix(in oklab, var(--tone-amber) 72%, var(--foreground));
 }
 
 /* Native document viewer. Files keep their own look in every theme — a PDF or Word page is white paper with

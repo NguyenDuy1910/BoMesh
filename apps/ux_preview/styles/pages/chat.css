@@ -6,7 +6,8 @@
  * Direction: calm and soft — one surface per region, quiet chrome, 4 px spacing scale.
  */
 
-/* ───── Suggestions under the composer: short labels (the question or workflow shows on hover) ───── */
+/* ───── Under New chat's composer: what you can do (features/chat-examples.js) ─────
+   Ask: verbs as pills; the open verb's examples as a quiet list under them (whole sentences, one line each). */
 .chat-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .chat-starter {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 34px; padding: 0 14px;
@@ -18,8 +19,79 @@
 .chat-starter:hover { background: var(--surface-secondary); }
 .chat-starter:hover .i { color: var(--accent); }
 .chat-starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* An idea names a document: it stays one short pill (the full name is in its tooltip). */
-.chat-starter[data-act="chat-idea"] { max-width: 300px; }
+.cx { display: flex; flex-direction: column; gap: 10px; }
+.cx-cat[aria-expanded="true"] { background: var(--surface-secondary); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
+.cx-cat[aria-expanded="true"] .i { color: var(--accent); }
+.cx-list { display: flex; flex-direction: column; margin: 0; padding: 4px; list-style: none; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); animation: rise var(--dur) var(--ease-out); }
+.cx-list > li + li { border-top: 1px solid var(--separator); }
+.cx-ex { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: var(--radius-lg); text-align: left; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--foreground); transition: background-color var(--dur-fast); }
+.cx-ex:hover { background: var(--surface-secondary); }
+.cx-ex:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cx-ex__icon { flex: none; color: var(--muted); }
+.cx-ex__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Under Practice and Report: the template strip (features/chat-examples.js templateStrip) — a small muted caption, then
+   the tiles in one row that scrolls sideways with snap (184 px tiles, 148 on phones, 16 px gap; four to five show at
+   1440). The edges fade while there is more that way; chevrons show on hover when the row overflows; arrow keys move
+   the selection. Each tile: the scene drawn from the template's data in its tone (core/sketch.js art), the icon
+   bottom-left on a white square; under it the title and a two-line description, nothing else. The tile is the press
+   (a ring in the ink and a check when chosen; the others dim); never a button face — the composer's primary stays the
+   one filled control. Hover lifts 2 px and straightens the tilt (180 ms, none under reduced motion). */
+.cx-strip { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cx-strip__title { margin: 0; text-align: center; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
+.cx-strip__wrap { position: relative; min-width: 0; }
+/* A core `[data-overflow]` strip (components.css draws the edge fades); snap, no scrollbar, centred while it all fits. */
+.cx-strip__scroll { display: flex; gap: 16px; padding: 6px 4px 8px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding: 0 4px; scrollbar-width: none; justify-content: safe center; }
+.cx-strip__scroll::-webkit-scrollbar { display: none; }
+.cx-strip__nav {
+  position: absolute; top: 46px; z-index: 1; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  background: var(--surface); color: var(--foreground); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--border);
+  opacity: 0; pointer-events: none; transition: opacity var(--dur-fast), transform var(--dur-fast);
+}
+.cx-strip__nav--prev { left: 6px; } .cx-strip__nav--next { right: 6px; }
+.cx-strip__wrap:hover .is-fade-start ~ .cx-strip__nav--prev, .cx-strip__wrap:hover .is-fade-end ~ .cx-strip__nav--next { opacity: 1; pointer-events: auto; }
+.cx-strip__nav:hover { transform: scale(1.06); }
+@media (hover: none) { .cx-strip__nav { display: none; } }
+.cx-tile { flex: none; width: 184px; min-width: 0; scroll-snap-align: start; }
+.cx-tile__pick { display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; min-width: 0; border-radius: var(--radius-xl); text-align: left; color: var(--foreground); transition: opacity 180ms ease-out; }
+.cx-tile__pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.cx-tile__pick .tt { margin-bottom: 7px; }
+.cx-tile__pick:hover .tt { transform: translateY(-2px); box-shadow: var(--lift-shadow); }
+.cx-tile__pick:hover .tt__scene { transform: rotate(0deg); }
+.cx-strip.is-selecting .cx-tile:not(.is-selected) .cx-tile__pick { opacity: .85; }
+.cx-strip.is-selecting .cx-tile:not(.is-selected) .cx-tile__pick:hover { opacity: 1; }
+.cx-tile__title { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-tile__desc { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Loading (chat-examples.js templateStrip): the tile's boxes as skeletons, so the strip keeps its height when tiles land. */
+.cx-tile__skel { aspect-ratio: 10 / 7; margin-bottom: 7px; border-radius: var(--radius-xl); }
+.cx-tile__desc--skel { display: flex; flex-direction: column; }
+.cx-cat--skel { height: 34px; border-radius: var(--radius-full); }
+/* The tile (TemplateTile; also the Work page's "Make something new" row and, as a backdrop class, its cards): the
+   tone's pastel and ink (`tt--<tone>` sets both from tokens.css), the scene (`.tt__art`, its pages or sheet in
+   `.tt__scene` tilted by `--tilt`), the icon bottom-left on a white square. Chosen: a ring in the ink and a check. */
+.tt { position: relative; display: block; aspect-ratio: 10 / 7; border-radius: var(--radius-xl); background: var(--t-bg); color: var(--t-fg); overflow: hidden; transition: transform 180ms ease-out, box-shadow 180ms ease-out; }
+.tt__art { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tt__scene { transform-box: fill-box; transform-origin: center; transform: rotate(var(--tilt, 0deg)); transition: transform 180ms ease-out; }
+.tt__icon { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface); box-shadow: 0 1px 2px color-mix(in oklab, var(--t-fg) 18%, transparent); }
+.tt__icon .i { width: 18px; height: 18px; }
+.tt__check { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--t-fg); color: var(--t-bg); }
+.tt.is-selected { box-shadow: inset 0 0 0 2px var(--t-fg); }
+.tt--blue { --t-bg: var(--tone-blue-bg); --t-fg: var(--tone-blue-fg); }
+.tt--orange { --t-bg: var(--tone-orange-bg); --t-fg: var(--tone-orange-fg); }
+.tt--green { --t-bg: var(--tone-green-bg); --t-fg: var(--tone-green-fg); }
+.tt--purple { --t-bg: var(--tone-purple-bg); --t-fg: var(--tone-purple-fg); }
+.tt--red { --t-bg: var(--tone-red-bg); --t-fg: var(--tone-red-fg); }
+.tt--pink { --t-bg: var(--tone-pink-bg); --t-fg: var(--tone-pink-fg); }
+.tt--teal { --t-bg: var(--tone-teal-bg); --t-fg: var(--tone-teal-fg); }
+.tt--amber { --t-bg: var(--tone-amber-bg); --t-fg: var(--tone-amber-fg); }
+@media (max-width: 720px) {
+  .cx-tile { width: 148px; }
+  .cx-strip__scroll { margin: 0 -16px; padding: 6px 16px 8px; scroll-padding: 0 16px; justify-content: flex-start; }
+  .cx-ex__text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cx-tile__pick:hover .tt { transform: none; } .cx-tile__pick:hover .tt__scene { transform: rotate(var(--tilt, 0deg)); }
+  .tt, .tt__scene, .cx-tile__pick, .cx-strip__nav { transition: none; } .cx-list { animation: none; }
+}
 
 /* ───── Composer (HeroUI TextArea in a surface card) ───── */
 .chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
@@ -33,7 +105,7 @@
 .chat-composer__bar { display: flex; align-items: center; gap: 4px; margin-left: -6px; min-width: 0; }
 .chat-composer__send { border-radius: var(--radius-full); }
 .chat-composer__count { margin-right: 4px; }
-.chat-composer__files { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.chat-composer__files { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .chat-scope { max-width: 260px; --button-fg: var(--muted); }
 .chat-scope > span { overflow: hidden; text-overflow: ellipsis; }
 .chat-scope--on { --button-bg: var(--accent-soft); --button-bg-hover: var(--accent-soft-hover); --button-fg: var(--accent-soft-foreground); }
@@ -68,7 +140,7 @@
 .chat-msg { min-width: 0; }
 .chat-msg--user { display: flex; justify-content: flex-end; }
 .chat-user { max-width: min(80%, 600px); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
-.chat-user__files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.chat-user__files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .chat-bubble { padding: 10px 16px; border-radius: var(--radius-3xl); background: var(--default); color: var(--default-foreground); font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-user__actions { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
 .chat-user:hover .chat-user__actions, .chat-user:focus-within .chat-user__actions { opacity: 1; }
@@ -285,23 +357,58 @@
 .wk-card--work { color: var(--foreground); text-decoration: none; padding-right: 14px; }
 .wk-card__go { flex: none; color: var(--muted); }
 
-/* Attachments and context chips */
+/* The "Editing …" context chip above the thread composer */
 .wk-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 300px; height: 32px; padding: 0 4px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-size: 12px; line-height: 16px; overflow: hidden; color: var(--foreground); }
 .wk-chip:not(:has(.wk-chip__x)) { padding-right: 10px; }
-a.wk-chip:hover { background: var(--default); }
 .wk-chip .file-icon--sm { width: 24px; height: 24px; }
-.wk-chip > .i { margin: 0 4px; color: var(--muted); }
 .wk-chip__name { font-weight: 500; }
 .wk-chip__meta { color: var(--muted); white-space: nowrap; flex: none; max-width: 140px; }
 .wk-chip__x { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full); color: var(--muted); flex: none; }
 .wk-chip__x:hover { background: var(--default); color: var(--foreground); }
-.wk-chip__bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width var(--dur) var(--ease-out); }
-.wk-chip.is-ref, .wk-chip--ctx { background: var(--accent-soft); }
+.wk-chip--ctx { background: var(--accent-soft); }
 .wk-chip--ctx .wk-chip__meta { order: -1; margin-left: 2px; color: var(--accent-soft-foreground); font-weight: 500; }
 .wk-chip--ctx .file-icon { order: -2; }
-.wk-chip.is-locked { opacity: 0.7; }
-.wk-chip.is-err { background: var(--danger-soft); color: var(--danger-soft-foreground); }
-.wk-chip.is-err > .i, .wk-chip.is-err .wk-chip__meta { color: var(--danger-soft-foreground); }
+/* File card (chat-files.js fileCard): one small box per attached file — in Ask's composer, the job composer, a sent
+   message and a run's request. On top the document itself in a 16:10 frame (its cover from resources.css's .doc-thumb:
+   the first page, slide, sheet or picture; the type tile until the cover is made), under it the name and one muted line
+   (state, or type · collection / size); × in the corner on hover or focus (always on touch); the whole card opens the
+   document preview. 152 px wide, the same height in every state. */
+.file-card { position: relative; display: flex; flex-direction: column; flex: none; width: 152px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); color: var(--foreground); text-align: left; overflow: hidden; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.file-card__media { position: relative; border-bottom: 1px solid var(--separator); }
+.file-card__media .doc-cover__paper { top: 8px; left: 12px; right: 12px; }
+.file-card__media .doc-cover__slide { inset: 8px 10px; }
+.file-card__media .doc-cover__render { --s: 0.11; }
+.file-card__media .doc-cover__slide .doc-cover__render { --s: 0.13; }
+.file-card__media .doc-cover__text { font-size: 6px; line-height: 8px; }
+.file-card__media .doc-cover__text .doc-cover__title { font-size: 8px; line-height: 10px; }
+.file-card__media .doc-cover__grid { font-size: 7px; line-height: 10px; }
+.file-card__media .doc-cover__grid th, .file-card__media .doc-cover__grid td { max-width: 48px; padding: 2px 4px; }
+.file-card__media .doc-cover__grid th { font-size: 6px; }
+.file-card__body { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 10px 8px; }
+.file-card__name { font-size: var(--text-sm); line-height: 18px; font-weight: var(--weight-medium); }
+.file-card__meta { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.file-card__meta .spinner, .file-card__meta > .i { flex: none; }
+.file-card__meta .spinner { width: 11px; height: 11px; }
+.file-card__open { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
+.file-card__open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.file-card.is-open:hover { border-color: color-mix(in oklab, var(--accent) 28%, var(--border)); box-shadow: var(--lift-shadow); }
+.file-card__x { position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); background: var(--surface); box-shadow: 0 0 0 1px var(--separator); color: var(--muted); opacity: 0; transition: opacity var(--dur-fast), background-color var(--dur-fast), color var(--dur-fast); }
+.file-card:hover .file-card__x, .file-card:focus-within .file-card__x { opacity: 1; }
+@media (hover: none) { .file-card__x { opacity: 1; } }
+.file-card__x:hover { background: var(--default); color: var(--foreground); }
+.file-card__x:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.file-card__bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 160ms linear; }
+.file-card.is-busy .file-card__name { color: var(--muted); }
+.file-card.is-locked { opacity: 0.7; }
+.file-card__warn { color: var(--muted); }
+/* The unfinished file a report continues from says *Your draft*; a file work can't use, why; one that can't attach, why. */
+.file-card.is-draft .file-card__body { background: var(--accent-soft); }
+.file-card.is-draft .file-card__meta { font-weight: var(--weight-medium); color: var(--accent-soft-foreground); }
+.file-card.is-bad .file-card__body { background: var(--warning-soft); }
+.file-card.is-bad .file-card__warn, .file-card.is-bad .file-card__meta { color: var(--warning-soft-foreground); }
+.file-card.is-err .file-card__body { background: var(--danger-soft); }
+.file-card.is-err .file-card__warn, .file-card.is-err .file-card__meta { color: var(--danger-soft-foreground); }
+@media (prefers-reduced-motion: reduce) { .file-card, .file-card__x, .file-card__bar { transition: none; } }
 .wk-drop { position: absolute; inset: 8px; z-index: var(--z-sticky); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-3xl); background: color-mix(in oklab, var(--background) 88%, transparent); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-soft-foreground); pointer-events: none; }
 /* Suggested changes for the open file, above the thread composer */
 .wk-quick { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -413,10 +520,9 @@ a.wk-chip:hover { background: var(--default); }
 /* The composer and its suggestions: the product tour's first target. */
 .chat-ask { display: flex; flex-direction: column; gap: 16px; }
 
-/* ───── New chat's jobs (features/chat-modes.js) ─────
+/* ───── New chat's jobs (features/chat-modes.js): Ask · Practice · Report ─────
    Selector: HeroUI Tabs, underline variant, centred, no rule under it — the selected job is the darker label on its
-   underline, never a filled pill (the composer's primary is the only solid shape). Narrow screens get one menu button
-   naming the current job (the menu lists all five with what each does), so nothing scrolls sideways out of sight. */
+   underline, never a filled pill (the composer's primary is the only solid shape). Three jobs fit every width. */
 .chat-modes { display: flex; justify-content: center; margin-bottom: -4px; }
 .chat-modes__tabs.tabs--secondary { border-bottom: 0; }
 .chat-modes__tabs .tabs__list { gap: 2px; }
@@ -424,12 +530,10 @@ a.wk-chip:hover { background: var(--default); }
 .chat-modes__tabs .tabs__tab > .i { color: var(--muted); transition: color var(--dur-fast); }
 .chat-modes__tabs .tabs__tab[aria-pressed="true"] > .i, .chat-modes__tabs .tabs__tab:hover > .i { color: var(--foreground); }
 .chat-modes__tabs .tabs__tab:active { transform: translateY(0.5px); }
-.chat-modes__menu { display: none; }
-.chat-modes__item { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; line-height: 18px; }
-.chat-modes__desc { font-size: var(--text-xs); line-height: 16px; color: var(--muted); }
 
-/* The job's composer: Ask's composer, unchanged in shape — document chips above the box, then the bar: Add · the options
-   button · the one primary. Its height animates when the job changes (chat-modes.js after). */
+/* The job's composer: Ask's composer, unchanged in shape — document chips above the text, under it the chosen template's
+   example chips, then the bar: Add · the chip row · the one primary; under the bar one muted caption. Its height
+   animates when the job changes (chat-modes.js after). */
 .cm-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .chat-composer--mode.is-invalid { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent); }
 .cm-files { padding-top: 2px; }
@@ -443,44 +547,42 @@ a.wk-chip:hover { background: var(--default); }
 .cm-doc.is-bad .cm-doc__warn, .cm-doc.is-bad .cm-doc__state { color: var(--warning-soft-foreground); }
 .cm-doc__x { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-md); color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
 .cm-doc__x:hover { background: var(--default); color: var(--foreground); }
-.cm-doc__x:focus-visible, .cm-crit:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cm-doc__bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width 160ms linear; }
+.cm-doc__x:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-composer--mode .chat-composer__input { min-height: 48px; }
 .cm-add { flex: none; }
-.cm-set { flex: 0 1 auto; min-width: 0; max-width: 100%; --button-fg: var(--muted); }
-.cm-set__text { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; }
-.cm-set__text > span { flex: none; }
-.cm-set__text > span:last-child { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cm-set__dot { opacity: .6; }
 .cm-go { flex: none; margin-left: 4px; }
 .cm-err { margin: -8px 0 0; padding: 0 18px; }
 .cm-gone { display: flex; align-items: center; gap: 6px; margin: -8px 0 0; padding: 0 18px; font-size: var(--text-xs); color: var(--muted); }
-.cm-recents .chat-context__label { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-/* Practice sets up in the box (chat-modes.js practiceSetup): a drop zone until a document is chosen; then the options as
-   small labelled toggle groups that wrap, with one line on what the format means. */
-.cm-drop { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 20px 16px 18px; border: 1px dashed var(--border); border-radius: var(--radius-xl); text-align: center; }
-.cm-drop__icon { width: 20px; height: 20px; margin-bottom: 6px; color: var(--muted); }
-.cm-drop__title { margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-medium); }
-.cm-drop__note { margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.cm-drop__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-.cm-rows { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; padding: 6px 2px 2px; }
-.cm-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.cm-row__label { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
-.cm-rows__note { flex-basis: 100%; margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-/* The options popover: one group per row, its label above, one line on what the choice means. */
-.cm-pop { display: flex; flex-direction: column; gap: 16px; padding: 2px 0 4px; }
+/* The chip row in the bar. Report: the chosen type (its icon, its title, ×) and the sample layout (Layout: file ×), the
+   same shape as a document chip but 30 px and quiet. Practice: format · count · difficulty as tertiary pickers — a chip
+   with a chevron that opens a tiny menu in place (the current value checked). Nothing here is filled: the primary is. */
+.cm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+.cm-chip { height: 30px; }
+.cm-chip--type { background: var(--accent-soft); color: var(--accent-soft-foreground); }
+.cm-chip--type .cm-doc__name { min-width: 0; }
+.cm-chip--type > .i { flex: none; }
+.cm-chip > .i { flex: none; color: var(--muted); }
+.cm-chip--type > .i { color: var(--accent-soft-foreground); }
+.cm-chip--pick { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0 6px 0 8px; border-radius: var(--radius-lg); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.cm-chip--pick > span { overflow: hidden; text-overflow: ellipsis; }
+.cm-chip--pick:hover, .cm-chip--pick[aria-expanded="true"] { background: var(--surface-secondary); color: var(--foreground); }
+.cm-chip--pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+/* Under the text while a template is chosen: up to three example chips — "Try:" then the sentence, one line each. */
+.cm-try { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 2px; min-width: 0; }
+.cm-try__chip { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; max-width: 100%; min-width: 0; height: 26px; padding: 0 10px; border-radius: var(--radius-full); background: var(--surface-secondary); font-size: var(--text-xs); color: var(--foreground); transition: background-color var(--dur-fast); }
+.cm-try__chip:hover { background: var(--default); }
+.cm-try__chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.cm-try__label { flex: none; color: var(--muted); }
+.cm-try__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Under the bar: the outline in a line while a type is chosen; what the sample layout said when one was read. */
+.cm-notes { display: flex; flex-direction: column; gap: 2px; margin: -2px 0 0; padding: 0 2px 2px 0; }
+.cm-note { margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The layout reader's group (features/report-layout.js, on the design system page and a report's Layout panel): label
+   above the control, one muted line on what the choice means. */
 .cm-opt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .cm-opt__label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--foreground); }
 .cm-opt__label > .i { color: var(--muted); }
 .cm-opt__note { margin: -2px 0 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.cm-opt--switch { flex-direction: row; align-items: center; gap: 8px; cursor: pointer; }
-.cm-opt--switch > .i { color: var(--muted); }
-.cm-crits { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
-.cm-crit { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 11px; border-radius: var(--radius-full); background: transparent; box-shadow: inset 0 0 0 1px var(--border); font-size: var(--text-sm); color: var(--foreground); transition: background-color var(--dur-fast), box-shadow var(--dur-fast), color var(--dur-fast); }
-.cm-crit:hover { background: var(--surface-secondary); }
-.cm-crit[aria-pressed="true"] { background: var(--accent-soft); box-shadow: none; color: var(--accent-soft-foreground); font-weight: var(--weight-medium); }
-.cm-crit--add { color: var(--muted); }
-.cm-crit-add .input { width: 180px; height: 30px; border-radius: var(--radius-full); }
 .chat-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
 .chat-context__label { flex-basis: 100%; text-align: center; font-size: 12px; color: var(--muted); }
 .chat-context__doc { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 30px; padding: 0 8px 0 6px; border-radius: var(--radius-lg); background: transparent; box-shadow: inset 0 0 0 1px var(--separator); font-size: 12.5px; color: var(--foreground); transition: background-color var(--dur-fast); }
@@ -512,15 +614,13 @@ a.wk-chip:hover { background: var(--default); }
   .wk-panel--full { width: min(720px, 100%); }
 }
 @container app (max-width: 679px) {
-  .chat-modes { justify-content: flex-start; margin-bottom: 0; }
-  .chat-modes__tabs { display: none; }
-  .chat-modes__menu { display: inline-flex; }
+  .chat-modes__tabs .tabs__tab { padding: 0 10px; }
   .chat-composer--mode .chat-composer__bar { flex-wrap: wrap; row-gap: 8px; }
   .chat-composer--mode .chat-composer__bar > .grow { display: none; }
-  .cm-set { flex: 1 1 0; }
+  .cm-chips { flex: 1 1 0; }
   .cm-go { width: 100%; margin-left: 0; }
   .cm-err, .cm-gone { padding: 0 6px; }
-  .cm-pop { width: 100%; }
+  .cm-note { white-space: normal; }
   .cm-opt .toggle-group { display: flex; flex-wrap: wrap; height: auto; }
   .cm-opt .toggle-group > button { flex: 1 1 auto; }
   .chat-thread { padding: 20px 16px 16px; gap: 24px; }

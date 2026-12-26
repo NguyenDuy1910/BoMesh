@@ -5,11 +5,11 @@ import { ChevronDown, Plus, Sparkles } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 
-import { EmptyState, Gate, List, Pager, SkeletonRows } from "@/components/ui";
+import { EmptyState, Gate, Pager, SkeletonCards } from "@/components/ui";
 import { spacesText } from "@/i18n/messages/spaces";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { WorkItemRow, isSpaceStaff, newWorkHref, workflowsFor, type Workflow } from "@/modules/work";
+import { WorkGrid, newWorkHref, workflowsFor, type Workflow } from "@/modules/work";
 
 import { useSpaceArtifactPages } from "../queries";
 import type { SpaceView } from "./context";
@@ -17,7 +17,7 @@ import { Menu } from "./Menu";
 
 const PAGE = 20;
 
-/** Work (preview `workTab`): the same work row as /work, without the space's name. */
+/** Work (preview `workTab`): the same work cards as /work, without the space's name. */
 export function WorkTab({ view }: { view: SpaceView }) {
   const t = useMessages(spacesText);
   const { settings } = useWorkspace();
@@ -76,12 +76,8 @@ export function WorkTab({ view }: { view: SpaceView }) {
           <div className="toolbar__end">{newBtn}</div>
         </div>
       ) : null}
-      <Gate query={works} skeleton={<SkeletonRows rows={4} />} isEmpty={!rows.length && works.page === 1} empty={empty}>
-        <List className="work-list">
-          {rows.map((a) => (
-            <WorkItemRow key={a.name} artifact={a} from="space" staffQuiz={isSpaceStaff(view.space)} />
-          ))}
-        </List>
+      <Gate query={works} skeleton={<SkeletonCards cards={6} />} isEmpty={!rows.length && works.page === 1} empty={empty}>
+        <WorkGrid artifacts={rows} from="space" spaceOf={() => view.space} />
         {works.page > 1 || works.hasNext ? <Pager page={works.page} pageSize={PAGE} total={works.total} pageCount={rows.length} hasNext={works.hasNext} onPageChange={works.setPage} /> : null}
       </Gate>
     </>

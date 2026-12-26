@@ -546,19 +546,37 @@ def concept_json(view: ConceptView | None, names: Mapping[UUID, str]) -> dict[st
 # -- Records ---------------------------------------------------------------------------
 
 
-def _assignment_counts(state: str, visible: ColumnElement[bool]) -> Select[Any]:
-    """``(concept_id, document_count)``: visible documents assigned the concept or one under it."""
-    own = select(ItemConcept.item_id.label("item_id"), ItemConcept.concept_id.label("concept_id")).where(
-        ItemConcept.state == state
-    )
+def _assignment_counts(scheme_id: UUID, visible: ColumnElement[bool]) -> Select[Any]:
+    """``(concept_id, document_count, in_review_count)`` of one scheme's concepts: visible
+    documents with an ACCEPTED / SUGGESTED assignment of the concept or of one under it.
+
+    Only the scheme's assignments are read: ``item_concepts.scheme_id`` is the concept's
+    scheme and the closure never leaves a scheme. Both states count in one pass over
+    the visible documents.
+    """
+    states = ("accepted", "suggested")
+    own = select(
+        ItemConcept.item_id.label("item_id"),
+        ItemConcept.concept_id.label("concept_id"),
+        ItemConcept.state.label("state"),
+    ).where(ItemConcept.scheme_id == scheme_id, ItemConcept.state.in_(states))
     rolled = (
-        select(ItemConcept.item_id.label("item_id"), ConceptClosure.ancestor_id.label("concept_id"))
+        select(ItemConcept.item_id, ConceptClosure.ancestor_id, ItemConcept.state)
         .join(ConceptClosure, ConceptClosure.descendant_id == ItemConcept.concept_id)
-        .where(ItemConcept.state == state, ConceptClosure.depth > 0)
+        .where(
+            ItemConcept.scheme_id == scheme_id,
+            ItemConcept.state.in_(states),
+            ConceptClosure.depth > 0,
+        )
     )
     rows = union_all(own, rolled).subquery("concept_assignments")
+    documents = func.count(distinct(Item.id))
     return (
-        select(rows.c.concept_id, func.count(distinct(Item.id)).label("document_count"))
+        select(
+            rows.c.concept_id,
+            documents.filter(rows.c.state == "accepted").label("document_count"),
+            documents.filter(rows.c.state == "suggested").label("in_review_count"),
+        )
         .join(Item, Item.id == rows.c.item_id)
         .where(visible)
         .group_by(rows.c.concept_id)
@@ -571,18 +589,26 @@ async def visible_documents(
     return (await item_visibility(authorizer, principal, workspace_id, visitor=visitor)).clause()
 
 
-def document_counts_subquery(visible: ColumnElement[bool]) -> Any:
-    return _assignment_counts("accepted", visible).subquery("concept_document_counts")
+def document_counts_subquery(scheme_id: UUID, visible: ColumnElement[bool]) -> Any:
+    return _assignment_counts(scheme_id, visible).subquery("concept_document_counts")
 
 
 async def _counts(
-    session: AsyncSession, state: str, visible: ColumnElement[bool], ids: Sequence[UUID]
-) -> dict[UUID, int]:
-    counts = _assignment_counts(state, visible).subquery()
+    session: AsyncSession, scheme_id: UUID, visible: ColumnElement[bool], ids: Sequence[UUID]
+) -> tuple[dict[UUID, int], dict[UUID, int]]:
+    """``documentCount`` and ``inReviewCount`` of ``ids`` (concepts of ``scheme_id``), in one statement."""
+    counts = _assignment_counts(scheme_id, visible).subquery()
     rows = await session.execute(
-        select(counts.c.concept_id, counts.c.document_count).where(counts.c.concept_id.in_(ids))
+        select(counts.c.concept_id, counts.c.document_count, counts.c.in_review_count).where(
+            counts.c.concept_id.in_(ids)
+        )
     )
-    return {cid: int(count) for cid, count in rows}
+    accepted: dict[UUID, int] = {}
+    in_review: dict[UUID, int] = {}
+    for cid, documents, reviewed in rows.tuples():
+        accepted[cid] = int(documents)
+        in_review[cid] = int(reviewed)
+    return accepted, in_review
 
 
 async def concept_records(
@@ -592,8 +618,11 @@ async def concept_records(
     concepts: Sequence[Concept],
     *,
     document_counts: Mapping[UUID, int] | None = None,
+    in_review_counts: Mapping[UUID, int] | None = None,
 ) -> list[ConceptRecord]:
-    """Records of ``concepts`` (one scheme); counts only for a workspace scheme and a caller."""
+    """Records of ``concepts`` (one scheme); counts only for a workspace scheme and a caller
+    (``inReviewCount`` only for a caller). Counts already read are passed in; the
+    missing ones are read in one statement."""
     if not concepts:
         return []
     tenant_id = scheme.tenant_id
@@ -623,13 +652,15 @@ async def concept_records(
             )
         ).tuples():
             templates[cid] = concept_name(None, code, notation)
-    in_review: dict[UUID, int] | None = None
     counts: Mapping[UUID, int] | None = document_counts
+    in_review: Mapping[UUID, int] | None = None
     if tenant_id is not None and ctx is not None:
-        visible = await visible_documents(ctx.authorizer, ctx.principal, tenant_id)
-        if counts is None:
-            counts = await _counts(session, "accepted", visible, ids)
-        in_review = await _counts(session, "suggested", visible, ids)
+        in_review = in_review_counts
+        if counts is None or in_review is None:
+            visible = await visible_documents(ctx.authorizer, ctx.principal, tenant_id)
+            accepted, reviewed = await _counts(session, scheme.id, visible, ids)
+            counts = accepted if counts is None else counts
+            in_review = reviewed if in_review is None else in_review
 
     def name(cid: UUID) -> str:
         return concept_name(tenant_id, scheme.code, notation_of.get(cid, str(cid)))
@@ -776,7 +807,7 @@ class ConceptService:
                 )
             assert tenant_id is not None
             visible = await visible_documents(ctx.authorizer, ctx.principal, tenant_id, visitor=True)
-            counts = await _counts(session, "accepted", visible, [concept.id])
+            counts, _ = await _counts(session, scheme.id, visible, [concept.id])
             (record,) = await concept_records(session, None, scheme, [concept], document_counts=counts)
             return replace(record, catalog=True)
 
@@ -800,26 +831,33 @@ class ConceptService:
             elif not query.show_deleted:
                 statement = statement.where(Concept.deleted_at.is_(None))
             counts: dict[UUID, int] | None = None
+            in_review: dict[UUID, int] | None = None
             if tenant_id is not None:
                 visible = await visible_documents(
                     ctx.authorizer, ctx.principal, tenant_id, visitor=visitor
                 )
-                tallied = document_counts_subquery(visible)
+                tallied = document_counts_subquery(scheme.id, visible)
                 counted = statement.outerjoin(tallied, tallied.c.concept_id == Concept.id).add_columns(
-                    func.coalesce(tallied.c.document_count, 0).label(DOCUMENT_COUNT.name)
+                    func.coalesce(tallied.c.document_count, 0).label(DOCUMENT_COUNT.name),
+                    func.coalesce(tallied.c.in_review_count, 0),
                 )
             else:
-                counted = statement.add_columns(literal_column("0").label(DOCUMENT_COUNT.name))
+                counted = statement.add_columns(
+                    literal_column("0").label(DOCUMENT_COUNT.name), literal_column("0")
+                )
             total = int(await session.scalar(query.count(statement)) or 0)
             rows = (await session.execute(query.apply(counted))).tuples().all()
             if tenant_id is not None:
-                counts = {concept.id: int(count) for concept, count in rows}
+                counts = {concept.id: int(count) for concept, count, _ in rows}
+                # A visitor's records carry no inReviewCount (concept_records gets no caller).
+                in_review = {concept.id: int(reviewed) for concept, _, reviewed in rows}
             records = await concept_records(
                 session,
                 None if visitor else ctx,
                 scheme,
-                [concept for concept, _ in rows],
+                [concept for concept, _, _ in rows],
                 document_counts=counts,
+                in_review_counts=in_review,
             )
         return [replace(record, catalog=visitor) for record in records], total
 

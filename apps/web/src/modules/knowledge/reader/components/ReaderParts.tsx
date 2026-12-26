@@ -121,16 +121,18 @@ export interface ReaderHeadProps {
   headRef?: RefObject<HTMLElement | null>;
   /** The find-in-document bar (`.rdr-hits`). */
   children?: ReactNode;
+  /** The loading contract's fade-in (`useAppear`) for a document read after the first paint. */
+  appear?: string;
 }
 
 /**
  * The document's identity under the top row (preview `.rdr-head`): file tile, title with chips, meta
  * and the find-in-document bar. Ask, Save and ⋯ sit in the top row with the trail.
  */
-export function ReaderHead({ resource: r, chips, meta, headRef, children }: ReaderHeadProps) {
+export function ReaderHead({ resource: r, chips, meta, headRef, children, appear }: ReaderHeadProps) {
   return (
     <header className="rdr-head" id="rdr-head" ref={headRef}>
-      <div className="rdr-head__row">
+      <div className={clsx("rdr-head__row", appear)}>
         <FileIcon type={r.ext} mime={r.mime} name={r.fileName} size="lg" />
         <div className="rdr-head__main">
           <div className="rdr-head__title-row">

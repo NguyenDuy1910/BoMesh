@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, CircleCheck, CircleX, Quote } from "lucide-react";
+import { ArrowUpRight, CircleCheck, CircleX, Globe, Quote } from "lucide-react";
 import type { KeyboardEvent, ReactNode } from "react";
 
 import { workText } from "@/i18n/messages/work";
@@ -119,5 +119,20 @@ export function SourceButton({ source }: { source?: QuizSource }) {
       </span>
       <ArrowUpRight className="i i-sm work-source__go" aria-hidden />
     </button>
+  );
+}
+
+/**
+ * Where a question comes from, where its source goes: the cited passage, or — for a question written without a
+ * document (its answer-key line ends with no link) — the tag saying it is general knowledge.
+ */
+export function QuestionSource({ source }: { source?: QuizSource }) {
+  const t = useMessages(workText).quiz;
+  if (source) return <SourceButton source={source} />;
+  return (
+    <span className="quiz-general" title={t.generalKnowledgeTip} translate="yes">
+      <Globe className="i i-sm" aria-hidden />
+      <span>{t.generalKnowledge}</span>
+    </span>
   );
 }

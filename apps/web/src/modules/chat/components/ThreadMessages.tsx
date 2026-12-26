@@ -31,7 +31,7 @@ import { chatText } from "@/i18n/messages/chat";
 import { rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { ArtifactCards, AttachmentChip } from "@/modules/artifacts";
+import { ArtifactCards, AttachmentCard } from "@/modules/artifacts";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 import { useItem } from "@/modules/knowledge/queries";
 
@@ -77,7 +77,7 @@ export const UserMessage = memo(function UserMessage({ id, text, files, canEdit,
   const filesRow = files.length ? (
     <div className="chat-user__files">
       {files.map((f, i) => (
-        <AttachmentChip key={`${f.item ?? f.name}-${i}`} file={f} />
+        <AttachmentCard key={`${f.item ?? f.name}-${i}`} file={f} />
       ))}
     </div>
   ) : null;

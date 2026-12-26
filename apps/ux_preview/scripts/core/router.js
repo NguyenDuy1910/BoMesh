@@ -31,7 +31,7 @@ route('/requests', { page: 'requests', mode: 'workspace', nav: 'requests', title
 route('/requests/new', { page: 'requestNew', mode: 'workspace', nav: 'requests', title: 'New request', module: 'requests' });
 route('/requests/:id', { page: 'requestItem', mode: 'workspace', nav: 'requests', title: 'Request', module: 'requests' });
 // New chat (/chat) starts a conversation; an open one (/chat/:id) is marked in the sidebar's Recent list, not on New chat.
-route('/chat', { page: 'chats', mode: 'workspace', nav: 'chat', title: 'New chat', bare: true });
+route('/chat', { page: 'chats', mode: 'workspace', nav: 'chat', title: 'New chat', bare: true, simLoad: true });
 route('/chat/:id', { page: 'chatThread', mode: 'workspace', nav: 'conversation', title: 'Conversation', bare: true });
 // A share someone was sent (/s/{share id}) or an invite (/s/{token}): works signed out; opens the target or says why not (features/shares.js).
 route('/s/:token', { page: 'share', mode: 'auth', title: 'Shared link' });
@@ -75,8 +75,8 @@ const REDIRECTS = [
   [/^\/access$/, () => '/people'], [/^\/p\/models$/, () => '/p/health'], [/^\/review$/, () => '/chat'], [/^\/knowledge\/browse$/, () => '/knowledge'],
   // All conversations and the Recent page became the sidebar's Recent list; My library's Contributions became My contributions.
   [/^\/(chats|recent)$/, () => '/chat'],
-  // Home was retired: its old address opens the landing (Knowledge).
-  [/^\/home$/, () => '/knowledge'],
+  // Home was retired: its old address opens the landing (New chat).
+  [/^\/home$/, () => '/chat'],
   [/^\/knowledge\/library$/, (m, q) => (q.tab === 'contributions' ? `/contributions?${q.open ? 'open=' + encodeURIComponent(q.open) : ''}` : q.tab === 'recent' ? '/chat' : null)],
   [/^\/(documents|knowledge-health)$/, () => '/studio'],
   // Old Studio sections (Review, Taxonomy, Library, Master data, Quality, Knowledge flow) and Documents views (Issues →

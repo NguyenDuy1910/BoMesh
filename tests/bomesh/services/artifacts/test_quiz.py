@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -11,13 +13,18 @@ import pytest
 from bomesh.document_structure import CitationTarget, Highlight
 from bomesh.knowledge import Evidence
 from bomesh.services.artifacts.quiz import (
+    LETTERS,
+    QuizQuestion,
     QuizSettings,
     QuizSource,
+    arrange,
     choose_passages,
     link_labels,
     parse_questions,
+    read_quiz,
     reader_href,
     render_quiz,
+    requested_count,
     stored_sources,
     topic_heading,
     without_unreadable,
@@ -212,6 +219,199 @@ def test_an_unchanged_question_keeps_its_previous_source_when_revised() -> None:
 
     assert unchanged.source == old
     assert new.source == _sources(1)[0]
+
+
+def test_a_topic_question_may_rest_on_no_passage_and_then_has_no_source() -> None:
+    sources = _sources(1)
+    text = _answer(
+        _question(question="From the library?", passage=1),
+        _question(question="From general knowledge?", passage=None),
+        _question(question="From a passage that was not sent?", passage=4),
+    )
+
+    library, general, unsent = parse_questions(text, sources, ungrounded=True)
+
+    assert library.source == sources[0]
+    assert general.source is None and unsent.source is None
+    assert "](" not in render_quiz([general]).split("## Answer key")[1]
+    # With documents chosen the same answer keeps only the grounded question.
+    assert [question.text for question in parse_questions(text, sources)] == ["From the library?"]
+
+
+def test_latex_written_with_one_backslash_is_read_as_it_was_meant() -> None:
+    # ``\f``, ``\t``, ``\b``, ``\n`` and ``\r`` are JSON escapes; ``\s`` and ``\p`` are not JSON at all.
+    text = (
+        '{"questions": [{"topic": "Toán", "question": "Tính $\\frac{3}{4} \\times \\sqrt{16}$?", '
+        '"options": ["$\\beta$", "$3$", "$\\neq 3$", "$\\rho + \\pi$"], "answer": 1, '
+        '"explanation": "Vì $\\sqrt{16} = 4$ nên $\\frac{3}{4} \\times 4 = 3$.", "passage": 1}]}'
+    )
+
+    (question,) = parse_questions(text, _sources(1))
+
+    assert question.text == r"Tính $\frac{3}{4} \times \sqrt{16}$?"
+    assert question.options == (r"$\beta$", "$3$", r"$\neq 3$", r"$\rho + \pi$")
+    assert question.explanation == r"Vì $\sqrt{16} = 4$ nên $\frac{3}{4} \times 4 = 3$."
+
+
+@pytest.mark.parametrize(
+    ("value", "count"),
+    [(1, 1), (20, 20), (40, 40), (75, 40), (0, None), (-3, None), (True, None), ("20", None), (2.5, None), (None, None)],
+)
+def test_the_number_the_request_words_name_is_read_from_the_answer(value: Any, count: int | None) -> None:
+    text = json.dumps({"requested_questions": value, "questions": [_question()]})
+
+    assert requested_count(text) == count
+    assert requested_count(json.dumps([_question()])) is None
+    assert requested_count("Sorry, I cannot.") is None
+
+
+# -- The order of the options -------------------------------------------------------------------
+
+
+def _stored(text: str = "Which class must staff book?", **fields: Any) -> QuizQuestion:
+    return QuizQuestion(
+        **{
+            "topic": "Flights",
+            "text": text,
+            "options": ("Economy", "Business", "First", "Premium economy"),
+            "answer": 0,
+            "explanation": "The policy requires economy class.",
+            "source": None,
+            **fields,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("options", "ascending"),
+    [
+        (("8", "2", "16", "4"), ("2", "4", "8", "16")),
+        (("3,5 kg", "0,25 kg", "12 kg", "-1 kg"), ("-1 kg", "0,25 kg", "3,5 kg", "12 kg")),
+        (("120 dollars", "1.5 dollars", "−40 dollars", "90 dollars"), ("−40 dollars", "1.5 dollars", "90 dollars", "120 dollars")),
+    ],
+)
+def test_four_numeric_options_are_listed_in_ascending_order(
+    options: tuple[str, str, str, str], ascending: tuple[str, str, str, str]
+) -> None:
+    for answer in range(4):
+        arranged = arrange(_stored(options=options, answer=answer))
+
+        assert arranged.options == ascending
+        assert arranged.options[arranged.answer] == options[answer]
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ("Economy", "Business", "First", "Premium economy"),
+        ("2", "4", "8", "Không xác định"),
+        ("2 m", "2 kg", "3 m", "4 m"),
+        ("$\\frac{1}{2}$", "$\\frac{1}{3}$", "$\\frac{1}{4}$", "$\\frac{1}{5}$"),
+    ],
+)
+def test_arranging_keeps_the_four_options_and_the_correct_one(options: tuple[str, str, str, str]) -> None:
+    for answer in range(4):
+        question = _stored(options=options, answer=answer)
+
+        arranged = arrange(question)
+
+        assert sorted(arranged.options) == sorted(options)
+        assert arranged.options[arranged.answer] == options[answer]
+        assert replace(arranged, options=options, answer=answer) == question
+
+
+def test_the_same_question_always_gets_the_same_option_order() -> None:
+    question = _stored("Nhân viên phải đặt vé hạng nào?")
+
+    order = arrange(question).options
+
+    assert arrange(question).options == order
+    assert arrange(replace(question, topic="Khác", explanation="Lời giải khác.", answer=2)).options == order
+    assert arrange(replace(question, text="  nhân viên phải  đặt vé HẠNG nào? ")).options == order
+
+
+def test_the_correct_letter_spreads_over_all_four_positions() -> None:
+    # A model favours the first positions; the stored letters must not.
+    letters = Counter(LETTERS[arrange(_stored(f"Câu hỏi số {number} hỏi điều gì?")).answer] for number in range(400))
+
+    assert sorted(letters) == list(LETTERS)
+    assert min(letters.values()) >= 70, letters
+
+
+# -- Reading a stored quiz ----------------------------------------------------------------------
+
+
+def test_a_rendered_quiz_reads_back_and_renders_unchanged() -> None:
+    first, second = _sources(2)
+    labelled = QuizSource.of("Policy [draft] (v2)\\final", _target(quote="a (b) [c]", location="Annex"))
+    questions = [
+        _stored("Untitled, from general knowledge?", topic="", answer=2),
+        _stored("Nhân viên phải đặt vé hạng nào?", topic="Đi lại", source=first, explanation="Quy định yêu cầu hạng phổ thông."),
+        _stored(
+            "What is $\\frac{240}{2}$ dollars?",
+            topic="Đi lại",
+            options=("100", "120", "150", "200"),
+            answer=1,
+            explanation="Half of 240 is $\\frac{240}{2} = 120$. That is the cap. Exceptions need approval.",
+            source=second,
+        ),
+        _stored("Which annex applies?", topic="Hotels", answer=3, source=labelled),
+        _stored("No explanation?", topic="Hotels", explanation="", answer=1),
+    ]
+
+    markdown = render_quiz(questions)
+    read = read_quiz(markdown)
+
+    assert read == questions
+    assert render_quiz(read) == markdown
+
+
+def test_a_quiz_a_person_edited_is_read_with_a_translated_key_and_no_links() -> None:
+    link = "/doc/abc?rev=1&ver=0123456789abcdef&ref=texts%2F1"
+    markdown = (
+        "## Questions\n\n"
+        "### Địa lý\n\n"
+        "1. Thủ đô của Việt Nam\n   là thành phố nào?\n   A. Huế\n   B. Hà Nội\n   C. Đà Nẵng\n   D. Cần Thơ\n\n"
+        "2) 2 + 2 = ?\n   A) 3\n   B) 4\n   C) 5\n   D) 6\n\n"
+        "3. Sông nào dài nhất?\n   A. Hồng\n   B. Mê Kông\n   C. Đà\n   D. Mã\n\n"
+        "## Đáp án\n\n"
+        "1. B — Hà Nội là thủ đô. Từ năm 1945. Đến nay vẫn vậy.\n"
+        "2) B: Vì 2 + 2 = 4.\n"
+        f"3. B - Xem [bản đồ](https://map.example). [Sổ tay, p. 2]({link})\n"
+    )
+
+    read = read_quiz(markdown)
+
+    assert read is not None
+    capital, sum_, river = read
+    assert (capital.topic, capital.text) == ("Địa lý", "Thủ đô của Việt Nam là thành phố nào?")
+    assert capital.options == ("Huế", "Hà Nội", "Đà Nẵng", "Cần Thơ") and capital.answer == 1
+    assert capital.explanation == "Hà Nội là thủ đô. Từ năm 1945. Đến nay vẫn vậy."
+    assert capital.source is None
+    assert (sum_.text, sum_.options, sum_.answer) == ("2 + 2 = ?", ("3", "4", "5", "6"), 1)
+    assert (sum_.explanation, sum_.source) == ("Vì 2 + 2 = 4.", None)
+    assert river.explanation == "Xem [bản đồ](https://map.example)."
+    assert river.source == QuizSource(label="Sổ tay, p. 2", href=link)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "# Draft\n\nBody with 1. a number\n",
+        "---\nreport: 1\ntype: thesis\n---\n\n# Mở đầu {-}\n",
+        "## Questions\n\n## Answer key\n",
+        # Three options.
+        "## Questions\n\n1. Q?\n   A. a\n   B. b\n   C. c\n\n## Answer key\n\n1. A — x\n",
+        # No key line for the second question.
+        "## Questions\n\n1. Q?\n   A. a\n   B. b\n   C. c\n   D. d\n\n2. R?\n   A. a\n   B. b\n   C. c\n   D. d\n\n"
+        "## Answer key\n\n1. A — x\n",
+        # A key that names no option.
+        "## Questions\n\n1. Q?\n   A. a\n   B. b\n   C. c\n   D. d\n\n## Answer key\n\n1. E — x\n",
+    ],
+)
+def test_a_text_that_is_not_a_whole_quiz_reads_as_none(text: str) -> None:
+    assert read_quiz(text) is None
 
 
 # -- Canonical Markdown ---------------------------------------------------------------------------

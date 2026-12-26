@@ -36,9 +36,33 @@ function useCurrentHref(): string {
   return search ? `${pathname}?${search}` : pathname;
 }
 
-/** Placeholder shell while the session and workspace load. */
+/**
+ * New chat's first paint (the landing): its own shape — the heading line, the job tabs and the composer at their real
+ * sizes and places (`.chat-canvas`, `.chat-start`) — so the page that replaces it doesn't jump. The lead line is left out:
+ * only a new member has one, and that isn't known until the workspace context is read.
+ */
+function NewChatSkeleton() {
+  return (
+    <div className="main__scroll main__scroll--bare">
+      <div className="chat-canvas">
+        <div className="chat-canvas__inner">
+          <h1 className="chat-canvas__title">
+            <span className="skeleton skeleton--text" style={{ width: "min(360px, 60%)", height: 14 }} />
+          </h1>
+          <div className="chat-start">
+            <Skeleton style={{ height: 38, width: 289, maxWidth: "100%", alignSelf: "center", borderRadius: "var(--radius-lg)" }} />
+            <Skeleton style={{ height: 114, marginTop: -4, borderRadius: 24 }} />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Placeholder shell while the session and workspace load: the sidebar's shape, and the page's own shape where it has one. */
 export function ShellSkeleton() {
   const m = useMessages();
+  const pathname = usePathname();
   return (
     <div className="app" aria-busy="true" aria-label={m.common.loading}>
       <aside className="sidebar" aria-hidden>
@@ -58,11 +82,15 @@ export function ShellSkeleton() {
         <header className="topbar">
           <div className="topbar__inner" />
         </header>
-        <div className="main__scroll">
-          <Page>
-            <SkeletonRows rows={5} />
-          </Page>
-        </div>
+        {pathname === "/chat" ? (
+          <NewChatSkeleton />
+        ) : (
+          <div className="main__scroll">
+            <Page>
+              <SkeletonRows rows={5} />
+            </Page>
+          </div>
+        )}
       </main>
     </div>
   );

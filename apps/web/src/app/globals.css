@@ -11,6 +11,7 @@
 
 @import "../styles/pages/auth.css";
 @import "../styles/pages/chat.css";
+@import "../styles/pages/flow.css";
 @import "../styles/pages/projects.css";
 @import "../styles/pages/knowledge.css";
 @import "../styles/pages/resources.css";
@@ -35,6 +36,7 @@
 @import "../styles/pages/work.css";
 @import "../styles/pages/requests.css";
 @import "../styles/pages/work-research.css";
+@import "../styles/pages/report.css";
 @import "../styles/pages/appearance.css";
 @import "../styles/pages/inbox.css";
 @import "../styles/pages/shares.css";

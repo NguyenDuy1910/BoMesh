@@ -3476,6 +3476,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace}/artifactTemplates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ready-made templates for generating an artifact.
+         * @description Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `reference/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `reference/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language.
+         */
+        get: operations["ListArtifactTemplates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace}/artifacts": {
         parameters: {
             query?: never;
@@ -3491,7 +3511,7 @@ export interface paths {
         put?: never;
         /**
          * Generate an artifact.
-         * @description Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions' Structured Documents through GetItemContent under the artifact's read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.
+         * @description Starts generation from `kind`, `sourceItems`, `space` and the input-only `generationInstructions`; returns an Operation (`metadata` @type `ArtifactOperationMetadata`, `response` @type `Artifact`). The artifact exists at once with state GENERATING. Non-FILE kinds need module Work on, else 400 FAILED_PRECONDITION reason MODULE_DISABLED. `sourceItems` or a `space` the caller cannot read are 403 PERMISSION_DENIED. With `audience: SPACE`, every source item must be readable by all members of `space`, else 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES (same check as UpdateArtifact). `sourceItems` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. The artifact is never visible through the items API, except its revisions' Structured Documents through GetItemContent under the artifact's read rule. Every `sourceItems` entry must be readable by the caller, else 403 PERMISSION_DENIED. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A QUIZ is written from the full text of the sources its owner can read, as the canonical quiz Markdown whose answer key links every question to its passage (api_design.md "Artifact"; count, difficulty and focus travel in `generationInstructions`); when no source has readable text the operation fails FAILED_PRECONDITION before the model is asked.
          */
         post: operations["CreateArtifact"];
         delete?: never;
@@ -3621,7 +3641,7 @@ export interface paths {
         };
         /**
          * Export an artifact.
-         * @description Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).
+         * @description Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper with its answer key, or a plain document); PDF is that Word document converted by the document converter, which a report's DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).
          */
         get: operations["ExportArtifact"];
         put?: never;
@@ -4709,6 +4729,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/operations/{operation}:watch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stream an operation's live activity.
+         * @description Streams the steps of a running operation as Server-Sent Events, the same transport as ConverseConversation: bearer header (use `fetch` plus the SSE parser, not EventSource), frames `id: <sequence>` (1-based, per connection), `event: <name>`, `data: <JSON>`, and a `: ping` comment every 15 s. Events:
+         *     - `operation.step` — data: `OperationStep`. The same `name` may be sent again with a newer `state`/`count`/`items`/`endTime`; the client replaces the step by `name`, order = first appearance.
+         *     - `operation.progress` — data: `{"progressPercent": 0..100}` (the typed metadata's `progressPercent`).
+         *     - `operation.done` — data: the final `Operation` (`done: true`, with `response` or `error`). The stream closes after it.
+         *     On connect the server first replays every step recorded so far (in order, latest state of each step), then streams live. A done operation sends only `operation.done` and closes. An operation that is not running in this process (the API restarted) is settled as UNAVAILABLE by the Operation rule and sends `operation.done` with that error. Steps are kept in memory while the operation runs in this process and for 60 s after it is done; they are not persisted. Operations started by others → 403; unknown → 404.
+         */
+        get: operations["WatchOperation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5034,6 +5078,40 @@ export interface components {
         ListOperationsResponse: {
             operations?: components["schemas"]["Operation"][];
             nextPageToken?: string;
+        };
+        /** @description One action of a running operation, streamed by WatchOperation as `operation.step`. Output only. The server sends no free-text label: clients label a step from `kind` + `subject` + `count` with a vocabulary shared by chat and Work (api_design.md "Operations", WatchOperation). The same step is re-sent when its `state`, `count`, `items` or `endTime` change; clients replace it by `name`. */
+        OperationStep: {
+            /** @description operations/{operation}/steps/{step}; `step` is a short per-operation sequence (`1`, `2`, …). Order of first appearance is the display order. */
+            readonly name?: string;
+            /**
+             * @description READ a source document; SEARCH the library for a topic; OUTLINE (plan the document); WRITE (text, a chapter, questions, cells); CHECK (solve each question again); SAVE (store the result).
+             * @enum {string}
+             */
+            readonly kind?: "READ" | "SEARCH" | "OUTLINE" | "WRITE" | "CHECK" | "SAVE";
+            /**
+             * @description A step that raises is FAILED before the operation fails; cancelling marks the running step FAILED and the operation CANCELLED.
+             * @enum {string}
+             */
+            readonly state?: "RUNNING" | "DONE" | "FAILED";
+            /** @description Optional; what the step is about — the document title (READ), the topic (SEARCH), the chapter or section title, `Question N`, `Summary`, `References` (WRITE). Absent when the step is about the whole artifact. */
+            readonly subject?: string;
+            /** @description Optional progress inside the step (questions written over requested, questions solved over written, cells done over total). */
+            readonly count?: components["schemas"]["OperationStepCount"];
+            /** @description Optional; documents read (READ) or found (SEARCH) as `workspaces/{workspace}/items/{item}`, only those the caller can read. */
+            readonly items?: string[];
+            /** Format: date-time */
+            readonly startTime?: string;
+            /**
+             * Format: date-time
+             * @description Set once `state` is not RUNNING.
+             */
+            readonly endTime?: string;
+        };
+        OperationStepCount: {
+            /** Format: int32 */
+            readonly done?: number;
+            /** Format: int32 */
+            readonly total?: number;
         };
         /** @description Empty body; the operation is named only by the path. */
         CancelOperationRequest: Record<string, never>;
@@ -7084,6 +7162,7 @@ export interface components {
             readonly text?: string;
             /** @description The Structured Document blocks grounding the text, in citation order. */
             readonly citations?: components["schemas"]["Citation"][];
+            /** @description The artifacts the turn made that the caller may open (the owner's, or a SPACE artifact of a space the caller belongs to); others are not named. */
             readonly artifacts?: string[];
             /** @enum {string} */
             readonly state?: "COMPLETED" | "INTERRUPTED" | "FAILED";
@@ -7157,7 +7236,7 @@ export interface components {
             readonly deleteTime?: string;
             /** Format: date-time */
             readonly purgeTime?: string;
-            /** @description Input only: instructions for the assistant on CreateArtifact. */
+            /** @description Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person's own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`). */
             generationInstructions?: string;
         };
         /** @description Options × criteria matrix (kind EVIDENCE_REVIEW). */
@@ -7201,11 +7280,65 @@ export interface components {
             /** Format: int32 */
             totalSize?: number;
         };
+        /** @description A ready-made way to ask for an artifact (api_design.md "ArtifactTemplate"). Read-only and static per deployment: one per student-report profile (kind DRAFT) and one per quiz template (kind QUIZ), read at startup from the skills' profile files. The client shows title, description, outline and examples, and sends `instructions` as the first lines of CreateArtifact `generationInstructions` before the person's own text. `icon` and `tone` are the look the profile declares for its tile; the client falls back to the kind's icon and a palette colour when they are absent. */
+        ArtifactTemplate: {
+            /** @description workspaces/{workspace}/artifactTemplates/{artifactTemplate}; the id is `<kind lowercase>-<key>` (for example `draft-thesis`). */
+            readonly name?: string;
+            /** @enum {string} */
+            readonly kind?: "DRAFT" | "QUIZ";
+            /** @description The profile key (`thesis`, `exam`, …), as written in the `Report:` line or the quiz template file. */
+            readonly key?: string;
+            /** @description Display title keyed by language (`vi`, `en`). */
+            readonly title?: {
+                [key: string]: string;
+            };
+            /** @description One sentence on when to use it, keyed by language. */
+            readonly description?: {
+                [key: string]: string;
+            };
+            /** @description The `Key: value` lines the client puts first in `generationInstructions` (for example `Report: thesis`). */
+            readonly instructions?: string;
+            /** @description Example topics or sentences keyed by language; each is a verbatim fill-in for the composer. */
+            readonly examples?: {
+                [key: string]: string;
+            }[];
+            /** @description Optional; the icon of the template's tile, a name from the client's icon set: `file-text`, `book-open`, `layers`, `graduation-cap`, `briefcase`, `clock`, `zap`, `trending-up`, `target`. A name the client does not know is shown as the kind's icon. */
+            readonly icon?: string;
+            /** @description Optional; the colour of the template's tile, a CSS tone name rather than an enum: one of `blue`, `orange`, `green`, `purple`, `red`, `pink`, `teal`, `amber` (the client's `--tone-<name>-bg` / `--tone-<name>-fg` pair). Absent → the client picks a palette colour by the template's index. */
+            readonly tone?: string;
+            /** @description DRAFT only; what the finished document contains. */
+            readonly outline?: components["schemas"]["ArtifactTemplateOutline"];
+            /** @description QUIZ only; the `Key: value` request options this template preselects (`questions`, `difficulty`, `minutes`). */
+            readonly options?: {
+                [key: string]: string;
+            };
+        };
+        /** @description Shape of a student-report profile. */
+        ArtifactTemplateOutline: {
+            /** @description Cover parts in order (`school`, `faculty`, `title`, `supervisor`, `students`, `place_date`). */
+            readonly cover?: string[];
+            /** @description Front-matter parts in order (`declaration`, `acknowledgements`, `summary`, `contents`, …). */
+            readonly front?: string[];
+            readonly chapters?: components["schemas"]["ArtifactTemplateChapterRange"];
+        };
+        ArtifactTemplateChapterRange: {
+            /** Format: int32 */
+            readonly min?: number;
+            /** Format: int32 */
+            readonly max?: number;
+        };
+        ListArtifactTemplatesResponse: {
+            artifactTemplates?: components["schemas"]["ArtifactTemplate"][];
+            nextPageToken?: string;
+        };
         /** @description Operation.metadata for CreateArtifact / ReviseArtifact. */
         ArtifactOperationMetadata: {
             /** @description workspaces/{workspace}/artifacts/{artifact} */
             artifact?: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Only rises; a coarse completion figure for clients that poll. The stage itself (which document is being read, which chapter is being written, questions checked so far) is not derived from it any more: WatchOperation streams typed `OperationStep` events and clients label those. Bands, for reference (api_design.md "Artifact", Progress): QUIZ: 0-30 reading sources, 30-80 writing (30 + 50·questions closed/written), 80-95 checking each question by solving it again, 95 storing. A report (a DRAFT asked with a `Report:` line): 0-10 reading sources, 10-25 planning the outline (25: the outline is saved as the first revision), 25-95 writing (25 + 70·sections written/sections to write). Other DRAFTs, STUDY_GUIDE, FILE: 30 retrieved, 30-84 writing by length, 95 storing. EVIDENCE_REVIEW: 0-90 by cells done. 100 when finished.
+             */
             progressPercent?: number;
             /** Format: date-time */
             createTime?: string;
@@ -7215,6 +7348,7 @@ export interface components {
             etag?: string;
         };
         ReviseArtifactRequest: {
+            /** @description What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored; a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT. */
             instructions?: string;
             cells?: components["schemas"]["EvidenceReviewCellKey"][];
             /** @description Optional current artifact etag; mismatch is 409 ABORTED. */
@@ -16092,6 +16226,40 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
+    ListArtifactTemplates: {
+        parameters: {
+            query?: {
+                /** @description Maximum results to return; default 50, maximum 1000 (larger values are coerced to 1000). Negative is INVALID_ARGUMENT. */
+                pageSize?: components["parameters"]["PageSize"];
+                /** @description Token from a previous response's `nextPageToken`. All other parameters must match the call that produced it. */
+                pageToken?: components["parameters"]["PageToken"];
+                /** @description AIP-160 filter expression. Each List method documents the fields it accepts. */
+                filter?: components["parameters"]["Filter"];
+            };
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListArtifactTemplatesResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     ListArtifacts: {
         parameters: {
             query?: {
@@ -18820,6 +18988,32 @@ export interface operations {
         responses: {
             200: components["responses"]["Empty"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    WatchOperation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Operation ID. */
+                operation: components["parameters"]["PathOperation"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description SSE stream of operation events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["PermissionDenied"];
             404: components["responses"]["NotFound"];

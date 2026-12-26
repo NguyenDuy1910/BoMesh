@@ -32,6 +32,8 @@
 
 /* ───── Suggestions under the composer: short labels (the question or workflow shows on hover) ───── */
 .chat-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* Held while what decides the row loads: placeholder labels of the same height (34px), so the row lands without moving what follows. */
+.chat-starter--skel { display: block; height: 34px; border-radius: var(--radius-full); }
 .chat-starter {
   display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 34px; padding: 0 14px;
   border-radius: var(--radius-full); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border);
@@ -55,7 +57,7 @@
 .chat-composer__bar { display: flex; align-items: center; gap: 4px; margin-left: -6px; min-width: 0; }
 .chat-composer__send { border-radius: var(--radius-full); }
 .chat-composer__count { margin-right: 4px; }
-.chat-composer__files { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 2px; }
+.chat-composer__files { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .chat-scope { max-width: 260px; --button-fg: var(--muted); }
 .chat-scope > span { overflow: hidden; text-overflow: ellipsis; }
 .chat-scope--on { --button-bg: var(--accent-soft); --button-bg-hover: var(--accent-soft-hover); --button-fg: var(--accent-soft-foreground); }
@@ -69,22 +71,61 @@
 .chat-modes .tabs__tab { height: 38px; padding: 0 12px; gap: 7px; font-size: var(--text-md); }
 .chat-modes .tabs__tab > .i { color: var(--muted); transition: color var(--dur-fast); }
 .chat-modes .tabs__tab[data-selected="true"] > .i, .chat-modes .tabs__tab:hover > .i { color: var(--foreground); }
-/* Practice sets up in the box (PracticeBox): a drop zone until a document is chosen; then the options as small labelled
-   toggle groups that wrap, with one line on what the format means; the bar holds Add and the one primary. */
+/* A job's composer (ModeComposer, preview chat-modes.js; contract §H): Ask's composer, unchanged in shape — file cards
+   above the text, the chosen template's examples under it, then the bar: Add documents · the setup chips · the one
+   primary; under the bar, at most one muted line. */
 .chat-composer--mode.is-invalid { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent); }
-.cm-drop { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 20px 16px 18px; border: 1px dashed var(--border); border-radius: var(--radius-xl); text-align: center; }
-.cm-drop__icon { width: 20px; height: 20px; margin-bottom: 6px; color: var(--muted); }
-.cm-drop__title { margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-medium); }
-.cm-drop__note { margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.cm-drop__acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
-.cm-rows { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 20px; padding: 6px 2px 2px; }
-.cm-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.cm-row__label { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
-.cm-rows__note { flex-basis: 100%; margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.cm-add { flex: none; }
+.cm-add-menu { max-width: min(360px, calc(100vw - 24px)); }
+/* The setup chips (ComposerChips): quiet, one line each, after Add. A value chip says a choice and takes it away with ×;
+   a pick chip opens its tiny picker in place. Nothing in the bar but the primary is solid. */
+.cm-chip { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 28px; padding: 0 9px; border-radius: var(--radius-full); background: var(--default-soft); color: var(--foreground); font-size: var(--text-sm); line-height: 1; white-space: nowrap; }
+.cm-chip:has(> .cm-chip__x) { padding-right: 2px; }
+.cm-chip__icon, .cm-chip__prefix, .cm-chip__caret { flex: none; color: var(--muted); }
+.cm-chip__label { min-width: 0; }
+.cm-chip--pick { cursor: pointer; transition: background-color var(--dur-fast); }
+.cm-chip--pick:hover, .cm-chip--pick[data-pressed="true"], .cm-chip--pick[data-open="true"] { background: var(--default); }
+.cm-chip--pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.cm-chip.is-busy { color: var(--muted); }
+.cm-chip .spinner { width: 12px; height: 12px; }
+.cm-chip__x { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: var(--radius-full); color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
+.cm-chip__x:hover { background: var(--default); color: var(--foreground); }
+.cm-chip__x:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.cm-pick { min-width: 220px; }
+/* The one muted line under the bar: the chosen type's outline (chapters, then the front parts). */
+.cm-caption { margin: -2px 0 0; padding: 0 2px 2px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The chosen template's examples under the text: "Try:" then the sentence, each a chip that fills the box. */
+.cm-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 2px; padding: 0; list-style: none; }
+.cm-examples > li { min-width: 0; max-width: 100%; }
+.cm-example { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 4px 10px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); text-align: left; transition: background-color var(--dur-fast), color var(--dur-fast); }
+.cm-example:hover { background: var(--default-soft); color: var(--foreground); }
+.cm-example:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.cm-example__try { flex: none; font-weight: var(--weight-medium); }
+.cm-example__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-go { flex: none; margin-left: 4px; }
 .cm-err { margin: -8px 0 0; padding: 0 18px; }
 .cm-err:focus { outline: none; }
 .cm-gone { display: flex; align-items: center; gap: 6px; margin: -8px 0 0; padding: 0 18px; font-size: var(--text-xs); color: var(--muted); }
+/* The template strip under a job's composer (TemplateStrip; contract §H): a caption, then one row of tiles that scrolls
+   sideways and snaps; the edges fade where there is more; chevrons appear on hover while it overflows. While one tile
+   is chosen the others dim a little. Tiles are 184px wide (148 on phones), 16px apart: four and a bit fit the 880px
+   column, so the row says it scrolls. The row's own outline is off: the tiles carry the focus ring. */
+.tpl-strip { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+.tpl-strip__title { margin: 0; text-align: center; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
+.tpl-strip__frame { position: relative; margin: 0 -4px; }
+.tpl-strip__row { display: flex; gap: 16px; padding: 4px 4px 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scroll-padding-inline: 4px; scrollbar-width: none; outline: none; }
+.tpl-strip__row::-webkit-scrollbar { display: none; }
+.tpl-strip__row > .tpl { flex: none; width: 184px; scroll-snap-align: start; }
+.tpl-strip__frame.can-prev > .tpl-strip__row { mask-image: linear-gradient(to right, transparent, #000 36px); }
+.tpl-strip__frame.can-next > .tpl-strip__row { mask-image: linear-gradient(to left, transparent, #000 36px); }
+.tpl-strip__frame.can-prev.can-next > .tpl-strip__row { mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
+.tpl-strip.has-selected .tpl:not(.is-selected) { opacity: .85; }
+.tpl-strip__nav { position: absolute; top: 73px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surface); color: var(--foreground); box-shadow: var(--lift-shadow), inset 0 0 0 1px var(--card-border); opacity: 0; pointer-events: none; transform: translateY(-50%); transition: opacity 180ms var(--ease-out); }
+.tpl-strip__nav--prev { left: 0; }
+.tpl-strip__nav--next { right: 0; }
+@media (hover: hover) {
+  .tpl-strip__frame.can-prev:hover > .tpl-strip__nav--prev, .tpl-strip__frame.can-next:hover > .tpl-strip__nav--next { opacity: 1; pointer-events: auto; }
+}
 
 /* Scope picker (Popover): one "Search in" choice; "Specific knowledge bases" reveals a checklist */
 .chat-scope-pop { display: flex; flex-direction: column; gap: 4px; min-width: min(320px, 100%); }
@@ -125,7 +166,7 @@
 .chat-msg { min-width: 0; }
 .chat-msg--user { display: flex; justify-content: flex-end; }
 .chat-user { max-width: min(80%, 600px); display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 0; }
-.chat-user__files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+.chat-user__files { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .chat-bubble { padding: 10px 16px; border-radius: var(--radius-3xl); background: var(--default); color: var(--default-foreground); font-size: 15px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .chat-user__actions { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-fast); }
 .chat-user:hover .chat-user__actions, .chat-user:focus-within .chat-user__actions { opacity: 1; }
@@ -337,23 +378,56 @@
 .wk-card--work { color: var(--foreground); text-decoration: none; padding-right: 14px; }
 .wk-card__go { flex: none; color: var(--muted); }
 
-/* Attachments and context chips */
+/* The "Editing …" context chip above the thread composer */
 .wk-chip { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: 300px; height: 32px; padding: 0 4px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-size: 12px; line-height: 16px; overflow: hidden; color: var(--foreground); }
 .wk-chip:not(:has(.wk-chip__x)) { padding-right: 10px; }
-a.wk-chip:hover { background: var(--default); }
 .wk-chip .file-icon--sm { width: 24px; height: 24px; }
-.wk-chip > .i { margin: 0 4px; color: var(--muted); }
 .wk-chip__name { font-weight: 500; }
 .wk-chip__meta { color: var(--muted); white-space: nowrap; flex: none; max-width: 140px; }
 .wk-chip__x { display: grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full); color: var(--muted); flex: none; }
 .wk-chip__x:hover { background: var(--default); color: var(--foreground); }
-.wk-chip__bar { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); transition: width var(--dur) var(--ease-out); }
-.wk-chip.is-ref, .wk-chip--ctx { background: var(--accent-soft); }
+.wk-chip--ctx { background: var(--accent-soft); }
 .wk-chip--ctx .wk-chip__meta { order: -1; margin-left: 2px; color: var(--accent-soft-foreground); font-weight: 500; }
 .wk-chip--ctx .file-icon { order: -2; }
-.wk-chip.is-locked { opacity: 0.7; }
-.wk-chip.is-err { background: var(--danger-soft); color: var(--danger-soft-foreground); }
-.wk-chip.is-err > .i, .wk-chip.is-err .wk-chip__meta { color: var(--danger-soft-foreground); }
+/* File card (FileCard, preview chat-files.js fileCard): one small box per attached file — in Ask's composer, the job
+   composer, a sent message and a run's request. On top the document itself in a 16:10 frame (its cover from
+   resources.css's .doc-thumb: the first page, slide, sheet or picture; the type tile until the cover is made), under it
+   the name and one muted line (state, or type · collection / size); × in the corner on hover or focus (always on
+   touch); the whole card opens the document preview. 152 px wide, the same height in every state. */
+.file-card { position: relative; display: flex; flex-direction: column; flex: none; width: 152px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); color: var(--foreground); text-align: left; overflow: hidden; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
+.file-card__media { position: relative; border-bottom: 1px solid var(--separator); }
+.file-card__media .doc-cover__paper { top: 8px; left: 12px; right: 12px; }
+.file-card__media .doc-cover__slide { inset: 8px 10px; }
+.file-card__media .doc-cover__text { font-size: 6px; line-height: 8px; }
+.file-card__media .doc-cover__text .doc-cover__title { font-size: 8px; line-height: 10px; }
+.file-card__media .doc-cover__grid { font-size: 7px; line-height: 10px; }
+.file-card__media .doc-cover__grid th, .file-card__media .doc-cover__grid td { max-width: 48px; padding: 2px 4px; }
+.file-card__media .doc-cover__grid th { font-size: 6px; }
+.file-card__body { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 10px 8px; }
+.file-card__name { font-size: var(--text-sm); line-height: 18px; font-weight: var(--weight-medium); }
+.file-card__meta { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
+.file-card__meta .spinner, .file-card__meta > .i { flex: none; }
+.file-card__meta .spinner { width: 11px; height: 11px; }
+.file-card__open { position: absolute; inset: 0; border-radius: inherit; cursor: pointer; }
+.file-card__open:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.file-card.is-open:hover { border-color: color-mix(in oklab, var(--accent) 28%, var(--border)); box-shadow: var(--lift-shadow); }
+.file-card__x { position: absolute; top: 6px; right: 6px; z-index: 1; display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); background: var(--surface); box-shadow: 0 0 0 1px var(--separator); color: var(--muted); opacity: 0; transition: opacity var(--dur-fast), background-color var(--dur-fast), color var(--dur-fast); }
+.file-card:hover .file-card__x, .file-card:focus-within .file-card__x { opacity: 1; }
+@media (hover: none) { .file-card__x { opacity: 1; } }
+.file-card__x:hover { background: var(--default); color: var(--foreground); }
+.file-card__x:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.file-card__bar { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); transition: width 160ms linear; }
+.file-card.is-busy .file-card__name { color: var(--muted); }
+.file-card.is-locked { opacity: 0.7; }
+.file-card__warn { color: var(--muted); }
+/* The unfinished file a report continues from says *Your draft*; a file work can't use, why; one that can't attach, why. */
+.file-card.is-draft .file-card__body { background: var(--accent-soft); }
+.file-card.is-draft .file-card__meta { font-weight: var(--weight-medium); color: var(--accent-soft-foreground); }
+.file-card.is-bad .file-card__body { background: var(--warning-soft); }
+.file-card.is-bad .file-card__warn, .file-card.is-bad .file-card__meta { color: var(--warning-soft-foreground); }
+.file-card.is-err .file-card__body { background: var(--danger-soft); }
+.file-card.is-err .file-card__warn, .file-card.is-err .file-card__meta { color: var(--danger-soft-foreground); }
+@media (prefers-reduced-motion: reduce) { .file-card, .file-card__x, .file-card__bar { transition: none; } }
 .wk-drop { position: absolute; inset: 8px; z-index: var(--z-sticky); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-radius: var(--radius-3xl); background: color-mix(in oklab, var(--background) 88%, transparent); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent-soft-foreground); pointer-events: none; }
 /* Suggested changes for the open file, above the thread composer */
 .wk-quick { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -472,6 +546,8 @@ a.wk-chip:hover { background: var(--default); }
   .chat-composer--mode .chat-composer__bar { flex-wrap: wrap; row-gap: 8px; }
   .chat-composer--mode .chat-composer__bar > .grow { display: none; }
   .cm-go { width: 100%; margin-left: 0; }
+  .tpl-strip__row > .tpl { width: 148px; }
+  .tpl-strip__row { scroll-snap-type: x proximity; }
   .cm-err, .cm-gone { padding: 0 6px; }
   .chat-answer { font-size: 15px; }
   .chat-actions .button { min-width: 40px; min-height: 40px; }

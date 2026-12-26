@@ -18,8 +18,8 @@
 
   /** New members: three steps, each done by doing it for real (a question asked, a document opened, one saved), each with one
       button while it's open: Ask focuses the composer, Browse opens Knowledge, Find one opens Knowledge and says where Save is.
-      Once all three are done it says so until the member hides it. */
-  function gettingStarted() {
+      Once all three are done it says so until the member hides it. `cls`: New chat's arrival class (core/ui.js arrival). */
+  function gettingStarted(cls = '') {
     if (!isNew() || startHidden()) return '';
     const steps = [
       { done: myConvs().some(c => c.messages?.length), title: 'Ask your first question', desc: 'Every answer shows the documents it comes from.', action: btn('Ask', { size: 'sm', act: 'onb-ask' }) },
@@ -28,7 +28,7 @@
     ];
     const done = steps.filter(s => s.done).length;
     if (done === steps.length) {
-      return `<section class="onb-start onb-start--done" aria-labelledby="onb-start-title">
+      return `<section class="${cx('onb-start', 'onb-start--done', cls)}" aria-labelledby="onb-start-title">
         <div class="onb-start__head">
           <span class="onb-start__ok" aria-hidden="true">${ic('check', 'i-sm')}</span>
           <div class="grow"><h2 class="onb-start__title" id="onb-start-title">You’re all set</h2><p class="onb-start__desc">You’ve asked, read and saved.</p></div>
@@ -36,7 +36,7 @@
         </div>
       </section>`;
     }
-    return `<section class="onb-start" aria-labelledby="onb-start-title">
+    return `<section class="${cx('onb-start', cls)}" aria-labelledby="onb-start-title">
       <div class="onb-start__head">
         <div class="grow"><h2 class="onb-start__title" id="onb-start-title">Getting started</h2><p class="onb-start__desc"><span>${esc(`${done} of ${steps.length} done`)}</span><span class="res-dot" aria-hidden="true">·</span>${linkBtn('Take the tour', { act: 'onb-tour' })}</p></div>
         <div class="progress-bar onb-start__bar" role="progressbar" aria-valuemin="0" aria-valuemax="${steps.length}" aria-valuenow="${done}" aria-label="Getting started"><span class="progress-bar__fill" style="width:${Math.round((done / steps.length) * 100)}%"></span></div>

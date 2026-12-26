@@ -1,17 +1,20 @@
 "use client";
 
-import { Button, Input, Label, Skeleton, TextArea, TextField } from "@heroui/react";
-import { Check, EyeOff, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert, Users, X } from "lucide-react";
-import { useState } from "react";
+import { Button, Dropdown, Input, Label, Skeleton, TextArea, TextField } from "@heroui/react";
+import { ArrowLeft, Check, Download, EyeOff, FileText, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert, Users, X } from "lucide-react";
+import { useState, type FormEvent } from "react";
 
 import { Callout, confirm, ErrorState, IconButton, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 
+import type { DownloadFormat } from "../actions";
 import { isSpaceStaff } from "../kinds";
 import { useArtifactText } from "../queries";
-import { parseQuiz, QUIZ_KEYS, serializeQuiz, type QuizQuestion } from "../quiz";
+import { parseQuiz, QUIZ_KEYS, replaceInstructions, serializeQuiz, type QuizQuestion } from "../quiz";
+import { MathText } from "./MathText";
+import { QuestionSource, scrollToTop } from "./paper";
 import { QuizTake } from "./QuizTake";
 import type { WorkViewProps } from "./WorkItemPage";
 import { WorkMarkdown } from "./WorkMarkdown";
@@ -37,11 +40,17 @@ export function QuizActions({ artifact: a, canEdit, space, actions }: WorkViewPr
   );
 }
 
-/** Quiz: answer key for the teaching team, the cover, paper and graded paper for everyone taking it (preview `renderQuiz`). */
+/**
+ * Quiz: the cover, paper and graded paper for everyone taking it (preview `renderQuiz`); the questions with their
+ * answer key for whoever may change them — the teaching team of its space always, its owner from *View and edit* on
+ * the cover or the graded paper, and back.
+ */
 export function QuizView(props: WorkViewProps) {
   const { artifact: a, canEdit, space } = props;
   const text = useArtifactText(a);
   const w = useMessages(workText);
+  /* Kept above the attempt (which restarts with each revision), so an edit leaves its owner in the editing view. */
+  const [editing, setEditing] = useState(false);
   if (text.isPending && a.revision) return <SkeletonRows rows={6} />;
   if (text.isError)
     return (a.hiddenSourceCount ?? 0) > 0 ? (
@@ -60,11 +69,16 @@ export function QuizView(props: WorkViewProps) {
       </div>
     );
   if (canEdit && isSpaceStaff(space)) return <StaffView {...props} questions={qs} />;
+  const show = (next: boolean) => {
+    setEditing(next);
+    scrollToTop({ focus: next ? "#quiz-edit-back" : "#quiz-edit" });
+  };
+  if (canEdit && editing) return <StaffView {...props} questions={qs} onBack={() => show(false)} />;
   // A new revision starts a new attempt.
-  return <QuizTake key={a.revision} {...props} questions={qs} />;
+  return <QuizTake key={a.revision} {...props} questions={qs} onEdit={canEdit ? () => show(true) : undefined} />;
 }
 
-/* ═══════════════ Teaching team: questions with the answer key ═══════════════ */
+/* ═══════════════ Questions with the answer key: the teaching team, and a quiz's owner ═══════════════ */
 
 interface EditState {
   id: string;
@@ -76,12 +90,25 @@ interface EditState {
   err: string;
 }
 
-function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & { questions: QuizQuestion[] }) {
-  const t = useMessages(workText).quiz;
+/**
+ * Every question with its answer, explanation and source (or *General knowledge*), each to edit, replace by a new one
+ * written in its place, or delete; and Add question. Each change is a new revision (CommitArtifact; a replacement is
+ * ReviseArtifact `Replace: N`). `onBack`: the owner came from the cover and goes back to it; without it this is the
+ * teaching team's page, with the quiz's publication state.
+ */
+function StaffView({ artifact: a, space, actions, questions, onBack }: WorkViewProps & { questions: QuizQuestion[]; onBack?: () => void }) {
+  const w = useMessages(workText);
+  const t = w.quiz;
+  /** The question open in the editor, with the values it opens with (what is typed lives in the editor, so a key
+   *  press redraws the editor alone, never the whole list of questions). */
   const [edit, setEdit] = useState<EditState | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  /** The question a new one is being asked for (how it should differ is typed in its form). */
+  const [replacing, setReplacing] = useState<string | null>(null);
   const published = a.audience === "SPACE";
   const generating = a.state === "GENERATING";
+  /* The key is one line per question: a line break typed into a field becomes a space. */
+  const oneLine = (s: string) => s.trim().replace(/\s+/g, " ");
 
   const save = async (next: QuizQuestion[], summary: string) => {
     try {
@@ -93,15 +120,10 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
     }
   };
 
-  const saveEdit = async () => {
-    if (!edit) return;
-    if (!edit.q.trim() || edit.options.some((o) => !o.trim())) {
-      setEdit({ ...edit, err: t.fillAll });
-      return;
-    }
+  const saveEdit = async (edit: EditState) => {
     // An edit keeps the question's part and source; a new question joins the last part, where it is added.
     const kept = edit.isNew ? { topic: questions.at(-1)?.topic } : questions.find((x) => x.id === edit.id);
-    const q: QuizQuestion = { ...kept, id: edit.id, q: edit.q.trim(), options: edit.options.map((o) => o.trim()), answer: edit.answer, explain: edit.explain.trim() };
+    const q: QuizQuestion = { ...kept, id: edit.id, q: oneLine(edit.q), options: edit.options.map(oneLine), answer: edit.answer, explain: oneLine(edit.explain) };
     const next = edit.isNew ? [...questions, q] : questions.map((x) => (x.id === edit.id ? q : x));
     const i = next.findIndex((x) => x.id === edit.id);
     if (await save(next, edit.isNew ? t.addedSummary : t.editedSummary(i + 1))) {
@@ -118,12 +140,10 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
     if (await save(next, t.removed(i + 1)))
       toast(t.removed(i + 1), { undo: () => void save(questions, t.restoredSummary(i + 1)) });
   };
-  const regen = async (q: QuizQuestion, i: number) => {
+  const regen = async (q: QuizQuestion, i: number, note: string) => {
+    setReplacing(null);
     setBusy(q.id);
-    const ok = await actions.revise(
-      { instructions: `Replace only question ${i + 1} (“${q.q}”) with a different question from the materials. Keep every other question and the answer key format exactly as they are.` },
-      { failure: t.replaceFailed },
-    );
+    const ok = await actions.revise({ instructions: replaceInstructions(i + 1, note) }, { failure: t.replaceFailed });
     setBusy(null);
     if (ok) toast(t.replaced);
   };
@@ -136,8 +156,40 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
 
   return (
     <>
+      <div className="quiz-edit-bar">
+        {onBack ? (
+          <Button id="quiz-edit-back" size="sm" variant="ghost" className="button--muted" onPress={onBack}>
+            <ArrowLeft className="i" aria-hidden />
+            {t.backToQuiz}
+          </Button>
+        ) : null}
+        <span className="grow" />
+        <Dropdown>
+          <Button size="sm" variant="secondary">
+            <Download className="i" aria-hidden />
+            {t.download}
+          </Button>
+          <Dropdown.Popover placement="bottom end">
+            <Dropdown.Menu aria-label={t.download} onAction={(key) => void actions.download(String(key) as DownloadFormat)}>
+              <Dropdown.Item id="word" textValue={w.item.downloadWord}>
+                <FileText className="i" aria-hidden />
+                <Label>{w.item.downloadWord}</Label>
+              </Dropdown.Item>
+              <Dropdown.Item id="pdf" textValue={w.item.downloadPdf}>
+                <Download className="i" aria-hidden />
+                <Label>{w.item.downloadPdf}</Label>
+              </Dropdown.Item>
+            </Dropdown.Menu>
+          </Dropdown.Popover>
+        </Dropdown>
+      </div>
       <div className="quiz-status">
-        {published ? (
+        {onBack ? (
+          <>
+            <Pencil className="i i-sm" aria-hidden />
+            <span>{t.editLead}</span>
+          </>
+        ) : published ? (
           <>
             <Users className="i i-sm" aria-hidden />
             <span>
@@ -154,7 +206,7 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
       <div className="quiz-list" translate="no">
         {questions.map((q, i) =>
           edit && edit.id === q.id ? (
-            <QuestionEditor key={q.id} state={edit} index={i} onChange={setEdit} onSave={() => void saveEdit()} onCancel={() => setEdit(null)} />
+            <QuestionEditor key={q.id} initial={edit} index={i} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} />
           ) : busy === q.id ? (
             <div key={q.id} className="card quiz-q" aria-busy="true">
               <Skeleton className="skeleton--line" style={{ width: "70%" }} />
@@ -165,10 +217,18 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
             <div key={q.id} className="card quiz-q">
               <div className="quiz-q__head">
                 <span className="quiz-q__n">{i + 1}</span>
-                <div className="quiz-q__text">{q.q}</div>
+                <div className="quiz-q__text">
+                  <MathText text={q.q} />
+                </div>
                 <div className="quiz-q__acts" translate="yes">
                   <IconButton icon={Pencil} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
-                  <IconButton icon={RefreshCw} tip={t.regenerate} size="sm" onPress={() => void regen(q, i)} isDisabled={!!edit || !!busy || generating} />
+                  <IconButton
+                    icon={RefreshCw}
+                    tip={t.regenerate}
+                    size="sm"
+                    onPress={() => setReplacing(replacing === q.id ? null : q.id)}
+                    isDisabled={!!edit || !!busy || generating}
+                  />
                   <IconButton icon={Trash2} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
                 </div>
               </div>
@@ -176,7 +236,9 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
                 {q.options.map((o, j) => (
                   <li key={j} className={`quiz-key__opt${j === q.answer ? " is-correct" : ""}`}>
                     <span className="quiz-opt__key">{QUIZ_KEYS[j]}</span>
-                    <span className="grow">{o}</span>
+                    <span className="grow">
+                      <MathText text={o} />
+                    </span>
                     {j === q.answer ? (
                       <span className="quiz-key__tag" translate="yes">
                         <Check className="i i-sm" aria-hidden />
@@ -186,16 +248,20 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
                   </li>
                 ))}
               </ol>
-              {q.explain ? <div className="quiz-q__explain">{q.explain}</div> : null}
-              {q.answer < 0 ? (
-                <div className="quiz-q__foot" translate="yes">
-                  <span className="t-xs muted">{t.noAnswer}</span>
+              {q.explain ? (
+                <div className="quiz-q__explain">
+                  <MathText text={q.explain} />
                 </div>
               ) : null}
+              <div className="quiz-q__foot" translate="yes">
+                {q.answer < 0 ? <span className="t-xs muted">{t.noAnswer}</span> : null}
+                <QuestionSource source={q.source} />
+              </div>
+              {replacing === q.id ? <ReplaceForm onSubmit={(note) => void regen(q, i, note)} onCancel={() => setReplacing(null)} /> : null}
             </div>
           ),
         )}
-        {edit?.isNew ? <QuestionEditor state={edit} index={questions.length} onChange={setEdit} onSave={() => void saveEdit()} onCancel={() => setEdit(null)} /> : null}
+        {edit?.isNew ? <QuestionEditor key={edit.id} initial={edit} index={questions.length} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} /> : null}
       </div>
       {edit ? null : (
         <div className="quiz-add">
@@ -209,9 +275,44 @@ function StaffView({ artifact: a, space, actions, questions }: WorkViewProps & {
   );
 }
 
-function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state: EditState; index: number; onChange: (s: EditState) => void; onSave: () => void; onCancel: () => void }) {
+/** How the new question should differ (optional), then the request for it. */
+function ReplaceForm({ onSubmit, onCancel }: { onSubmit: (note: string) => void; onCancel: () => void }) {
   const t = useMessages(workText).quiz;
+  const [note, setNote] = useState("");
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    onSubmit(note);
+  };
+  return (
+    <form className="quiz-replace" translate="yes" onSubmit={submit} onKeyDown={(e) => e.key === "Escape" && onCancel()}>
+      <TextField className="field" value={note} onChange={setNote} autoFocus>
+        <Label>
+          {t.replaceNote} <span className="label__opt">{t.optional}</span>
+        </Label>
+        <Input placeholder={t.replaceNotePlaceholder} maxLength={200} />
+      </TextField>
+      <div className="quiz-edit__foot">
+        <span className="grow" />
+        <Button variant="ghost" onPress={onCancel}>
+          {t.cancel}
+        </Button>
+        <Button variant="primary" type="submit">
+          <RefreshCw className="i" aria-hidden />
+          {t.replaceGo}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function QuestionEditor({ initial, index, onSave, onCancel }: { initial: EditState; index: number; onSave: (s: EditState) => void; onCancel: () => void }) {
+  const t = useMessages(workText).quiz;
+  const [e, onChange] = useState(initial);
   const missing = e.err ? e.options.map((o) => !o.trim()) : [];
+  const save = () => {
+    if (!e.q.trim() || e.options.some((o) => !o.trim())) onChange({ ...e, err: t.fillAll });
+    else onSave(e);
+  };
   return (
     <div className="card quiz-q quiz-q--edit" translate="yes">
       <div className="t-subheading">{e.isNew ? t.newQuestion : t.editQuestion(index + 1)}</div>
@@ -255,7 +356,7 @@ function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state
         <Label>
           {t.explanation} <span className="label__opt">{t.optional}</span>
         </Label>
-        <TextArea rows={2} translate="no" />
+        <TextArea rows={3} translate="no" />
         <span className="description">{t.explanationHelp}</span>
       </TextField>
       {e.err ? (
@@ -269,7 +370,7 @@ function QuestionEditor({ state: e, index, onChange, onSave, onCancel }: { state
         <Button variant="ghost" onPress={onCancel}>
           {t.cancel}
         </Button>
-        <Button variant="primary" onPress={onSave}>
+        <Button variant="primary" onPress={save}>
           {t.save}
         </Button>
       </div>

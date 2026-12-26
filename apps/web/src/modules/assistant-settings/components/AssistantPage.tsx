@@ -11,7 +11,7 @@ import { assistantSettingsText } from "@/i18n/messages/assistant-settings";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
-import { useWorkspace } from "@/lib/workspace";
+import { patchWorkspaceContext, useWorkspace } from "@/lib/workspace";
 import { chatKeys, getAssistant } from "@/modules/chat/api";
 import { SideDrawer } from "@/modules/people/components/SideDrawer";
 import { useRolesQuery } from "@/modules/people/queries";
@@ -134,6 +134,8 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
       const { body, updateMask } = toPatch(draft, published);
       const saved = await updateAssistant(ws, body, updateMask);
       qc.setQueryData(chatKeys.assistant(ws), saved);
+      // New chat's heading is drawn from the copy kept with the workspace context: it follows at once.
+      patchWorkspaceContext(qc, { assistant: saved });
       toast(t.page.published, { action: { label: t.page.openChat, onPress: () => router.push("/chat") } });
     } catch (error) {
       toast(errorMessage(error), { tone: "danger" });

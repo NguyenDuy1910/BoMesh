@@ -11,13 +11,20 @@ import { useMemberHome } from "@/modules/member-home/queries";
 /**
  * Onboarding (preview `features/onboarding.js`, docs/NEW_CHAT.md): what a new member needs to learn the workspace, and
  * nothing for everyone else. New chat greets a new member by name and shows Getting started under its composer; the
- * landing's first visit offers the product tour (`WelcomeCard`). Everything comes from the member's read model
- * (`GetMemberHome`); hiding Getting started is a preference of this device.
+ * landing's first visit offers the product tour (`WelcomeCard`). Whether someone is new comes from their membership's
+ * `joinTime` (the kept workspace context, so it is known at the first paint); Getting started's steps from the member's
+ * read model (`GetMemberHome`); hiding Getting started is a preference of this device.
  */
 
 const DAY = 86_400_000;
 /** How long a member counts as new (`joinTime`). */
 const NEW_FOR = 30 * DAY;
+
+/** In their first 30 days since `joinTime` (an unknown join time is not new). */
+export function isNewMember(joinTime: string | undefined, now = Date.now()): boolean {
+  const joined = Date.parse(joinTime ?? "");
+  return Number.isFinite(joined) && now - joined < NEW_FOR;
+}
 
 /** Getting started's three steps, each done by doing it for real. */
 export interface StartSteps {
@@ -62,9 +69,9 @@ function useStartHidden(): [boolean, (hidden: boolean) => void] {
 }
 
 export interface Onboarding {
-  /** The member's read model (pending until it has loaded). */
+  /** The member's read model (pending until it has loaded): Getting started's steps. */
   home: UseQueryResult<MemberHome>;
-  /** In their first 30 days. */
+  /** In their first 30 days (known at once: the membership's `joinTime`; never a visitor). */
   isNew: boolean;
   steps: StartSteps;
   /** Getting started is on New chat (a new member who hasn't hidden it; done or not). */
@@ -76,11 +83,11 @@ export interface Onboarding {
 
 /** The signed-in member's onboarding state (preview `X.onboarding.isNew` and Getting started's steps). */
 export function useOnboarding({ enabled = true }: { enabled?: boolean } = {}): Onboarding {
+  const { member } = useWorkspace();
   const home = useMemberHome({ enabled });
   const [hidden, setHidden] = useStartHidden();
   const data = home.data;
-  const joined = Date.parse(data?.joinTime ?? "");
-  const isNew = Number.isFinite(joined) && Date.now() - joined < NEW_FOR;
+  const isNew = isNewMember(member?.joinTime);
   const steps = {
     asked: (data?.counts?.conversationCount ?? 0) > 0,
     opened: (data?.continue?.recentItems?.length ?? 0) > 0,

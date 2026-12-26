@@ -12,7 +12,8 @@ import { useMessages } from "@/lib/i18n";
 
 import { flagged, isLocked, roundQuestions, timeLeft, unanswered, verdict, type Attempt } from "../attempt";
 import { QUIZ_KEYS, quizParts, type QuizQuestion } from "../quiz";
-import { choiceKeys, goToQuestion, LAST_MS, OptionMark, PaperParts, SourceButton } from "./paper";
+import { MathText } from "./MathText";
+import { choiceKeys, goToQuestion, LAST_MS, OptionMark, PaperParts, QuestionSource } from "./paper";
 
 interface PaperProps {
   attempt: Attempt;
@@ -152,7 +153,7 @@ function PaperQuestion({ q, n, attempt, onAnswer, onFlag }: { q: QuizQuestion; n
           {n}
         </span>
         <p className="pq__q" id={`pq-${q.id}-q`} translate="no">
-          {q.q}
+          <MathText text={q.q} />
         </p>
         {exam ? (
           // A toggle keeps one name; pressed is a filled pill, and the sheet repeats the flag.
@@ -172,7 +173,9 @@ function PaperQuestion({ q, n, attempt, onAnswer, onFlag }: { q: QuizQuestion; n
               <span className="quiz-opt__key" aria-hidden>
                 {QUIZ_KEYS[j]}
               </span>
-              <span className="quiz-opt__text">{o}</span>
+              <span className="quiz-opt__text">
+                <MathText text={o} />
+              </span>
               {locked && (j === q.answer || picked) ? <OptionMark right={j === q.answer} picked={picked} /> : null}
             </label>
           );
@@ -186,10 +189,10 @@ function PaperQuestion({ q, n, attempt, onAnswer, onFlag }: { q: QuizQuestion; n
           </p>
           {q.explain ? (
             <p className="quiz-feedback__why" translate="no">
-              {q.explain}
+              <MathText text={q.explain} />
             </p>
           ) : null}
-          <SourceButton source={q.source} />
+          <QuestionSource source={q.source} />
         </div>
       ) : null}
     </li>
@@ -330,7 +333,7 @@ function SubmitDialog({ isOpen, attempt, qs, onClose, onSubmit }: { isOpen: bool
               <button type="button" className="quiz-left__q" autoFocus={focusFirst && i === 0} onClick={() => back(q.id)}>
                 <span className="quiz-left__n num">{n}</span>
                 <span className="quiz-left__text" translate="no">
-                  {q.q}
+                  <MathText text={q.q} />
                 </span>
                 <ArrowRight className="i i-sm" aria-hidden />
               </button>

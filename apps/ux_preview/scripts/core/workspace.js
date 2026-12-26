@@ -116,8 +116,9 @@ const LATER_PHASE_MODULES = new Set();
 function hasModule(m, ws = curWs()) { return !LATER_PHASE_MODULES.has(m) && (ws?.modules?.[m] ?? wsTemplate(ws).modules[m] ?? false); }
 const spaceTypeIds = (ws = curWs()) => ws?.spaceTypes || wsTemplate(ws).spaceTypes;
 const spaceType = id => SPACE_TYPES[id] || SPACE_TYPES.team;
-/** Where a signed-in person lands: Knowledge (Browse), in every workspace — what the workspace holds, by topic; New chat is one row below. */
-const landingRoute = () => '/knowledge';
+/** Where a signed-in person lands: New chat, in every workspace — asking is the main thing people come for; Knowledge (Browse) is
+    one row below. */
+const landingRoute = () => '/chat';
 
 /* ── Spaces ── */
 const spaceById = id => D.spaces?.find(s => s.id === id);
@@ -216,7 +217,7 @@ const VISITOR_BASE = { space: '/spaces', project: '/projects', requestNew: '/req
 let visitorReturn = null;   // { path: the address asked for, at: the page shown instead } — memory only
 function visitorAddress(cur) {
   const q = ['catalog', 'search'].includes(cur.r.page) ? (cur.query.q || '').trim() : '';
-  let at = VISITOR_BASE[cur.r.page] || landingRoute();
+  let at = VISITOR_BASE[cur.r.page] || '/knowledge';
   if (cur.r.page === 'catalog') { const rest = new URLSearchParams(Object.entries(cur.query).filter(([k, v]) => k !== 'q' && v)).toString(); if (rest) at += '?' + rest; }
   if (q) X.visitorWords?.(q);
   visitorReturn = q ? null : { path: cur.full, at };

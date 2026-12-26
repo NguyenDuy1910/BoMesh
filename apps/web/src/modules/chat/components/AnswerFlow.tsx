@@ -1,14 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, ChevronDown, ChevronRight, FileText, Info, Search, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
-import { FileIcon } from "@/components/ui/FileIcon";
 import { chatText, type ChatText } from "@/i18n/messages/chat";
-import { rel } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
+import { StepRow, Thinking, type FlowDoc, type FlowKind, type FlowStep } from "@/modules/flow";
 import { locationLabel } from "@/modules/knowledge/content/reference";
 
 import { announce } from "@/lib/announce";
@@ -16,14 +15,11 @@ import type { AnswerState } from "../thread";
 import { notePlacement, stepLabel, type AnswerMarker, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
-/** Icons of the steps the flow shows (`WorkStep.shown`). */
-const STEP_ICON: Partial<Record<StepKind, LucideIcon>> = { search: Search, read: FileText };
-
-/** Documents a search shows before "Show more" while the answer is still being found. */
-const FOUND_SHOWN = 3;
+/** The rail's kind of a turn step: only searches and reads are shown (`WorkStep.shown`); the rest is work behind the answer. */
+const FLOW_KIND: Partial<Record<StepKind, FlowKind>> = { search: "search", read: "read" };
 
 /** The folded flow in one line (preview `stepsSummary`): what was done, never how many or how long. `files`: the answer
- *  has artifacts; a quiz it started (create_quiz) is said as a quiz, not a file. */
+ *  has artifacts; a quiz or a report it started (create_quiz, create_report) is said as what it is, not as a file. */
 function summary(t: ChatText, steps: readonly WorkStep[], files: boolean): string {
   const parts: string[] = [];
   for (const s of steps) {
@@ -32,132 +28,43 @@ function summary(t: ChatText, steps: readonly WorkStep[], files: boolean): strin
     if (!parts.includes(label)) parts.push(label);
   }
   const quiz = steps.some((s) => s.tool === "create_quiz");
+  const report = steps.some((s) => s.tool === "create_report");
   if (quiz) parts.push(t.flow.quizCreated);
-  if (files && (!quiz || steps.some((s) => s.tool === "export_sandbox_file"))) parts.push(t.flow.filesCreated);
+  if (report) parts.push(t.flow.reportCreated);
+  if (files && ((!quiz && !report) || steps.some((s) => s.tool === "export_sandbox_file"))) parts.push(t.flow.filesCreated);
   return parts.join(" · ");
 }
 
-/** Two orbiting dots: the assistant is working (no spinner). */
-function Thinking() {
-  return (
-    <span className="chat-think" aria-hidden>
-      <i />
-      <i />
-    </span>
-  );
-}
-
-/** One found document (preview `docCard`): what it is, where it lives, how fresh, its best match (where, then the
- *  quote), and its source numbers once the answer cites it. Opens the preview at that match. */
-function DocCard({ source, index, cited, onOpen }: { source: FoundSource; index: number; cited?: readonly number[]; onOpen?: (source: FoundSource) => void }) {
-  const t = useMessages(chatText);
-  const meta = [source.collection, source.update_time ? rel(source.update_time) : null].filter(Boolean).join(" · ");
+/** A found document as its card: what it is, where it lives, how fresh, its best match and its source numbers. */
+function flowDoc(source: FoundSource, cited?: readonly number[]): FlowDoc {
+  const doc: FlowDoc = { item: source.item, title: source.title ?? "" };
+  if (source.collection) doc.collection = source.collection;
+  if (source.update_time) doc.updateTime = source.update_time;
+  if (source.mime_type) doc.mime = source.mime_type;
+  if (source.file_name) doc.fileName = source.file_name;
+  if (source.quote) doc.quote = source.quote;
   const where = locationLabel(source);
-  return (
-    <button type="button" role="listitem" className="chat-doc is-fresh" style={{ animationDelay: `${index * 70}ms` }} onClick={() => onOpen?.(source)}>
-      <FileIcon size="sm" mime={source.mime_type} name={source.file_name ?? source.title} />
-      <span className="chat-doc__head">
-        <span className="chat-doc__title truncate" translate="no">
-          {source.title || t.flow.untitled}
-        </span>
-        {meta ? <span className="chat-doc__meta truncate">{meta}</span> : null}
-        {cited?.length ? (
-          <span className="chat-doc__ns" aria-label={t.flow.sourceNumbers(cited)}>
-            {cited.map((n) => (
-              <span key={n} className="chat-doc__n">
-                {n}
-              </span>
-            ))}
-          </span>
-        ) : null}
-      </span>
-      {source.quote ? (
-        <span className="chat-doc__quote" translate="no">
-          {where ? <b>{where} · </b> : null}
-          {source.quote}
-        </span>
-      ) : null}
-    </button>
-  );
-}
-
-/** What a search found (preview `foundHtml`). While the answer is found, or when it stopped short: every document,
- *  three then "Show more". Once it is written: only the documents it cites; the others it found but did not use stay
- *  one quiet link away, since a near match is not a source. */
-function Found({ sources, cited, answered, onOpen }: { sources: readonly FoundSource[]; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpen?: (source: FoundSource) => void }) {
-  const t = useMessages(chatText);
-  const [all, setAll] = useState(false);
-  const cards = (list: readonly FoundSource[]) =>
-    list.length ? (
-      <div className="chat-docs" role="list" aria-label={t.flow.found}>
-        {list.map((s, i) => (
-          <DocCard key={s.item} source={s} index={i} cited={cited.get(s.item)} onOpen={onOpen} />
-        ))}
-      </div>
-    ) : null;
-  const toggle = (label: string) => (
-    <div className="chat-docs__more">
-      <button type="button" className="link-button" onClick={() => setAll(!all)}>
-        {label}
-      </button>
-    </div>
-  );
-  if (!answered) {
-    return (
-      <>
-        {cards(all ? sources : sources.slice(0, FOUND_SHOWN))}
-        {sources.length > FOUND_SHOWN ? toggle(all ? t.flow.showLess : t.flow.showMore) : null}
-      </>
-    );
-  }
-  const used = sources.filter((s) => cited.has(s.item));
-  const unused = sources.filter((s) => !cited.has(s.item));
-  if (!unused.length) return cards(used);
-  const label = used.length ? (all ? t.flow.hideOthers : t.flow.showOthers) : all ? t.flow.hideFound : t.flow.showFound;
-  return (
-    <>
-      {cards(all ? [...used, ...unused] : used)}
-      {toggle(label)}
-    </>
-  );
+  if (where) doc.location = where;
+  if (cited?.length) doc.cited = [...cited];
+  return doc;
 }
 
 /** One action, on the rail where it happened: while it runs, what it does now (and the query it looks for, as it is
- *  written); once done, the same row says what it did, and what it found appears below it. */
+ *  written); once done, the same row says what it did, and what it found appears below it. Until it folds out of view
+ *  a search keeps its cards on screen (`answered`): narrowing them to the cited ones would move everything below. */
 function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: { step: WorkStep; folded: boolean; foldKey?: string; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpenSource?: (source: FoundSource) => void }) {
   const t = useMessages(chatText);
   const [fresh] = useState(s.live);
-  const label = stepLabel(t, s);
-  if (s.live) {
-    return (
-      <div className={clsx("chat-flow__item is-work chat-step is-live", fresh && "is-fresh")} role="status" aria-live="polite">
-        <Thinking />
-        <span className="chat-steps__label truncate">{label}</span>
-        {s.query ? (
-          <span className="chat-steps__q truncate" translate="no">
-            “{s.query}”
-          </span>
-        ) : null}
-      </div>
-    );
-  }
-  const Icon = STEP_ICON[s.kind] ?? Check;
-  const detail = s.query ? `“${s.query}”` : s.detail ? t.steps[s.detail] : undefined;
-  return (
-    <div className={clsx("chat-flow__item is-work chat-step", s.bad && "is-bad", fresh && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
-      <Icon className="i i-sm" aria-hidden />
-      <div className="grow">
-        <span>{label}</span>
-        {detail ? (
-          <span className="muted" translate={s.query ? "no" : undefined}>
-            {" "}
-            · {detail}
-          </span>
-        ) : null}
-        {s.sources?.length ? <Found sources={s.sources} cited={cited} answered={answered} onOpen={onOpenSource} /> : null}
-      </div>
-    </div>
-  );
+  const detail = s.query ? `“${s.query}”` : !s.live && s.detail ? t.steps[s.detail] : undefined;
+  const step: FlowStep = { name: s.id, kind: FLOW_KIND[s.kind] ?? "export", label: stepLabel(t, s), live: s.live };
+  if (detail) step.detail = detail;
+  if (s.bad) step.bad = true;
+  if (s.sources?.length) step.docs = s.sources.map((source) => flowDoc(source, cited.get(source.item)));
+  const open = (doc: FlowDoc) => {
+    const source = s.sources?.find((x) => x.item === doc.item);
+    if (source) onOpenSource?.(source);
+  };
+  return <StepRow step={step} fresh={fresh} folded={folded} foldKey={foldKey} answered={answered} onOpenDoc={open} />;
 }
 
 /** A limit the turn ran into (preview `limitRow`): a quiet row on the rail, where it happened. */
