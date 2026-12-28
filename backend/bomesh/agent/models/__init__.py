@@ -35,7 +35,9 @@ class AgentContext:
     ``mode_instructions`` and ``mode_skills`` are the conversation's mode (its
     instructions and the skills it preloads), static per conversation for the
     same reason. ``artifacts`` are the conversation's Work artifacts the turn
-    may read and change.
+    may read and change. ``scope`` names what the conversation covers, for the
+    model to list and read: its collections and documents, or the caller's My
+    files when it has no scope of its own.
     """
 
     user_id: str
@@ -54,6 +56,7 @@ class AgentContext:
     mode_instructions: str = ""
     mode_skills: tuple[str, ...] = ()
     artifacts: tuple["ArtifactRef", ...] = ()
+    scope: tuple["ResourceRef", ...] = ()
 
 
 @dataclass(slots=True)

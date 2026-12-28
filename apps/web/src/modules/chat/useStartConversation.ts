@@ -28,6 +28,8 @@ export interface StartConversation {
   project?: string | null;
   /** Stop an answer still streaming elsewhere instead of refusing (URL entry, preview `chat-ask`). */
   replaceRunning?: boolean;
+  /** Shows the conversation in place (a side panel) instead of going to its page; null when it couldn't be created. */
+  open?: (conversation: string | null) => void;
 }
 
 /**
@@ -44,7 +46,7 @@ export function useStartConversation() {
   const [pending, setPending] = useState(false);
 
   const start = useCallback(
-    async ({ question, mode, scope = {}, attachments = [], files = [], project, replaceRunning }: StartConversation): Promise<boolean> => {
+    async ({ question, mode, scope = {}, attachments = [], files = [], project, replaceRunning, open }: StartConversation): Promise<boolean> => {
       const running = streamingConversation();
       if (running) {
         if (!replaceRunning) {
@@ -56,6 +58,7 @@ export function useStartConversation() {
       const clean: ConversationScope = {
         ...(scope.collections?.length ? { collections: scope.collections } : {}),
         ...(scope.spaces?.length ? { spaces: scope.spaces } : {}),
+        ...(scope.documents?.length ? { documents: scope.documents } : {}),
       };
       const id = newConversationId();
       const displayName = makeTitle(question);
@@ -71,14 +74,18 @@ export function useStartConversation() {
       })();
       trackCreation(id, created);
       sendTurn(queryClient, { workspace, conversation: id, message: question, attachments, files, before: created });
-      router.push(`/chat/${id}`);
+      if (open) open(id);
+      else router.push(`/chat/${id}`);
       created
         .catch((error: unknown) => {
           discardTurn(id);
           queryClient.removeQueries({ queryKey: chatKeys.conversation(workspace, id) });
           queryClient.removeQueries({ queryKey: chatKeys.messages(workspace, id) });
-          setDraft("new", question);
-          router.replace("/chat");
+          if (open) open(null);
+          else {
+            setDraft("new", question);
+            router.replace("/chat");
+          }
           toast(errorMessage(error), { tone: "danger" });
         })
         .finally(() => setPending(false));

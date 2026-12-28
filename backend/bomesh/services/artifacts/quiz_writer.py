@@ -327,10 +327,22 @@ def _known(job: Job, passages: Sequence[Passage]) -> frozenset[str]:
 
 # -- Writing ------------------------------------------------------------------------------------
 
+#: Characters of source text that hold about one question worth asking.
+_QUESTION_CHARACTERS = 800
+
 
 def _with_spares(count: int | None) -> int | None:
     """How many questions to write for ``count`` kept ones: the check removes some."""
     return None if count is None else count + max(2, count // 4)
+
+
+def _unasked(material: _Material) -> int:
+    """How many questions to write when the request names no number: twelve on a topic,
+    whose passages do not bound it; from documents, by how much text they give."""
+    if material.searched:
+        return 12
+    characters = sum(len(passage.evidence.content) for passage in material.passages)
+    return min(MAX_UNASKED_QUESTIONS, max(5, characters // _QUESTION_CHARACTERS))
 
 
 def _request(job: Job, material: _Material, *, current: str | None, count: int | None) -> str:
@@ -344,12 +356,15 @@ def _request(job: Job, material: _Material, *, current: str | None, count: int |
         )
     if material.searched:
         parts.append(_TOPIC_ONLY)
-        if count is None and current is None:
-            # A topic has no material to bound it: without this the model stops at five.
-            parts.append(
-                "Unless the request itself names a number of questions, write twelve: "
-                "each is checked afterwards and the best are kept."
-            )
+    if count is None and current is None:
+        # Left to "as many as the material supports" the model stops at five. No spares are
+        # asked for: the model reports this number as the request's own, and they would be
+        # kept; a question that fails its check is written again instead (``_settle``).
+        parts.append(
+            f"Unless the request itself names a number of questions, write {_unasked(material)}, "
+            "fewer only when the passages hold fewer facts worth testing: each is checked "
+            "afterwards."
+        )
     if current is not None:
         parts.append(
             "Revise this current version. Return the whole revised quiz and copy every "

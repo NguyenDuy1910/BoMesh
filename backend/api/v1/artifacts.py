@@ -44,7 +44,7 @@ from api.dto.artifacts import (
     template_kind_filter,
 )
 from api.dto.operations import OperationMessage, operation_message
-from api.v1.deps import Context, service
+from api.v1.deps import Context, OptionalContext, service
 from api.v1.listing import ListParams, list_query
 from bomesh.services.artifacts.artifact_store import artifact_name
 from bomesh.services.artifacts.artifacts import ArtifactResourceService
@@ -251,7 +251,7 @@ async def read_quiz_paper(
 async def list_artifact_templates(
     workspace: UUID,
     params: Annotated[ListParams, Depends()],
-    ctx: Context,
+    ctx: OptionalContext,
     artifacts: Artifacts,
 ) -> ListArtifactTemplatesResponse:
     kind = template_kind_filter(params.filter)

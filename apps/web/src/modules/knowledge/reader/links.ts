@@ -7,6 +7,7 @@
  */
 
 import { readerText } from "@/i18n/messages/reader";
+import { clipPassage } from "@/lib/format";
 import { textOf } from "@/lib/i18n";
 
 import type { Highlight, HighlightBox, Reference } from "../content/reference.ts";
@@ -226,12 +227,7 @@ export function revisionNumber(revision: string | undefined | null): number | un
   return Number.isInteger(n) && n > 0 ? n : undefined;
 }
 
-/** A quoted selection longer than this is cut, so the question stays readable. */
-const QUOTE_LIMIT = 240;
-
-/** "Ask" on a selection (preview `rdr-sel-ask`): the passage quoted, collapsed and cut at a word. */
+/** "Ask AI" on a selection of a document: the passage quoted, collapsed and cut at a word. */
 export function explainPassagePrompt(selection: string): string {
-  const text = selection.replace(/\s+/g, " ").trim();
-  const quote = text.length > QUOTE_LIMIT ? `${text.slice(0, QUOTE_LIMIT).replace(/\s+\S*$/, "")}…` : text;
-  return textOf(readerText).explainPassage({ quote });
+  return textOf(readerText).explainPassage({ quote: clipPassage(selection) });
 }

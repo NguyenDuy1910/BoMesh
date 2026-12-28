@@ -170,7 +170,7 @@ function h(tag, attrs, children) {
 }
 const say = s => (typeof tr === 'function' && tr(s)) || s;
 const ALERT_TITLE = { note: 'Note', tip: 'Tip', important: 'Important', warning: 'Warning', caution: 'Caution' };
-const ALERT_ICON = { note: 'info', tip: 'sparkles', important: 'info', warning: 'alert', caution: 'alert' };
+const ALERT_ICON = { note: 'info', tip: 'lightbulb', important: 'info', warning: 'alert', caution: 'alert' };
 
 /** A table's column widths, fixed when its header appears and decided by the header alone (so a stored table has the
  *  same widths): the label column by its header, the value columns share the rest. */

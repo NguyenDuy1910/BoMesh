@@ -47,11 +47,11 @@ from bomesh.services.kernel.context import RequestContext
 
 pytestmark = pytest.mark.asyncio
 
-LECTURE = ResourceRef(id="6f1d4c2a-0000-4000-8000-000000000001", name="Lecture 5.pdf", mime_type="application/pdf")
-PAPER = ResourceRef(id="6f1d4c2a-0000-4000-8000-000000000002", name="Codd 1970.pdf", mime_type="application/pdf")
-FOLDER = ResourceRef(id="6f1d4c2a-0000-4000-8000-000000000003", name="Databases", mime_type=COLLECTION_MIME_TYPE)
+LECTURE = ResourceRef(id="1a1d4c2a-0000-4000-8000-000000000001", name="Lecture 5.pdf", mime_type="application/pdf")
+PAPER = ResourceRef(id="2b1d4c2a-0000-4000-8000-000000000002", name="Codd 1970.pdf", mime_type="application/pdf")
+FOLDER = ResourceRef(id="3c1d4c2a-0000-4000-8000-000000000003", name="Databases", mime_type=COLLECTION_MIME_TYPE)
 DRAFT = ResourceRef(
-    id="6f1d4c2a-0000-4000-8000-000000000004",
+    id="4d1d4c2a-0000-4000-8000-000000000004",
     name="My thesis so far.docx",
     mime_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
 )

@@ -44,19 +44,12 @@ export function workStatus(a: Artifact, { staffQuiz = false }: { staffQuiz?: boo
 }
 
 /**
- * A Work card's one pill (preview `cardStatus`); while generating the card shows its live step instead. Failed; a quiz
- * the viewer takes: where they stand (`standing`, from the attempt kept on this device: `"new"` without one, `null`
- * while a submitted paper waits for its grades); for its space's staff, Draft / Published; a draft In review. Nothing
- * when the state only repeats the kind (a draft's Draft).
+ * The state a Work card says (preview `cardStatus`), when there is one worth saying: Failed; a quiz for its space's
+ * staff, Draft / Published; a draft In review. Nothing when the state only repeats the kind (a draft's Draft), and
+ * nothing while generating (the card shows its live step). Where the viewer stands on a quiz is `useStandings`'.
  */
-export function cardStatus(a: Artifact, { staffQuiz = false, standing = "new" }: { staffQuiz?: boolean; standing?: Standing | "new" | null } = {}): WorkStatus | null {
+export function cardStatus(a: Artifact, { staffQuiz = false }: { staffQuiz?: boolean } = {}): WorkStatus | null {
   if (a.state === "GENERATING") return null;
-  if (a.state === "ACTIVE" && a.kind === "QUIZ" && !staffQuiz) {
-    const t = textOf(workText).list;
-    if (standing === "new") return { label: t.notTaken, tone: "default" };
-    if (!standing) return null;
-    return standing.taking ? { label: t.atQuestion({ n: standing.at, total: standing.total }), tone: "accent" } : { label: `${fmtNum(standing.correct)}/${fmtNum(standing.total)}`, tone: "success" };
-  }
   const s = workStatus(a, { staffQuiz });
   return s && s.label !== kindMeta(a.kind).label ? s : null;
 }

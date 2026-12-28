@@ -40,7 +40,7 @@ from bomesh.db.models.base import (
 SANDBOX_STATUSES = ("active", "expired", "closed")
 GENERATION_STATES = ("completed", "interrupted", "failed")
 FEEDBACK_RATINGS = ("helpful", "unhelpful")
-MESSAGE_ITEM_RELATIONS = ("attachment", "artifact")
+MESSAGE_ITEM_RELATIONS = ("attachment", "artifact", "read")
 ARTIFACT_KINDS = ("file", "draft", "evidence_review", "study_guide", "quiz")
 ARTIFACT_AUDIENCES = ("private", "space")
 EVIDENCE_CELL_STATES = ("generating", "supported", "partial", "not_found", "failed")
@@ -69,6 +69,7 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     mode: Mapped[str] = choice("ask", 63)
     scope_collection_ids: Mapped[list[UUID]] = uuid_array()
     scope_space_ids: Mapped[list[UUID]] = uuid_array()
+    scope_document_ids: Mapped[list[UUID]] = uuid_array()
     summary: Mapped[str | None] = mapped_column(Text)
     summary_updated_at: Mapped[datetime | None] = timestamp()
     #: Agent working state; never exposed.
@@ -159,7 +160,12 @@ class Message(UUIDPrimaryKeyMixin, CreatedAtMixin, Base):
 
 
 class MessageItem(CreatedAtMixin, Base):
-    """An Item attached to or produced by one message."""
+    """An Item attached to, produced by or read for one message.
+
+    ``read`` names a document (or Work artifact) whose content the assistant opened
+    for an answer, cited or not: what a link to the conversation may show depends
+    on it (``sharing/content.py``). It never makes the item a resource of later turns.
+    """
 
     __tablename__ = "message_items"
     __table_args__ = (

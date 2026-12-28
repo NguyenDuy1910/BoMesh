@@ -1,7 +1,7 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Check, ChevronDown, Eye, Info, Pencil, Play } from "lucide-react";
+import { Check, ChevronDown, Eye, Info, MessageSquare, Pencil, Play } from "lucide-react";
 
 import { LinkButton, Segmented } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
@@ -20,7 +20,8 @@ const MINUTES = ["10", "15", "30"] as const;
 /**
  * The cover (preview `coverView`): questions, time, difficulty and format; three short rules; Start. A quiz without a
  * stored recipe lets its owner choose the format here. Practice can preview its questions, never the answers; the
- * owner can open them with their answers to change them (*View and edit*).
+ * owner can open them with their answers to change them (*View and edit*), or go on in the conversation that made the
+ * quiz (*Keep chatting*).
  */
 export function QuizCover({
   artifact: a,
@@ -33,6 +34,7 @@ export function QuizCover({
   requested,
   onStart,
   onEdit,
+  onChat,
 }: {
   artifact: Artifact;
   quiz: readonly PaperQuestion[];
@@ -47,6 +49,8 @@ export function QuizCover({
   onStart: () => void;
   /** The owner's way to the questions with their answers; absent for everyone else. */
   onEdit?: () => void;
+  /** Goes on in the conversation that made the quiz, beside it; absent when none did, and for everyone but its owner. */
+  onChat?: () => void;
 }) {
   const t = useMessages(workText).quiz;
   const n = quiz.length;
@@ -162,6 +166,12 @@ export function QuizCover({
           <Button id="quiz-edit" variant="secondary" onPress={onEdit}>
             <Pencil className="i" aria-hidden />
             {t.viewEdit}
+          </Button>
+        ) : null}
+        {onChat ? (
+          <Button variant="ghost" onPress={onChat}>
+            <MessageSquare className="i" aria-hidden />
+            {t.keepChatting}
           </Button>
         ) : null}
       </div>

@@ -39,7 +39,7 @@ export function WelcomeCard() {
 
   useEffect(() => setDue(!!user && !welcomeSeen(user, id)), [user, id]);
   const onboarding = useOnboarding({ enabled: due });
-  const ready = due && onboarding.home.isSuccess && onboarding.isNew;
+  const ready = due && onboarding.isNew && !onboarding.pending;
   const { startOpen } = onboarding;
 
   useEffect(() => {

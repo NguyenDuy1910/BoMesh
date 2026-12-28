@@ -82,22 +82,6 @@ async def revise(sessions: Sessions, document: Item) -> str:
     return format_timestamp(created_at)
 
 
-async def share_conversation(
-    api: Any, workspace: Any, code: str, audience: str, recipients: Sequence[Any] = ()
-) -> dict[str, Any]:
-    """CreateShare of conversation ``code`` with ``audience`` (as the client ``api``)."""
-    body: dict[str, Any] = {
-        "kind": "SHARE",
-        "target": f"workspaces/{workspace.id}/conversations/{code}",
-        "audience": audience,
-    }
-    if recipients:
-        body["recipients"] = [f"workspaces/{workspace.id}/members/{user.id}" for user in recipients]
-    response = await api.post(f"{ws_url(workspace)}/shares", json=body)
-    assert response.status_code == 200, response.text
-    return response.json()
-
-
 # -- The scripted model ----------------------------------------------------------
 
 

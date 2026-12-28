@@ -3,6 +3,7 @@
 import { Button } from "@heroui/react";
 import clsx from "clsx";
 import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
@@ -11,6 +12,7 @@ import { Callout } from "@/components/ui/Callout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
+import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { readerText } from "@/i18n/messages/reader";
 import { ApiError } from "@/lib/api/client";
@@ -28,23 +30,26 @@ import { useItemPermissions, useKnowledgeModel, useListItems, useMember, useReco
 import { DemoChip } from "../../components/KnowledgeHeader";
 import { ResourceMenu, SaveButton, type MenuEntry } from "../../components/ResourceActions";
 import { TrustChip, useTrust } from "../../components/TrustChip";
-import { askHref, citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
+import { citationParams, explainPassagePrompt, parseOrigin, parseReaderQuery, revisionNumber, type ReaderTarget } from "../links";
 import { useConversationCitations, useProcessDocument, useReaderItem, useRevision, useRevisions, useStartReaderReads, useSubmission } from "../queries";
 import { AboutPane } from "./AboutPane";
 import { DocumentSurface, type SurfaceCitation, type SurfaceHighlight, type SurfaceMarks } from "./DocumentSurface";
 import { Meta, ProcessingNote, RAIL_MIN, Rail, RailSkeleton, ReaderHead, SkeletonPage, Unavailable, Updated, useCollapsingHead, useWidth } from "./ReaderParts";
 import { RelatedPane } from "./RelatedPane";
-import { SelectionToolbar } from "./SelectionToolbar";
 import { SubmissionView } from "./SubmissionView";
 import { useOriginCrumbs } from "./useOriginCrumbs";
+
+/* The panel is a conversation: its code loads when something is asked. */
+const AskPanel = dynamic(() => import("@/modules/chat/components/AskPanel").then((mod) => mod.AskPanel), { ssr: false });
 
 /**
  * The Reader (`/doc/[id]`, preview `P.docViewer`): the document's Original, its one rendering. The top row carries
  * the trail (back to where it was opened from) and Ask · Save · ⋯; the head below is the document's identity and the
  * reading bar. A citation (the address's, or those the conversation in `?from=` cites here) opens the Original of its
  * revision with its Highlights drawn — boxes over the PDF pages, cell ranges in the grid — or its quote marked in
- * text, and the reading bar steps through them; `?q=` marks a search. Ask (the header's, or a selected passage's) goes
- * to New chat with the document attached (`askHref`). The side panel (About · Related) opens on demand from ⋯.
+ * text, and the reading bar steps through them; `?q=` marks a search. Ask (the header's, or a selected passage's) opens a
+ * conversation about this document beside it (`AskPanel`), so reading goes on; it searches only this document. The other
+ * side panel (About · Related) opens on demand from ⋯; one panel at a time.
  * Deep links: `?rev=&ver=&ref=&quote=&loc=&hl=&q=&page=&from=&v=` (`../links`).
  * A visitor sees what Browse shows of it and signs in to read it ({@link VisitorDocument}).
  */
@@ -290,7 +295,17 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState<Tab>("about");
   const railBody = useRef<HTMLDivElement>(null);
+  /* Asking: one conversation about this document while the page is open, also when its panel is closed and opened again. */
+  const [ask, setAsk] = useState<{ text: string; n: number } | null>(null);
+  const [askedIn, setAskedIn] = useState<string | null>(null);
+  const askDocs = useMemo(() => [r.name], [r.name]);
+  const closeAsk = useCallback(() => setAsk(null), []);
+  const openAsk = (text: string) => {
+    setOpen(false);
+    setAsk({ text, n: Date.now() });
+  };
   const openPane = (t: Tab) => {
+    setAsk(null);
     setOpen(true);
     setTab(t);
     requestAnimationFrame(() => railBody.current && (railBody.current.scrollTop = 0));
@@ -332,7 +347,7 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
   const actions = (
     <>
       {askable ? (
-        <Button variant="primary" className="rdr-ask-btn" aria-label={t.askAbout} onPress={() => router.push(askHref(r.id))}>
+        <Button variant="primary" className="rdr-ask-btn" aria-label={t.askAbout} onPress={() => openAsk("")}>
           <Sparkles className="i" aria-hidden />
           <span>{t.ask}</span>
         </Button>
@@ -494,8 +509,9 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
             {pane}
           </Rail>
         ) : null}
+        {ask ? <AskPanel ask={ask} docs={askDocs} placeholder={t.askAbout} conversation={askedIn} onConversation={setAskedIn} onClose={closeAsk} /> : null}
       </div>
-      {readable ? <SelectionToolbar root={rootRef} onAsk={askable ? (t) => router.push(askHref(r.id, explainPassagePrompt(t))) : undefined} /> : null}
+      {readable ? <SelectionToolbar within=".doc-page" min={12} onAsk={askable ? (passage) => openAsk(explainPassagePrompt(passage)) : undefined} /> : null}
     </div>
   );
 }

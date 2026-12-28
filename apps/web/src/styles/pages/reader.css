@@ -145,10 +145,6 @@
 .doc-viewer--sheet .doc-sheet__tabs { flex: none; position: sticky; bottom: 0; }
 .doc-viewer--sheet > .doc-gap { flex: none; margin: 8px auto; }
 
-/* Ask-about-a-selection toolbar */
-.doc-sel { position: absolute; z-index: var(--z-popover); display: flex; gap: 2px; padding: 4px; border-radius: var(--radius-3xl); background: var(--foreground); color: var(--background); box-shadow: var(--overlay-shadow); animation: rise var(--dur) var(--ease-out); }
-.doc-sel .button--ghost { --button-fg: var(--background); --button-bg-hover: color-mix(in oklab, var(--background) 14%, transparent); }
-
 /* ───── Responsive ───── */
 @container app (max-width: 1023px) {
   .rdr-rail { position: absolute; z-index: var(--z-sidebar); top: 0; right: 0; bottom: 0; width: min(380px, 100%); box-shadow: var(--overlay-shadow); }

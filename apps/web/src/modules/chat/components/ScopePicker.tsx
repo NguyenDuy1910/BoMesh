@@ -2,7 +2,7 @@
 
 import { Button, Checkbox } from "@heroui/react";
 import clsx from "clsx";
-import { BookOpen, ChevronDown, Layers, User, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronDown, FileText, Layers, User, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { PopoverSheet } from "@/components/ui";
@@ -42,6 +42,8 @@ export function useScope(scope: ConversationScope) {
   const nameOf = (b: (typeof readable)[number]) => (personal && b.name === personal ? m.nav.myFiles : (b.displayName ?? ""));
   const chosen = (scope.collections ?? []).map((c) => readable.find((b) => b.name === c)).filter((b) => !!b);
   const names = chosen.map(nameOf);
+  /* Single documents: a conversation started beside a quiz searches only the documents the quiz was made from. */
+  const documents = space ? 0 : (scope.documents?.length ?? 0);
   const wsName = workspace.displayName ?? t.composer.yourWorkspace;
   const allLabel = t.composer.all({ name: wsName });
 
@@ -52,18 +54,23 @@ export function useScope(scope: ConversationScope) {
     label = space.displayName;
     placeholder = t.composer.askAbout({ name: space.displayName });
     icon = spaceType(space.spaceType, settings ?? undefined).icon;
+  } else if (documents) {
+    label = plural(documents, "document");
+    placeholder = t.composer.askAbout({ name: label });
+    icon = FileText;
   } else if (names.length) {
     label = names.length === 1 ? names[0]! : `${names[0]} +${names.length - 1}`;
     placeholder = names.length === 1 ? t.composer.askAbout({ name: names[0]! }) : t.composer.askAboutMore({ name: names[0]!, more: names.length - 1 });
     icon = BookOpen;
   }
-  return { readable, readableNames, scopeSpaces, space, chosen, nameOf, allLabel, label, placeholder, icon, on: !!space || names.length > 0 };
+  return { readable, readableNames, scopeSpaces, space, documents, chosen, nameOf, allLabel, label, placeholder, icon, on: !!space || documents > 0 || names.length > 0 };
 }
 
 /**
  * "Search in" (preview `scopeBtn` + `PO['chat-scope']`): one choice — the whole workspace, one of my spaces, or specific
  * collections. Only that last choice reveals the collection checklist (multi-select), so a space and a collection
- * with the same name never sit side by side.
+ * with the same name never sit side by side. A conversation about given documents shows them as its choice until another
+ * is made.
  */
 export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onChange: (scope: ConversationScope) => void }) {
   const t = useMessages(chatText);
@@ -72,13 +79,13 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
   const s = useScope(scope);
   // "Specific collections" chosen before any collection is ticked.
   const [pickKbs, setPickKbs] = useState(false);
-  const mode = s.space ? `sp:${s.space.name}` : s.chosen.length || pickKbs ? "kbs" : "all";
+  const mode = s.space ? `sp:${s.space.name}` : s.documents ? "docs" : s.chosen.length || pickKbs ? "kbs" : "all";
   const Icon = s.icon;
 
   const setMode = (value: string) => {
     if (value === "kbs") {
       setPickKbs(true);
-      if (s.space) onChange({});
+      if (s.space || s.documents) onChange({});
       return;
     }
     setPickKbs(false);
@@ -125,6 +132,7 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
     >
       <div className="chat-scope-pop">
         <div className="chat-scope-pop__group" role="radiogroup" aria-label={t.composer.searchIn}>
+          {s.documents ? option("docs", FileText, s.label, "") : null}
           {option("all", Layers, s.allLabel, plural(s.readable.length, "collection"))}
           {s.scopeSpaces.map((sp: Space) =>
             option(`sp:${sp.name}`, spaceType(sp.spaceType, settings ?? undefined).icon, sp.displayName, t.composer.spaceMeta({ collections: plural((sp.collections ?? []).filter((c) => s.readableNames.has(c)).length, "collection") })),

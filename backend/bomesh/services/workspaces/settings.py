@@ -350,16 +350,17 @@ class SettingsService:
             log.warning("could not delete %s object %s", kind, key, exc_info=True)
 
     async def get_assistant(self, ctx: RequestContext, workspace_id: UUID) -> AssistantSettings:
-        """GetWorkspaceAssistant; a visitor reads the welcome message and the
-        every-role starter prompts only."""
+        """GetWorkspaceAssistant; a visitor reads the welcome message, the
+        every-role starter prompts and the modes only."""
         workspace, visitor = await self._resolver.preview(
             ctx, workspace_id, "workspaces.getAssistant"
         )
         async with transaction_scope(self._sessions) as session:
             row = await session.get(WorkspaceAssistantSettings, workspace_id)
             assistant = await _assistant(session, workspace, row)
+        assistant = replace(assistant, modes=available_modes(self._modes().modes(), workspace))
         if not visitor:
-            return replace(assistant, modes=available_modes(self._modes().modes(), workspace))
+            return assistant
         return replace(
             assistant,
             starter_prompts=tuple(p for p in assistant.starter_prompts if not p.roles),

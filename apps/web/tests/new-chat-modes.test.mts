@@ -5,7 +5,7 @@ import test from "node:test";
 import "./support/register-aliases.mjs";
 
 const { askDocsHref } = await import("../src/modules/work/kinds.ts");
-const { isDefaultMode, modeForKind, modeHref, modeKeyOf, shownMode, templateRequest, templateText } = await import("../src/modules/chat/newChat.ts");
+const { exampleQuestions, isDefaultMode, modeForKind, modeHref, modeKeyOf, shownMode, templateRequest, templateText } = await import("../src/modules/chat/newChat.ts");
 
 /** WorkspaceAssistant.modes as the server lists them (Ask first). */
 const MODES = [
@@ -49,4 +49,19 @@ test("a template tile fills the composer with its title and first example, the e
   assert.equal(templateRequest(t, "en").text, "Mock exam: A 40-question paper");
   assert.equal(templateRequest({ key: "quick" }, "vi").text, "quick: ");
   assert.equal(templateText({ en: "x" }, "vi"), "x");
+});
+
+test("Ask offers the workspace's starters for the caller's role, else everyone's, else the mode's own examples", () => {
+  const ask = { ...MODES[0], examples: [{ title: "Tóm tắt", prompt: "Tóm tắt quy chế", icon: "list", tone: "green" }] };
+  const everyone = { title: "Chung", prompt: "Câu chung" };
+  const lecturer = { title: "GV", prompt: "Câu cho giảng viên", roles: ["workspaces/w/roles/gv"] };
+  const prompts = (...args: Parameters<typeof exampleQuestions>) => exampleQuestions(...args).map((q) => q.prompt);
+
+  assert.deepEqual(exampleQuestions([], ["roles/workspaceMember"], ask), ask.examples);
+  assert.deepEqual(prompts(undefined, undefined, null), []);
+  assert.deepEqual(prompts([everyone, lecturer], ["workspaces/w/roles/gv"], ask), ["Câu cho giảng viên"]);
+  assert.deepEqual(prompts([everyone, lecturer], ["roles/workspaceMember"], ask), ["Câu chung"]);
+  // Starters for a role the caller doesn't hold count as none: the mode's examples, never another role's.
+  assert.deepEqual(prompts([lecturer], undefined, ask), ["Tóm tắt quy chế"]);
+  assert.deepEqual(prompts([everyone, everyone, { prompt: "  " }], [], ask), ["Câu chung"]);
 });

@@ -1,4 +1,4 @@
-import { BookOpen, Briefcase, Clock, FileText, GraduationCap, Layers, Target, TrendingUp, Zap, type LucideIcon } from "lucide-react";
+import { BookOpen, Briefcase, Clock, FileText, GraduationCap, Layers, List, Search, Table2, Target, TrendingUp, Zap, type LucideIcon } from "lucide-react";
 
 /**
  * The icon names a profile may declare (contract §G: the client's set, lucide). A name outside it, or none, falls back
@@ -14,6 +14,9 @@ const TEMPLATE_ICONS: Readonly<Record<string, LucideIcon>> = {
   zap: Zap,
   "trending-up": TrendingUp,
   target: Target,
+  search: Search,
+  list: List,
+  table: Table2,
 };
 
 export function templateIcon(name: string | undefined, fallback: LucideIcon): LucideIcon {

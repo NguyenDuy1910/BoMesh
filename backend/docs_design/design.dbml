@@ -211,18 +211,23 @@ Table role_assignments {
 }
 
 // Every URL the platform hands out (database_architecture.md "Resource
-// shares"): a share of an item, space or conversation, or an invite that
-// grants a role at the workspace, a space or a Collection.
+// shares"): a share of an item or space, a public or invited link to a
+// conversation or an artifact, or an invite that grants a role at the
+// workspace, a space or a Collection.
 Table resource_shares {
-  id uuid [pk, note: 'API share ID; a share URL is /s/{id}']
+  id uuid [pk, note: 'API share ID; a share URL is /s/{id}, a link URL /s/{the ID encrypted with the deployment key}']
   tenant_id uuid [not null]
   kind varchar(16) [not null, note: 'share | invite']
   item_id uuid [note: 'Target: a document or Collection (an invite: a standard Collection only)']
   space_id uuid [note: 'Target: a space']
-  conversation_id uuid [note: 'Target: a conversation (share only): its audience reads the live conversation']
+  conversation_id uuid [note: 'Target: a conversation (a link only)']
   role_id uuid [note: 'Invite only (not null exactly for invites): the role granted at the target scope']
-  audience varchar(16) [not null, note: 'share: workspace | people; invite: anyone']
+  audience varchar(16) [not null, note: 'share of an item or space: workspace | people; share of a conversation or artifact (a link): public | invited; invite: anyone']
   recipient_user_ids "uuid[]" [not null, default: `'{}'`, note: 'audience = people only (non-empty exactly then); active members of tenant_id (trigger)']
+  invited_emails "varchar(255)[]" [not null, default: `'{}'`, note: 'audience = invited only (non-empty exactly then); casefolded, at most 50; need not be members or have an account yet']
+  message_ids "uuid[]" [not null, default: `'{}'`, note: 'Link to a conversation only: the messages it shows, taken at content_at']
+  artifact_revision integer [note: 'Link to an artifact only (not null exactly then; item_id is the artifact Item): the revision it shows']
+  content_at timestamptz [note: 'Links only: when the content was taken (CreateShare, RefreshShare)']
   token_hash varchar(64) [note: 'Invite only: SHA-256 hex of the 32-byte URL secret (/s/{token}); the secret is never stored']
   expires_at timestamptz
   max_uses integer [note: 'Invite only; NULL = unlimited']
@@ -240,7 +245,7 @@ Table resource_shares {
     recipient_user_ids [type: gin, note: 'shared with me']
     token_hash [unique, note: 'Partial WHERE token_hash IS NOT NULL']
   }
-  Note: 'CHECKs: at most one of item_id, space_id, conversation_id; a share has exactly one; conversation_id only on a share; (kind = invite) = (role_id IS NOT NULL) = (token_hash IS NOT NULL); (kind = invite) = (audience = anyone); (audience = people) = (recipient_user_ids non-empty); max_uses NULL or (invite and >= 1); 0 <= use_count <= max_uses. A trigger enforces same-tenant targets and role, an invite item target being a standard Collection (item_kind collection, item_type standard), the invite role scope matching the target scope (tenant, space, collection; a custom role of the tenant at any), and active-member recipients. ROLE_ESCALATION and the target setIamPolicy are checked by the service at create and re-checked against the creator on every accept.'
+  Note: 'CHECKs: at most one of item_id, space_id, conversation_id; a share has exactly one; conversation_id only on a share; (kind = invite) = (role_id IS NOT NULL) = (token_hash IS NOT NULL); (kind = invite) = (audience = anyone); (audience = people) = (recipient_user_ids non-empty); (audience = invited) = (invited_emails non-empty); (audience in public, invited) = (conversation_id or artifact_revision set) = (content_at IS NOT NULL); (conversation_id IS NOT NULL) = (message_ids non-empty); artifact_revision NULL or (>= 1, item_id set, a share); max_uses NULL or (invite and >= 1); 0 <= use_count <= max_uses. A trigger enforces same-tenant targets and role, artifact_revision only on an artifact Item, an invite item target being a standard Collection (item_kind collection, item_type standard), the invite role scope matching the target scope (tenant, space, collection; a custom role of the tenant at any), and active-member recipients. ROLE_ESCALATION and the target setIamPolicy are checked by the service at create and re-checked against the creator on every accept.'
 }
 
 // Identity membership only. It answers "does this user belong to this tenant",
@@ -422,7 +427,7 @@ Table item_revisions {
   restored_from int [note: 'revision_number of the same Item a rollback reused']
   author varchar(16) [note: 'artifacts only, not null for them: assistant | user (ArtifactRevision.author); creator = created_by_user_id for user revisions']
   created_by_user_id uuid
-  exports jsonb [not null, default: `{}`, note: 'Derived products of this immutable content: `representation` (+ `representation_failure`) is the preview engine manifest of a document (document_viewer.md); `cover` is its cover (document_viewer.md "Cover on the Item"); `structure` is the StructureManifest of its Structured Document {version, fingerprint, docling_schema, size_bytes, nodes, pictures, pages} (document_contract.md "Structured Document"; `fingerprint` names the object structure-v1/{fingerprint}.json.gz and is the API structureVersion); `archive` is the expansion summary of a ZIP archive {status, expanded_at, document_count, skipped_count, skipped[{path, reason}], error}. Manifests describe products, never their keys (workspaces/{code}/files/{content_id}/…). A revision that reuses a content_id starts with the exports of the revision it reuses']
+  exports jsonb [not null, default: `{}`, note: 'Derived products of this immutable content: `representation` (+ `representation_failure`) is the preview engine manifest of a document (document_viewer.md); `cover` is its cover (document_viewer.md "Cover on the Item"); `structure` is the StructureManifest of its Structured Document {version, fingerprint, docling_schema, size_bytes, nodes, pictures, pages} (document_contract.md "Structured Document"; `fingerprint` names the object structure-v1/{fingerprint}.json.gz and is the API structureVersion); `archive` is the expansion summary of a ZIP archive {status, expanded_at, document_count, skipped_count, skipped[{path, reason}], error}; `outline` is what lists say about a quiz or a student report {question_count, topics[], title, type_label, chapter_count} (Artifact.outline). Manifests describe products, never their keys (workspaces/{code}/files/{content_id}/…). A revision that reuses a content_id starts with the exports of the revision it reuses']
   deleted_at timestamptz [note: 'Artifacts: DeleteArtifactRevision (newest user revision within 10 minutes)']
   created_at timestamptz [not null]
   indexes {
@@ -1111,6 +1116,7 @@ Table conversations {
   mode varchar(63) [not null, default: 'ask', note: 'Conversation.mode: the key of an assistant mode (a mode file of the agent runtime: ask, practice, report, ...); set at creation, never changed. CHECK: matches ^[a-z][a-z0-9-]{0,62}$. Not a fixed vocabulary: modes are data, so the service validates the key against the mode registry']
   scope_collection_ids uuid[] [not null, default: `{}`, note: 'scope.collections: Collection Items of the tenant (subtrees); re-checked on every read and turn']
   scope_space_ids uuid[] [not null, default: `{}`, note: 'scope.spaces: spaces of the tenant; each searches the Items of its space_materials (Collections as subtrees), re-checked on every turn']
+  scope_document_ids uuid[] [not null, default: `{}`, note: 'scope.documents: Document Items of the tenant, searched on their own; re-checked on every turn']
   summary text
   summary_updated_at timestamptz
   state jsonb [not null, default: `{}`, note: 'Agent working state; never exposed']
@@ -1123,7 +1129,7 @@ Table conversations {
     (tenant_id, owner_user_id, last_message_at)
     (tenant_id, owner_user_id, updated_at)
   }
-  Note: 'Reads (GetConversation, ListMessages, GetMessage) require owner_user_id to equal the caller, or a live resource_shares row targeting the conversation (conversation_id) that resolves for the caller; every other method is owner-only. A trigger enforces that the creator session belongs to owner_user_id and the owner holds an active tenant_membership in tenant_id when the row is inserted (sessions carry no tenant); every scope_collection_ids entry is a Collection of tenant_id and every scope_space_ids entry a space of tenant_id. A deleted conversation stops resolving its shares.'
+  Note: 'Owner-only: every read and write requires owner_user_id to equal the caller; others read what a link took of it (resource_shares.message_ids). A trigger enforces that the creator session belongs to owner_user_id and the owner holds an active tenant_membership in tenant_id when the row is inserted (sessions carry no tenant); every scope_collection_ids entry is a Collection of tenant_id, every scope_space_ids entry a space of tenant_id and every scope_document_ids entry a Document of tenant_id. A link to a deleted conversation stops opening.'
 }
 
 Table sandbox_sessions {
@@ -1190,7 +1196,7 @@ Table message_citations {
 Table message_items {
   message_id uuid [not null]
   item_id uuid [not null]
-  relation_type varchar(16) [not null, note: 'attachment | artifact']
+  relation_type varchar(16) [not null, note: 'attachment | artifact | read (content the assistant opened for the answer, cited or not: decides what a link to the conversation may show; never a resource of later turns)']
   position int [not null, default: 0]
   deleted_at timestamptz
   created_at timestamptz [not null]

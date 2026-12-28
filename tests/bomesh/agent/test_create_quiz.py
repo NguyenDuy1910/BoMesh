@@ -26,6 +26,7 @@ from bomesh.agent import (
     QuizRequest,
     ResolvedStepSettings,
     ResourceRef,
+    ResourceText,
     Session,
     SessionConfiguration,
     SessionServices,
@@ -40,6 +41,7 @@ from bomesh.agent.tools import ToolCallSource, ToolInvocation, ToolPayload, Tool
 from bomesh.agent.tools.create_quiz import CreateQuiz
 from bomesh.agent.turn import run_turn
 from bomesh.errors import FailedPrecondition, InvalidArgument, PermissionDenied
+from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.iam.authorizer import Principal
 from bomesh.services.agent_runtime.work_creator import ArtifactWorkCreator
 from bomesh.services.artifacts.quiz import QuizSettings
@@ -47,9 +49,9 @@ from bomesh.services.kernel.context import RequestContext
 
 pytestmark = pytest.mark.asyncio
 
-HANDBOOK = ResourceRef(id="6f1d4c2a-0000-4000-8000-000000000001", name="Handbook.pdf", mime_type="application/pdf")
-MINUTES = ResourceRef(id="6f1d4c2a-0000-4000-8000-000000000002", name="Minutes.pdf", mime_type="application/pdf")
-FOLDER = ResourceRef(id="6f1d4c2a-0000-4000-8000-000000000003", name="Policies", mime_type=COLLECTION_MIME_TYPE)
+HANDBOOK = ResourceRef(id="1a1d4c2a-0000-4000-8000-000000000001", name="Handbook.pdf", mime_type="application/pdf")
+MINUTES = ResourceRef(id="2b1d4c2a-0000-4000-8000-000000000002", name="Minutes.pdf", mime_type="application/pdf")
+FOLDER = ResourceRef(id="3c1d4c2a-0000-4000-8000-000000000003", name="Policies", mime_type=COLLECTION_MIME_TYPE)
 ARTIFACT_ID = "6f1d4c2a-0000-4000-8000-0000000000aa"
 
 
@@ -129,21 +131,43 @@ def _turn(*resources: ResourceRef) -> TurnContext:
     )
 
 
-def _session(transport: ScriptedResponsesTransport, creator: FakeWorkCreator | None) -> Session:
+def _session(
+    transport: ScriptedResponsesTransport, creator: FakeWorkCreator | None, resolver: ScanResolver | None = None
+) -> Session:
     registry = ToolRegistry()
     registry.register(CreateQuiz(templates=TEMPLATES))
     configuration = SessionConfiguration(max_model_turns=4, max_tool_rounds=2)
     # No sandbox: the tool does not need one.
     return Session(
         configuration,
-        SessionServices(model=transport, tool_registry=registry, work_creator=creator),
+        SessionServices(
+            model=transport, tool_registry=registry, work_creator=creator, resource_resolver=resolver  # type: ignore[arg-type]
+        ),
         ContextManager(configuration=configuration),
     )
 
 
-async def _run(creator: FakeWorkCreator | None, arguments: dict[str, Any], *resources: ResourceRef):
+class ScanResolver:
+    """Reads every document but the scans, whose text only an unreachable service can read."""
+
+    def __init__(self, *scans: ResourceRef) -> None:
+        self.scans = scans
+
+    async def read(self, resource: ResourceRef, **bounds: Any) -> ResourceText:
+        if resource in self.scans:
+            raise ProviderUnavailableError("openrouter", "quota")
+        return ResourceText("text", 1, 1, 1)
+
+
+async def _run(
+    creator: FakeWorkCreator | None,
+    arguments: dict[str, Any],
+    *resources: ResourceRef,
+    resolver: ScanResolver | None = None,
+):
     transport = ScriptedResponsesTransport([_call(arguments), _answer()])
-    events = [event async for event in run_turn(_session(transport, creator), _turn(*resources))]
+    session = _session(transport, creator, resolver)
+    events = [event async for event in run_turn(session, _turn(*resources))]
     outputs = [item["output"] for item in transport.requests[1]["input"] if item.get("type") == "function_call_output"]
     return events, outputs, transport
 
@@ -170,6 +194,7 @@ async def test_a_quiz_is_asked_for_once_and_reported_as_an_artifact() -> None:
     ]
     [output] = outputs
     assert output.startswith("Started the quiz Travel quiz (10 questions, hard).")
+    assert f"Its documents: {HANDBOOK.name}, {MINUTES.name}." in output
     assert "do not write the questions yourself" in output
 
 
@@ -185,6 +210,21 @@ async def test_a_document_the_turn_does_not_have_is_refused_before_the_port() ->
     _, outputs, _ = await _run(creator, _arguments(title="   "), HANDBOOK)
     assert outputs == ["Tool error: title must not be blank."]
     assert creator.requests == []
+
+
+async def test_a_scan_nothing_can_read_now_is_named_before_any_quiz_starts() -> None:
+    creator = FakeWorkCreator()
+    both = _arguments(document_ids=[HANDBOOK.id, MINUTES.id])
+
+    _, refused, _ = await _run(creator, both, HANDBOOK, MINUTES, resolver=ScanResolver(MINUTES))
+    assert creator.requests == []
+    assert "Minutes.pdf" in refused[0] and "Handbook.pdf" not in refused[0]
+
+    # Without the scan the quiz starts; a reader that works changes nothing.
+    _, outputs, _ = await _run(creator, _arguments(), HANDBOOK, MINUTES, resolver=ScanResolver(MINUTES))
+    await _run(creator, both, HANDBOOK, MINUTES, resolver=ScanResolver())
+    assert outputs[0].startswith("Started the quiz")
+    assert [request.source_ids for request in creator.requests] == [(HANDBOOK.id,), (HANDBOOK.id, MINUTES.id)]
 
 
 async def test_a_topic_alone_is_a_quiz_without_documents() -> None:
@@ -286,6 +326,21 @@ async def test_the_request_id_is_one_per_call_of_a_turn() -> None:
     assert first == again
     assert len({first, other_call, other_turn}) == 3
     assert len(creator.artifacts) == 3
+
+
+async def test_a_start_applies_only_when_the_message_names_it() -> None:
+    """The model may pass a template for a plain request; the quiz then keeps its own size and level."""
+    creator = FakeWorkCreator()
+    session = _session(ScriptedResponsesTransport([]), creator)
+    tool = CreateQuiz(templates={"quick": "Kiểm tra nhanh / Quick check — Five easy questions."})
+
+    for number, message in enumerate(("Tạo câu hỏi trắc nghiệm từ file này", "kiểm tra  nhanh: chương 1", "A quick check, please")):
+        turn = replace(_turn(HANDBOOK), user_turn=UserTurn(inputs=(TextInput(text=message),)))
+        await tool.handle(
+            _invocation(session, turn, f"call_{number}", resources=(HANDBOOK,), template="quick", question_count=None, difficulty=None)
+        )
+
+    assert [request.template for request in creator.requests] == [None, "quick", "quick"]
 
 
 async def test_sources_come_from_the_steps_resources_not_the_live_turn() -> None:

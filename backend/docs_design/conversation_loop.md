@@ -33,15 +33,16 @@ retrieval step: `agent_base` states the policy without naming tools, and the
 The server owns conversation history. A Conversation
 (`workspaces/{w}/conversations/{c}`, owner-private) is created with
 `CreateConversation` (the client may choose the ID with `conversationId`) and
-carries `scope {collections[], spaces[]}`; collections are searched as whole
-subtrees. Each turn is `ConverseConversation` with `{message, attachments[],
+carries `scope {collections[], spaces[], documents[]}`; collections are searched
+as whole subtrees, documents on their own (asking beside a quiz or a document
+searches only the documents of that page). Each turn is `ConverseConversation` with `{message, attachments[],
 replaceFromMessage, clientMessageId}` (`api_design.md` §7); there is no
 history field.
 `attachments[]` are names of readable DOCUMENT items; uploads are first
 `CreateItem` with `purpose: CONVERSATION_ATTACHMENT` in the caller's PERSONAL
 collection. An attachment or scope entry the caller cannot read is
 `PERMISSION_DENIED`. Before each turn the conversation service re-checks the
-scope (collections plus the readable materials of `scope.spaces`: Collection
+scope (collections and documents plus the readable materials of `scope.spaces`: Collection
 materials as subtrees and Document materials as single documents, or every
 readable collection when the scope is empty) and the attachments, and reads the
 workspace's assistant settings (`instructions` and `answerLength` become the
@@ -51,9 +52,23 @@ hides the sandbox tools, and by the Work module (`WorkspaceSettings.modules.work
 which hides `create_quiz`, `create_report` and `revise_artifact`). `ChatService` then loads,
 concurrently and each in its
 own transaction, the conversation's referenced resources, this turn's
-attachments, its history and, when the turn offers `revise_artifact`, the
+attachments, what the conversation covers (`scope`, below), its history and,
+when the turn offers `revise_artifact`, the
 conversation's Work artifacts, stores the user message
 (`ConversationService.start_turn`) and streams the reply.
+
+- **The agent knows what the conversation covers.** `<available_resources>`
+  opens with a `<scope>` block: the scope's collections and documents and its
+  spaces' materials (the ones the caller can read now; 30 are named, the rest
+  counted), or, for a conversation without scope, the caller's My files. They
+  are resources of the turn like an attachment, so the agent can list and read
+  them. What a member uploads is not indexed until someone processes it
+  (`document_contract.md` "Adding is not processing"), so search alone never
+  finds it: when the user means files by where they are or who added them
+  ("the files I uploaded", "what is in this folder"), the agent lists the
+  collection and picks by name, then reads the files or uses them as sources.
+  A scope is still a limit: My files is not named in a conversation limited to
+  something else.
 
 - **One reply, one response.** The agent samples once per step (a tool round
   is a step), but the SSE stream is one OpenResponses response: a single
@@ -124,7 +139,8 @@ instructions   static per conversation: agent_base + <sandbox> guidance
                (when the Docker sandbox is available) + <observations> policy
 tools          the conversation's tool surface, registration order
 input          recent history (plain recency window)
-               → developer <available_resources> message (this turn only)
+               → developer <available_resources> message (this turn only):
+                 <scope>, other resources, Work artifacts
                → current user message
                → this turn's calls / outputs, appended
 ```
@@ -203,7 +219,9 @@ authorized in one batched visibility check, not one per item.
   lets editors find them. A `HELD` document (published, assessment not yet
   acknowledged) has no points either. The assistant therefore never searches,
   quotes or cites an unpublished document; a document the member attaches to
-  the turn is read through its Structured Document, as an explicit choice.
+  the turn is read through its Structured Document, as an explicit choice, and
+  so is a file listed in their own My files. An empty search tells the model
+  that files not indexed yet are found by listing their collection.
 - **Query interpretation (taxonomy).** The input schema does not change: the
   tool reads every query itself (`bomesh.services.taxonomy.query`), the way
   SearchItems does. Published labels of every classification scheme, the
@@ -291,7 +309,7 @@ authorized in one batched visibility check, not one per item.
   embeddings never use it.
 - **Authorization first.** Retrieval follows `item_model.md` §4.10 and §6:
   only DOCUMENT items the caller can read now, inside the conversation scope
-  (collection subtrees by `ancestors`, item shortcuts never widen it), and only
+  (collection subtrees by `ancestors` and its single documents, item shortcuts never widen it), and only
   their indexed revision. The access filter is applied inside Qdrant before
   any candidate exists and re-checked before ranking; the reranker and the
   agent only see permitted chunks.
@@ -314,11 +332,23 @@ are generic and the same for every format.
   resource tools take `resource_id` = the id of an available resource or a
   sandbox path (`~/…`, `/home/sandbox/…`, `/skills/…`). `read_resource`
   (`resource_id`, nullable `offset`, `limit`, `pages`) returns a document's
-  bounded text; for a collection, its sub-collections and then its published
-  documents by name that pass the catalog visibility rule (`item_model.md` §6),
-  a page of `offset`/`limit` entries with ids and the total, every listed entry
+  text, indexed or not, page by page to its end: whole lines (one over 2,000
+  characters is several) from `offset`, at most
+  `BOMESH_MAX_RESOURCE_READ_CHARACTERS` (default 20 000) a call, with the
+  lines shown, the total and the offset to continue from; a file that cannot
+  be read says why. For a collection it returns its sub-collections and then
+  its documents by name, indexed or not, that are published and pass the
+  catalog visibility rule (`item_model.md` §6),
+  a page of `offset`/`limit` entries with ids, file class, date and the total,
+  every listed entry
   becoming a resource of the turn (search returns only the closest passages;
-  listing is how "every document of a folder" is covered); a sandbox text
+  listing is how "every document of a folder" is covered). The caller's own My
+  files lists every file they keep there; the same file uploaded again (name,
+  type and size) is one entry with its count, and the copies of the
+  assistant's work (`item_model.md` 4.5) come last, marked. A resource can be
+  named by its id, by its name, or by an id with a wrong character after the
+  first block, when only one resource of the turn can be meant (models miscopy
+  long ids); nothing outside the turn is reached. A sandbox text
   file's numbered lines (first 400 by default,
   with the total), a directory listing (≤ 200 entries), an image (an image
   document too) as image content (downscaled to a 1,568 px long edge), and PDF
@@ -455,8 +485,10 @@ are generic and the same for every format.
   complete answer again (what the file holds, not what it checked or fixed).
 - **Budgets.** A turn with file work uses its own limits:
   `BOMESH_AGENT_FILE_WORK_MAX_MODEL_TURNS` (40), `…_MAX_TOOL_ROUNDS` (36),
-  `…_MAX_TOOL_CALLS` (60) and `…_MAX_TURN_SECONDS` (600); a chat turn keeps the
-  general limits. When a budget is spent the runtime emits `runtime_limit`
+  `…_MAX_TOOL_CALLS` (60) and `…_MAX_TURN_SECONDS` (600); a chat turn has
+  `BOMESH_MAX_MODEL_TURNS` (12), `BOMESH_MAX_TOOL_ROUNDS` (8) and
+  `BOMESH_MAX_TOOL_CALLS` (20): room to list a folder, read several files in
+  full and still start a quiz. When a budget is spent the runtime emits `runtime_limit`
   (`steps`, `tool_calls` or `deadline`), adds a developer note, executes only
   `export_sandbox_file` (a few calls), and the last wrap-up step has no tools:
   the turn presents the valid outputs it has and answers with what is
@@ -596,15 +628,22 @@ never writes the questions itself.
   `quiz-writing` skill) — that the generator writes every question with
   the `quiz-writing` rules, checks them in code and solves every question
   again by an independent check before the quiz is shown.
-- **Input.** `document_ids` (0–5 resource ids of documents among the step's
+- **Input.** `document_ids` (0–10 resource ids of documents among the step's
   resources, as `read_resource` resolves them: attached, referenced, or found
-  by a search or a listing in an earlier step; a collection, a sandbox path or
-  any other id is `invalid_input` before anything is created), `title`,
+  by a search or a listing in an earlier step, indexed or not; a collection, a
+  sandbox path or
+  any other id is `invalid_input` before anything is created). PDFs among them
+  are opened first (`create_report` too, at most 20 s, the parse kept for the
+  generation): scans the text-in-pictures service cannot read now are named in
+  a `failed_precondition`, so the agent leaves them out and tells the user,
+  since a generation never writes without a source whose text is unknown. `title`,
   `question_count` (1–40, the number the user names, or null — the web's
   *Auto*: no `Questions:` line, the generator writes as many as the material
   supports), `difficulty` (`easy`, `balanced`, `hard`, or null),
   `template` (the key of a QUIZ template, or null) and `focus` (text or null).
-  A template is expanded as its tile on the web did: its `Questions:` and
+  A template applies only when the turn's message holds its title, as its
+  tile writes it ("Quick check: …"); one the model picks for a plain request
+  is ignored. It is expanded as its tile on the web did: its `Questions:` and
   `Difficulty:` lines apply where `question_count` / `difficulty` are null
   (difficulty otherwise `balanced`). In a conversation scoped to exactly one
   space the caller is a member of, the quiz is made in that space (`space`,
@@ -625,7 +664,9 @@ never writes the questions itself.
   `ArtifactResourceService.create` with `kind: QUIZ`, `displayName` = the
   title, `sourceItems` = the documents and `generationInstructions` = the
   optional `Questions: N`, `Difficulty: …` and optional `Focus: …` lines the web client
-  writes (written and read by `QuizSettings` in the artifacts' `quiz.py`). The
+  writes (written and read by `QuizSettings` in the artifacts' `quiz.py`),
+  and `conversation` = the turn's own (a report's too): its page goes on in
+  that conversation (*Keep chatting*). The
   service owns every rule — `artifacts.create`, the Work module
   (`MODULE_DISABLED`), each source a DOCUMENT the member can read now
   (`PERMISSION_DENIED`), `requestId` and the audit event — and its refusals
@@ -712,8 +753,11 @@ instructions and preloads its skills.
   (the key, the file's name), `title`, `description`, `placeholder` (New
   chat shows them verbatim; Vietnamese built-ins), `order`, `requires`
   (workspace modules), `tools` (the agent tools it offers), `skills` (skills
-  preloaded in full) and optional `templates` (`QUIZ` or `DRAFT`: the kind
-  whose ListArtifactTemplates entries are its starters), then the mode's
+  preloaded in full), and what waits under the composer: optional `templates`
+  (`QUIZ` or `DRAFT`: the kind whose ListArtifactTemplates entries are its
+  starters) or `examples` (at most 6 example questions: `title`, `prompt`,
+  `icon`, `tone`; the workspace's own starter prompts for the caller replace
+  them), then the mode's
   instructions as the body. A `ModeRegistry` merges `ModeSource`s like the
   `SkillRegistry` (an earlier source wins a name clash, a malformed file is
   logged and skipped, cached until reload); composing the agent fails when
@@ -721,10 +765,11 @@ instructions and preloads its skills.
   exist, or when `ask` is missing. Adding a mode is adding a file: no code
   names `practice` or `report`, and the web renders what
   `WorkspaceAssistant.modes` lists.
-- **Built-ins.** `ask` (no body, no preloaded skill; its tools are every
-  tool Ask had — `knowledge_search`, `inspect_resource`, `read_resource`,
-  `create_quiz`, `create_report` and the sandbox tools — so Ask turns are
-  unchanged); `practice` (`requires: [work]`, templates `QUIZ`, tools
+- **Built-ins.** `ask` (no body, no preloaded skill; its tools are
+  `knowledge_search`, `inspect_resource`, `read_resource`,
+  `create_quiz`, `create_report`, `revise_artifact` and the sandbox tools, so
+  what was made in Ask is changed there too: "ten more", "make question 3
+  harder"); `practice` (`requires: [work]`, templates `QUIZ`, tools
   `knowledge_search`, `inspect_resource`, `read_resource`, `create_quiz`,
   `revise_artifact`, preloads `quiz-writing`): a study partner that makes a
   quiz, explains answers from their sources, changes questions with
@@ -763,8 +808,10 @@ instructions and preloads its skills.
   numbered `N.B` (what `Write: N` and `Paragraph: N.B` name), other text as
   stored with links printed as labels.
 - **`revise_artifact(artifact_id, instructions)`.** Generic over kinds: the
-  artifact must be listed for the turn (or started in it); the request lines
-  are taught by the mode and its skill, never by the tool. It calls
+  artifact must be listed for the turn (or started in it); the tool names the
+  request lines each kind reads, the mode and its skill say when to use which.
+  Its result tells the agent not to promise a total when questions are added:
+  the documents may hold no more facts to ask about. It calls
   `ArtifactService.revise` through the Work port as the converse request
   (`artifacts.revise`, owner only, `FAILED_PRECONDITION` while `GENERATING`,
   audited `ReviseArtifact`), with `requestId` = UUIDv5 of the turn and the
@@ -886,22 +933,18 @@ history.
   citations the reader can no longer open are dropped with a lock hint, and
   an answer built only from such documents is hidden behind a "you can't
   access this" call-out.
-- **Sharing** a chat is a Share (`workspaces/{w}/shares/{s}`, `kind: SHARE`,
-  `target` = the conversation, audience `WORKSPACE` or `PEOPLE`). It shares
-  the **live** conversation: GetConversation, ListMessages and GetMessage
-  answer the owner, or a reader a live, unexpired share of it resolves for;
-  readers are read-only (`:converse`, feedback, update and delete stay the
-  owner's; ListConversations lists only one's own). Every read re-filters for
-  the reader: a turn citing a source the reader cannot read now is withheld
-  (`available: false`, no text, citations or artifacts), citations they
-  cannot open are unavailable, feedback and the answer preview are never
-  shown to them. A deleted conversation stops resolving its shares. Artifacts
-  are shared separately through their own `audience`: a message's
-  `artifacts[]` names only those the reader may open (the owner's, or a
-  `SPACE` artifact of a space they belong to), as an absent one is not named,
-  and their reads likewise withhold content whose sources the reader cannot
-  open. The share
-  URL `/s/{share}` opens the read-only conversation page.
+- **Sharing** a chat is a link (`workspaces/{w}/shares/{s}`, `kind: SHARE`,
+  `target` = the conversation, audience `PUBLIC` or `INVITED`; `api_design.md`
+  §4 "What a link shows"). The conversation itself stays its owner's: every
+  method on it is owner-only. The link shows the answered turns it took, read
+  only, at `/s/{token}`; what is asked later appears after RefreshShare. What
+  rests on a document that may not leave the workspace is withheld, which is
+  why each turn stores every document whose content the assistant opened, cited
+  or not (`message_items` `read`: read in full or in part, copied into the
+  sandbox the turn used, or a Work artifact read). Search results that were
+  neither opened nor cited are not recorded, and answers stored before this
+  record existed are judged by their citations and attachments alone. Work is
+  shared by a link of its own.
 
 Implementation status: the Message resource has no `workLog`, follow-up
 suggestions or question attachments yet, so the web client shows the work

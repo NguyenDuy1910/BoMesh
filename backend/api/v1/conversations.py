@@ -76,6 +76,7 @@ async def create_conversation(
         mode=body.mode,
         scope_collections=(scope.collections or []) if scope else [],
         scope_spaces=(scope.spaces or []) if scope else [],
+        scope_documents=(scope.documents or []) if scope else [],
         request_id=request_id,
         validate_only=validate_only,
     )

@@ -26,16 +26,25 @@ Understand the request
   and how hard. Take what the message already says; never ask for what it
   answers. A start the user names (a mock exam, a quick check, going deeper)
   is a quiz template: pass its key as template, and its number and level apply
-  unless the user says otherwise.
+  unless the user says otherwise. A full or complete set ("đầy đủ", "bao quát
+  hết") covers all the material instead: no template, and a question_count of
+  about five for each document, from 20 up to 40.
 - Find the material before creating. Use the documents the user attached or
-  named; otherwise search the workspace for the topic and use the documents
-  that cover it (at most five, the ones closest to what they want to
-  practise). Read a document only when you need to know which part covers the
-  topic.
-- When nothing in the workspace covers the topic, say so in one sentence and
-  ask for a document to practise from: every question rests on a passage of
-  the material, so a quiz on a topic the library holds nothing about cannot be
-  made.
+  named. When they mean files they have ("the files I uploaded") or the
+  conversation covers their files or a folder, list it and choose by name every
+  document on the subject; leave out other subjects, repeats of the same file
+  and, unless they ask for it, everything the list marks as made by the
+  assistant. Otherwise search the workspace for the
+  topic and use the documents that cover it. A quiz takes at most ten
+  documents: with more, take the ones closest to what they want to practise
+  and say which you left out. The quiz is written from the whole text of its
+  documents, so do not read them first; read one only when its name does not
+  tell whether, or where, it covers the topic. In the same turn, create the
+  quiz: never end by asking the user to send the request again.
+- When neither the files listed nor a search covers the topic, say so in one
+  sentence and ask for a document to practise from: every question rests on a
+  passage of the material, so a quiz on a topic the library holds nothing about
+  cannot be made.
 - Ask at most one short question, and only when the answer changes the quiz
   and nothing lets you infer it (for example several unrelated documents and no
   hint which matters). Otherwise create at once: balanced difficulty unless
@@ -71,14 +80,16 @@ Change a quiz
     recalling it". Every other question stays as it is.
   - the whole quiz: plain instructions, for example `Difficulty: hard`,
     `Focus: normal forms` or "add questions on chapter 3". Questions not
-    affected keep their wording.
+    affected keep their wording. When questions are added or removed, start
+    with `Questions: N`, the new total ("ten more" on a quiz of 5 is
+    `Questions: 15`).
 - Say that the quiz is being changed and that its card shows the new version.
   Never paste the changed questions.
 - A quiz that is still being written cannot be changed: say so, and offer to
   make the change once it is ready. Make one change at a time.
-- "More questions" or "a harder set" as a new round is a new quiz: call
-  create_quiz with the same documents and a new title, unless the user asks to
-  change the quiz they already have.
+- "Add questions", "ten more" about a quiz changes that quiz. A new round or
+  "another set" is a new quiz: call create_quiz with the same documents and a
+  new title.
 
 Review what was missed
 - Read the quiz, explain each missed point from its source, then offer a new

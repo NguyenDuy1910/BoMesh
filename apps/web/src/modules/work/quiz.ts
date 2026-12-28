@@ -31,7 +31,7 @@ export type QuizFormat = "practice" | "exam";
 /** The passage a question came from: the Reader address of its citation (`readerHref`) and the link's label. */
 export interface QuizSource {
   label: string;
-  /** Always a `/doc/…` address; anything else is not kept. */
+  /** Always a `/doc/…` address; anything else is not kept. Empty behind a shared link, where a source is only named. */
   href: string;
 }
 
@@ -112,6 +112,26 @@ export function quizGrades(gs: readonly { question?: number; correct?: boolean; 
     grades[`q${question}`] = { correct: !!correct, answer, explain: explanation ?? "", ...(href.startsWith("/doc/") ? { source: { label: source?.label ?? "", href } } : {}) };
   }
   return grades;
+}
+
+/** What a question of a shared quiz is graded with on the device: its grade, short of the answer given. */
+export type QuizKey = Readonly<Record<string, Omit<QuizGrade, "correct">>>;
+
+/**
+ * A quiz behind a public or invited link (ReadSharedContent): its paper, and the key that comes with it — whoever opens the
+ * link practises without an account, so nothing is sent to be graded. A question that names no right option is left out.
+ */
+export function sharedPaper(
+  qs: readonly { topic?: string; question?: string; options?: readonly string[]; correctOption?: number; explanation?: string; sourceDisplayName?: string }[],
+): { paper: PaperQuestion[]; key: QuizKey } {
+  const key: Record<string, Omit<QuizGrade, "correct">> = {};
+  const read = qs.flatMap(({ topic, question, options = [], correctOption = -1, explanation = "", sourceDisplayName }, i): PaperQuestion[] => {
+    if (!question || options.length < 2 || options.length > QUIZ_KEYS.length || !(correctOption in options)) return [];
+    const id = `q${i + 1}`;
+    key[id] = { answer: correctOption, explain: explanation, ...(sourceDisplayName ? { source: { label: sourceDisplayName, href: "" } } : {}) };
+    return [{ id, number: i + 1, q: question, options: [...options], ...(topic ? { topic } : {}), cited: !!sourceDisplayName }];
+  });
+  return { paper: quizParts(read).flatMap((p) => p.questions), key };
 }
 
 /** Drops bold markers. It also eats `__` inside URLs, so links are read before it runs. */

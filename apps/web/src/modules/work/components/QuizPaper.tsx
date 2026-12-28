@@ -2,33 +2,34 @@
 
 import { Button, Drawer, Modal } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowRight, CircleCheck, CircleX, Clock, Flag, LayoutGrid, Send } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, CircleCheck, CircleX, Clock, Flag, LayoutGrid, Send } from "lucide-react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { workText } from "@/i18n/messages/work";
-import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
 import { flagged, isLocked, roundQuestions, timeLeft, unanswered, verdict, type Attempt } from "../attempt";
 import { QUIZ_KEYS, quizParts, type PaperQuestion } from "../quiz";
 import { MathText } from "./MathText";
-import { choiceKeys, goToQuestion, LAST_MS, OptionMark, PaperParts, QuestionSource } from "./paper";
+import { choiceKeys, focusQuestion, keepSelection, LAST_MS, OptionMark, QuestionNav, QuestionSource, type NavState } from "./paper";
 
 interface PaperProps {
   attempt: Attempt;
   /** The whole quiz in paper order; the round asks `attempt.questions`. */
   quiz: readonly PaperQuestion[];
   onAnswer: (id: string, choice: number) => void;
-  onFlag: (id: string) => void;
+  /** A Mock exam's questions can be flagged. */
+  onFlag?: (id: string) => void;
   onSubmit: () => void;
 }
 
 /**
- * The paper (left, scrolls with the page) and its answer sheet (right, stays in view; phones open it from a bottom bar),
- * preview `paperView`. Both write the same answers. Practice locks an answer as it is chosen and, once it is graded,
- * shows right or wrong with its explanation and source; a Mock exam's answers change until submit, and its questions
- * can be flagged.
+ * Taking a quiz (preview `paperView`): one question at a time, so a paper of a hundred reads like one of five. The card
+ * holds the question, its options and the way to the next one; the question list beside it (a sheet from the bottom bar
+ * on phones) shows how every question stands and goes to any of them. It opens on the first question not answered.
+ * Practice locks an answer as it is chosen and, once it is graded, shows right or wrong with its explanation and source;
+ * a Mock exam's answers change until submit, and its questions can be flagged.
  */
 export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperProps) {
   const t = useMessages(workText).quiz;
@@ -37,86 +38,137 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperPr
   const [sheet, setSheet] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const qs = roundQuestions(attempt, quiz);
+  const open = unanswered(attempt);
+  const [at, setAt] = useState(open[0] ?? qs[0]?.id);
+  const index = Math.max(0, qs.findIndex((q) => q.id === at));
+  const q = qs[index];
+  if (!q) return null;
   const exam = attempt.mode === "exam";
-  const done = qs.length - unanswered(attempt).length;
+  const total = qs.length;
+  const done = total - open.length;
   const parts = quizParts(qs).map((p, k) => ({ ...p, n: k + 1 }));
-  const number = new Map(qs.map((q, i) => [q.id, i + 1]));
-  const title = attempt.round > 1 ? t.missedTitle : t.formats[attempt.mode];
+  const number = new Map(qs.map((x, i) => [x.id, i + 1]));
+  const answered = q.id in attempt.answers;
+  const last = index === total - 1;
   const primary = exam ? t.submit : t.seeResults;
+  const title = attempt.round > 1 ? t.missedTitle : t.formats[attempt.mode];
+  const isFlagged = (id: string) => exam && attempt.flags.includes(id);
+  const go = (id: string | undefined, after?: string) => {
+    if (!id) return;
+    setAt(id);
+    focusQuestion(after);
+  };
   // Practice with every question answered goes straight to its results; otherwise what's left is listed first.
   const submit = () => {
     setSheet(false);
-    if (!exam && !unanswered(attempt).length) onSubmit();
+    if (!exam && !open.length) onSubmit();
     else setConfirming(true);
   };
+  const next = () => (last ? submit() : go(qs[index + 1]?.id));
+  /** Enter on an answered question goes on; the other keys answer it. */
+  const keys = (e: KeyboardEvent<HTMLElement>) => {
+    if (e.key === "Enter" && answered && !e.defaultPrevented && !(e.target as Element).closest("button, a")) {
+      e.preventDefault();
+      next();
+      return;
+    }
+    choiceKeys(e, !exam);
+  };
+  const stateOf = (id: string): NavState => {
+    const v = verdict(attempt, { id });
+    if (v === "unanswered") return null;
+    return isLocked(attempt, id) && v !== "pending" ? v : "answered";
+  };
   const clock = <QuizClock attempt={attempt} hidden={hideTime} onToggle={() => setHideTime((h) => !h)} />;
+  const topic = parts.length > 1 ? q.topic?.trim() : undefined;
 
   return (
     <>
       <div className="quiz-paper">
-        <article className="paper" aria-labelledby="paper-h">
+        <article className="paper paper--one" aria-label={title} onKeyDown={keys}>
           <header className="paper__head">
-            <h2 className="paper__title" id="paper-h">
-              {title}
-            </h2>
-            <span className="paper__meta">{plural(qs.length, "question")}</span>
+            <p className="paper__at num">{t.questionOf({ n: index + 1, total })}</p>
+            {topic ? (
+              <span className="paper__meta truncate" title={topic} translate="no">
+                {topic}
+              </span>
+            ) : null}
+            {exam ? (
+              // A toggle keeps one name; pressed is a filled pill, and the question list repeats the flag.
+              <button type="button" className={clsx("pq__flag", isFlagged(q.id) && "is-on")} aria-pressed={isFlagged(q.id)} onClick={() => onFlag?.(q.id)}>
+                <Flag className="i i-sm" aria-hidden />
+                <span>{t.flag}</span>
+              </button>
+            ) : null}
+            <span className="paper__track" aria-hidden>
+              <span style={{ width: `${(done / total) * 100}%` }} />
+            </span>
           </header>
-          <PaperParts
-            parts={parts}
-            render={(q) => <PaperItem key={q.id} q={q} n={number.get(q.id) ?? 0} attempt={attempt} onAnswer={onAnswer} onFlag={onFlag} />}
-          />
+          <PaperItem key={q.id} q={q} attempt={attempt} onAnswer={onAnswer} />
+          <footer className="paper__foot">
+            <Button variant="ghost" isDisabled={index === 0} onPress={() => go(qs[index - 1]?.id)}>
+              <ArrowLeft className="i" aria-hidden />
+              {t.previous}
+            </Button>
+            <Button variant={answered ? "primary" : "secondary"} onPress={next}>
+              {last ? primary : t.next}
+              {last ? null : <ArrowRight className="i" aria-hidden />}
+            </Button>
+          </footer>
         </article>
         <aside className="quiz-sheet" aria-labelledby="quiz-sheet-h">
           <div className="quiz-sheet__head">
             <h2 className="quiz-sheet__title" id="quiz-sheet-h">
-              {t.answerSheet}
+              {t.questions}
             </h2>
-            <span className="quiz-sheet__count num">{t.answeredOf({ done, total: qs.length })}</span>
+            <span className="quiz-sheet__count num">{t.answeredOf({ done, total })}</span>
           </div>
           {clock}
-          <SheetRows where="ps" attempt={attempt} qs={qs} onAnswer={onAnswer} onJump={(id) => goToQuestion(id)} />
-          <div className="quiz-sheet__foot">
-            <Button variant="primary" className="quiz-sheet__submit" onPress={submit}>
-              {primary}
-            </Button>
-          </div>
+          <QuestionNav parts={parts} number={number} current={q.id} stateOf={stateOf} isFlagged={isFlagged} onGo={(id) => go(id)} />
+          <Button variant={open.length ? "secondary" : "primary"} className="quiz-sheet__submit" onPress={submit}>
+            {primary}
+          </Button>
         </aside>
       </div>
 
-      <div className="quiz-mbar" role="group" aria-label={t.answerSheet}>
+      <div className="quiz-mbar" role="group" aria-label={t.questions}>
         {clock}
-        <Button variant="secondary" size="sm" className="quiz-mbar__sheet" aria-haspopup="dialog" onPress={() => setSheet(true)}>
-          <LayoutGrid className="i" aria-hidden />
-          <span>{t.answerSheet}</span>
-          <span className="num">
-            {done}/{qs.length}
-          </span>
+        <Button variant="secondary" isIconOnly aria-label={t.previous} isDisabled={index === 0} onPress={() => go(qs[index - 1]?.id)}>
+          <ArrowLeft className="i" aria-hidden />
         </Button>
-        <Button variant="primary" size="sm" onPress={submit}>
-          {primary}
+        <Button variant="secondary" className="quiz-mbar__sheet" aria-haspopup="dialog" onPress={() => setSheet(true)}>
+          <LayoutGrid className="i" aria-hidden />
+          <span className="num">{t.answeredOf({ done, total })}</span>
+        </Button>
+        <Button variant={answered ? "primary" : "secondary"} onPress={next}>
+          {last ? primary : t.nextShort}
         </Button>
       </div>
       <Drawer.Backdrop isOpen={sheet} onOpenChange={setSheet}>
         <Drawer.Content placement="bottom" className="popover-sheet quiz-sheet-drawer">
-          <Drawer.Dialog aria-label={t.answerSheet}>
+          <Drawer.Dialog aria-label={t.questions}>
             <Drawer.Header>
-              <Drawer.Heading>{t.answerSheet}</Drawer.Heading>
+              <Drawer.Heading>{t.questions}</Drawer.Heading>
             </Drawer.Header>
             <Drawer.Body className="quiz-sheet--pop">
-              <SheetRows
-                where="pm"
-                attempt={attempt}
-                qs={qs}
-                onAnswer={onAnswer}
-                onJump={(id) => {
+              <QuestionNav
+                parts={parts}
+                number={number}
+                current={q.id}
+                stateOf={stateOf}
+                isFlagged={isFlagged}
+                onGo={(id) => {
                   setSheet(false);
-                  goToQuestion(id, ".quiz-sheet-drawer");
+                  go(id, ".quiz-sheet-drawer");
                 }}
               />
             </Drawer.Body>
             <Drawer.Footer>
-              <Button slot="close" variant="primary" className="popover__done">
-                {ui.done}
+              <Button slot="close" variant="ghost">
+                {ui.close}
+              </Button>
+              <Button variant={open.length ? "secondary" : "primary"} onPress={submit}>
+                {primary}
               </Button>
             </Drawer.Footer>
           </Drawer.Dialog>
@@ -128,6 +180,10 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperPr
         attempt={attempt}
         qs={qs}
         onClose={() => setConfirming(false)}
+        onGo={(id) => {
+          setConfirming(false);
+          go(id, ".quiz-submit");
+        }}
         onSubmit={() => {
           setConfirming(false);
           onSubmit();
@@ -137,36 +193,21 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperPr
   );
 }
 
-/* ═══════════════ The paper's questions ═══════════════ */
+/* ═══════════════ The question ═══════════════ */
 
-function PaperItem({ q, n, attempt, onAnswer, onFlag }: { q: PaperQuestion; n: number; attempt: Attempt; onAnswer: (id: string, choice: number) => void; onFlag: (id: string) => void }) {
+function PaperItem({ q, attempt, onAnswer }: { q: PaperQuestion; attempt: Attempt } & Pick<PaperProps, "onAnswer">) {
   const t = useMessages(workText).quiz;
-  const exam = attempt.mode === "exam";
   const ans = attempt.answers[q.id];
   const locked = isLocked(attempt, q.id);
   /** What grading said, once the locked answer is graded (until then it shows as picked). */
   const grade = locked ? attempt.grades[q.id] : undefined;
   const right = verdict(attempt, q) === "right";
-  const isFlagged = exam && attempt.flags.includes(q.id);
   return (
-    <li className={clsx("pq", grade && (right ? "is-right" : "is-wrong"))} id={`pq-${q.id}`} onKeyDown={(e) => choiceKeys(e, !exam)}>
-      <div className="pq__head">
-        <span className="pq__n" id={`pq-${q.id}-n`}>
-          <span className="sr-only">{t.question} </span>
-          {n}
-        </span>
-        <p className="pq__q" id={`pq-${q.id}-q`} translate="no">
-          <MathText text={q.q} />
-        </p>
-        {exam ? (
-          // A toggle keeps one name; pressed is a filled pill, and the sheet repeats the flag.
-          <button type="button" className={clsx("pq__flag", isFlagged && "is-on")} aria-pressed={isFlagged} onClick={() => onFlag(q.id)}>
-            <Flag className="i i-sm" aria-hidden />
-            <span>{t.flag}</span>
-          </button>
-        ) : null}
-      </div>
-      <div className="quiz-opts" role="radiogroup" aria-labelledby={`pq-${q.id}-n pq-${q.id}-q`} translate="no">
+    <div className={clsx("pq", grade && (right ? "is-right" : "is-wrong"))} id={`pq-${q.id}`} onClickCapture={keepSelection}>
+      <p className="pq__q" id={`pq-${q.id}-q`} tabIndex={-1} translate="no">
+        <MathText text={q.q} />
+      </p>
+      <div className="quiz-opts" role="radiogroup" aria-labelledby={`pq-${q.id}-q`} translate="no">
         {q.options.map((o, j) => {
           const picked = ans === j;
           const state = grade ? (j === grade.answer ? "is-correct" : picked ? "is-wrong" : "is-dim") : picked ? "is-picked" : "";
@@ -198,67 +239,7 @@ function PaperItem({ q, n, attempt, onAnswer, onFlag }: { q: PaperQuestion; n: n
           <QuestionSource source={grade.source} />
         </div>
       ) : null}
-    </li>
-  );
-}
-
-/* ═══════════════ Answer sheet ═══════════════ */
-
-/**
- * One row per question: its number (goes to it), A–D, and its state as an icon with words for screen readers. `where`
- * keeps radio names apart (the sheet beside the paper, the phone's bottom sheet).
- */
-function SheetRows({ where, attempt, qs, onAnswer, onJump }: { where: string; attempt: Attempt; qs: readonly PaperQuestion[]; onAnswer: (id: string, choice: number) => void; onJump: (id: string) => void }) {
-  const t = useMessages(workText).quiz;
-  const exam = attempt.mode === "exam";
-  return (
-    <ol className="qs">
-      {qs.map((q, i) => {
-        const ans = attempt.answers[q.id];
-        const locked = isLocked(attempt, q.id);
-        const grade = locked ? attempt.grades[q.id] : undefined;
-        const ok = !!grade && verdict(attempt, q) === "right";
-        const isFlagged = exam && attempt.flags.includes(q.id);
-        const State = grade ? (ok ? CircleCheck : CircleX) : isFlagged ? Flag : null;
-        const stateText = grade ? (ok ? t.stateRight : t.stateWrong) : isFlagged ? t.stateFlagged : "";
-        return (
-          <li
-            key={q.id}
-            className={clsx("qs__row", ans !== undefined && "is-done", ok && "is-right", grade && !ok && "is-wrong", isFlagged && "is-flagged")}
-            onKeyDown={(e) => choiceKeys(e, !exam)}
-          >
-            <button type="button" className="qs__n" onClick={() => onJump(q.id)}>
-              <span className="sr-only">{t.goTo} </span>
-              {i + 1}
-              {stateText ? <span className="sr-only">{stateText}</span> : null}
-            </button>
-            <span className="qs__opts" role="radiogroup" aria-label={t.answerTo(i + 1)}>
-              {q.options.map((_, j) => {
-                const picked = ans === j;
-                const cls = grade ? (j === grade.answer ? (picked ? "is-correct" : "is-key") : picked ? "is-wrong" : "") : picked ? "is-picked" : "";
-                return (
-                  <label key={j} className={clsx("qs__b", cls)}>
-                    <input
-                      type="radio"
-                      name={`${where}-${q.id}`}
-                      value={j}
-                      checked={picked}
-                      aria-disabled={locked || undefined}
-                      aria-label={QUIZ_KEYS[j]}
-                      onChange={() => onAnswer(q.id, j)}
-                    />
-                    <span aria-hidden>{QUIZ_KEYS[j]}</span>
-                  </label>
-                );
-              })}
-            </span>
-            <span className="qs__state" aria-hidden>
-              {State ? <State className="i i-sm" /> : null}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+    </div>
   );
 }
 
@@ -311,7 +292,7 @@ function QuizClock({ attempt, hidden, onToggle }: { attempt: Attempt; hidden: bo
 /* ═══════════════ Submit ═══════════════ */
 
 /** Submit (preview `M['quiz-submit']`): the questions still open and, in a Mock exam, the flagged ones, each a link back; then confirm. */
-function SubmitDialog({ isOpen, attempt, qs, onClose, onSubmit }: { isOpen: boolean; attempt: Attempt; qs: readonly PaperQuestion[]; onClose: () => void; onSubmit: () => void }) {
+function SubmitDialog({ isOpen, attempt, qs, onClose, onGo, onSubmit }: { isOpen: boolean; attempt: Attempt; qs: readonly PaperQuestion[]; onClose: () => void; onGo: (id: string) => void; onSubmit: () => void }) {
   const t = useMessages(workText).quiz;
   const ui = useMessages(uiText);
   const exam = attempt.mode === "exam";
@@ -319,10 +300,6 @@ function SubmitDialog({ isOpen, attempt, qs, onClose, onSubmit }: { isOpen: bool
   const open = unanswered(attempt).flatMap((id) => byId.get(id) ?? []);
   const marked = exam ? flagged(attempt).flatMap((id) => byId.get(id) ?? []) : [];
   const Icon = exam ? Send : CircleCheck;
-  const back = (id: string) => {
-    onClose();
-    goToQuestion(id, ".quiz-submit");
-  };
   // Initial focus: the first question still open (the likely next step), else Keep working; never Submit itself.
   const group = (label: string, items: { q: PaperQuestion; n: number }[], focusFirst = false) =>
     items.length ? (
@@ -334,7 +311,7 @@ function SubmitDialog({ isOpen, attempt, qs, onClose, onSubmit }: { isOpen: bool
         <ul className="quiz-left__list">
           {items.map(({ q, n }, i) => (
             <li key={q.id}>
-              <button type="button" className="quiz-left__q" autoFocus={focusFirst && i === 0} onClick={() => back(q.id)}>
+              <button type="button" className="quiz-left__q" autoFocus={focusFirst && i === 0} onClick={() => onGo(q.id)}>
                 <span className="quiz-left__n num">{n}</span>
                 <span className="quiz-left__text" translate="no">
                   <MathText text={q.q} />

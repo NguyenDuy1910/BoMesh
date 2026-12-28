@@ -326,7 +326,7 @@
     const reader = S.cur.r.page === 'docViewer' && S.cur.params?.id === d.id;
     const askShown = reader || el.dataset.ctx === 'peek';
     const head = [
-      !askShown && readable && { label: 'Ask about this document', icon: 'sparkles', run: () => A['res-ask']({ dataset: { id: d.id } }) },
+      !askShown && readable && { label: 'Ask about this document', icon: 'ask', run: () => A['res-ask']({ dataset: { id: d.id } }) },
       { label: 'Copy link', icon: 'link', run: () => A['res-copy-link']({ dataset: { id: d.id } }) },
       { label: 'Download', icon: 'download', run: () => X.downloadDocument?.(d) },
       ...(reader ? X.rdr?.panels?.(d, el) || [] : []),

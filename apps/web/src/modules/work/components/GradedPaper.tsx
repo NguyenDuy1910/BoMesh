@@ -2,48 +2,27 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, CircleCheck, CircleDashed, CircleX, Clock, MessageSquare, Pencil, Plus, RefreshCw, RotateCcw } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { ChevronDown, CircleCheck, CircleDashed, CircleX, Clock, RefreshCw, RotateCcw } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
 import { Segmented } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
-import { resourceId } from "@/lib/api/client";
 import { fmtNum, pct } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
-import { useModeHref } from "@/modules/chat/queries";
 
 import { missed, ranOut, resultByTopic, roundQuestions, score, verdict, type Attempt } from "../attempt";
-import { askDocsHref } from "../kinds";
-import { practiceSetupOf, recipeOf } from "../model";
 import { QUIZ_KEYS, quizParts, type PaperQuestion } from "../quiz";
 import { MathText } from "./MathText";
-import { OptionMark, PaperParts, QuestionSource } from "./paper";
-import type { WorkViewProps } from "./WorkItemPage";
-
-/** Missed questions the "Go over what I missed" request lists, at most. */
-const MISSED_ASKED = 5;
+import { goToQuestion, keepSelection, OptionMark, PaperParts, QuestionNav, QuestionSource } from "./paper";
 
 /**
- * The graded paper (preview `gradedView`): the score out of 10, one line on how it went, the result per part, then the
- * same paper with every question marked from what GradeQuiz returned for it. Wrong answers are open with their
- * explanation and source; right ones open on demand. The owner redoes what was missed (or, when nothing was, asks for
- * a new quiz: in the conversation it was made in, else in New chat's mode that makes quizzes, with its documents, space
- * and focus), and can open the questions to change them (*View and edit*). A student who missed something goes over it
- * in New chat: Ask with the quiz's documents and space, the request waiting in the box.
+ * The graded paper (preview `gradedView`): the score out of 10, one line on how it went, the result per part, what to do
+ * next (`actions`: `GradedActions` in a workspace, redo and take again behind a shared link), then the same paper with
+ * every question marked from its grade. Wrong answers are open with their explanation and source; right ones open on
+ * demand.
  */
-export function GradedPaper({
-  artifact: a,
-  canEdit: own,
-  attempt,
-  quiz,
-  onRedo,
-  onRestart,
-  onEdit,
-}: WorkViewProps & { attempt: Attempt; quiz: readonly PaperQuestion[]; onRedo: () => void; onRestart: () => void; onEdit?: () => void }) {
+export function GradedPaper({ attempt, quiz, actions }: { attempt: Attempt; quiz: readonly PaperQuestion[]; actions: ReactNode }) {
   const t = useMessages(workText).quiz;
-  const router = useRouter();
-  const modeHref = useModeHref();
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const qs = roundQuestions(attempt, quiz);
   const result = score(attempt, quiz);
@@ -56,54 +35,6 @@ export function GradedPaper({
   const onlyMissed = filter === "missed" && missedIds.size > 0;
   const shown = onlyMissed ? parts.map((part) => ({ ...part, questions: part.questions.filter((q) => missedIds.has(q.id)) })).filter((part) => part.questions.length) : parts;
   const redoRound = attempt.round > 1;
-
-  let actions;
-  if (own) {
-    const recipe = recipeOf(a);
-    const newQuiz = a.conversation ? `/chat/${resourceId(a.conversation)}` : modeHref("QUIZ", { docs: recipe.sources, space: recipe.space ?? a.space, q: practiceSetupOf(recipe).focus });
-    actions = (
-      <>
-        {missedIds.size ? (
-          <Button variant="primary" onPress={onRedo}>
-            <RotateCcw className="i" aria-hidden />
-            {t.redo(missedIds.size)}
-          </Button>
-        ) : newQuiz ? (
-          <Button variant="primary" onPress={() => router.push(newQuiz)}>
-            <Plus className="i" aria-hidden />
-            {t.newQuiz}
-          </Button>
-        ) : null}
-        <Button variant="secondary" onPress={onRestart}>
-          <RefreshCw className="i" aria-hidden />
-          {redoRound ? t.takeWhole : t.takeAgain}
-        </Button>
-        {onEdit ? (
-          <Button id="quiz-edit" variant="ghost" onPress={onEdit}>
-            <Pencil className="i" aria-hidden />
-            {t.viewEdit}
-          </Button>
-        ) : null}
-      </>
-    );
-  } else {
-    const missedQs = qs.filter((q) => missedIds.has(q.id)).slice(0, MISSED_ASKED);
-    const question = [t.goOverPrompt({ title: a.displayName ?? "" }), ...missedQs.map((q) => `- ${q.q.replace(/\s+/g, " ").trim()}`)].join("\n");
-    actions = (
-      <>
-        {missedQs.length ? (
-          <Button variant="primary" onPress={() => router.push(askDocsHref(a.sourceItems, { space: a.space, question }))}>
-            <MessageSquare className="i" aria-hidden />
-            {t.goOver}
-          </Button>
-        ) : null}
-        <Button variant="secondary" onPress={onRestart}>
-          <RotateCcw className="i" aria-hidden />
-          {t.tryAgain}
-        </Button>
-      </>
-    );
-  }
 
   return (
     <>
@@ -147,6 +78,7 @@ export function GradedPaper({
         ) : null}
         <div className="quiz-score__acts">{actions}</div>
       </section>
+      <div className="quiz-paper quiz-paper--graded">
       <article className="paper paper--graded" aria-labelledby="paper-h">
         <header className="paper__head">
           <h2 className="paper__title" id="paper-h">
@@ -166,7 +98,41 @@ export function GradedPaper({
         </header>
         <PaperParts parts={shown} render={(q) => <GradedQuestion key={q.id} q={q} n={number.get(q.id) ?? 0} attempt={attempt} />} />
       </article>
+      {qs.length > 5 ? (
+        <aside className="quiz-sheet" aria-labelledby="quiz-sheet-h">
+          <div className="quiz-sheet__head">
+            <h2 className="quiz-sheet__title" id="quiz-sheet-h">
+              {t.questions}
+            </h2>
+            <span className="quiz-sheet__count num">{t.rightOf({ right: result.correct, total: result.total })}</span>
+          </div>
+          <QuestionNav parts={shown} number={number} stateOf={(id) => { const v = verdict(attempt, { id }); return v === "right" || v === "wrong" ? v : null; }} onGo={goToQuestion} />
+        </aside>
+      ) : null}
+      </div>
     </>
+  );
+}
+
+/** *Redo the n missed questions*: the graded paper's primary when something was missed. */
+export function RedoMissed({ n, onPress }: { n: number; onPress: () => void }) {
+  const t = useMessages(workText).quiz;
+  return (
+    <Button variant="primary" onPress={onPress}>
+      <RotateCcw className="i" aria-hidden />
+      {t.redo(n)}
+    </Button>
+  );
+}
+
+/** *Take it again*, or the whole quiz after a round over the missed questions. */
+export function TakeAgain({ attempt, onPress }: { attempt: Attempt; onPress: () => void }) {
+  const t = useMessages(workText).quiz;
+  return (
+    <Button variant="secondary" onPress={onPress}>
+      <RefreshCw className="i" aria-hidden />
+      {attempt.round > 1 ? t.takeWhole : t.takeAgain}
+    </Button>
   );
 }
 
@@ -178,7 +144,7 @@ function GradedQuestion({ q, n, attempt }: { q: PaperQuestion; n: number; attemp
   const ok = state === "right";
   const [Icon, label] = ok ? [CircleCheck, t.markRight] : state === "unanswered" ? [CircleDashed, t.notAnswered] : [CircleX, t.markWrong];
   return (
-    <li className={clsx("pq pq--graded", ok ? "is-right" : "is-wrong")} id={`pq-${q.id}`}>
+    <li className={clsx("pq pq--graded", ok ? "is-right" : "is-wrong")} id={`pq-${q.id}`} onClickCapture={keepSelection}>
       <details open={!ok}>
         <summary className="pq__sum">
           <span className="pq__n">{n}</span>

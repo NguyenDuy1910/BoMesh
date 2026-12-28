@@ -69,6 +69,34 @@ export function flowSteps(t: FlowMessages, steps: readonly OperationStep[], docs
   });
 }
 
+/**
+ * Reads that follow one another as one step: "Reading {document}" while it goes on, "Read 9 documents" once done, its
+ * documents together (the one being read marked). It keeps the first read's name, so the row stays in place as
+ * documents join it. A failed read stands on its own.
+ */
+export function groupReads(t: FlowMessages, steps: readonly FlowStep[]): FlowStep[] {
+  const out: FlowStep[] = [];
+  let group: { step: FlowStep; count: number } | null = null;
+  for (const s of steps) {
+    if (s.kind !== "read" || s.bad) {
+      group = null;
+      out.push(s);
+      continue;
+    }
+    const docs = (s.docs ?? []).map((d) => (s.live ? { ...d, reading: true } : d));
+    if (!group) {
+      group = { step: { name: s.name, kind: "read", label: "", live: false, docs: [] }, count: 0 };
+      out.push(group.step);
+    }
+    const { step } = group;
+    group.count += Math.max(1, docs.length);
+    step.docs = [...step.docs!.filter((d) => !docs.some((x) => x.item === d.item)), ...docs];
+    step.live = s.live;
+    step.label = s.live ? s.label : t.step.read(group.count);
+  }
+  return out;
+}
+
 /** `steps` with `step` in it: replaced where a step of the same name stands, else appended (order = first appearance). */
 export function mergeStep(steps: readonly OperationStep[], step: OperationStep): OperationStep[] {
   const at = steps.findIndex((s) => s.name === step.name);

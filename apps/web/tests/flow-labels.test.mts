@@ -7,7 +7,7 @@ import type { OperationStep } from "../src/modules/flow/labels.ts";
 import "./support/register-aliases.mjs";
 
 const { flowText } = await import("../src/i18n/messages/flow.ts");
-const { flowSteps, mergeStep, stepLabel } = await import("../src/modules/flow/labels.ts");
+const { flowSteps, groupReads, mergeStep, stepLabel } = await import("../src/modules/flow/labels.ts");
 
 const en = flowText.en;
 const step = (n: number, s: Omit<OperationStep, "name">): OperationStep => ({ name: `operations/op1/steps/${n}`, ...s });
@@ -57,6 +57,24 @@ test("the rail's steps keep the server's order, mark the live and failed ones, a
   assert.deepEqual(steps[3]!.docs, [{ item: "workspaces/w/items/zz", title: "Slide tuần 3" }]);
   assert.deepEqual(steps[2]!.count, { done: 2, total: 5 });
   assert.equal(steps[2]!.docs, undefined);
+});
+
+test("reads that follow one another are one row that stays in place; a failed read and later reads stand apart", () => {
+  const read = (n: number, state: OperationStep["state"], items?: string[]) => step(n, { kind: "READ", subject: `Doc ${n}`, state, ...(items ? { items } : {}) });
+  const rows = (steps: OperationStep[]) => groupReads(en, flowSteps(en, steps, () => undefined));
+  const brief = (steps: OperationStep[]) => rows(steps).map((s) => [s.name.split("/").at(-1), s.label, s.live, s.docs?.map((d) => d.item + (d.reading ? "*" : "")) ?? []]);
+
+  assert.deepEqual(brief([read(1, "DONE", ["a"]), read(2, "RUNNING", ["b"])]), [["1", "Reading Doc 2", true, ["a", "b*"]]]);
+  // Done: how many were read, counting one the reader can't open (no item); the same document is shown once.
+  assert.deepEqual(brief([read(1, "DONE", ["a"]), read(2, "DONE"), read(3, "DONE", ["a"]), step(4, { kind: "SAVE", state: "RUNNING" })]), [
+    ["1", en.step.read(3), false, ["a"]],
+    ["4", "Saving", true, []],
+  ]);
+  assert.deepEqual(brief([read(1, "DONE", ["a"]), read(2, "FAILED", ["b"]), read(3, "DONE", ["c"])]), [
+    ["1", en.step.read(1), false, ["a"]],
+    ["2", "Reading Doc 2", false, ["b"]],
+    ["3", en.step.read(1), false, ["c"]],
+  ]);
 });
 
 test("a step sent again replaces the one of its name where it stands; a new one is appended", () => {

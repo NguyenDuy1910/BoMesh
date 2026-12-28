@@ -147,7 +147,7 @@
     const head = selAllCheck(K, page.map(x => x.d.id)) + sortHead('Document', 'name', K) + th('Missing') + sortHead('Updated', 'updated', K, 'table__column--hide-sm') + th('<span class="sr-only">Actions</span>', 'table__column--actions');
     // Selected documents without a classification: the assistant classifies them again (Suggest concepts), or a person
     // files them under one concept (Add concept).
-    const sel = selIds(K), bulk = all.some(x => x.gaps.includes('concept')) ? bulkBar(K, btn('Add concept', { v: 'ghost', size: 'sm', icon: 'tag', iconRight: 'chevron-down', menu: 'kh-concept', data: { ids: sel.join(','), bulk: '1' } }) + btn('Suggest concepts', { v: 'ghost', size: 'sm', icon: 'sparkles', act: 'kh-suggest', data: { ids: sel.join(',') } })) : '';
+    const sel = selIds(K), bulk = all.some(x => x.gaps.includes('concept')) ? bulkBar(K, btn('Add concept', { v: 'ghost', size: 'sm', icon: 'tag', iconRight: 'chevron-down', menu: 'kh-concept', data: { ids: sel.join(','), bulk: '1' } }) + btn('Suggest concepts', { v: 'ghost', size: 'sm', icon: 'bot', act: 'kh-suggest', data: { ids: sel.join(',') } })) : '';
     return toolbar + table({ label: 'Missing details', head, rows: page.map(x => detailRow(x, u)), foot: pager(rows.length, K, 20) }) + bulk;
   }
   function detailRow(x, u) {
@@ -211,7 +211,7 @@
   MENUS['kh-concept'] = el => {
     const ids = (el.dataset.ids || '').split(',').filter(Boolean), docs = editable(ids); if (!docs.length) return [];
     const schemes = missingSchemes(docs).filter(s => assignableConcepts(s.id).length);
-    const suggest = el.dataset.bulk ? [] : [{ label: 'Suggest concepts', icon: 'sparkles', run: () => suggestConcepts(ids) }];
+    const suggest = el.dataset.bulk ? [] : [{ label: 'Suggest concepts', icon: 'bot', run: () => suggestConcepts(ids) }];
     if (!schemes.length) return suggest.length ? suggest : [{ label: 'No concepts yet', disabled: true }];
     return [...suggest, ...(suggest.length ? [{ sep: true }] : []), ...schemes.flatMap(s => [{ section: s.name }, ...assignableConcepts(s.id).map(c => ({ label: conceptPathText(c.id), icon: conceptLook(c.id).icon, run: () => applyConcept(ids, c.id) }))])];
   };
@@ -256,7 +256,7 @@
     const excerpt = text.length > 420 ? text.slice(0, 420).replace(/\s+\S*$/, '') + '…' : text;
     const r = refsOf(d);
     const refs = [
-      ...r.spaces.map(s => `<li>${ic('layers', 'i-sm muted')}<a class="link" href="#/space/${esc(s.id)}">${esc(s.name)}</a></li>`),
+      ...r.spaces.map(s => `<li>${ic('spaces', 'i-sm muted')}<a class="link" href="#/space/${esc(s.id)}">${esc(s.name)}</a></li>`),
       r.projects && `<li>${ic('folder', 'i-sm muted')}<span>In ${plural(r.projects, 'project')}</span></li>`,
       r.saved && `<li>${ic('bookmark', 'i-sm muted')}<span>Saved by ${plural(r.saved, 'person', 'people')}</span></li>`,
       r.recent && `<li>${ic('history', 'i-sm muted')}<span>Recently opened by ${plural(r.recent, 'person', 'people')}</span></li>`,

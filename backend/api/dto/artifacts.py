@@ -86,6 +86,14 @@ class EvidenceReviewMessage(ProtoMessage):
     synthesis_available: bool | None = None
 
 
+class ArtifactOutlineMessage(ProtoMessage):
+    question_count: int | None = None
+    topics: list[str] | None = None
+    title: str | None = None
+    type_label: str | None = None
+    chapter_count: int | None = None
+
+
 class ArtifactMessage(ProtoMessage):
     """``Artifact``. Output-only fields sent on input are ignored."""
 
@@ -108,6 +116,7 @@ class ArtifactMessage(ProtoMessage):
     delete_time: Timestamp | None = None
     purge_time: Timestamp | None = None
     library_item: str | None = None
+    outline: ArtifactOutlineMessage | None = None
     generation_instructions: str | None = None
 
 
@@ -227,6 +236,17 @@ def artifact_message(record: ArtifactRecord) -> ArtifactMessage:
         purge_time=record.purge_time,
         library_item=(
             item_name(ws, record.library_item) if record.library_item is not None else None
+        ),
+        outline=(
+            ArtifactOutlineMessage(
+                question_count=record.outline.question_count,
+                topics=list(record.outline.topics) or None,
+                title=record.outline.title,
+                type_label=record.outline.type_label,
+                chapter_count=record.outline.chapter_count,
+            )
+            if record.outline is not None
+            else None
         ),
     )
 

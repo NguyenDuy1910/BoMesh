@@ -72,7 +72,7 @@ a.item:focus-visible, .item--action:has(> .item__body .item__action:focus-visibl
   font-size: 12px; line-height: 16px; font-weight: 500; white-space: nowrap;
   background: var(--chip-bg); color: var(--chip-fg);
 }
-.chip .i { width: 12px; height: 12px; }
+.chip .i { width: 12px; height: 12px; stroke: currentColor; stroke-width: 6; }
 .chip__dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
 .chip--live .chip__dot { animation: pulse 1.6s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
@@ -267,7 +267,7 @@ a.item:focus-visible, .item--action:has(> .item__body .item__action:focus-visibl
 .checkbox input, .radio input { position: absolute; opacity: 0; width: 20px; height: 20px; margin: 0; cursor: pointer; }
 .checkbox__control, .radio__control { width: 18px; height: 18px; margin-top: 1px; flex: none; display: grid; place-items: center; background: var(--field-background); box-shadow: var(--field-shadow), inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); transition: background-color var(--dur-fast), box-shadow var(--dur-fast); }
 .checkbox__control { border-radius: 6px; color: var(--accent-foreground); }
-.checkbox__control .i { width: 12px; height: 12px; stroke-width: 3; opacity: 0; }
+.checkbox__control .i { width: 12px; height: 12px; stroke: currentColor; stroke-width: 20; opacity: 0; }
 .checkbox input:checked + .checkbox__control, .checkbox input:indeterminate + .checkbox__control { background: var(--accent); box-shadow: none; }
 .checkbox input:checked + .checkbox__control .i { opacity: 1; }
 .checkbox input:indeterminate + .checkbox__control::after { content: ""; width: 8px; height: 2px; border-radius: 1px; background: var(--accent-foreground); }
@@ -331,11 +331,19 @@ a.item:focus-visible, .item--action:has(> .item__body .item__action:focus-visibl
 .tabs__tab { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 14px; border-radius: var(--radius-3xl); font-size: 14px; font-weight: 500; color: var(--muted); white-space: nowrap; transition: color 150ms var(--ease-smooth), background-color 150ms var(--ease-smooth), box-shadow 150ms var(--ease-smooth); }
 .tabs__tab:is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]) { color: var(--segment-foreground); background: var(--segment); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); }
 .tabs__tab:not([aria-selected="true"]):not([aria-current="page"]):not([aria-pressed="true"]):hover { color: var(--foreground); }
-.tabs__count { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.tabs--secondary { border-bottom: 1px solid var(--separator); }
-.tabs--secondary .tabs__list { background: transparent; padding: 0; border-radius: 0; gap: 4px; }
-.tabs--secondary .tabs__tab { border-radius: 0; height: 40px; padding: 0 10px; box-shadow: none; background: transparent; }
-.tabs--secondary .tabs__tab:is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]) { color: var(--foreground); background: transparent; box-shadow: inset 0 -2px 0 var(--accent); }
+.tabs__tab .badge { min-width: 18px; height: 18px; padding: 0 5px; }
+/* Underline tabs: the first label starts on the content's edge and the line is as wide as its label. The 8 px the strip
+   reaches out on each side holds the first and last tab's press area and focus ring; its hairline stays in the column. A
+   host that draws its own divider sets `background: none`. */
+.tabs--secondary { max-width: calc(100% + 16px); margin: 0 -8px; padding: 0 8px; background: linear-gradient(var(--separator), var(--separator)) 8px 100% / calc(100% - 16px) 1px no-repeat; }
+.tabs--secondary .tabs__list { background: transparent; padding: 0; border-radius: 0; gap: 20px; }
+.tabs--secondary .tabs__tab { border-radius: 0; height: 40px; padding: 0; box-shadow: none; background: transparent; }
+.tabs--secondary .tabs__tab::before { content: ''; position: absolute; inset: 5px -8px; border-radius: var(--radius-md); }
+.tabs--secondary .tabs__tab::after { content: ''; position: absolute; inset: auto 0 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); opacity: 0; transition: opacity 150ms var(--ease-smooth); }
+.tabs--secondary .tabs__tab:is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"]) { color: var(--foreground); background: transparent; box-shadow: none; }
+.tabs--secondary .tabs__tab:is([aria-selected="true"], [aria-current="page"], [aria-pressed="true"])::after { opacity: 1; }
+.tabs--secondary .tabs__tab:focus-visible { box-shadow: none; }
+.tabs--secondary .tabs__tab:focus-visible::before { box-shadow: inset 0 0 0 2px var(--focus); }
 /* A quiet divider between groups of tabs (daily work | setup). */
 .tabs__sep { flex: none; align-self: center; width: 1px; height: 18px; margin: 0 8px; background: var(--separator); }
 
@@ -448,15 +456,15 @@ a.item:focus-visible, .item--action:has(> .item__body .item__action:focus-visibl
    dash, so both answers read at a glance and an empty cell never means "unknown". */
 .tick { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full); flex: none; vertical-align: middle; }
 .tick--on { background: var(--success-soft); color: var(--success-soft-foreground); }
-.tick--on .i { width: 14px; height: 14px; stroke-width: 2.75; }
+.tick--on .i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 16; }
 .tick--off { color: color-mix(in oklab, var(--muted) 55%, transparent); }
-.tick--off .i { width: 14px; height: 14px; stroke-width: 2.25; }
+.tick--off .i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 8; }
 
 /* Concept tag (`conceptTag()`, core/catalog.js): a soft chip in its top concept's color with its icon. --tone comes from a
    `tone-*` class or the top concept's stored color; the fallback keeps a tag without either readable. A suggested tag
    (awaiting review) is dashed and names its state. */
 .concept-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; height: 22px; padding: 0 8px 0 6px; border-radius: var(--radius-full); background: color-mix(in oklab, var(--tone, var(--muted)) 13%, transparent); color: color-mix(in oklab, var(--tone, var(--muted)) 74%, var(--foreground)); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); white-space: nowrap; text-decoration: none; }
-.concept-tag .i { width: 12px; height: 12px; stroke-width: 2; flex: none; }
+.concept-tag .i { width: 12px; height: 12px; stroke: currentColor; stroke-width: 6; flex: none; }
 .concept-tag__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 a.concept-tag:hover { background: color-mix(in oklab, var(--tone, var(--muted)) 21%, transparent); }
 a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -521,7 +529,7 @@ a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .alert--soft.alert--warning { background: var(--warning-soft); }
 .alert--soft.alert--danger { background: var(--danger-soft); }
 .alert--soft.alert--default { background: var(--surface-secondary); }
-@container app (max-width: 679px) { .alert { flex-wrap: wrap; } .alert__actions { width: 100%; padding-left: 28px; } }
+@container app (max-width: 679px) { .alert { flex-wrap: wrap; } .alert__content { flex-basis: 0; } .alert__actions { width: 100%; padding-left: 28px; } }
 
 /* ───── Progress ───── */
 .progress-bar { position: relative; height: 6px; border-radius: var(--radius-full); background: var(--default); overflow: hidden; min-width: 48px; }
@@ -696,7 +704,7 @@ a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .color-swatch-picker__swatch { display: block; width: 100%; height: 100%; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent); }
 .color-swatch-picker__item[aria-checked="true"] .color-swatch-picker__swatch { transform: scale(0.78); }
 .color-swatch-picker__indicator { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--foreground); pointer-events: none; }
-.color-swatch-picker__indicator .i { width: 12px; height: 12px; stroke-width: 3; }
+.color-swatch-picker__indicator .i { width: 12px; height: 12px; stroke: currentColor; stroke-width: 20; }
 .color-swatch-picker--labelled .color-swatch-picker__option { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; color: var(--muted); }
 .color-swatch-picker--labelled .color-swatch-picker__option:has([aria-checked="true"]) { color: var(--foreground); font-weight: 500; }
 .color-swatch-picker--sm { gap: 6px; }
@@ -775,6 +783,10 @@ mark.srch-hl { background: var(--highlight); color: var(--highlight-foreground);
 /* A search that takes a while (/search Documents, Knowledge results): "Searching…", then why it is slow. */
 .search-progress { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
 @container app (max-width: 679px) { .srch-list .item__meta { display: none; } }
+
+/* Select to ask (features/select-ask.js): the bar over selected text of a document, an answer or a quiz question. */
+.doc-sel { position: absolute; z-index: var(--z-popover); display: flex; gap: 2px; padding: 4px; border-radius: var(--radius-3xl); background: var(--foreground); color: var(--background); box-shadow: var(--overlay-shadow); animation: rise var(--dur) var(--ease-out); }
+.doc-sel .button--ghost { --button-fg: var(--background); --button-bg-hover: color-mix(in oklab, var(--background) 14%, transparent); }
 
 /* Touch screens: every target at least --touch-min tall, and no hover-only affordances. */
 @media (pointer: coarse) {

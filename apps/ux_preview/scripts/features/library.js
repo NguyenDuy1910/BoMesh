@@ -112,12 +112,11 @@
       loading: () => skelRows(4), empty,
       ok: () => {
         if (!all.length) return empty();
-        // One filter per state a contribution can be in (counts only where there is something); search earns its place on a long list.
+        // One view per state a contribution can be in; only what waits on you is counted. Search earns its place on a long list.
         const n = g => all.filter(d => inGroup(d, g)).length;
-        const opts = CTB_GROUPS.map(g => [g[0], g[2] && n(g) ? `${g[1]} · ${fmtNum(n(g))}` : g[1]]);
-        const seg_ = `<div class="lib-ctb-seg">${seg({ value: group[0], options: opts, act: 'lib-ctb-seg', label: 'Show' })}</div>`;
+        const views = CTB_GROUPS.map(g => ({ id: g[0], label: g[1], count: g[0] === 'changes' ? n(g) : 0 }));
         const search = longOr(all.length, u.q) ? searchField({ uiKey: uk, placeholder: 'Search contributions' }) : '';
-        const toolbar = seg_ || search ? `<div class="toolbar lib-bar">${seg_}${search}</div>` : '';
+        const toolbar = contextBar(tabs(views, group[0], '', { act: 'lib-ctb-view', label: 'Show' }), search);
         if (!rows.length) return toolbar + noMatches(uk, ['seg'], 'contributions');
         return toolbar + list(rows.map(d => item({
           lead: fileIcon(d.type), title: esc(docTitle(d)), titleExtra: lifeChip(d, 'sm'),
@@ -138,7 +137,7 @@
     const d = docById(id);
     if (d && canSeeDoc(d)) openDrawer('ctb', { id }); else toast('This contribution isn’t available', { tone: 'danger' });
   };
-  A['lib-ctb-seg'] = el => { ui('libCtb').seg = el.dataset.value; refresh(); };
+  A['lib-ctb-view'] = el => { ui('libCtb').seg = el.dataset.value; refresh(); };
 
   /* ── Saved ── */
   function savedTab() {

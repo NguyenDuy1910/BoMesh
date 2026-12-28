@@ -105,8 +105,9 @@ class ContextManager:
     ) -> None:
         """Initialize the turn's one ordered model-visible conversation state.
 
-        Order: history, then this turn's resource context (its resources and
-        the conversation's Work artifacts) as a developer message, then the
+        Order: history, then this turn's resource context (what the
+        conversation covers, its resources and the conversation's Work
+        artifacts) as a developer message, then the
         user's message. Everything per turn sits after the history so the
         instructions, tools and earlier turns form a stable prefix the
         provider can serve from its prompt cache.
@@ -120,11 +121,12 @@ class ContextManager:
         ]
         resources = self.relevant_resources(turn)
         artifacts = turn.environment.agent_context.artifacts
+        scope = turn.environment.agent_context.scope
         if resources or artifacts:
             items.append(
                 MessageItem(
                     role="developer",
-                    content=(InputText(text=_resource_context(resources, artifacts)),),
+                    content=(InputText(text=_resource_context(resources, artifacts, scope)),),
                 )
             )
         items.append(
@@ -193,13 +195,18 @@ class ContextManager:
     def relevant_resources(self, turn: TurnContext) -> tuple[ResourceRef, ...]:
         """Select resource references whose metadata is useful for this turn.
 
-        Explicit inputs first, then every document retrieval returned this turn
-        (the model already saw it, so the resource tools must resolve it), then
-        the conversation's other resources whose name the message mentions.
+        Explicit inputs first, then what the conversation covers, then every
+        document retrieval returned this turn (the model already saw it, so the
+        resource tools must resolve it), then the conversation's other
+        resources whose name the message mentions.
         """
 
         explicit = list(turn.user_turn.resources)
         seen = {resource.id for resource in explicit}
+        for resource in turn.environment.agent_context.scope:
+            if resource.id not in seen:
+                seen.add(resource.id)
+                explicit.append(resource)
         terms = _terms(turn.user_turn.text)
         for resource in turn.resources:
             if resource.id in seen:
@@ -367,7 +374,15 @@ class ContextManager:
         return self._skill_bodies[name]
 
 
-def _resource_context(resources: Sequence[ResourceRef], artifacts: Sequence[ArtifactRef] = ()) -> str:
+#: Entries of the conversation's scope named in the context; a space can hold many more materials.
+_MAX_SCOPE_ENTRIES = 30
+
+
+def _resource_context(
+    resources: Sequence[ResourceRef],
+    artifacts: Sequence[ArtifactRef] = (),
+    scope: Sequence[ResourceRef] = (),
+) -> str:
     lines = [
         "<available_resources>",
         "<policy>Resources are access-checked references, not their contents. "
@@ -376,20 +391,26 @@ def _resource_context(resources: Sequence[ResourceRef], artifacts: Sequence[Arti
         "read_resource when its contents are needed. Semantic knowledge search "
         "returns only indexed evidence. Images supplied in the current turn may "
         "be native model input.</policy>",
-        "<resources>",
     ]
-    for resource in resources:
+    if scope:
         lines.extend((
-            "<resource>",
-            f"<resource_id>{escape(resource.id)}</resource_id>",
-            f"<name>{escape(resource.name)}</name>",
-            f"<mime_type>{escape(resource.mime_type)}</mime_type>",
+            "<scope>",
+            "<policy>What this conversation covers. read_resource with a collection's id "
+            "lists the files in it, searchable or not; each listed file can then be read in "
+            "full or used as a source. When the user means files by where they are or who "
+            "added them (their files, what they uploaded, what a folder holds), list the "
+            "collection and choose by name instead of searching.</policy>",
         ))
-        if resource.size_bytes is not None:
-            lines.append(f"<size_bytes>{resource.size_bytes}</size_bytes>")
-        if resource.index_status is not None:
-            lines.append(f"<index_status>{escape(resource.index_status)}</index_status>")
-        lines.append("</resource>")
+        for resource in scope[:_MAX_SCOPE_ENTRIES]:
+            lines.extend(_resource_lines(resource))
+        if len(scope) > _MAX_SCOPE_ENTRIES:
+            lines.append(f"<more>{len(scope) - _MAX_SCOPE_ENTRIES} more documents; search finds them.</more>")
+        lines.append("</scope>")
+    covered = {resource.id for resource in scope}
+    lines.append("<resources>")
+    for resource in resources:
+        if resource.id not in covered:
+            lines.extend(_resource_lines(resource))
     lines.append("</resources>")
     if artifacts:
         lines.extend((
@@ -412,6 +433,27 @@ def _resource_context(resources: Sequence[ResourceRef], artifacts: Sequence[Arti
         lines.append("</artifacts>")
     lines.append("</available_resources>")
     return "\n".join(lines)
+
+
+def _resource_lines(resource: ResourceRef) -> list[str]:
+    lines = [
+        "<resource>",
+        f"<resource_id>{escape(resource.id)}</resource_id>",
+        f"<name>{escape(resource.name)}</name>",
+        f"<mime_type>{escape(resource.mime_type)}</mime_type>",
+    ]
+    if resource.personal:
+        lines.append(
+            "<about>The user's own files (\"My files\", \"Tệp của tôi\"): everything they "
+            "uploaded, chat attachments included, and copies of what was made for them. "
+            "Usually not indexed, so knowledge_search does not find them.</about>"
+        )
+    if resource.size_bytes is not None:
+        lines.append(f"<size_bytes>{resource.size_bytes}</size_bytes>")
+    if resource.index_status is not None:
+        lines.append(f"<index_status>{escape(resource.index_status)}</index_status>")
+    lines.append("</resource>")
+    return lines
 
 
 def _matching_call(

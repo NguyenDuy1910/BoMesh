@@ -18,7 +18,7 @@ import type { Assistant, ConversationScope } from "./api";
 /* ═══════════════ Modes ═══════════════ */
 
 /** One mode the server offers now: `key` (Conversation.mode), `title`, `description`, `placeholder` shown verbatim,
- *  `templateKind` when its starters are that kind's templates. */
+ *  `templateKind` when its starters are that kind's templates, else its `examples`. */
 export type AssistantMode = NonNullable<Assistant["modes"]>[number];
 
 /** A mode key as Conversation.mode takes it; anything else in an address is ignored. */
@@ -42,6 +42,30 @@ export function isDefaultMode(modes: readonly AssistantMode[] | undefined, key: 
 /** The mode whose starters are templates of `kind` (QUIZ, DRAFT): where work of that kind is made and changed. */
 export function modeForKind(modes: readonly AssistantMode[] | undefined, kind: string | null | undefined): AssistantMode | null {
   return (kind && modes?.find((m) => m.templateKind === kind)) || null;
+}
+
+/** A question a card under the composer offers. */
+export interface ExampleQuestion {
+  title?: string;
+  prompt: string;
+  icon?: string;
+  tone?: string;
+}
+
+const MAX_EXAMPLES = 6;
+
+/**
+ * The questions offered in a mode without templates: the workspace's starter prompts for one of the caller's roles, else
+ * those for every role (GetMemberHome picks them the same way); when it set none, the mode's own examples.
+ */
+export function exampleQuestions(starters: Assistant["starterPrompts"], roles: readonly string[] | undefined, mode: AssistantMode | null): ExampleQuestion[] {
+  const written = (starters ?? []).flatMap((s) => (s.prompt?.trim() ? [{ title: s.title, prompt: s.prompt.trim(), roles: s.roles ?? [] }] : []));
+  const mine = written.filter((s) => s.roles.some((r) => roles?.includes(r)));
+  const own = mine.length ? mine : written.filter((s) => !s.roles.length);
+  const list: ExampleQuestion[] = own.length
+    ? own.map(({ title, prompt }) => ({ title, prompt }))
+    : (mode?.examples ?? []).flatMap((e) => (e.prompt ? [{ title: e.title, prompt: e.prompt, icon: e.icon, tone: e.tone }] : []));
+  return list.filter((q, i) => list.findIndex((x) => x.prompt === q.prompt) === i).slice(0, MAX_EXAMPLES);
 }
 
 /** What a link into New chat brings: documents (item names or bare IDs), a space (name or bare ID), text for the box

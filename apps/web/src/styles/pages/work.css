@@ -6,37 +6,83 @@
 
 /* ───── /work (WorkListPage; preview `P.work`): one header row — the title; search and Create new in the top row ───── */
 .topbar__actions .work-search { width: 280px; max-width: 28cqi; }
-.work-sections > .section + .section { margin-top: var(--space-8); }
+.work-sections { display: flex; flex-direction: column; gap: var(--space-8); }
+.work-sections > .section { margin: 0; }
+/* Quieter than the page's title: they sort the cards, the cards are what is read. */
+.work-sections .section__title { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); letter-spacing: 0; }
 /* No work yet: one muted line saying what is made in New chat shows up here. */
 .work-first { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 
-/* ───── Work cards (WorkGrid / WorkCard; preview `gridCard`, DESIGN_SYSTEM.md › Work grid card): compact cards in an
-   auto-fill grid — four across a 1440 px page, two on a tablet, one on a phone. White, a 1 px border, no shadow; every
-   card the same height (two title lines are always reserved). Top: the kind's icon on a 32 px square in its accent and
-   beside it the status pill; the owner's icon-only action on the top-right (hover or focus, always on touch). Then the
-   title — the link, stretched over the card — and one muted line at the foot (kind · when). Hover darkens the border;
-   keyboard focus rings the card. ───── */
-.work-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
-.work-card { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--surface); transition: border-color var(--dur-fast); }
-.work-card:not(.work-card--skel):hover { border-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
+/* What a piece of work is and how long, on top of its card, in its accent. */
+.work-label { display: inline-flex; align-items: center; gap: 6px; min-height: 18px; font-size: 12.5px; line-height: 18px; font-weight: var(--weight-medium); color: var(--tone-fg); }
+.work-label > svg { flex: none; width: 14px; height: 14px; }
+
+/* ───── Quizzes in the middle (GoOn; preview `goOn`): wide cards on their accent's tint; the whole card leads back in ───── */
+.work-goon { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.work-go { --go: var(--tone-amber-fg); position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; max-width: 760px; padding: 20px 22px; border-radius: var(--radius-2xl); background: color-mix(in oklab, var(--go) 7%, var(--surface)); }
+.work-go.work-look--exam { --go: var(--tone-purple-fg); }
+.work-go:has(.work-go__title:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.work-go__top { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 24px; }
+.work-go__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 18px; line-height: 26px; font-weight: var(--weight-semibold); letter-spacing: -0.01em; color: var(--foreground); outline: none; overflow-wrap: anywhere; }
+.work-go__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.work-go__detail { width: 100%; margin: 4px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 19px; color: var(--muted); }
+.work-go__foot { display: flex; align-items: center; justify-content: flex-end; gap: 14px; width: 100%; margin-top: auto; padding-top: 18px; font-size: 13px; }
+.work-go__on { display: inline-flex; align-items: center; gap: 6px; flex: none; font-weight: var(--weight-semibold); color: var(--go); }
+.work-go__on > svg { width: 15px; height: 15px; transition: transform var(--dur-fast); }
+.work-go:hover .work-go__on > svg { transform: translateX(2px); }
+.work-go__track { flex: 1 1 auto; height: 6px; overflow: hidden; border-radius: var(--radius-full); background: color-mix(in oklab, var(--go) 16%, var(--surface)); }
+.work-go__track > span { display: block; height: 100%; border-radius: inherit; background: var(--go); }
+
+/* ───── Work cards (WorkGrid / WorkCard; preview `gridCard`, DESIGN_SYSTEM.md › Work grid card): an auto-fill grid — four
+   across a 1440 px page, two on a tablet, one on a phone — every card the same height. What it is and how long in its
+   accent; the title, the link stretched over the card; what is inside; at the foot when it changed, and on the right
+   only a state worth saying and the other quizzes of its name. The owner's icon-only action on the top-right (hover or
+   focus, always on touch). ───── */
+.work-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.work-card { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; min-height: 176px; padding: 18px 18px 14px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: 0 0 0 1px var(--card-border), var(--surface-shadow); transition: box-shadow var(--dur-fast), transform var(--dur-fast); }
+.work-card:not(.work-card--skel):hover { box-shadow: 0 0 0 1px var(--card-border), var(--lift-shadow); transform: translateY(-1px); }
+/* Several quizzes of one name: a second sheet shows under the card; the others are in its menu, above the card's link. */
+.work-card--set, .work-card--set:not(.work-card--skel):hover { box-shadow: 0 0 0 1px var(--card-border), 0 6px 0 -2px var(--surface), 0 6px 0 -1px var(--card-border); }
+.work-more.button { position: relative; z-index: 1; flex: none; height: 26px; margin: -4px -8px -4px 0; padding: 0 8px; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.work-more.button > svg { width: 14px; height: 14px; }
 .work-card:has(.work-card__title:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.work-card__head { display: flex; align-items: center; gap: 10px; height: 32px; padding-right: 30px; }
-.work-card__kind { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-lg); }
-.work-card__kind:not(.skeleton) { background: var(--tone-bg); color: var(--tone-fg); }
-.work-card__kind > svg { width: 16px; height: 16px; }
-.work-card__acts { position: absolute; z-index: 1; top: 16px; right: 10px; }
-.work-card__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 40px; font-size: 15px; line-height: 20px; font-weight: var(--weight-semibold); color: var(--foreground); outline: none; overflow-wrap: anywhere; }
+.work-card__acts { position: absolute; z-index: 1; top: 11px; right: 10px; }
+.work-card__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; width: 100%; margin-top: 8px; font-size: 15px; line-height: 21px; font-weight: var(--weight-semibold); letter-spacing: -0.008em; color: var(--foreground); outline: none; overflow-wrap: anywhere; }
 .work-card__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
-.work-card--skel .work-card__title { display: flex; flex-direction: column; }
+.work-card__detail { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; width: 100%; margin: 4px 0 0; font-size: 13px; line-height: 19px; color: var(--muted); }
+.work-card--skel :is(.work-card__title, .work-card__detail) { display: block; }
 .work-skel__line { height: 0.8em; margin-block: calc((1lh - 0.8em) / 2); border-radius: var(--radius-sm); }
-.work-card__meta { margin-top: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--muted); }
-.work-card__head > .chip { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.work-card__foot { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 38px; margin-top: auto; padding-top: 14px; }
+.work-card--skel .work-card__foot { display: block; }
+.work-card__meta { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.work-card__foot > .chip { flex: none; }
+/* Where the viewer stands on a quiz: the part done as a ring, then the words. */
+.work-ring { display: inline-flex; align-items: center; gap: 6px; flex: none; font-size: 13px; line-height: 18px; font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
+.work-ring svg { width: 22px; height: 22px; transform: rotate(-90deg); }
+.work-ring circle { fill: none; stroke: var(--default); stroke-width: 3; }
+.work-ring circle + circle { stroke: var(--tone-amber-fg); stroke-linecap: round; }
+.work-ring.is-done circle + circle { stroke: var(--success); }
+@media (prefers-reduced-motion: reduce) { .work-card { transition: none; } .work-card:not(.work-card--skel):hover { transform: none; } }
 /* The live step as a pill (the compact StepRail: the orbiting dots, the sweeping label), on the accent's tint. */
-.work-card__live { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-2xl); background: var(--accent-soft); color: var(--accent-soft-foreground); overflow: hidden; }
+.work-card__live { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 24px; padding: 0 10px 0 8px; border-radius: var(--radius-2xl); background: var(--accent-soft); color: var(--accent-soft-foreground); overflow: hidden; }
 .work-card__live .flow-rail--compact { gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; font-weight: var(--weight-medium); color: inherit; }
 .work-card__live .chat-think { --d: 7px; }
+
+/* What couldn't be made (FailedWork; preview `failedLine`): one folded line at the end. */
+.work-failed { border-radius: var(--radius-2xl); background: var(--surface-secondary); }
+.work-failed > summary { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 16px; border-radius: inherit; cursor: pointer; list-style: none; font-size: 13.5px; font-weight: var(--weight-medium); color: var(--muted); }
+.work-failed > summary::-webkit-details-marker { display: none; }
+.work-failed > summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.work-failed__chev { margin-left: auto; transition: transform var(--dur-fast); }
+.work-failed[open] .work-failed__chev { transform: rotate(180deg); }
+.work-failed > ul { margin: 0; padding: 0 16px 6px; list-style: none; }
+.work-failed__row { display: flex; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--separator); font-size: 13.5px; }
+.work-failed__title { flex: 1 1 auto; min-width: 0; color: var(--foreground); }
+.work-failed__title:hover { text-decoration: underline; }
+.work-failed__meta { flex: none; font-size: 12.5px; color: var(--muted); }
 /* Phones: the page's own search replaces the top row's global search button. */
 @container app (max-width: 640px) {
+  .work-card { min-height: 148px; }
   .topbar__actions .work-search { width: 150px; max-width: 40cqi; }
   .topbar__inner:has(.work-search) .topbar-search { display: none; }
 }
@@ -72,10 +118,10 @@
 .work-split { position: relative; }
 .work-split > .split__main { min-height: 0; }
 /* Positioned: absolutely placed descendants (sr-only text) stay inside this scroller instead of overflowing the clipped
-   shell, which scrollIntoView/focus would then scroll, pushing sticky parts (the answer sheet) out of view. */
+   shell, which scrollIntoView/focus would then scroll, pushing sticky parts (the question list) out of view. */
 .work-scroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .main:has(.work-page) { --page-max: 880px; }
-/* Taking a quiz: the paper and its answer sheet side by side. */
+/* Taking a quiz: the paper and its question list side by side. */
 .main:has(.quiz-paper) { --page-max: 1160px; }
 .work-title { min-width: 0; overflow-wrap: anywhere; }
 .work-title__btn { display: inline; text-align: left; font: inherit; color: inherit; border-radius: var(--radius-sm); padding: 0 2px; margin: 0 -2px; }
@@ -205,7 +251,7 @@
 .quiz-cover__opts .quiz-opt__key { width: 20px; height: 20px; font-size: 11px; }
 .quiz-cover__go { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* Paper and answer sheet: the paper scrolls with the page, the sheet stays in view beside it. Phones (below) keep the
+/* Paper and question list: one question on the card, the list stays in view beside it. Phones (below) keep the
    paper alone and open the sheet from a bottom bar. */
 .quiz-paper { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; align-items: start; }
 .paper { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 24px 28px 28px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); }
@@ -214,12 +260,11 @@
 .paper__meta { font-size: var(--text-sm); color: var(--muted); }
 .paper__part + .paper__part { margin-top: 8px; }
 .paper__part-title { display: flex; align-items: baseline; gap: 10px; min-width: 0; margin: 20px 0 4px; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
-.paper__part-n { flex: none; font-size: var(--text-xs); font-weight: var(--weight-medium); letter-spacing: .02em; text-transform: uppercase; color: var(--muted); }
+.paper__part-n { flex: none; font-size: var(--text-xs); font-weight: var(--weight-medium); color: var(--muted); }
 .paper__part-name { min-width: 0; overflow-wrap: anywhere; }
 .paper__qs { margin: 0; padding: 0; list-style: none; }
 .pq { display: flex; flex-direction: column; gap: 12px; padding: 18px 0 20px; scroll-margin-top: 16px; }
 .pq + .pq { border-top: 1px solid var(--separator); }
-.pq__head { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
 .pq__n { display: grid; place-items: center; flex: none; min-width: 28px; height: 28px; padding: 0 6px; border-radius: var(--radius-full); background: var(--default); font-size: var(--text-sm); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; }
 .pq__q { flex: 1 1 auto; min-width: 0; margin: 2px 0 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-medium); overflow-wrap: anywhere; text-wrap: pretty; }
 .pq__flag { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 30px; padding: 0 10px; border-radius: var(--radius-full); font-size: var(--text-sm); color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
@@ -230,8 +275,9 @@
 .quiz-opts { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .quiz-opt { position: relative; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); cursor: pointer; font-size: var(--text-md); line-height: var(--leading-md); transition: box-shadow 150ms var(--ease-out), background-color 150ms var(--ease-out); }
 .quiz-opt:hover { background: var(--surface-secondary); }
-.quiz-opt input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.quiz-opt input[aria-disabled="true"] { cursor: default; }
+/* The radio fills its row but lets the pointer through: the label chooses, and the words stay selectable (Ask AI). */
+.quiz-opt input { position: absolute; inset: 0; opacity: 0; margin: 0; pointer-events: none; }
+.quiz-opt:has(input[aria-disabled="true"]) { cursor: auto; }
 .quiz-opt:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus), 0 0 0 4px var(--focus-halo); }
 .quiz-opt__key { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-full); background: var(--default); color: var(--foreground); font-size: var(--text-xs); font-weight: var(--weight-semibold); transition: background-color 150ms, color 150ms; }
 .quiz-opt.is-picked { box-shadow: inset 0 0 0 2px var(--accent); background: color-mix(in oklab, var(--accent) 4%, var(--surface)); }
@@ -243,7 +289,7 @@
    uses the soft foreground as fill with the surface colour as text (≥ 4.5:1 in both themes). */
 .quiz-opt.is-wrong .quiz-opt__key { background: var(--danger-soft-foreground); color: var(--surface); }
 .quiz-opt.is-dim { color: var(--muted); }
-.quiz-opts--static .quiz-opt { cursor: default; }
+.quiz-opts--static .quiz-opt { cursor: auto; }
 .quiz-opts--static .quiz-opt:hover, .quiz-opt:has(input[aria-disabled="true"]):hover { background: var(--surface); }
 .quiz-opts--static .quiz-opt.is-correct:hover, .quiz-opt.is-correct:has(input[aria-disabled="true"]):hover { background: var(--success-soft); }
 .quiz-opts--static .quiz-opt.is-wrong:hover, .quiz-opt.is-wrong:has(input[aria-disabled="true"]):hover { background: var(--danger-soft); }
@@ -260,31 +306,48 @@
 .quiz-feedback__why { margin: 0; }
 @keyframes quiz-in { from { opacity: 0; transform: translateY(4px); } }
 
-/* The answer sheet: one row per question — its number (goes to it), A–D, its state as an icon (words for screen readers). */
+/* Taking a quiz: one question on the card. Its way on stays at the foot of the card, in the same place for a short question
+   and in view for a long one; the line under the head is how much of the paper is answered. */
+.paper--one { gap: 0; min-height: min(560px, calc(100vh - 220px)); padding-bottom: 0; scroll-margin-top: 16px; }
+.paper--one .paper__head { position: relative; flex-wrap: nowrap; min-height: 44px; }
+.paper__at { flex: none; margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
+.paper--one .paper__meta { min-width: 0; }
+.paper--one .pq__flag { margin-left: auto; }
+.paper__track { position: absolute; inset: auto 0 -1px; height: 2px; }
+.paper__track > span { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 240ms var(--ease-out); }
+.paper--one .pq { flex: 1 1 auto; gap: 18px; padding: 24px 0 28px; }
+.paper--one .pq__q { flex: none; margin: 0; font-size: var(--text-lg); line-height: 1.55; font-weight: var(--weight-medium); }
+.paper--one .pq__q:focus { outline: none; }
+.paper--one .pq > .quiz-opts, .paper--one .pq > .quiz-feedback { margin-left: 0; }
+.paper--one .quiz-opts { gap: 8px; }
+.paper--one .quiz-opt { min-height: 52px; }
+.paper__foot { position: sticky; bottom: 0; z-index: 1; display: flex; justify-content: space-between; gap: 8px; margin: 0 -28px; padding: 14px 28px; border-top: 1px solid var(--separator); border-radius: 0 0 var(--radius-2xl) var(--radius-2xl); background: var(--surface); }
+.quiz-paper--graded { margin-top: 24px; }
+.quiz-paper--graded:not(:has(> .quiz-sheet)) { grid-template-columns: minmax(0, 1fr); }
+.quiz-paper--graded > .paper--graded { margin-top: 0; }
+
+/* The question list: every number as a cell, by part, a hundred at a glance; it scrolls by itself. A cell shows its state by
+   fill, and a corner mark on what needs a second look (a cross when wrong, a flag), so red and green are never told apart by colour alone; the current one is ringed. */
 .quiz-sheet { position: sticky; top: 16px; display: flex; flex-direction: column; gap: 12px; max-height: calc(100vh - 160px); min-width: 0; padding: 16px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); }
 .quiz-sheet__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .quiz-sheet__title { margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); }
 .quiz-sheet__count { font-size: var(--text-xs); color: var(--muted); }
-.quiz-sheet .qs { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -4px; padding: 2px 4px; }
-.quiz-sheet__submit { width: 100%; }
-.qs { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 0; list-style: none; }
-.qs__row { display: flex; align-items: center; gap: 8px; min-height: 36px; }
-.qs__n { display: grid; place-items: center; flex: none; width: 32px; height: 30px; border-radius: var(--radius-md); font-size: var(--text-sm); font-weight: var(--weight-semibold); font-variant-numeric: tabular-nums; color: var(--foreground); transition: background-color var(--dur-fast); }
-.qs__n:hover { background: var(--default); }
-.qs__n:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.qs__opts { display: flex; gap: 6px; }
-.qs__b { position: relative; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--border); font-size: var(--text-xs); font-weight: var(--weight-semibold); color: var(--muted); cursor: pointer; transition: background-color var(--dur-fast), color var(--dur-fast); }
-.qs__b:hover { background: var(--surface-secondary); color: var(--foreground); }
-.qs__b input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
-.qs__b:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus), 0 0 0 3px var(--focus-halo); }
-.qs__b.is-picked { background: var(--accent); color: var(--accent-foreground); box-shadow: none; }
-.qs__b.is-correct { background: var(--success); color: var(--success-foreground); box-shadow: none; }
-.qs__b.is-wrong { background: var(--danger-soft); color: var(--danger-soft-foreground); box-shadow: inset 0 0 0 2px var(--danger); }
-.qs__b.is-key { box-shadow: inset 0 0 0 2px var(--success); color: var(--success-soft-foreground); }
-.qs__state { display: grid; place-items: center; flex: none; width: 18px; margin-left: auto; color: var(--muted); }
-.qs__row.is-right .qs__state { color: var(--success-soft-foreground); }
-.qs__row.is-wrong .qs__state { color: var(--danger-soft-foreground); }
-.qs__row.is-flagged .qs__state { color: var(--warning-soft-foreground); }
+.quiz-sheet__submit { flex: none; width: 100%; }
+.quiz-sheet > .qnav { flex: 1 1 auto; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 4px 6px; }
+.qnav { display: flex; flex-direction: column; gap: 14px; }
+.qnav__name { margin: 0 0 6px; overflow: hidden; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
+.qnav__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 8px; }
+.qnav__q { position: relative; display: grid; place-items: center; height: 34px; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); color: var(--foreground); font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color var(--dur-fast), box-shadow var(--dur-fast); }
+.qnav__q:hover { background: var(--default); }
+.qnav__q.is-answered { background: color-mix(in oklab, var(--accent) 18%, var(--surface)); font-weight: var(--weight-semibold); box-shadow: none; }
+.qnav__q.is-right { background: var(--success-soft); color: var(--success-soft-foreground); box-shadow: none; }
+.qnav__q.is-wrong { background: var(--danger-soft); color: var(--danger-soft-foreground); box-shadow: none; }
+.qnav__q[aria-current="true"] { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.qnav__q:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.qnav__mark { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: var(--radius-full); background: var(--muted); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); }
+.qnav__mark svg { width: 9px; height: 9px; stroke-width: 3.5; }
+.qnav__q.is-wrong .qnav__mark { background: var(--danger-soft-foreground); }
+.qnav__q.is-flagged .qnav__mark { background: var(--warning-soft-foreground); }
 /* The countdown: quiet, hideable; the last five minutes it stays and turns to the warning tone, its words unchanged. */
 .quiz-time { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 10px; border-radius: var(--radius-lg); background: var(--surface-secondary); font-size: var(--text-sm); font-weight: var(--weight-medium); }
 .quiz-time > .i { flex: none; color: var(--muted); }
@@ -292,10 +355,8 @@
 .quiz-time__toggle { flex: none; font-size: var(--text-sm); }
 .quiz-time.is-last { background: var(--warning-soft); color: var(--warning-soft-foreground); }
 .quiz-time.is-last > .i { color: currentColor; }
-/* Phones: one bar at the foot of the page — the time, the answer sheet, the primary. */
+/* Phones: one bar at the foot of the page — the time, the question list, the primary. */
 .quiz-mbar { display: none; }
-.quiz-mbar__sheet .num { color: var(--muted); }
-.quiz-sheet--pop .qs { overflow: visible; }
 /* Submit: what's left open and what was flagged, each a link back. */
 .quiz-lefts { display: flex; flex-direction: column; gap: 16px; }
 .quiz-left__label { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: var(--text-sm); font-weight: var(--weight-semibold); }
@@ -339,9 +400,17 @@ details[open] > .pq__sum .pq__chev { transform: rotate(180deg); }
 .pq__why { margin: 0; font-size: var(--text-md); line-height: var(--leading-md); }
 .pq__foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 @media (prefers-reduced-motion: reduce) {
-  .quiz-opt, .quiz-opt__key, .qs__b, .pq__chev, .quiz-cover__chev, .work-source { transition: none; }
+  .quiz-opt, .quiz-opt__key, .qnav__q, .paper__track > span, .pq__chev, .quiz-cover__chev, .work-source { transition: none; }
   .quiz-feedback { animation: none; }
 }
+
+/* Ask the assistant beside the paper (AskPanel, preview `.quiz-ask`): while it is open the paper takes one column and its
+   question list folds into the bar at the foot, as on phones. */
+.work-split:has(> .ask-panel) .quiz-paper { grid-template-columns: minmax(0, 1fr); }
+.work-split:has(> .ask-panel) .quiz-paper > .quiz-sheet { display: none; }
+.work-split:has(> .ask-panel) .quiz-mbar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px calc(-1 * var(--page-px)) -40px; padding: 10px var(--page-px); background: var(--surface); border-top: 1px solid var(--separator); }
+.work-split:has(> .ask-panel) .quiz-mbar__sheet { flex: 1 1 auto; }
+.work-split:has(> .ask-panel) .paper__foot { display: none; }
 
 /* ───── Study guide ───── */
 .guide { max-width: 720px; display: flex; flex-direction: column; gap: 8px; }
@@ -374,14 +443,16 @@ details[open] > .pq__sum .pq__chev { transform: rotate(180deg); }
   .quiz-paper { grid-template-columns: minmax(0, 1fr); }
   .quiz-paper > .quiz-sheet { display: none; }
   .paper { padding: 16px 16px 20px; }
+  .paper--one { min-height: 0; padding-bottom: 0; }
+  .paper--one .pq { padding: 18px 0 20px; }
+  .paper__foot { display: none; }
+  .qnav__grid { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); }
+  .qnav__q { height: 44px; }
   .pq > .quiz-opts, .pq > .quiz-feedback { margin-left: 0; }
   /* An option's verdict words go under its text, so a short answer isn't squeezed into three lines. */
   .quiz-opt:has(.quiz-opt__mark) { flex-wrap: wrap; row-gap: 2px; }
   .quiz-opt:has(.quiz-opt__mark) .quiz-opt__text { flex-basis: 0; }
   .quiz-opt__mark { flex-basis: 100%; padding-left: 38px; }
-  .pq__head { flex-wrap: wrap; }
-  .pq__q { flex-basis: calc(100% - 40px); }
-  .pq__flag { margin-left: 40px; }
   .quiz-mbar { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px calc(-1 * var(--page-px)) -40px; padding: 10px var(--page-px) calc(10px + env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--separator); }
   .quiz-mbar .quiz-time { flex: 1 1 100%; min-height: 32px; padding: 4px 10px; }
   .quiz-mbar__sheet { flex: 1 1 auto; }

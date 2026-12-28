@@ -133,11 +133,12 @@ class AppRuntime:
                 max_read_characters=self._config.agent.max_resource_read_characters,
             ),
             sandbox_runtime=self._sandbox_workspace,
-            work_creator=lambda ctx, workspace_id, conversation_id, space: ArtifactWorkCreator(
+            work_creator=lambda ctx, workspace_id, conversation_id, conversation, space: ArtifactWorkCreator(
                 ArtifactResourceService.from_runtime(self),
                 ctx=ctx,
                 workspace_id=workspace_id,
                 conversation_id=conversation_id,
+                conversation=conversation,
                 space=space,
             ),
         )

@@ -71,7 +71,7 @@ const KB_ROLE_OPTIONS = Object.entries(KB_ROLES).map(([k, r]) => [k, r.label]);
    submissions and approved new versions wait as Not processed until a reviewer processes them (Documents → Processing); a
    source's sync processes what it brings in. The label below names the one state that matters most for a reviewer. */
 const LIFECYCLE = {
-  analyzing: { tone: 'accent', label: 'Analyzing', icon: 'sparkles', live: true, desc: 'Reading the file and suggesting concepts, a collection and a summary.' },
+  analyzing: { tone: 'accent', label: 'Analyzing', icon: 'bot', live: true, desc: 'Reading the file and suggesting concepts, a collection and a summary.' },
   review: { tone: 'accent', label: 'In review', icon: 'clock', desc: 'A reviewer will check it before it’s published.' },
   changes: { tone: 'warning', label: 'Changes requested', icon: 'pencil', desc: 'A reviewer asked for changes before it can be published.' },
   rejected: { tone: 'danger', label: 'Declined', icon: 'x-circle', desc: 'A reviewer declined it. It won’t be published.' },

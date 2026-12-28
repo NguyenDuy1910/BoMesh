@@ -1,6 +1,6 @@
 /**
- * The member's read model (`GetMemberHome`, api_design.md §9): starter prompts (New chat's suggestions), join time and counts
- * (Getting started, the welcome card), recent items (Ask about what you just read) and featured documents (popularity ranks).
+ * The member's read model (`GetMemberHome`, api_design.md §9): counts and recent items (Getting started's steps, for a
+ * new member) and featured documents (popularity ranks).
  */
 
 import { api, call, type Schema } from "@/lib/api/client";

@@ -217,5 +217,9 @@
     return turn({ text: say(skill, 'help', L) });
   }
 
-  X.modeAgent = { plan, updating };
+  /** The turn a message about a quiz plays when it is sent from the quiz's page (*Keep chatting*): the change it asks
+      for, else what can be changed. */
+  const change = (w, q) => { const L = langOf(q); return quiz.follow(q, null, [], L, w) || turn({ text: say('quiz-writing', 'help', L) }); };
+
+  X.modeAgent = { plan, change, updating };
 })();

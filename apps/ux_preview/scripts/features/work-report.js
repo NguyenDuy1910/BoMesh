@@ -586,7 +586,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     if (u.busy?.bid === b.id) return `<div class="rp-block is-busy" id="rp-b-${b.id}" aria-busy="true">${blockBody(w, r, num, b)}<p class="rp-block__wait" role="status">${spinner('sm')}<span>The assistant is working on this paragraph…</span></p></div>`;
     if (can && u.edit?.bid === b.id) return editHtml(w, r, num, s, b);
     // The assistant's version waits for a decision: keep it, or go back to the student's own words.
-    const pending = b.prev != null && can ? `<div class="rp-pending" role="group" aria-label="${esc(ASSIST[b.changed]?.[1] || 'Changed')}"><span class="rp-pending__label">${ic('sparkles', 'i-sm')}<span>${esc(ASSIST[b.changed]?.[1] || 'Changed')}</span></span><span class="grow"></span>${btn('Keep', { v: 'primary', size: 'sm', icon: 'check', act: 'rp-keep', data })}${btn('Restore mine', { v: 'secondary', size: 'sm', icon: 'undo', act: 'rp-restore-mine', data })}</div>` : '';
+    const pending = b.prev != null && can ? `<div class="rp-pending" role="group" aria-label="${esc(ASSIST[b.changed]?.[1] || 'Changed')}"><span class="rp-pending__label">${ic('bot', 'i-sm')}<span>${esc(ASSIST[b.changed]?.[1] || 'Changed')}</span></span><span class="grow"></span>${btn('Keep', { v: 'primary', size: 'sm', icon: 'check', act: 'rp-keep', data })}${btn('Restore mine', { v: 'secondary', size: 'sm', icon: 'undo', act: 'rp-restore-mine', data })}</div>` : '';
     return `<div class="${cx('rp-block', b.prev != null && 'is-changed')}" id="rp-b-${b.id}" ${can ? `data-act="rp-edit" ${dataAttrs(data)}` : ''}>${blockBody(w, r, num, b)}${can ? editBtn(w, { s: s.id, b: b.id }, `Edit this ${KIND[b.kind]}`) : ''}</div>${pending}`;
   }
   /** A block open for editing: its text (the report's own marks stay as typed), then what can be done with it. */
@@ -607,7 +607,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
       if (b.kind === 'list') form += `<div class="rp-edit__row"><span class="rp-edit__hint">One item per line.</span>${seg({ value: b.ordered ? 'n' : 'b', act: 'rp-list', data, label: 'List style', size: 'sm', options: [['b', 'Bullets'], ['n', 'Numbers']] })}</div>`;
     }
     // A paragraph's assistant actions: each changes this paragraph only; the result waits for Keep or Restore mine.
-    const assist = b.kind === 'p' ? `<div class="rp-assist" role="group" aria-label="Ask the assistant">${ic('sparkles', 'i-sm rp-assist__icon')}${Object.entries(ASSIST).map(([k, [name]]) => btn(name, { v: 'ghost', size: 'sm', act: 'rp-assist', data: { ...data, kind: k } })).join('')}</div>` : '';
+    const assist = b.kind === 'p' ? `<div class="rp-assist" role="group" aria-label="Ask the assistant">${ic('bot', 'i-sm rp-assist__icon')}${Object.entries(ASSIST).map(([k, [name]]) => btn(name, { v: 'ghost', size: 'sm', act: 'rp-assist', data: { ...data, kind: k } })).join('')}</div>` : '';
     const refer = b.kind === 'p' && numbering(r).cap.size ? btn('Refer to', { v: 'ghost', size: 'sm', icon: 'link', menu: 'rp-xref', data, tip: 'Mention a figure or a table by its number' }) : '';
     return `<div class="rp-block is-editing" id="rp-b-${b.id}">${form}${assist}
       <div class="rp-edit__row rp-edit__row--end">${refer}${btn('Add after', { v: 'ghost', size: 'sm', icon: 'plus', menu: 'rp-add', data })}${btn('Delete', { v: 'ghost', size: 'sm', icon: 'trash', act: 'rp-del-block', data })}<span class="grow"></span>${btn('Done', { v: 'primary', size: 'sm', act: 'rp-edit-done', data: { id: w.id } })}</div>
@@ -621,7 +621,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     const more = can ? iconBtn('more', 'Section actions', { size: 'sm', menu: 'rp-sec', data, cls: 'rp-head__more' }) : '';
     let body = s.blocks.map(b => blockHtml(w, r, num, s, b)).join('');
     if (st === 'writing') body += writingHtml();
-    else if (st === 'empty') body += `<div class="rp-empty"><span>Not written yet.</span>${can ? `${btn('Write this section', { v: 'secondary', size: 'sm', icon: 'sparkles', act: 'rp-write', data })}${btn('Add', { v: 'ghost', size: 'sm', icon: 'plus', menu: 'rp-add', data })}` : ''}</div>`;
+    else if (st === 'empty') body += `<div class="rp-empty"><span>Not written yet.</span>${can ? `${btn('Write this section', { v: 'secondary', size: 'sm', icon: 'pencil', act: 'rp-write', data })}${btn('Add', { v: 'ghost', size: 'sm', icon: 'plus', menu: 'rp-add', data })}` : ''}</div>`;
     else if (can && s.blocks.length && !u.edit) body += `<div class="rp-more">${btn('Add', { v: 'ghost', size: 'sm', icon: 'plus', menu: 'rp-add', data, tip: 'Add a paragraph, a list, a table or a figure here' })}</div>`;
     return `<section class="rp-sec rp-sec--l${s.level}" id="rp-s-${s.id}" aria-labelledby="rp-h-${s.id}">
       <div class="rp-head"><${tag} class="rp-h rp-h--${s.level}" id="rp-h-${s.id}" tabindex="-1">${n ? `<span class="rp-h__num" translate="no">${esc(n)}</span> ` : ''}${title}</${tag}>${more}</div>${body}
@@ -659,7 +659,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
       const step = X.flow.current(g?.steps);
       lead = `<span class="rp-bar__text rp-bar__text--live">${X.flow.THINK}<span class="rp-bar__now">${step ? X.flow.labelHtml(step) : '<span>Writing the report</span>'}</span>${step ? `<span class="rp-bar__count">${X.flow.countHtml(step)}</span>` : ''}</span>${mine(w) ? btn('Stop', { v: 'secondary', size: 'sm', icon: 'stop', act: 'work-stop', data: { id: w.id } }) : ''}`;
     } else if (r.halt === 'failed') lead = `<span class="rp-bar__text rp-bar__text--bad" role="alert">${ic('alert-circle', 'i-sm')}<span>Writing stopped: something went wrong on our side. What is written is kept.</span></span>${mine(w) ? btn('Try again', { v: 'primary', size: 'sm', icon: 'retry', act: 'rp-continue', data: { id: w.id } }) : ''}`;
-    else if (left) lead = `<span class="rp-bar__text">${ic('circle-dashed', 'i-sm')}<span>${esc(leftLine(left))}</span></span>${mine(w) ? btn('Continue writing', { v: 'primary', size: 'sm', icon: 'sparkles', act: 'rp-continue', data: { id: w.id } }) : ''}`;
+    else if (left) lead = `<span class="rp-bar__text">${ic('circle-dashed', 'i-sm')}<span>${esc(leftLine(left))}</span></span>${mine(w) ? btn('Continue writing', { v: 'primary', size: 'sm', icon: 'pencil', act: 'rp-continue', data: { id: w.id } }) : ''}`;
     else lead = `<span class="rp-bar__text rp-bar__text--quiet"><span>${plural(wordsOf(r), 'word')}</span></span>`;
     const save = mine(w) && u.view !== 'print' ? `<span class="rp-saved" id="rp-saved" aria-live="polite">${w.status === 'generating' ? '<span>Editing waits until the writing ends</span>' : `${ic('check', 'i-sm')}<span>Saved</span>`}</span>` : '';
     return `<div class="rp-bar">${lead}${save}</div>`;
@@ -682,7 +682,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   const TABS = [['check', 'Check'], ['cover', 'Cover'], ['layout', inLang('Layout', 'Định dạng')], ['refs', 'References'], ['versions', 'Versions']];
   function tools(w) {
     const r = rep(w), u = ru(w), tab = TABS.some(t => t[0] === u.tab) ? u.tab : 'check', n = checks(w).length;
-    const tabsHtml = `<div class="rp-tabs" role="tablist" aria-label="Report tools">${TABS.map(([id]) => { const label = TABS_LABEL()[id]; return `<button type="button" role="tab" class="rp-tab" id="rp-tab-${id}" aria-selected="${id === tab}" aria-controls="rp-pane" tabindex="${id === tab ? 0 : -1}" data-act="rp-tab" data-id="${w.id}" data-tab="${id}"><span>${esc(label)}</span>${id === 'check' && n ? `<span class="badge badge--accent" aria-label="${esc(needLine(n))}">${n}</span>` : ''}</button>`; }).join('')}</div>`;
+    const tabsHtml = `<div class="tabs tabs--secondary rp-tabs" data-overflow><div class="tabs__list" role="tablist" aria-label="Report tools">${TABS.map(([id]) => { const label = TABS_LABEL()[id]; return `<button type="button" role="tab" class="tabs__tab rp-tab" id="rp-tab-${id}" aria-selected="${id === tab}" aria-controls="rp-pane" tabindex="${id === tab ? 0 : -1}" data-act="rp-tab" data-id="${w.id}" data-tab="${id}"><span>${esc(label)}</span>${id === 'check' && n ? `<span class="badge badge--accent" aria-label="${esc(needLine(n))}">${n}</span>` : ''}</button>`; }).join('')}</div></div>`;
     const body = { check: checkPane, cover: coverPane, layout: layoutPane, refs: refsPane, versions: versionsPane }[tab](w, r);
     return `${tabsHtml}<div class="rp-pane" id="rp-pane" role="tabpanel" aria-labelledby="rp-tab-${tab}" data-keep-scroll>${body}</div>`;
   }
@@ -1039,7 +1039,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     const w = W(el.dataset.id), r = rep(w), i = r.sections.findIndex(s => s.id === el.dataset.s), s = r.sections[i]; if (!s) return [];
     const [up, down] = siblings(r, i), leaf = !((r.sections[i + 1]?.level || 0) > s.level);
     return [
-      ...(leaf ? [{ label: s.blocks.length ? 'Write again' : 'Write this section', icon: 'sparkles', run: () => writeAgain(w, s.id) }, { sep: true }] : []),
+      ...(leaf ? [{ label: s.blocks.length ? 'Write again' : 'Write this section', icon: 'pencil', run: () => writeAgain(w, s.id) }, { sep: true }] : []),
       { label: 'Move up', icon: 'arrow-up', disabled: up < 0, run: () => move(w, s.id, -1) },
       { label: 'Move down', icon: 'arrow-down', disabled: down < 0, run: () => move(w, s.id, 1) },
       { sep: true },
@@ -1308,5 +1308,7 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     sourceLine: w => plural((w.sources || []).length, 'file'),
   };
 
-  X.report = { TYPES, isReport, kind, libraryDocs, pickType, sectionAt, numbers, shorter, revise, left };
+  X.report = { TYPES, isReport, kind, libraryDocs, pickType, sectionAt, numbers, shorter, revise, left,
+    /* The pages behind a public or invited link (features/shares.js): print view's, laid out once on screen, and the file's text. */
+    pages: w => printHtml(w, rep(w), numbering(rep(w))), paginate, lines: exportLines };
 })();

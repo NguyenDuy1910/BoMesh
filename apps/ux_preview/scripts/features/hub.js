@@ -125,7 +125,7 @@
   /** Saved views, sort and layout: how the results are listed, at the end of their heading. */
   function listControls(p, r) {
     const v = savedView(p), saveable = !!(p.q || activeFilterCount(p));
-    const views = v || saveable || myViews().length ? btn('Views', { v: 'ghost', size: 'sm', icon: 'layers', iconRight: 'chevron-down', menu: 'cat-views', cls: cx('cat-views', v && 'is-set'), aria: 'aria-label="Saved views"' }) : '';
+    const views = v || saveable || myViews().length ? btn('Views', { v: 'ghost', size: 'sm', icon: 'views', iconRight: 'chevron-down', menu: 'cat-views', cls: cx('cat-views', v && 'is-set'), aria: 'aria-label="Saved views"' }) : '';
     const sort = btn(SORTS_CATALOG[r.sort], { v: 'ghost', size: 'sm', icon: 'sort', iconRight: 'chevron-down', menu: 'cat-sort', cls: 'cat-sort', aria: 'aria-label="Sort: ' + esc(SORTS_CATALOG[r.sort]) + '"' });
     const layout = `<span class="cat-layoutsw">${seg({ value: p.view, options: LAYOUTS, act: 'cat-layout', label: 'Layout', iconOnly: true, size: 'sm' })}</span>`;
     return `<div class="cat-head__end">${views}${sort}${layout}</div>`;
@@ -142,7 +142,7 @@
     const words = visitor ? { bind: 'catVisitor.q', enter: 'cat-q-gate' } : { act: 'cat-q', value: query.q || '' };
     const field = searchField({ ...words, id: 'cat-q', placeholder: 'Search rules, forms, guides…', label: 'Search documents', blur: 'cat-search-blur', esc: 'cat-search-close', cls: cx('cat-topsearch', open && 'is-open') });
     const askTip = p.q ? 'Get an answer with sources from these documents' : activeFilterCount(p) ? 'Get an overview with sources from these documents' : 'Ask AI — answers with sources from the documents you can read';
-    const center = `<div class="cat-tools">${field}${iconBtn('search', 'Search documents', { act: 'cat-search-open', size: 'sm', cls: 'cat-searchbtn' })}${btn('Ask AI', { size: 'sm', icon: 'sparkles', act: 'cat-ask', tip: askTip, cls: 'cat-askbtn' })}</div>`;
+    const center = `<div class="cat-tools">${field}${iconBtn('search', 'Search documents', { act: 'cat-search-open', size: 'sm', cls: 'cat-searchbtn' })}${btn('Ask AI', { size: 'sm', icon: 'ask', act: 'cat-ask', tip: askTip, cls: 'cat-askbtn' })}</div>`;
     return { center, actions: iconBtn('network', 'Knowledge map', { href: '/knowledge/map', size: 'sm', cls: 'cat-mapbtn' }) + X.res.uploadBtn() };
   }
   const facetCounts = (r, id) => new Map((r.facets[id] || []).map(o => [o.value, o.count]));
@@ -201,7 +201,7 @@
     const all = facetCounts(search(parseCatalogQuery({})), c.scheme);
     const family = x => narrowerOf(x).filter(k => all.get(k.id)).sort(byCount(all));
     const kids = family(top), subs = branch ? family(branch) : [];
-    const tab = (x, label) => `<button type="button" class="tabs__tab" data-act="cat-concept" data-v="${esc(x)}" aria-pressed="${x === (branch || top)}"><span${label ? '' : ' translate="no"'}>${esc(label || conceptName(x))}</span>${counts.get(x) ? `<span class="tabs__count">${fmtNum(counts.get(x))}</span>` : ''}</button>`;
+    const tab = (x, label) => `<button type="button" class="tabs__tab" data-act="cat-concept" data-v="${esc(x)}" aria-pressed="${x === (branch || top)}"><span${label ? '' : ' translate="no"'}>${esc(label || conceptName(x))}</span></button>`;
     const tabs = kids.length ? `<nav class="tabs tabs--secondary cat-sub" aria-label="Narrower concepts" data-overflow><div class="tabs__list" role="group">${tab(top, 'All')}${kids.map(k => tab(k.id)).join('')}</div></nav>` : '';
     const chips = subs.length ? `<div class="cat-concept__subs" role="group" aria-label="${esc(`Narrower concepts of ${conceptName(branch)}`)}">${subs.map(k => conceptLink(k.id, counts.get(k.id), { pressed: k.id === leaf, to: k.id === leaf ? branch : k.id })).join('')}</div>` : '';
     const related = (c.related || []).filter(x => conceptState(conceptById(x)) === 'published');
@@ -333,7 +333,7 @@
     return emptyState({
       icon: 'search', title: p.q ? `No documents match “${p.q}”` : 'No documents match these filters',
       desc: p.q ? 'Try other words, or ask the assistant — it can answer from passages a title search misses.' : 'Try fewer filters.',
-      actions: (n ? btn('Clear filters', { act: 'cat-clear' }) : '') + (p.q ? btn('Clear search', { act: 'cat-q-clear' }) + btn('Ask AI', { v: 'primary', icon: 'sparkles', act: 'cat-ask' }) : ''),
+      actions: (n ? btn('Clear filters', { act: 'cat-clear' }) : '') + (p.q ? btn('Clear search', { act: 'cat-q-clear' }) + btn('Ask AI', { v: 'primary', icon: 'ask', act: 'cat-ask' }) : ''),
       boxed: true, compact: true,
     });
   }

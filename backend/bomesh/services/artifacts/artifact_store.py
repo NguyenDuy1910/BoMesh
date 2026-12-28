@@ -593,13 +593,16 @@ async def add_revision(
     file_name: str | None = None,
     restored_from: int | None = None,
     reuses: ItemRevision | None = None,
+    outline: Mapping[str, Any] | None = None,
 ) -> ItemRevision:
     """Append a revision and make it current; the artifact becomes ACTIVE.
 
     ``file_name`` defaults to the current revision's (:func:`stored_file_name`);
     ``reuses`` is the revision whose bytes (``content_id``) and derived exports
-    a revert shows again. Content of another file class than the artifact's is
-    INVALID_ARGUMENT (reason ``ITEM_TYPE_MISMATCH``); nothing is written then.
+    a revert shows again; ``outline`` is what lists say about new text
+    (:func:`~bomesh.services.artifacts.outline.work_outline`). Content of
+    another file class than the artifact's is INVALID_ARGUMENT (reason
+    ``ITEM_TYPE_MISMATCH``); nothing is written then.
     """
     try:
         revision = await ItemService(session).append_revision(
@@ -620,6 +623,8 @@ async def add_revision(
             f"{exc.item_type.upper()} content.",
             reason=ITEM_TYPE_MISMATCH,
         ) from exc
+    if outline is not None:
+        revision.exports = {**revision.exports, "outline": dict(outline)}
     await touch(session, item)
     return revision
 
@@ -663,6 +668,17 @@ async def current_revision(session: AsyncSession, item_id: UUID) -> ItemRevision
 
 async def current_revision_numbers(session: AsyncSession, item_ids: Iterable[UUID]) -> dict[UUID, int]:
     return await ItemService(session).current_revision_numbers(item_ids)
+
+
+async def current_outlines(session: AsyncSession, item_ids: Iterable[UUID]) -> dict[UUID, Mapping[str, Any]]:
+    """The stored outline of each artifact whose current revision has one, in one query."""
+    outline = ItemRevision.exports["outline"]
+    rows = await session.execute(
+        select(Item.id, outline)
+        .join(ItemRevision, ItemRevision.id == Item.current_revision_id)
+        .where(Item.id.in_(list(item_ids)), ItemRevision.exports.has_key("outline"))
+    )
+    return {item_id: stored for item_id, stored in rows.tuples()}
 
 
 async def live_revision(session: AsyncSession, item_id: UUID, number: int) -> ItemRevision | None:
@@ -920,6 +936,7 @@ __all__ = [
     "cells_of",
     "count_live_revisions",
     "create_artifact",
+    "current_outlines",
     "current_revision",
     "current_revision_numbers",
     "delete_newest_revision",

@@ -1,7 +1,8 @@
 /* New chat's examples: what a person can do here, shown before they type (the Claude / ChatGPT pattern, docs/NEW_CHAT.md).
-   - A mode without templates (Ask): one row of verbs — Look up · Summarize · Compare · Create a file (and Quiz me while
-     no mode makes quizzes). Choosing a verb opens its examples under it: whole sentences, made from the assistant's
-     starters and the documents you just read. An example fills the box (attaching the documents it names); it never sends.
+   - A mode without templates (`questions(mode)`; Ask): example questions as compact cards — an icon in a tint, what the
+     question does, the whole question. They are the workspace's starters for the caller when it has some, else the
+     mode's own `examples` (data/modes.js, the server's mode file): plain text that came with the assistant, so nothing
+     is read to show them. A card fills the box with its question; it never sends.
    - A mode with a template kind (`templates(mode)`): the template strip under the composer: one row of tiles that scrolls
      sideways (snap, swipe, chevrons on hover when it overflows), from the templates the server lists for that kind
      (data/templates.js, the skills' profiles). Each tile is a scene drawn from the template's own data in its tone
@@ -10,12 +11,6 @@
      tt-. */
 (() => {
   'use strict';
-  const M = () => X.chatModes;
-  const box = () => X.chat.composer('new');
-  const st = () => ui('chatEx', { open: null });
-  /** What you just read and can still use (and isn't in the box already), newest first. */
-  const recent = () => (isVisitor() ? [] : recentResources(10).map(x => x.doc).filter(d => d && X.chat.canDoc(d) && ['ready', 'outdated'].includes(d.status) && !box().files.some(f => f.doc === d.id)));
-  const quoted = d => `“${docTitle(d)}”`;
 
   /* ═══════════════ Template tiles ═══════════════ */
   /** A template's text in the interface language (the server's own words: never translated again). */
@@ -28,7 +23,7 @@
       so neighbours never share a tilt or a backdrop. */
   function templateLook(t, index) {
     const i = Math.max(0, (D.templates || []).indexOf(t)), at = index ?? i;
-    const icon = ICONS[t.icon] ? t.icon : KIND_ICON[t.kind] || 'sparkles', tone = TONES.includes(t.tone) ? t.tone : TONES[i % TONES.length];
+    const icon = ICONS[t.icon] ? t.icon : KIND_ICON[t.kind] || 'work', tone = TONES.includes(t.tone) ? t.tone : TONES[i % TONES.length];
     return { icon, tone, art: X.sketch.art(t, at) };
   }
   /** The tile alone: the scene in the tone's pastel and ink, the icon bottom-left on a white square. Decorative — the
@@ -65,66 +60,24 @@
   /** A mode's starters: its kind's templates. */
   const templates = mode => templateStrip('Quick starts', (X.chatModes?.templatesOf(mode) || []).map(tile));
 
-  /* ═══════════════ Ask: verbs, then their examples ═══════════════ */
-  const CATS = [
-    { id: 'find', icon: 'search', label: 'Look up' },
-    { id: 'summary', icon: 'list', label: 'Summarize' },
-    { id: 'compare', icon: 'table', label: 'Compare' },
-    { id: 'quiz', icon: 'check-circle', label: 'Quiz me' },
-    { id: 'file', icon: 'file', label: 'Create a file' },
-  ];
-  /** One verb's examples: { text, icon, act, data, own (the workspace's own words: never translated) }. */
-  function examples(id) {
-    const rec = recent();
-    const attach = (text, docs, prompt) => ({ text, icon: 'file-text', act: 'cx-ask', data: { docs: docs.map(d => d.id).join(','), prompt } });
-    const fill = (text, prompt) => ({ text, icon: 'pencil', act: 'cx-fill', data: { prompt } });
-    if (id === 'find') return (X.assistantStarters?.() || D.assistant.starters || []).filter(s => s?.prompt).slice(0, 4).map(s => ({ text: s.prompt, icon: 'message', act: 'cx-fill', data: { prompt: s.prompt }, own: true }));
-    if (id === 'summary') return [
-      ...rec.slice(0, 2).map(d => attach(`Summarize the key points of ${quoted(d)}`, [d], 'Summarize the key points of the attached documents.')),
-      fill('Summarize the key points about …', 'Summarize the key points about '),
-    ];
-    if (id === 'compare') {
-      const pair = rec.slice(0, 2);
-      return [
-        ...(pair.length < 2 ? [] : [attach(`Compare ${quoted(pair[0])} and ${quoted(pair[1])}`, pair, 'Compare the similarities and differences between the attached documents.')]),
-        fill('Compare the similarities and differences between …', 'Compare the similarities and differences between '),
-      ];
-    }
-    // A mode that makes quizzes makes them from its own tab; without one, a question can still ask for one.
-    if (id === 'quiz' && !M()?.forKind('QUIZ')) return [...rec.slice(0, 1).map(d => attach(`Write 10 multiple-choice questions from ${quoted(d)} to test me`, [d], 'Write 10 multiple-choice questions from the attached documents to test me.')), fill('Write 10 multiple-choice questions to test me on …', 'Write 10 multiple-choice questions to test me on ')];
-    if (id === 'file' && D.assistant.caps?.files) return [
-      ...rec.slice(0, 1).map(d => attach(`A one-page Word summary of ${quoted(d)}`, [d], 'Draft a Word document from the attached documents about ')),
-      fill('Draft a Word document about …', 'Draft a Word document about '),
-      fill('Make an Excel sheet that lists …', 'Make an Excel sheet that lists '),
-    ];
-    return [];
+  /* ═══════════════ Example questions ═══════════════ */
+  /** The starters the workspace set for the caller (Assistant settings), else the mode's own examples; six at most. */
+  function questionsOf(mode) {
+    const own = (X.assistantStarters?.() || []).filter(s => s?.prompt).map(s => ({ title: s.title, prompt: s.prompt }));
+    return (own.length ? own : (mode?.examples || []).map(e => ({ ...e, title: txt(e.title), prompt: txt(e.prompt) }))).slice(0, 6);
   }
-  /** The verbs. Until the member's home lands (its starter prompts are Look up's examples) the row holds its one-pill
-      height with skeleton pills; then the verbs fade in. */
-  function ask() {
-    if (pageLoading()) return `<div class="cx" id="cx" aria-hidden="true"><div class="chat-starters cx-cats">${[92, 112, 100, 124].map(w => `<span class="skeleton cx-cat--skel" style="width:${w}px"></span>`).join('')}</div></div>`;
-    const cats = CATS.map(c => ({ ...c, list: examples(c.id) })).filter(c => c.list.length);
-    if (!cats.length) return '';
-    const open = cats.find(c => c.id === st().open);
-    const chips = cats.map(c => `<button type="button" class="chat-starter cx-cat" data-act="cx-cat" data-id="${c.id}" aria-expanded="${c === open}"${c === open ? ' aria-controls="cx-list"' : ''}>${ic(c.icon, 'i-sm')}<span>${esc(c.label)}</span></button>`).join('');
-    const row = x => `<li><button type="button" class="cx-ex" data-act="${x.act}" ${dataAttrs(x.data)}>${ic(x.icon, 'i-sm cx-ex__icon')}<span class="cx-ex__text"${x.own ? ' translate="no"' : ''}>${esc(x.text)}</span></button></li>`;
-    const list = open ? `<ul class="cx-list" id="cx-list" aria-label="${esc(open.label)}">${open.list.map(row).join('')}</ul>` : '';
-    return `<div class="${cx('cx', arrival())}" id="cx"><div class="chat-starters cx-cats" role="group" aria-label="What you can do">${chips}</div>${list}</div>`;
+  /** One card: icon and title on one line, the question under them (two lines at most). The words are the workspace's or
+      the server's: never translated. */
+  const question = (q, i) => `<button type="button" class="cx-q" data-act="cx-question" data-prompt="${esc(q.prompt)}" translate="no">
+      <span class="cx-q__head"><span class="${cx('cx-q__icon', 'tt--' + (TONES.includes(q.tone) ? q.tone : TONES[i % TONES.length]))}" aria-hidden="true">${ic(ICONS[q.icon] ? q.icon : 'message', 'i-sm')}</span><span class="cx-q__title">${esc(q.title || q.prompt)}</span></span>
+      ${q.title ? `<span class="cx-q__text">${esc(q.prompt)}</span>` : ''}
+    </button>`;
+  /** The example questions of a mode without templates; nothing when there is none. */
+  function questions(mode) {
+    const list = questionsOf(mode);
+    return list.length ? `<section class="cx-qs" aria-labelledby="cx-qs-h"><h2 class="cx-strip__title" id="cx-qs-h">Example questions</h2><div class="cx-qs__grid">${list.map(question).join('')}</div></section>` : '';
   }
-  const focusCat = id => setTimeout(() => $(`.cx-cat[data-id="${id}"]`)?.focus(), 0);
-  A['cx-cat'] = el => { const s = st(), id = el.dataset.id; s.open = s.open === id ? null : id; refresh(); focusCat(id); };
-  /** An example fills the box in the interface language, the caret after it; it never sends. */
-  A['cx-fill'] = el => { const t = el.dataset.prompt; box().draft = tr(t) ?? t; st().open = null; refresh(); X.chat.focusComposer(); };
-  A['cx-ask'] = el => {
-    const c = box();
-    (el.dataset.docs || '').split(',').map(docById).forEach(d => { if (d && X.chat.canDoc(d) && c.files.length < 5 && !c.files.some(f => f.doc === d.id)) c.files.push({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true }); });
-    A['cx-fill'](el);
-  };
-  // Escape closes the examples, back on their verb.
-  document.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || !st().open || !e.target.closest?.('#cx')) return;
-    const id = st().open; st().open = null; refresh(); focusCat(id);
-  });
+  A['cx-question'] = el => { X.chat.composer('new').draft = el.dataset.prompt; refresh(); X.chat.focusComposer(); };
 
-  X.chatExamples = { ask, templates, templateTile, templateLook, txt };
+  X.chatExamples = { questions, templates, templateTile, templateLook, txt };
 })();

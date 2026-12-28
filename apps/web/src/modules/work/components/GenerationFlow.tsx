@@ -60,8 +60,8 @@ function useOpenDoc() {
 }
 
 /** The request as the person's message: a quiz's setup from the request this device kept (a quiz asked for before
- *  quizzes were made in conversations), else the kind; the person's own words; the documents. */
-function Request({ artifact: a, recipe, items }: { artifact: Artifact; recipe: Recipe | null; items: readonly Item[] }) {
+ *  quizzes were made in conversations), else the kind; the person's own words; its documents only where the run doesn't show them (one that failed). */
+function Request({ artifact: a, recipe, items = [] }: { artifact: Artifact; recipe: Recipe | null; items?: readonly Item[] }) {
   const w = useMessages(workText);
   let setup: string[] = [kindMeta(a.kind).label];
   let focus: string | undefined;
@@ -99,24 +99,24 @@ function Request({ artifact: a, recipe, items }: { artifact: Artifact; recipe: R
  *  arrives, or while the stream is unavailable). Nothing else: the run keeps going if the person leaves. */
 export function GeneratingRun({ artifact: a }: { artifact: Artifact }) {
   const t = useMessages(workText).run;
-  const { recipe, steps, items, report } = useRun(a);
+  const { recipe, steps, report } = useRun(a);
   const openDoc = useOpenDoc();
   const idle = t.making({ noun: report ? t.reportNoun : kindMeta(a.kind).noun });
   const label = [...steps].reverse().find((s) => s.live)?.label ?? idle;
 
   return (
     <section className="work-run" aria-label={label}>
-      <Request artifact={a} recipe={recipe} items={items} />
+      <Request artifact={a} recipe={recipe} />
       <StepRail steps={steps} idle={idle} onOpenDoc={openDoc} />
     </section>
   );
 }
 
-/** Just made on this page: the request, the run folded into one line (it opens to the steps this device watched),
+/** Just made on this page: the run folded into one line (it opens to the steps this device watched),
  *  then the result. A quiz says how many questions it holds (its text is the one the quiz view reads). */
 export function FinishedRun({ artifact: a, took }: { artifact: Artifact; took: number }) {
   const t = useMessages(workText).run;
-  const { recipe, items, steps, report } = useRun(a);
+  const { steps, report } = useRun(a);
   const openDoc = useOpenDoc();
   const text = useArtifactText(a.kind === "QUIZ" ? a : undefined);
   const [open, setOpen] = useState(false);
@@ -135,7 +135,6 @@ export function FinishedRun({ artifact: a, took }: { artifact: Artifact; took: n
   );
   return (
     <section className="work-run" aria-label={line}>
-      <Request artifact={a} recipe={recipe} items={items} />
       <div className="chat-flow">
         <div className="chat-flow__item chat-steps">
           {steps.length ? (

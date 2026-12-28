@@ -13,13 +13,15 @@ from bomesh.agent.tools.work_artifact import (
     call_request_id,
     document_problem,
     failure,
+    named_documents,
+    scans_problem,
     start_artifact,
     template_lines,
 )
 
 TOOL_NAME = "create_quiz"
 #: Documents one quiz is written from: the full text of each shares one budget.
-MAX_DOCUMENTS = 5
+MAX_DOCUMENTS = 10
 #: The most questions one quiz holds (the quiz generator's own limit).
 MAX_QUESTIONS = 40
 DIFFICULTIES: tuple[QuizDifficulty, ...] = get_args(QuizDifficulty)
@@ -52,8 +54,8 @@ class CreateQuiz(Tool):
                 "Create a multiple-choice quiz the user takes in the app. Use it when the user "
                 "asks to be quizzed or tested, to practise, or for quiz, exam or review questions "
                 "— not for a quiz as a downloadable file. It is written from the full text of up "
-                f"to {MAX_DOCUMENTS} documents of this conversation (attached, referenced or found "
-                "by search), or from a topic alone when the user names no document: the generator "
+                f"to {MAX_DOCUMENTS} documents of this conversation (attached, referenced, found "
+                "by search or listed in a collection, indexed or not), or from a topic alone when the user names no document: the generator "
                 "then searches the workspace library and grounds every question in a passage it "
                 "finds, and fails when the library holds nothing about the topic. The quiz "
                 "generator writes every question with the quiz-writing rules, checks them in code "
@@ -62,9 +64,10 @@ class CreateQuiz(Tool):
                 "writing starts and the user sees a quiz card that opens the quiz; in a "
                 "conversation scoped to one space the user belongs to, the quiz is made in that "
                 "space. document_ids: resource ids of the documents, or an empty list for a quiz "
-                "on a topic alone. title: a short name in the user's language. template: the "
-                "start the user names, which sets the number of questions and the level, or "
-                f"null — {template_lines(self._templates)}. question_count: the number the user "
+                "on a topic alone. title: a short name in the user's language. template: only the "
+                "start the user's own words name (a mock exam, a quick check, going deeper); it "
+                "sets the number of questions and the level, so never pick one for them: null "
+                f"otherwise — {template_lines(self._templates)}. question_count: the number the user "
                 f"names (1-{MAX_QUESTIONS}), else null (the template's number, else as many as "
                 "the material supports). difficulty: easy, balanced or hard when the user says, "
                 "else null (the template's level, else balanced). focus: the topic to "
@@ -106,7 +109,7 @@ class CreateQuiz(Tool):
         if creator is None:
             return failure("Quizzes cannot be created here.", "unavailable")
         arguments = invocation.payload.arguments
-        documents = tuple(dict.fromkeys(str(value) for value in arguments["document_ids"]))
+        documents = named_documents(invocation, arguments["document_ids"])
         title = " ".join(str(arguments["title"]).split())
         template = arguments.get("template")
         count = arguments["question_count"]
@@ -119,6 +122,9 @@ class CreateQuiz(Tool):
         )
         if problem is not None:
             return failure(problem, "invalid_input")
+        if scans := await scans_problem(invocation, documents):
+            return failure(scans, "failed_precondition")
+        template = self._asked_for(template, invocation.turn.user_turn.text)
         request = QuizRequest(
             request_id=call_request_id(_REQUEST_NAMESPACE, invocation),
             source_ids=documents,
@@ -131,15 +137,33 @@ class CreateQuiz(Tool):
         artifact = await start_artifact(invocation, creator.create_quiz(request))
         if isinstance(artifact, ToolResult):
             return artifact
+        sources = ", ".join(
+            resource.name for document in documents if (resource := invocation.resource(document))
+        )
         return ToolResult(
             content=(
                 f"Started the quiz {artifact.title} ({_size(count, template)}, "
-                f"{_level(difficulty, template)}). It is being written now; the user already sees "
+                f"{_level(difficulty, template)})."
+                f"{f' Its documents: {sources}.' if sources else ''} It is being written now; the "
+                "user already sees "
                 "it as a quiz card in this chat and opens it from there when it is ready. Tell "
-                "them so in a sentence, without a link, and do not write the questions yourself."
+                "them so in a sentence or two, naming the documents when you chose them, without "
+                "a link, and do not write the questions yourself."
             ),
             metadata={"outcome": "success", "result_count": 1},
         )
+
+    def _asked_for(self, template: str | None, message: str) -> str | None:
+        """``template`` when ``message`` holds one of its titles, as a start's tile writes it.
+
+        A model given the list tends to pick a start nobody asked for ("quick", five easy
+        questions, for a plain request); the quiz then has as many as its documents support.
+        """
+        if template is None:
+            return None
+        titles = self._templates[template].partition(" — ")[0].split(" / ")
+        words = " ".join(message.split()).casefold()
+        return template if any(title.casefold() in words for title in titles) else None
 
     def _template_problem(self, template: object) -> str | None:
         if template is None or template in self._templates:

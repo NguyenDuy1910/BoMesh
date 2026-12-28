@@ -897,18 +897,10 @@ seedWorkspace('ws-campus', () => {
     instructions: 'Bạn là trợ lý của Trường Đại học UTE. Trả lời dựa trên quy chế, quy định, học liệu và biểu mẫu mà người hỏi được xem, và trích dẫn nguồn cho mọi thông tin. Với hạn chót, học phí và điều kiện, trích đúng quy định. Việc cần khoa hoặc phòng ban quyết định thì nói rõ ai xử lý và đề nghị gửi yêu cầu. Trả lời bằng ngôn ngữ người hỏi dùng.',
     style: 'balanced', citations: true, caps: { search: true, analyze: true, files: true },
     welcome: 'Hôm nay bạn cần tìm gì cho việc học, giảng dạy hay thủ tục?',
-    starters: [
-      { title: 'Tra quy chế', prompt: 'Hạn rút học phần học kỳ này là khi nào, có được hoàn học phí không?' },
-      { title: 'Tìm mẫu đơn', prompt: 'Mẫu đơn phúc khảo bài thi ở đâu, nộp trong bao lâu?' },
-      { title: 'Học bổng', prompt: 'Điều kiện xét học bổng khuyến khích học tập là gì?' },
-    ],
-    /* Starters for one role (keyed by its id); everyone else sees `starters`. */
+    /* None for everyone, so members see the mode's built-in example questions (data/modes.js). */
+    starters: [],
+    /* Starters for one role or group (keyed by its id); everyone else sees `starters`. */
     audienceStarters: {
-      'r-member': [
-        { title: 'Tra quy chế', prompt: 'Hạn rút học phần học kỳ này là khi nào, có được hoàn học phí không?' },
-        { title: 'Ôn tập', prompt: 'Giải thích sự khác nhau giữa 3NF và BCNF kèm ví dụ trong Chương 5.' },
-        { title: 'Tìm mẫu đơn', prompt: 'Mẫu đơn phúc khảo bài thi ở đâu, nộp trong bao lâu?' },
-      ],
       // First-year students: their group's own starters (a group's list wins over its role's).
       'g-ute-k25': [
         { title: 'Năm học mới', prompt: 'Năm học 2026–2027 bắt đầu khi nào và tuần đầu tân sinh viên cần làm gì?' },
@@ -1067,7 +1059,7 @@ seedWorkspace('ws-campus', () => {
       checks: [{ id: 'free', rule: 'info', label: 'Miễn phí, nhận vào ngày làm việc tiếp theo', cite: cite('ute-ctsv-intro', 2, Q.xacnhan) }],
     },
     {
-      id: 'rt-ute-miengiam', space: 'sp-ute-ctsv', name: 'Miễn, giảm học phí', icon: 'sparkles', sla: 10, fee: null,
+      id: 'rt-ute-miengiam', space: 'sp-ute-ctsv', name: 'Miễn, giảm học phí', icon: 'banknote', sla: 10, fee: null,
       desc: 'Đề nghị miễn hoặc giảm học phí cho sinh viên thuộc đối tượng chính sách.',
       fields: [{ id: 'doituong', label: 'Đối tượng', type: 'select', options: ['Hộ nghèo', 'Hộ cận nghèo', 'Con của người có công', 'Khác'], required: true }, { id: 'note', label: 'Giấy tờ kèm theo', type: 'textarea', required: true }],
       checks: [{ id: 'who', rule: 'info', label: 'Miễn hoặc giảm 50–100% theo đối tượng', cite: cite('ute-ctsv-miengiam', 2, Q.miengiam) }],

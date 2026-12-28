@@ -27,7 +27,6 @@ from conversations_support import (
     conversation_url,
     item_name,
     script_model,
-    share_conversation,
     sse_events,
 )
 
@@ -135,6 +134,8 @@ async def test_a_quiz_asked_for_in_chat_is_a_work_quiz_linked_to_the_answer(chat
     body = got.json()
     assert (body["kind"], body["displayName"], body["sourceItems"]) == ("QUIZ", "Leave quiz", [item_name(chat.policy)])
     assert body["owner"].endswith(f"/members/{chat.member.id}")
+    # Its page leads back to the conversation that made it, where changes are asked for.
+    assert body["conversation"] == f"workspaces/{chat.workspace.id}/conversations/{code}"
     assert await _answer_artifacts(chat, code) == [f"workspaces/{chat.workspace.id}/artifacts/{artifact_id}"]
     # Audited as the converse request, like a quiz made on the web: same actor, session and IP address.
     async with transaction_scope(chat.sessions) as session:
@@ -152,34 +153,6 @@ async def test_a_quiz_asked_for_in_chat_is_a_work_quiz_linked_to_the_answer(chat
     assert audited["CreateArtifact"] == audited["CreateConversation"]
     assert audited["CreateArtifact"][0] is not None
     await _settled(chat, reported["operation"])
-
-
-async def test_shared_readers_are_named_only_the_artifacts_they_can_open(chat: Chat) -> None:
-    _script(chat, _quiz_call(chat.policy), answer("Your quiz is on its way."))
-    code, events = await _turn(chat, attachments=[item_name(chat.policy)])
-    reported = next(data for name, data in events if name == "tool_progress")["data"]["artifact"]
-    await _settled(chat, reported["operation"])
-    name = f"workspaces/{chat.workspace.id}/artifacts/{reported['id']}"
-    reader = await chat.world.add_member(chat.workspace)
-    await share_conversation(await chat.api(), chat.workspace, code, "PEOPLE", [reader])
-
-    # A PRIVATE artifact answers the reader like an absent one: not named in the message.
-    assert await _answer_artifacts(chat, code, reader) == []
-    opened = await (await chat.api(reader)).get(f"/api/v1/{name}")
-    assert opened.status_code == 404, opened.text
-    assert await _answer_artifacts(chat, code) == [name]
-
-    # Shared with a space the reader belongs to, it is named to them.
-    space = await chat.world.make_space(chat.workspace, chat.member)
-    await chat.world.grant(reader, "roles/spaceMember", on=space)
-    async with transaction_scope(chat.sessions) as session:
-        await session.execute(
-            update(Artifact)
-            .where(Artifact.item_id == UUID(reported["id"]))
-            .values(audience="space", space_id=space.id)
-        )
-    assert (await (await chat.api(reader)).get(f"/api/v1/{name}")).status_code == 200
-    assert await _answer_artifacts(chat, code, reader) == [name]
 
 
 async def test_with_the_work_module_off_the_tool_is_not_offered(chat: Chat) -> None:

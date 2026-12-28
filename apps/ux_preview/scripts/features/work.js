@@ -11,7 +11,7 @@
   const workById = id => works().find(w => w.id === id);
   /** A kind may hand one of its items to a variant with its own page (a draft whose text is a report:
       features/work-report.js). Asked by kind name alone, the kind itself answers. */
-  const kindOf = w => { const k = WORK_KINDS[w?.kind || w]; return (w && typeof w === 'object' && k?.variant?.(w)) || k || { label: 'Work', icon: 'sparkles', noun: 'work' }; };
+  const kindOf = w => { const k = WORK_KINDS[w?.kind || w]; return (w && typeof w === 'object' && k?.variant?.(w)) || k || { label: 'Work', icon: 'work', noun: 'work' }; };
   /** A kind's run words (making, writing, wrote, made): text, or the text for one item (a report's outline vs its writing). */
   const said = (w, key) => { const v = kindOf(w)[key]; return typeof v === 'function' ? v(w) : v; };
   const KIND_TONE = { quiz: 'accent', guide: 'success', review: 'warning', draft: 'accent' };
@@ -63,8 +63,8 @@
   const myAttempt = w => (w?.data?.attempts || []).filter(a => a.user === me().id).at(-1) || null;
 
   /* ═══════════════ Small shared pieces ═══════════════ */
-  const workIcon = kind => WORK_KINDS[kind]?.icon || 'sparkles';
-  const tile = (w, size = '') => itemIcon(kindOf(w).icon || 'sparkles', KIND_TONE[w.kind] || 'accent', size);
+  const workIcon = kind => WORK_KINDS[kind]?.icon || 'work';
+  const tile = (w, size = '') => itemIcon(kindOf(w).icon || 'work', KIND_TONE[w.kind] || 'accent', size);
   const summary = w => { try { return kindOf(w).summary?.(w) || kindOf(w).label; } catch (_) { return kindOf(w).label; } };
   /** Status as the viewer needs it: students see a published quiz as To do / Done. */
   function statusChip(w) {
@@ -77,37 +77,86 @@
     return STATUS.work[w.status] ? status('work', w.status) : '';
   }
   const spaceTag = sp => sp ? `<span class="work-space"><span class="space-dot" style="background:${esc(sp.color || 'var(--accent)')}" aria-hidden="true"></span><span class="truncate">${esc(sp.code || sp.name)}</span></span>` : '';
-  /** The one Work grid card (Work page, a space's Work tab; docs/DESIGN_SYSTEM.md › Work grid card): on top the kind's icon
-      on a 32 px square in its accent and beside it one status pill from the work's real state; the title (two lines at
-      most) — the link, stretched over the card; one muted line at the foot (kind · when). Icon-only actions on the
-      top-right, the owner's only, on hover or focus (always on touch): Stop while it is made, else ⋯ (Open the
-      conversation · Delete). o.from comes back to the space. */
+  /** What a card says about a work (web `cardFace`): how a quiz is taken, or what it is, on top (a quiz's made name starts
+      with it: that part is dropped from the title); what is inside — a quiz's topics, a report's own title (else the kind
+      of report); and how long it is. */
+  const MADE_NAME = /^(?:(Practice|Luyện tập)|Mock exam|Thi thử)\s+[—–-]\s+(?=\S)/;
+  const LOOKS = { practice: ['Practice', 'check-circle', 'amber'], exam: ['Mock exam', 'clock', 'purple'], report: ['Report', 'file-text', 'blue'] };
+  const isReport = w => !!X.report?.isReport(w);
+  function cardFace(w) {
+    const name = shownTitle(w), k = WORK_KINDS[w.kind] || kindOf(w);
+    const kind = { look: 'kind', label: k.label || 'Work', icon: k.icon || 'work', tone: KIND_LOOK[w.kind] || 'purple', title: name, detail: '', size: '' };
+    const as = look => { const [label, icon, tone] = LOOKS[look]; return { look, label, icon, tone }; };
+    if (w.kind === 'quiz') {
+      const made = MADE_NAME.exec(name), look = made ? (made[1] ? 'practice' : 'exam') : kindOf(w).standing?.(w)?.format, qs = w.data?.questions || [];
+      return { ...kind, ...(LOOKS[look] ? as(look) : {}), title: name.replace(MADE_NAME, ''), detail: [...new Set(qs.map(q => q.topic).filter(Boolean))].join(', '), size: qs.length ? plural(qs.length, 'question') : '' };
+    }
+    if (isReport(w)) {
+      const r = w.data?.report, own = r?.cover?.title?.trim() || '', n = (r?.sections || []).filter(s => s.level === 1 && s.numbered).length;
+      return { ...kind, ...as('report'), detail: own && fold(own) !== fold(name) ? own : r?.cover?.kind_label || '', size: n ? plural(n, 'chapter') : '' };
+    }
+    return kind;
+  }
+  /** The card's top line: what it is and how long. `headed`: the section's heading already says what it is, so only a mock
+      exam (its section holds practice too) still does. */
+  const cardLine = (f, headed) => [headed && f.look !== 'exam' && f.size ? '' : f.label, f.size].filter(Boolean);
+  const cardLabel = (f, words = [f.label]) => `<span class="wl-label tt--${f.tone}">${ic(f.icon)}<span>${words.map(t => `<span>${esc(t)}</span>`).join('<span aria-hidden="true"> · </span>')}</span></span>`;
+  /** The other quizzes of a card's name (web `WorkMore`), in a menu: a document practised again and again is one card. */
+  const moreOf = (w, more) => { const n = more?.get(w.id)?.length; return n ? btn(`${fmtNum(n)} more`, { v: 'ghost', size: 'sm', iconRight: 'chevron-down', cls: 'wl-more', menu: 'work-card-set', data: { ids: more.get(w.id).map(x => x.id).join(' ') } }) : ''; };
+  MENUS['work-card-set'] = el => el.dataset.ids.split(' ').map(workById).filter(Boolean).map(w => {
+    const f = cardFace(w), s = kindOf(w).standing?.(w);
+    return { label: cardLine(f, true).join(' · '), icon: f.icon, meta: [s ? (s.taking ? `Question ${s.at}/${s.total}` : `${s.correct}/${s.total}`) : '', rel(w.updated)].filter(Boolean).join(' · '), run: () => go('/work/' + w.id) };
+  });
+  /** The one Work grid card (Work page, a space's Work tab; docs/DESIGN_SYSTEM.md › Work grid card): on top what it is
+      and how long, in its accent (`cardLine`); the title (two lines at most) — the link, stretched over the card; what is
+      inside, two lines; at the foot when it changed and, on the right, only a state worth saying and the other quizzes of
+      its name. Icon-only actions on the top-right, the owner's only, on hover or focus (always on touch): Stop while it is
+      made, else ⋯ (Open the conversation · Delete). o.from comes back to the space; o.headed: the section says what the
+      cards are; o.more: the quizzes folded under each card. */
   function gridCard(w, o = {}) {
-    const live = w.status === 'generating', mine = isOwner(w), k = WORK_KINDS[w.kind] || kindOf(w);
+    const live = w.status === 'generating', mine = isOwner(w), f = cardFace(w), others = moreOf(w, o.more);
     const act = !mine ? '' : live ? iconBtn('stop', 'Stop', { size: 'sm', act: 'work-stop', data: { id: w.id } }) : iconBtn('more', 'More', { size: 'sm', menu: 'work-card-more', data: { id: w.id } });
-    return `<li class="wl-card" data-reveal-root${live ? ` data-work="${esc(w.id)}"` : ''}>
-      <div class="wl-card__head"><span class="${cx('wl-card__kind', 'tt--' + (KIND_LOOK[w.kind] || 'purple'))}" aria-hidden="true">${ic(k.icon || 'sparkles')}</span>${cardStatus(w)}${act ? `<span class="wl-card__acts reveal-on-hover">${act}</span>` : ''}</div>
-      <a class="wl-card__title" href="#/work/${esc(w.id)}${o.from ? '?from=' + esc(o.from) : ''}" translate="no">${esc(shownTitle(w))}</a>
-      <div class="wl-card__meta"><span>${esc(k.label || 'Work')}</span><span aria-hidden="true"> · </span><span>${esc(rel(w.updated))}</span></div>
+    return `<li class="${cx('wl-card', others && 'wl-card--set')}" data-reveal-root${live ? ` data-work="${esc(w.id)}"` : ''}>
+      ${cardLabel(f, cardLine(f, o.headed))}
+      <a class="wl-card__title" href="#/work/${esc(w.id)}${o.from ? '?from=' + esc(o.from) : ''}" translate="no">${esc(f.title)}</a>
+      ${f.detail ? `<p class="wl-card__detail" translate="no">${esc(f.detail)}</p>` : ''}
+      <div class="wl-card__foot">${live ? '' : `<span class="wl-card__meta">${esc(rel(w.updated))}</span>`}${cardStatus(w)}${others}</div>
+      ${act ? `<span class="wl-card__acts reveal-on-hover">${act}</span>` : ''}
     </li>`;
   }
-  /** The card's one pill, from the work's real state: the run's live step (the chat's orbiting dots and sweeping label),
-      Not created; a quiz: Draft / Published for its space's staff, else where the viewer stands (their score, the
-      question they are on, Not taken); a draft in review, changes requested, approved. Nothing when the state only
-      repeats the kind (a draft's Draft) or there is none (a study guide, a review). */
+  /** The state at the card's foot, only when there is one worth saying: the run's live step (the chat's orbiting dots and
+      sweeping label); Not created; a quiz: Draft / Published for its space's staff, else where the viewer stands once
+      they started it (the question they are on, their score); a draft in review, changes requested, approved. */
   function cardStatus(w) {
     if (w.status === 'generating') {
       const step = X.flow.current(w.gen?.steps);
       return `<span class="wl-pill--live chat-steps__live">${X.flow.THINK}<span class="chat-steps__label truncate">${step ? X.flow.labelHtml(step) + (step.count ? ' ' + X.flow.countHtml(step) : '') : `<span>${esc(said(w, 'making') || 'Generating')}</span>`}</span></span>`;
     }
     if (w.status === 'failed') return chip('Not created', { tone: 'danger', icon: 'alert-circle' });
-    if (w.kind === 'quiz' && !isSpaceStaff(spaceById(w.space))) {
-      const s = kindOf(w).standing?.(w);
-      return s ? chip(s.label, { tone: s.tone, dot: true }) : '';
-    }
+    if (w.kind === 'quiz' && !isSpaceStaff(spaceById(w.space))) return ring(kindOf(w).standing?.(w));
     const s = STATUS.work[w.status];
     return s && s[1] !== WORK_KINDS[w.kind]?.label ? status('work', w.status) : '';
   }
+  /** Where the viewer stands on a quiz: the part done as a ring, then the words. */
+  function ring(s) {
+    if (!s) return '';
+    const part = s.taking ? (s.at - 1) / s.total : s.correct / s.total;
+    const words = s.taking ? `<span>Question ${s.at}/${s.total}</span>` : `<span>${s.correct}/${s.total}</span>`;
+    return `<span class="${cx('wl-ring', !s.taking && 'is-done')}"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/>${part > 0 ? `<circle cx="12" cy="12" r="9" pathLength="100" stroke-dasharray="${part * 100} 100"/>` : ''}</svg>${words}</span>`;
+  }
+  /** Quizzes in the middle (web `GoOn`): each a wide card with where the viewer is and the words that lead back in (the
+      title is the link, stretched over the card). No heading: *Keep going* on the card says it. */
+  const goOn = (list, more) => `<ul class="wl-goon" aria-label="Keep going">${list.map(w => {
+    const f = cardFace(w), s = kindOf(w).standing(w);
+    return `<li class="wl-go tt--${f.tone}"><div class="wl-go__top">${cardLabel(f)}${moreOf(w, more)}</div>
+      <a class="wl-go__title" href="#/work/${esc(w.id)}" translate="no">${esc(f.title)}</a>
+      ${f.detail ? `<p class="wl-go__detail" translate="no">${esc(f.detail)}</p>` : ''}
+      <div class="wl-go__foot"><span class="wl-go__track" aria-hidden="true"><span style="width:${(s.at - 1) / s.total * 100}%"></span></span><span class="num">Question ${s.at}/${s.total}</span><span class="wl-go__on" aria-hidden="true"><span>Keep going</span>${ic('arrow-right')}</span></div>
+    </li>`;
+  }).join('')}</ul>`;
+  /** My work that couldn't be made (web `FailedWork`): one line, folded; each opens its page (Try again) or is deleted. */
+  const failedLine = list => `<details class="wl-failed"><summary>${ic('alert-circle', 'i-sm')}<span>${fmtNum(list.length)} couldn’t be made</span>${ic('chevron-down', 'i-sm wl-failed__chev')}</summary><ul>${list.map(w => `<li class="wl-failed__row"><a class="wl-failed__title truncate" href="#/work/${esc(w.id)}" translate="no">${esc(shownTitle(w))}</a><span class="wl-failed__meta"><span>${esc((WORK_KINDS[w.kind] || kindOf(w)).label)}</span><span aria-hidden="true"> · </span><span>${esc(rel(w.updated))}</span></span>${iconBtn('trash', 'Delete', { size: 'sm', act: 'work-card-delete', data: { id: w.id } })}</li>`).join('')}</ul></details>`;
+  A['work-card-delete'] = el => { const w = workById(el.dataset.id); if (w && isOwner(w)) remove(w, { leave: false }); };
   /* The card's ⋯: what its owner does to a work without opening it. */
   MENUS['work-card-more'] = el => {
     const w = workById(el.dataset.id); if (!w || !isOwner(w)) return [];
@@ -115,8 +164,8 @@
     return [...chat, { label: 'Delete', icon: 'trash', danger: true, run: () => remove(w, { leave: false }) }];
   };
   const workGrid = (list, o) => `<ul class="wl-grid">${list.map(w => gridCard(w, o)).join('')}</ul>`;
-  /** The cards while the list loads: the same cards (the icon square, two title lines, the meta line), so nothing moves when they land. */
-  const gridSkeleton = (n = 8) => `<ul class="wl-grid" aria-busy="true" aria-label="Loading">${Array.from({ length: n }, (_, i) => `<li class="wl-card wl-card--skel"><div class="wl-card__head"><span class="skeleton wl-card__kind"></span></div><span class="wl-card__title"><span class="skeleton skeleton--text" style="width:${82 + (i * 7) % 16}%"></span><span class="skeleton skeleton--text" style="width:${38 + (i * 13) % 30}%"></span></span><span class="wl-card__meta"><span class="skeleton skeleton--text" style="width:${44 + (i * 11) % 20}%"></span></span></li>`).join('')}</ul>`;
+  /** The cards while the list loads: the same cards (the top line, the title, what is inside, the foot), so nothing moves when they land. */
+  const gridSkeleton = (n = 8) => { const bar = w => `<span class="skeleton skeleton--text" style="width:${w}"></span>`; return `<ul class="wl-grid" aria-busy="true" aria-label="Loading">${Array.from({ length: n }, (_, i) => `<li class="wl-card wl-card--skel"><span class="wl-label">${bar('84px')}</span><span class="wl-card__title">${bar(70 + (i * 7) % 24 + '%')}</span><span class="wl-card__detail">${bar(48 + (i * 13) % 30 + '%')}</span><span class="wl-card__foot">${bar(34 + (i * 11) % 16 + '%')}</span></li>`).join('')}</ul>`; };
 
   /* ═══════════════ Citations (shared drawer) ═══════════════ */
   function cite(c, n) {
@@ -316,9 +365,9 @@
   const runUi = () => ui('workRun', { open: {} });
   /** The request as the person's message: the setup (the kind's words; a quiz's from its recipe), the focus, the
       documents. The setup is interface copy, so it is translated here (a chat bubble's text is the person's own). */
-  function requestHtml(w) {
+  function requestHtml(w, docs = false) {
     const k = kindOf(w), setup = (k.request?.(w) || [k.label]).filter(Boolean).map(p => tr(p) ?? p).join(' · '), focus = w.options?.focus;
-    const chips = readSources(w).map(docById).map(d => X.chatFiles?.chip({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true }, 0, false) || '').join('');
+    const chips = !docs ? '' : readSources(w).map(docById).map(d => X.chatFiles?.chip({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true }, 0, false) || '').join('');
     return `<div class="chat-msg chat-msg--user"><div class="chat-user">${chips ? `<div class="chat-user__files">${chips}</div>` : ''}<div class="chat-bubble">${esc(setup)}${focus ? `\n${esc(focus)}` : ''}</div></div></div>`;
   }
   /** While it's made: the request, then the steps so far on the rail (the live one last; before the first arrives, what
@@ -329,11 +378,11 @@
     </section>`;
   }
   const makingOf = w => said(w, 'making') || `Making your ${nounOf(w)}`;
-  /** Just finished on this page: the request, the run folded into one line (it opens to its steps), then the result. */
+  /** Just finished on this page: the run folded into one line (it opens to its steps), then the result. */
   function doneState(w, body) {
     const m = made.get(w.id), open = !!runUi().open[w.id], f = appear(m.at);
-    const rows = open ? m.steps.map(s => X.flow.stepRow(s)).join('') : '';
-    return `<section class="work-run" aria-label="${esc(madeLine(w))}">${requestHtml(w)}
+    const rows = open ? X.flow.rows(m.steps) : '';
+    return `<section class="work-run" aria-label="${esc(madeLine(w))}">
       <div class="chat-flow work-run__flow"><div class="chat-flow__item chat-steps"><button type="button" class="chat-steps__toggle" data-act="work-run-open" data-id="${w.id}" aria-expanded="${open}">${ic(open ? 'chevron-down' : 'chevron-right', 'i-sm')}<span class="truncate"><span>${esc(madeLine(w))}</span> · <span class="num">${esc(runTime(m.ms))}</span></span></button></div>${rows}</div>
     </section><div class="work-run__result${f.cls}"${f.style}>${body}</div>`;
   }
@@ -350,7 +399,7 @@
     const again = mine && !thin ? btn('Try again', { v: 'primary', size: 'sm', icon: 'retry', act: 'work-retry', data: { id: w.id } }) : '';
     const setup = !mine || !back ? '' : chat ? btn('Back to the conversation', { v: thin ? 'primary' : 'secondary', size: 'sm', icon: 'message', act: 'work-setup', data: { id: w.id } })
       : btn(thin ? 'Add documents' : 'Change setup', { v: thin ? 'primary' : 'secondary', size: 'sm', icon: thin ? 'plus' : 'sliders', act: 'work-setup', data: { id: w.id } });
-    return `<section class="work-run" aria-label="${esc(failTitle(w))}">${requestHtml(w)}
+    return `<section class="work-run" aria-label="${esc(failTitle(w))}">${requestHtml(w, true)}
       <div class="chat-flow work-run__flow"><div class="${cx('chat-flow__item is-work chat-step', !stopped && 'is-bad')}" role="${stopped ? 'status' : 'alert'}">${ic(stopped ? 'stop' : thin ? 'files' : 'alert-circle', 'i-sm')}<div class="grow"><span class="medium">${esc(failTitle(w))}</span>${why ? `<p class="work-run__why">${esc(why)}</p>` : ''}</div></div></div>
       ${again || setup ? `<div class="work-run__acts">${again}${setup}</div>` : ''}
     </section>`;
@@ -384,10 +433,12 @@
 
   /* ═══════════════ /work ═══════════════ */
   /** /work — come back to what you made: one header row (the title; search and *Create new*, which opens New chat —
-      where work is made), then the cards, newest first. They are grouped by state — In progress (my runs still going) ·
-      Ready (the rest of mine) · Shared with me — only when more than one group has cards; otherwise one grid without a
-      heading. Search shows once there is work; it matches titles, and the grid shows what matches. No work yet: one line
-      saying what is made in New chat shows up here. */
+      where work is made), then what to go on with first: quizzes in the middle (*Keep going* on each, two at most, not
+      while searching). The rest are cards, newest first, by what they are: In progress (my runs still going) · Practice
+      and mock exams · Reports · Other · Shared with me; one group alone has no heading. My quizzes of one name show once:
+      the one in the middle, else the newest, with the others in its menu. What couldn't be made is one folded line at
+      the end. Search shows once there is work and matches titles. No work yet: one line saying what is made in New chat
+      shows up here. */
   P.work = () => {
     const u = ui('workList'), vis = worksVisible();
     const search = vis.length || u.q ? searchField({ uiKey: 'workList', placeholder: 'Search work', cls: 'wl-search' }) : '';
@@ -395,9 +446,25 @@
     // worksVisible() is newest first, the order people come back to work in.
     const rows = vis.filter(w => matchesQ('workList', shownTitle(w)));
     const groups = list => {
-      const sets = [['live', 'In progress', list.filter(w => w.status === 'generating' && isOwner(w))], ['ready', 'Ready', list.filter(w => w.status !== 'generating' && isOwner(w))], ['shared', 'Shared with me', list.filter(w => !isOwner(w))]].filter(s => s[2].length);
-      if (sets.length < 2) return `<div class="${arrival()}">${workGrid(list)}</div>`;
-      return sets.map(([id, title, cards]) => `<section class="${cx('section', 'wl-group', arrival())}" aria-labelledby="wl-${id}-h"><div class="section__header"><h2 class="section__title" id="wl-${id}-h">${esc(title)}</h2></div>${workGrid(cards)}</section>`).join('');
+      const own = list.filter(isOwner), ready = own.filter(w => w.status !== 'generating' && w.status !== 'failed');
+      const failed = own.filter(w => w.status === 'failed');
+      // One card per quiz name (a space's quiz stands alone: it has its own publishing).
+      const stacks = new Map(), more = new Map(), going = [], quizzes = [];
+      ready.filter(w => w.kind === 'quiz').forEach(w => { const key = (!w.space && fold(cardFace(w).title)) || w.id; stacks.set(key, [...(stacks.get(key) || []), w]); });
+      stacks.forEach(stack => {
+        const taking = u.q ? null : stack.find(w => kindOf(w).standing?.(w)?.taking), lead = taking || stack[0];
+        (taking && going.length < 2 ? going : quizzes).push(lead);
+        if (stack.length > 1) more.set(lead.id, stack.filter(w => w !== lead));
+      });
+      const sets = [
+        ['live', 'In progress', own.filter(w => w.status === 'generating')],
+        ['quizzes', 'Practice and mock exams', quizzes, { headed: true }],
+        ['reports', 'Reports', ready.filter(isReport), { headed: true }],
+        ['other', 'Other', ready.filter(w => w.kind !== 'quiz' && !isReport(w))],
+        ['shared', 'Shared with me', list.filter(w => !isOwner(w))],
+      ].filter(s => s[2].length);
+      const alone = sets.length === 1 && !going.length;
+      return `<div class="${cx('wl-sections', arrival())}">${going.length ? goOn(going, more) : ''}${sets.map(([id, title, cards, o]) => (alone ? workGrid(cards, { more }) : `<section class="section" aria-labelledby="wl-${id}-h"><div class="section__header"><h2 class="section__title" id="wl-${id}-h">${esc(title)}</h2></div>${workGrid(cards, { ...o, more })}</section>`)).join('')}${failed.length ? failedLine(failed) : ''}</div>`;
     };
     const firstRun = () => `<p class="${cx('wl-first', arrival())}">Nothing here yet. What you make in New chat shows up here.</p>`;
     const body = gate({
@@ -450,7 +517,7 @@
     else if (w.status === 'generating') body = live || genState(w, ctx);
     else if (w.status === 'failed') body = failState(w, ctx);
     else {
-      try { body = k.render ? k.render(w, ctx) : emptyState({ icon: 'sparkles', title: 'This can’t be shown here yet', desc: `${esc(k.label)} needs a newer version of BoMesh.`, boxed: true }); }
+      try { body = k.render ? k.render(w, ctx) : emptyState({ icon: 'work', title: 'This can’t be shown here yet', desc: `${esc(k.label)} needs a newer version of BoMesh.`, boxed: true }); }
       catch (e) { console.error(e); body = errorState({ title: 'This didn’t load', desc: String(e.message || e) }); }
       if (lost) body = `<div class="mb-16">${alertBox('default', 'Made partly from documents you can no longer open', 'What came from them is hidden.', '', { icon: 'lock' })}</div>${body}`;
       if (k.showNext?.(w, ctx) !== false) body += continueLine(w);
@@ -486,6 +553,7 @@
   };
 
   /* More menu */
+  const SHAREABLE = ['quiz', 'draft', 'guide'];
   function moreItems(w) {
     const k = kindOf(w), ctx = ctxFor(w), gen = w.status === 'generating' || w.status === 'failed', sp = ctx.sp, items = [];
     if (!gen) { try { items.push(...(k.menu?.(w, ctx) || [])); } catch (e) { console.error(e); } }
@@ -494,6 +562,8 @@
       items.push({ label: 'Download as Word', icon: 'file-text', run: () => download(w, 'word') }, { label: 'Download as PDF', icon: 'download', run: () => download(w, 'pdf') });
       try { items.push(...(k.downloads?.(w, ctx) || [])); } catch (e) { console.error(e); }
     }
+    // A link that shows it to anyone, or to people invited by email (features/shares.js); the space is asked for apart.
+    if (!gen && ctx.isOwner && SHAREABLE.includes(w.kind)) items.push(X.shares.menuItem('work', w.id));
     if (!gen && ctx.isOwner && sp && w.status !== 'published') items.push(w.visibility === 'space' ? { label: 'Make private', icon: 'lock', run: () => setVisibility(w, 'private') } : { label: `Share to ${sp.name}`, icon: 'share', run: () => setVisibility(w, 'space') });
     if (ctx.isOwner) items.push(...(items.length ? [{ sep: true }] : []), { label: 'Delete', icon: 'trash', danger: true, run: () => remove(w) });
     return items;

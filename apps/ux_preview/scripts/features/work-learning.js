@@ -91,7 +91,10 @@
   const takeKey = w => `quizTake:${w.id}:${me().id}`;
   const FRESH = { mode: null, answers: {}, flags: {}, subset: null, elapsed: 0, since: null, warned: false, hide: false, filter: 'all', format: null, minutes: null };
   const take = w => ui(takeKey(w), FRESH);
-  const curWork = () => X.work.byId(S.cur?.params?.id);
+  /** Quizzes opened from a public or invited link, by the link's token (`sharedQuiz`): kept in memory, never with the work. */
+  const linked = new Map();
+  const quizOf = id => linked.get(id) || X.work.byId(id);
+  const curWork = () => (S.cur?.r.page === 'share' ? linked.get(S.cur.params.token) : X.work.byId(S.cur?.params?.id));
   const scrollTop = () => $('#work-scroll')?.scrollTo({ top: 0 });
   const focusOf = q => q.focus || '';
   const citeRef = q => q.cite?.item ? `<span class="quiz-src">${X.work.cite(q.cite, 1)}<span class="truncate"><span translate="no">${esc(stripExt(docById(q.cite.item)?.name || ''))}</span> · ${X.cite.whereHtml(q.cite)}</span></span>` : '';
@@ -99,7 +102,7 @@
   /** The caller's answer to question q in an attempt (attempts remember question ids, so edits don't shift answers). */
   const answerOf = (a, q) => { const i = (a.qids || []).indexOf(q.id); return i < 0 ? null : a.answers[i] ?? null; };
   /** Questions the viewer may see: one whose source they can no longer open is hidden (with its content). */
-  const visibleQs = w => (w.data?.questions || []).filter(q => !q.cite?.item || X.work.readable(q.cite.item));
+  const visibleQs = w => (w.data?.questions || []).filter(q => !q.cite?.item || w.linked || X.work.readable(q.cite.item));
   const byQid = (w, id) => (w.data?.questions || []).find(q => q.id === id);
   /** The questions an attempt was taken on (a redo covers only the missed ones). */
   const attemptQs = (w, a) => (a.qids || []).map(id => byQid(w, id)).filter(q => q && visibleQs(w).includes(q));
@@ -112,6 +115,7 @@
       shared to a space — takes it as a mock exam without a time limit. */
   const hasRecipe = w => !!w.options?.format;
   function formatOf(w, t = take(w)) {
+    if (w.linked) return 'practice';
     if (!isPractice(w) || !mine(w)) return 'exam';
     if (t.subset) return 'practice';
     return w.options?.format || t.format || 'practice';
@@ -176,7 +180,7 @@
     if (!isPractice(w) || !ctx.isOwner) return '';
     const t = take(w), a = X.work.myAttempt(w);
     const cur = ['generating', 'failed'].includes(w.status) ? 1 : t.mode !== 'taking' && a ? 3 : 2;
-    return X.work.journey([['sliders', 'Set up'], ['sparkles', 'Generating'], ['pencil', 'Take the quiz'], ['chart', 'Results']], cur);
+    return X.work.journey([['sliders', 'Set up'], ['bot', 'Generating'], ['pencil', 'Take the quiz'], ['chart', 'Results']], cur);
   }
 
   /* ── Staff: questions + results ── */
@@ -190,7 +194,7 @@
       ? `<div class="quiz-status">${ic('calendar', 'i-sm')}<span>${w.due ? `${w.due < Date.now() ? 'Closed' : 'Due'} ${esc(fmtDateTime(w.due))}` : 'Published'}</span><span aria-hidden="true">·</span><span>${d.attemptsAllowed === 1 ? 'One attempt' : 'Unlimited attempts'}</span><span aria-hidden="true">·</span><span>${fmtNum(s.attempts || 0)} of ${fmtNum(classSize(sp, s))} submitted</span></div>`
       : `<div class="quiz-status">${ic('eye-off', 'i-sm')}<span>Draft — only the teaching team can see it. Check the questions, then publish.</span></div>`;
     const pubErr = !published && u.pubErr ? `<div class="field-error mb-16" role="alert">${ic('alert-circle')}<span>${esc(u.pubErr)}</span></div>` : '';
-    const tabsHtml = hasResults ? `<div class="quiz-tabs">${tabs([{ id: 'questions', label: 'Questions', count: qs.length }, { id: 'results', label: 'Results' }], tab, '', { variant: 'primary', act: 'quiz-tab' })}</div>` : '';
+    const tabsHtml = hasResults ? `<div class="quiz-tabs">${tabs([{ id: 'questions', label: 'Questions' }, { id: 'results', label: 'Results' }], tab, '', { variant: 'primary', act: 'quiz-tab' })}</div>` : '';
     return `${line}${pubErr}${tabsHtml}${tab === 'results' ? resultsView(w, ctx) : questionsView(w, ctx)}`;
   }
   A['quiz-tab'] = el => { const w = curWork(); if (!w) return; qb(w).tab = el.dataset.value; refresh(); };
@@ -202,6 +206,8 @@
   }
   /** Where a question comes from: its passage, or — written without one — General knowledge (said in words). */
   const sourceOf = q => (q.cite?.item ? citeRef(q) : `<span class="quiz-src quiz-src--none">${ic('globe', 'i-xs')}<span>General knowledge</span></span>`);
+  /** The source under an answered question: its passage to open, or — behind a link, where no document opens — its name. */
+  const answerSource = (w, q) => (!w.linked ? X.work.sourceBtn(q.cite) : q.cite?.item ? `<span class="quiz-src">${ic('quote', 'i-xs')}<span class="truncate" translate="no">${esc(docTitle(docById(q.cite.item)))}</span></span>` : sourceOf(q));
   function qCard(w, q, i, ctx, rate) {
     const diff = DIFF[q.difficulty], data = { id: w.id, q: q.id };
     // The three things a person does to one question, named: a paper is edited here, so they are never hover-only.
@@ -328,7 +334,7 @@
     const stats = `<div class="grid cols-2 quiz-stats">${statCard({ icon: 'users', label: 'Submitted', value: `${fmtNum(s.attempts)}<span class="quiz-stat__of"> of ${fmtNum(size)}</span>`, meta: `${pct(s.attempts, size)}% of the class` })}${statCard({ icon: 'target', label: 'Average score', value: `${(s.avg || 0).toFixed(1)}<span class="quiz-stat__of"> / ${qs.length}</span>`, meta: `${pct(s.avg || 0, qs.length)}%` })}</div>`;
     const rated = qs.map((q, i) => ({ q, i, r: s.byQuestion?.[i] })).filter(x => x.r != null).sort((a, b) => a.r - b.r);
     const hard = rated[0];
-    const insight = hard && hard.r < 0.6 ? `<div class="mt-16">${alertBox('warning', `Q${hard.i + 1} — ${focusOf(hard.q) || `“${hard.q.q}”`} — only ${Math.round(hard.r * 100)}% correct`, `Correct answer: ${esc(hard.q.options[hard.q.answer])}. ${esc(hard.q.explain || '')}`, btn('Explain in class', { size: 'sm', v: 'secondary', icon: 'sparkles', act: 'quiz-explain', data: { id: w.id, q: hard.q.id } }), { icon: 'lightbulb' })}</div>` : '';
+    const insight = hard && hard.r < 0.6 ? `<div class="mt-16">${alertBox('warning', `Q${hard.i + 1} — ${focusOf(hard.q) || `“${hard.q.q}”`} — only ${Math.round(hard.r * 100)}% correct`, `Correct answer: ${esc(hard.q.options[hard.q.answer])}. ${esc(hard.q.explain || '')}`, btn('Explain in class', { size: 'sm', v: 'secondary', icon: 'bot', act: 'quiz-explain', data: { id: w.id, q: hard.q.id } }), { icon: 'lightbulb' })}</div>` : '';
     const tone = r => (r < 0.5 ? 'danger' : r < 0.7 ? 'warning' : 'success');
     const barsHtml = rated.length ? `<div class="card quiz-bars">${rated.map(x => `<div class="quiz-bar"><span class="quiz-bar__n num">Q${x.i + 1}</span><span class="quiz-bar__q truncate" data-tip="${esc(x.q.q)}">${esc(x.q.q)}</span><span class="quiz-bar__track">${progress(x.r * 100, tone(x.r), `Q${x.i + 1} correct rate`)}</span><span class="quiz-bar__pct num">${Math.round(x.r * 100)}%</span></div>`).join('')}</div>` : emptyState({ icon: 'chart', title: 'No answers for these questions yet', compact: true, boxed: true });
     return `${stats}${insight}${section('By question', barsHtml, { desc: 'Share of students who answered correctly, hardest first.' })}`;
@@ -391,7 +397,7 @@
     } } });
   };
 
-  /* ── Taking a quiz (docs/NEW_CHAT.md › Practice): the cover, the paper with its answer sheet, the graded paper. Students
+  /* ── Taking a quiz (docs/NEW_CHAT.md › Practice): the cover, the paper with its question list, the graded paper. Students
      take a published course quiz; a practice quiz's owner takes it as Practice (choosing an answer locks it and shows
      right or wrong, why, and the source) or as a Mock exam (timed; answers change until submit). ── */
   function takeFlow(w, ctx) {
@@ -408,7 +414,7 @@
      questions (never the answers). ── */
   function rulesOf(w, t) {
     const why = visibleQs(w).every(q => q.cite?.item) ? 'Each answer shows why, with the page it comes from.' : 'Each answer shows why, with its source when it comes from a document.';
-    if (formatOf(w, t) === 'practice') return ['Choose an answer to check it. It can’t be changed afterwards.', why, 'Answer in any order, on the paper or on the answer sheet.'];
+    if (formatOf(w, t) === 'practice') return ['Choose an answer to check it. It can’t be changed afterwards.', why, 'Answer in any order: select a number to go to that question.'];
     const m = minutesOf(w, t);
     return [m ? `${m} minutes. The clock pauses when you leave the page, and your answers are submitted at zero.` : 'No time limit. Take the time you need.',
       'Change any answer until you submit. Flag a question to come back to it.',
@@ -434,57 +440,59 @@
       ${pickFormat}${thinHtml}
       <ul class="quiz-cover__rules">${rulesOf(w, t).map(r => `<li>${ic('check', 'i-sm')}<span>${esc(r)}</span></li>`).join('')}</ul>
       ${preview}${solved}
-      <div class="quiz-cover__go">${btn('Start', { v: 'primary', icon: 'play', act: 'quiz-start', data: { id: w.id }, id: 'quiz-start' })}${own ? btn('View and edit', { v: 'secondary', icon: 'pencil', act: 'quiz-manage', data: { id: w.id }, id: 'quiz-manage-open' }) : ''}</div>
+      <div class="quiz-cover__go">${btn('Start', { v: 'primary', icon: 'play', act: 'quiz-start', data: { id: w.id }, id: 'quiz-start' })}${own ? btn('View and edit', { v: 'secondary', icon: 'pencil', act: 'quiz-manage', data: { id: w.id }, id: 'quiz-manage-open' }) + keepChatting(w) : ''}</div>
     </section>`;
   }
   A['quiz-format'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; take(w).format = el.dataset.value; refresh(); };
   A['quiz-minutes'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; take(w).minutes = +el.dataset.value; refresh(); };
 
-  /* ── The paper (left, scrolls with the page) and the answer sheet (right, stays in view; phones open it from a bottom
-     bar). Both write the same answers. Practice locks an answer as it is chosen; a mock exam's answers change until
-     submit, and its questions can be flagged. ── */
+  /* ── The paper: one question at a time, so a hundred read like five. The card holds the question, its options and the way
+     on; the question list beside it (a sheet from the bottom bar on phones) shows how every question stands and goes to
+     any of them. It opens on the first question not answered. Practice locks an answer as it is chosen; a mock exam's
+     answers change until submit, and its questions can be flagged. ── */
   const mark = (ok, text) => `<span class="quiz-opt__mark">${ic(ok ? 'check-circle' : 'x-circle', 'i-sm')}<span>${text}</span></span>`;
-  const feedback = (q, ans) => {
+  const feedback = (w, q, ans) => {
     const ok = isRight(q, ans);
-    return `<div class="${cx('quiz-feedback', ok ? 'is-right' : 'is-wrong')}"><p class="quiz-feedback__title">${ic(ok ? 'check-circle' : 'x-circle', 'i-sm')}<span>${ok ? inLang('Right', 'Chính xác') : `Not quite. The answer is ${KEYS[q.answer]}.`}</span></p>${q.explain ? `<p class="quiz-feedback__why">${esc(q.explain)}</p>` : ''}${X.work.sourceBtn(q.cite)}</div>`;
+    return `<div class="${cx('quiz-feedback', ok ? 'is-right' : 'is-wrong')}"><p class="quiz-feedback__title">${ic(ok ? 'check-circle' : 'x-circle', 'i-sm')}<span>${ok ? inLang('Right', 'Chính xác') : `Not quite. The answer is ${KEYS[q.answer]}.`}</span></p>${q.explain ? `<p class="quiz-feedback__why">${esc(q.explain)}</p>` : ''}${answerSource(w, q)}</div>`;
   };
-  function paperQ(w, t, q, n, exam) {
-    const ans = t.answers[q.id] ?? null, locked = !exam && ans != null, flagged = exam && !!t.flags[q.id];
+  function paperQ(w, t, q, exam) {
+    const ans = t.answers[q.id] ?? null, locked = !exam && ans != null;
     const opts = q.options.map((o, j) => {
       const isAns = j === q.answer, picked = ans === j;
       const state = locked ? (isAns ? 'is-correct' : picked ? 'is-wrong' : 'is-dim') : picked ? 'is-picked' : '';
       const m = locked && isAns ? mark(true, picked ? 'Your answer · right' : 'Right answer') : locked && picked ? mark(false, 'Your answer') : '';
       return `<label class="${cx('quiz-opt', state)}"><input type="radio" id="pq-${q.id}-${j}" name="pq-${q.id}" value="${j}" ${picked ? 'checked' : ''} ${locked ? 'aria-disabled="true"' : ''} data-change="quiz-pick" data-id="${w.id}" data-q="${q.id}"><span class="quiz-opt__key" aria-hidden="true">${KEYS[j]}</span><span class="quiz-opt__text">${esc(o)}</span>${m}</label>`;
     }).join('');
-    // A toggle keeps one name ("Flag", pressed or not); its pressed state is a filled pill, and the sheet repeats the flag.
-    const flag = exam ? `<button type="button" class="${cx('pq__flag', flagged && 'is-on')}" id="pq-${q.id}-flag" data-act="quiz-flag" data-id="${w.id}" data-q="${q.id}" aria-pressed="${flagged}">${ic('flag', 'i-sm')}<span>${inLang('Flag', 'Gắn cờ')}</span></button>` : '';
-    return `<li class="${cx('pq', locked && (isRight(q, ans) ? 'is-right' : 'is-wrong'))}" id="pq-${q.id}">
-      <div class="pq__head"><span class="pq__n num" id="pq-${q.id}-n"><span class="sr-only">Question </span>${n}</span><p class="pq__q" id="pq-${q.id}-q">${esc(q.q)}</p>${flag}</div>
-      <div class="quiz-opts" role="radiogroup" aria-labelledby="pq-${q.id}-n pq-${q.id}-q">${opts}</div>
-      ${locked ? feedback(q, ans) : ''}
-    </li>`;
+    return `<div class="${cx('pq', locked && (isRight(q, ans) ? 'is-right' : 'is-wrong'))}" id="pq-${q.id}">
+      <p class="pq__q" id="pq-${q.id}-q" tabindex="-1" translate="no">${esc(q.q)}</p>
+      <div class="quiz-opts" role="radiogroup" aria-labelledby="pq-${q.id}-q">${opts}</div>
+      ${locked ? feedback(w, q, ans) : ''}
+    </div>`;
   }
   /** The parts of the paper; `item(q, n)` renders one question (taking or graded). */
   const partsHtml = (parts, item) => {
     let n = 0;
     return parts.map((p, k) => `<section class="paper__part" ${p.topic ? `aria-labelledby="pp-${k}"` : ''}>${p.topic ? `<h2 class="paper__part-title" id="pp-${k}"><span class="paper__part-n">Part ${k + 1}</span><span class="paper__part-name" translate="no">${esc(p.topic)}</span></h2>` : ''}<ol class="paper__qs">${p.qs.map(q => item(q, ++n)).join('')}</ol></section>`).join('');
   };
-  /** Answer sheet rows: the number (goes to its question), A–D, and the row's state as an icon with words for screen readers.
-      `where` keeps ids and radio names apart (the sheet beside the paper, the phone's bottom sheet). */
-  function sheetRows(w, t, qs, exam, where) {
-    return `<ol class="qs">${qs.map((q, i) => {
-      const ans = t.answers[q.id] ?? null, locked = !exam && ans != null, ok = locked && isRight(q, ans), flagged = exam && !!t.flags[q.id];
-      const state = locked ? (ok ? ['check-circle', ', right'] : ['x-circle', ', wrong']) : flagged ? ['flag', ', flagged'] : null;
-      const bubbles = q.options.map((_, j) => {
-        const picked = ans === j, cls = locked ? (j === q.answer ? (picked ? 'is-correct' : 'is-key') : picked ? 'is-wrong' : '') : picked ? 'is-picked' : '';
-        return `<label class="${cx('qs__b', cls)}"><input type="radio" id="${where}-${q.id}-${j}" name="${where}-${q.id}" value="${j}" ${picked ? 'checked' : ''} ${locked ? 'aria-disabled="true"' : ''} aria-label="${KEYS[j]}" data-change="quiz-pick" data-id="${w.id}" data-q="${q.id}"><span aria-hidden="true">${KEYS[j]}</span></label>`;
-      }).join('');
-      return `<li class="${cx('qs__row', ans != null && 'is-done', ok && 'is-right', locked && !ok && 'is-wrong', flagged && 'is-flagged')}">
-        <button type="button" class="qs__n num" data-act="quiz-jump" data-id="${w.id}" data-q="${q.id}"><span class="sr-only">Go to question </span>${i + 1}${state ? `<span class="sr-only">${state[1]}</span>` : ''}</button>
-        <span class="qs__opts" role="radiogroup" aria-label="${esc(`Answer to question ${i + 1}`)}">${bubbles}</span>
-        <span class="qs__state" aria-hidden="true">${state ? ic(state[0], 'i-sm') : ''}</span>
-      </li>`;
-    }).join('')}</ol>`;
+  /** The question list: every number, by part, as a compact grid; `stateOf(q)` = 'right' | 'wrong' | 'answered' | ''. A cell
+      shows its state by fill and a corner mark (in words for screen readers) and goes to its question. */
+  function questionNav(w, parts, num, stateOf, { current = '', flags = {} } = {}) {
+    const WORDS = { right: ', right', wrong: ', wrong', answered: ', answered' };
+    const cell = q => {
+      const st = stateOf(q), flag = !!flags[q.id], m = flag ? 'flag' : st === 'wrong' ? 'x' : '';
+      return `<button type="button" class="${cx('qnav__q num', st && 'is-' + st, flag && 'is-flagged')}" ${q.id === current ? 'aria-current="true"' : ''} data-act="quiz-jump" data-id="${w.id}" data-q="${q.id}"><span class="sr-only">Go to question </span>${num.get(q.id)}${st ? `<span class="sr-only">${WORDS[st]}</span>` : ''}${flag ? '<span class="sr-only">, flagged</span>' : ''}${m ? `<span class="qnav__mark" aria-hidden="true">${ic(m)}</span>` : ''}</button>`;
+    };
+    return `<div class="qnav" data-keep-scroll>${parts.map(p => `<div class="qnav__part" role="group" aria-label="${esc(p.topic || 'Other questions')}">${parts.length > 1 ? `<p class="qnav__name" ${p.topic ? 'translate="no"' : ''} title="${esc(p.topic || '')}">${esc(p.topic || 'Other questions')}</p>` : ''}<div class="qnav__grid">${p.qs.map(cell).join('')}</div></div>`).join('')}</div>`;
+  }
+  const numbersOf = qs => new Map(qs.map((q, i) => [q.id, i + 1]));
+  const takeNav = (w, t) => {
+    const exam = formatOf(w, t) === 'exam', qs = partsOf(roundQs(w, t)).flatMap(p => p.qs);
+    return questionNav(w, partsOf(qs), numbersOf(qs), q => { const ans = t.answers[q.id] ?? null; return ans == null ? '' : exam ? 'answered' : isRight(q, ans) ? 'right' : 'wrong'; }, { current: currentQ(w, t).id, flags: exam ? t.flags : {} });
+  };
+  /** The question on the card: the one gone to, else the first not answered. */
+  function currentQ(w, t) {
+    const qs = partsOf(roundQs(w, t)).flatMap(p => p.qs), q = qs.find(x => x.id === t.at) || qs.find(x => t.answers[x.id] == null) || qs[0];
+    t.at = q?.id; return q;
   }
   /** Time left on the round's clock (ms). */
   const leftMs = (w, t) => minutesOf(w, t) * MIN - (t.elapsed || 0);
@@ -497,45 +505,53 @@
   }
   const submitBtn = (w, exam, cls = '') => btn(exam ? inLang('Submit', 'Nộp bài') : 'See results', { v: 'primary', act: 'quiz-submit', data: { id: w.id }, cls });
   function paperView(w, t) {
-    const qs = roundQs(w, t), exam = formatOf(w, t) === 'exam', done = qs.filter(q => t.answers[q.id] != null).length;
-    const kind = t.subset ? 'Missed questions' : formatLabel(exam ? 'exam' : 'practice');
-    const paper = `<article class="paper" aria-labelledby="paper-h">
-      <header class="paper__head"><h2 class="paper__title" id="paper-h">${esc(kind)}</h2><span class="paper__meta">${plural(qs.length, 'question')}</span></header>
-      ${partsHtml(partsOf(qs), (q, n) => paperQ(w, t, q, n, exam))}
+    const parts = partsOf(roundQs(w, t)), qs = parts.flatMap(p => p.qs), exam = formatOf(w, t) === 'exam', done = qs.filter(q => t.answers[q.id] != null).length;
+    const q = currentQ(w, t), i = qs.indexOf(q), last = i === qs.length - 1, answered = t.answers[q.id] != null, flagged = exam && !!t.flags[q.id], all = done === qs.length;
+    const kind = t.subset ? 'Missed questions' : formatLabel(exam ? 'exam' : 'practice'), topic = parts.length > 1 ? q.topic : '';
+    const end = exam ? inLang('Submit', 'Nộp bài') : 'See results', D = { id: w.id };
+    // A toggle keeps one name ("Flag", pressed or not); its pressed state is a filled pill, and the list repeats the flag.
+    const flag = exam ? `<button type="button" class="${cx('pq__flag', flagged && 'is-on')}" id="pq-flag" data-act="quiz-flag" data-id="${w.id}" data-q="${q.id}" aria-pressed="${flagged}">${ic('flag', 'i-sm')}<span>${inLang('Flag', 'Gắn cờ')}</span></button>` : '';
+    const prev = o => btn(o.icon ? '' : 'Previous question', { v: o.icon ? 'secondary' : 'ghost', icon: 'arrow-left', act: 'quiz-step', data: { ...D, d: -1 }, disabled: i === 0, tip: o.icon ? 'Previous question' : '' });
+    const next = label => btn(last ? end : label, { v: answered ? 'primary' : 'secondary', iconRight: last || label === 'Next' ? '' : 'arrow-right', act: last ? 'quiz-submit' : 'quiz-step', data: { ...D, d: 1 }, cls: 'quiz-next' });
+    const paper = `<article class="paper paper--one" aria-label="${esc(kind)}">
+      <header class="paper__head"><p class="paper__at num">${esc(`Question ${i + 1} of ${qs.length}`)}</p>${topic ? `<span class="paper__meta truncate" title="${esc(topic)}" translate="no">${esc(topic)}</span>` : ''}${flag}<span class="paper__track" aria-hidden="true"><span style="width:${pct(done, qs.length)}%"></span></span></header>
+      ${paperQ(w, t, q, exam)}
+      <footer class="paper__foot">${prev({})}${next('Next question')}</footer>
     </article>`;
+    const count = `${done} of ${qs.length} answered`;
     const sheet = `<aside class="quiz-sheet" aria-labelledby="quiz-sheet-h">
-      <div class="quiz-sheet__head"><h2 class="quiz-sheet__title" id="quiz-sheet-h">Answer sheet</h2><span class="quiz-sheet__count num">${done} of ${qs.length} answered</span></div>
+      <div class="quiz-sheet__head"><h2 class="quiz-sheet__title" id="quiz-sheet-h">Questions</h2><span class="quiz-sheet__count num">${count}</span></div>
       ${timerHtml(w, t)}
-      ${sheetRows(w, t, qs, exam, 'ps')}
-      <div class="quiz-sheet__foot">${submitBtn(w, exam, 'quiz-sheet__submit')}</div>
+      ${takeNav(w, t)}
+      ${btn(end, { v: all ? 'primary' : 'secondary', act: 'quiz-submit', data: D, cls: 'quiz-sheet__submit' })}
     </aside>`;
-    const bar = `<div class="quiz-mbar" role="group" aria-label="Answer sheet">${timerHtml(w, t)}<button type="button" class="button button--secondary button--sm quiz-mbar__sheet" data-popover="quiz-sheet" data-id="${w.id}" aria-haspopup="dialog" aria-expanded="false">${ic('grid')}<span>Answer sheet</span><span class="num">${done}/${qs.length}</span></button>${submitBtn(w, exam, 'button--sm')}</div>`;
+    const bar = `<div class="quiz-mbar" role="group" aria-label="Questions">${timerHtml(w, t)}${prev({ icon: 1 })}<button type="button" class="button button--secondary quiz-mbar__sheet" data-popover="quiz-sheet" data-id="${w.id}" aria-haspopup="dialog" aria-expanded="false">${ic('grid')}<span class="num">${count}</span></button>${next('Next')}</div>`;
     return `<div class="quiz-paper">${paper}${sheet}</div>${bar}`;
   }
   PO['quiz-sheet'] = el => {
-    const w = X.work.byId(el.dataset.id), t = w && take(w); if (!t || t.mode !== 'taking') return null;
-    return { title: 'Answer sheet', width: 320, body: `<div class="quiz-sheet quiz-sheet--pop">${sheetRows(w, t, roundQs(w, t), formatOf(w, t) === 'exam', 'pm')}</div>` };
+    const w = quizOf(el.dataset.id), t = w && take(w); if (!t || t.mode !== 'taking') return null;
+    return { title: 'Questions', width: 320, body: `<div class="quiz-sheet quiz-sheet--pop">${takeNav(w, t)}${submitBtn(w, formatOf(w, t) === 'exam', 'quiz-sheet__submit')}</div>` };
   };
   function begin(w, subset = null) {
     const t = take(w);
-    Object.assign(t, clone(FRESH), { format: t.format, minutes: t.minutes, mode: 'taking', subset, since: Date.now() });
+    Object.assign(t, clone(FRESH), { format: t.format, minutes: t.minutes, mode: 'taking', subset, at: '', since: Date.now() });
     qb(w).ask = null; refresh(); scrollTop();
-    requestAnimationFrame(() => $('.pq input')?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => $('.pq__q')?.focus({ preventScroll: true }));
   }
   A['quiz-start'] = el => {
-    const w = X.work.byId(el.dataset.id); if (!w) return;
+    const w = quizOf(el.dataset.id); if (!w) return;
     if (!isPractice(w) && w.data.attemptsAllowed === 1 && X.work.myAttempt(w)) return;
     begin(w);
   };
   /** Redo only what was missed, checked as you go (a round of its own; the whole-quiz score stays as it was). */
   A['quiz-retry'] = el => {
-    const w = X.work.byId(el.dataset.id), a = w && X.work.myAttempt(w); if (!a) return;
+    const w = quizOf(el.dataset.id), a = w && X.work.myAttempt(w); if (!a) return;
     const ids = missedOf(w, a).map(q => q.id); if (ids.length) begin(w, ids);
   };
   /** Nothing missed: a new quiz from the same documents, set up again in New chat. */
   A['quiz-new'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; if (X.chatModes) X.chatModes.restore(w); else go('/chat'); };
   A['quiz-pick'] = el => {
-    const w = X.work.byId(el.dataset.id), q = w && byQid(w, el.dataset.q); if (!q) return;
+    const w = quizOf(el.dataset.id), q = w && byQid(w, el.dataset.q); if (!q) return;
     const t = take(w); if (t.mode !== 'taking') return;
     const exam = formatOf(w, t) === 'exam';
     // Practice: the first choice is final (another radio snaps back on the re-render).
@@ -547,29 +563,46 @@
   };
   A['quiz-flag'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; const t = take(w); t.flags[el.dataset.q] = !t.flags[el.dataset.q]; refresh(); };
   A['quiz-time-toggle'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; const t = take(w); t.hide = !t.hide; refresh(); };
-  /** A question number (answer sheet, the submit list): to that question, focus on its answer. */
+  /** Another question on the card: its words focused (read out; A–D answer it), the card's top back in view. */
+  function showQ(w, id) {
+    take(w).at = id; refresh();
+    requestAnimationFrame(() => {
+      const card = $('.paper--one'), sc = card?.closest('.main__scroll, .work-scroll, #work-scroll'); if (!card) return;
+      if (sc) { const d = card.getBoundingClientRect().top - sc.getBoundingClientRect().top - 16; if (d < 0) sc.scrollTop += d; }
+      card.querySelector('.pq__q')?.focus({ preventScroll: true });
+      const cell = $('.quiz-sheet .qnav__q[aria-current]'), box = cell?.closest('.qnav');
+      if (box) { const a = cell.getBoundingClientRect(), b = box.getBoundingClientRect(); if (a.top < b.top + 8) box.scrollTop -= b.top - a.top + 24; else if (a.bottom > b.bottom - 8) box.scrollTop += a.bottom - b.bottom + 24; }
+    });
+  }
+  A['quiz-step'] = el => {
+    const w = quizOf(el.dataset.id); if (!w) return;
+    const t = take(w), qs = partsOf(roundQs(w, t)).flatMap(p => p.qs), q = qs[qs.indexOf(currentQ(w, t)) + +el.dataset.d]; if (q) showQ(w, q.id);
+  };
+  /** A question number (the question list, the submit list): to that question; on the graded paper it opens there. */
   A['quiz-jump'] = el => {
-    const id = el.dataset.q;
+    const id = el.dataset.q, w = quizOf(el.dataset.id);
     if (S.popover) closePopover(false);
     if (S.modal) closeModal();
+    if (w && take(w).mode === 'taking') return showQ(w, id);
     requestAnimationFrame(() => {
       const li = $('#pq-' + CSS.escape(id)); if (!li) return;
+      const d = li.querySelector('details'); if (d) d.open = true;
       li.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-      (li.querySelector('input:checked') || li.querySelector('input, summary'))?.focus({ preventScroll: true });
+      li.querySelector('summary')?.focus({ preventScroll: true });
     });
   };
   /** Submit: first the questions still open (and, in a mock exam, the flagged ones), each a link back; then confirm. A
       practice round with every question answered goes straight to its results. */
   A['quiz-submit'] = el => {
-    const w = X.work.byId(el.dataset.id); if (!w) return;
+    const w = quizOf(el.dataset.id); if (!w) return;
     const t = take(w), exam = formatOf(w, t) === 'exam';
     if (S.popover) closePopover(false);
     if (!exam && roundQs(w, t).every(q => t.answers[q.id] != null)) { submit(w); return; }
     openModal('quiz-submit', { id: w.id });
   };
   M['quiz-submit'] = p => {
-    const w = X.work.byId(p.id), t = w && take(w); if (!t || t.mode !== 'taking') return { title: 'Submit', body: '' };
-    const qs = roundQs(w, t), exam = formatOf(w, t) === 'exam';
+    const w = quizOf(p.id), t = w && take(w); if (!t || t.mode !== 'taking') return { title: 'Submit', body: '' };
+    const qs = partsOf(roundQs(w, t)).flatMap(p => p.qs), exam = formatOf(w, t) === 'exam';
     const open = qs.filter(q => t.answers[q.id] == null), flagged = exam ? qs.filter(q => t.flags[q.id]) : [];
     const group = (label, items) => items.length ? `<div class="quiz-left"><p class="quiz-left__label">${esc(label)}<span class="quiz-left__count num">${items.length}</span></p><ul class="quiz-left__list">${items.map(q => `<li><button type="button" class="quiz-left__q" data-act="quiz-jump" data-id="${w.id}" data-q="${q.id}"><span class="quiz-left__n num">${qs.indexOf(q) + 1}</span><span class="quiz-left__text truncate">${esc(q.q)}</span>${ic('arrow-right', 'i-sm')}</button></li>`).join('')}</ul></div>` : '';
     return {
@@ -579,7 +612,7 @@
       foot: btn('Keep working', { v: 'ghost', act: 'close-modal' }) + btn(exam ? inLang('Submit', 'Nộp bài') : 'See results', { v: 'primary', act: 'quiz-submit-ok', data: { id: w.id } }),
     };
   };
-  A['quiz-submit-ok'] = el => { const w = X.work.byId(el.dataset.id); closeModal(); if (w && take(w).mode === 'taking') submit(w); };
+  A['quiz-submit-ok'] = el => { const w = quizOf(el.dataset.id); closeModal(); if (w && take(w).mode === 'taking') submit(w); };
   function submit(w, timeUp = false) {
     const t = take(w), qs = roundQs(w, t), d = w.data, all = d.questions || [];
     const answers = qs.map(q => t.answers[q.id] ?? null);
@@ -594,7 +627,8 @@
     }
     Object.assign(t, clone(FRESH), { format: t.format, minutes: t.minutes });
     qb(w).ask = null;
-    X.work.save(w); refresh(); scrollTop();
+    if (!w.linked) X.work.save(w);
+    refresh(); scrollTop();
   }
   /* The clock counts only while its paper is on screen and the tab is visible: leaving pauses it (self-study). Time comes
      from timestamps (elapsed + since), never from counting ticks. The countdown is not announced every second: only five
@@ -617,12 +651,14 @@
   setInterval(clockTick, 1000);
   document.addEventListener('visibilitychange', clockTick);
   window.addEventListener('hashchange', () => setTimeout(clockTick));
-  /* Keys on the paper and the sheet. Practice: arrows move between options without choosing (a choice is final), Space or
+  /* Keys on the paper. Practice: arrows move between options without choosing (a choice is final), Space or
      Enter chooses. A mock exam keeps the radios' own arrows (answers can change). Anywhere in a question, A–D chooses. */
   document.addEventListener('keydown', e => {
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || S.modal || S.menu) return;
-    const tg = e.target, row = tg.closest?.('.pq, .qs__row'); if (!row || !tg.closest('.quiz-paper, #popover')) return;
+    const tg = e.target, row = tg.closest?.('.paper--one'); if (!row) return;
     const w = curWork(); if (!w || take(w).mode !== 'taking') return;
+    // Enter on an answered question goes on.
+    if (e.key === 'Enter' && row.querySelector('input:checked') && !tg.closest('button, a')) { e.preventDefault(); row.querySelector('.quiz-next')?.click(); return; }
     const k = e.key.length === 1 ? 'abcd'.indexOf(e.key.toLowerCase()) : -1;
     if (k >= 0) { const inp = row.querySelectorAll('input[type="radio"]')[k]; if (inp) { e.preventDefault(); inp.focus(); if (!inp.checked) inp.click(); } return; }
     if (!tg.matches('input[type="radio"]')) return;
@@ -649,7 +685,7 @@
       <summary class="pq__sum"><span class="pq__n num">${n}</span><span class="pq__q">${esc(q.q)}</span><span class="pq__mark">${ic(state[0], 'i-sm')}<span>${state[1]}</span></span>${ic('chevron-down', 'i-sm pq__chev')}</summary>
       <div class="pq__body"><ol class="quiz-opts quiz-opts--static" aria-label="Answers">${opts}</ol>
         ${q.explain ? `<p class="pq__why">${esc(q.explain)}</p>` : ''}
-        <div class="pq__foot">${X.work.sourceBtn(q.cite)}${own ? linkBtn('Ask about this', { act: 'quiz-ask-open', data: { id: w.id, q: q.id, n }, icon: 'message' }) : ''}</div>
+        <div class="pq__foot">${answerSource(w, q)}${own ? linkBtn('Ask about this', { act: 'quiz-ask-open', data: { id: w.id, q: q.id, n }, icon: 'message' }) : ''}</div>
       </div></details></li>`;
   }
   function gradedView(w, a, ctx) {
@@ -657,10 +693,10 @@
     const rightOf = list => list.filter(q => isRight(q, answerOf(a, q))).length;
     const right = rightOf(qs), missed = missedOf(w, a), parts = partsOf(qs);
     let actions;
-    if (own) {
+    if (own || w.linked) {
       actions = (missed.length ? btn(`Redo the ${plural(missed.length, 'missed question')}`, { v: 'primary', icon: 'retry', act: 'quiz-retry', data: { id: w.id } })
-        : btn('New quiz', { v: 'primary', icon: 'plus', act: 'quiz-new', data: { id: w.id } }))
-        + btn(a.retry ? 'Take the whole quiz' : 'Take it again', { icon: 'refresh', act: 'quiz-start', data: { id: w.id } });
+        : own ? btn('New quiz', { v: 'primary', icon: 'plus', act: 'quiz-new', data: { id: w.id } }) : '')
+        + btn(a.retry ? 'Take the whole quiz' : 'Take it again', { icon: 'refresh', act: 'quiz-start', data: { id: w.id } }) + (own ? keepChatting(w) : '');
     } else {
       const canAsk = !!A['rq-ask-staff'] && !!sp && !isSpaceStaff(sp);
       actions = [missed.length && btn('Go over what I missed', { v: 'primary', icon: 'message', act: 'quiz-go-over', data: { id: w.id } }),
@@ -679,19 +715,19 @@
         ${perPart}
         ${actions ? `<div class="quiz-score__acts">${actions}</div>` : ''}
       </section>
-      <article class="paper paper--graded" aria-labelledby="paper-h">
+      <div class="quiz-paper quiz-paper--graded"><article class="paper paper--graded" aria-labelledby="paper-h">
         <header class="paper__head"><h2 class="paper__title" id="paper-h">Your paper</h2><span class="grow"></span>${tools}</header>
         ${partsHtml(shown, q => gradedQ(w, a, q, num.get(q.id), own))}
-      </article>`;
+      </article>${total > 5 ? `<aside class="quiz-sheet" aria-labelledby="quiz-sheet-h"><div class="quiz-sheet__head"><h2 class="quiz-sheet__title" id="quiz-sheet-h">Questions</h2><span class="quiz-sheet__count num">${esc(`${right} of ${total} right`)}</span></div>${questionNav(w, shown, num, q => { const ans = answerOf(a, q); return ans == null ? '' : isRight(q, ans) ? 'right' : 'wrong'; })}</aside>` : ''}</div>`;
   }
-  A['quiz-filter'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; take(w).filter = el.dataset.value; refresh(); };
-  /** A student goes over what they missed in New chat's default mode: the quiz's documents and its space chosen, the
-      missed questions in the box, not sent. */
+  A['quiz-filter'] = el => { const w = quizOf(el.dataset.id); if (!w) return; take(w).filter = el.dataset.value; refresh(); };
+  /** A student goes over what they missed in the Ask panel beside the paper: the missed questions explained at once. */
   A['quiz-go-over'] = el => {
     const w = X.work.byId(el.dataset.id), a = w && X.work.myAttempt(w); if (!w || !a) return;
     const missed = missedOf(w, a).slice(0, 5); if (!missed.length) return;
     const q = [inLang(`Explain the questions I missed in “${w.title}”:`, `Giải thích những câu mình làm sai trong “${w.title}”:`), ...missed.map(m => `- ${m.q}`)].join('\n');
-    go(X.chatModes.href('', { docs: w.sources || [], space: w.space || '', q }));
+    qb(w).ask = { qid: missed[0].id, n: '', missed: true, msgs: [], text: '', busy: false };
+    A['quiz-ask-send']({ dataset: { kind: 'missed', prompt: q } });
   };
   A['quiz-ask'] = el => {
     const w = X.work.byId(el.dataset.id), a = w && X.work.myAttempt(w); if (!w) return;
@@ -701,12 +737,31 @@
     else toast('Requests aren’t available right now.', { tone: 'danger' });
   };
 
-  /* ── Ask the assistant about one question of the graded paper: a side panel, closed until asked for. It says what it
-     is about, offers two questions that fit and answers only from that question's passage. ── */
+  /* ── Ask the assistant about one question: a side panel beside the paper, closed until asked for — from *Ask about
+     this* on the graded paper, or by selecting words of the question, its answers or its explanation (Practice while it
+     is taken, the graded paper after; never while a mock exam is taken). It says what it is about, offers two questions
+     that fit once the answer is known, and answers only from that question's passage. ── */
+  const examOpen = w => take(w).mode === 'taking' && formatOf(w) === 'exam';
+  /** The question's answer is known to the person (Practice: answered; the graded paper: always). */
+  const answerKnown = (w, q) => take(w).mode !== 'taking' || take(w).answers[q.id] != null;
+  X.selectAsk.on({
+    within: '.paper .pq',
+    ask: node => {
+      const w = S.cur?.r.page === 'workItem' && curWork(); if (!w || examOpen(w)) return undefined;
+      const li = node.closest('.pq'), q = byQid(w, li.id.slice(3)); if (!q) return undefined;
+      return t => {
+        const u = qb(w), known = answerKnown(w, q), whole = t.replace(/\s+/g, ' ') === q.q;
+        const text = whole ? inLang(`Explain the question “${q.q}”`, `Giải thích câu hỏi “${q.q}”`) : inLang(`Explain “${X.selectAsk.quote(t)}” in the question “${q.q}”`, `Giải thích “${X.selectAsk.quote(t)}” trong câu hỏi “${q.q}”`);
+        const prompt = known ? text : `${text}. ${inLang('Don’t tell me the answer: I haven’t answered it yet.', 'Đừng nói đáp án, mình chưa làm câu này.')}`;
+        if (u.ask?.qid !== q.id) u.ask = { qid: q.id, n: li.querySelector('.pq__n')?.lastChild?.textContent || '', msgs: [], text: '', busy: false };
+        A['quiz-ask-send']({ dataset: { kind: known ? 'free' : 'hint', prompt } });
+      };
+    },
+  });
   A['quiz-ask-open'] = el => {
     const w = X.work.byId(el.dataset.id); if (!w) return;
     const u = qb(w); u.ask = { qid: el.dataset.q, n: +el.dataset.n, msgs: [], text: '', busy: false }; refresh();
-    requestAnimationFrame(() => $('#quiz-ask-in')?.focus());
+    X.askPanel.settle();
   };
   A['quiz-ask-close'] = () => { const w = curWork(); if (!w) return; qb(w).ask = null; refresh(); };
   const askSuggestions = q => [['why', `Why is ${KEYS[q.answer]} the right answer?`], ['where', 'Where is this in the document?']];
@@ -718,39 +773,50 @@
     if (!d) return vi ? 'Mình không tìm thấy đoạn tài liệu của câu này.' : 'I can’t find the passage this question comes from.';
     if (kind === 'why') return vi ? `Đáp án đúng là **${key}**. ${q.explain || ''} [1]` : `The answer is **${key}**. ${q.explain || ''} [1]`;
     if (kind === 'where') return vi ? `Ở ${at} của *${name}*: “${quote}” [1]` : `On ${at} of *${name}*: “${quote}” [1]`;
+    if (kind === 'hint') return vi ? `Phần này dựa trên ${at} của *${name}*. Đọc lại đoạn đó, để ý các từ khóa trong câu hỏi, rồi loại dần phương án không khớp. Bạn chọn xong, mình sẽ giải thích đáp án. [1]` : `This rests on ${at} of *${name}*. Read that passage again with the question's key words in mind and rule out the options that don't fit. Once you've answered, I'll explain why. [1]`;
     const said = q.explain ? ` ${q.explain}` : '';
-    return vi ? `Mình chỉ trả lời từ đoạn tài liệu của câu này: “${quote}” [1]${said}\n\nCần đi xa hơn thì mở một cuộc trò chuyện mới với tài liệu này.` : `I answer only from this question’s passage: “${quote}” [1]${said}\n\nTo go further, start a new chat with this document.`;
+    if (kind === 'missed') return missedOf(curWork(), X.work.myAttempt(curWork())).slice(0, 5).map(m => `- **${m.q}** ${answerText(m, m.answer)}. ${m.explain || ''}`).join('\n');
+    return vi ? `Mình chỉ trả lời từ đoạn tài liệu của câu này: “${quote}” [1]${said}` : `I answer only from this question’s passage: “${quote}” [1]${said}`;
   }
   A['quiz-ask-send'] = async el => {
     const w = curWork(); const u = w && qb(w); if (!u?.ask || u.ask.busy) return;
+    if (u.ask.chat) return chatSend(w, u);
     const q = byQid(w, u.ask.qid); if (!q) return;
-    const kind = el?.dataset?.kind || 'free', text = kind === 'free' ? String(u.ask.text || '').trim() : el.dataset.prompt;
-    if (!text) { $('#quiz-ask-in')?.focus(); return; }
+    const kind = el?.dataset?.kind || 'free', text = el?.dataset?.prompt || String(u.ask.text || '').trim();
+    if (!text) { $('#ask-panel-in')?.focus(); return; }
     const s = u.ask; s.msgs.push({ q: text, a: null }); s.text = ''; s.busy = true; refresh();
     await sleep(650);
     if (qb(w).ask !== s) return;
-    s.msgs.at(-1).a = askReply(q, kind); s.busy = false; refresh();
-    requestAnimationFrame(() => { const b = $('#quiz-ask-body'); if (b) b.scrollTop = b.scrollHeight; $('#quiz-ask-in')?.focus(); });
+    s.msgs.at(-1).a = askReply(q, kind === 'free' && !answerKnown(w, q) ? 'hint' : kind); s.busy = false;
+    X.recordAsk(u, w.sources || [], text, s.msgs.at(-1).a, q.cite ? [{ n: 1, ...q.cite }] : []); refresh(); X.askPanel.settle();
   };
-  A['quiz-ask-chat'] = () => {
-    const w = curWork(), u = w && qb(w), q = u?.ask && byQid(w, u.ask.qid); if (!q) return;
-    A['chat-ask']?.({ dataset: { q: q.q, doc: q.cite?.item } });
-  };
+  /* ── Keep chatting: the conversation that made a quiz goes on in the same panel, beside the quiz — more questions, a
+     harder one, another round — and the quiz here follows each change. Its owner's, on the cover and the graded paper. ── */
+  const keepChatting = w => btn('Keep chatting', { v: 'ghost', icon: 'message', act: 'quiz-chat', data: { id: w.id } });
+  A['quiz-chat'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; const u = qb(w); if (!u.ask?.chat) u.ask = { chat: true, msgs: [], text: '', busy: false }; refresh(); X.askPanel.settle(); };
+  async function chatSend(w, u) {
+    const s = u.ask, text = String(s.text || '').trim();
+    if (!text) { $('#ask-panel-in')?.focus(); return; }
+    s.msgs.push({ q: text, a: null }); s.text = ''; s.busy = true; refresh();
+    await sleep(650);
+    if (qb(w).ask !== s) return;
+    const out = X.modeAgent.change(w, text);
+    s.msgs.at(-1).a = out.text; s.busy = false; out.apply?.();
+    const conv = w.conv && convById(w.conv);
+    if (conv) { conv.at = Date.now(); conv.messages.push({ id: uid('m'), role: 'user', text }, { id: uid('m'), role: 'assistant', text: out.text, at: Date.now() }); }
+    refresh(); X.askPanel.settle();
+  }
   function askPanel(w, ctx) {
-    const u = qb(w), s = u.ask; if (!s || !ctx.isOwner || take(w).mode === 'taking') return '';
+    const u = qb(w), s = u.ask; if (!s || examOpen(w)) return '';
+    if (s.chat) return X.askPanel.html({ act: 'quiz-ask', title: 'Keep chatting', wait: 'Working on it…', msgs: s.msgs, busy: s.busy, bind: `quiz:${w.id}.ask.text`, value: s.text, placeholder: 'E.g. add 10 questions, make question 3 harder', note: 'Only you see this conversation.' });
     const q = byQid(w, s.qid); if (!q || !visibleQs(w).includes(q)) { u.ask = null; return ''; }
-    const cite = () => X.work.cite(q.cite, 1);
-    const msgs = s.msgs.map(m => `<div class="quiz-ask__q">${esc(m.q)}</div>${m.a == null ? `<div class="quiz-ask__wait" role="status">${spinner('sm')}<span>Reading the passage…</span></div>` : `<div class="chat-answer quiz-ask__a">${X.answerHtml(m.a, { cite })}</div>`}`).join('');
-    const sugg = askSuggestions(q).map(([kind, label]) => `<button type="button" class="quiz-ask__sugg" data-act="quiz-ask-send" data-kind="${kind}" data-prompt="${esc(label)}" ${s.busy ? 'disabled' : ''}>${ic('message', 'i-sm')}<span>${esc(label)}</span></button>`).join('');
-    return `<aside class="split__panel quiz-ask" aria-labelledby="quiz-ask-h">
-      <header class="panel__header"><span class="panel__title" id="quiz-ask-h">Ask the assistant</span>${iconBtn('x', 'Close', { size: 'sm', act: 'quiz-ask-close' })}</header>
-      <div class="panel__body quiz-ask__body" id="quiz-ask-body" data-keep-scroll>
-        <div class="quiz-ask__ctx"><p class="quiz-ask__about">About question ${s.n}</p><p class="quiz-ask__text">${esc(q.q)}</p>${X.work.sourceBtn(q.cite)}</div>
-        ${msgs}
-        ${s.msgs.length ? (s.msgs.at(-1).a != null ? `<div class="quiz-ask__more">${linkBtn('Continue in a new chat', { act: 'quiz-ask-chat', icon: 'arrow-right' })}</div>` : '') : `<div class="quiz-ask__suggs" role="group" aria-label="Suggested questions">${sugg}</div>`}
-      </div>
-      <footer class="quiz-ask__foot"><div class="quiz-ask__compose">${input({ id: 'quiz-ask-in', bind: `quiz:${w.id}.ask.text`, value: s.text, placeholder: 'Ask about this question', onEnter: 'quiz-ask-send', attrs: `aria-label="Ask about this question" ${s.busy ? 'disabled' : ''}` })}${btn('', { v: 'primary', size: 'sm', icon: 'arrow-up', act: 'quiz-ask-send', tip: 'Send', disabled: s.busy })}</div><p class="quiz-ask__note">${ic('lock', 'i-xs')}<span>Only you see this. Answers come from this question’s source.</span></p></footer>
-    </aside>`;
+    const sugg = (answerKnown(w, q) ? askSuggestions(q) : []).map(([kind, label]) => `<button type="button" class="quiz-ask__sugg" data-act="quiz-ask-send" data-kind="${kind}" data-prompt="${esc(label)}" ${s.busy ? 'disabled' : ''}>${ic('message', 'i-sm')}<span>${esc(label)}</span></button>`).join('');
+    return X.askPanel.html({
+      act: 'quiz-ask', msgs: s.msgs, cite: () => X.work.cite(q.cite, 1), busy: s.busy,
+      ctx: s.missed ? '' : `<div class="quiz-ask__ctx"><p class="quiz-ask__about">About question ${s.n}</p><p class="quiz-ask__text">${esc(q.q)}</p>${answerKnown(w, q) ? X.work.sourceBtn(q.cite) : ''}</div>`,
+      suggs: s.msgs.length ? '' : `<div class="quiz-ask__suggs" role="group" aria-label="Suggested questions">${sugg}</div>`,
+      bind: `quiz:${w.id}.ask.text`, value: s.text, placeholder: s.missed ? 'Ask a follow-up' : 'Ask about this question', note: s.missed ? 'Only you see this conversation.' : 'Only you see this. Answers come from this question’s source.',
+    });
   }
   A['esc-page'] = (prev => () => { const w = S.cur?.r.page === 'workItem' && curWork(); if (w && qb(w).ask) { qb(w).ask = null; refresh(); return true; } return prev ? prev() : false; })(A['esc-page']);
 
@@ -803,14 +869,24 @@
     else if (change.remove) { const i = change.remove - 1; qs.splice(i, 1); s?.byQuestion?.splice(i, 1); }
     X.work.save(w);
   }
-  X.quiz = { questionAt, pickReplace, pickAdd, apply, topicSet };
-  /** Where the viewer stands on a quiz, for its Work grid card's pill (features/work.js `cardStatus`): the question they
-      are on while taking it, their last score once submitted, else Not taken. */
+  /** A quiz behind a public or invited link (features/shares.js): taken as Practice right there, graded here. The same paper,
+      question list and graded paper, without what belongs to a workspace: no cover, no source to open, no new quiz, no chat.
+      Nothing is stored: leaving the page forgets it. */
+  function sharedQuiz(token, questions) {
+    if (!linked.has(token)) linked.set(token, { id: token, linked: true, kind: 'quiz', workflow: 'practice-quiz', owner: null, options: {}, sources: [], data: { attempts: [] } });
+    const w = linked.get(token), t = take(w), a = X.work.myAttempt(w);
+    w.data.questions = questions;
+    if (!a && t.mode !== 'taking') Object.assign(t, clone(FRESH), { mode: 'taking' });
+    return t.mode === 'taking' ? paperView(w, t) : gradedView(w, a, {});
+  }
+  X.quiz = { questionAt, pickReplace, pickAdd, apply, topicSet, shared: sharedQuiz };
+  /** Where the viewer stands on a quiz they started (features/work.js `cardStatus`, `goOn`): the question they are on while
+      taking it, their last score once submitted; `format` is how they take it. Null before they start — a practice only
+      opened, with nothing answered, hasn't; an exam has: its clock runs. */
   function quizStanding(w) {
-    const t = take(w);
-    if (t.mode === 'taking') { const qs = roundQs(w, t), n = qs.filter(q => t.answers[q.id] != null).length; return { label: `Question ${Math.min(n + 1, qs.length)}/${qs.length}`, tone: 'accent' }; }
-    const a = X.work.myAttempt(w);
-    return a ? { label: `${a.score}/${a.total}`, tone: 'success' } : { label: 'Not taken', tone: 'default' };
+    const t = take(w), a = X.work.myAttempt(w), format = t.format || w.options?.format;
+    if (t.mode === 'taking') { const qs = roundQs(w, t), n = qs.filter(q => t.answers[q.id] != null).length; if (n || format === 'exam') return { taking: true, at: Math.min(n + 1, qs.length), total: qs.length, format }; }
+    return a ? { correct: a.score, total: a.total, format: a.format || format } : null;
   }
 
   WORK_KINDS.quiz = {
@@ -821,7 +897,7 @@
     request: w => { const o = w.options || {}; return [o.count === 'auto' ? '' : plural(o.count || 8, 'question'), MIX[o.mix], hasRecipe(w) ? (o.format === 'exam' ? `Mock exam ${o.minutes || 15} min` : 'Practice') : ''].filter(Boolean); },
     title: quizTitle, generate: generateQuiz, render: renderQuiz, actions: quizActions, summary: quizSummary, standing: quizStanding,
     journey: quizJourney, panel: askPanel, isEmpty: data => !data.questions?.length,
-    // The paper and its answer sheet take a wider page; a private quiz's cover and graded paper are one focused column.
+    // The paper and its question list take a wider page; a private quiz's cover and graded paper are one focused column.
     // The quiet way on to other jobs shows with the graded paper, never mid-paper.
     layout: w => (take(w).mode === 'taking' ? 'paper' : isPractice(w) ? 'focus' : ''),
     showNext: (w, ctx) => isPractice(w) && ctx.isOwner && !!X.work.myAttempt(w) && take(w).mode !== 'taking' && !qb(w).manage,
@@ -919,7 +995,7 @@
     if (!secs.length) return emptyState({ icon: 'book', title: 'This guide is empty', boxed: true });
     return `<article class="guide">${secs.map(s => {
       // One control per section: Rewrite ▾ (Regenerate · Shorter · Simpler), shown on hover/focus (always on touch).
-      const acts = ctx.canEdit ? `<div class="guide-sec__acts">${btn('Rewrite', { v: 'ghost', size: 'sm', icon: 'sparkles', iconRight: 'chevron-down', menu: 'guide-rw', data: { id: w.id + ':' + s.id }, disabled: !!u.busy })}</div>` : '';
+      const acts = ctx.canEdit ? `<div class="guide-sec__acts">${btn('Rewrite', { v: 'ghost', size: 'sm', icon: 'pencil', iconRight: 'chevron-down', menu: 'guide-rw', data: { id: w.id + ':' + s.id }, disabled: !!u.busy })}</div>` : '';
       const body = u.busy === s.id ? `<div class="stack gap-8" aria-busy="true"><span class="skeleton skeleton--line" style="width:92%"></span><span class="skeleton skeleton--line" style="width:85%"></span><span class="skeleton skeleton--line" style="width:60%"></span></div>` : sectionBody(s);
       return `<section class="${cx('guide-sec', 'guide-sec--' + (s.key || 'text'))}" aria-labelledby="gs-${s.id}"><div class="guide-sec__head"><h2 class="guide-sec__title" id="gs-${s.id}">${esc(s.title)}</h2>${s.mode ? chip(s.mode === 'short' ? 'Shorter' : 'Simpler', { size: 'sm' }) : ''}<span class="grow"></span>${acts}</div><div class="guide-sec__body">${body}</div></section>`;
     }).join('')}</article>`;

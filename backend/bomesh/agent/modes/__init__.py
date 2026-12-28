@@ -5,8 +5,9 @@ instructions. The frontmatter names what New chat shows (``title``,
 ``description``, ``placeholder``, ``order``), the workspace modules the mode
 needs (``requires``), the agent tools it offers (``tools``, still narrowed by
 the turn's own gates), the skills whose full instructions every turn of it
-carries (``skills``) and the artifact kind whose templates are its starters
-(``templates``). The body, when there is one, is placed unchanged in every
+carries (``skills``) and what waits under its composer: the artifact kind whose
+templates are its starters (``templates``), or example questions of its own
+(``examples``). The body, when there is one, is placed unchanged in every
 turn's instructions; a mode without a body adds nothing to them.
 
 A ``ModeRegistry`` merges ``ModeSource``s like the ``SkillRegistry`` does
@@ -37,6 +38,8 @@ MODE_NAME_PATTERN = r"^[a-z][a-z0-9-]{0,62}$"
 MAX_TITLE_LENGTH = 40
 MAX_DESCRIPTION_LENGTH = 300
 MAX_PLACEHOLDER_LENGTH = 120
+MAX_EXAMPLES = 6
+MAX_EXAMPLE_PROMPT_LENGTH = 300
 
 TemplateKind = Literal["DRAFT", "QUIZ"]
 TEMPLATE_KINDS: tuple[TemplateKind, ...] = get_args(TemplateKind)
@@ -44,12 +47,27 @@ TEMPLATE_KINDS: tuple[TemplateKind, ...] = get_args(TemplateKind)
 _NAME = re.compile(MODE_NAME_PATTERN)
 _KEY = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 _FIELDS = frozenset(
-    {"name", "title", "description", "placeholder", "order", "requires", "tools", "skills", "templates"}
+    {
+        "name", "title", "description", "placeholder", "order",
+        "requires", "tools", "skills", "templates", "examples",
+    }  # fmt: skip
 )
+_EXAMPLE_FIELDS = frozenset({"title", "prompt", "icon", "tone"})
 
 
 class ModeValidationError(ValueError):
     """A mode file or its frontmatter is malformed, or names what the runtime lacks."""
+
+
+@dataclass(frozen=True, slots=True)
+class ModeExample:
+    """An example question New chat offers in a mode; pressing it fills the composer."""
+
+    title: str
+    prompt: str
+    #: Icon and tone names of the client's set (like a template's); it falls back when it has none.
+    icon: str | None = None
+    tone: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -71,6 +89,8 @@ class AssistantMode:
     requires: tuple[str, ...] = ()
     #: The artifact kind whose ``ListArtifactTemplates`` entries are the mode's starters.
     templates: TemplateKind | None = None
+    #: Example questions, for a mode without templates.
+    examples: tuple[ModeExample, ...] = ()
     source: str = "builtin"
 
 
@@ -232,6 +252,7 @@ def parse_mode(path: Path, *, source: str) -> AssistantMode:
         skills=_keys(data, "skills", path),
         requires=_keys(data, "requires", path),
         templates=templates,
+        examples=_examples(data, path),
         source=source,
     )
 
@@ -253,6 +274,29 @@ def _keys(data: dict[object, object], key: str, path: Path) -> tuple[str, ...]:
     return tuple(value)
 
 
+def _examples(data: dict[object, object], path: Path) -> tuple[ModeExample, ...]:
+    value = data.get("examples") or []
+    if not isinstance(value, list) or len(value) > MAX_EXAMPLES:
+        raise ModeValidationError(f"{path}: 'examples' must be a list of at most {MAX_EXAMPLES} entries")
+    if value and data.get("templates") is not None:
+        raise ModeValidationError(f"{path}: a mode has 'templates' or 'examples', not both")
+    examples: list[ModeExample] = []
+    for entry in value:
+        if not isinstance(entry, dict) or set(entry) - _EXAMPLE_FIELDS:
+            raise ModeValidationError(f"{path}: an example takes {', '.join(sorted(_EXAMPLE_FIELDS))}")
+        look = {key: entry.get(key) for key in ("icon", "tone")}
+        if not all(name is None or (isinstance(name, str) and _NAME.fullmatch(name)) for name in look.values()):
+            raise ModeValidationError(f"{path}: an example's 'icon' and 'tone' must be lowercase keys")
+        examples.append(
+            ModeExample(
+                title=_text(entry, "title", MAX_TITLE_LENGTH, path),
+                prompt=_text(entry, "prompt", MAX_EXAMPLE_PROMPT_LENGTH, path),
+                **look,
+            )
+        )
+    return tuple(examples)
+
+
 def _split_frontmatter(text: str, path: Path) -> tuple[str, str]:
     lines = text.lstrip("\ufeff").splitlines(keepends=True)
     if not lines or lines[0].strip() != "---":
@@ -270,6 +314,7 @@ __all__ = [
     "TEMPLATE_KINDS",
     "AssistantMode",
     "FilesystemModeSource",
+    "ModeExample",
     "ModeRegistry",
     "ModeSource",
     "ModeValidationError",

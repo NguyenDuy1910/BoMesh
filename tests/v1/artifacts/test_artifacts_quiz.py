@@ -1046,3 +1046,16 @@ async def test_other_kinds_keep_retrieval_and_the_model_text(
     async with sessions() as session:
         revision = await session.scalar(select(ItemRevision).where(ItemRevision.item_id == handbook.id))
     assert revision is not None and StructureManifest.parse(revision.exports) is None
+
+
+async def test_without_a_number_the_model_is_asked_for_as_many_as_the_documents_hold(
+    scene: Scene, runtime: AppRuntime, sessions: Sessions, world: World, fakes: Fakes
+) -> None:
+    facts = "\n\n".join(f"Rule {n}: a trip of {n} days needs form {n} signed by the head of unit {n}. " * 6 for n in range(1, 40))
+    long = await stored(world, sessions, fakes, scene.handbook, "Long handbook.md", facts)
+    short = await stored(world, sessions, fakes, scene.handbook, "Travel handbook.md", HANDBOOK)
+
+    for source, asked in ((long, "write 15,"), (short, "write 5,")):
+        model = quiz_model(runtime, [question()])
+        await quiz(scene, [source], generationInstructions="Difficulty: easy")
+        assert asked in str(model.requests[0])

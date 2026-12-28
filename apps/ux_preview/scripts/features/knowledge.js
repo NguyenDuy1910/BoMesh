@@ -157,8 +157,8 @@
       description are edited in place on the header and archiving is in ⋯, so there's no Settings tab. */
   function tabsFor(kb) {
     const own = kbRole(kb) === 'owner', t = [{ id: 'contents', label: 'Contents' }];
-    if (own) t.push({ id: 'access', label: 'Access', count: pendingRequests().filter(r => r.kb === kb.id).length || '', alert: true });
-    t.push({ id: 'sources', label: inLang('Sources', 'Nguồn dữ liệu'), count: D.sources.filter(s => s.kb === kb.id).length });
+    if (own) t.push({ id: 'access', label: 'Access', count: pendingRequests().filter(r => r.kb === kb.id).length });
+    t.push({ id: 'sources', label: inLang('Sources', 'Nguồn dữ liệu') });
     return t;
   }
   function unavailable() {
@@ -268,7 +268,7 @@
     const title = [p && `${plural(p, 'submission')} waiting to be processed`, n && `${plural(n, 'submission')} waiting for review`, m && `${plural(m, 'document')} couldn’t be processed`].filter(Boolean).join(' · ');
     const actions = (p || m ? btn(p ? 'Process' : 'See what failed', { v: n ? 'ghost' : 'secondary', size: 'sm', href: docsHref('processing', { kb: kb.id, ...(p ? {} : { state: 'failed' }) }) }) : '')
       + (n ? btn(`Review ${fmtNum(n)}`, { v: 'secondary', size: 'sm', href: docsHref('review', { kb: kb.id }) }) : '');
-    return `<div class="mb-12">${alertBox(m ? 'warning' : 'accent', title, '', actions, { icon: m ? 'alert' : 'clock' })}</div>`;
+    return `<div class="mb-12">${alertBox(m ? 'warning' : 'accent', title, '', actions, { icon: m ? 'alert' : 'clock', soft: !!m })}</div>`;
   }
 
   /* ═══════════════ Contents: the collection's folders and documents ═══════════════

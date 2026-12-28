@@ -58,11 +58,14 @@ async def test_the_builtin_modes_load_in_order_and_validate() -> None:
     assert [mode.name for mode in registry.modes()] == ["ask", "practice", "report"]
     registry.validate(tools=_ALL_TOOLS, skills={"quiz-writing", "student-report"})
     ask, practice, report = registry.modes()
-    # Ask is unchanged: every tool it had, no instructions, nothing preloaded.
+    # Ask: every tool, what it made can be changed there too; no instructions, nothing preloaded.
     assert (ask.instructions, ask.skills, ask.requires, ask.templates) == ("", (), (), None)
-    assert "revise_artifact" not in ask.tools
+    assert "revise_artifact" in ask.tools
     assert (practice.templates, practice.skills, practice.requires) == ("QUIZ", ("quiz-writing",), ("work",))
     assert (report.templates, report.skills, report.requires) == ("DRAFT", ("student-report",), ("work",))
+    # What waits under the composer: Ask's example questions, the others' templates.
+    assert ask.examples and not practice.examples and not report.examples
+    assert len({e.prompt for e in ask.examples}) == len(ask.examples)
     assert {"create_quiz", "revise_artifact"} <= set(practice.tools)
     assert {"create_report", "revise_artifact"} <= set(report.tools)
     assert "CẦN BỔ SUNG" in practice.instructions and "CẦN BỔ SUNG" in report.instructions
@@ -87,6 +90,10 @@ async def test_malformed_mode_files_are_refused_and_skipped(tmp_path: Path) -> N
         "notools": good.format(name="notools").replace("tools: [read_resource]", "tools: []"),
         "badkind": good.format(name="badkind") + "\ntemplates: STUDY_GUIDE",
         "notitle": good.format(name="notitle").replace("title: T", "title: ''"),
+        "noprompt": good.format(name="noprompt") + "\nexamples: [{title: A}]",
+        "badicon": good.format(name="badicon") + "\nexamples: [{title: A, prompt: B, icon: 'Not a key'}]",
+        "toomany": good.format(name="toomany") + f"\nexamples: [{', '.join(['{title: A, prompt: B}'] * 7)}]",
+        "bothkinds": good.format(name="bothkinds") + "\ntemplates: QUIZ\nexamples: [{title: A, prompt: B}]",
     }
     for name, frontmatter in cases.items():
         with pytest.raises(ModeValidationError):
@@ -104,7 +111,7 @@ async def test_the_turn_offers_the_modes_tools_narrowed_by_the_gates() -> None:
     def offered(mode: Any, *, file_work: bool = True, work_module: bool = True) -> tuple[str, ...]:
         return chat._tool_names(file_work=file_work, work_module=work_module, mode=mode)
 
-    assert offered(ask) == tuple(name for name in _ALL_TOOLS if name != "revise_artifact")
+    assert offered(ask) == _ALL_TOOLS
     assert offered(practice) == (
         "knowledge_search", "inspect_resource", "read_resource", "create_quiz", "revise_artifact",
     )

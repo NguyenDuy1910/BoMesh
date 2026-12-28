@@ -142,11 +142,9 @@ ol.rp-list { list-style: decimal; }
 
 /* ───── The panel: Check · Cover · Layout · References · Versions ───── */
 .rp-panel.split__panel { width: 392px; animation: none; }
-.rp-tabs { display: flex; flex: none; padding: 6px 8px 0; border-bottom: 1px solid var(--separator); overflow-x: auto; scrollbar-width: none; }
-.rp-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; flex: none; height: 38px; padding: 0 7px; border-radius: var(--radius-md) var(--radius-md) 0 0; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; transition: color var(--dur-fast); }
-.rp-tab:hover { color: var(--foreground); }
-.rp-tab[aria-selected="true"] { color: var(--foreground); box-shadow: inset 0 -2px 0 var(--foreground); }
-.rp-tab:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.rp-tabs { flex: none; margin: 0; padding: 0 16px; background: none; max-width: 100%; box-shadow: inset 0 -1px 0 var(--separator); }
+.rp-tabs .tabs__list { gap: 14px; }
+.rp-tabs .tabs__tab { height: 44px; font-size: var(--text-sm); }
 .rp-pane { display: flex; flex-direction: column; flex: 1 1 auto; gap: 12px; min-height: 0; padding: 16px; overflow-y: auto; }
 .rp-panel--drawer { display: flex; flex-direction: column; }
 .rp-panel--drawer .rp-tabs { padding: 0; }

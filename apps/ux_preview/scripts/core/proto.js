@@ -16,8 +16,9 @@ const JOURNEYS = [
   { ws: 'ws-northwind', who: 'member', title: 'Revise a document a reviewer sent back', run: () => go('/contributions?open=d-sub-2') },
   { ws: 'ws-northwind', who: 'member', title: 'Pick up a recent conversation', run: () => go('/chat/' + (myConvs()[0]?.id || '')) },
   { ws: 'ws-northwind', who: 'member', title: 'First-run product tour', run: () => X.startTour?.() },
-  { ws: 'ws-northwind', who: 'member', title: 'Share a conversation with a link', run: () => goThen('/chat/c1', () => A['chat-share']?.({ dataset: { id: 'c1' } })) },
-  { ws: 'ws-northwind', who: 'member', title: 'Read a conversation Ben shared with you', run: () => go('/s/sh-nw-c9') },
+  { ws: 'ws-northwind', who: 'member', title: 'Share a conversation with a link', run: () => goThen('/chat/c1', () => A['sh-share']?.({ dataset: { type: 'conversation', id: 'c1' } })) },
+  { ws: 'ws-northwind', who: 'member', title: 'Read a conversation Ben invited you to', run: () => go('/s/' + X.demoShares.conversation) },
+  { ws: 'ws-northwind', who: 'admin', title: 'Open a link that invites someone else', run: () => go('/s/' + X.demoShares.conversation) },
   { ws: 'ws-northwind', who: 'member', title: 'Join Finx from an invite link (signed out)', run: () => { S.signedIn = false; go('/s/' + X.demoShares.invite); } },
   { ws: 'ws-northwind', who: 'admin', title: 'Finish setting up knowledge (collections → classification → sources)', run: () => go(taxonomyHref()) },
   { ws: 'ws-northwind', who: 'admin', title: 'Create a collection and add files', run: () => goThen(studioHref('collections'), () => A['kb-create']?.()) },
@@ -39,7 +40,6 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'engineer', title: 'Share a guide for review', run: () => goThen('/chat', () => A['contribute']?.()) },
   { ws: 'ws-finx', who: 'engineer', title: 'Fix a contribution the lead sent back', run: () => go('/contributions?open=fx-sub-10') },
   { ws: 'ws-finx', who: 'engineer', title: 'Draft ADR-042 from earlier decisions', run: () => go('/work/w-draft-adr042') },
-  { ws: 'ws-finx', who: 'engineer', title: 'Pick up what you just read', run: () => go('/chat') },
   { ws: 'ws-finx', who: 'engineer', title: 'Keep related chats in a project', run: () => go('/projects') },
   { ws: 'ws-finx', who: 'engineer', title: 'Learning F · Switch to the AWS study group: same template, another subject', run: () => go('/space/sp-fx-aws') },
   { ws: 'ws-finx', who: 'engineer', title: 'Learning · AWS: practise a scenario question', run: () => goLearn('sp-fx-aws', 1, { step: 'practice' }) },
@@ -64,6 +64,7 @@ const JOURNEYS = [
   { ws: 'ws-finx', who: 'wsadmin', title: 'Manage the workspace’s invite links', run: () => goThen('/people', () => A['sh-invite']?.({ dataset: { type: 'workspace' } })) },
   { ws: 'ws-campus', who: 'newstudent', title: 'First week: what to ask, read and save', run: () => go('/chat') },
   { ws: 'ws-campus', who: 'student', title: 'Practise from an exam paper', run: () => go('/chat?mode=practice') },
+  { ws: 'ws-campus', who: 'student', title: 'Share a quiz with a link', run: () => goThen('/work/w-ute-pr-c5', () => A['sh-share']?.({ dataset: { type: 'work', id: 'w-ute-pr-c5' } })) },
   { ws: 'ws-campus', who: 'student', title: 'Find a form on the university map (faculty › department › major)', run: () => go('/knowledge/map') },
   { ws: 'ws-campus', who: 'lecturer', title: 'Look after your department’s materials on the knowledge map', run: () => go('/knowledge/map') },
   { ws: 'ws-campus', who: 'campusadmin', title: 'Check how faculties, offices and forms are organised', run: () => go('/knowledge/map') },
@@ -76,6 +77,8 @@ const JOURNEYS = [
   { ws: 'ws-campus', who: 'applicant', title: 'Open a document link signed out, sign in to read it', run: () => { visitUte(); go('/doc/' + (sharedPool()[0]?.id || '')); } },
   { ws: 'ws-campus', who: 'applicant', title: 'Ask the assistant as a visitor', run: () => { visitUte(); go('/chat'); } },
   { ws: 'ws-campus', who: 'applicant', title: 'Join UTE while signed in, then ask about admissions', run: () => { utePublic(true); leaveWorkspace('ws-campus'); go('/chat'); } },
+  { ws: 'ws-campus', who: 'applicant', title: 'Practise a shared quiz without signing in', run: () => { S.signedIn = false; go('/s/' + X.demoShares.quiz); } },
+  { ws: 'ws-campus', who: 'applicant', title: 'Read a shared report without signing in', run: () => { S.signedIn = false; go('/s/' + X.demoShares.report); } },
   { ws: 'ws-campus', who: 'lecturer', title: 'Learning A · Create a learning community: template, documents, AI setup', run: () => goThen('/spaces', () => A['sp-create']?.({ dataset: {} })) },
   { ws: 'ws-campus', who: 'lecturer', title: 'Learning state 1 · New community, no documents yet', run: () => demoLearning({ name: 'Ôn thi Xác suất thống kê', purpose: 'Ôn thi cuối kỳ Xác suất thống kê từ bài giảng và đề các năm.' }) },
   { ws: 'ws-campus', who: 'lecturer', title: 'Learning state 2 · Documents added, AI setup in progress (one scan unreadable)', run: () => demoLearning({ name: 'Toán rời rạc – Lớp 23CLC', purpose: 'Hiểu chắc sáu chương và luyện dạng bài của đề cuối kỳ.', docs: TRR_SEED, uploads: ['ute-up-scan', 'ute-up-notes'] }) },
@@ -143,7 +146,7 @@ function renderProto() {
     ${personasForWs(S.ws).map(v => pb(personaLabel(v), 'proto-persona', { value: v, pressed: S.persona === v })).join('')}
     <span class="proto__sep"></span>
     ${pb(stateable ? ({ live: 'Live', loading: 'Loading', empty: 'Empty', error: 'Error' })[S.navLoading ? 'loading' : S.pageState] : 'State', '', { menu: 'proto-state', icon: 'layers' })}
-    ${pb((S.revealMode || 'new') === 'new' ? 'Answers: new' : 'Answers: current', '', { menu: 'proto-reveal', icon: 'sparkles', tip: 'How an answer appears while it is written' })}
+    ${pb((S.revealMode || 'new') === 'new' ? 'Answers: new' : 'Answers: current', '', { menu: 'proto-reveal', icon: 'eye', tip: 'How an answer appears while it is written' })}
     ${pb('', '', { menu: 'proto-appearance', icon: 'palette', tip: 'Mode and theme' })}
     ${pb(S.lang.toUpperCase(), '', { menu: 'lang', icon: 'globe', tip: 'Interface language' })}
     ${pb('', 'proto-device', { value: 'desktop', icon: 'monitor', pressed: S.device === 'desktop', tip: 'Desktop' })}

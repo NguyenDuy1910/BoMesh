@@ -1,4 +1,4 @@
-import { QUIZ_KEYS, type QuizFormat, type QuizGrade } from "./quiz";
+import { QUIZ_KEYS, type QuizFormat, type QuizGrade, type QuizKey } from "./quiz";
 
 /**
  * Taking a quiz: the rules of one attempt, apart from React and storage events.
@@ -146,6 +146,12 @@ export function gradeAnswers(a: Attempt, quiz: readonly { id: string; number: nu
   });
 }
 
+/** Grades what is final with a key at hand (a quiz behind a shared link carries its own) instead of asking GradeQuiz. */
+export function gradeWithKey(a: Attempt, key: QuizKey): Attempt {
+  const ids = toGrade(a).filter((id) => id in key);
+  return ids.length ? reduceAttempt(a, { type: "graded", round: a.round, grades: Object.fromEntries(ids.map((id) => [id, { ...key[id], correct: a.answers[id] === key[id].answer }])) }) : a;
+}
+
 /** How a question stands in an attempt: unanswered, answered and waiting for its grade, or what the grade said. */
 export function verdict(a: Attempt, q: { id: string }): "right" | "wrong" | "unanswered" | "pending" {
   if (!(q.id in a.answers)) return "unanswered";
@@ -201,10 +207,14 @@ export function resultByTopic(a: Attempt, quiz: readonly Asked[]): (Score & { to
  *  it, or the round's score once submitted and graded. */
 export type Standing = { taking: true; at: number; total: number } | { taking: false; correct: number; total: number };
 
-/** The standing of an attempt; `null` while a submitted paper still waits for its grades. */
+/** The standing of an attempt; `null` while a submitted paper still waits for its grades, and for a practice only opened,
+ *  with nothing answered (an exam has started: its clock runs). */
 export function standingOf(a: Attempt): Standing | null {
   const total = a.questions.length;
-  if (!a.submitted) return { taking: true, at: Math.min(Object.keys(a.answers).length + 1, total), total };
+  if (!a.submitted) {
+    const answered = Object.keys(a.answers).length;
+    return answered || a.mode === "exam" ? { taking: true, at: Math.min(answered + 1, total), total } : null;
+  }
   return isGraded(a) ? { taking: false, correct: a.questions.filter((id) => verdict(a, { id }) === "right").length, total } : null;
 }
 

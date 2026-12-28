@@ -1,9 +1,8 @@
 """Conversations (``workspaces/{w}/conversations/{c}``): CRUD, undelete and the converse turn.
 
 Conversations are owner-private: every method needs its workspace permission,
-then a conversation owned by someone else is PERMISSION_DENIED, except the
-reads (Get, ListMessages, GetMessage) for someone a live share of it resolves
-for (``readable_conversation``).
+then a conversation owned by someone else is PERMISSION_DENIED. Others read one
+only through a link its owner made (``sharing/content.py``).
 """
 
 from __future__ import annotations
@@ -50,6 +49,7 @@ from bomesh.services.conversations.scope import (
     require_edit_artifact,
     require_scope,
     retrieval_roots,
+    scope_entries,
 )
 from bomesh.services.kernel.audit import Audit
 from bomesh.services.kernel.context import RequestContext
@@ -58,7 +58,6 @@ from bomesh.services.kernel.listing import ListQuery
 from bomesh.services.kernel.retention import require_restorable
 from bomesh.services.kernel.workspaces import WorkspaceResolver, available_modes, module_enabled
 from bomesh.services.workspaces.settings import assistant_settings
-from bomesh.services.workspaces.shares import conversation_shared_with
 
 if TYPE_CHECKING:
     from bomesh.runtime import AppRuntime
@@ -103,6 +102,7 @@ class ConversationResourceService:
         pinned: bool,
         scope_collections: Sequence[str],
         scope_spaces: Sequence[str],
+        scope_documents: Sequence[str],
         request_id: UUID | None,
         validate_only: bool,
         mode: str | None = None,
@@ -135,13 +135,17 @@ class ConversationResourceService:
                         "displayName": title,
                         "pinned": pinned,
                         "mode": key_of_mode,
-                        "scope": {"collections": list(scope_collections), "spaces": list(scope_spaces)},
+                        "scope": {
+                            "collections": list(scope_collections),
+                            "spaces": list(scope_spaces),
+                            "documents": list(scope_documents),
+                        },
                     },
                 )
                 if (replayed := await idempotency.replay(key)) is not None:
                     return await _record(session, ctx, await load_conversation(session, ctx, workspace_id, replayed.rsplit("/", 1)[-1]))
-            collections, spaces = await require_scope(
-                session, ctx, workspace_id, scope_collections, scope_spaces
+            collections, spaces, documents = await require_scope(
+                session, ctx, workspace_id, scope_collections, scope_spaces, scope_documents
             )
             taken = await session.scalar(
                 select(Conversation.id).where(
@@ -162,6 +166,7 @@ class ConversationResourceService:
                 mode=key_of_mode,
                 scope_collection_ids=list(collections),
                 scope_space_ids=list(spaces),
+                scope_document_ids=list(documents),
                 state={},
                 created_at=now,
                 updated_at=now,
@@ -177,11 +182,11 @@ class ConversationResourceService:
             return await _record(session, ctx, row)
 
     async def get(self, ctx: RequestContext, workspace_id: UUID, code: str) -> ConversationRecord:
-        """The caller's conversation (deleted included), or one shared with them."""
+        """The caller's conversation, deleted included."""
         await self._resolver.open(ctx, WorkspaceRef(workspace_id), "conversations.get", write=False)
         async with transaction_scope(self._sessions) as session:
-            row, owner = await readable_conversation(session, ctx, workspace_id, code)
-            return await _record(session, ctx, row, owner=owner)
+            row = await load_conversation(session, ctx, workspace_id, code)
+            return await _record(session, ctx, row)
 
     async def list(
         self, ctx: RequestContext, workspace_id: UUID, query: ListQuery
@@ -208,7 +213,8 @@ class ConversationResourceService:
         code: str,
         changes: Mapping[str, Any],
     ) -> ConversationRecord:
-        """``changes`` keyed by mask path: ``displayName``, ``pinned``, ``scope.collections``, ``scope.spaces``."""
+        """``changes`` keyed by mask path: ``displayName``, ``pinned``, ``scope.collections``,
+        ``scope.spaces``, ``scope.documents``."""
         await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.update", write=True
         )
@@ -218,24 +224,26 @@ class ConversationResourceService:
                 row.conversation_name = _display_name(changes["displayName"])
             if "pinned" in changes:
                 row.pinned = bool(changes["pinned"])
-            if "scope.collections" in changes or "scope.spaces" in changes:
+            if not changes.keys().isdisjoint(("scope.collections", "scope.spaces", "scope.documents")):
                 current = await _record(session, ctx, row)
-                collections, spaces = await require_scope(
+                collections, spaces, documents = await require_scope(
                     session,
                     ctx,
                     workspace_id,
                     _scope_change(changes, "scope.collections", current.scope_collections),
                     _scope_change(changes, "scope.spaces", current.scope_spaces),
+                    _scope_change(changes, "scope.documents", current.scope_documents),
                 )
                 row.scope_collection_ids = list(collections)
                 row.scope_space_ids = list(spaces)
+                row.scope_document_ids = list(documents)
             row.updated_at = datetime.now(UTC)
             await session.flush()
             await _audit(session, ctx, workspace_id, "UpdateConversation", conversation_name(workspace_id, code))
             return await _record(session, ctx, row)
 
     async def delete(self, ctx: RequestContext, workspace_id: UUID, code: str) -> ConversationRecord:
-        """Soft-delete; its live share stops resolving until ``:undelete``."""
+        """Soft-delete; a link to it stops opening until ``:undelete``."""
         await self._resolver.open(
             ctx, WorkspaceRef(workspace_id), "conversations.delete", write=True
         )
@@ -319,6 +327,7 @@ class ConversationResourceService:
         message_id = uuid4()
         turn = TurnRequest(
             conversation_id=row.id,
+            conversation=code,
             question_id=question_id,
             message_id=message_id,
             text=text,
@@ -327,6 +336,7 @@ class ConversationResourceService:
             replace_from=replace_from,
             collection_ids=roots,
             document_ids=documents,
+            scope_ids=scope_entries(ctx, row, roots, documents),
             workspace_instructions=_workspace_instructions(
                 assistant.instructions, assistant.answer_length
             ),
@@ -393,36 +403,6 @@ async def load_conversation(
     return row
 
 
-async def readable_conversation(
-    session: AsyncSession, ctx: RequestContext, workspace_id: UUID, code: str
-) -> tuple[Conversation, bool]:
-    """``(conversation, caller is its owner)`` for a read-only method.
-
-    The owner reads it, deleted included. Anyone else reads a live
-    conversation only when a live share targeting it resolves for them
-    (``conversation_shared_with``); a deleted conversation is NOT_FOUND to
-    them, and no share is PERMISSION_DENIED.
-    """
-    row = await session.scalar(
-        select(Conversation).where(
-            Conversation.tenant_id == workspace_id, Conversation.code == code
-        )
-    )
-    name = conversation_name(workspace_id, code)
-    if row is None:
-        raise NotFound(f"Resource '{name}' was not found.")
-    if row.owner_user_id == ctx.user_id:
-        return row, True
-    if row.deleted_at is not None:
-        raise NotFound(f"Resource '{name}' was not found.")
-    if not await conversation_shared_with(
-        session, conversation_id=row.id, user_id=ctx.user_id, tenant_id=workspace_id
-    ):
-        raise PermissionDenied(f"Conversation '{name}' was not shared with you.")
-    return row, False
-
-
-
 async def live_conversation(
     session: AsyncSession, ctx: RequestContext, workspace_id: UUID, code: str
 ) -> Conversation:
@@ -453,17 +433,13 @@ def _owned(workspace_id: UUID, user_id: UUID, *, show_deleted: bool) -> Select[t
 
 
 async def _record(
-    session: AsyncSession, ctx: RequestContext, row: Conversation, *, owner: bool = True
+    session: AsyncSession, ctx: RequestContext, row: Conversation
 ) -> ConversationRecord:
-    """A shared reader (``owner=False``) gets neither the answer preview nor the
-    outdated sources: they are not re-filtered for them."""
     return ConversationRecord.of(
         row,
         await _space_names(session, row.tenant_id, row.scope_space_ids),
-        await _answer_snippets(session, [row.id]) if owner else {},
-        await outdated_sources(session, ctx.authorizer, ctx.principal, row.tenant_id, [row.id])
-        if owner
-        else None,
+        await _answer_snippets(session, [row.id]),
+        await outdated_sources(session, ctx.authorizer, ctx.principal, row.tenant_id, [row.id]),
     )
 
 
@@ -577,6 +553,5 @@ __all__ = [
     "ConversationResourceService",
     "live_conversation",
     "load_conversation",
-    "readable_conversation",
     "require_live",
 ]

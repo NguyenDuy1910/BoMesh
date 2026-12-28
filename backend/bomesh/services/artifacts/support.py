@@ -31,12 +31,14 @@ from bomesh.services.artifacts.artifact_store import (
     artifact_name,
     artifact_states,
     cells_of,
+    current_outlines,
     current_revision_numbers,
     load_artifact,
     matrix_keys,
     source_ids,
     source_ids_of,
 )
+from bomesh.services.artifacts.outline import outline_record
 from bomesh.services.artifacts.records import (
     ArtifactRecord,
     CellRecord,
@@ -396,6 +398,7 @@ async def artifact_records(
         ],
     )
     revisions = await current_revision_numbers(session, ids)
+    outlines = await current_outlines(session, ids)
     states = await artifact_states(session, ids)
     spaces = await space_codes(session, (a.space_id for _, a in rows if a.space_id))
     conversations = await conversation_codes(
@@ -446,6 +449,8 @@ async def artifact_records(
                 delete_time=item.deleted_at,
                 purge_time=purge_time(item.deleted_at),
                 library_item=copies.get(item.id),
+                # Its words come from the text: withheld with it.
+                outline=outline_record(outlines.get(item.id)) if len(shown) == len(sources[item.id]) else None,
             )
         )
     return records

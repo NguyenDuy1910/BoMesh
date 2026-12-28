@@ -94,6 +94,12 @@ class SandboxWorkspace:
         return tuple(self._exported.values())
 
     @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        # Files stay in the conversation's sandbox: any turn that uses it may read them again.
+        files = self._state.materialized_files if self._state is not None and self.bound else ()
+        return tuple(dict.fromkeys(file.resource_id for file in files))
+
+    @property
     def bound(self) -> bool:
         """Whether this request already uses a container (no claim needed)."""
 

@@ -216,9 +216,9 @@
     const firstRequest = tab === 'mine' && !myRows.length;
     const head = pageHeader({ title: 'Requests', actions: firstRequest ? '' : btn('New request', { v: 'primary', icon: 'plus', act: 'rq-new' }) });
     const tb = hasQueue ? contextBar(tabs([
-      { id: 'mine', label: 'My requests', count: myRows.filter(isOpen).length || '' },
-      { id: 'queue', label: 'Queue', count: q.filter(r => ACTIONABLE.includes(r.status)).length || '', alert: q.some(overdue) },
-    ], tab, '/requests')) : '';
+      { id: 'mine', label: 'My requests' },
+      { id: 'queue', label: 'Queue', count: q.filter(r => ACTIONABLE.includes(r.status)).length, tone: q.some(overdue) ? 'danger' : 'accent' },
+    ], tab, '/requests'), tab === 'queue' && S.pageState !== 'error' ? queueSwitch('rqQ', 'sm') : '') : '';
     // The staff queue is a table and takes the full width; your own requests are a short list in the centred column.
     return `<div class="${cx('page', tab === 'queue' && 'page--wide', 'rq-page')}">${head}${tb}${tab === 'queue' ? queueView(q) : mineView(myRows)}</div>`;
   };
@@ -244,11 +244,13 @@
 
   const OPEN_STATUS_OPTS = [['submitted', 'Submitted'], ['in_review', 'In review'], ['needs_info', 'Waiting for reply'], ['approved', 'Approved']];
   const CLOSED_STATUS_OPTS = [['completed', 'Done'], ['declined', 'Declined'], ['withdrawn', 'Withdrawn']];
+  const queueUi = key => { const u = ui(key, { view: 'open', sel: {} }); if (u.view === 'done') u.view = 'closed'; return u; };
+  /** Open or closed: an option of the queue, so it sits at the end of the page's tab row (above the table in a space). */
+  const queueSwitch = (key, size) => seg({ value: queueUi(key).view, options: [['open', 'Open'], ['closed', 'Closed']], act: 'rq-q-view', data: { ui: key }, label: 'Show', size });
   /** The one staff queue. space: scoped to one space (its Requests/Questions tab) — same table, SLA, assignee and bulk actions. */
   function queueView(q, { space } = {}) {
     const key = space ? 'rqQ_' + space : 'rqQ';
-    const u = ui(key, { view: 'open', sel: {} });
-    if (u.view === 'done') u.view = 'closed';
+    const u = queueUi(key);
     const spaces = space ? [] : staffSpaces();
     const inView = q.filter(r => (u.view === 'closed' ? !isOpen(r) : isOpen(r)));
     const filtering = !!(u.q || u.space || u.status || u.type);
@@ -265,7 +267,7 @@
       ${typeOpts.length > 1 ? filterButton('Type', key, 'type', typeOpts) : ''}
       ${clearFilters(key, ['space', 'status', 'type'])}
       ${filtering && !S.navLoading && S.pageState === 'live' ? `<span class="toolbar__end t-sm muted num">${plural(rows.length, 'request')}</span>` : ''}` : '';
-    const toolbar = `<div class="toolbar">${seg({ value: u.view, options: [['open', 'Open'], ['closed', 'Closed']], act: 'rq-q-view', data: { ui: key }, label: 'Show' })}${filters}</div>`;
+    const toolbar = space || filters ? `<div class="toolbar">${space ? queueSwitch(key) : ''}${filters}</div>` : '';
     const empty = () => u.view === 'closed'
       ? emptyState({ icon: 'archive', boxed: true, compact: !!space, title: 'Nothing closed yet', desc: 'Requests you approve, decline or answer move here.' })
       : emptyState({ icon: 'check-circle', tone: 'success', boxed: true, compact: !!space, title: 'Your queue is clear', desc: space ? 'New requests and questions for this space show up here.' : 'New requests and questions for your spaces show up here.' });
@@ -552,7 +554,7 @@
       title: sp.type === 'course' ? `Ask the ${sp.code || sp.name} teaching team` : `Ask ${sp.name}`, size: 'md', icon: 'message',
       desc: esc(note),
       body: `${field({ id: 'rq-ask-q', label: 'Your question', required: true, error: f.err, desc: aboutT ? esc(`About ${aboutT.name}`) : 'Say what you already tried, so they can answer in one go.', control: textarea({ id: 'rq-ask-q', bind: 'rqAsk.text', value: f.text, rows: 5, placeholder: 'What do you want to know?', invalid: !!f.err, attrs: `data-autofocus ${f.busy ? 'disabled' : ''}` }) })}
-        ${tried ? `<div class="rq-ai mt-16">${ic('sparkles', 'i-sm')}<div class="grow"><div class="rq-ai__label">Sent along: what the assistant found</div><p>${esc(tried)}</p></div></div>` : ''}`,
+        ${tried ? `<div class="rq-ai mt-16">${ic('bot', 'i-sm')}<div class="grow"><div class="rq-ai__label">Sent along: what the assistant found</div><p>${esc(tried)}</p></div></div>` : ''}`,
       footStart: who,
       foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: f.busy }) + btn('Send question', { v: 'primary', icon: 'send', act: 'rq-ask-send', loading: f.busy, id: 'rq-ask-send' }),
     };
@@ -580,7 +582,7 @@
       const text = m.text === 'Submitted.' ? (isQ(r) ? `asked ${teamWord(sp)}` : 'submitted this request') : m.text;
       const icon = m.text === 'Submitted.' ? 'send' : /withdrew/.test(m.text) ? 'undo' : /assign|took/.test(m.text) ? 'user' : 'clock';
       const submitted = m.text === 'Submitted.';
-      const ai = submitted && r.aiTried ? `<div class="rq-ai rq-ai--thread">${ic('sparkles', 'i-sm')}<div class="grow"><div class="rq-ai__label">What the assistant found</div><p>${esc(r.aiTried)}</p></div></div>` : '';
+      const ai = submitted && r.aiTried ? `<div class="rq-ai rq-ai--thread">${ic('bot', 'i-sm')}<div class="grow"><div class="rq-ai__label">What the assistant found</div><p>${esc(r.aiTried)}</p></div></div>` : '';
       // What was asked sits right under "submitted": staff read it before they decide, requesters see what they sent.
       const asked = submitted ? answersList(r) : '';
       return `<div class="rq-event"><span class="rq-event__icon">${ic(icon, 'i-sm')}</span><span class="grow"><span class="medium fg">${esc(who)}</span> ${esc(text)}${stChip ? ` ${stChip}` : ''}</span><time class="rq-time" data-tip="${esc(fmtDateTime(m.at))}" datetime="${new Date(m.at).toISOString()}">${esc(rel(m.at))}</time></div>${asked}${ai}`;

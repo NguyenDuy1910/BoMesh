@@ -2,13 +2,12 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Plus, RotateCcw } from "lucide-react";
+import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
-import { FileIcon } from "@/components/ui/FileIcon";
 import { chatText } from "@/i18n/messages/chat";
 import { resourceId } from "@/lib/api/client";
 import { useAppear } from "@/lib/appear";
@@ -17,8 +16,7 @@ import { useLang, useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
 import { templatesQuery, useComposerFiles } from "@/modules/artifacts";
-import { batchGetItems, itemName, type Item } from "@/modules/knowledge/api";
-import { useItemsByName, useRecentItems } from "@/modules/knowledge/queries";
+import { batchGetItems, itemName } from "@/modules/knowledge/api";
 import { GettingStarted } from "@/modules/onboarding/components/GettingStarted";
 import { useOnboarding, type StartSteps } from "@/modules/onboarding/model";
 import { conversationTitle, usePinnedConversations, useRecentConversations, type Conversation } from "@/modules/projects";
@@ -29,6 +27,7 @@ import { modeKeyOf, modeHref, setNewChatStart, templateRequest } from "../newCha
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
 import { setDraft } from "./Composer";
+import { ExampleQuestions } from "./ExampleQuestions";
 import { ModeStarts } from "./ModeStarts";
 import { focusComposer, NewChatBox, useChatMode } from "./NewChatBox";
 
@@ -38,14 +37,15 @@ const PAYLOAD_KEYS = ["q", "send", "scope", "space", "doc", "project", "template
 /**
  * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line; a new member's name), one lead line
  * (the chosen mode's description; a new member in the default mode: what the workspace is for), the mode tabs and the
- * composer, then what fits the mode under it: a mode with templates shows them as quick starts; the others keep Ask's
- * suggestions, Getting started for new members (modules/onboarding), what you just read as one-click context, and — when
- * some exist — the conversations whose answers rely on documents that changed since. All your conversations are the
- * sidebar's Recent list. The heading and the modes are final at the first paint when the assistant was kept with the
- * workspace context (only a context kept before it held the assistant holds them, then fades them in). What lands under
- * the composer only ever appends below and fades in (`UnderComposer`). Until the member's read model has loaded the
- * canvas is busy (the product tour waits for it). A visitor gets the welcome line, the composer (sending asks them to
- * sign in) and the assistant's starters; nothing of their own.
+ * composer, then what fits the mode under it: a mode with templates shows them as quick starts; the others show example
+ * questions (`ExampleQuestions`: text that came with the assistant, no document is read), Getting started for new
+ * members (modules/onboarding), and — when some exist — the conversations whose answers rely on documents that changed
+ * since. All your conversations are the sidebar's Recent list. The heading, the modes and the questions are final at
+ * the first paint when the assistant was kept with the workspace context (only a context kept before it held the
+ * assistant holds them, then fades them in). What lands under them only ever appends below and fades in
+ * (`UnderExamples`). Until a new member's steps have loaded the canvas is busy (the product tour waits for it). A
+ * visitor gets the same heading, modes, composer (sending asks them to sign in) and what waits under it; nothing of
+ * their own.
  *
  * The address: `mode` is the assistant mode's key (absent: the default) and stays, so a mode can be linked, reloaded and
  * left with Back. Everything else is taken once, then removed: `q` is the composer's text (`send=1` sends it at once),
@@ -134,14 +134,14 @@ export function ChatHome() {
   }, [search, router, client, ws, hasModule, start, files, visitor]);
 
   const name = session?.user.displayName || member?.displayName || session?.user.email || "";
-  const loading = visitor ? assistant.isPending : onboarding.home.isPending || assistant.isPending;
+  const loading = assistant.isPending || onboarding.pending;
   const isNew = onboarding.isNew;
   const fresh = isNew && (!mode || mode.key === modes[0]?.key);
   /* Only a workspace context kept before it held the assistant leaves the welcome line and the lead to arrive (held,
      then faded in). */
   const welcomeIn = useAppear(assistant.isPending);
   const title = isNew ? t.home.welcome({ name }) : assistant.isPending ? "\u00a0" : assistant.data?.welcomeMessage || t.home.ask;
-  const lead = fresh ? t.home.lead({ name: workspace.displayName ?? "" }) : mode?.description || (modesPending && !visitor ? "\u00a0" : "");
+  const lead = fresh ? t.home.lead({ name: workspace.displayName ?? "" }) : mode?.description || (modesPending ? "\u00a0" : "");
   return (
     <div className="chat-canvas" aria-busy={loading}>
       {/* The welcome is this page's heading: the top row stays empty. */}
@@ -151,11 +151,14 @@ export function ChatHome() {
         <h1 className={clsx("chat-canvas__title", !isNew && welcomeIn)}>{title}</h1>
         {lead ? <p className={clsx("chat-canvas__lead", !fresh && welcomeIn)}>{lead}</p> : null}
         <NewChatBox autoFocus />
-        {visitor ? null : mode?.templateKind ? (
+        {mode?.templateKind ? (
           /* A mode with templates: nothing competes with the box; its templates wait under it as quick starts. */
           <ModeStarts kind={mode.templateKind} />
         ) : (
-          <UnderComposer settled={!loading} starting={onboarding.starting} steps={onboarding.steps} onHide={onboarding.setHidden} />
+          <>
+            <ExampleQuestions mode={mode} />
+            {visitor ? null : <UnderExamples settled={!loading} starting={onboarding.starting} steps={onboarding.steps} onHide={onboarding.setHidden} />}
+          </>
         )}
       </div>
     </div>
@@ -163,66 +166,21 @@ export function ChatHome() {
 }
 
 /**
- * What lands under Ask's composer after the first paint, in a fixed order — Getting started (a new member who hasn't
- * hidden it), what you just read, the conversations to review — each shown only once everything above it has settled
- * (`settled`: the member's read model and the assistant, which also fill the suggestions row and Getting started's
- * steps), so an arrival only ever appends below and nothing already painted moves. Every read starts at once; only the
- * showing waits. What arrives fades in (`useAppear`).
+ * What lands under Ask's example questions after the first paint, in a fixed order — Getting started (a new member who
+ * hasn't hidden it), the conversations to review — each shown only once everything above it has settled (`settled`: the
+ * assistant and Getting started's steps), so an arrival only ever appends below and nothing already painted moves. What
+ * arrives fades in (`useAppear`).
  */
-function UnderComposer({ settled, starting, steps, onHide }: { settled: boolean; starting: boolean; steps: StartSteps; onHide: (hidden: boolean) => void }) {
-  const t = useMessages(chatText);
-  const justRead = useJustRead();
+function UnderExamples({ settled, starting, steps, onHide }: { settled: boolean; starting: boolean; steps: StartSteps; onHide: (hidden: boolean) => void }) {
   const review = useToReview();
   const startIn = useAppear(!settled);
-  const justReadIn = useAppear(!settled || justRead.pending);
-  const reviewIn = useAppear(!settled || justRead.pending || review.pending);
+  const reviewIn = useAppear(!settled || review.pending);
   if (!settled) return null;
   return (
     <>
       {starting ? <GettingStarted className={startIn} steps={steps} onHide={onHide} /> : null}
-      {justRead.docs.length ? <JustRead className={justReadIn} label={t.home.justRead} docs={justRead.docs} /> : null}
-      {!justRead.pending && review.stale.length ? <ToReview className={reviewIn} stale={review.stale} /> : null}
+      {review.stale.length ? <ToReview className={reviewIn} stale={review.stale} /> : null}
     </>
-  );
-}
-
-/** Up to three documents you opened lately, not already attached, and whether they are still loading. */
-function useJustRead(): { docs: Item[]; pending: boolean } {
-  const files = useComposerFiles("new");
-  const recent = useRecentItems(8);
-  const loaded = useItemsByName((recent.data ?? []).map((r) => r.item));
-  const attached = new Set(files.files.map((f) => f.item));
-  const docs = (recent.data ?? [])
-    .flatMap((r) => (r.item ? (loaded.items.get(r.item) ?? []) : []))
-    .filter((i) => i.itemKind === "DOCUMENT" && !attached.has(i.name))
-    .slice(0, 3);
-  return { docs, pending: recent.isPending || loaded.isPending };
-}
-
-/** What you just read, as one-click context for the next question (preview `chat-ref`). */
-function JustRead({ label, docs, className }: { label: string; docs: Item[]; className?: string }) {
-  const files = useComposerFiles("new");
-  return (
-    <div className={clsx("chat-context", className)} role="group" aria-label={label}>
-      <span className="chat-context__label">{label}</span>
-      {docs.map((d) => (
-        <button
-          key={d.name}
-          type="button"
-          className="chat-context__doc"
-          onClick={() => {
-            files.addRefs([d]);
-            focusComposer();
-          }}
-        >
-          <FileIcon size="sm" mime={d.document?.mimeType} name={d.document?.fileName ?? d.displayName} />
-          <span className="truncate" title={d.displayName} translate="no">
-            {d.displayName}
-          </span>
-          <Plus className="i i-xs" aria-hidden />
-        </button>
-      ))}
-    </div>
   );
 }
 

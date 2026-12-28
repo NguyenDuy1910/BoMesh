@@ -30,9 +30,10 @@ Plan
   the sources. Infer the type from the words ("khóa luận", "báo cáo thực tập",
   "tiểu luận", "báo cáo môn …"); a type the user names is a report template:
   pass its key as type, else auto.
-- Sources: the documents the user attached or named; otherwise search the
-  workspace for the topic. Read the main ones so you know which part of the
-  outline each can support (at most ten documents).
+- Sources: the documents the user attached or named; files they have ("the
+  files I uploaded") or a folder the conversation covers are listed and chosen
+  by name; otherwise search the workspace for the topic. Read the main ones so
+  you know which part of the outline each can support (at most ten documents).
 - The user's own unfinished text, when attached, is continued, never rewritten:
   pass it as the draft; its headings and wording stay.
 - A department's sample file, when attached, sets the page layout: read its

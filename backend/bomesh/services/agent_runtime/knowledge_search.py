@@ -23,7 +23,11 @@ from bomesh.services.agent_runtime import (
     AgentKnowledgeSearchResult,
 )
 
-_EMPTY_CONTENT = "No matching access-permitted enterprise documents were found."
+_EMPTY_CONTENT = (
+    "No matching access-permitted enterprise documents were found. Search covers only "
+    "indexed documents: files the user uploaded, and others not indexed yet, are found by "
+    "listing their collection with read_resource."
+)
 _TIMEOUT_ERROR = "Knowledge search timed out. Please try again."
 _FAILURE_ERROR = "Knowledge search is temporarily unavailable. Please try again."
 _READING_INTRODUCTION = (

@@ -194,7 +194,7 @@
     if (tab === 'mine') {
       const kinds = spaceTypeIds().map(t => spaceType(t).plural.toLowerCase());
       const browse = useTabs ? btn('Browse ' + spaceType(spaceTypeIds()[0]).plural.toLowerCase(), { href: '/spaces?tab=' + spaceTypeIds()[0] }) : '';
-      return emptyState({ icon: 'layers', title: 'You’re not in any spaces yet', desc: `Spaces bring people, materials and work together by ${esc(kinds.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`, actions: (canCreate ? btn('Create space', { v: 'primary', icon: 'plus', act: 'sp-create' }) : '') + browse, boxed: true });
+      return emptyState({ icon: 'spaces', title: 'You’re not in any spaces yet', desc: `Spaces bring people, materials and work together by ${esc(kinds.join(', ').replace(/, ([^,]*)$/, ' and $1'))}.`, actions: (canCreate ? btn('Create space', { v: 'primary', icon: 'plus', act: 'sp-create' }) : '') + browse, boxed: true });
     }
     const t = spaceType(tab);
     return emptyState({ icon: t.icon, title: `No ${t.plural.toLowerCase()} yet`, desc: esc(t.desc), actions: canCreate ? btn(`Create ${t.label.toLowerCase()}`, { v: 'primary', icon: 'plus', act: 'sp-create', data: { type: tab } }) : '', boxed: true });
@@ -266,7 +266,7 @@
       <div class="sp-wiz__sum"><p class="ln-label">${esc('What happens next')}</p><p>${esc(nDocs ? inLang(`BoMesh reads the ${plural(nDocs, 'document')} and organizes learning units with their sources and practice. You can adjust them afterwards; you don’t have to.`, `BoMesh đọc ${nDocs} tài liệu và sắp xếp thành các phần học kèm nguồn và câu luyện tập. Bạn có thể điều chỉnh sau, không bắt buộc.`) : 'The community opens empty, with a place to add documents. Learning content appears once there is something to learn from.')}</p></div>`;
     const last = f.step === CREATE_STEPS.length - 1;
     return {
-      title: 'Create a community', size: 'lg', icon: 'layers',
+      title: 'Create a community', size: 'lg', icon: 'spaces',
       desc: steps,
       body: [about, docs, access][f.step],
       footStart: last ? `You’ll be its ${esc(lead.toLowerCase())}.` : f.step === 1 && nDocs ? esc(inLang(`${plural(nDocs, 'document')} selected`, `Đã chọn ${nDocs} tài liệu`)) : f.step === 1 ? esc('Prototype: “Browse files” adds sample files.') : '',
@@ -339,7 +339,7 @@
   /* ═══════════════════════════ Space page ═══════════════════════════ */
   function unavailable() {
     crumbs([{ label: 'Spaces', to: '/spaces' }, { label: 'Not available' }]);
-    return `<div class="page">${emptyState({ icon: 'layers', title: 'This space isn’t available', desc: 'It may have been archived, or it’s private.', actions: btn('Browse spaces', { v: 'primary', href: '/spaces' }), boxed: true })}</div>`;
+    return `<div class="page">${emptyState({ icon: 'spaces', title: 'This space isn’t available', desc: 'It may have been archived, or it’s private.', actions: btn('Browse spaces', { v: 'primary', href: '/spaces' }), boxed: true })}</div>`;
   }
   function metaLine(sp) { return [spaceType(sp.type).label, sp.code, sp.term, sp.schedule].filter(Boolean).map(esc).join(' · '); }
   function peopleLine(sp, link) {
@@ -384,7 +384,7 @@
     t.push({ id: 'overview', label: 'Learning', icon: 'graduation' }, { id: 'documents', label: 'Documents', icon: 'files' });
     if (visitor) return t;
     t.push({ id: 'discussions', label: 'Discussion', icon: 'message' });
-    if (hasModule('work')) t.push({ id: 'work', label: 'Work', icon: 'layers' });
+    if (hasModule('work')) t.push({ id: 'work', label: 'Work', icon: 'work' });
     if (staff && !desk && requestTypesOf(sp).length) queue();
     return t;
   }
@@ -573,7 +573,7 @@
   /* ── Work ── (the same work cards as /work) */
   function workTab(sp, { staff, newInHeader }) {
     const works = worksIn(sp), start = newWork(sp, newInHeader ? 'tertiary' : 'primary');
-    const empty = () => emptyState({ icon: 'sparkles', title: 'No work here yet', desc: staff ? 'What you make for this space shows up here. A quiz stays a draft until you publish it.' : 'Things you make here, and work the team shares, show up here.', actions: start, boxed: true });
+    const empty = () => emptyState({ icon: 'work', title: 'No work here yet', desc: staff ? 'What you make for this space shows up here. A quiz stays a draft until you publish it.' : 'Things you make here, and work the team shares, show up here.', actions: start, boxed: true });
     // The same cards as Work; opened from here, a card's page crumbs back to this tab.
     const body = gate({ loading: () => X.work.gridSkeleton(4), empty, ok: () => (works.length ? X.work.grid(works, { from: 'space' }) : empty()) });
     // Where the header has no way in (members, office staff), work starts here.

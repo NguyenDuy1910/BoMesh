@@ -2,7 +2,7 @@ import { defineMessages } from "@/i18n/messages"; // never `from "."`: the test 
 import { fmtNum } from "@/lib/format";
 
 /**
- * Chat (New chat, a conversation's thread, the answer and its flow, sharing a conversation, feedback, downloads).
+ * Chat (New chat, a conversation's thread, the answer and its flow, feedback, downloads).
  * Vietnamese is the source; English says the same for English readers.
  */
 const vi = {
@@ -12,9 +12,6 @@ const vi = {
     copy: "Sao chép",
     copied: "Đã sao chép",
     retry: "Thử lại",
-    someone: "Ai đó",
-    /** A workspace without a display name, inside a sentence. */
-    workspace: "không gian làm việc",
     /** A document without a title. */
     document: "Tài liệu",
   },
@@ -96,33 +93,27 @@ const vi = {
     welcome: ({ name }: { name: string }) => `Chào mừng ${name}`,
     ask: "Tôi có thể giúp bạn tìm gì?",
     lead: ({ name }: { name: string }) => `Đây là nơi ${name} lưu giữ tài liệu. Hãy đặt một câu hỏi bất kỳ để bắt đầu.`,
-    justRead: "Hỏi về tài liệu bạn vừa đọc",
     toReview: (n: number) =>
       n === 1 ? "1 cuộc trò chuyện dựa trên tài liệu đã thay đổi" : `${fmtNum(n)} cuộc trò chuyện dựa trên tài liệu đã thay đổi`,
     /** `when` is " · 3 giờ trước", or empty. */
     sourcesChanged: ({ count, when }: { count: number; when: string }) => `${fmtNum(count)} nguồn đã thay đổi${when}`,
     /** After the document's name. */
     changed: ({ when }: { when: string }) => ` đã thay đổi${when}`,
-    suggested: "Gợi ý",
     /** The mode tabs' accessible name (their labels are the server's mode titles). */
     modes: "Chế độ",
     /** The caption over a mode's templates under the composer. */
     quickStarts: "Bắt đầu nhanh",
-    /** What a question can ask for (preview `INTENTS`): `open` is finished by the person, `attached` reads the attached documents. */
-    intents: {
-      summary: { label: "Tóm tắt", open: "Tóm tắt những điểm chính về ", attached: "Tóm tắt những điểm chính của các tài liệu đính kèm." },
-      compare: {
-        label: "So sánh",
-        open: "So sánh điểm giống và khác nhau giữa ",
-        attached: "So sánh điểm giống và khác nhau giữa các tài liệu đính kèm.",
-      },
-      quiz: {
-        label: "Tạo câu hỏi",
-        open: "Soạn 10 câu hỏi trắc nghiệm để tôi tự kiểm tra về ",
-        attached: "Soạn 10 câu hỏi trắc nghiệm từ các tài liệu đính kèm để tôi tự kiểm tra.",
-      },
-      file: { label: "Soạn tệp", open: "Soạn một tệp Word về ", attached: "Soạn một tệp Word từ các tài liệu đính kèm về " },
-    },
+    /** The caption over the question cards of a mode without templates. */
+    exampleQuestions: "Câu hỏi mẫu",
+  },
+
+  /** Asking about a passage: the panel beside a document or a piece of work, and the first words a quoted passage gets in a composer. */
+  ask: {
+    title: "Hỏi trợ lý",
+    wider: "Rộng hơn",
+    narrower: "Hẹp hơn",
+    close: "Đóng",
+    head: "Giải thích",
   },
 
   /** A conversation's thread (`/chat/[id]`). */
@@ -212,47 +203,6 @@ const vi = {
     updateAnswer: "Cập nhật câu trả lời",
   },
 
-  /** A conversation someone shared with you, read-only (`SharedThread`). */
-  shared: {
-    sharedBy: ({ name }: { name: string }) => `Do ${name} chia sẻ`,
-    noAccessHint: "Hãy hỏi quản trị viên không gian làm việc nếu bạn cần.",
-    readOnly: ({ name }: { name: string }) => `Chỉ đọc. Chỉ ${name} mới tiếp tục được cuộc trò chuyện này.`,
-  },
-
-  /** Share a conversation (dialog, the toasts after it, the thread's share summary). */
-  share: {
-    /** Up to two names, then how many more. */
-    names: (names: readonly string[]) =>
-      names.length <= 2 ? names.join(" và ") : `${names[0]}, ${names[1]} và ${fmtNum(names.length - 2)} người khác`,
-    needPerson: "Thêm ít nhất một người.",
-    linkCopied: "Đã sao chép liên kết",
-    updated: "Đã cập nhật chia sẻ. Đã sao chép liên kết mới; liên kết cũ không còn mở được.",
-    sharedWithPeople: ({ names }: { names: string }) => `Đã chia sẻ với ${names}. Đã sao chép liên kết.`,
-    sharedWithAll: ({ name }: { name: string }) => `Đã chia sẻ với mọi người trong ${name}. Đã sao chép liên kết.`,
-    stopped: "Đã ngừng chia sẻ. Liên kết không còn mở được.",
-    title: "Chia sẻ cuộc trò chuyện",
-    description: "Họ đọc được cuộc trò chuyện khi nó tiếp diễn, nhưng không trả lời được. Câu trả lời và nguồn họ không có quyền mở sẽ được ẩn.",
-    stopSharing: "Ngừng chia sẻ",
-    share: "Chia sẻ",
-    updateSharing: "Cập nhật chia sẻ",
-    copyLink: "Sao chép liên kết",
-    updatedAt: ({ when }: { when: string }) => `Cập nhật ${when}`,
-    whoCanOpen: "Ai có thể mở",
-    allMembers: ({ name }: { name: string }) => `Mọi thành viên trong ${name}`,
-    allMembersDescription: "Mọi người có thể đăng nhập vào không gian làm việc này.",
-    chosen: "Chỉ những người bạn chọn",
-    chosenDescription: "Chỉ những người bạn thêm bên dưới.",
-    addPeople: "Thêm người",
-    remove: ({ name }: { name: string }) => `Gỡ ${name}`,
-    addAnother: "Thêm người khác",
-    searchPeople: "Tìm người theo tên hoặc email",
-    noMatch: ({ name, q }: { name: string; q: string }) => `Không có ai trong ${name} khớp với “${q}”.`,
-    link: "Liên kết",
-    newLinkNote: "Lưu sẽ tạo liên kết mới. Liên kết này sẽ không mở được nữa.",
-    summaryAll: ({ name }: { name: string }) => `Mọi thành viên trong ${name} đều mở được`,
-    summaryPeople: ({ names }: { names: string }) => `Đã chia sẻ với ${names}`,
-  },
-
   /** "Something else…" under Bad answer. */
   feedback: {
     noteRequired: "Thêm một ghi chú ngắn để quản trị viên biết cần sửa gì.",
@@ -280,8 +230,6 @@ export const chatText = defineMessages(vi, {
     copy: "Copy",
     copied: "Copied",
     retry: "Retry",
-    someone: "Someone",
-    workspace: "the workspace",
     document: "Document",
   },
 
@@ -351,28 +299,21 @@ export const chatText = defineMessages(vi, {
     welcome: ({ name }) => `Welcome, ${name}`,
     ask: "What can I help you find?",
     lead: ({ name }) => `This is where ${name} keeps its documents. Ask anything to get started.`,
-    justRead: "Ask about what you just read",
     toReview: (n) =>
       n === 1 ? "1 conversation relies on a document that changed" : `${fmtNum(n)} conversations rely on documents that changed`,
     sourcesChanged: ({ count, when }) => `${fmtNum(count)} sources changed${when}`,
     changed: ({ when }) => ` changed${when}`,
-    suggested: "Suggestions",
     modes: "Mode",
     quickStarts: "Quick starts",
-    intents: {
-      summary: { label: "Summarize", open: "Summarize the key points about ", attached: "Summarize the key points of the attached documents." },
-      compare: {
-        label: "Compare",
-        open: "Compare the similarities and differences between ",
-        attached: "Compare the similarities and differences between the attached documents.",
-      },
-      quiz: {
-        label: "Quiz me",
-        open: "Write 10 multiple-choice questions to test me on ",
-        attached: "Write 10 multiple-choice questions from the attached documents to test me.",
-      },
-      file: { label: "Create a file", open: "Draft a Word document about ", attached: "Draft a Word document from the attached documents about " },
-    },
+    exampleQuestions: "Example questions",
+  },
+
+  ask: {
+    title: "Ask the assistant",
+    wider: "Wider",
+    narrower: "Narrower",
+    close: "Close",
+    head: "Explain",
   },
 
   thread: {
@@ -452,47 +393,6 @@ export const chatText = defineMessages(vi, {
     changedMany: (n) => `${fmtNum(n)} sources changed after this answer`,
     changedOne: "changed after this answer",
     updateAnswer: "Update answer",
-  },
-
-  shared: {
-    sharedBy: ({ name }) => `Shared by ${name}`,
-    noAccessHint: "Ask a workspace admin if you need it.",
-    readOnly: ({ name }) => `Read-only. Only ${name} can continue this conversation.`,
-  },
-
-  share: {
-    names: (names) => {
-      if (names.length <= 2) return names.join(" and ");
-      const more = names.length - 2;
-      return `${names[0]}, ${names[1]} and ${more === 1 ? "1 other" : `${fmtNum(more)} others`}`;
-    },
-    needPerson: "Add at least one person.",
-    linkCopied: "Link copied",
-    updated: "Sharing updated. The new link is copied; the old one no longer opens.",
-    sharedWithPeople: ({ names }) => `Shared with ${names}. Link copied.`,
-    sharedWithAll: ({ name }) => `Shared with everyone in ${name}. Link copied.`,
-    stopped: "Stopped sharing. The link no longer opens.",
-    title: "Share conversation",
-    description: "They can read the conversation as it continues, but can’t reply. Answers and sources they can’t open stay hidden.",
-    stopSharing: "Stop sharing",
-    share: "Share",
-    updateSharing: "Update sharing",
-    copyLink: "Copy link",
-    updatedAt: ({ when }) => `Updated ${when}`,
-    whoCanOpen: "Who can open it",
-    allMembers: ({ name }) => `All members of ${name}`,
-    allMembersDescription: "Everyone who can sign in to this workspace.",
-    chosen: "Only people you choose",
-    chosenDescription: "Only the people you add below.",
-    addPeople: "Add people",
-    remove: ({ name }) => `Remove ${name}`,
-    addAnother: "Add another person",
-    searchPeople: "Search people by name or email",
-    noMatch: ({ name, q }) => `No one in ${name} matches “${q}”.`,
-    link: "Link",
-    newLinkNote: "Saving makes a new link. This one will stop opening.",
-    summaryAll: ({ name }) => `All members of ${name} can open it`,
-    summaryPeople: ({ names }) => `Shared with ${names}`,
   },
 
   feedback: {

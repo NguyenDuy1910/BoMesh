@@ -111,7 +111,7 @@ class OutdatedSourceRecord:
 
 @dataclass(frozen=True, slots=True)
 class ConversationRecord:
-    """A conversation; ``scope_*`` are resource names (collection items, spaces)."""
+    """A conversation; ``scope_*`` are resource names (collection items, spaces, document items)."""
 
     workspace_id: UUID
     code: str
@@ -122,9 +122,9 @@ class ConversationRecord:
     mode: str
     scope_collections: tuple[str, ...]
     scope_spaces: tuple[str, ...]
+    scope_documents: tuple[str, ...]
     last_message_at: datetime | None
     last_answer_snippet: str | None
-    #: ``None`` for a shared reader (owner-only, like ``last_answer_snippet``).
     outdated_sources: tuple[OutdatedSourceRecord, ...] | None
     created_at: datetime
     updated_at: datetime
@@ -153,6 +153,9 @@ class ConversationRecord:
             ),
             scope_spaces=tuple(
                 space_names[value] for value in row.scope_space_ids if value in space_names
+            ),
+            scope_documents=tuple(
+                item_name(row.tenant_id, value) for value in row.scope_document_ids
             ),
             last_message_at=row.last_message_at,
             last_answer_snippet=snippets.get(row.id),
@@ -191,9 +194,6 @@ class MessageRecord:
     state: GenerationState
     feedback: FeedbackRecord | None
     created_at: datetime
-    #: False when a shared reader cannot read every source the turn cites:
-    #: the turn is withheld (no text, citations, artifacts or feedback).
-    available: bool = True
 
     @property
     def name(self) -> str:

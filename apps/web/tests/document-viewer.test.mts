@@ -82,6 +82,7 @@ test("asking about a selection quotes it, collapsed and cut to a readable length
   const quote = long.split("“")[1]!.split("”")[0]!;
   assert.ok(quote.endsWith("…"));
   assert.ok(quote.length <= 241);
+  assert.equal(explainPassagePrompt("“Phép chiếu” là gì"), "Giải thích đoạn trích này: “‘Phép chiếu’ là gì”");
 });
 
 test("asking about a document opens New chat with it attached; a question is sent at once", () => {

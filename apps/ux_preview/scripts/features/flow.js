@@ -2,12 +2,13 @@
    Work while it is made (features/work.js, features/work-report.js). Steps are the operation stream's OperationStep
    (core/ops.js: name, kind, state, subject, count, items); their words come from kind + subject + count alone, here —
    the server sends no labels. A done row is quiet with its icon; the live one has the chat's orbiting dots; a failed
-   one is marked. Documents a step read or found open as cards under it (three, then Show more). */
+   one is marked. Reads that follow one another are one row — what is being read, then how many were — with the documents'
+   first pages as thumbnails under it; the documents a search found show the same way (ten, then +n). */
 (() => {
   'use strict';
   const ICON = { READ: 'file-text', SEARCH: 'search', OUTLINE: 'list-tree', WRITE: 'pencil', CHECK: 'shield-check', SAVE: 'check', FAILED: 'alert-circle' };
   const THINK = '<span class="chat-think" aria-hidden="true"><i></i><i></i></span>';
-  const SHOWN = 3;
+  const SHOWN = 10;
   /** The verb of a step, as the interface says it (translated); the subject stays the content's own words. */
   function verb(step) {
     switch (step.kind) {
@@ -32,31 +33,50 @@
     return `<div class="${cx('chat-flow__item is-work chat-step', bad && 'is-bad', cls)}"${attrs}>${ic(icon, 'i-sm')}<div class="grow"><span>${label}</span>${detail ? ` <span class="muted">· ${detail}</span>` : ''}${body}</div></div>`;
   }
   const st = () => ui('flow', { open: {} });
-  /** The documents a step read or found, as cards (those the viewer can open); three, then Show more. */
+  /** The documents a step read or found (those the viewer can open) as thumbnails: the first page, the name under it.
+      The one being read has a light passing down it; after ten, the last place says how many more. */
   function docsHtml(step) {
     const docs = (step.items || []).map(docById).filter(d => d && X.chat?.canDoc(d));
     if (!docs.length) return '';
-    const all = !!st().open[step.name], shown = all ? docs : docs.slice(0, SHOWN);
-    const card = d => `<button type="button" role="listitem" class="chat-doc" data-act="doc-preview" data-id="${d.id}">${fileIcon(d.type, 'sm')}<span class="chat-doc__head"><span class="chat-doc__title truncate" translate="no">${esc(docTitle(d))}</span><span class="chat-doc__meta truncate">${esc(kbById(d.kb)?.name || '')}</span></span></button>`;
-    const more = docs.length > SHOWN ? `<div class="chat-docs__more">${linkBtn(all ? 'Show less' : 'Show more', { act: 'flow-more', data: { k: step.name } })}</div>` : '';
-    return `<div class="chat-docs work-run__docs" role="list" aria-label="${esc(step.kind === 'SEARCH' ? 'Found documents' : 'Documents read')}">${shown.map(card).join('')}</div>${more}`;
+    const shown = st().open[step.name] || docs.length <= SHOWN ? docs : docs.slice(0, SHOWN - 1), more = docs.length - shown.length;
+    const tile = d => `<li><button type="button" class="${cx('chat-tile', step.reading === d.id && 'is-reading')}" data-act="doc-preview" data-id="${d.id}" title="${esc([docTitle(d), kbById(d.kb)?.name].filter(Boolean).join(' · '))}"><span class="chat-tile__media">${X.res.media(d)}</span><span class="chat-tile__name" translate="no">${esc(docTitle(d))}</span></button></li>`;
+    return `<ul class="chat-tiles" aria-label="${esc(step.kind === 'SEARCH' ? 'Found documents' : 'Documents read')}">${shown.map(tile).join('')}${more ? `<li><button type="button" class="chat-tile" data-act="flow-more" data-k="${esc(step.name)}" aria-label="${esc(`Show all ${plural(docs.length, 'document')}`)}"><span class="chat-tile__media chat-tile__more num">+${fmtNum(more)}</span></button></li>` : ''}</ul>`;
+  }
+  /** Reads that follow one another as one step (web `groupReads`): the first's name, every document, the one being read
+      marked. A failed read stands on its own. */
+  function grouped(steps) {
+    const out = [];
+    let g = null;
+    for (const s of steps) {
+      if (s.kind !== 'READ' || s.state === 'FAILED') { g = null; out.push(s); continue; }
+      if (!g) out.push(g = { ...s, items: [], reads: 0 });
+      g.reads += Math.max(1, (s.items || []).length); g.items = [...new Set([...g.items, ...(s.items || [])])];
+      g.state = s.state; g.subject = s.subject; g.reading = s.state === 'RUNNING' ? s.items?.[0] : '';
+    }
+    return out;
   }
   A['flow-more'] = el => { const u = st(); u.open[el.dataset.k] = !u.open[el.dataset.k]; refresh(); };
   /** One step as a row: running → live; done → quiet with its documents under it; failed → marked. */
   function stepRow(step, o = {}) {
+    if (step.reads) {
+      const live = step.state === 'RUNNING';
+      return `<div class="${cx('chat-flow__item is-work chat-step chat-step--tiles', live && 'is-live', o.cls)}"${live ? ' role="status" aria-live="polite"' : ''}>${live ? THINK : ic(ICON.READ, 'i-sm')}<div class="grow"><div class="${live ? 'chat-steps__label truncate' : ''}">${live ? labelHtml(step) : `<span>${esc(`Read ${plural(step.reads, 'document')}`)}</span>`}</div>${o.docs === false ? '' : docsHtml(step)}</div></div>`;
+    }
     if (step.state === 'RUNNING') return row({ live: true, label: labelHtml(step), extra: countHtml(step), cls: o.cls });
     const bad = step.state === 'FAILED';
     return row({ icon: bad ? ICON.FAILED : ICON[step.kind] || 'check', label: labelHtml(step) + (step.count ? ' ' + countHtml(step) : ''), bad, body: o.docs === false ? '' : docsHtml(step), cls: o.cls });
   }
   /** The rail: every step in order. o.live: a live row while no step runs; o.fallback: its words, also while no step has
-      arrived yet ("Making the quiz"). o.docs: false hides the document cards. */
+      arrived yet ("Making the quiz"). o.docs: false hides the documents. */
   function rail(steps, o = {}) {
     const list = steps || [];
-    const rows = list.map(s => stepRow(s, o));
+    const rows = grouped(list).map(s => stepRow(s, o));
     if (!rows.length || (o.live && !list.some(s => s.state === 'RUNNING'))) rows.push(row({ live: true, label: esc(o.fallback || 'Working on it') }));
     return `<div class="${cx('chat-flow', o.cls)}">${rows.join('')}</div>`;
   }
+  /** The rows of a finished run, without the rail around them. */
+  const rows = steps => grouped(steps || []).map(s => stepRow(s)).join('');
   /** The live step now, if any. */
   const current = steps => (steps || []).find(s => s.state === 'RUNNING') || null;
-  X.flow = { ICON, THINK, stepLabel, labelHtml, countHtml, row, stepRow, rail, current };
+  X.flow = { ICON, THINK, stepLabel, labelHtml, countHtml, row, rows, rail, current };
 })();

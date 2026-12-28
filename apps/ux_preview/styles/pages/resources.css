@@ -99,7 +99,7 @@
 .doc-thumb--focus { padding: 10px 12px 0; }
 .doc-focus { height: 100%; padding: 10px 12px; border-radius: 8px 8px 0 0; background: var(--surface); box-shadow: 0 0 0 1px var(--separator); font-size: 12px; line-height: 17px; color: var(--foreground); overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
 .doc-focus__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
-.doc-focus__title { font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .01em; text-transform: uppercase; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.doc-focus__title { font-size: 11px; line-height: 16px; font-weight: 600; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .doc-focus__page { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .doc-focus p { margin: 0; }
 /* No cover (not made yet, or nothing to show): the format's tile, centred on its tone. */

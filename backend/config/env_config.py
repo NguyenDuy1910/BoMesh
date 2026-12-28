@@ -186,7 +186,8 @@ class IdentityConfig:
     jwt_secret: str | None = None
     jwt_issuer: str = "bomesh"
     jwt_audience: str = "bomesh-api"
-    jwt_expires_in_seconds: int = 900
+    #: How long a sign-in lasts: a session has no refresh, and ends early when it is revoked.
+    jwt_expires_in_seconds: int = 604_800
     google_client_id: str | None = None
     google_jwks_url: str = "https://www.googleapis.com/oauth2/v3/certs"
     platform_admin_emails: frozenset[str] = frozenset()
@@ -198,7 +199,7 @@ class IdentityConfig:
             jwt_issuer=text("BOMESH_AUTH_JWT_ISSUER", "bomesh"),
             jwt_audience=text("BOMESH_AUTH_JWT_AUDIENCE", "bomesh-api"),
             jwt_expires_in_seconds=_positive_integer(
-                "BOMESH_AUTH_JWT_EXPIRES_IN_SECONDS", default=900
+                "BOMESH_AUTH_JWT_EXPIRES_IN_SECONDS", default=604_800
             ),
             google_client_id=optional_text("BOMESH_GOOGLE_CLIENT_ID"),
             google_jwks_url=text(
@@ -546,18 +547,19 @@ class RetrievalConfig:
 class AgentRuntimeConfig:
     """Turn, tool, and history budgets applied to one agent run.
 
-    A file turn is several sampling requests — search the knowledge base, open
-    the source document, run the workspace, then answer — so the turn budget
-    has to leave room for the whole sequence rather than only for retrieval.
+    A turn can list a folder, read several files in full, search, and then
+    start a quiz or answer, so the turn budget has to leave room for the whole
+    sequence rather than only for retrieval.
     """
 
-    max_model_turns: int = 8
-    max_tool_rounds: int = 4
-    max_tool_calls: int = 6
+    max_model_turns: int = 12
+    max_tool_rounds: int = 8
+    max_tool_calls: int = 20
     max_history_messages: int = 24
     max_history_characters: int = 24_000
     tool_timeout_seconds: float = 30.0
-    max_resource_read_characters: int = 12_000
+    #: A document reads page by page; a page fits one tool result.
+    max_resource_read_characters: int = 20_000
     #: Tool observations kept in one turn's model input before older ones are
     #: evicted; large enough that several searches stay visible and the
     #: request prefix stays append-only within a turn.
@@ -590,9 +592,9 @@ class AgentRuntimeConfig:
     @classmethod
     def from_environment(cls) -> AgentRuntimeConfig:
         return cls(
-            max_model_turns=integer("BOMESH_MAX_MODEL_TURNS", default=8),
-            max_tool_rounds=integer("BOMESH_MAX_TOOL_ROUNDS", default=4),
-            max_tool_calls=integer("BOMESH_MAX_TOOL_CALLS", default=6),
+            max_model_turns=integer("BOMESH_MAX_MODEL_TURNS", default=12),
+            max_tool_rounds=integer("BOMESH_MAX_TOOL_ROUNDS", default=8),
+            max_tool_calls=integer("BOMESH_MAX_TOOL_CALLS", default=20),
             max_history_messages=integer("BOMESH_MAX_HISTORY_MESSAGES", default=24),
             max_history_characters=integer(
                 "BOMESH_MAX_HISTORY_CHARACTERS", default=24_000
@@ -601,7 +603,7 @@ class AgentRuntimeConfig:
                 "BOMESH_TOOL_TIMEOUT_SECONDS", default=30.0
             ),
             max_resource_read_characters=integer(
-                "BOMESH_MAX_RESOURCE_READ_CHARACTERS", default=12_000
+                "BOMESH_MAX_RESOURCE_READ_CHARACTERS", default=20_000
             ),
             max_tool_context_characters=integer(
                 "BOMESH_AGENT_MAX_TOOL_CONTEXT_CHARACTERS", default=60_000

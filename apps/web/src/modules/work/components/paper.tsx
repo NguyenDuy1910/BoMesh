@@ -1,7 +1,8 @@
 "use client";
 
-import { ArrowUpRight, CircleCheck, CircleX, Globe, Quote } from "lucide-react";
-import type { KeyboardEvent, ReactNode } from "react";
+import clsx from "clsx";
+import { ArrowUpRight, CircleCheck, CircleX, Flag, Globe, Quote, X } from "lucide-react";
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { workText } from "@/i18n/messages/work";
 import { useMessages } from "@/lib/i18n";
@@ -20,31 +21,59 @@ export function scrollToTop({ focus }: { focus?: string } = {}) {
   if (focus) requestAnimationFrame(() => document.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true }));
 }
 
-/**
- * To a question of the paper, its answer focused (the answer sheet, the submit list). From inside an overlay pass its
- * selector as `after`: the move waits until the overlay is gone, so returning focus to its trigger doesn't undo it.
- */
-export function goToQuestion(id: string, after?: string) {
-  const go = () => {
-    const li = document.getElementById(`pq-${id}`);
-    const scroller = document.getElementById("work-scroll");
-    if (!li || !scroller) return;
-    // Scroll the work page's own scroller only: scrollIntoView would also move the clipped shell around it, pushing
-    // the sticky answer sheet (and its countdown) out of view.
-    const margin = parseFloat(getComputedStyle(li).scrollMarginTop) || 0;
-    const top = li.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop - margin;
-    scroller.scrollTo({ top, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
-    (li.querySelector<HTMLElement>("input:checked") ?? li.querySelector<HTMLElement>("input, summary"))?.focus({ preventScroll: true });
-  };
-  if (!after) return go();
-  const wait = () => (document.querySelector(after) ? requestAnimationFrame(wait) : requestAnimationFrame(go));
+/** The page's own scroller around `el`: scrolled itself, never with scrollIntoView, which would also move the clipped
+ *  shell around it and push the sticky question list out of view. */
+function scrollTo(el: HTMLElement, onlyIfAbove = false) {
+  let scroller = el.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+  if (!scroller) return;
+  const offset = el.getBoundingClientRect().top - scroller.getBoundingClientRect().top - (parseFloat(getComputedStyle(el).scrollMarginTop) || 0);
+  if (onlyIfAbove && offset >= 0) return;
+  scroller.scrollTo({ top: scroller.scrollTop + offset, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+
+/** Runs `go` on the next frame, or once the overlay `after` (a selector) is gone, so returning focus to its trigger
+ *  doesn't undo it. */
+function whenGone(go: () => void, after?: string) {
+  const wait = () => (after && document.querySelector(after) ? requestAnimationFrame(wait) : requestAnimationFrame(go));
   requestAnimationFrame(wait);
+}
+
+/** To a question of the graded paper: opened, its row focused. */
+export function goToQuestion(id: string) {
+  const li = document.getElementById(`pq-${id}`);
+  if (!li) return;
+  const details = li.querySelector("details");
+  if (details) details.open = true;
+  scrollTo(li);
+  li.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
+}
+
+/** The question on the paper just changed: its words are focused (read out, and A–D answer it), and the card's top is
+ *  brought back when a long question had scrolled it away. */
+export function focusQuestion(after?: string) {
+  whenGone(() => {
+    const card = document.querySelector<HTMLElement>(".paper--one");
+    if (!card) return;
+    scrollTo(card, true);
+    card.querySelector<HTMLElement>(".pq__q")?.focus({ preventScroll: true });
+  }, after);
 }
 
 const STEP: Readonly<Record<string, number>> = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 };
 
 /**
- * Keys on one question (paper or answer sheet row): A–D choose anywhere in it, Enter chooses the focused option. In
+ * Dragging over a question's words selects them (to ask about them): the click that ends the drag never chooses the
+ * option or folds the question under it. A press without a selection, and the keyboard, act as ever.
+ */
+export function keepSelection(e: MouseEvent<HTMLElement>) {
+  const target = (e.target as Element).closest(".quiz-opt, summary");
+  const s = window.getSelection();
+  if (target && e.detail > 0 && s && !s.isCollapsed && target.contains(s.anchorNode)) e.preventDefault();
+}
+
+/**
+ * Keys on the question on the paper: A–D choose anywhere in it, Enter chooses the focused option. In
  * Practice a choice is final, so arrows only move between options; a Mock exam keeps the radios' own arrows.
  */
 export function choiceKeys(e: KeyboardEvent<HTMLElement>, practice: boolean) {
@@ -94,6 +123,64 @@ export function PaperParts({ parts, render }: { parts: readonly NumberedPart[]; 
   ));
 }
 
+/** How a question stands in the question list. */
+export type NavState = "right" | "wrong" | "answered" | null;
+
+/**
+ * The question list: every question's number, by part, as a compact grid that holds a hundred at a glance. A number
+ * shows how its question stands by its fill, with a corner mark when it is wrong or flagged (in words for screen readers) and goes
+ * to it. The current one is ringed and kept in view.
+ */
+export function QuestionNav({ parts, number, current, stateOf, isFlagged, onGo }: { parts: readonly NumberedPart[]; number: ReadonlyMap<string, number>; current?: string; stateOf: (id: string) => NavState; isFlagged?: (id: string) => boolean; onGo: (id: string) => void }) {
+  const t = useMessages(workText).quiz;
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = root.current;
+    const cell = box?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!box || !cell) return;
+    const a = cell.getBoundingClientRect();
+    const b = box.getBoundingClientRect();
+    if (a.top < b.top + 8) box.scrollTop -= b.top - a.top + 24;
+    else if (a.bottom > b.bottom - 8) box.scrollTop += a.bottom - b.bottom + 24;
+  }, [current]);
+  const words = { right: t.stateRight, wrong: t.stateWrong, answered: t.stateAnswered };
+  return (
+    <div className="qnav" ref={root}>
+      {parts.map((p) => (
+        <div key={p.n} className="qnav__part" role="group" aria-label={p.topic ?? t.part(p.n)}>
+          {parts.length > 1 ? (
+            <p className="qnav__name" title={p.topic} translate={p.topic ? "no" : undefined}>
+              {p.topic ?? t.otherQuestions}
+            </p>
+          ) : null}
+          <div className="qnav__grid">
+            {p.questions.map((q) => {
+              const state = stateOf(q.id);
+              const flag = !!isFlagged?.(q.id);
+              const Mark = flag ? Flag : state === "wrong" ? X : null;
+              return (
+                <button key={q.id} type="button" className={clsx("qnav__q num", state && `is-${state}`, flag && "is-flagged")} aria-current={q.id === current || undefined} onClick={() => onGo(q.id)}>
+                  <span className="sr-only">{t.goTo} </span>
+                  {number.get(q.id)}
+                  <span className="sr-only">
+                    {state ? words[state] : null}
+                    {flag ? t.stateFlagged : null}
+                  </span>
+                  {Mark ? (
+                    <span className="qnav__mark" aria-hidden>
+                      <Mark />
+                    </span>
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** Right or wrong on an option, as an icon and words (never colour alone). */
 export function OptionMark({ right, picked }: { right: boolean; picked: boolean }) {
   const t = useMessages(workText).quiz;
@@ -123,12 +210,22 @@ export function SourceButton({ source }: { source?: QuizSource }) {
 }
 
 /**
- * Where a question comes from, where its source goes: the cited passage, or — for a question written without a
- * document (its answer-key line ends with no link) — the tag saying it is general knowledge.
+ * Where a question comes from, where its source goes: the cited passage — only its name behind a shared link, where no
+ * document opens — or, for a question written without a document (its answer-key line ends with no link), the tag saying it
+ * is general knowledge.
  */
 export function QuestionSource({ source }: { source?: QuizSource }) {
   const t = useMessages(workText).quiz;
-  if (source) return <SourceButton source={source} />;
+  if (source?.href) return <SourceButton source={source} />;
+  if (source)
+    return (
+      <span className="quiz-src">
+        <Quote className="i i-xs" aria-hidden />
+        <span className="truncate" translate="no">
+          {source.label}
+        </span>
+      </span>
+    );
   return (
     <span className="quiz-general" title={t.generalKnowledgeTip} translate="yes">
       <Globe className="i i-sm" aria-hidden />

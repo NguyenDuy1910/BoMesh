@@ -1,18 +1,18 @@
 "use client";
 
-import { Dropdown, Label, Separator } from "@heroui/react";
+import { Button, Dropdown, Label, Separator } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { AlertCircle, MessageSquare, MoreHorizontal, Square, Trash2 } from "lucide-react";
+import { AlertCircle, ChevronDown, FileText, ListChecks, MessageSquare, MoreHorizontal, Square, Timer, Trash2, type LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useSyncExternalStore, type Key } from "react";
+import { useState, type Key } from "react";
 
 import { IconButton, StatusChip, toast } from "@/components/ui";
 import { flowText } from "@/i18n/messages/flow";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
-import { rel } from "@/lib/format";
+import { fmtNum, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { artifactKeys, cancelOperation } from "@/modules/artifacts";
@@ -22,10 +22,12 @@ import { spacesKeys } from "@/modules/spaces";
 import { kindTone, toneClass } from "@/modules/templates";
 
 import { useWorkActions } from "../actions";
-import { loadAttempt, standingOf, storedAttempt, type Standing } from "../attempt";
+import type { Standing } from "../attempt";
+import { cardFace, cardLine, type CardFace } from "../card";
 import { kindMeta } from "../kinds";
 import { cardStatus, loadRecipe, type Artifact } from "../model";
 import { useRunOperation, workKeys } from "../queries";
+import { useStandings, type QuizStanding } from "../standings";
 
 export interface WorkCardProps {
   artifact: Artifact;
@@ -35,45 +37,112 @@ export interface WorkCardProps {
   mine: boolean;
   /** A quiz in a space the viewer runs: Draft / Published instead of where they stand on it. */
   staffQuiz?: boolean;
+  /** Where the viewer stands on a quiz they started on this device. */
+  standing?: QuizStanding;
+  /** The section's heading already says what the cards are. */
+  headed?: boolean;
+  /** My other quizzes with this title, in the card's menu. */
+  more?: readonly Artifact[];
+}
+
+/** A look's icon and accent; other kinds use their own (`kindMeta`, `kindTone`). */
+const LOOKS: Readonly<Record<Exclude<CardFace["look"], "kind">, { icon: LucideIcon; tone: string }>> = {
+  practice: { icon: ListChecks, tone: toneClass("amber") },
+  exam: { icon: Timer, tone: toneClass("purple") },
+  report: { icon: FileText, tone: toneClass("blue") },
+};
+
+const lookOf = (face: CardFace, kind: Artifact["kind"]) => (face.look === "kind" ? { icon: kindMeta(kind).icon, tone: toneClass(kindTone(kind)) } : LOOKS[face.look]);
+
+/** The card's top line, with its icon, in its accent: what it is, or `text`. */
+export function CardLabel({ face, kind, text = face.label }: { face: CardFace; kind: Artifact["kind"]; text?: string }) {
+  const { icon: Icon, tone } = lookOf(face, kind);
+  return (
+    <span className={clsx("work-label", tone)}>
+      <Icon aria-hidden />
+      {text}
+    </span>
+  );
+}
+
+/** My other quizzes with a card's title (preview `moreOf`): how each is taken and how long, where I stand, when. */
+export function MoreQuizzes({ artifacts }: { artifacts: readonly Artifact[] }) {
+  const t = useMessages(workText).list;
+  const router = useRouter();
+  const standings = useStandings(artifacts);
+  return (
+    <Dropdown>
+      <Button size="sm" variant="ghost" className="work-more">
+        {t.more(artifacts.length)}
+        <ChevronDown aria-hidden />
+      </Button>
+      <Dropdown.Popover placement="bottom end">
+        <Dropdown.Menu aria-label={t.more(artifacts.length)} onAction={(key) => router.push(`/work/${key}`)}>
+          {artifacts.map((a) => {
+            const mine = standings.get(a.name ?? "");
+            const face = cardFace(a, mine?.format);
+            const line = cardLine(face, true);
+            const s = mine?.standing;
+            const { icon: Icon } = lookOf(face, a.kind);
+            return (
+              <Dropdown.Item key={a.name} id={resourceId(a.name)} textValue={line}>
+                <Icon className="i" aria-hidden />
+                <Label>{line}</Label>
+                <span className="menu-item__meta">
+                  {[s ? (s.taking ? t.atQuestion({ n: s.at, total: s.total }) : `${fmtNum(s.correct)}/${fmtNum(s.total)}`) : "", rel(a.updateTime)].filter(Boolean).join(" · ")}
+                </span>
+              </Dropdown.Item>
+            );
+          })}
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
+  );
 }
 
 /**
- * One piece of work (preview `gridCard`; contract §G): on top the kind's icon on a 32 px square in its accent and beside
- * it one pill from the work's real state (`cardStatus`; while it is generated, the run's live step); the title (two
- * lines at most) — the link, stretched over the card; one muted line at the foot (kind · when). The owner's icon-only
- * action on the top-right, on hover or focus (always on touch): Stop while it is generated, else ⋯ (Open the
- * conversation · Delete).
+ * One piece of work (preview `gridCard`; contract §G): on top what it is and how long, in its accent (`cardLine`); the
+ * title (two lines at most) — the link, stretched over the card; what is inside (`cardFace`: a quiz's topics, a report's
+ * own title), two lines; at the foot when it changed and, on the right, only a state worth saying: where the viewer
+ * stands on a quiz they started, a staff quiz's Draft / Published, a draft In review; then the other quizzes with its
+ * title. While it is generated the foot is the run's live step. The owner's icon-only action on the top-right, on hover
+ * or focus (always on touch): Stop while it is generated, else ⋯ (Open the conversation · Delete).
  */
-export function WorkCard({ artifact: a, from, mine, staffQuiz = false }: WorkCardProps) {
+export function WorkCard({ artifact: a, from, mine, staffQuiz = false, standing, headed = false, more }: WorkCardProps) {
   const t = useMessages(workText);
-  const meta = kindMeta(a.kind);
   const generating = a.state === "GENERATING";
-  const standing = useStanding(a, a.kind === "QUIZ" && a.state === "ACTIVE" && !staffQuiz);
-  const status = cardStatus(a, { staffQuiz, standing });
+  const face = cardFace(a, standing?.format);
+  const status = cardStatus(a, { staffQuiz });
 
   return (
-    <li className="work-card" data-reveal-root>
-      <div className="work-card__head">
-        <span className={clsx("work-card__kind", toneClass(kindTone(a.kind)))} aria-hidden>
-          <meta.icon />
-        </span>
+    <li className={clsx("work-card", more?.length && "work-card--set")} data-reveal-root>
+      <CardLabel face={face} kind={a.kind} text={cardLine(face, headed)} />
+      <NextLink className="work-card__title" href={`/work/${resourceId(a.name)}${from ? `?from=${from}` : ""}`} translate="no" title={a.displayName}>
+        {face.title}
+      </NextLink>
+      {face.detail ? (
+        <p className="work-card__detail" translate="no">
+          {face.detail}
+        </p>
+      ) : null}
+      <div className="work-card__foot">
         {generating ? (
           mine ? (
             <LiveRun artifact={a} />
           ) : (
             <LivePill steps={[]} idle={t.status.generating} />
           )
-        ) : status ? (
-          <StatusChip label={status.label} tone={status.tone} icon={a.state === "FAILED" ? AlertCircle : undefined} />
-        ) : null}
-      </div>
-      <NextLink className="work-card__title" href={`/work/${resourceId(a.name)}${from ? `?from=${from}` : ""}`} translate="no" title={a.displayName}>
-        {a.displayName}
-      </NextLink>
-      <div className="work-card__meta">
-        {meta.label}
-        <span aria-hidden> · </span>
-        {rel(a.updateTime)}
+        ) : (
+          <>
+            <span className="work-card__meta">{rel(a.updateTime)}</span>
+            {status ? (
+              <StatusChip label={status.label} tone={status.tone} size="sm" icon={a.state === "FAILED" ? AlertCircle : undefined} />
+            ) : !staffQuiz && standing?.standing ? (
+              <StandingRing standing={standing.standing} />
+            ) : null}
+            {more?.length ? <MoreQuizzes artifacts={more} /> : null}
+          </>
+        )}
       </div>
       {mine && !generating ? (
         <span className="work-card__acts reveal-on-hover">
@@ -84,20 +153,26 @@ export function WorkCard({ artifact: a, from, mine, staffQuiz = false }: WorkCar
   );
 }
 
-const watchStorage = (onChange: () => void) => {
-  window.addEventListener("storage", onChange);
-  return () => window.removeEventListener("storage", onChange);
-};
-
-/** Where the viewer stands on a quiz, from the attempt kept on this device (`"new"` without one); followed across tabs. */
-function useStanding(a: Artifact, wanted: boolean): Standing | "new" | null {
-  const name = wanted ? (a.name ?? "") : "";
-  const raw = useSyncExternalStore(watchStorage, () => (name ? storedAttempt(name) : null), () => null);
-  const revision = a.revision ?? "";
-  return useMemo(() => {
-    const saved = raw && revision ? loadAttempt(name, revision) : null;
-    return saved ? standingOf(saved) : "new";
-  }, [raw, name, revision]);
+/** Where the viewer stands on a quiz: the question they are on, or the round's score. */
+function StandingRing({ standing: s }: { standing: Standing }) {
+  const t = useMessages(workText);
+  const part = s.taking ? (s.at - 1) / s.total : s.correct / s.total;
+  return (
+    <span className={clsx("work-ring", !s.taking && "is-done")}>
+      <svg viewBox="0 0 24 24" aria-hidden>
+        <circle cx="12" cy="12" r="9" />
+        {part > 0 ? <circle cx="12" cy="12" r="9" pathLength={100} strokeDasharray={`${part * 100} 100`} /> : null}
+      </svg>
+      {s.taking ? (
+        t.list.atQuestion({ n: s.at, total: s.total })
+      ) : (
+        <>
+          <span aria-hidden>{`${fmtNum(s.correct)}/${fmtNum(s.total)}`}</span>
+          <span className="sr-only">{t.quiz.rightOf({ right: s.correct, total: s.total })}</span>
+        </>
+      )}
+    </span>
+  );
 }
 
 /** The run's live step as the chat says it (the dots and the sweeping label), or `idle` before a step arrives. */

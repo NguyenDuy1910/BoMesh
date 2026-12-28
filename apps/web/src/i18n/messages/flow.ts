@@ -1,5 +1,5 @@
 import { defineMessages } from "@/i18n/messages";
-import { fmtNum } from "@/lib/format";
+import { fmtNum, plural } from "@/lib/format";
 
 /**
  * The rail of steps (`modules/flow`): what a step of a run says, from its kind, subject and count (the server sends no
@@ -10,6 +10,7 @@ const vi = {
   step: {
     reading: (subject: string) => `Đang đọc ${subject}`,
     readingPlain: "Đang đọc tài liệu",
+    read: (n: number) => `Đã đọc ${plural(n, "document")}`,
     searching: (subject: string) => `Đang tìm trong thư viện về ${subject}`,
     searchingPlain: "Đang tìm trong thư viện",
     outlining: "Đang lập dàn ý",
@@ -24,6 +25,8 @@ const vi = {
   docs: {
     untitled: "Tài liệu chưa đặt tên",
     found: "Tài liệu tìm thấy",
+    read: "Tài liệu đã đọc",
+    showAll: (n: number) => `Hiện tất cả ${plural(n, "document")}`,
     /** A found document's source numbers once the answer cites it. */
     sourceNumbers: (ns: readonly number[]) => `Nguồn ${ns.join(", ")}`,
     showMore: "Xem thêm",
@@ -39,6 +42,7 @@ export const flowText = defineMessages(vi, {
   step: {
     reading: (subject) => `Reading ${subject}`,
     readingPlain: "Reading documents",
+    read: (n) => `Read ${plural(n, "document")}`,
     searching: (subject) => `Looking in the library for ${subject}`,
     searchingPlain: "Looking in the library",
     outlining: "Making the outline",
@@ -52,6 +56,8 @@ export const flowText = defineMessages(vi, {
   docs: {
     untitled: "Untitled document",
     found: "Documents found",
+    read: "Documents read",
+    showAll: (n) => `Show all ${plural(n, "document")}`,
     sourceNumbers: (ns) => `${ns.length === 1 ? "Source" : "Sources"} ${ns.join(", ")}`,
     showMore: "Show more",
     showLess: "Show less",

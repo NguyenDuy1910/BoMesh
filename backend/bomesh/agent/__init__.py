@@ -5,6 +5,7 @@ from __future__ import annotations
 import posixpath
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 from time import perf_counter
 from typing import TYPE_CHECKING, Any, Literal, Protocol, TypeAlias
 from uuid import UUID, uuid4
@@ -47,6 +48,8 @@ class ResourceRef:
     size_bytes: int | None = None
     #: Search readiness is deliberately distinct from byte availability.
     index_status: str | None = None
+    #: The caller's own My files collection.
+    personal: bool = False
 
     def __post_init__(self) -> None:
         if not self.id.strip() or not self.name.strip() or not self.mime_type.strip():
@@ -56,6 +59,8 @@ class ResourceRef:
         if self.index_status is not None and self.index_status not in {
             "pending",
             "processing",
+            "analyzed",
+            "held",
             "ready",
             "failed",
             "unsupported",
@@ -72,10 +77,35 @@ class ResourceRef:
 
 
 @dataclass(frozen=True, slots=True)
+class ListedResource:
+    """One entry of a collection: the resource and what tells it from its neighbours."""
+
+    resource: ResourceRef
+    #: The document's file class (``Item.item_type``: ``pdf``, ``presentation``…), ``""`` for a collection.
+    file_type: str = ""
+    added_at: datetime | None = None
+    #: Uploads of the same file this entry stands for (My files only); ``resource`` is one of them.
+    copies: int = 1
+    #: The file the assistant's work left in My files (``item_model.md`` §4.5), not an upload.
+    made_by_assistant: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class ResourceText:
+    """Consecutive lines of a document's text, and where they sit in the whole."""
+
+    text: str
+    #: 1-based; ``last_line`` is ``first_line - 1`` when ``first_line`` is past the end.
+    first_line: int
+    last_line: int
+    total_lines: int
+
+
+@dataclass(frozen=True, slots=True)
 class ResourceListing:
     """One page of what a collection holds: its readable documents and sub-collections."""
 
-    entries: tuple[ResourceRef, ...]
+    entries: tuple[ListedResource, ...]
     #: Every readable entry of the collection, across pages.
     total: int
     #: 1-based position of the first entry of this page.
@@ -216,12 +246,22 @@ class ResourceResolver(Protocol):
 
     async def inspect(self, resource: ResourceRef) -> dict[str, Any]: ...
 
-    async def read(self, resource: ResourceRef, *, max_characters: int) -> str: ...
+    async def read(
+        self, resource: ResourceRef, *, offset: int, limit: int | None, max_characters: int
+    ) -> ResourceText:
+        """A document's text from line ``offset``: whole lines, at most ``limit`` and
+        ``max_characters``, indexed or not."""
+        ...
 
     async def materialize(self, resource: ResourceRef) -> tuple[ModelContent, ...]: ...
 
     async def list(self, resource: ResourceRef, *, offset: int, limit: int) -> ResourceListing:
-        """A collection's readable published documents and sub-collections, by name."""
+        """A collection's readable documents (indexed or not) and sub-collections, by name."""
+        ...
+
+    @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        """The documents whose content was read in this request, each once, in order."""
         ...
 
 
@@ -250,6 +290,11 @@ class SandboxRuntime(Protocol):
     @property
     def artifacts(self) -> tuple[SandboxArtifact, ...]:
         """Files exported in this request, newest revision of each, in order."""
+        ...
+
+    @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        """The resources whose files this request's container holds, when it used one."""
         ...
 
     @property
@@ -404,6 +449,11 @@ class WorkCreator(Protocol):
     @property
     def artifacts(self) -> tuple[StartedArtifact, ...]:
         """The artifacts started or revised in this request, each once, in order."""
+        ...
+
+    @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        """The artifacts whose content was read in this request, each once, in order."""
         ...
 
 
@@ -896,8 +946,10 @@ __all__ = [
     "ModelContent",
     "ModelInput",
     "ResourceInput",
+    "ListedResource",
     "ResourceListing",
     "ResourceRef",
+    "ResourceText",
     "ResourceResolver",
     "SandboxArtifact",
     "SandboxMaterialization",

@@ -20,7 +20,7 @@ tags:
   - name: Ingestion
     description: Connectors, connections, sources, syncs, ingestion runs and policy.
   - name: Assistant
-    description: Conversations (shared live through Shares) and assistant-made artifacts.
+    description: Conversations (shared by link through Shares) and assistant-made artifacts.
   - name: Collaboration
     description: Spaces (members, materials, announcements, events, request types) and requests with messages; gated by workspace modules.
   - name: Operations
@@ -677,8 +677,8 @@ paths:
         - Workspaces
       operationId: GetWorkspaceAssistant
       summary: Get the assistant configuration.
-      description: Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `welcomeMessage` and the starter prompts for every role (`roles` empty), so New chat can greet them before they sign in.
-      x-authorization: Granted to every member; visitors of an ACTIVE PUBLIC workspace, without a token too, get the welcome message and the every-role starters only (auth_contract.md "Visitor preview").
+      description: Readable by every member. A visitor of an ACTIVE PUBLIC workspace (no token needed) reads only `welcomeMessage`, the starter prompts for every role (`roles` empty) and `modes`, so New chat can greet them and show the same modes and questions before they sign in.
+      x-authorization: Granted to every member; visitors of an ACTIVE PUBLIC workspace, without a token too, get the welcome message, the every-role starters and the modes only (auth_contract.md "Visitor preview").
       security:
         - {}
         - bearerAuth: []
@@ -1232,7 +1232,7 @@ paths:
         - Workspaces
       operationId: CreateShare
       summary: Create a share or invite.
-      description: "Creates a Share (`database_architecture.md` \"Resource shares\"). `kind` and `target` are required. SHARE: `target` is a document or collection (`…/items/{item}`), a space or a conversation; `audience` WORKSPACE (default) or PEOPLE with `recipients` (required for PEOPLE, else 400 INVALID_ARGUMENT); no `role` or `maxUses`. The caller must be able to read the target (a conversation: its owner; a deleted one → 400 FAILED_PRECONDITION reason CONVERSATION_DELETED), else 403 PERMISSION_DENIED; recipients must be active members, else 400 FAILED_PRECONDITION reason NOT_WORKSPACE_MEMBER. A SHARE of an item or a space grants nothing; a SHARE of a conversation lets its audience read the live conversation (GetConversation, ListMessages). INVITE: `target` is the workspace (`workspaces/{workspace}`), a space or a COLLECTION item (a DOCUMENT or a conversation → 400 INVALID_ARGUMENT; a PERSONAL collection → 400 FAILED_PRECONDITION reason PERSONAL_COLLECTION); `role` is required and must be grantable at that scope (else 400 INVALID_ARGUMENT); `audience` is ANYONE (default). The caller needs the scope's `workspaces.setIamPolicy`, `spaces.setIamPolicy` or `items.setIamPolicy`, else 403 PERMISSION_DENIED, and must hold every permission the role confers there, else 403 PERMISSION_DENIED reason ROLE_ESCALATION. The response `uri` is `/s/{token}` with a 32-byte secret shown only here (only its SHA-256 is stored; a `requestId` replay returns the invite without `uri`). `expireTime` must be in the future; `maxUses` ≥ 1 (INVITE only). Audited."
+      description: "Creates a Share (`database_architecture.md` \"Resource shares\"). `kind` and `target` are required. SHARE of a document or collection (`…/items/{item}`) or a space: `audience` WORKSPACE (default) or PEOPLE with `recipients` (required for PEOPLE, else 400 INVALID_ARGUMENT); the caller must be able to read the target, else 403 PERMISSION_DENIED; recipients must be active members, else 400 FAILED_PRECONDITION reason NOT_WORKSPACE_MEMBER; it grants nothing. SHARE of a conversation or an artifact (QUIZ, DRAFT or STUDY_GUIDE, else 400 INVALID_ARGUMENT): the caller owns it, else 403 PERMISSION_DENIED; `audience` PUBLIC or INVITED with `invitedEmails` is required; the share takes the content as it is now (a conversation's answered turns; an artifact's current revision). Deleted → 400 FAILED_PRECONDITION reason CONVERSATION_DELETED or ARTIFACT_DELETED; nothing answered or written yet → reason NOTHING_TO_SHARE; nothing left once what rests on restricted documents is withheld (ReadSharedContent) → reason SOURCES_RESTRICTED. Neither SHARE takes `role` or `maxUses`. INVITE: `target` is the workspace (`workspaces/{workspace}`), a space or a COLLECTION item (a DOCUMENT, a conversation or an artifact → 400 INVALID_ARGUMENT; a PERSONAL collection → 400 FAILED_PRECONDITION reason PERSONAL_COLLECTION); `role` is required and must be grantable at that scope (else 400 INVALID_ARGUMENT); `audience` is ANYONE (default). The caller needs the scope's `workspaces.setIamPolicy`, `spaces.setIamPolicy` or `items.setIamPolicy`, else 403 PERMISSION_DENIED, and must hold every permission the role confers there, else 403 PERMISSION_DENIED reason ROLE_ESCALATION. The response `uri` is `/s/{token}` with a 32-byte secret shown only here (only its SHA-256 is stored; a `requestId` replay returns the invite without `uri`). `expireTime` must be in the future; `maxUses` ≥ 1 (INVITE only). Audited."
       x-permission: shares.create
       x-authorization: any workspace member; the target rules above narrow what they may share
       parameters:
@@ -1264,7 +1264,7 @@ paths:
         - Workspaces
       operationId: ListShares
       summary: List shares.
-      description: "The caller's own shares plus every share of a target whose `setIamPolicy` the caller holds (`workspaces.setIamPolicy` sees every share of the workspace); others are absent. Filter on `target` (resource name), `kind`, `state`, `creator` (`workspaces/w/members/{member}`), `audience` (`WORKSPACE`, `PEOPLE`, `ANYONE`). `orderBy`: `createTime` (default newest first)."
+      description: "The caller's own shares plus every share of a target whose `setIamPolicy` the caller holds (`workspaces.setIamPolicy` sees every share of the workspace); others are absent. Filter on `target` (resource name), `kind`, `state`, `creator` (`workspaces/w/members/{member}`), `audience` (`WORKSPACE`, `PEOPLE`, `ANYONE`, `PUBLIC`, `INVITED`). `orderBy`: `createTime` (default newest first)."
       x-permission: shares.list
       x-authorization: any workspace member; lists only the shares they created or manage
       parameters:
@@ -1337,15 +1337,78 @@ paths:
           $ref: '#/components/responses/PermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+    patch:
+      tags:
+        - Workspaces
+      operationId: UpdateShare
+      summary: Change who can open a public or invited link.
+      description: 'PUBLIC and INVITED shares only (any other → 400 INVALID_ARGUMENT). Updatable: `audience` (PUBLIC or INVITED), `invitedEmails` (required with INVITED, cleared by PUBLIC), `expireTime` (cleared when unset). `uri` and what it shows do not change. A REVOKED share → 400 FAILED_PRECONDITION reason REVOKED. Audited.'
+      x-permission: shares.update
+      x-authorization: any workspace member; the creator only
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathShare'
+        - $ref: '#/components/parameters/UpdateMask'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Share'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/shares/{share}:refresh:
+    post:
+      tags:
+        - Workspaces
+      operationId: RefreshShare
+      summary: Show the current content behind a public or invited link.
+      description: PUBLIC and INVITED shares only (any other → 400 INVALID_ARGUMENT). Takes the target's content again, with the rules and errors of CreateShare, and sets `contentTime`; `uri` does not change. A REVOKED share → 400 FAILED_PRECONDITION reason REVOKED. Audited.
+      x-permission: shares.refresh
+      x-authorization: any workspace member; the creator only
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathShare'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Share'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/shares:resolve:
     post:
       tags:
         - Workspaces
       operationId: ResolveShare
-      summary: Resolve a share token for the signed-in caller.
-      description: "`token` is the last path segment of a share `uri` (`/s/{token}`): a share's ID or an invite's secret. Returns what the share does for the caller without changing anything. An unknown token, or a share of a deleted conversation or an invite to a deleted target → 404. A SHARE resolves `canOpen` only when it is ACTIVE, the caller is in its audience (else reason NOT_IN_AUDIENCE) and can read the target (else reason NO_ACCESS: offer Request access; a conversation share is itself what lets its audience read). `targetDisplayName` is set only when the caller can open the target and `workspaceDisplayName` only then or for an active member, except for an INVITE, whose target and workspace names are always shown. An INVITE resolves `canAccept` when it is ACTIVE and accepting would grant something; otherwise `reason` is MEMBER_SUSPENDED, ALREADY_MEMBER (nothing to grant), REVOKED, EXPIRED, EXHAUSTED, NOT_WORKSPACE_MEMBER (a space or collection invite needs an active workspace membership) or SHARE_CREATOR_NOT_ALLOWED."
+      summary: Resolve a share token for the caller.
+      description: "`token` is the last path segment of a share `uri` (`/s/{token}`): a share's ID, the encrypted ID of a PUBLIC or INVITED share, or an invite's secret. Returns what the share does for the caller without changing anything. An unknown token (the plain ID of a PUBLIC or INVITED share included), a share of a deleted conversation or artifact, one whose creator is no longer an active member, or an invite to a deleted target → 404. Without a token of their own the caller opens PUBLIC shares only; for any other the answer is reason SIGN_IN_REQUIRED and nothing else. A PUBLIC or INVITED share resolves `canOpen` while it is ACTIVE, INVITED for its creator and the invited email addresses (else reason NOT_IN_AUDIENCE). Any other SHARE resolves `canOpen` only when it is ACTIVE, the caller is in its audience (else reason NOT_IN_AUDIENCE) and can read the target (else reason NO_ACCESS: offer Request access). `targetDisplayName` is set only when the caller can open the target and `workspaceDisplayName` only then (never for a PUBLIC or INVITED share) or for an active member, except for an INVITE, whose target and workspace names are always shown. An INVITE resolves `canAccept` when it is ACTIVE and accepting would grant something; otherwise `reason` is MEMBER_SUSPENDED, ALREADY_MEMBER (nothing to grant), REVOKED, EXPIRED, EXHAUSTED, NOT_WORKSPACE_MEMBER (a space or collection invite needs an active workspace membership) or SHARE_CREATOR_NOT_ALLOWED."
       x-permission: none
-      x-authorization: self (any signed-in account)
+      x-authorization: self (any account); without a token too, for PUBLIC shares only
+      security:
+        - {}
+        - bearerAuth: []
       requestBody:
         required: true
         content:
@@ -1359,6 +1422,73 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ShareResolution'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/shares:read:
+    post:
+      tags:
+        - Workspaces
+      operationId: ReadSharedContent
+      summary: Read what a public or invited link shows.
+      description: "`token` of a SHARE of a conversation or an artifact. PUBLIC: anyone, with or without a token of their own. INVITED: the creator and whoever is signed in with an invited email address, else 403 PERMISSION_DENIED reason NOT_IN_AUDIENCE (401 without a token). REVOKED or EXPIRED → 400 FAILED_PRECONDITION with that reason. Unknown token, any other kind of share, a deleted target, a creator who is no longer an active member, or a workspace that is not active → 404. The content is the one taken at `contentTime`. On every read each source is checked again: only documents in the creator's own My files, or that every member of the workspace can read, may leave it. An answer that cites or read any other document is withheld, and so is an answer without a source of its own that follows a withheld one; a quiz loses the questions on such documents; any other artifact is withheld whole. Responses are never cached (`Cache-Control: no-store`)."
+      x-permission: none
+      x-authorization: the share itself; PUBLIC without a token too, INVITED by the signed-in caller's email address
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareTokenRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SharedContent'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/shares:readFile:
+    post:
+      tags:
+        - Workspaces
+      operationId: ReadSharedFile
+      summary: Read the pages of a shared document.
+      description: The PDF of the revision a link to a report, a draft or a study guide shows, as ExportArtifact lays it out; a picture that may not leave the workspace is a box. Same rules and errors as ReadSharedContent; a conversation or a quiz → 400 INVALID_ARGUMENT; a withheld document → 403 PERMISSION_DENIED reason SOURCES_RESTRICTED.
+      x-permission: none
+      x-authorization: the share itself; PUBLIC without a token too, INVITED by the signed-in caller's email address
+      security:
+        - {}
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShareTokenRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -6894,7 +7024,10 @@ paths:
       summary: List the ready-made templates for generating an artifact.
       description: "Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `references/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `assets/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language."
       x-permission: artifacts.create
-      x-authorization: any workspace member
+      x-authorization: any workspace member; visitors of an ACTIVE PUBLIC workspace, without a token too (static data; auth_contract.md "Visitor preview")
+      security:
+        - {}
+        - bearerAuth: []
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PageSize'
@@ -7448,7 +7581,7 @@ paths:
         - Assistant
       operationId: CreateConversation
       summary: Create a conversation.
-      description: 'Creates an owner-private conversation owned by the caller. The client may choose the ID with `conversationId`; an existing ID is ALREADY_EXISTS (409). Malformed scope references, or `scope.collections` entries that are not COLLECTION items, are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
+      description: 'Creates an owner-private conversation owned by the caller. The client may choose the ID with `conversationId`; an existing ID is ALREADY_EXISTS (409). Malformed scope references, `scope.collections` entries that are not COLLECTION items, or `scope.documents` entries that are not DOCUMENT items, are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` and `scope.documents` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
       x-permission: conversations.create
       x-authorization: any workspace member; the caller becomes owner
       parameters:
@@ -7515,9 +7648,9 @@ paths:
         - Assistant
       operationId: GetConversation
       summary: Get a conversation.
-      description: Returns the conversation, including soft-deleted ones for its owner. A reader a live SHARE targeting it resolves for gets it read-only, without `lastAnswerSnippet`; a deleted conversation is 404 to them. Anyone else gets PERMISSION_DENIED (403).
+      description: Returns the conversation, including a soft-deleted one. Anyone but its owner gets PERMISSION_DENIED (403); others read it only through a link the owner made (ReadSharedContent).
       x-permission: conversations.get
-      x-authorization: owner, or a reader a live SHARE targeting the conversation resolves for (read-only)
+      x-authorization: owner
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConversation'
@@ -7539,7 +7672,7 @@ paths:
         - Assistant
       operationId: UpdateConversation
       summary: Update a conversation.
-      description: 'Updates `displayName`, `pinned` and `scope`; other mask paths are INVALID_ARGUMENT (400). `scope.collections` entries that are not COLLECTION items are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A deleted conversation is 400 FAILED_PRECONDITION with reason CONVERSATION_DELETED.'
+      description: 'Updates `displayName`, `pinned` and `scope`; other mask paths are INVALID_ARGUMENT (400). `scope.collections` entries that are not COLLECTION items and `scope.documents` entries that are not DOCUMENT items are 400 INVALID_ARGUMENT. `scope` entries the caller cannot read are 403 PERMISSION_DENIED. Every `scope.collections` and `scope.documents` entry must be readable by the caller. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review. A deleted conversation is 400 FAILED_PRECONDITION with reason CONVERSATION_DELETED.'
       x-permission: conversations.update
       x-authorization: owner (conversations are owner-private)
       parameters:
@@ -7597,9 +7730,9 @@ paths:
         - Assistant
       operationId: ListMessages
       summary: List messages of a conversation.
-      description: "Lists turns in conversation order (default `createTime asc`). `filter` accepts `role`, `state`, `citations.item:` (`citations.item:\"workspaces/w/items/i\"`: turns citing that live item). A shared reader gets every turn re-filtered for them on each read: a turn citing an item they cannot read now has `available: false` and no text, citations or artifacts; citations they cannot open are unavailable; `feedback` is never shown to them."
+      description: "Lists turns in conversation order (default `createTime asc`). `filter` accepts `role`, `state`, `citations.item:` (`citations.item:\"workspaces/w/items/i\"`: turns citing that live item). Citations the owner can no longer open are unavailable."
       x-permission: messages.list
-      x-authorization: owner, or a reader a live SHARE targeting the conversation resolves for (read-only)
+      x-authorization: owner
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConversation'
@@ -7628,9 +7761,9 @@ paths:
         - Assistant
       operationId: GetMessage
       summary: Get a message.
-      description: Returns one turn. A shared reader gets it re-filtered (see ListMessages).
+      description: Returns one turn.
       x-permission: messages.get
-      x-authorization: owner, or a reader a live SHARE targeting the conversation resolves for (read-only)
+      x-authorization: owner
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathConversation'
@@ -11572,7 +11705,7 @@ components:
         modes:
           type: array
           readOnly: true
-          description: 'Output only. The assistant modes the workspace offers now, in order (Ask first): every module a mode requires is on and, for a mode with templates, the workflow of their kind (`quiz`, `draft`) is on. New chat shows one tab per entry and creates the conversation with its `key` (Conversation.mode). Omitted for a visitor.'
+          description: 'Output only. The assistant modes the workspace offers now, in order (Ask first): every module a mode requires is on and, for a mode with templates, the workflow of their kind (`quiz`, `draft`) is on. New chat shows one tab per entry and creates the conversation with its `key` (Conversation.mode). A visitor gets the same list; starting a conversation asks them to sign in.'
           items:
             type: object
             additionalProperties: false
@@ -11595,7 +11728,29 @@ components:
                 enum:
                   - DRAFT
                   - QUIZ
-                description: 'Absent when the mode has no starters: the kind whose ListArtifactTemplates entries are its starters.'
+                description: 'Absent when the mode has no templates: the kind whose ListArtifactTemplates entries are its starters.'
+              examples:
+                type: array
+                maxItems: 6
+                description: 'Example questions of a mode without templates, shown verbatim under the composer unless the workspace has starter prompts for the caller. Pressing one fills the composer. Absent when the mode has none.'
+                items:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    title:
+                      type: string
+                      description: What the question does, a few words.
+                    prompt:
+                      type: string
+                      description: The whole question.
+                    icon:
+                      type: string
+                      pattern: '^[a-z][a-z0-9-]{0,62}$'
+                      description: Icon name; a client without it shows its own.
+                    tone:
+                      type: string
+                      pattern: '^[a-z][a-z0-9-]{0,62}$'
+                      description: Colour name; a client without it picks one.
         etag:
           type: string
           description: Concurrency token.
@@ -13913,7 +14068,7 @@ components:
     Share:
       type: object
       additionalProperties: false
-      description: "A URL handed to people (`database_architecture.md` \"Resource shares\"). A SHARE points at a document, collection, space or conversation. Of an item or a space it grants nothing: it opens only for signed-in people in its audience who can already read the target; of a conversation it lets its audience read the live conversation. An INVITE grants `role` at its target (the workspace, a space or a collection) to whoever accepts it."
+      description: "A URL handed to people (`database_architecture.md` \"Resource shares\"). A SHARE of an item or a space grants nothing: it opens only for signed-in people in its audience who can already read the target. A SHARE of a conversation or an artifact is a link anyone, or the people invited by email, can read without joining the workspace; it shows the content as it was when it was shared, without what rests on restricted documents. An INVITE grants `role` at its target (the workspace, a space or a collection) to whoever accepts it."
       required:
         - kind
         - target
@@ -13930,7 +14085,7 @@ components:
           description: Immutable.
         target:
           type: string
-          description: 'Resource name; immutable. SHARE: `workspaces/{workspace}/items/{item}`, `workspaces/{workspace}/spaces/{space}` or `workspaces/{workspace}/conversations/{conversation}`. INVITE: `workspaces/{workspace}` (the workspace itself), a space, or a COLLECTION item.'
+          description: 'Resource name; immutable. SHARE: `workspaces/{workspace}/items/{item}`, `workspaces/{workspace}/spaces/{space}`, `workspaces/{workspace}/conversations/{conversation}` or `workspaces/{workspace}/artifacts/{artifact}`. INVITE: `workspaces/{workspace}` (the workspace itself), a space, or a COLLECTION item.'
         role:
           type: string
           description: INVITE only, required there; immutable. `roles/{role}` or `workspaces/{workspace}/roles/{role}` of the target's scope.
@@ -13940,17 +14095,26 @@ components:
             - WORKSPACE
             - PEOPLE
             - ANYONE
-          description: 'Who the share resolves for; immutable. SHARE: WORKSPACE (active members; default) or PEOPLE (`recipients`). INVITE: ANYONE signed in (default).'
+            - PUBLIC
+            - INVITED
+          description: 'Who the share resolves for. SHARE of an item or a space: WORKSPACE (active members; default) or PEOPLE (`recipients`); immutable. SHARE of a conversation or an artifact: PUBLIC (anyone with the link, signed in or not) or INVITED (`invitedEmails`); required, and UpdateShare changes one into the other without changing `uri`. INVITE: ANYONE signed in (default).'
         recipients:
           type: array
           items:
             type: string
             description: Member name `workspaces/{workspace}/members/{member}`.
           description: PEOPLE audience only, required there; immutable.
+        invitedEmails:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: email
+          description: INVITED audience only, required there. Whoever signs in with one of these email addresses opens the share, member of the workspace or not; compared without letter case. No mail is sent - the sender passes the link on.
         expireTime:
           type: string
           format: date-time
-          description: When the share stops working; unset = never. Must be in the future on create.
+          description: When the share stops working; unset = never. Must be in the future when it is set.
         maxUses:
           type: integer
           format: int32
@@ -13972,7 +14136,12 @@ components:
         uri:
           type: string
           readOnly: true
-          description: 'Web path to open the share. SHARE: `/s/{share}`, always. INVITE: `/s/{token}` with the secret token, set only in the CreateShare response (the server keeps only its hash).'
+          description: 'Web path to open the share. SHARE of an item or a space: `/s/{share}`, always. PUBLIC and INVITED: `/s/{token}`, always, where the token is the share''s ID encrypted with a key only the server holds (it cannot be guessed, reveals nothing and is the only way to open the share). INVITE: `/s/{token}` with the secret token, set only in the CreateShare response (the server keeps only its hash).'
+        contentTime:
+          type: string
+          format: date-time
+          readOnly: true
+          description: PUBLIC and INVITED only. When the share took what it shows (CreateShare, RefreshShare); later messages or versions are not shown.
         creator:
           type: string
           readOnly: true
@@ -14008,7 +14177,7 @@ components:
     ShareResolution:
       type: object
       additionalProperties: false
-      description: What a share does for the signed-in caller (ResolveShare, AcceptShare). Never names a target the caller cannot open, except an invite's target and workspace.
+      description: What a share does for the caller (ResolveShare, AcceptShare). Never names a target the caller cannot open, except an invite's target and workspace.
       properties:
         share:
           type: string
@@ -14023,7 +14192,17 @@ components:
         target:
           type: string
           readOnly: true
-          description: The target's resource name; open it with its Get method when `canOpen`.
+          description: The target's resource name; open it with its Get method when `canOpen` (a PUBLIC or INVITED share is read with ReadSharedContent instead). Unset without a token.
+        audience:
+          type: string
+          enum:
+            - WORKSPACE
+            - PEOPLE
+            - ANYONE
+            - PUBLIC
+            - INVITED
+          readOnly: true
+          description: The share's `audience`. Unset with reason SIGN_IN_REQUIRED.
         targetDisplayName:
           type: string
           readOnly: true
@@ -14039,7 +14218,7 @@ components:
         canOpen:
           type: boolean
           readOnly: true
-          description: The caller can read the target now.
+          description: The caller can open the target now (a PUBLIC or INVITED share is read with ReadSharedContent).
         canAccept:
           type: boolean
           readOnly: true
@@ -14056,8 +14235,137 @@ components:
             - NOT_WORKSPACE_MEMBER
             - MEMBER_SUSPENDED
             - SHARE_CREATOR_NOT_ALLOWED
+            - SIGN_IN_REQUIRED
           readOnly: true
-          description: 'Why `canOpen` (SHARE) or `canAccept` (INVITE) is false: NO_ACCESS = in the audience but cannot read the target (offer Request access); ALREADY_MEMBER = the invite has nothing left to grant.'
+          description: 'Why `canOpen` (SHARE) or `canAccept` (INVITE) is false: SIGN_IN_REQUIRED = the caller sent no token and the share is not PUBLIC (nothing else is told); NO_ACCESS = in the audience but cannot read the target (offer Request access); ALREADY_MEMBER = the invite has nothing left to grant.'
+    SharedContent:
+      type: object
+      additionalProperties: false
+      description: What a PUBLIC or INVITED share shows (ReadSharedContent), as it was when the share last took its content (`contentTime`). It names no resource, links to no document and quotes none; exactly one of `conversation`, `quiz` and `document` is set.
+      properties:
+        displayName:
+          type: string
+          readOnly: true
+          description: The conversation's or the artifact's title.
+        sharedBy:
+          type: string
+          readOnly: true
+          description: Display name of the person who shared it.
+        contentTime:
+          type: string
+          format: date-time
+          readOnly: true
+        own:
+          type: boolean
+          readOnly: true
+          description: The caller made the share; they see exactly what its audience sees.
+        conversation:
+          $ref: '#/components/schemas/SharedConversation'
+        quiz:
+          $ref: '#/components/schemas/SharedQuiz'
+        document:
+          $ref: '#/components/schemas/SharedDocument'
+    SharedConversation:
+      type: object
+      additionalProperties: false
+      properties:
+        messages:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SharedMessage'
+          description: Oldest first.
+    SharedMessage:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum:
+            - USER
+            - ASSISTANT
+          readOnly: true
+        available:
+          type: boolean
+          readOnly: true
+          description: 'Omitted = true. False: the answer rests on a document that may not leave the workspace, so its text and sources are withheld.'
+        text:
+          type: string
+          readOnly: true
+          description: Markdown; `[n]` markers name `sources[].number`. Links into the workspace are printed as their label.
+        sources:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SharedSource'
+        files:
+          type: array
+          readOnly: true
+          items:
+            type: string
+          description: Names of the files attached to a question that may be shown.
+    SharedSource:
+      type: object
+      additionalProperties: false
+      properties:
+        number:
+          type: integer
+          format: int32
+          readOnly: true
+        displayName:
+          type: string
+          readOnly: true
+    SharedQuiz:
+      type: object
+      additionalProperties: false
+      properties:
+        questions:
+          type: array
+          readOnly: true
+          items:
+            $ref: '#/components/schemas/SharedQuizQuestion'
+        withheldCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: Questions withheld because their source may not leave the workspace.
+    SharedQuizQuestion:
+      type: object
+      additionalProperties: false
+      description: A question with its key, so whoever opens the link can practise without an account (nothing is stored).
+      properties:
+        topic:
+          type: string
+          readOnly: true
+        question:
+          type: string
+          readOnly: true
+        options:
+          type: array
+          readOnly: true
+          items:
+            type: string
+        correctOption:
+          type: integer
+          format: int32
+          readOnly: true
+          description: Index in `options`.
+        explanation:
+          type: string
+          readOnly: true
+        sourceDisplayName:
+          type: string
+          readOnly: true
+          description: The document the question rests on; unset for general knowledge.
+    SharedDocument:
+      type: object
+      additionalProperties: false
+      description: A report, draft or study guide; its pages are ReadSharedFile.
+      properties:
+        available:
+          type: boolean
+          readOnly: true
+          description: 'False: one of its sources may no longer leave the workspace, so the whole document is withheld (its text is written from all of them together).'
     Connector:
       type: object
       additionalProperties: false
@@ -14883,7 +15191,7 @@ components:
     ConversationScope:
       type: object
       additionalProperties: false
-      description: 'Grounding scope; empty = every item the caller can read. Every entry must be readable by the caller, else 403 PERMISSION_DENIED on Create/UpdateConversation. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
+      description: 'Grounding scope: the union of its entries; empty = every item the caller can read. Every entry must be readable by the caller, else 403 PERMISSION_DENIED on Create/UpdateConversation. "Readable" means the Item visibility rule: the item is ACTIVE, every ancestor is ACTIVE, the caller holds `items.get` on its governing collection, and it is PUBLISHED or the caller holds `items.update` there. The contribution-reviewer exception does not apply: a reviewer cannot use a candidate draft they may only review.'
       properties:
         collections:
           type: array
@@ -14895,6 +15203,11 @@ components:
           items:
             type: string
             description: 'workspaces/{workspace}/spaces/{space}; puts the space''s readable materials (`spaces/{space}/materials`) in scope: COLLECTION materials with their subtrees, DOCUMENT materials as single documents.'
+        documents:
+          type: array
+          items:
+            type: string
+            description: Name of a DOCUMENT item (`workspaces/{workspace}/items/{item}`); that document alone is in scope. A COLLECTION item is 400 INVALID_ARGUMENT.
     ListConversationsResponse:
       type: object
       additionalProperties: false
@@ -14980,10 +15293,6 @@ components:
           type: string
           format: date-time
           readOnly: true
-        available:
-          type: boolean
-          readOnly: true
-          description: Set (false) only for a shared reader when this turn cites a source they cannot read now; then only `name`, `role`, `state` and `createTime` are set.
     MessageFeedback:
       type: object
       additionalProperties: false
@@ -15118,10 +15427,38 @@ components:
           type: string
           readOnly: true
           description: 'Item name (`workspaces/{workspace}/items/{item}`) of the artifact''s copy in its owner''s My files: an ordinary KNOWLEDGE document of the owner''s PERSONAL collection that the server creates from the first complete revision and keeps current with later ones (the DOCX export of a DRAFT, STUDY_GUIDE or QUIZ, an EVIDENCE_REVIEW''s Markdown, a FILE''s own content). Set only for the owner while the copy is live; omitted before it exists and once the owner deleted it (a deleted copy is never recreated).'
+        outline:
+          allOf:
+            - $ref: '#/components/schemas/ArtifactOutline'
+          readOnly: true
+          description: 'What a list says about the work without opening it: read from the current revision''s text when it is stored. Set for a QUIZ and for a student-report DRAFT; omitted for other work, before the first revision, and while `hiddenSourceCount` is not 0 (its words come from the text, which is withheld then too).'
         generationInstructions:
           type: string
           writeOnly: true
           description: 'Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person''s own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`).'
+    ArtifactOutline:
+      type: object
+      additionalProperties: false
+      properties:
+        questionCount:
+          type: integer
+          format: int32
+          description: Questions of a QUIZ.
+        topics:
+          type: array
+          items:
+            type: string
+          description: Topics of a QUIZ's questions in paper order, each once, at most 6.
+        title:
+          type: string
+          description: The title on a report's cover; omitted while the author still has to fill it in. `displayName` stays the artifact's name.
+        typeLabel:
+          type: string
+          description: The kind of report its cover names, for example `Báo cáo môn học`.
+        chapterCount:
+          type: integer
+          format: int32
+          description: Numbered chapters of a report.
     EvidenceReview:
       type: object
       additionalProperties: false

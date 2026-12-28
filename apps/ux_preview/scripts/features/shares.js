@@ -1,17 +1,20 @@
 /* Shares — every URL BoMesh hands someone (database_architecture.md › Resource shares; api_design.md › Shares).
-   A SHARE points at a document, a collection, a space or a conversation. For knowledge and spaces it grants nothing: whoever
-   opens it must already be able to read the target, otherwise the landing offers Request access. A conversation is
-   owner-private, so a live share is what lets its audience read it — the live conversation, read-only, every answer and
-   source re-filtered for the reader (chat.js). A share's URL is /s/{share id}, so it can be copied again any time
-   ("Copy link" reuses your live one). An INVITE grants a role in the workspace, a space or a collection: its URL carries a
-   secret token (/s/{token}) shown once when it is made; Reset link revokes it and makes a new one with the same settings.
+   A SHARE of a document, a collection or a space grants nothing: whoever opens it must already be able to read the target,
+   otherwise the landing offers Request access. Its URL is /s/{share id}, so "Copy link" copies your live one again.
+   A SHARE of a conversation or a piece of work (quiz, report or draft, study guide) is a link that shows the content by itself:
+   to anyone (public, no sign-in) or to the people invited by email (invited, member of the workspace or not). It shows the
+   content as it was when it was taken (create, Update content), without what rests on restricted documents (`shown`, checked
+   on every read). Its URL is /s/{token}: the share's id encrypted, so it can't be guessed and says nothing; changing who can
+   open it or updating the content keeps the address. An INVITE grants a role in the workspace, a space or a collection: its
+   URL carries a secret token shown once when it is made; Reset link revokes it and makes a new one with the same settings.
    Revoking is final. Accepting re-checks that the invite's creator may still grant its role (SHARE_CREATOR_NOT_ALLOWED).
-   D.resourceShares (per workspace): { id, ws, kind: share|invite, target: { type: workspace|kb|doc|space|conversation, id },
-   role, audience: workspace|people|anyone, recipients, expires, maxUses, uses, by, at, lastUsed, revoked, token }. The
-   prototype keeps an invite's token to resolve it; the backend stores only its SHA-256.
-   The landing /s/:token (P.share) works signed out (sign in or create an account, then back here), resolves the share and
-   opens the target, offers Accept (invites) or Request access (shares you can't open yet), or says why it doesn't work.
-   Exports X.shares = { url, create, revoke, liveFor, copyShare, sharedWithMe, newAccount }. Dialog M['sh-invite']. Prefix: sh-. */
+   D.resourceShares (per workspace): { id, ws, kind: share|invite, target: { type: workspace|kb|doc|space|conversation|work, id },
+   role, audience: workspace|people|anyone|public|invited, recipients, emails, expires, maxUses, uses, by, at, lastUsed,
+   revoked, token, content, contentAt }. The prototype keeps an invite's token to resolve it; the backend stores only its SHA-256.
+   The landing /s/:token (P.share) works signed out. A public link, or an invited one for the right account, shows its content
+   in place, without the app around it; any other link asks to sign in, then opens the target, offers Accept (invites) or
+   Request access (shares you can't open yet), or says why it doesn't work.
+   Exports X.shares = { copyShare, linkOf, who, menuItem, save, newAccount }. Dialogs M['sh-share'], M['sh-invite']. Prefix: sh-. */
 (() => {
   'use strict';
 
@@ -29,9 +32,12 @@
   }
 
   /* Demo shares. Finx: an invite anyone can accept, one that expired, one that was used up, and one whose creator can no
-     longer invite people (a knowledge owner, not an admin). Northwind: Ben Walker shared a conversation with Minh. */
-  const DEMO = { invite: 'finx-join-7Qm2', expired: 'finx-old-K9d1', used: 'finx-full-P3x8', invalid: 'finx-lead-Z4w6' };
+     longer invite people (a knowledge owner, not an admin). Northwind: Ben Walker's conversation, for Minh's email. UTE: Minh
+     Anh's practice quiz and report, for anyone. What these links show is taken the first time it is needed (contentOf). */
+  const DEMO = { invite: 'finx-join-7Qm2', expired: 'finx-old-K9d1', used: 'finx-full-P3x8', invalid: 'finx-lead-Z4w6',
+    conversation: 'q8ZtW3nVx0LrBk5sYd7PfA2m', quiz: 'Jc4RmT9eQw1HuX6gNz8KoV5b', report: 'aL7yS2pDf9GiM3tEr6CwU0xh' };
   const invite = (id, token, by, at, expires, maxUses, uses) => ({ id, ws: 'ws-finx', kind: 'invite', target: { type: 'workspace', id: 'ws-finx' }, role: 'r-member', audience: 'anyone', recipients: [], expires, maxUses, uses, by, at, lastUsed: uses ? at + HOUR : null, revoked: null, token });
+  const link = (id, ws, token, target, by, at, emails = []) => ({ id, ws, kind: 'share', target, role: null, audience: emails.length ? 'invited' : 'public', recipients: [], emails, expires: null, maxUses: null, uses: 0, by, at, lastUsed: null, revoked: null, token, content: null, contentAt: at });
   seedWorkspace('ws-finx', () => {
     D.resourceShares ??= [
       invite('sh-fx-1', DEMO.invite, 'u-fx-lan', ago(DAY), NOW + 6 * DAY, 25, 3),
@@ -41,7 +47,13 @@
     ];
   });
   seedWorkspace('ws-northwind', () => {
-    D.resourceShares ??= [{ id: 'sh-nw-c9', ws: 'ws-northwind', kind: 'share', target: { type: 'conversation', id: 'c9' }, role: null, audience: 'people', recipients: ['u-minh'], expires: null, maxUses: null, uses: 0, by: 'u-ben', at: ago(2 * DAY), lastUsed: null, revoked: null, token: null }];
+    D.resourceShares ??= [link('sh-nw-c9', 'ws-northwind', DEMO.conversation, { type: 'conversation', id: 'c9' }, 'u-ben', ago(2 * DAY), ['minh.pham@northwind.com'])];
+  });
+  seedWorkspace('ws-campus', () => {
+    D.resourceShares ??= [
+      link('sh-ute-quiz', 'ws-campus', DEMO.quiz, { type: 'work', id: 'w-ute-pr-c5' }, 'u-ute-anh', ago(DAY)),
+      link('sh-ute-report', 'ws-campus', DEMO.report, { type: 'work', id: 'w-ute-report' }, 'u-ute-anh', ago(DAY)),
+    ];
   });
   X.demoShares = DEMO;
 
@@ -56,31 +68,89 @@
     return 'active';
   }
   const live = s => stateOf(s) === 'active';
+  /** Conversations and work: a link shows them by itself (audience public or invited). */
+  const shows = target => target.type === 'conversation' || target.type === 'work';
+  const opaque = () => Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('');
   /** The address people open: the prototype's own page + #/s/{key} (the product: its origin + Share.uri). */
-  const url = (s, token) => `${location.href.split('#')[0]}#/s/${s.kind === 'share' ? s.id : token}`;
+  const url = s => `${location.href.split('#')[0]}#/s/${s.token || s.id}`;
   function audit(action, target) { D.audit?.unshift({ id: uid('ev'), at: Date.now(), actor: me().id, action, type: 'People', target, outcome: 'success', ip: '10.4.12.30', device: 'Chrome on macOS' }); }
-  /** CreateShare. Returns { share, token } — an invite's token exists only in this answer. */
-  function create({ kind, target, role = null, audience, recipients = [], expires = null, maxUses = null }) {
-    const token = kind === 'invite' ? Math.random().toString(36).slice(2, 10) + Math.random().toString(36).slice(2, 10) : null;
-    const share = { id: uid('sh'), ws: S.ws, kind, target, role, audience: audience || (kind === 'invite' ? 'anyone' : 'workspace'), recipients, expires, maxUses, uses: 0, by: me().id, at: Date.now(), lastUsed: null, revoked: null, token };
+  /** CreateShare. An invite's address is shown only once, from this answer. */
+  function create({ kind, target, role = null, audience, recipients = [], emails = [], content = null, expires = null, maxUses = null }) {
+    const at = Date.now(), share = {
+      id: uid('sh'), ws: S.ws, kind, target, role, audience: audience || (kind === 'invite' ? 'anyone' : 'workspace'), recipients, emails, expires, maxUses, uses: 0, by: me().id, at, lastUsed: null, revoked: null,
+      token: kind === 'invite' || shows(target) ? opaque() : null, ...(content ? { content, contentAt: at } : {}),
+    };
     shares().push(share);
     audit(kind === 'invite' ? 'Created an invite link' : 'Shared a link', targetName(share) || curWs().name);
     persist();
-    return { share, token };
+    return share;
   }
   /** DeleteShare: revoking is final; the URL stops working everywhere. */
   function revoke(s) { if (!s || s.revoked) return; s.revoked = Date.now(); audit(s.kind === 'invite' ? 'Revoked an invite link' : 'Stopped sharing a link', targetName(s) || curWs().name); persist(); }
-  /** Your live share of a target (any audience, or one audience). */
-  const liveFor = (target, audience) => shares().find(s => s.kind === 'share' && sameTarget(s.target, target) && (!audience || s.audience === audience) && s.by === me().id && live(s));
+  /** Your live share of a target. */
+  const liveFor = target => shares().find(s => s.kind === 'share' && sameTarget(s.target, target) && s.by === me().id && live(s));
   /** Copy link on a document, collection or space: a share to the workspace, made once and copied again after. It grants nothing. */
   async function copyShare(type, id) {
-    const target = { type, id }, share = liveFor(target, 'workspace') || create({ kind: 'share', target }).share;
+    const target = { type, id }, share = liveFor(target) || create({ kind: 'share', target });
     await copyText(url(share), 'Link copied. Only people who can already open it will see it.');
   }
-  /** Is this conversation shared with me (a live share whose audience includes me)? */
-  const sharedWithMe = convId => shares().find(s => s.kind === 'share' && sameTarget(s.target, { type: 'conversation', id: convId }) && live(s) && (s.audience === 'workspace' || s.recipients.includes(me().id)));
-  X.shares = { url, create, revoke, liveFor, copyShare, sharedWithMe, save: saveAccounts };
+  /** Your live link to a conversation or a piece of work, and who it opens for. */
+  const linkOf = (type, id) => liveFor({ type, id }) || null;
+  const who = s => (s.audience === 'public' ? 'Anyone with the link can open it' : 'Only the people you invited can open it');
+  /** The Share row of a piece of work's ⋯ (features/work.js). */
+  const menuItem = (type, id) => ({ label: 'Share with a link', icon: 'link', meta: linkOf(type, id) ? 'Shared' : '', run: () => A['sh-share']({ dataset: { type, id } }) });
+  X.shares = { copyShare, linkOf, who, menuItem, save: saveAccounts };
   A['sh-copy'] = el => copyShare(el.dataset.type, el.dataset.id);
+
+  /* ── What a public or invited link shows ── */
+  /** The content as it is now: a conversation's answered turns, or a piece of work without its owner's attempts; null when
+      there is nothing to show yet. Everything keeps the documents it rests on, so `shown` can check them on every read. */
+  function take({ type, id }) {
+    if (type === 'work') {
+      const w = X.work.byId(id); if (!w || ['generating', 'failed'].includes(w.status)) return null;
+      const work = clone(w); work.data.attempts = [];
+      return { title: w.title, work };
+    }
+    const conv = convById(id); if (!conv) return null;
+    X.chat.ensureSeed(conv);
+    const done = m => m?.role === 'assistant' && (m.state || 'done') === 'done';
+    const messages = conv.messages.flatMap((m, i) => {
+      if (m.role === 'user') return done(conv.messages[i + 1]) ? [{ role: 'user', text: m.text, files: (m.files || []).map(X.chat.normFile).map(f => ({ name: f.name, doc: f.doc || null })) }] : [];
+      return done(m) ? [{ role: 'assistant', text: m.text, cites: (m.citations || []).map(c => ({ n: c.n, item: c.item })), read: (m.work || []).filter(s => s.k === 'read' && s.doc).map(s => s.doc) }] : [];
+    });
+    return messages.length ? { title: conv.title, messages } : null;
+  }
+  const contentOf = s => (s.content ??= take(s.target));
+  /** May what rests on this document leave the workspace? Only the sharer's own files, and documents every member can read. */
+  function mayLeave(id, by) {
+    const d = docById(id), kb = d && kbById(d.kb); if (!kb || d.archived || kb.archived) return false;
+    return kb.personal ? !kb.owner || kb.owner === by : stageOf(d) === 'published' && allMembersRole(kb) === 'viewer' && !accessFolder(docFolder(d));
+  }
+  /** SharedContent: an answer that cites or read a restricted document is withheld, and so is one without a source of its own
+      after it; a quiz loses the questions on such documents; any other work is withheld whole. */
+  function shown({ target, by }, content) {
+    const ok = id => mayLeave(id, by), title = content.title;
+    if (target.type === 'conversation') {
+      let hidden = false;
+      return { title, messages: content.messages.map(m => {
+        if (m.role === 'user') return { role: 'user', text: m.text, files: m.files.filter(f => !f.doc || ok(f.doc)).map(f => f.name) };
+        const rests = [...m.cites.map(c => c.item), ...m.read];
+        if (rests.length ? !rests.every(ok) : hidden) { hidden = true; return { role: 'assistant', available: false }; }
+        return { role: 'assistant', available: true, text: m.text, sources: [...new Map(m.cites.map(c => [c.n, c.item]))].map(([n, item]) => ({ n, name: docTitle(docById(item)) })) };
+      }) };
+    }
+    const w = content.work;
+    if (w.kind !== 'quiz') return { title, work: w, available: (w.sources || []).every(ok) };
+    const all = w.data.questions || [], questions = all.filter(q => !q.cite?.item || ok(q.cite.item));
+    return { title, questions, withheld: all.length - questions.length };
+  }
+  /** Why content can't be behind a link (CreateShare, RefreshShare), '' when it can. */
+  function refusal(target, content) {
+    if (!content) return 'NOTHING_TO_SHARE';
+    const c = shown({ target, by: me().id }, content);
+    const some = c.messages ? c.messages.some(m => m.available) : c.questions ? c.questions.length > 0 : c.available;
+    return some ? '' : 'SOURCES_RESTRICTED';
+  }
 
   /* ── Targets and roles (read inside the share's own workspace) ── */
   function inWs(id, fn) { const prev = S.ws; S.ws = id; try { return fn(); } finally { S.ws = prev; } }
@@ -96,8 +166,8 @@
       const role = spaceRole(sp);
       return { type: t.type, sp, name: sp.name, path: '/space/' + sp.id, canRead: !!role || canManageSpace(sp) || spaceType(sp.type).join === 'open', mine: !!role };
     }
-    // A conversation: the share itself is what lets its audience read it (checked in resolve).
-    if (t.type === 'conversation') { const conv = convById(t.id); return conv ? { type: t.type, name: conv.title, path: '/chat/' + conv.id, canRead: true } : null; }
+    if (t.type === 'conversation') { const conv = convById(t.id); return conv ? { type: t.type, name: conv.title } : null; }
+    if (t.type === 'work') { const w = X.work.byId(t.id); return w ? { type: t.type, name: w.title } : null; }
     return null;
   }
   function targetName(s) { return inWs(s.ws, () => targetOf(s)?.name || ''); }
@@ -121,22 +191,27 @@
   /* ── Resolve (shares:resolve) and accept (shares:accept) ── */
   function find(key) {
     for (const w of D.workspaces) {
-      const s = inWs(w.id, () => shares().find(x => x.ws === w.id && (x.kind === 'share' ? x.id === key : x.token === key)));
+      const s = inWs(w.id, () => shares().find(x => x.ws === w.id && (x.token || x.id) === key));
       if (s) return s;
     }
     return null;
   }
   const isMemberOf = wsId => !!me().workspaces?.includes(wsId);
-  /** ShareResolution: { share, kind, name (only when you can open it, or an invite's scope), ws, role, canOpen, canAccept, reason }. */
+  /** ShareResolution: { share, kind, audience, name (only when you can open it, or an invite's scope), ws, role, canOpen,
+      canAccept, reason }. Signed out, only a public link says anything. */
   function resolve(key) {
     const s = find(key); if (!s) return { reason: 'NOT_FOUND' };
+    if (!S.signedIn && s.audience !== 'public') return { reason: 'SIGN_IN_REQUIRED' };
     return inWs(s.ws, () => {
-      const r = { share: s, kind: s.kind, ws: s.ws, wsName: wsName(s.ws), by: personLabel(s.ws, s.by), canOpen: false, canAccept: false, reason: '' };
+      const r = { share: s, kind: s.kind, audience: s.audience, ws: s.ws, wsName: wsName(s.ws), by: personLabel(s.ws, s.by), canOpen: false, canAccept: false, reason: '' };
       const t = targetOf(s), st = stateOf(s), member = isMemberOf(s.ws);
       if (s.kind === 'invite') { r.name = t?.name || ''; r.role = roleName(s); }
-      if (!t) r.reason = 'NOT_FOUND';
+      if (!t || (shows(s.target) && (memberById(s.by)?.status !== 'active' || !contentOf(s)))) r.reason = 'NOT_FOUND';
       else if (st !== 'active') r.reason = st.toUpperCase();
-      else if (s.kind === 'share') {
+      else if (shows(s.target)) {
+        if (s.audience === 'public' || s.by === me().id || s.emails.includes(me().email.toLowerCase())) r.canOpen = true;
+        else r.reason = 'NOT_IN_AUDIENCE';
+      } else if (s.kind === 'share') {
         if (!member) r.reason = 'NOT_WORKSPACE_MEMBER';
         else if (s.audience === 'people' && s.by !== me().id && !s.recipients.includes(me().id)) r.reason = 'NOT_IN_AUDIENCE';
         else if (!t.canRead) r.reason = 'NO_ACCESS';
@@ -197,21 +272,73 @@
     EXHAUSTED: ['This invite link was used up', 'It was used as many times as allowed. Ask whoever sent it for a new one.'],
     SHARE_CREATOR_NOT_ALLOWED: ['This invite is no longer valid', 'Whoever made it can no longer invite people here. Ask an admin for a new invite.'],
   };
+  /** The page of a link that shows its content by itself: a light header, then the content — no app around it, no workspace
+      needed. Its owner sees exactly what everyone else does, and one line says so. The scroller is the one the quiz paper
+      moves (`#work-scroll`, features/work-learning.js). */
+  function sharedPage(r, key) {
+    const s = r.share;
+    return inWs(s.ws, () => {
+      const c = shown(s, contentOf(s)); S.head = { title: c.title };
+      const kind = c.messages ? 'chat' : c.questions ? 'quiz' : 'doc';
+      const body = c.messages ? conversationHtml(c) : c.questions ? quizHtml(key, c) : documentHtml(key, c);
+      return `<div class="sh-view sh-view--${kind}" id="work-scroll" data-keep-scroll>
+        <header class="sh-head"><span class="brand__mark" role="img" aria-label="BoMesh">${ic('layers', 'i-sm')}</span>
+          <div class="sh-head__text"><h1 class="sh-head__title" translate="no">${esc(c.title)}</h1><p class="sh-head__meta">${esc(`Shared by ${r.by} · content up to ${fmtDateTime(s.contentAt)}`)}</p></div>
+          ${S.signedIn ? '' : linkBtn('Sign in', { act: 'sh-signin' })}
+        </header>
+        <main class="sh-main">${s.by === me().id ? `<p class="sh-note">${ic('eye', 'i-sm')}<span>This is what others see.</span></p>` : ''}${body}</main>
+      </div>`;
+    });
+  }
+  /** Questions as bubbles, answers as written; a marker only names its source, and so does the list under the answer. */
+  function conversationHtml(c) {
+    const chipOf = (lead, name) => `<span class="chat-source chat-source--static" role="listitem">${lead}<span class="truncate" translate="no">${esc(name)}</span></span>`;
+    const one = m => {
+      if (m.role === 'user') return `<div class="chat-msg chat-msg--user"><div class="chat-user">${m.files.length ? `<div class="chat-user__files" role="list">${m.files.map(f => chipOf(ic('file', 'i-sm'), f)).join('')}</div>` : ''}<div class="chat-bubble">${esc(m.text)}</div></div></div>`;
+      if (!m.available) return `<div class="chat-msg chat-msg--ai">${alertBox('default', 'This answer comes from restricted documents, so it isn’t shown.', '', '', { icon: 'lock' })}</div>`;
+      const names = new Map(m.sources.map(x => [x.n, x.name]));
+      const cite = n => { const name = names.get(n), label = `Source ${n}: ${name}`; return name ? `<span class="cite cite--static" role="img" tabindex="0" aria-label="${esc(tr(label) ?? label)}" data-tip="${esc(name)}">${n}</span>` : ''; };
+      // A link into the workspace leads nowhere from here: its words stay.
+      const text = m.text.replace(/\[([^\]]+)\]\(\/[^)\s]*\)/g, '$1');
+      return `<div class="chat-msg chat-msg--ai"><div class="chat-answer">${X.chat.textHtml(text, { cite })}</div>${m.sources.length ? `<div class="chat-sources" role="list" aria-label="Sources">${m.sources.map(x => chipOf(`<span class="chat-source__n">${x.n}</span>`, x.name)).join('')}</div>` : ''}</div>`;
+    };
+    return `<div class="chat-thread">${c.messages.map(one).join('')}</div>`;
+  }
+  /** The quiz as Practice, right here: nothing is sent or kept (features/work-learning.js `X.quiz.shared`). */
+  const quizHtml = (key, c) => `${c.withheld ? `<p class="sh-note">${ic('lock', 'i-sm')}<span>${esc(`Not shown: ${plural(c.withheld, 'question')} from restricted documents.`)}</span></p>` : ''}${c.questions.length ? X.quiz.shared(key, c.questions) : ''}`;
+  /** A report, a draft or a study guide: the pages of its PDF, and the file. */
+  function documentHtml(key, c) {
+    if (!c.available) return emptyState({ icon: 'lock', title: 'This document can’t be shown', desc: 'It uses restricted documents. Ask whoever sent you the link.' });
+    const w = c.work;
+    const pages = X.report.isReport(w) ? X.report.pages(w) : `<article class="doc-page" translate="no"><h2>${esc(w.title)}</h2>${X.work.kindOf(w).exportHtml(w)}</article>`;
+    return `<div class="sh-doc__bar">${btn('Download', { v: 'secondary', size: 'sm', icon: 'download', act: 'sh-download', data: { key } })}</div>${pages}`;
+  }
+  A['sh-download'] = el => {
+    const r = resolve(el.dataset.key); if (!r.canOpen) { refresh(); return; }
+    inWs(r.ws, () => { const w = contentOf(r.share).work; if (X.report.isReport(w)) savePdf(withExt(w.title, '.pdf'), w.title, X.report.lines(w)); else X.work.download(w, 'pdf'); });
+  };
+  /* A report's text is laid out on its pages once it is on screen. */
+  AFTER.share = () => { if ($('#rp-print')) X.report.paginate(); };
+
   P.share = ({ params }) => {
-    const key = params.token, u = shUi(key);
-    // Signed out: nothing about the target, and nothing opens by itself — Sign in opens the sign-in dialog (link mode), after
-    // which the link resolves for that account.
-    if (!S.signedIn) {
-      return page('link', false, 'Sign in to open this link', 'Links open for people with a BoMesh account. If you were invited, create one with any email.',
+    const key = params.token, u = shUi(key), r = resolve(key);
+    // Nothing about the target, and nothing opens by itself: Sign in opens the sign-in dialog (link mode), after which the
+    // link resolves for that account.
+    if (r.reason === 'SIGN_IN_REQUIRED') {
+      return page('link', false, 'Sign in to open this link', 'If you were invited by email, sign in or create an account with that address.',
         btn('Sign in', { v: 'primary', size: 'lg', full: true, act: 'sh-signin' }));
     }
-    const r = resolve(key);
+    if (r.canOpen && shows(r.share.target)) return sharedPage(r, key);
     if (r.canOpen) {
       setTimeout(() => { if (r.reason === 'ALREADY_MEMBER') toast(`You’re already in ${r.name || r.wsName}`, { tone: 'accent' }); openTarget(r); });
       return '';
     }
-    const foot = signedAs(key);
+    const foot = S.signedIn ? signedAs(key) : '';
     if (DEAD[r.reason]) return page('clock', true, DEAD[r.reason][0], esc(DEAD[r.reason][1]), homeBtn(), foot);
+    if (r.reason === 'NOT_IN_AUDIENCE' && r.audience === 'invited') {
+      return page('lock', true, 'This link is only for the people invited', 'Sign in with the email that was invited, or ask whoever sent it to invite you.',
+        btn('Use another account', { v: 'primary', size: 'lg', full: true, act: 'sh-switch', data: { key } }), `<p class="au-foot"><span>Signed in as</span> <span class="medium" translate="no">${esc(me().email)}</span></p>`);
+    }
     if (r.canAccept) {
       return page('user-plus', false, `Join ${r.name}`, inviteLine(r),
         btn('Accept invite', { v: 'primary', size: 'lg', full: true, icon: 'check', act: 'sh-accept', data: { key }, loading: u.busy, disabled: u.busy }), foot);
@@ -260,6 +387,92 @@
     S.persona = key; S.signedIn = true; S.ui.prefs = null;
     saveAccounts();
   };
+
+  /* ── Share a conversation or a piece of work: one dialog, its owner's only ──
+     Who can open it (anyone with the link, or the people invited by email), then the link: created and copied, copied again,
+     its content updated, turned off. Changing who can open it keeps the address. The dialog edits a draft until Save. */
+  const MAX_EMAILS = 50;
+  const WHY = { NOTHING_TO_SHARE: 'There’s nothing to share here yet.', SOURCES_RESTRICTED: 'All of this comes from restricted documents, so it can’t be shared with a link.' };
+  const dlg = () => ui('shShare');
+  const focusEmail = () => requestAnimationFrame(() => $('#sh-email')?.focus());
+  const addEmails = (f, text) => text.split(/[\s,;]+/).map(e => e.toLowerCase()).filter(Boolean).forEach(e => { if (!f.emails.includes(e)) f.emails.push(e); });
+  const badEmails = f => f.emails.filter(e => !EMAIL_RE.test(e));
+  const differs = (f, s) => s.audience !== f.who || (f.who === 'invited' && (!!f.draft.trim() || s.emails.length !== f.emails.length || !s.emails.every(e => f.emails.includes(e))));
+  A['sh-share'] = el => {
+    const { type, id } = el.dataset, s = linkOf(type, id);
+    S.ui.shShare = { type, id, who: s?.audience || 'public', emails: [...(s?.emails || [])], draft: '', tried: false, why: '', busy: '' };
+    openModal('sh-share');
+  };
+  function emailField(f) {
+    const bad = badEmails(f), none = f.tried && !f.emails.length, many = f.emails.length > MAX_EMAILS;
+    const chips = f.emails.map(e => { const no = bad.includes(e); return `<span class="${cx('ppl-chip', no ? 'is-invalid' : 'sh-chip')}">${no ? ic('alert-circle', 'i-xs') : ''}<span class="truncate" translate="no">${esc(e)}</span><button type="button" class="ppl-chip__x" data-act="sh-email-rm" data-value="${esc(e)}" aria-label="Remove ${esc(e)}">${ic('x', 'i-xs')}</button></span>`; }).join('');
+    const error = html => `<div class="field-error" role="alert">${ic('alert-circle')}<span>${html}</span></div>`;
+    const status = none ? error('Add at least one email address.') : bad.length ? bad.map(e => error(`<span class="medium" translate="no">${esc(e)}</span> · <span>Not a valid email address</span>`)).join('')
+      : many ? error(`You can invite up to ${MAX_EMAILS} emails.`) : '<div class="description">BoMesh doesn’t send any email. Send them the link yourself.</div>';
+    return `<div class="field"><label class="label" for="sh-email">Emails</label><div class="${cx('ppl-chipin', (none || many || bad.length > 0) && 'is-invalid')}" data-act="sh-email-focus">${chips}<input id="sh-email" class="ppl-chipin__input" type="text" inputmode="email" value="${esc(f.draft)}" placeholder="${f.emails.length ? 'Add another' : 'name@company.com'}" data-bind="shShare.draft" data-live data-input="sh-email-type" data-enter="sh-email-enter" autocomplete="off" spellcheck="false" aria-describedby="sh-email-status"${none || bad.length ? ' aria-invalid="true"' : ''}></div><div id="sh-email-status">${status}</div></div>`;
+  }
+  M['sh-share'] = () => {
+    const f = dlg(), s = linkOf(f.type, f.id), changed = !!s && differs(f, s), busy = !!f.busy;
+    const name = f.type === 'work' ? X.work.byId(f.id)?.title : convById(f.id)?.title;
+    const linkField = !s ? '' : `<div class="field"><label class="label" for="sh-link">Link</label><div class="input-group input-group--suffix sh-url">${input({ id: 'sh-link', value: url(s), attrs: 'readonly', cls: 'mono' })}<span class="input-group__suffix">${iconBtn('copy', 'Copy link', { size: 'sm', act: 'copy', data: { text: url(s), msg: 'Link copied' } })}</span></div>
+        <div class="description">${esc(`Content up to ${fmtDateTime(s.contentAt)}. What comes later isn’t shown until you update it.`)}</div>
+        <div class="sh-link__acts">${btn('Update content', { v: 'ghost', size: 'sm', icon: 'refresh', act: 'sh-share-refresh', loading: f.busy === 'refresh', disabled: busy })}<a class="button button--ghost button--sm" href="${esc(url(s))}" target="_blank" rel="noopener">${ic('external')}<span>View as a recipient</span></a></div></div>`;
+    return {
+      title: 'Share', icon: 'share', desc: `<span translate="no">${esc(name || '')}</span>`, guard: busy,
+      body: `<div class="sh-share"><div class="field"><span class="label">Who can open it</span>${choiceGroup({ name: 'sh-who', value: f.who, act: 'sh-who', options: [['public', 'Anyone with the link', 'They don’t need to sign in.', 'globe'], ['invited', 'Only invited people', 'They sign in with the invited email.', 'mail']] })}</div>
+        ${f.who === 'invited' ? emailField(f) : ''}${linkField}
+        <p class="description">People see the names of the source documents but can’t open the files. What comes from restricted documents is hidden.</p>
+        ${f.why ? `<div class="field-error" role="alert">${ic('alert-circle')}<span>${esc(WHY[f.why])}</span></div>` : ''}</div>`,
+      footStart: s ? btn('Stop sharing', { v: 'danger-soft', act: 'sh-share-stop', disabled: busy }) : '',
+      foot: btn(s && !changed ? 'Close' : 'Cancel', { v: 'ghost', act: 'close-modal', disabled: busy })
+        + btn(!s ? 'Create link' : changed ? 'Save' : 'Copy link', { v: 'primary', icon: !s ? 'link' : changed ? 'check' : 'copy', act: 'sh-share-save', loading: f.busy === 'save', disabled: busy }),
+    };
+  };
+  A['sh-who'] = el => { const f = dlg(); f.who = el.dataset.value; f.tried = false; f.why = ''; refreshLayer(); if (f.who === 'invited') focusEmail(); };
+  A['sh-email-focus'] = () => $('#sh-email')?.focus();
+  /** A comma, a semicolon or a space ends an address; what follows it is still being typed. */
+  A['sh-email-type'] = el => {
+    const f = dlg(), v = el.value; if (!/[,;\s]/.test(v)) return;
+    const parts = v.split(/[,;\s]+/), rest = /[,;\s]$/.test(v) ? '' : parts.pop();
+    addEmails(f, parts.join(',')); f.draft = rest; refreshLayer();
+  };
+  A['sh-email-enter'] = () => { const f = dlg(); if (f.draft.trim()) { addEmails(f, f.draft); f.draft = ''; refreshLayer(); } else A['sh-share-save'](); };
+  A['sh-email-rm'] = el => { const f = dlg(); f.emails = f.emails.filter(e => e !== el.dataset.value); refreshLayer(); focusEmail(); };
+  /* Backspace in an empty box takes back the last address; a pasted list becomes one chip each (line breaks included). */
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Backspace' || e.target.id !== 'sh-email' || e.target.value || !dlg().emails.length) return;
+    e.preventDefault(); const f = dlg(); f.draft = f.emails.pop(); refreshLayer(); focusEmail();
+  });
+  document.addEventListener('paste', e => {
+    const text = e.target.id === 'sh-email' ? e.clipboardData?.getData('text') || '' : ''; if (!/[,;\s]/.test(text.trim())) return;
+    e.preventDefault(); const f = dlg(); addEmails(f, `${f.draft} ${text}`); f.draft = ''; refreshLayer(); focusEmail();
+  });
+  /** Create link (and copy it) · Save who can open it, the address staying the same · Copy link. */
+  A['sh-share-save'] = async () => {
+    const f = dlg(), s = linkOf(f.type, f.id), target = { type: f.type, id: f.id }; if (f.busy) return;
+    if (f.who === 'invited') {
+      if (f.draft.trim()) { addEmails(f, f.draft); f.draft = ''; }
+      f.tried = true;
+      if (!f.emails.length || f.emails.length > MAX_EMAILS || badEmails(f).length) { refreshLayer(); focusEmail(); return; }
+    }
+    if (s && !differs(f, s)) { if (await copyText(url(s), 'Link copied')) closeModal(); return; }
+    const emails = f.who === 'invited' ? [...f.emails] : [], content = s ? null : take(target);
+    f.why = s ? '' : refusal(target, content); if (f.why) { refreshLayer(); return; }
+    f.busy = 'save'; refreshLayer(); await sleep(400); f.busy = '';
+    if (s) { Object.assign(s, { audience: f.who, emails }); audit('Changed who can open a link', targetName(s)); persist(); }
+    const made = s || create({ kind: 'share', target, audience: f.who, emails, content });
+    refresh();
+    if (s) toast('Saved'); else await copyText(url(made), 'Link copied');
+  };
+  /** RefreshShare: the link shows the content as it is now; its address stays. */
+  A['sh-share-refresh'] = async () => {
+    const f = dlg(), s = linkOf(f.type, f.id); if (!s || f.busy) return;
+    const content = take(s.target); f.why = refusal(s.target, content); if (f.why) { refreshLayer(); return; }
+    f.busy = 'refresh'; refreshLayer(); await sleep(400); f.busy = '';
+    Object.assign(s, { content, contentAt: Date.now() }); audit('Updated what a link shows', targetName(s)); persist(); refreshLayer();
+    toast('Content updated');
+  };
+  A['sh-share-stop'] = () => { const f = dlg(), s = linkOf(f.type, f.id); if (!s) return; revoke(s); closeModal(); refresh(); toast('Stopped sharing. The link no longer opens.'); };
 
   /* ── Invite links: one dialog per scope (People → Members, a space's People, a collection's Access) ── */
   const EXPIRY = [['1', '1 day'], ['7', '7 days'], ['30', '30 days'], ['', 'No expiry']];
@@ -311,11 +524,10 @@
   };
   A['sh-inv-step'] = el => { inv().step = el.dataset.step; refreshLayer(); };
   A['sh-inv-set'] = el => { inv()[el.dataset.key] = el.value; refreshLayer(); };
-  function made(share, token) { Object.assign(inv(), { step: 'made', made: { id: share.id, url: url(share, token) } }); refreshLayer(); }
+  function made(share) { Object.assign(inv(), { step: 'made', made: { id: share.id, url: url(share) } }); refreshLayer(); }
   A['sh-inv-create'] = () => {
     const f = inv();
-    const { share, token } = create({ kind: 'invite', target: scopeTarget(f.type, f.id), role: f.role, expires: f.expires ? Date.now() + +f.expires * DAY : null, maxUses: f.max ? +f.max : null });
-    made(share, token);
+    made(create({ kind: 'invite', target: scopeTarget(f.type, f.id), role: f.role, expires: f.expires ? Date.now() + +f.expires * DAY : null, maxUses: f.max ? +f.max : null }));
   };
   A['sh-made-copy'] = () => copyText(inv().made?.url, 'Invite link copied');
   MENUS['sh-inv-row'] = el => {
@@ -325,8 +537,7 @@
         // Reset = revoke + a new invite with the same settings (the old URL stops working).
         revoke(s);
         const left = s.expires ? Math.max(DAY, s.expires - s.at) : null;
-        const { share, token } = create({ kind: 'invite', target: s.target, role: s.role, expires: left && Date.now() + left, maxUses: s.maxUses });
-        made(share, token);
+        made(create({ kind: 'invite', target: s.target, role: s.role, expires: left && Date.now() + left, maxUses: s.maxUses }));
       } },
       { sep: true },
       { label: 'Revoke link', icon: 'x-circle', danger: true, run: () => {

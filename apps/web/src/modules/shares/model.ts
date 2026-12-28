@@ -3,18 +3,18 @@ import { textOf } from "@/lib/i18n";
 
 /**
  * Shares (`database_architecture.md` "Resource shares"): pure helpers shared by the share and invite UI and tests.
- * A share's web address is `origin + Share.uri` (`/s/{share}`; an invite's `/s/{token}` exists only in the
- * CreateShare response) — never its API resource name.
+ * A share's web address is `origin + Share.uri` (`/s/…`; an invite's exists only in the CreateShare response) — never
+ * its API resource name.
  */
 
-/** What a share's `target` resource name points at. */
+/** What the target of a link that opens inside a workspace points at; a shared conversation or piece of work is read
+ *  through its link and never opened there. */
 export type ShareTarget =
   | { kind: "workspace"; workspace: string }
   | { kind: "item"; workspace: string; id: string }
-  | { kind: "space"; workspace: string; id: string }
-  | { kind: "conversation"; workspace: string; id: string };
+  | { kind: "space"; workspace: string; id: string };
 
-/** `workspaces/{w}` · `workspaces/{w}/items/{i}` · `workspaces/{w}/spaces/{s}` · `workspaces/{w}/conversations/{c}`. */
+/** `workspaces/{w}` · `workspaces/{w}/items/{i}` · `workspaces/{w}/spaces/{s}`; anything else is null. */
 export function parseTarget(target: string | undefined): ShareTarget | null {
   const parts = (target ?? "").split("/");
   if (parts[0] !== "workspaces" || !parts[1]) return null;
@@ -23,8 +23,16 @@ export function parseTarget(target: string | undefined): ShareTarget | null {
   if (parts.length !== 4 || !parts[3]) return null;
   if (parts[2] === "items") return { kind: "item", workspace, id: parts[3] };
   if (parts[2] === "spaces") return { kind: "space", workspace, id: parts[3] };
-  if (parts[2] === "conversations") return { kind: "conversation", workspace, id: parts[3] };
   return null;
+}
+
+/** How many email addresses a link can invite (preview `MAX_EMAILS`). */
+export const MAX_INVITED = 50;
+
+/** Whether two lists of addresses are the same people (the server compares without letter case). */
+export function sameEmails(a: readonly string[], b: readonly string[]): boolean {
+  const known = new Set(b.map((e) => e.toLowerCase()));
+  return a.length === b.length && a.every((e) => known.has(e.toLowerCase()));
 }
 
 /** The URL people open: this site's origin + the share's `uri` (`/s/…`). Null without a `uri`. */

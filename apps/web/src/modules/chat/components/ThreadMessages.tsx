@@ -180,7 +180,7 @@ interface Shown {
 
 /** One answer (preview `aiInner`): steps, text with markers, states, files, sources, actions. Memoized: settled answers
  *  skip the per-frame renders of the one that streams. */
-export const Answer = memo(function Answer(props: AnswerProps) {
+const Answer = memo(function Answer(props: AnswerProps) {
   const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, revised, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource, latest } = props;
   const t = useMessages(chatText);
   const { workspace } = useWorkspace();

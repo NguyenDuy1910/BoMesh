@@ -5,6 +5,7 @@ export const VI_NOUNS: Record<string, string> = {
 "access request": "yêu cầu truy cập",
 "more page": "trang nữa",
 "slide": "trang chiếu",
+"chapter": "chương",
 "conversation": "cuộc trò chuyện",
 "account": "tài khoản",
 "attempt": "lượt làm",

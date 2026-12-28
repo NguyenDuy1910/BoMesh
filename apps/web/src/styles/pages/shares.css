@@ -1,4 +1,5 @@
-/* Shares (preview styles/pages/shares.css): the /s/:token landing (inside the auth column) and the invite-link dialog. */
+/* Shares (preview styles/pages/shares.css): the /s/:token landing (inside the auth column), the page of a link that shows its
+   content by itself, and the Share and invite-link dialogs. */
 .sh-actions { display: flex; flex-direction: column; gap: 12px; }
 .sh-loading { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 48px 0; }
 /* The landing's leading mark (preview auth.css .au-mark): accent, or warning when the link doesn't open. */
@@ -10,5 +11,35 @@
 .sh-url .input-group__input { text-overflow: ellipsis; padding-left: 12px; }
 /* Invite links: the dialog is narrow, so who made a link and when sits under its uses and expiry instead of beside them. */
 .sh-line { display: block; }
-/* A shared conversation's dock: one quiet line where the composer would be. */
-.chat-hint--readonly { justify-content: center; margin: 0; padding: 12px 0; }
+/* Share a conversation or a piece of work: one column of fields. */
+.sh-share { display: flex; flex-direction: column; gap: 16px; }
+.sh-share > .field { margin: 0; }
+.sh-chip { padding-left: 12px; }
+.sh-link__acts { display: flex; flex-wrap: wrap; gap: 4px; margin-left: -8px; }
+
+/* A link that shows its content by itself: no app around it. One scroller (positioned, like .work-scroll), a light header that
+   scrolls away with the page, and the content column, as wide as the content needs (a quiz has its question list beside it). */
+.sh-view { --sh-max: var(--layout-conversation); --page-px: var(--space-8); position: relative; height: 100%; overflow-y: auto; overflow-x: hidden; }
+.sh-view--quiz { --sh-max: 1160px; }
+.sh-head { display: flex; align-items: center; gap: 12px; width: 100%; max-width: var(--sh-max); margin: 0 auto; padding: 20px var(--page-px) 16px; }
+.sh-head > .brand__mark { flex: none; }
+.sh-head__text { flex: 1 1 auto; min-width: 0; }
+.sh-head__title { margin: 0; font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.sh-head__meta { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.sh-head > .button { flex: none; }
+.sh-main { width: 100%; max-width: var(--sh-max); margin: 0 auto; padding: 8px var(--page-px) var(--space-14); }
+.sh-main > .chat-thread { max-width: none; padding: 8px 0 0; }
+.sh-note { display: flex; align-items: center; gap: 8px; margin: 0 0 16px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+.sh-note > .i { flex: none; }
+/* Sources are named, never opened, from a link. */
+.chat-source--static { padding-left: 6px; }
+.chat-source--static:hover { background: var(--surface-secondary); }
+.chat-source--static > .i { flex: none; color: var(--muted); }
+.cite--static { cursor: default; }
+.cite--static:hover { background: var(--evidence); }
+@container app (max-width: 1023px) { .sh-view { --page-px: var(--space-6); } }
+@container app (max-width: 679px) {
+  .sh-view { --page-px: var(--space-4); }
+  .sh-head { align-items: flex-start; padding-top: 16px; }
+  .sh-main { padding-bottom: 40px; }
+}

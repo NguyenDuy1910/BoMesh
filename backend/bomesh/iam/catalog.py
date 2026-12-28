@@ -836,6 +836,18 @@ PERMISSIONS: tuple[Permission, ...] = (
         _W,
     ),
     _permission(
+        "shares.update",
+        "Change shared links",
+        "Change who can open a link one made to a conversation or an artifact.",
+        _W,
+    ),
+    _permission(
+        "shares.refresh",
+        "Refresh shared links",
+        "Show the current content behind a link one made to a conversation or an artifact.",
+        _W,
+    ),
+    _permission(
         "shares.delete",
         "Revoke shares",
         "Revoke one's own shares and those of targets one manages.",
@@ -1281,6 +1293,8 @@ _WORKSPACE_MEMBER = frozenset(
         "shares.create",
         "shares.get",
         "shares.list",
+        "shares.update",
+        "shares.refresh",
         "shares.delete",
         "artifacts.create",
         "artifacts.get",

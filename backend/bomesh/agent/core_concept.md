@@ -104,12 +104,15 @@ decides how to inspect, plan, build and verify (taught by the base prompt's
   scripts) on one monotonic sequence. A file is verified when it, or a page
   rendered from it, was read back after its last write — a script cannot see a
   column too narrow to read. `skills_read` records loaded skills.
-- **Discovered resources.** Documents a search found and the collections they
+- **Discovered resources.** What the conversation covers (`AgentContext.scope`:
+  its collections and documents, or the caller's My files) is there from the
+  first step. Documents a search found and the collections they
   live in join `TurnContext.resources` (`add_found_resources`); reading a
-  collection (`ResourceResolver.list`, catalog visibility, published only)
+  collection (`ResourceResolver.list`, catalog visibility, indexed or not)
   lists what it holds and adds every entry (`add_resources`). Search returns
-  the closest passages; listing is how a task covers every document of a
-  folder, then copies each into the sandbox like an attachment.
+  the closest indexed passages; listing is how a task finds the user's own
+  files and covers every document of a folder, then reads each to its end or
+  copies it into the sandbox like an attachment.
 - **Hooks** (`hooks.py`) are format-agnostic and pluggable: `PresentCheck`s
   run inside the present action (opens via a skill's `verify` script, no
   internal IDs, verified after the last write); `TurnHook`s run when the model

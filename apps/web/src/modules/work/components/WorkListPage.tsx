@@ -16,14 +16,18 @@ import { useWorkspace } from "@/lib/workspace";
 
 import { groupWork } from "../list";
 import { useWorkCount, useWorkList, WORK_PAGE } from "../queries";
+import { useStandings } from "../standings";
 import { WorkGrid, WorkGridSkeleton } from "./WorkGrid";
+import { FailedWork, GoOn } from "./WorkSections";
 
 /**
  * `/work` — my AI-made work (preview `P.work`; contract §E, §G): one header row — the title, then search and *Create
- * new*, which opens New chat (where work is made) — and the cards, newest first. They are grouped by state — In progress
- * (mine, being generated: the live step and Stop), Ready (mine, failed ones included), Shared with me — only when more
- * than one group has cards; otherwise one grid without a heading. Search shows once there is work and matches titles.
- * With no work yet (a visitor has none: nothing of theirs is read) one line says what is made in New chat shows up here.
+ * new*, which opens New chat (where work is made) — then what to go on with first: quizzes I am in the middle of
+ * (*Keep going* on each, not while searching or on a later page). The rest are cards, newest first, by what they are: In
+ * progress (being generated: the live step and Stop), Practice and mock exams, Reports, Other, Shared with me; one group
+ * alone has no heading. My quizzes of one title are one card, the others in its menu. What couldn't be made is one folded
+ * line at the end. Search shows once there is work and matches titles. With no work yet (a visitor has none: nothing of
+ * theirs is read) one line says what is made in New chat shows up here.
  */
 export function WorkListPage() {
   const m = useMessages();
@@ -48,10 +52,17 @@ export function WorkListPage() {
   /* Newest first: the order people come back to work in. Search matches titles on the server. */
   const list = useWorkList(useDebounced(q.trim(), SEARCH_PAUSE_MS));
   const rows = useMemo(() => list.data?.artifacts ?? [], [list.data]);
-  const groups = useMemo(() => groupWork(rows, member?.name ?? ""), [rows, member?.name]);
+  const standings = useStandings(rows);
+  const resuming = list.page === 1 && !q.trim();
+  const groups = useMemo(() => {
+    const taking = new Set(resuming ? [...standings].flatMap(([name, s]) => (s.standing?.taking ? [name] : [])) : []);
+    return groupWork(rows, member?.name ?? "", taking);
+  }, [rows, member?.name, standings, resuming]);
   const sections = [
     { id: "work-active", title: t.inProgress, cards: groups.active },
-    { id: "work-ready", title: t.ready, cards: groups.ready },
+    { id: "work-quizzes", title: t.quizzes, cards: groups.quizzes, headed: true },
+    { id: "work-reports", title: t.reports, cards: groups.reports, headed: true },
+    { id: "work-other", title: t.other, cards: groups.other },
     { id: "work-shared", title: t.shared, cards: groups.shared },
   ].filter((s) => s.cards.length);
 
@@ -95,17 +106,17 @@ export function WorkListPage() {
   else
     body = (
       <>
-        {sections.length > 1 ? (
-          <div className={clsx("work-sections", appear)}>
-            {sections.map((s) => (
-              <Section key={s.id} title={s.title} id={s.id}>
-                <WorkGrid artifacts={s.cards} />
-              </Section>
-            ))}
-          </div>
-        ) : (
-          <WorkGrid artifacts={rows} className={appear} />
-        )}
+        <div className={clsx("work-sections", appear)}>
+          {groups.going.length ? <GoOn artifacts={groups.going} standings={standings} more={groups.more} /> : null}
+          {sections.length > 1 || groups.going.length
+            ? sections.map((s) => (
+                <Section key={s.id} title={s.title} id={s.id}>
+                  <WorkGrid artifacts={s.cards} headed={s.headed} more={groups.more} />
+                </Section>
+              ))
+            : sections.map((s) => <WorkGrid key={s.id} artifacts={s.cards} more={groups.more} />)}
+          {groups.failed.length ? <FailedWork artifacts={groups.failed} /> : null}
+        </div>
         {list.page > 1 || list.hasNext ? <Pager page={list.page} pageSize={WORK_PAGE} total={list.total} hasNext={list.hasNext} onPageChange={list.setPage} /> : null}
       </>
     );

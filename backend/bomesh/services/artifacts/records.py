@@ -47,6 +47,17 @@ class EvidenceReviewRecord:
 
 
 @dataclass(frozen=True, slots=True)
+class OutlineRecord:
+    """What a list says about a quiz or a student report (``Artifact.outline``)."""
+
+    question_count: int | None = None
+    topics: tuple[str, ...] = ()
+    title: str | None = None
+    type_label: str | None = None
+    chapter_count: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class ArtifactRecord:
     workspace_id: UUID
     artifact_id: UUID
@@ -69,6 +80,8 @@ class ArtifactRecord:
     purge_time: datetime | None
     #: The live My-files copy (owner's view only; ``item_model.md`` §4.5).
     library_item: UUID | None
+    #: ``None`` for other work, and while a source is hidden from the reader.
+    outline: OutlineRecord | None = None
 
 
 @dataclass(frozen=True, slots=True)

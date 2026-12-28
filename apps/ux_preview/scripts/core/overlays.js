@@ -286,7 +286,7 @@ function paletteResults(raw) {
   const hits = question ? [] : [...goTo, ...actions].filter(x => x.hit).slice(0, 3);
   add('Best match', hits);
   const search = { label: `Search documents for “${q}”`, icon: 'search', meta: 'Knowledge', run: () => go(catalogHref({ q })) };
-  const ask = { label: `Ask AI “${q}”`, icon: 'sparkles', meta: 'Answer with sources', run: () => A['chat-ask']?.({ dataset: { q } }) };
+  const ask = { label: `Ask AI “${q}”`, icon: 'ask', meta: 'Answer with sources', run: () => A['chat-ask']?.({ dataset: { q } }) };
   add('Search or ask', question ? [ask, search] : [search, ask]);
   if (visitor) { add('Go to', goTo.filter(x => !hits.includes(x))); add('Actions', actions.filter(x => !hits.includes(x))); return out; }
   add('Documents', catalogSearch(parseCatalogQuery({ q })).rows.slice(0, 5).map(({ doc: d }) => ({ label: bareName(d.name), icon: typeMeta(d).icon, meta: kbById(d.kb)?.name || '', run: () => go('/doc/' + d.id + '?q=' + encodeURIComponent(q)) })));
@@ -294,7 +294,7 @@ function paletteResults(raw) {
   // A base opens its documents in Knowledge; a locked one asks for access.
   add('Collections', visibleKbs().filter(k => m(k.name)).slice(0, 4).map(k => ({ label: k.name, icon: k.personal ? 'user' : kbRole(k) === 'none' ? 'lock' : 'book', meta: kbRole(k) === 'none' ? 'Request access' : plural(docsIn(k.id).length, 'document'), run: () => (kbRole(k) === 'none' ? A['kb-request']?.({ dataset: { kb: k.id } }) : go(kbHref(k))) })));
   if (hasModule('spaces')) add('Spaces', visibleSpaces().filter(s => m(s.name) || m(s.code || '')).slice(0, 5).map(s => ({ label: s.name, icon: spaceType(s.type).icon, meta: [s.code, spaceType(s.type).label].filter(Boolean).join(' · '), run: () => go('/space/' + s.id) })));
-  if (hasModule('work')) add('Work', (D.works || []).filter(w => (w.owner === me().id || w.visibility === 'space' && spaceRole(spaceById(w.space))) && m(w.title)).slice(0, 4).map(w => ({ label: w.title, icon: WORKFLOWS[w.workflow]?.icon || 'sparkles', meta: spaceById(w.space)?.name || '', run: () => go('/work/' + w.id) })));
+  if (hasModule('work')) add('Work', (D.works || []).filter(w => (w.owner === me().id || w.visibility === 'space' && spaceRole(spaceById(w.space))) && m(w.title)).slice(0, 4).map(w => ({ label: w.title, icon: WORKFLOWS[w.workflow]?.icon || 'work', meta: spaceById(w.space)?.name || '', run: () => go('/work/' + w.id) })));
   if (can('user.manage')) add('People', D.members.filter(p => m(p.name) || m(p.email)).slice(0, 4).map(p => ({ label: p.name, icon: 'user', meta: roleById(p.roleId)?.name, run: () => goThen('/people', () => A['member-open']?.({ dataset: { id: p.id } })) })));
   add('Go to', goTo.filter(x => !hits.includes(x)));
   add('Actions', actions.filter(x => !hits.includes(x)));

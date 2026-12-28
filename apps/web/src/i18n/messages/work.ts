@@ -84,14 +84,23 @@ const vi = {
     create: "Tạo mới",
     /** `<NoMatches what>`: the noun as shown (English plural). */
     noMatchesWhat: "công việc",
-    /** Section titles of the card grid: my work being made, my finished work, work others shared with my spaces. */
+    /** Section titles: my work by what it is, then what others shared with my spaces. */
     inProgress: "Đang thực hiện",
-    ready: "Sẵn sàng",
+    quizzes: "Luyện tập và thi thử",
+    reports: "Báo cáo",
+    other: "Khác",
     shared: "Được chia sẻ với tôi",
+    /** A card's top line for a student report (other kinds: `kinds`, a quiz: `quiz.formats`). */
+    report: "Báo cáo",
+    /** On a quiz in the middle: where its card leads. */
+    goOn: "Làm tiếp",
+    /** On a quiz's card: the menu of the other quizzes of its name. */
+    more: (n: number) => `${fmtNum(n)} đề khác`,
+    /** The folded line of work that couldn't be made. */
+    failed: (n: number) => `${fmtNum(n)} bài chưa tạo được`,
     /** The first run (no work yet): one line under the header. */
     firstRun: "Chưa có gì ở đây. Những gì bạn tạo trong Trò chuyện mới sẽ hiện ở đây.",
-    /** A quiz card's pill, from the attempt kept on this device: not started, or the question being answered. */
-    notTaken: "Chưa làm",
+    /** Where the viewer is in a quiz, from the attempt kept on this device. */
     atQuestion: ({ n, total }: { n: number; total: number }) => `Câu ${fmtNum(n)}/${fmtNum(total)}`,
   },
 
@@ -140,6 +149,9 @@ const vi = {
     downloadWord: "Tải xuống dạng Word",
     downloadPdf: "Tải xuống dạng PDF",
     downloadCsv: "Tải xuống dạng CSV",
+    shareLink: "Chia sẻ bằng liên kết",
+    /** At the end of that row while its link is live. */
+    sharedLink: "Đã chia sẻ",
     makePrivate: "Đặt riêng tư",
     shareTo: ({ space }: { space?: string }) => `Chia sẻ vào ${space}`,
     sharedTo: ({ space }: { space?: string }) => `Đã chia sẻ vào ${space ?? "cộng đồng"}`,
@@ -279,6 +291,9 @@ const vi = {
     remove: "Xóa",
     /** The owner's way into the questions with their answers, and back. */
     viewEdit: "Xem và sửa đề",
+    /** On the owner's quiz: goes on in the conversation that made it, beside the quiz (the panel's title too). */
+    keepChatting: "Chat tiếp",
+    keepChattingHint: "Ví dụ: thêm 10 câu, đổi câu 3 khó hơn",
     /** Back from the editing view: to the cover, or to the graded paper it was opened from. */
     backToQuiz: "Quay lại đề",
     editLead: "Mỗi câu kèm đáp án, lời giải và nguồn. Mỗi thay đổi được lưu thành một phiên bản.",
@@ -317,7 +332,7 @@ const vi = {
     rulesPractice: [
       "Chọn một đáp án để được chấm ngay. Đã chọn thì không đổi được.",
       "Mỗi câu đều có giải thích, kèm trang tài liệu gốc.",
-      "Làm theo thứ tự bất kỳ, trên đề hoặc trên phiếu trả lời.",
+      "Làm theo thứ tự bất kỳ: chọn số câu để chuyển đến câu đó.",
     ],
     /** Practice's second rule for a quiz none of whose questions cites a document (written from a topic alone). */
     ruleExplained: "Mỗi câu đều có lời giải thích.",
@@ -332,8 +347,12 @@ const vi = {
     addDocuments: "Thêm tài liệu",
     previewQuestions: "Xem trước câu hỏi",
     start: "Bắt đầu",
-    /* Paper and answer sheet */
+    /* Paper and question list */
     missedTitle: "Các câu làm sai",
+    questionOf: ({ n, total }: { n: number; total: number }) => `Câu ${fmtNum(n)}/${fmtNum(total)}`,
+    previous: "Câu trước",
+    next: "Câu tiếp theo",
+    nextShort: "Tiếp",
     part: (n: number) => `Phần ${n}`,
     flag: "Gắn cờ",
     right: "Chính xác",
@@ -342,13 +361,12 @@ const vi = {
     yourAnswer: "Câu trả lời của bạn",
     yourAnswerRight: "Bạn chọn đúng",
     openSource: (label: string) => `Mở nguồn: ${label}`,
-    answerSheet: "Phiếu trả lời",
     answeredOf: ({ done, total }: { done: number; total: number }) => `Đã làm ${done}/${total}`,
     goTo: "Đến câu",
-    answerTo: (n: number) => `Đáp án câu ${n}`,
     stateRight: ", đúng",
     stateWrong: ", sai",
     stateFlagged: ", đã gắn cờ",
+    stateAnswered: ", đã trả lời",
     /** The countdown; `clock` is m:ss. */
     left: (clock: string) => `Còn ${clock}`,
     timeHidden: "Đã ẩn thời gian",
@@ -393,6 +411,13 @@ const vi = {
     goOver: "Ôn lại phần tôi làm sai",
     /** The request's first line; one line per missed question follows. */
     goOverPrompt: ({ title }: { title: string }) => `Giải thích những câu mình làm sai trong “${title}”:`,
+    /** Ask AI on words selected in a question: what is sent. */
+    askQuestion: ({ question }: { question: string }) => `Giải thích câu hỏi “${question}”.`,
+    askPassage: ({ passage, question }: { passage: string; question: string }) => `Giải thích “${passage}” trong câu hỏi “${question}”.`,
+    /** Added when the quiz was made from documents (attached to the conversation). */
+    askFromDocuments: "Dựa vào tài liệu đính kèm.",
+    /** Added while the question isn't answered yet. */
+    askNoAnswer: "Đừng nói đáp án, mình chưa làm câu này.",
     tryAgain: "Thử lại",
   },
 
@@ -554,10 +579,15 @@ export const workText = defineMessages(vi, {
     create: "Create new",
     noMatchesWhat: "work items",
     inProgress: "In progress",
-    ready: "Ready",
+    quizzes: "Practice and mock exams",
+    reports: "Reports",
+    other: "Other",
     shared: "Shared with me",
+    report: "Report",
+    goOn: "Keep going",
+    more: (n) => `${fmtNum(n)} more`,
+    failed: (n) => `${fmtNum(n)} couldn’t be made`,
     firstRun: "Nothing here yet. What you make in New chat shows up here.",
-    notTaken: "Not taken",
     atQuestion: ({ n, total }) => `Question ${fmtNum(n)}/${fmtNum(total)}`,
   },
 
@@ -601,6 +631,8 @@ export const workText = defineMessages(vi, {
     downloadWord: "Download as Word",
     downloadPdf: "Download as PDF",
     downloadCsv: "Download as CSV",
+    shareLink: "Share with a link",
+    sharedLink: "Shared",
     makePrivate: "Make private",
     shareTo: ({ space }) => `Share with ${space}`,
     sharedTo: ({ space }) => `Shared with ${space ?? "the space"}`,
@@ -730,6 +762,8 @@ export const workText = defineMessages(vi, {
     replaceGo: "Write the new question",
     remove: "Delete",
     viewEdit: "View and edit",
+    keepChatting: "Keep chatting",
+    keepChattingHint: "E.g. add 10 questions, make question 3 harder",
     backToQuiz: "Back to the quiz",
     editLead: "Every question with its answer, explanation and source. Each change is saved as a version.",
     download: "Download",
@@ -764,7 +798,7 @@ export const workText = defineMessages(vi, {
     rulesPractice: [
       "Choose an answer to check it. It can’t be changed afterwards.",
       "Each answer shows why, with the page it comes from.",
-      "Answer in any order, on the paper or on the answer sheet.",
+      "Answer in any order: select a number to go to that question.",
     ],
     ruleExplained: "Each answer shows why.",
     ruleTimed: (n) => `${fmtNum(n)} minutes. The clock pauses when you leave the page, and your answers are submitted at zero.`,
@@ -778,6 +812,10 @@ export const workText = defineMessages(vi, {
     previewQuestions: "Preview the questions",
     start: "Start",
     missedTitle: "Missed questions",
+    questionOf: ({ n, total }) => `Question ${fmtNum(n)} of ${fmtNum(total)}`,
+    previous: "Previous question",
+    next: "Next question",
+    nextShort: "Next",
     part: (n) => `Part ${n}`,
     flag: "Flag",
     right: "Right",
@@ -786,13 +824,12 @@ export const workText = defineMessages(vi, {
     yourAnswer: "Your answer",
     yourAnswerRight: "Your answer · right",
     openSource: (label) => `Open the source: ${label}`,
-    answerSheet: "Answer sheet",
     answeredOf: ({ done, total }) => `${done} of ${total} answered`,
     goTo: "Go to question",
-    answerTo: (n) => `Answer to question ${n}`,
     stateRight: ", right",
     stateWrong: ", wrong",
     stateFlagged: ", flagged",
+    stateAnswered: ", answered",
     left: (clock) => `${clock} left`,
     timeHidden: "Time hidden",
     show: "Show",
@@ -831,6 +868,10 @@ export const workText = defineMessages(vi, {
     takeWhole: "Take the whole quiz",
     goOver: "Go over what I missed",
     goOverPrompt: ({ title }) => `Explain the questions I missed in “${title}”:`,
+    askQuestion: ({ question }) => `Explain the question “${question}”.`,
+    askPassage: ({ passage, question }) => `Explain “${passage}” in the question “${question}”.`,
+    askFromDocuments: "Use the attached documents.",
+    askNoAnswer: "Don’t tell me the answer: I haven’t answered it yet.",
     tryAgain: "Try again",
   },
 

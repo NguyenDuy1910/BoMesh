@@ -32,7 +32,7 @@ route('/requests/:id', { page: 'requestItem', mode: 'workspace', nav: 'requests'
 // New chat (/chat) starts a conversation; an open one (/chat/:id) is marked in the sidebar's Recent list, not on New chat.
 route('/chat', { page: 'chats', mode: 'workspace', nav: 'chat', title: 'New chat', bare: true, simLoad: true });
 route('/chat/:id', { page: 'chatThread', mode: 'workspace', nav: 'conversation', title: 'Conversation', bare: true });
-// A share someone was sent (/s/{share id}) or an invite (/s/{token}): works signed out; opens the target or says why not (features/shares.js).
+// A link someone was sent: a share (/s/{share id}, or its token when it shows the content by itself) or an invite (/s/{token}). Works signed out (features/shares.js).
 route('/s/:token', { page: 'share', mode: 'auth', title: 'Shared link' });
 // Your work: your project folders, your submissions (your conversations are the sidebar's Recent list).
 route('/projects', { page: 'projects', mode: 'workspace', nav: 'projects', title: 'Projects', simLoad: true });

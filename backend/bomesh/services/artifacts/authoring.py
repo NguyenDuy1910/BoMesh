@@ -38,6 +38,7 @@ from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.services import DocumentProcessingError
 from bomesh.services.artifacts.answers import json_value
 from bomesh.services.artifacts.artifact_store import add_revision, add_sources, load_artifact, touch
+from bomesh.services.artifacts.outline import work_outline
 from bomesh.services.artifacts.support import ArtifactDeps
 from bomesh.services.kernel.operations import (
     OperationStep,
@@ -509,7 +510,7 @@ class Workbench:
         async with transaction_scope(self._deps.sessions) as session:
             row = await load_artifact(session, self.workspace_id, self._artifact_id, for_update=True)
             assert row is not None
-            item, _ = row
+            item, artifact = row
             await add_revision(
                 session,
                 item,
@@ -519,6 +520,7 @@ class Workbench:
                 author="assistant",
                 creator_id=None,
                 summary=summary[:500],
+                outline=work_outline(artifact.kind, data),
             )
         self.saved = text
 

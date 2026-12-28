@@ -8,6 +8,15 @@ const vi = {
   confirm: "Xác nhận",
   undo: "Hoàn tác",
   clear: "Xóa",
+  /** The bar over selected text (`SelectionToolbar`). */
+  selection: {
+    label: "Thao tác với vùng chọn",
+    ask: "Hỏi AI",
+    askPassage: "Hỏi AI về đoạn này",
+    copy: "Sao chép",
+    copied: "Đã sao chép",
+    copyFailed: "Không sao chép được",
+  },
   /** Status vocabulary of `StatusChip` (preview `STATUS`). */
   status: {
     doc: {
@@ -120,6 +129,14 @@ export const uiText = defineMessages(vi, {
   confirm: "Confirm",
   undo: "Undo",
   clear: "Clear",
+  selection: {
+    label: "Selection actions",
+    ask: "Ask AI",
+    askPassage: "Ask AI about this passage",
+    copy: "Copy",
+    copied: "Copied",
+    copyFailed: "Couldn’t copy",
+  },
   status: {
     doc: {
       ready: "Ready",

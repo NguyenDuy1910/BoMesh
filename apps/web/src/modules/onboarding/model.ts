@@ -1,11 +1,9 @@
 "use client";
 
-import type { UseQueryResult } from "@tanstack/react-query";
 import { useCallback, useSyncExternalStore } from "react";
 
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
-import type { MemberHome } from "@/modules/member-home/api";
 import { useMemberHome } from "@/modules/member-home/queries";
 
 /**
@@ -69,8 +67,8 @@ function useStartHidden(): [boolean, (hidden: boolean) => void] {
 }
 
 export interface Onboarding {
-  /** The member's read model (pending until it has loaded): Getting started's steps. */
-  home: UseQueryResult<MemberHome>;
+  /** Getting started is due and its steps are still loading. */
+  pending: boolean;
   /** In their first 30 days (known at once: the membership's `joinTime`; never a visitor). */
   isNew: boolean;
   steps: StartSteps;
@@ -81,18 +79,19 @@ export interface Onboarding {
   setHidden: (hidden: boolean) => void;
 }
 
-/** The signed-in member's onboarding state (preview `X.onboarding.isNew` and Getting started's steps). */
+/** The signed-in member's onboarding state (preview `X.onboarding.isNew` and Getting started's steps). The member's read
+ *  model is read only while Getting started shows: nobody else needs it. */
 export function useOnboarding({ enabled = true }: { enabled?: boolean } = {}): Onboarding {
   const { member } = useWorkspace();
-  const home = useMemberHome({ enabled });
   const [hidden, setHidden] = useStartHidden();
-  const data = home.data;
   const isNew = isNewMember(member?.joinTime);
+  const starting = isNew && !hidden;
+  const home = useMemberHome({ enabled: enabled && starting });
+  const data = home.data;
   const steps = {
     asked: (data?.counts?.conversationCount ?? 0) > 0,
     opened: (data?.continue?.recentItems?.length ?? 0) > 0,
     saved: (data?.counts?.savedItemCount ?? 0) > 0,
   };
-  const starting = isNew && !hidden;
-  return { home, isNew, steps, starting, startOpen: starting && !(steps.asked && steps.opened && steps.saved), setHidden };
+  return { pending: starting && home.isPending, isNew, steps, starting, startOpen: starting && !(steps.asked && steps.opened && steps.saved), setHidden };
 }

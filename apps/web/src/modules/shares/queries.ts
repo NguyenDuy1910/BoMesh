@@ -12,14 +12,23 @@ import { useWorkspace } from "@/lib/workspace";
 import { listSharePage, memberName, shareFilter, shareKeys, workspaceShareOf, type Share } from "./api";
 import { shareUrl } from "./model";
 
-/** How many live shares of one target a dialog lists (invite links an admin made; a conversation's share). */
+/** How many live shares of one target are read (invite links an admin made; your link to a conversation or piece of work). */
 const LIVE_SHARES = 50;
 
-/** Live shares of one target, of one kind (the invite links dialog, a conversation's Share dialog): one page, newest first. */
+/** Live shares of one target, of one kind (the invite links dialog, the Share dialog): one page, newest first. */
 export function useLiveShares(target: string, kind: Share["kind"], { enabled = true }: { enabled?: boolean } = {}) {
   const { id } = useWorkspace();
   const filter = shareFilter({ target, kind, state: "ACTIVE" });
   return useQuery({ queryKey: shareKeys.list(id, filter), queryFn: () => listSharePage(id, filter, LIVE_SHARES), enabled });
+}
+
+/** Your live link to a conversation or a piece of work (`target`: its resource name; preview `X.shares.linkOf`). */
+export function useMyShare(target: string, { enabled = true }: { enabled?: boolean } = {}) {
+  const { id, memberId } = useWorkspace();
+  const on = enabled && !!memberId && !!target;
+  const shares = useLiveShares(target, "SHARE", { enabled: on });
+  const me = memberId ? memberName(id, memberId) : "";
+  return { share: shares.data?.find((s) => s.creator === me) ?? null, isPending: on && shares.isPending };
 }
 
 /**

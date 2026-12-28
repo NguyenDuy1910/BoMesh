@@ -711,6 +711,11 @@ async def test_conversations_belong_to_members_and_their_tenant(factory: Factory
         conversation(owner, owner_session.id, scope_space_ids=[space.id]),
         match="scope spaces",
     )
+    await _rejected(
+        factory,
+        conversation(owner, owner_session.id, scope_document_ids=[root.id]),
+        match="scope documents",
+    )
     await _add(
         factory, conversation(owner, owner_session.id, scope_collection_ids=[root.id])
     )

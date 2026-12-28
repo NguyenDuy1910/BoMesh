@@ -100,12 +100,16 @@ export function fieldMessage(description: string): string {
   return tr(description) ?? textOf(libText).api.invalidValue;
 }
 
-/** Public methods (`security: []`) keep working while the session is expired: they are how a person signs in again. */
+/** Methods that need no token (`security: []`, or optional) keep working while the session is expired: they are how a
+ *  person signs in again, and how a link is opened by anyone. */
 const PUBLIC_METHODS: Record<string, true> = {
   "POST /api/v1/sessions": true,
   "POST /api/v1/users": true,
   "POST /api/v1/users:resetPassword": true,
   "POST /api/v1/users:sendPasswordReset": true,
+  "POST /api/v1/shares:resolve": true,
+  "POST /api/v1/shares:read": true,
+  "POST /api/v1/shares:readFile": true,
 };
 
 /** google.rpc.Status for requests made while the session is expired (never sent). */

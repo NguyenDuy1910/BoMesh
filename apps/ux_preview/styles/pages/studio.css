@@ -92,8 +92,6 @@
 .kb-card__concepts { display: flex; align-items: center; gap: 6px; min-width: 0; margin-top: 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
 .kb-card__concepts > .i { flex: none; }
 /* On a phone the three views are wider than the page: the strip swipes sideways, without a scrollbar under it. */
-.src-views { margin-bottom: 16px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.src-views::-webkit-scrollbar { display: none; }
 
 /* ───── Filter pills (Documents → Processing's states, All's Quality lists): one row of pills; one select on phones ───── */
 .rq { margin-bottom: 12px; min-width: 0; }

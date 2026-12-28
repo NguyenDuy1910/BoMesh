@@ -14,9 +14,11 @@ import { confirm } from "@/components/ui/Confirm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { FileIcon } from "@/components/ui/FileIcon";
+import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { Tip } from "@/components/ui/Tip";
 import { toast } from "@/components/ui/Toast";
 import { chatText } from "@/i18n/messages/chat";
+import { sharesText } from "@/i18n/messages/shares";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { useAppear } from "@/lib/appear";
 import { textOf, useMessages as useCatalogMessages } from "@/lib/i18n";
@@ -25,23 +27,24 @@ import { useWorkspace } from "@/lib/workspace";
 import { confirmLeaveFileEdit, fileNameOf, fileViewOf, invalidateArtifact, revisionNumber, showNewVersion, startRevising, useArtifact, useComposerFiles, useFileDrop, useRevising, type Artifact } from "@/modules/artifacts";
 import { isSheetView } from "@/modules/artifacts/model";
 import { ConversationMenu, useConversationProject } from "@/modules/projects";
+import { useMyShare } from "@/modules/shares/queries";
 import { useMySpaces } from "@/modules/spaces";
 
 import { chatKeys, submitFeedback, updateConversation, type ConversationScope, type Message } from "../api";
 import { isDefaultMode } from "../newChat";
-import { useConversation, useMessages, useModes, useShareSummary } from "../queries";
+import { useConversation, useMessages, useModes } from "../queries";
 import { openAnswerCitation, openFoundSource } from "../open";
 import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveArtifacts, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { AnswerMarker, FoundSource, Turn } from "../turn";
 import { Composer, setDraft } from "./Composer";
-import { SharedThread } from "./SharedThread";
+import { quotePassage } from "./quotePassage";
 import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
 
 /* The file panel and dialogs load on first open; the thread's first paint needs none of them. */
 const FilePanel = dynamic(() => import("@/modules/artifacts/components/FilePanel").then((m) => m.FilePanel), { ssr: false });
 const FeedbackDialog = dynamic(() => import("./FeedbackDialog").then((m) => m.FeedbackDialog), { ssr: false });
-const ShareConversationDialog = dynamic(() => import("./ShareConversationDialog").then((m) => m.ShareConversationDialog), { ssr: false });
+const ShareDialog = dynamic(() => import("@/modules/shares/components/ShareDialog").then((m) => m.ShareDialog), { ssr: false });
 const ProjectDialogs = dynamic(() => import("@/modules/projects/components/ProjectDialogs").then((m) => m.ProjectDialogs), { ssr: false });
 
 /**
@@ -83,7 +86,8 @@ function ThreadSkeleton() {
 export function ChatThread({ id }: { id: string }) {
   const msg = useCatalogMessages();
   const t = useCatalogMessages(chatText);
-  const { id: ws, memberId } = useWorkspace();
+  const shareText = useCatalogMessages(sharesText).share;
+  const { id: ws } = useWorkspace();
   const router = useRouter();
   const queryClient = useQueryClient();
   const conversation = useConversation(id);
@@ -120,7 +124,7 @@ export function ChatThread({ id }: { id: string }) {
   const conv = conversation.data;
   const title = conv?.displayName || msg.nav.newChat;
   const scope = conv?.scope ?? NO_SCOPE;
-  const scoped = !!(scope.collections?.length || scope.spaces?.length);
+  const scoped = !!(scope.collections?.length || scope.spaces?.length || scope.documents?.length);
   const turns = useMemo(() => buildThread(messages.data ?? [], live), [messages.data, live]);
   const rows = useMemo(() => turns.flatMap((t) => t.rows), [turns]);
   const storedByName = useMemo(() => new Map((messages.data ?? []).map((m) => [m.name ?? "", m])), [messages.data]);
@@ -146,10 +150,8 @@ export function ChatThread({ id }: { id: string }) {
   const loading = conversation.isPending || (messages.isPending && !live);
   /** A thread read after the first paint fades in over its skeleton's place (not one already cached or streaming in). */
   const appear = useAppear(loading);
-  // Someone else's conversation opens here only through a live share that includes you: read-only (SharedThread).
-  // `me` = the membership hasn't resolved to an ID: never treat your own conversation as someone else's.
-  const readOnly = !!conv?.owner && memberId !== "me" && resourceId(conv.owner) !== memberId;
-  const shareSummary = useShareSummary(id, { enabled: !!conv && !readOnly });
+  /** Your live link to it, if any (the Share button says so). */
+  const share = useMyShare(conv?.name ?? "").share;
 
   /* The file the composer edits: the open panel's file, unless its chip was removed (preview `editTarget`). */
   const target = useArtifact(panel && !panel.ctxOff ? panel.artifact : null).data ?? null;
@@ -395,22 +397,11 @@ export function ChatThread({ id }: { id: string }) {
       </div>
     );
   }
-  if (conv && readOnly) {
-    return (
-      <SharedThread
-        conversation={conv}
-        messages={messages.data}
-        title={title}
-        loading={<ThreadSkeleton />}
-        error={messages.error ? <ErrorState error={messages.error} onRetry={() => void messages.refetch()} /> : null}
-      />
-    );
-  }
 
   const shareButton = (
     <Button variant="ghost" size="sm" onPress={() => setSharing(true)}>
-      {shareSummary ? <Users className="i" aria-hidden /> : <Share className="i" aria-hidden />}
-      {shareSummary ? t.thread.shared : t.thread.share}
+      {share ? <Users className="i" aria-hidden /> : <Share className="i" aria-hidden />}
+      {share ? t.thread.shared : t.thread.share}
     </Button>
   );
 
@@ -483,10 +474,10 @@ export function ChatThread({ id }: { id: string }) {
         actions={
           conv ? (
             <span className="chat-top-actions">
-              {shareSummary ? (
+              {share ? (
                 <Tooltip>
                   {shareButton}
-                  <Tooltip.Content>{shareSummary}</Tooltip.Content>
+                  <Tooltip.Content>{share.audience === "PUBLIC" ? shareText.openToAnyone : shareText.openToInvited}</Tooltip.Content>
                 </Tooltip>
               ) : (
                 shareButton
@@ -541,17 +532,10 @@ export function ChatThread({ id }: { id: string }) {
           </div>
         </div>
       </div>
+      {/* A passage of the conversation is asked about in it. */}
+      <SelectionToolbar within=".chat-thread .chat-answer, .chat-thread .chat-bubble" onAsk={(passage) => quotePassage(id, passage)} />
       {panel?.kind === "file" ? <FilePanel key={panel.artifact} artifact={panel.artifact} onClose={() => setPanel(null)} /> : null}
-      {conv && sharingOpened ? (
-        <ShareConversationDialog
-          conversation={id}
-          title={title}
-          questions={rows.filter((r) => r.kind === "user").length}
-          updated={conv.lastMessageTime || conv.updateTime}
-          isOpen={sharing}
-          onClose={() => setSharing(false)}
-        />
-      ) : null}
+      {conv?.name && sharingOpened ? <ShareDialog target={conv.name} title={title} isOpen={sharing} onClose={() => setSharing(false)} /> : null}
       <ProjectDialogs />
       {feedbackOpened ? (
         <FeedbackDialog

@@ -1,9 +1,9 @@
 "use client";
 
-import { Button, Checkbox, Modal, Spinner } from "@heroui/react";
+import { Button, Checkbox, Modal } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Download, RotateCcw, TriangleAlert } from "lucide-react";
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useState } from "react";
 
 import { Callout, ChoiceGroup, LinkButton } from "@/components/ui";
 import { uiText } from "@/i18n/messages/ui";
@@ -14,15 +14,11 @@ import { exportArtifact, saveFile } from "@/modules/artifacts/api";
 import { MIME } from "@/modules/artifacts/model";
 import { artifactKeys } from "@/modules/artifacts/queries";
 
+import { PdfPages, PdfWait } from "../components/PdfPages";
 import { useLayout, useReview, useSaved, useTools, useUi } from "./context";
 import { defaultAiStatement, placesToFill, setHeaderText } from "./model";
 import { AutoTextArea, useBuffered } from "./parts";
 import { revisionNumber } from "./save";
-
-/* pdf.js loads only when the print view opens (the reader's own viewer and its lazy chunk). */
-const PdfViewer = lazy(() => import("@/modules/knowledge/reader/components/PdfView").then((m) => ({ default: m.PdfViewer })));
-const nothing = () => undefined;
-const noRefresh = async () => undefined;
 
 /**
  * Print view: the exported PDF of the current revision in the product's PDF viewer. It is the real file (pages,
@@ -53,17 +49,6 @@ export const PrintView = memo(function PrintView() {
     gcTime: 5 * 60_000,
     retry: false,
   });
-  const url = useMemo(() => (pdf.data ? URL.createObjectURL(pdf.data) : null), [pdf.data]);
-  useEffect(() => () => void (url && URL.revokeObjectURL(url)), [url]);
-  const [scroller, setScroller] = useState<HTMLElement | null>(null);
-  const scrollRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    scrollRef.current = document.getElementById("work-scroll");
-    setScroller(scrollRef.current);
-  }, []);
-  const download = useCallback(() => {
-    if (pdf.data) saveFile({ blob: pdf.data, fileName: `${artifact.displayName ?? "report"}.pdf` });
-  }, [pdf.data, artifact.displayName]);
 
   const back = (
     <Button variant="secondary" onPress={() => setUi({ view: "write" })}>
@@ -90,39 +75,8 @@ export const PrintView = memo(function PrintView() {
         }
       />
     );
-  if (!url || !pdf.data)
-    return (
-      <div className="rp-print__wait" role="status">
-        <Spinner size="sm" />
-        <span>{t.print.preparing}</span>
-      </div>
-    );
-  return (
-    <section className="rp-print" aria-label={t.print.label}>
-      <Suspense
-        fallback={
-          <div className="rp-print__wait" role="status">
-            <Spinner size="sm" />
-            <span>{t.print.preparing}</span>
-          </div>
-        }
-      >
-        <PdfViewer
-          key={url}
-          fileKey={`${key}:print:${revision}`}
-          representation={{ kind: "PDF", uri: url, mimeType: MIME.pdf, sizeBytes: String(pdf.data.size) }}
-          refresh={noRefresh}
-          focusHit={-1}
-          onMarks={nothing}
-          onPages={nothing}
-          onDownload={download}
-          bar
-          scrollRef={scrollRef}
-          scroller={scroller}
-        />
-      </Suspense>
-    </section>
-  );
+  if (!pdf.data) return <PdfWait text={t.print.preparing} />;
+  return <PdfPages blob={pdf.data} fileKey={`${key}:print:${revision}`} name={artifact.displayName ?? "report"} label={t.print.label} preparing={t.print.preparing} />;
 });
 
 type Format = "word" | "pdf";

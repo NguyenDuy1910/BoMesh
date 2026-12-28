@@ -395,8 +395,7 @@
 
   /* ═══════════════ Knowledge Studio → Sources ═══════════════ */
   /** One section for everything that brings documents in: the sources, their sync history and the accounts they sign in
-      with (an account is a source's credential, not a destination of its own). Views switch with one segmented
-      control; problems are fixed on their own rows. The Studio owns the header and its Add source action. The first view
+      with (an account is a source's credential, not a destination of its own). Views are page tabs; problems are fixed on their own rows. The Studio owns the header and its Add source action. The first view
       is "All", like Documents', so it never repeats the page title. */
   const VIEWS = [['sources', 'All'], ['history', 'Sync history'], ['accounts', 'Accounts']];
   function sourcesTabBody({ query }) {
@@ -404,10 +403,9 @@
     const view = VIEWS.some(([v]) => v === query.view) ? query.view : 'sources';
     const live = S.pageState === 'live' && !S.navLoading;
     // Problems are fixed on their own row (Reconnect, Retry, Process n), not in banners above the list; an expired account
-    // shows on the Accounts view, whose label says so. Like Documents' views, a view counts only what needs someone.
+    // shows as a badge on the Accounts view. Like Documents' views, a view counts only what needs someone.
     const expired = live ? D.accounts.filter(a => a.status === 'expired').length : 0;
-    const counts = { accounts: expired ? `${fmtNum(expired)} expired` : '' };
-    const control = `<div class="src-views">${seg({ value: view, act: 'src-view', label: 'Sources views', options: VIEWS.map(([v, l]) => [v, counts[v] ? `${l} · ${counts[v]}` : l]) })}</div>`;
+    const control = contextBar(tabs(VIEWS.map(([id, label]) => ({ id, label, count: id === 'accounts' ? expired : 0, tone: 'danger' })), view, '', { act: 'src-view', label: 'Sources views' }));
     const body = view === 'history' ? tabHistory() : view === 'accounts' ? (X.acc?.view?.() ?? skelRows(3)) : tabSources();
     return `${control}${body}`;
   }
@@ -427,7 +425,7 @@
         let rows = D.sources.filter(s => (!u.status || (u.status === 'attention' ? ['failed', 'reconnect'].includes(s.status) : srcState(s) === u.status)) && matchesQ('srcList', s.name, kbById(s.kb)?.name, accById(s.account)?.label, appName(s.app), ...(s.scope || [])));
         rows = applySort(rows, 'srcList', { name: s => s.name.toLowerCase(), last: s => s.last?.at || 0 });
         if (!rows.length) return toolbar + noMatches('srcList', ['status'], 'sources');
-        const head = sortHead('Source', 'name', 'srcList') + th('Collection') + th('Schedule') + sortHead('Last sync', 'last', 'srcList') + th('Status') + th('<span class="sr-only">Actions</span>', 'table__column--actions');
+        const head = sortHead('Source', 'name', 'srcList') + th('Collection') + sortHead('Last sync', 'last', 'srcList', 'src-lastcol') + th('Status') + th('<span class="sr-only">Actions</span>', 'table__column--actions');
         return toolbar + table({ label: 'Sources', head, rows: rows.map(srcRow) });
       },
     });
@@ -472,12 +470,12 @@
   }
   function srcRow(s) {
     const acc = accById(s.account);
-    const last = s.last ? `<div class="stack src-when"><span>${rel(s.last.at)}</span><span class="cell-sub ${s.last.result === 'failed' ? 'text-danger' : s.last.failed ? 'text-warning' : ''}">${esc(lastText(s.last))}</span></div>` : '<span class="muted">Never</span>';
+    // When it last synced, and under it how often it does; what that sync changed is its tooltip (and Sync history's).
+    const last = `<div class="stack src-when" ${s.last ? `data-tip="${esc(lastText(s.last))}"` : ''}><span class="${s.last ? '' : 'muted'}">${s.last ? rel(s.last.at) : 'Never'}</span><span class="cell-sub">${esc(schedText(s.schedule))}</span></div>`;
     return `<tr class="${cx('table__row', ENG.newId === s.id && 'table__row--new')}" data-act="src-open" data-id="${s.id}" tabindex="0">
       <td class="table__cell table__cell--primary"><div class="row gap-12">${appIcon(s.app)}<div class="stack src-min"><span class="cell-title truncate">${esc(s.name)}</span><span class="cell-sub truncate">${esc(acc ? scopeText(s) : 'No account')}</span></div></div></td>
       <td class="table__cell"><div class="stack src-min src-kbcell">${kbLink(kbById(s.kb))}${policyNote(s)}</div></td>
-      <td class="table__cell table__cell--hide-sm src-when ${s.status === 'paused' ? 'muted' : ''}">${esc(schedText(s.schedule))}</td>
-      <td class="table__cell table__cell--hide-sm">${last}</td>
+      <td class="table__cell table__cell--hide-sm src-lastcol">${last}</td>
       <td class="table__cell">${bfRun(s) ? bfCell(s, bfRun(s)) : s.status === 'syncing' ? syncingChip(s) : statusChip(s)}</td>
       <td class="table__cell table__cell--actions src-actions"><div class="row gap-4">${rowAction(s)}<span class="reveal-on-hover">${iconBtn('more', 'More actions', { size: 'sm', menu: 'src-row', data: { id: s.id } })}</span></div></td></tr>`;
   }

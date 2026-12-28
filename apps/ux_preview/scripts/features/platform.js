@@ -561,7 +561,7 @@
     { id: 'inc-2', title: 'Answers were slow to start', at: ago(9 * DAY), dur: 38 * MIN, impact: 'The first words of answers took up to 12 seconds.' },
     { id: 'inc-1', title: 'Scheduled syncs were delayed', at: ago(23 * DAY), dur: 72 * MIN, impact: 'Syncs ran late and caught up once service resumed.' },
   ];
-  const MODEL_ICON = { chat: 'sparkles', embed: 'search', vision: 'file-text', context: 'layers' };
+  const MODEL_ICON = { chat: 'ask', embed: 'search', vision: 'file-text', context: 'layers' };
   const BANNER = { processing: ['Document processing is slower than usual', 'New documents wait about 9 minutes before they’re searchable. Answers and search aren’t affected.'] };
   const fmtDur = ms => ms < HOUR ? Math.round(ms / MIN) + ' min' : Math.floor(ms / HOUR) + ' h ' + Math.round((ms % HOUR) / MIN) + ' min';
 

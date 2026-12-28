@@ -38,20 +38,6 @@ export function getAssistant(workspace: string): Promise<Assistant> {
   return call(api.GET("/api/v1/workspaces/{workspace}/assistant", { params: { path: { workspace } } }));
 }
 
-/** Matches the share picker reads: it shows five, after leaving out you and the people already added. */
-const MEMBER_CANDIDATES = 10;
-
-/** Active members whose name or email contains `q` (ListMembers, case-insensitive), by name. */
-export async function listMemberCandidates(workspace: string, q: string): Promise<Schema<"Member">[]> {
-  const term = JSON.stringify(`*${q}*`);
-  const page = await call(
-    api.GET("/api/v1/workspaces/{workspace}/members", {
-      params: { path: { workspace }, query: { filter: `state = ACTIVE AND (displayName = ${term} OR email = ${term})`, orderBy: "displayName", pageSize: MEMBER_CANDIDATES } },
-    }),
-  );
-  return page.members ?? [];
-}
-
 /* ═══════════════ Conversations ═══════════════ */
 
 /** A conversation ID chosen by the client (`conversationId`, AIP-133), shaped like the server's own. */

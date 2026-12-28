@@ -45,6 +45,8 @@ export interface CitationRendering {
   markers?: readonly AnswerMarker[];
   activeN?: number | null;
   onCite?: (n: number, marker?: AnswerMarker) => void;
+  /** Where sources are named but never opened (a shared link): what a marker shows instead of the button. */
+  renderCite?: (n: number, source: AnswerSource, label: string) => ReactNode;
 }
 
 export const CitationContext = createContext<CitationRendering>({ lookup: new Map() });
@@ -53,7 +55,7 @@ export const CitationContext = createContext<CitationRendering>({ lookup: new Ma
  *  the source shown there. A marker standing for its own citations reads and opens those; a `[n]` no citation stands
  *  behind stays the reader's text; a source the reader can't open renders nothing. */
 function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElement>) {
-  const { lookup, markers = [], activeN, onCite } = useContext(CitationContext);
+  const { lookup, markers = [], activeN, onCite, renderCite } = useContext(CitationContext);
   const t = useMessages(chatText);
   const props = properties as Record<string, unknown>;
   const index = typeof props[CITATION_MARKER_PROP] === "string" ? Number(props[CITATION_MARKER_PROP]) : Number.NaN;
@@ -66,6 +68,7 @@ function MarkdownCitation({ children, ...properties }: HTMLAttributes<HTMLElemen
   if (!source.available || (marker && !marker.available)) return null;
   const where = locationLabel(marker?.references[0] ?? source.references[0]);
   const label = t.markdown.citation({ n, title: `${source.title || t.common.document}${where ? `, ${where}` : ""}` });
+  if (renderCite) return renderCite(n, source, label);
   return h("button", { type: "button", className: "cite", "aria-pressed": activeN === source.n, "aria-label": label, onClick: () => onCite?.(n, marker) }, n);
 }
 

@@ -91,7 +91,8 @@ class TurnRequest:
 
     ``collection_ids`` are the collection subtrees and ``document_ids`` the single
     documents retrieval may search (the conversation scope, or every readable
-    collection when it has none).
+    collection when it has none). ``scope_ids`` are the items the conversation
+    covers, named to the agent so it can list and read them (:func:`scope_entries`).
     ``question_id`` is the user message the turn stores (the client's
     ``clientMessageId`` when it sent one) and ``message_id`` the assistant
     message; ``metadata`` is reported on the response (conversation, question
@@ -100,6 +101,8 @@ class TurnRequest:
     """
 
     conversation_id: UUID
+    #: The conversation's code, as its resource name has it.
+    conversation: str
     question_id: UUID
     message_id: UUID
     text: str
@@ -107,6 +110,7 @@ class TurnRequest:
     replace_from: UUID | None
     collection_ids: tuple[UUID, ...]
     document_ids: tuple[UUID, ...]
+    scope_ids: tuple[UUID, ...]
     workspace_instructions: str
     file_work: bool
     #: The workspace's Work module is on: the turn may create and change Work
@@ -145,7 +149,7 @@ class ChatService:
         resource_resolver: Callable[[WorkspaceAccess], ResourceResolver] | None = None,
         sandbox_runtime: Callable[[WorkspaceAccess, UUID], SandboxRuntime | None]
         | None = None,
-        work_creator: Callable[[RequestContext, UUID, UUID, str | None], WorkCreator]
+        work_creator: Callable[[RequestContext, UUID, UUID, str, str | None], WorkCreator]
         | None = None,
     ) -> None:
         self._sessions = session_factory
@@ -174,16 +178,17 @@ class ChatService:
         # File work (the sandbox and its budget) needs the capability and a mode that works on files.
         file_work = turn.file_work and offers_file_work(turn.mode)
         work = (
-            self._work_creator(ctx, workspace_id, turn.conversation_id, turn.work_space)
+            self._work_creator(ctx, workspace_id, turn.conversation_id, turn.conversation, turn.work_space)
             if self._work_creator is not None and turn.work_module
             else None
         )
         # Independent reads, each in its own transaction: run them together.
-        referenced, attachments, history, editing, artifacts = await _gather(
+        referenced, attachments, scope, history, editing, artifacts = await _gather(
             self._conversations.referenced_resources(
                 turn.conversation_id, access=access, before_message=turn.replace_from
             ),
             self._conversations.resources(turn.attachment_ids, access=access),
+            self._conversations.scope_resources(turn.scope_ids, access=access),
             self._conversations.history(
                 turn.conversation_id,
                 limit_messages=self._agent.configuration.max_history_messages,
@@ -208,6 +213,7 @@ class ChatService:
             mode_instructions=turn.mode.instructions,
             mode_skills=turn.mode.skills,
             artifacts=artifacts,
+            scope=scope,
         )
         question = await self._conversations.start_turn(
             turn.conversation_id,
@@ -235,6 +241,7 @@ class ChatService:
         return self._fold(
             events,
             _Turn(access=access, request=turn, question_id=question.id),
+            resolver=resolver,
             sandbox=sandbox,
             work=work,
         )
@@ -244,6 +251,7 @@ class ChatService:
         events: AsyncIterator[AgentStreamEvent],
         turn: _Turn,
         *,
+        resolver: ResourceResolver | None,
         sandbox: SandboxRuntime | None,
         work: WorkCreator | None,
     ) -> AsyncGenerator[AgentStreamEvent, None]:
@@ -266,10 +274,17 @@ class ChatService:
             # Persist even when the client went away: the stored message is
             # the record of the turn, so cancellation must not skip it.
             with anyio.CancelScope(shield=True):
-                await self._store(turn, reply, _artifact_ids(sandbox, work))
+                await self._store(
+                    turn,
+                    reply,
+                    artifact_ids=_artifact_ids(sandbox, work),
+                    read_ids=_read_ids(resolver, sandbox, work),
+                )
         yield reply.terminal()
 
-    async def _store(self, turn: _Turn, reply: _Reply, artifact_ids: tuple[UUID, ...]) -> None:
+    async def _store(
+        self, turn: _Turn, reply: _Reply, *, artifact_ids: tuple[UUID, ...], read_ids: tuple[UUID, ...]
+    ) -> None:
         await self._conversations.finish_turn(
             turn.request.conversation_id,
             access=turn.access,
@@ -279,6 +294,7 @@ class ChatService:
             state=reply.state,
             citations=reply.citations,
             artifact_ids=artifact_ids,
+            read_ids=read_ids,
         )
 
     def _tool_names(
@@ -500,17 +516,34 @@ def _artifact_ids(
 ) -> tuple[UUID, ...]:
     """The artifacts the turn made, each once: files it exported, then Work artifacts it started."""
 
-    result: list[UUID] = []
-    for artifact in (
-        *(sandbox.artifacts if sandbox is not None else ()),
-        *(work.artifacts if work is not None else ()),
-    ):
+    return _ids(
+        artifact.id
+        for artifact in (
+            *(sandbox.artifacts if sandbox is not None else ()),
+            *(work.artifacts if work is not None else ()),
+        )
+    )
+
+
+def _read_ids(
+    resolver: ResourceResolver | None, sandbox: SandboxRuntime | None, work: WorkCreator | None
+) -> tuple[UUID, ...]:
+    """The documents and Work artifacts whose content the turn opened, each once."""
+
+    return _ids(
+        item_id for port in (resolver, sandbox, work) if port is not None for item_id in port.read_item_ids
+    )
+
+
+def _ids(values: Iterable[str]) -> tuple[UUID, ...]:
+    """The values that are ids, each once, in order."""
+
+    result: dict[UUID, None] = {}
+    for value in values:
         try:
-            artifact_id = UUID(artifact.id)
+            result[UUID(value)] = None
         except ValueError:
             continue
-        if artifact_id not in result:
-            result.append(artifact_id)
     return tuple(result)
 
 

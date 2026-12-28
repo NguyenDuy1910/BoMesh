@@ -4,6 +4,8 @@
  * server steps; `AnswerFlow` builds one from a turn's steps.
  */
 
+import type { Schema } from "@/lib/api/client";
+
 export type FlowKind = "search" | "read" | "outline" | "write" | "check" | "save" | "export";
 
 /** A document a step read or found, as its card shows it. */
@@ -22,6 +24,10 @@ export interface FlowDoc {
   fileName?: string;
   /** The matching passage. */
   quote?: string;
+  /** What its first page looks like, for its thumbnail (absent until made). */
+  cover?: Schema<"DocumentCover">;
+  /** It is being read now. */
+  reading?: boolean;
 }
 
 export interface FlowStep {

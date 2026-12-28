@@ -21,7 +21,6 @@ import {
   findMaterial,
   listItems,
   testSpacePermissions,
-  listRecentItems,
   listRootCollections,
   listSavedItems,
   listSavedSearches,
@@ -54,7 +53,6 @@ export const knowledgeKeys = {
   bases: (ws: string) => [ws, "items", "bases"] as const,
   library: (ws: string) => [ws, "library"] as const,
   saved: (ws: string) => [ws, "library", "saved"] as const,
-  recent: (ws: string) => [ws, "library", "recent"] as const,
   savedSearches: (ws: string) => [ws, "library", "savedSearches"] as const,
   contributions: (ws: string) => [ws, "contributions"] as const,
   contributionList: (ws: string, scope: string) => [ws, "contributions", "list", scope] as const,
@@ -243,7 +241,7 @@ export interface ItemsByName {
 }
 
 /**
- * Items for many names at once (saved, recent, what you just read, contribution candidates) in one
+ * Items for many names at once (saved, contribution candidates) in one
  * ListItems batch read per 35 names, never one GetItem per row. Items the caller can't read are
  * simply missing from the map. FULL reads seed the `useItem` cache so detail views open
  * instantly. `reviewerReads`: the names may be contribution candidates the caller reads only
@@ -404,16 +402,10 @@ export function useSavedItems() {
   return { ...query, ids, isSaved: useCallback((item: string) => ids.has(resourceId(item)), [ids]) };
 }
 
-export function useRecentItems(pageSize = 50, { enabled = true }: { enabled?: boolean } = {}) {
-  const { id, visitor } = useWorkspace();
-  return useQuery({ queryKey: [...knowledgeKeys.recent(id), pageSize], queryFn: () => listRecentItems(id, pageSize), enabled: enabled && !visitor });
-}
-
-/** The Reader calls `mutate(itemId)` on open. */
+/** Records a view in the member's recent items: the Reader calls `mutate(itemId)` on open. */
 export function useRecordRecent() {
   const { id } = useWorkspace();
-  const qc = useQueryClient();
-  return useMutation({ mutationFn: (item: string) => recordRecentItem(id, item), onSuccess: () => qc.invalidateQueries({ queryKey: knowledgeKeys.recent(id) }) });
+  return useMutation({ mutationFn: (item: string) => recordRecentItem(id, item) });
 }
 
 /** Saved views; a visitor has none (empty, no call). */

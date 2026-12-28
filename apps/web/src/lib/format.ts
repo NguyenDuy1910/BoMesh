@@ -171,3 +171,12 @@ export function hashOf(value: string): number {
   for (const c of String(value)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
   return h;
 }
+
+/** A quoted selection longer than this is cut, so the question stays readable. */
+const PASSAGE_LIMIT = 240;
+
+/** A selected passage as a question quotes it: on one line, cut at a word, its own quotation marks single inside the quote's. */
+export function clipPassage(passage: string): string {
+  const text = passage.replace(/\s+/g, " ").trim().replace(/“/g, "‘").replace(/”/g, "’");
+  return text.length > PASSAGE_LIMIT ? `${text.slice(0, PASSAGE_LIMIT).replace(/\s+\S*$/, "")}…` : text;
+}

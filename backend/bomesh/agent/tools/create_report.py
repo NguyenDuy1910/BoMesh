@@ -13,6 +13,8 @@ from bomesh.agent.tools.work_artifact import (
     call_request_id,
     document_problem,
     failure,
+    named_documents,
+    scans_problem,
     start_artifact,
     template_lines,
 )
@@ -104,14 +106,17 @@ class CreateReport(Tool):
         arguments = invocation.payload.arguments
         title = " ".join(str(arguments["title"]).split())
         type_ = str(arguments["type"]).strip()
-        documents = tuple(dict.fromkeys(str(value) for value in arguments["document_ids"]))
-        draft = str(arguments.get("draft_document_id") or "").strip() or None
+        documents = named_documents(invocation, arguments["document_ids"])
+        [named_draft] = named_documents(invocation, (arguments.get("draft_document_id") or "",))
+        draft = named_draft or None
         layout = arguments.get("layout")
         problem = self._request_problem(title, type_, layout) or _sources_problem(
             invocation, documents, draft
         )
         if problem is not None:
             return failure(problem, "invalid_input")
+        if scans := await scans_problem(invocation, (*documents, *((draft,) if draft else ()))):
+            return failure(scans, "failed_precondition")
         request = ReportRequest(
             request_id=call_request_id(_REQUEST_NAMESPACE, invocation),
             title=title,

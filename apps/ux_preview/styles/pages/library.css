@@ -55,7 +55,7 @@
 
 /* A list's views (underline tabs) with its tools at their end, on the tabs' baseline. */
 .lib-views { display: flex; align-items: center; gap: 12px; min-width: 0; margin-bottom: 24px; box-shadow: inset 0 -1px 0 var(--separator); }
-.lib-views > .tabs { flex: 1 1 auto; min-width: 0; border-bottom: 0; }
+.lib-views > .tabs { flex: 1 1 auto; min-width: 0; background: none; }
 .lib-views > .grow { min-height: 40px; }
 .lib-views__tools { display: flex; align-items: center; gap: 6px; flex: none; padding-bottom: 4px; }
 .lib-views__tools .search-field { width: 240px; }
@@ -78,13 +78,7 @@
 .lib-list { background: var(--surface); border-radius: var(--radius-2xl); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); overflow: hidden; }
 .lib-list > .item + .item { border-top: 1px solid var(--separator); }
 
-/* My contributions' toolbar: its tools (the page's one action is in the header). */
-.lib-bar { margin-bottom: 16px; }
-.lib-bar .search-field { flex: 1 1 200px; max-width: 320px; }
-
-/* My contributions: lifecycle filter, rows with the latest event and one next step */
-.lib-ctb-seg { min-width: 0; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
-.lib-ctb-seg::-webkit-scrollbar { display: none; }
+/* My contributions: rows with the latest event and one next step */
 .lib-ctb .item__title .chip { flex: none; }
 .lib-ctb__desc { display: flex; align-items: center; gap: 0 6px; min-width: 0; }
 .lib-ctb__kb { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -101,7 +95,7 @@
   .lib-tile__meta { font-size: 12px; }
   .lib-tile__state { left: 6px; bottom: 6px; height: 24px; padding: 0 8px; font-size: 11.5px; }
   .lib-views { flex-wrap: wrap; box-shadow: none; }
-  .lib-views > .tabs { flex-basis: 100%; border-bottom: 1px solid var(--separator); }
+  .lib-views > .tabs { flex-basis: 100%; box-shadow: inset 0 -1px 0 var(--separator); }
   .lib-views__tools { flex: 1 1 100%; }
   .lib-views__tools .search-field { width: auto; flex: 1 1 auto; }
   .lib-empty { padding: 40px 16px; }
@@ -113,5 +107,4 @@
   .lib-ctb__desc .res-dot { display: none; }
   .lib-ctb__kb { max-width: 100%; }
   .lib-ctb__desc .truncate { white-space: normal; }
-  .lib-ctb-bar .search-field, .lib-bar .search-field { max-width: none; flex-basis: 100%; }
 }

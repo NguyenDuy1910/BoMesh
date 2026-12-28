@@ -177,7 +177,7 @@
     const papers = d.papers.filter(X.work.readable), view = papers.length === d.papers.length ? w : { ...w, data: { ...d, papers } };
     const empty = !papers.length || !d.criteria.length;
     // The bar holds the table's tools: add a criterion (also at the table's edge) and synthesize (until a synthesis exists, which then owns Update).
-    const synth = can && !empty && !d.synthesis && !u.synth ? btn('Synthesize', { v: 'secondary', icon: 'sparkles', size: 'sm', act: 'rv-synth', data: { w: w.id } }) : '';
+    const synth = can && !empty && !d.synthesis && !u.synth ? btn('Synthesize', { v: 'secondary', icon: 'bot', size: 'sm', act: 'rv-synth', data: { w: w.id } }) : '';
     const addCrit = can && !empty ? btn('Add criterion', { v: 'ghost', size: 'sm', icon: 'plus', act: 'rv-add-crit', data: { w: w.id } }) : '';
     return `<div class="rv">
       ${u.synth ? synthSkeleton() : d.synthesis ? synthCard(w, can) : ''}
@@ -429,7 +429,7 @@
     const actions = can ? (stale ? btn('Update', { size: 'sm', icon: 'retry', act: 'rv-synth', data: { w: w.id } }) : '') + iconBtn('x', 'Remove synthesis', { size: 'sm', act: 'rv-synth-hide', data: { w: w.id } }) : '';
     // On phones the synthesis folds into one line so the comparison stays on the first screen.
     const toggle = `<button type="button" class="rv-synth__toggle" data-act="rv-synth-open" data-w="${w.id}" aria-expanded="${!!u.synthOpen}">${ic('chevron-down', 'disclosure__chevron')}<span class="sr-only">Show synthesis</span></button>`;
-    return `<section class="${cx('card rv-synth', u.synthOpen && 'is-open')}" aria-label="Synthesis"><div class="card__header"><span class="item-icon item-icon--accent" aria-hidden="true">${ic('sparkles')}</span><div class="grow"><h2 class="card__title">Synthesis</h2><p class="card__description">${stale ? 'The review changed since this was written.' : `From ${plural(w.data.papers.length, 'source')} · ${rel(s.at)}`}</p></div><div class="row gap-4 none">${actions}${toggle}</div></div>
+    return `<section class="${cx('card rv-synth', u.synthOpen && 'is-open')}" aria-label="Synthesis"><div class="card__header"><span class="item-icon item-icon--accent" aria-hidden="true">${ic('bot')}</span><div class="grow"><h2 class="card__title">Synthesis</h2><p class="card__description">${stale ? 'The review changed since this was written.' : `From ${plural(w.data.papers.length, 'source')} · ${rel(s.at)}`}</p></div><div class="row gap-4 none">${actions}${toggle}</div></div>
       <div class="rv-synth__grid">${col('Consensus', 'check-circle', s.consensus)}${col('Disagreements', 'git-compare', s.disagreements)}${col('Gaps', 'target', s.gaps)}</div></section>`;
   }
   A['rv-synth-open'] = el => { const w = W(el.dataset.w); if (!w) return; const u = rvu(w); u.synthOpen = !u.synthOpen; refresh(); };
@@ -701,7 +701,7 @@
     const ask = can ? `<div class="dr-ask">
         ${u.hint ? `<div class="t-xs muted mb-8">${esc(u.hint)}</div>` : ''}
         <div class="dr-ask__chips">${quick.map(q => `<button type="button" class="rv-chip" data-act="dr-ask" data-w="${w.id}" data-q="${esc(q)}" ${u.busy ? 'disabled' : ''}>${esc(q)}</button>`).join('')}</div>
-        <div class="dr-ask__field">${ic('sparkles', 'dr-ask__icon')}${input({ id: 'dr-ask-' + w.id, bind: `dr:${w.id}.ask`, value: u.ask, placeholder: 'Ask for changes, e.g. add a timeline', onEnter: 'dr-ask', attrs: `data-w="${w.id}" aria-label="Ask for changes" ${u.busy ? 'disabled' : ''}`, cls: 'dr-ask__input' })}${btn('', { v: 'primary', icon: u.busy ? '' : 'arrow-up', loading: u.busy, tip: 'Revise draft', act: 'dr-ask', data: { w: w.id }, disabled: u.busy, size: 'sm' })}</div>
+        <div class="dr-ask__field">${ic('ask', 'dr-ask__icon')}${input({ id: 'dr-ask-' + w.id, bind: `dr:${w.id}.ask`, value: u.ask, placeholder: 'Ask for changes, e.g. add a timeline', onEnter: 'dr-ask', attrs: `data-w="${w.id}" aria-label="Ask for changes" ${u.busy ? 'disabled' : ''}`, cls: 'dr-ask__input' })}${btn('', { v: 'primary', icon: u.busy ? '' : 'arrow-up', loading: u.busy, tip: 'Revise draft', act: 'dr-ask', data: { w: w.id }, disabled: u.busy, size: 'sm' })}</div>
       </div>` : '';
     const sources = d.cites.length ? d.cites.map((c, i) => { const doc = docById(c.item); return `<div class="${cx('dr-src', !used.has(i + 1) && 'is-unused', u.focus === i + 1 && 'is-focus')}" id="dr-src-${w.id}-${i + 1}"><div class="row gap-8"><span class="cite" aria-hidden="true">${i + 1}</span><a class="dr-src__name truncate" href="#${X.cite.href(c)}"${doc ? ' translate="no"' : ''}>${esc(doc?.name || 'Document not available')}</a></div><div class="t-xs muted mt-4">${X.cite.whereHtml(c)}${used.has(i + 1) ? '' : ' · not cited in the text'}</div>${c.quote ? `<blockquote class="dr-src__quote" translate="no">${esc(c.quote)}</blockquote>` : ''}</div>`; }).join('')
       : emptyState({ icon: 'quote', title: 'No sources cited', desc: 'Ask for changes that draw on your sources.', compact: true });
@@ -720,7 +720,7 @@
         ${ask}
       </div>
       ${u.rail ? `<aside class="dr-rail" aria-label="Citations and versions">
-        <div class="dr-rail__head">${seg({ value: u.tab, options: [['sources', 'Citations'], ['versions', 'Versions']], act: 'dr-tab', data: { w: w.id }, label: 'Citations and versions', full: true })}${iconBtn('x', 'Close panel', { size: 'sm', act: 'dr-rail', data: { w: w.id } })}</div>
+        <div class="dr-rail__head">${tabs([{ id: 'sources', label: 'Citations' }, { id: 'versions', label: 'Versions' }], u.tab, '', { act: 'dr-tab', data: { w: w.id }, label: 'Citations and versions' })}${iconBtn('x', 'Close panel', { size: 'sm', act: 'dr-rail', data: { w: w.id } })}</div>
         <div class="t-xs muted dr-rail__meta">${u.tab === 'versions' ? plural(d.versions.length, 'version') : esc(drSourceLine(w))}</div>
         <div class="dr-rail__list">${u.tab === 'versions' ? versions : sources}</div>
       </aside>` : ''}

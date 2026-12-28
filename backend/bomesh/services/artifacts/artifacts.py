@@ -39,6 +39,7 @@ from bomesh.services.artifacts.artifact_store import (
     touch,
 )
 from bomesh.services.artifacts.generation import ArtifactGenerator, restore_unfinished
+from bomesh.services.artifacts.outline import work_outline
 from bomesh.services.artifacts.quiz import QuizQuestion, read_quiz
 from bomesh.services.artifacts.quiz_paper import (
     QuizAnswer,
@@ -456,8 +457,9 @@ class ArtifactResourceService:
     async def templates(
         self, ctx: RequestContext, workspace_id: UUID, *, kind: str | None = None
     ) -> tuple[ArtifactTemplate, ...]:
-        """The templates a caller who may create artifacts can start from (static per process)."""
-        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "artifacts.create", write=False)
+        """The templates a caller who may create artifacts can start from (static per process).
+        A visitor reads them too: they hold no workspace data, and making something asks to sign in."""
+        await self._deps.workspaces.preview(ctx, workspace_id, "artifacts.create")
         templates = self._deps.templates
         if kind is not None:
             templates = tuple(template for template in templates if template.kind == kind)
@@ -600,6 +602,7 @@ class ArtifactResourceService:
                 author="user",
                 creator_id=ctx.user_id,
                 summary=(change_summary or "").strip()[:500] or None,
+                outline=work_outline(artifact.kind, data),
             )
             await self._audit(session, ctx, workspace_id, artifact_id, "CommitArtifact")
             record = await artifact_record(session, ctx, workspace_id, item, artifact)

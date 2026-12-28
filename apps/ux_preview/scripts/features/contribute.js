@@ -282,7 +282,7 @@
     const valid = f.files.filter(x => !x.err), ws = curWs().name;
     const rows = valid.map(x => item({ lead: fileIcon(x.type), title: esc(x.name), desc: fmtSize(x.size) }));
     return {
-      size: 'lg', icon: 'sparkles', title: 'Analyzing',
+      size: 'lg', icon: 'bot', title: 'Analyzing',
       desc: 'The assistant suggests a title, concepts and a collection. You check them next.',
       body: `<div class="ctb-analyzing" role="status" aria-live="polite">${spinner()}<span>${valid.length > 1 ? `Reading the files and matching them against ${esc(ws)}’s taxonomy…` : `Reading the file and matching it against ${esc(ws)}’s taxonomy…`}</span></div>${list(rows)}`,
       foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Check the details', { v: 'primary', iconRight: 'arrow-right', disabled: true }),
@@ -463,7 +463,7 @@
   function tail(d) {
     const l = lifecycleOf(d), kb = kbById(d.kb)?.name || 'the collection', e = lastEvent(d);
     switch (l.key) {
-      case 'analyzing': return { icon: 'sparkles', tone: 'accent', title: 'The assistant is reading it', desc: 'It suggests concepts and a collection for the reviewer.', live: true };
+      case 'analyzing': return { icon: 'bot', tone: 'accent', title: 'The assistant is reading it', desc: 'It suggests concepts and a collection for the reviewer.', live: true };
       case 'review': return { icon: 'clock', title: 'Waiting for a reviewer', desc: `The reviewers of ${kb} check it before it’s published.`, next: true };
       case 'changes': return { icon: 'pencil', title: isMine(d) ? 'Waiting for your revision' : 'Waiting for a revision', next: true };
       case 'queued': return { icon: 'clock', title: 'Waiting to be processed', desc: 'A reviewer chooses when it’s processed. Until then search and the assistant can’t use it.', next: true };

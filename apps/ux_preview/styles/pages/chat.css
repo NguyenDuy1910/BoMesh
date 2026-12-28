@@ -7,28 +7,17 @@
  */
 
 /* ───── Under New chat's composer: what you can do (features/chat-examples.js) ─────
-   Ask: verbs as pills; the open verb's examples as a quiet list under them (whole sentences, one line each). */
-.chat-starters { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.chat-starter {
-  display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 34px; padding: 0 14px;
-  border-radius: var(--radius-full); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border);
-  font-size: var(--text-sm); font-weight: 500; color: var(--foreground); white-space: nowrap;
-  transition: background-color var(--dur-fast), box-shadow var(--dur-fast);
-}
-.chat-starter .i { flex: none; color: var(--muted); transition: color var(--dur-fast); }
-.chat-starter:hover { background: var(--surface-secondary); }
-.chat-starter:hover .i { color: var(--accent); }
-.chat-starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.cx { display: flex; flex-direction: column; gap: 10px; }
-.cx-cat[aria-expanded="true"] { background: var(--surface-secondary); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
-.cx-cat[aria-expanded="true"] .i { color: var(--accent); }
-.cx-list { display: flex; flex-direction: column; margin: 0; padding: 4px; list-style: none; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); animation: rise var(--dur) var(--ease-out); }
-.cx-list > li + li { border-top: 1px solid var(--separator); }
-.cx-ex { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 8px 10px; border-radius: var(--radius-lg); text-align: left; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--foreground); transition: background-color var(--dur-fast); }
-.cx-ex:hover { background: var(--surface-secondary); }
-.cx-ex:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.cx-ex__icon { flex: none; color: var(--muted); }
-.cx-ex__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+   A mode without templates: example questions as compact cards in even columns — the icon in its tone's tint and what the
+   question does on one line, the question under them (two lines at most). The whole card is the press; it fills the box. */
+.cx-qs { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.cx-qs__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.cx-q { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 14px 14px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); text-align: left; color: var(--foreground); transition: box-shadow var(--dur-fast); }
+.cx-q:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 22%, transparent); }
+.cx-q:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.cx-q__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cx-q__icon { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: var(--radius-lg); background: var(--t-bg); color: var(--t-fg); }
+.cx-q__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
+.cx-q__text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 /* Under a mode with templates: the template strip (features/chat-examples.js templateStrip) — a small muted caption, then
    the tiles in one row that scrolls sideways with snap (184 px tiles, 148 on phones, 16 px gap; four to five show at
    1440). The edges fade while there is more that way; chevrons show on hover when the row overflows. Each tile: the
@@ -62,7 +51,6 @@
 /* Loading (chat-examples.js templateStrip): the tile's boxes as skeletons, so the strip keeps its height when tiles land. */
 .cx-tile__skel { aspect-ratio: 10 / 7; margin-bottom: 7px; border-radius: var(--radius-xl); }
 .cx-tile__desc--skel { display: flex; flex-direction: column; }
-.cx-cat--skel { height: 34px; border-radius: var(--radius-full); }
 /* The tile (TemplateTile; and, as a tone class, the accent of a Work card's kind icon): the
    tone's pastel and ink (`tt--<tone>` sets both from tokens.css), the scene (`.tt__art`, its pages or sheet in
    `.tt__scene` tilted by `--tilt`), the icon bottom-left on a white square. */
@@ -82,17 +70,20 @@
 @media (max-width: 720px) {
   .cx-tile { width: 148px; }
   .cx-strip__scroll { margin: 0 -16px; padding: 6px 16px 8px; scroll-padding: 0 16px; justify-content: flex-start; }
-  .cx-ex__text { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .cx-qs__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .cx-q { padding: 10px 12px 12px; }
+  .cx-q__text { -webkit-line-clamp: 3; }
 }
 @media (prefers-reduced-motion: reduce) {
   .cx-tile__pick:hover .tt { transform: none; } .cx-tile__pick:hover .tt__scene { transform: rotate(var(--tilt, 0deg)); }
-  .tt, .tt__scene, .cx-tile__pick, .cx-strip__nav { transition: none; } .cx-list { animation: none; }
+  .tt, .tt__scene, .cx-tile__pick, .cx-strip__nav { transition: none; }
 }
 
 /* ───── Composer (HeroUI TextArea in a surface card) ───── */
-.chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
-.chat-composer:hover { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent); }
-.chat-composer:focus-within { box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo); }
+/* Flat, with a hairline that only firms up while you write: the caret and the send say the rest. */
+.chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
+.chat-composer:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent); }
+.chat-composer:focus-within { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 24%, transparent); }
 .chat-composer__input { width: 100%; min-height: 24px; max-height: 220px; padding: 4px 2px; border: 0; background: transparent; resize: none; font-size: 15px; line-height: 22px; color: var(--field-foreground); overflow-y: auto; }
 .chat-composer__input::placeholder { color: var(--field-placeholder); }
 .chat-composer__input:focus, .chat-composer__input:focus-visible { outline: none; border-radius: 0; }
@@ -267,6 +258,23 @@
 }
 .chat-doc__ns { display: inline-flex; flex: none; gap: 3px; }
 .chat-docs__more { margin-top: 6px; font-size: 12px; }
+/* The documents a run read or found: thumbnails of their first pages, the name under each, as many to a row as fit. The
+   one being read has a light passing down it. After ten, the last place says how many more there are. */
+.chat-step--tiles.is-live { flex-wrap: nowrap; }
+.chat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 10px; max-width: 640px; margin: 8px 0 4px; padding: 0; list-style: none; }
+.chat-tiles > li { min-width: 0; }
+.chat-tile { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-lg); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; }
+.chat-tile__media { position: relative; display: block; aspect-ratio: 16 / 10; overflow: hidden; border-radius: var(--radius-lg); background: var(--surface-secondary); box-shadow: 0 0 0 1px var(--separator); transition: box-shadow var(--dur-fast); }
+.chat-tile:hover .chat-tile__media { box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 24%, transparent); }
+.chat-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.chat-tile__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
+.chat-tile__more { display: grid; place-items: center; color: var(--muted); font-size: 14px; font-weight: 500; }
+.chat-tile__media .doc-thumb { display: block; }
+.chat-tile__media .doc-thumb--blank { display: grid; }
+.chat-tile.is-reading .chat-tile__media { box-shadow: 0 0 0 1.5px var(--accent); }
+.chat-tile.is-reading .chat-tile__media::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, color-mix(in oklab, var(--accent) 22%, transparent) 88%, var(--accent)) no-repeat 0 0 / 100% 45%; animation: chat-scan 1.5s ease-in-out infinite; }
+@keyframes chat-scan { from { background-position: 0 -80%; } to { background-position: 0 180%; } }
+@media (prefers-reduced-motion: reduce) { .chat-tile.is-reading .chat-tile__media::after { content: none; } }
 /* New notes and cards ease in once (a re-render resumes, never replays, the entrance). */
 .is-fresh { animation: chat-in .32s cubic-bezier(.2, .7, .3, 1) both; }
 @keyframes chat-in { from { opacity: 0; transform: translateY(4px); } }
@@ -309,23 +317,6 @@
 }
 /* Toasts on a thread sit above the composer instead of over it. */
 #frame:has(.chat-dock) .toast-region { bottom: calc(var(--dock-h, 96px) + 12px); }
-
-/* Share */
-.chat-share__status { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 8px 12px; border-radius: var(--radius-xl); background: var(--success-soft); color: var(--success-soft-foreground); font-size: 13px; line-height: 18px; }
-.chat-share__box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 6px 8px; border-radius: var(--field-radius); background: var(--field-background); box-shadow: var(--field-shadow), inset 0 0 0 1px var(--field-border); cursor: text; transition: box-shadow var(--dur-fast); }
-.chat-share__box:focus-within { box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo); }
-.chat-share__box.is-invalid { box-shadow: inset 0 0 0 1px var(--danger); }
-.chat-share__input { flex: 1 1 160px; min-width: 120px; height: 28px; padding: 0 4px; border: 0; background: transparent; color: var(--field-foreground); font-size: 14px; }
-.chat-share__input:focus { outline: none; }
-.chat-share__input::placeholder { color: var(--field-placeholder); }
-.chat-share__chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 28px; padding: 0 2px 0 4px; border-radius: var(--radius-full); background: var(--default); color: var(--default-foreground); font-size: 13px; font-weight: 500; }
-.chat-share__x { display: grid; place-items: center; width: 22px; height: 22px; border-radius: var(--radius-full); color: var(--muted); }
-.chat-share__x:hover { background: var(--default-hover); color: var(--foreground); }
-.chat-share__opts { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; padding: 4px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--separator); }
-.chat-share__opt { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: var(--radius-lg); text-align: left; color: var(--foreground); }
-.chat-share__opt:hover, .chat-share__opt:focus-visible { background: var(--default-soft); outline: none; }
-.chat-share__opt .grow { display: flex; flex-direction: column; min-width: 0; }
-.chat-share__name { font-size: 14px; line-height: 20px; font-weight: 500; }
 
 /* Product tour (Home): the page hidden behind a dark scrim with a spotlight hole on the step's target (its clip path, set
    per paint); the scrim takes every pointer, wheel and touch, so nothing on the page moves or scrolls. No backdrop blur:
@@ -379,15 +370,15 @@
    document preview. 152 px wide, the same height in every state. */
 .file-card { position: relative; display: flex; flex-direction: column; flex: none; width: 152px; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--surface); color: var(--foreground); text-align: left; overflow: hidden; transition: border-color var(--dur-fast), box-shadow var(--dur-fast); }
 .file-card__media { position: relative; border-bottom: 1px solid var(--separator); }
-.file-card__media .doc-cover__paper { top: 8px; left: 12px; right: 12px; }
-.file-card__media .doc-cover__slide { inset: 8px 10px; }
-.file-card__media .doc-cover__render { --s: 0.11; }
-.file-card__media .doc-cover__slide .doc-cover__render { --s: 0.13; }
-.file-card__media .doc-cover__text { font-size: 6px; line-height: 8px; }
-.file-card__media .doc-cover__text .doc-cover__title { font-size: 8px; line-height: 10px; }
-.file-card__media .doc-cover__grid { font-size: 7px; line-height: 10px; }
-.file-card__media .doc-cover__grid th, .file-card__media .doc-cover__grid td { max-width: 48px; padding: 2px 4px; }
-.file-card__media .doc-cover__grid th { font-size: 6px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__paper { top: 8px; left: 12px; right: 12px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__slide { inset: 8px 10px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__render { --s: 0.11; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__slide .doc-cover__render { --s: 0.13; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__text { font-size: 6px; line-height: 8px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__text .doc-cover__title { font-size: 8px; line-height: 10px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__grid { font-size: 7px; line-height: 10px; }
+:is(.file-card__media, .chat-tile__media) :is(.doc-cover__grid th, .doc-cover__grid td) { max-width: 48px; padding: 2px 4px; }
+:is(.file-card__media, .chat-tile__media) .doc-cover__grid th { font-size: 6px; }
 .file-card__body { display: flex; flex-direction: column; gap: 1px; min-width: 0; padding: 7px 10px 8px; }
 .file-card__name { font-size: var(--text-sm); line-height: 18px; font-weight: var(--weight-medium); }
 .file-card__meta { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
@@ -447,7 +438,7 @@
 /* The file's name (click to rename) stays on one line. */
 .wk-head .etitle__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wk-tabs { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 16px; border-bottom: 1px solid var(--separator); }
-.wk-tabs .tabs { flex: 1 1 auto; border-bottom: 0; }
+.wk-tabs .tabs { flex: 1 1 auto; background: none; }
 .wk-body { padding: 16px; }
 .wk-status { justify-content: flex-start; gap: 8px; font-size: 13px; color: var(--muted); }
 .wk-legend { display: flex; align-items: center; gap: 16px; margin-bottom: 12px; font-size: 12px; color: var(--muted); min-width: 0; }
@@ -528,9 +519,7 @@
    Selector: HeroUI Tabs, underline variant, centred, no rule under it — the selected mode is the darker label on its
    underline, never a filled pill (the composer's send is the only solid shape). Three modes fit every width. */
 .chat-modes { display: flex; justify-content: center; margin-bottom: -4px; }
-.chat-modes__tabs.tabs--secondary { border-bottom: 0; }
-.chat-modes__tabs .tabs__list { gap: 2px; }
-.chat-modes__tabs .tabs__tab { height: 38px; padding: 0 12px; font-size: var(--text-md); }
+.chat-modes__tabs.tabs--secondary { background: none; }
 .chat-modes__tabs .tabs__tab:active { transform: translateY(0.5px); }
 /* A conversation's mode, by its title in the top row: one quiet word, no fill competing with the title. */
 .chat-mode-chip { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; }
@@ -540,12 +529,6 @@
 .cm-opt__label { display: inline-flex; align-items: center; gap: 6px; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--foreground); }
 .cm-opt__label > .i { color: var(--muted); }
 .cm-opt__note { margin: -2px 0 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.chat-context { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; }
-.chat-context__label { flex-basis: 100%; text-align: center; font-size: 12px; color: var(--muted); }
-.chat-context__doc { display: inline-flex; align-items: center; gap: 6px; max-width: 240px; height: 30px; padding: 0 8px 0 6px; border-radius: var(--radius-lg); background: transparent; box-shadow: inset 0 0 0 1px var(--separator); font-size: 12.5px; color: var(--foreground); transition: background-color var(--dur-fast); }
-.chat-context__doc:hover { background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); }
-.chat-context__doc > .i { flex: none; color: var(--muted); }
-.chat-context__doc:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .chat-review { display: flex; flex-direction: column; gap: 2px; margin-top: 16px; padding: 10px 6px 6px; border-radius: var(--radius-xl); background: color-mix(in oklab, var(--warning-soft) 45%, var(--surface)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--warning) 22%, transparent); }
 .chat-review__title { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding: 0 8px; font-size: 13px; line-height: 18px; font-weight: 600; }
 .chat-review__title > .i { flex: none; color: var(--warning-soft-foreground); }
@@ -571,7 +554,7 @@
   .wk-panel--full { width: min(720px, 100%); }
 }
 @container app (max-width: 679px) {
-  .chat-modes__tabs .tabs__tab { padding: 0 10px; }
+  .chat-tiles { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); }
   .cm-opt .toggle-group { display: flex; flex-wrap: wrap; height: auto; }
   .cm-opt .toggle-group > button { flex: 1 1 auto; }
   .chat-thread { padding: 20px 16px 16px; gap: 24px; }

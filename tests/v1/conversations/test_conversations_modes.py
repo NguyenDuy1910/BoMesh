@@ -72,6 +72,7 @@ async def test_a_mode_whose_module_or_workflow_is_off_is_not_offered(chat: Chat)
         ("ask", None), ("practice", "QUIZ"), ("report", "DRAFT"),
     ]
     assert all(m["title"] and m["description"] and m["placeholder"] for m in modes)
+    assert ["examples" in m for m in modes] == [True, False, False]
     code = (await chat.conversation(mode="practice"))["name"].rsplit("/", 1)[-1]
 
     await _settings(chat, {"workflows": [{"key": "draft", "enabled": True}, {"key": "quiz", "enabled": False}]})
@@ -111,7 +112,7 @@ async def test_a_practice_turn_has_its_mode_tools_and_instructions_and_sees_its_
     )
     first = await api.post(
         conversation_url(chat.workspace, code, ":converse"),
-        json={"message": "Tạo 5 câu trắc nghiệm", "attachments": [item_name(chat.policy)]},
+        json={"message": "Kiểm tra nhanh: quy định nghỉ phép", "attachments": [item_name(chat.policy)]},
     )
     events = sse_events(first.text)
     reported = next(data for name, data in events if name == "tool_progress")["data"]["artifact"]

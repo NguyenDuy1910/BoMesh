@@ -284,8 +284,8 @@ the default workspace a client without membership opens. A non-member — signed
 *visitor* of an active public workspace and sees what a new member sees, with
 personal pages empty: GetWorkspace, the directory,
 ListItems/SearchItems without `query` over what the `all_members` principal
-reads in the Browse scope, the assistant's welcome message and every-role
-starters, the settings' `modules` and `branding`, the published taxonomy
+reads in the Browse scope, the assistant's welcome message, every-role
+starters and modes with ListArtifactTemplates (their quick starts), the settings' `modules` and `branding`, the published taxonomy
 (ListConceptSchemes, GetConceptScheme, ListConcepts, GetConcept: published
 schemes and concepts, catalog fields), the spaces directory and its request
 types (catalog fields), and `roles/workspaceMember`; every action and every
@@ -351,11 +351,13 @@ image). Both write an audit entry.
 **Assistant** ◇ `…/assistant` — `instructions` (≤ 2000), `answerLength`
 (`CONCISE`, `BALANCED`, `DETAILED`), `capabilities {webSearch, fileWork,
 charts}`, `welcomeMessage`, `starterPrompts [{title, prompt, roles[]}]` (≤ 3
-per role), `modes[] {key, title, description, placeholder, templateKind?}`
-(output: the assistant modes the workspace offers now, Ask first — every
-module a mode requires is on and its templates' workflow is on;
-conversation_loop.md "Assistant modes"), `etag`. Get (members; a visitor of a
-public workspace gets only `welcomeMessage` and the every-role starters) /
+per role), `modes[] {key, title, description, placeholder, templateKind?,
+examples[]?}` (output: the assistant modes the workspace offers now, Ask first —
+every module a mode requires is on and its templates' workflow is on;
+`examples {title, prompt, icon, tone}` are the example questions of a mode
+without templates; conversation_loop.md "Assistant modes"), `etag`. Get
+(members; a visitor of a public workspace gets only `welcomeMessage`, the
+every-role starters and `modes`) /
 Update (`workspaces.updateAssistant`).
 
 **WorkspaceOverview** ◇ `…/overview` — output only; Get with `timeZone`,
@@ -387,34 +389,62 @@ Role changes are `workspaces/{workspace}:setIamPolicy` (read-modify-write with
 **Share** `…/shares/{share}` — the one way to hand someone a URL to something
 (`database_architecture.md` "Resource shares"). `kind` (`SHARE`, `INVITE`),
 `target` (resource name: `workspaces/{workspace}` for a workspace invite,
-`…/items/{item}`, `…/spaces/{space}`, `…/conversations/{conversation}`),
-`role` (INVITE: granted at the target), `audience` (SHARE: `WORKSPACE` active
-members or `PEOPLE` = `recipients[]` (members); INVITE: `ANYONE` signed in),
-`expireTime`, `maxUses` (INVITE), output `useCount`, `state` (`ACTIVE`,
-`EXPIRED`, `EXHAUSTED`, `REVOKED`), `uri` (web path `/s/{share}` for a share,
-always; `/s/{token}` for an invite, only in the CreateShare response: the
-token is stored hashed, so a `requestId` replay returns the invite without
-it), `creator`, `createTime`, `lastUseTime`.
+`…/items/{item}`, `…/spaces/{space}`, `…/conversations/{conversation}`,
+`…/artifacts/{artifact}`), `role` (INVITE: granted at the target), `audience`
+(SHARE of an item or a space: `WORKSPACE` active members or `PEOPLE` =
+`recipients[]` (members); SHARE of a conversation or an artifact: `PUBLIC` or
+`INVITED` = `invitedEmails[]`; INVITE: `ANYONE` signed in), `expireTime`,
+`maxUses` (INVITE), output `contentTime` (`PUBLIC`, `INVITED`), `useCount`,
+`state` (`ACTIVE`, `EXPIRED`, `EXHAUSTED`, `REVOKED`), `uri` (web path
+`/s/{share}` for a share of an item or a space; `/s/{token}` for a `PUBLIC` or
+`INVITED` one, the token being its encrypted ID, both always; `/s/{token}` for
+an invite, only in the CreateShare response: the token is stored hashed, so a
+`requestId` replay returns the invite without it), `creator`, `createTime`,
+`lastUseTime`.
 
 A SHARE of an item or a space grants nothing: whoever opens it must be signed
 in, in its audience and already able to read the target; otherwise the
-landing page offers Request access. A SHARE of a conversation is what lets its
-audience read the live conversation (read-only, re-filtered per reader, §7).
-An INVITE grants its `role` at the target on accept, creating the workspace
-membership first for a workspace invite.
+landing page offers Request access. A SHARE of a conversation or an artifact is
+a link to read its content outside the workspace, as it was when the link was
+made or last refreshed: `PUBLIC` opens for anyone, signed in or not; `INVITED`
+for accounts with an invited email address, members or not (no mail is sent:
+the creator passes the link on). An INVITE grants its `role` at the target on
+accept, creating the workspace membership first for a workspace invite.
 
 | Method | HTTP | Permission / rule |
 | --- | --- | --- |
-| CreateShare | `POST …/shares` (`requestId`) | `shares.create`; SHARE: the caller can read the target (a conversation: its owner); INVITE: the target scope's `workspaces.setIamPolicy` / `spaces.setIamPolicy` / `items.setIamPolicy` (a live COLLECTION, never PERSONAL: `PERSONAL_COLLECTION`) and a role the caller could grant there (`ROLE_ESCALATION`); recipients must be active members (`NOT_WORKSPACE_MEMBER`) |
+| CreateShare | `POST …/shares` (`requestId`) | `shares.create`; SHARE of an item or a space: the caller can read the target; recipients must be active members (`NOT_WORKSPACE_MEMBER`); SHARE of a conversation or an artifact (QUIZ, DRAFT, STUDY_GUIDE): its owner, with an explicit `audience`; `NOTHING_TO_SHARE`, `SOURCES_RESTRICTED` (nothing may leave the workspace); INVITE: the target scope's `workspaces.setIamPolicy` / `spaces.setIamPolicy` / `items.setIamPolicy` (a live COLLECTION, never PERSONAL: `PERSONAL_COLLECTION`) and a role the caller could grant there (`ROLE_ESCALATION`) |
 | GetShare / ListShares | `GET` / `GET` (filter `target`, `kind`, `state`, `creator`, `audience`) | `shares.get` / `shares.list`; the caller's own shares and every share of a target whose `setIamPolicy` the caller holds; others are absent |
 | DeleteShare | `DELETE` → the Share, `REVOKED` (never undone; "reset link" = delete + create) | `shares.delete`; creator or holder of the target's `setIamPolicy` |
-| ResolveShare | `POST /shares:resolve` `{token}` → `ShareResolution {share, kind, target, targetDisplayName, workspaceDisplayName, role, canOpen, canAccept, reason}` | self (signed in); unknown token → NOT_FOUND; names are returned only to someone who can open the target, except an invite's target and workspace names |
+| UpdateShare | `PATCH …/shares/{share}` (`updateMask`: `audience`, `invitedEmails`, `expireTime`) | `shares.update`; a `PUBLIC` or `INVITED` share, its creator; `uri` and content stay |
+| RefreshShare | `POST …/shares/{share}:refresh` | `shares.refresh`; same shares and caller; takes the target's current content, `uri` stays |
+| ResolveShare | `POST /shares:resolve` `{token}` → `ShareResolution {share, kind, audience, target, targetDisplayName, workspaceDisplayName, role, canOpen, canAccept, reason}` | self; without a token `PUBLIC` shares only; unknown token → NOT_FOUND; names are returned only to someone who can open the target, except an invite's target and workspace names |
+| ReadSharedContent | `POST /shares:read` `{token}` → `SharedContent {displayName, sharedBy, contentTime, own, conversation \| quiz \| document}` | the share itself: `PUBLIC` anyone, without a token too; `INVITED` its creator and the invited email addresses (`NOT_IN_AUDIENCE`) |
+| ReadSharedFile | `POST /shares:readFile` `{token}` → `application/pdf` | as ReadSharedContent; documents only (`SOURCES_RESTRICTED` when withheld) |
 | AcceptShare | `POST /shares:accept` `{token}` (INVITE) → the resolution, target now openable | self; FAILED_PRECONDITION `REVOKED` / `EXPIRED` / `EXHAUSTED`, `MEMBER_SUSPENDED` (a suspended member), `NOT_WORKSPACE_MEMBER` (space or collection invite), `SHARE_CREATOR_NOT_ALLOWED` (the creator no longer holds the scope's `setIamPolicy` or could no longer grant the role); accepting again grants and uses nothing |
 
-`reason` says why `canOpen` or `canAccept` is false: `REVOKED`, `EXPIRED`,
+`reason` says why `canOpen` or `canAccept` is false: `SIGN_IN_REQUIRED` (no
+token and not `PUBLIC`: nothing else is told), `REVOKED`, `EXPIRED`,
 `EXHAUSTED`, `NOT_IN_AUDIENCE`, `NO_ACCESS` (Request access), `ALREADY_MEMBER`,
 `NOT_WORKSPACE_MEMBER`, `MEMBER_SUSPENDED`, `SHARE_CREATOR_NOT_ALLOWED`.
-Create, revoke and every accept are audited (category `PEOPLE`).
+Create, update, refresh, revoke and every accept are audited (category `PEOPLE`).
+
+**What a link shows** (`PUBLIC`, `INVITED`) is filtered for the workspace, not
+for the reader: a document may be shown (its name, and what was written from
+it) only while it is in the creator's own My files or every member of the
+workspace can read it (`item_model.md` §6 invariant 13). Checked on every read:
+
+- a **conversation** (the answered turns taken): an answer that cites or read
+  any other document, or whose question attached one, is withheld, and so is an
+  answer without a source of its own that follows a withheld one;
+- a **quiz** loses the questions on such documents; the rest come with their
+  key, so anyone can practise in the browser (nothing is graded or stored);
+- a **report, draft or study guide** is shown whole, as its exported PDF
+  (ReadSharedFile), or not at all.
+
+Later turns, retries and revisions are not shown until RefreshShare. No
+resource name, document address or quote is returned, and the creator opening
+their own link sees exactly what others see.
 
 **Group** `…/groups/{group}` (`displayName`, `description`, `memberCount`,
 `etag`) with CRUD; **Membership** `…/groups/{group}/memberships/{membership}`
@@ -914,28 +944,25 @@ always reviewed), `rejectedRetentionDuration`, `etag`. Get/List/Update
 
 ## 7. Assistant
 
-**Conversation** `…/conversations/{conversation}` — owner-private unless
-shared: a live Share targeting it (`kind: SHARE`, audience `WORKSPACE` or
-`PEOPLE`) lets its audience read the live conversation read-only.
+**Conversation** `…/conversations/{conversation}` — owner-private: others
+read what a link its owner made shows of it (Share, §4).
 `displayName`, `owner`, `pinned`, `mode` (immutable, set on Create, default
 `ask`: the key of one of `WorkspaceAssistant.modes`, which fixes every turn's
 tools, mode instructions and preloaded skills; a key naming no mode is
 `INVALID_ARGUMENT`, a mode not offered now `FAILED_PRECONDITION`
 `MODE_UNAVAILABLE` on Create and on Converse; filterable), `scope {collections[] (collection
-subtrees), spaces[]}`, `lastMessageTime`, `lastAnswerSnippet` (output:
+subtrees), spaces[], documents[] (single documents)}`, `lastMessageTime`, `lastAnswerSnippet` (output:
 the first 300 characters of the latest COMPLETED answer, so lists show a
-preview without a ListMessages call per row; never shown to a shared
-reader), `outdatedSources[] {item, displayName, updateTime}` (output: the
+preview without a ListMessages call per row), `outdatedSources[] {item, displayName, updateTime}` (output: the
 readable documents its current answers cite that changed since — see
 Living answers), `createTime`, `updateTime`, `deleteTime`. Create (client may
-choose the ID with `conversationId`), Get (owner or shared reader; a
-deleted conversation is NOT_FOUND to readers), List (own; filter `name` (batch read), `pinned`, `displayName`, `lastMessageTime`), Update
+choose the ID with `conversationId`), Get, List (own; filter `name` (batch read), `pinned`, `displayName`, `lastMessageTime`), Update
 (`displayName`, `pinned`, `scope`), Delete/`:undelete` (owner).
 
 | Method | HTTP | Rule |
 | --- | --- | --- |
 | ConverseConversation | `POST …/conversations/{conversation}:converse` `{message, attachments[] (readable document items; uploads are CreateItem with `purpose: CONVERSATION_ATTACHMENT` in the caller's personal collection), replaceFromMessage, editArtifact (a FILE of this conversation the message asks to change: the assistant writes its changed file under the same name, its next revision; asking for changes to a file in chat is always this turn), clientMessageId (client-generated UUID: the stored user message's ID and the turn's idempotency key; reused → ALREADY_EXISTS)}` → `text/event-stream` (OpenResponses events; `response.created` metadata names the assistant `message` and the user `question`) | owner; the server owns history |
-| ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]` (only those the caller may open: Artifact read rule), `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`, `available` (output; `false` only for a shared reader: the turn cites a source they cannot read now, so only `name`, `role`, `state`, `createTime` are set); List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner, or a shared reader (read-only; never `feedback`) |
+| ListMessages / GetMessage | `GET …/messages[/{message}]` — `role`, `text`, `citations[]`, `artifacts[]`, `state` (`COMPLETED`, `INTERRUPTED`, `FAILED`), `feedback`; List filter `role`, `state`, `citations.item:` (turns citing that live item) | owner |
 | SubmitMessageFeedback | `POST …/messages/{message}:submitFeedback` `{rating: HELPFUL\|UNHELPFUL\|RATING_UNSPECIFIED (clears), reason, comment}` | owner; feeds knowledge gaps |
 
 **Citations.** A citation (`Message.citations[]`, evidence-review cells,
@@ -975,7 +1002,10 @@ collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, 
 `hiddenSourceCount`, `evidenceReview {options[], criteria[], cells[]
 {option, criterion, state, summary, citations[]}, synthesis}`, `state`
 (`GENERATING`, `ACTIVE`, `FAILED`, `DELETED`), `revision`, `libraryItem`
-(output: the owner's My-files copy, below), times.
+(output: the owner's My-files copy, below), `outline {questionCount, topics[],
+title, typeLabel, chapterCount}` (output: what a list says about a QUIZ or a
+student report without opening it, read from the text when a revision is
+stored; omitted while a source is hidden from the reader, like the text), times.
 
 | Method | HTTP | Rule |
 | --- | --- | --- |
@@ -1070,7 +1100,7 @@ declares for its tile: optional `icon` (a name from the client's icon set,
 e.g. `graduation-cap`) and `tone` (`blue`, `orange`, `green`, `purple`, `red`,
 `pink`, `teal`, `amber`; the client falls back to the kind's icon and a
 palette colour). Id = `<kind
-lowercase>-<key>`. ListArtifactTemplates (`artifacts.create`; `filter`
+lowercase>-<key>`. ListArtifactTemplates (`artifacts.create`, and visitors of a public workspace; `filter`
 `kind = DRAFT`) is the only method: templates are read-only and static per
 deployment, read at startup from the skills — one per student-report profile
 (`student-report/references/types/*.md`, whose front matter gains
@@ -1112,7 +1142,8 @@ characters more) is only logged. Links and `/doc/` paths the model wrote are
 removed. At most the
 `Questions:` count is kept (1–40); without that line the number the person's
 own words name (the model reports it as `requested_questions`), else as many
-as the material supports and at most 15 (New chat's *Auto*, the default).
+as the material supports (5 to 15 by the length of the documents' text, 12
+on a topic alone; New chat's *Auto*, the default).
 Fewer checked questions than asked is a quiz (logged with the counts; no field
 of the API carries why), none fails the generation. The
 revision is the canonical quiz text (written only by the server and the web
@@ -1477,7 +1508,7 @@ operation CANCELLED. What each writer emits:
 | Open a link `/s/:token` (signed out: the link page with Sign in — the dialog opens on it —, then on) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
 | Home | GetMemberHome (greeting; `starterPrompts`; Getting started from `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` — hiding it is a per-browser preference, not stored; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
 | Knowledge map `/knowledge/map` | ListItems (`itemKind = COLLECTION`, `showLocked`), SearchItems, WorkspaceSettings `branding.mapBackground` |
-| New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetMemberHome (`starterPrompts`), ListRecentItems (ask about what you just read), GetWorkspaceAssistant (`modes`: one tab per mode, Ask first), ListArtifactTemplates (`kind` = the selected mode's `templateKind`: its starters). Every mode sends the same way: CreateConversation with `mode`, then ConverseConversation — Practice and Report are conversations whose agent creates the quiz or report (`create_quiz`, `create_report`) and changes it (`revise_artifact`), never a one-shot CreateArtifact from New chat |
+| New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetWorkspaceAssistant (loaded with the workspace; `modes`: one tab per mode, Ask first; under the composer of a mode without templates, the caller's `starterPrompts`, else the mode's `examples`), ListArtifactTemplates (`kind` = the selected mode's `templateKind`: its starters), GetMemberHome only while Getting started shows (a new member's steps). New chat reads no documents to suggest questions. Every mode sends the same way: CreateConversation with `mode`, then ConverseConversation — Practice and Report are conversations whose agent creates the quiz or report (`create_quiz`, `create_report`) and changes it (`revise_artifact`), never a one-shot CreateArtifact from New chat |
 | Living answers | ListMessages (`citations[].outdated`, `updateTime`); Update answer → Converse with `replaceFromMessage` = the answer's question |
 | Browse | SearchItems (facets, snippets) over the workspace's public knowledge only: `document.collectionKind = STANDARD AND document.publicationState = PUBLISHED AND (document.indexingState = SUCCEEDED OR document.indexingState = OUTDATED)` — members' My files, unpublished documents and documents not yet processed never appear (a contribution shows up once approved and processed); ListItems (`parentItem=""` + `showLocked` for knowledge bases), ListSpaces, ListMembers |
 | ⌘K, `/search` | SearchItems (facets, snippets) over everything the caller can read, My files included; `/search` matches conversation titles client-side (accent-insensitive) in one ListConversations page (`pageSize=200`, `orderBy=lastMessageTime desc`) |

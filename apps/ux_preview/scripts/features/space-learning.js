@@ -147,7 +147,7 @@
       : `<span>${esc(inLang(`Organized by AI from ${plural(v.docs.length, 'document')}`, `AI sắp xếp từ ${v.docs.length} tài liệu`))}</span>`;
     const by = v.reviewed && `<span translate="no">${esc(inLang(`Reviewed by ${H().personName(v.reviewed.by)}`, `${H().personName(v.reviewed.by)} đã xem lại`))}</span>`;
     const updated = Math.max(v.organizedAt || 0, ...v.units.map(u => u.updatedAt || u.addedAt || 0));
-    return `<p class="ln-prov">${ic('sparkles', 'i-xs')}${lead}${by || ''}<span>${esc(inLang(`Updated ${relLow(updated || NOW)}`, `Cập nhật ${relLow(updated || NOW)}`))}</span></p>`;
+    return `<p class="ln-prov">${ic('bot', 'i-xs')}${lead}${by || ''}<span>${esc(inLang(`Updated ${relLow(updated || NOW)}`, `Cập nhật ${relLow(updated || NOW)}`))}</span></p>`;
   }
   function unitRow(sp, ctx, v, u, i) {
     const e = evidence(sp, u), st = STATE[e.state], since = e.p?.seen || 0;
@@ -189,7 +189,7 @@
     const n = (p.confirms || []).length;
     if (n) return { label: inLang(`Confirmed by ${n === 1 ? H().personName(p.confirms[0].by) : plural(n, 'member')}`, `${n === 1 ? H().personName(p.confirms[0].by) : n + ' thành viên'} đã xác nhận`), tone: 'success', icon: 'check' };
     if (p.kind === 'question') return p.accepted ? { label: 'Answered', tone: 'success', icon: 'check' } : null;
-    if (p.kind === 'answer') return { label: 'AI-generated · nobody has confirmed it yet', tone: 'default', icon: 'sparkles' };
+    if (p.kind === 'answer') return { label: 'AI-generated · nobody has confirmed it yet', tone: 'default', icon: 'bot' };
     if (p.kind === 'correction') return { label: 'Not reviewed yet', tone: 'warning' };
     return null;
   }
@@ -243,7 +243,7 @@
     const d = docById(c.source.item), page = p => (p ? inLang(`, p. ${p}`, `, tr. ${p}`) : '');
     const source = `<figure class="ln-srcq"><figcaption>${fileIcon(d.type, 'sm')}<span>${esc('From the documents')}</span><button type="button" class="ln-link" data-act="ln-cite" ${dataAttrs({ ...data, kind: 'csource', k })} translate="no">${esc(docTitle(d) + page(c.source.page))}</button></figcaption><blockquote translate="no">${esc(c.source.quote)}</blockquote></figure>`;
     const askBtn = X.spaceAssistButton?.(sp) ? linkBtn('Still unclear? Ask the assistant', { act: 'sa-open', data: { space: sp.id, unit: u.id, concept: c.id, q: inLang(`Help me understand: ${c.title}`, `Giúp mình hiểu: ${c.title}`) } }) : '';
-    const explain = `<div class="ln-explain"><p class="ln-tag">${ic('sparkles', 'i-xs')}<span>${esc('The assistant explains, from the passage above')}</span></p><p translate="no">${esc(c.explain)}</p>
+    const explain = `<div class="ln-explain"><p class="ln-tag">${ic('bot', 'i-xs')}<span>${esc('The assistant explains, from the passage above')}</span></p><p translate="no">${esc(c.explain)}</p>
       ${f.simpler ? `<div class="ln-simpler"><p class="ln-tag">${ic('lightbulb', 'i-xs')}<span>${esc('Said more simply')}</span></p><p translate="no">${esc(c.simpler)}</p></div>` : ''}
       <div class="ln-explain__acts">${f.simpler || !c.simpler ? '' : linkBtn('Explain it more simply', { act: 'ln-simpler', data })}${askBtn}${isMember(sp) && !ctx.visitor ? linkBtn('Suggest a correction', { act: 'ln-correct', data: { space: sp.id, unit: u.id, k: c.point } }) : ''}</div></div>`;
     const ex = c.example, steps = ex?.steps || [], shown = Math.min(f.steps, steps.length), xd = ex && docById(ex.cite.item);
@@ -289,7 +289,7 @@
         return `<li id="ln-pt-${pt.k}" class="${cx(S.ui.lnFocus === `${u.id}:${pt.k}` && 'is-focus')}"><span translate="no">${esc(pt.text)}</span> ${citeBtn(sp, u, 'point', pt.k, inLang(`Source ${pt.k + 1}`, `Nguồn ${pt.k + 1}`))}${pt.updatedAt && fresh({ addedAt: pt.updatedAt }, since) ? ' ' + chip('Updated', { tone: 'accent', size: 'sm', tip: 'Changed by a newer document' }) : ''}
           <span class="ln-points__acts">${corr.length ? `<a class="ln-points__corr" href="#/space/${sp.id}?tab=discussions&post=${corr[0].id}">${ic('pencil', 'i-xs')}${esc(plural(corr.length, 'suggested correction'))}</a>` : ''}${isMember(sp) && !ctx.visitor ? `<button type="button" class="ln-points__fix" data-act="ln-correct" ${dataAttrs({ space: sp.id, unit: u.id, k: pt.k })} aria-label="${esc('Suggest a correction')}" data-tip="${esc('Suggest a correction')}">${ic('pencil', 'i-xs')}</button>` : ''}</span></li>`;
       }).join('')}</ol>
-      <p class="ln-note">${ic('sparkles', 'i-xs')}<span>${esc('Written by the assistant from the sources below. Each idea cites its passage: open it before relying on it.')}</span></p></section>` : '';
+      <p class="ln-note">${ic('bot', 'i-xs')}<span>${esc('Written by the assistant from the sources below. Each idea cites its passage: open it before relying on it.')}</span></p></section>` : '';
     // With a lesson, the examples it already walks through aren't repeated; the others stay one click away.
     const used = new Set((lesson || []).filter(c => c.example).map(c => `${c.example.cite.item}:${c.example.cite.page}`));
     const exRows = u.examples.map((x, k) => ({ x, k })).filter(({ x }) => !used.has(`${x.cite.item}:${x.cite.page}`));
@@ -323,7 +323,7 @@
     const fr = fresh(q, since) ? newChip() : '';
     if (q.origin === 'source' && q.from) { const d = docById(q.from.doc); return `<button type="button" class="ln-origin" data-act="ln-qsrc" ${dataAttrs({ space: sp.id, unit: u.id, q: q.id })}>${fileIcon(d.type, 'sm')}<span>${esc(inLang('From the documents', 'Từ tài liệu'))}</span><span class="ln-origin__what" translate="no">${esc(q.from.label || docTitle(d))}</span></button>${fr}`; }
     const d = q.basis && docById(q.basis.doc);
-    return `<span class="ln-origin is-ai">${ic('sparkles', 'i-xs')}<span>${esc('AI-generated practice')}</span>${d ? `<button type="button" class="ln-origin__what" data-act="ln-qsrc" ${dataAttrs({ space: sp.id, unit: u.id, q: q.id })} translate="no">${esc(inLang(`based on ${docTitle(d)}${q.basis.page ? ', p. ' + q.basis.page : ''}`, `dựa trên ${docTitle(d)}${q.basis.page ? ', tr. ' + q.basis.page : ''}`))}</button>` : ''}</span>${fr}`;
+    return `<span class="ln-origin is-ai">${ic('bot', 'i-xs')}<span>${esc('AI-generated practice')}</span>${d ? `<button type="button" class="ln-origin__what" data-act="ln-qsrc" ${dataAttrs({ space: sp.id, unit: u.id, q: q.id })} translate="no">${esc(inLang(`based on ${docTitle(d)}${q.basis.page ? ', p. ' + q.basis.page : ''}`, `dựa trên ${docTitle(d)}${q.basis.page ? ', tr. ' + q.basis.page : ''}`))}</button>` : ''}</span>${fr}`;
   }
   function answerArea(sp, u, q, f, done) {
     const data = { space: sp.id, unit: u.id, q: q.id };
@@ -362,7 +362,7 @@
     const open = q.type === 'open' && (f.open || done);
     const before = [
       !f.hint && q.hint ? btn('Hint', { v: 'ghost', size: 'sm', icon: 'lightbulb', act: 'ln-hint', data }) : '',
-      X.spaceAssistButton?.(sp) ? btn('Ask about this question', { v: 'ghost', size: 'sm', icon: 'sparkles', act: 'sa-open', data: { space: sp.id, unit: u.id, practice: q.id, docs: u.docs.map(x => x.doc).join(','), q: inLang('Help me with this question without giving me the answer.', 'Gợi ý giúp mình câu này, đừng cho đáp án.') } }) : '',
+      X.spaceAssistButton?.(sp) ? btn('Ask about this question', { v: 'ghost', size: 'sm', icon: 'ask', act: 'sa-open', data: { space: sp.id, unit: u.id, practice: q.id, docs: u.docs.map(x => x.doc).join(','), q: inLang('Help me with this question without giving me the answer.', 'Gợi ý giúp mình câu này, đừng cho đáp án.') } }) : '',
     ].join('');
     const primary = visitor ? btn('Join to practise', { v: 'primary', icon: 'user-plus', act: 'sp-join-now', data: { id: sp.id } })
       : q.type === 'open' ? (open ? '' : btn('Show the solution', { v: 'primary', act: 'ln-reveal', data }))
@@ -386,7 +386,7 @@
   }
   function practice(sp, ctx, v, u, i, since) {
     const busy = S.ui.lnMore === u.id;
-    const more = u.canMore && !ctx.visitor && isMember(sp) ? `<div class="ln-more">${ic('sparkles', 'i-sm')}<div class="grow"><p class="ln-more__title">${esc('Want more practice?')}</p><p class="ln-more__desc">${esc('The assistant writes 2 more questions from this unit’s sources. They’re marked as AI-generated and kept for everyone here, so they’re only written once.')}</p></div>${btn('More practice', { size: 'sm', act: 'ln-more', data: { space: sp.id, unit: u.id }, loading: busy, disabled: busy })}</div>` : '';
+    const more = u.canMore && !ctx.visitor && isMember(sp) ? `<div class="ln-more">${ic('list-plus', 'i-sm')}<div class="grow"><p class="ln-more__title">${esc('Want more practice?')}</p><p class="ln-more__desc">${esc('The assistant writes 2 more questions from this unit’s sources. They’re marked as AI-generated and kept for everyone here, so they’re only written once.')}</p></div>${btn('More practice', { size: 'sm', act: 'ln-more', data: { space: sp.id, unit: u.id }, loading: busy, disabled: busy })}</div>` : '';
     if (!u.practice.length) return emptyState({ icon: 'check-circle', title: 'No practice questions for this unit yet', desc: 'Its sources have no exercises.', boxed: true }) + more;
     const at = upOf(sp, u)?.attempts || {}, n = u.practice.length;
     // The question in view: the one asked for (?q=), else the one already in view this visit, else the first not tried.
@@ -433,7 +433,7 @@
       : left ? btn(inLang(`Practise ${plural(left, 'more question')}`, `Luyện thêm ${left} câu`), { v: 'primary', iconRight: 'arrow-right', href: unitHref(sp, u, { step: 'practice' }) })
         : nextU ? btn(inLang(`Continue to Unit ${i + 2}`, `Sang phần ${i + 2}`), { v: 'primary', iconRight: 'arrow-right', href: unitHref(sp, nextU) }) : btn('Back to learning', { v: 'primary', href: href(sp) });
     const share = linkBtn('Share a note about this unit', { act: 'sd-new', data: { space: sp.id, unit: u.id, kind: 'note', docs: u.docs.map(x => x.doc).join(',') } });
-    const moreBtn = !left && !again.length && u.canMore ? btn('More practice', { icon: 'sparkles', act: 'ln-more', data: { space: sp.id, unit: u.id }, loading: S.ui.lnMore === u.id }) : '';
+    const moreBtn = !left && !again.length && u.canMore ? btn('More practice', { icon: 'list-plus', act: 'ln-more', data: { space: sp.id, unit: u.id }, loading: S.ui.lnMore === u.id }) : '';
     return `${record}${lookAgain}<div class="ln-finish">${share}<span class="grow"></span>${moreBtn}${primary}</div>`;
   }
 
@@ -443,7 +443,7 @@
     if (!u) { pageHeader({ title: 'Learning' }); return `<div class="page">${emptyState({ icon: 'route', title: 'This unit isn’t available', desc: 'The learning content may have changed, or its sources aren’t shared with you.', actions: btn('Back to learning', { href: href(sp) }), boxed: true })}</div>`; }
     const since = visit(sp, u), step = STEPS.some(s => s[0] === ctx.query.step) ? ctx.query.step : 'understand';
     const e = evidence(sp, u), st = STATE[e.state];
-    const ask = X.spaceAssistButton?.(sp) ? btn('Ask about this unit', { icon: 'sparkles', act: 'sa-open', data: { space: sp.id, unit: u.id, docs: u.docs.map(x => x.doc).join(',') } }) : '';
+    const ask = X.spaceAssistButton?.(sp) ? btn('Ask about this unit', { icon: 'ask', act: 'sa-open', data: { space: sp.id, unit: u.id, docs: u.docs.map(x => x.doc).join(',') } }) : '';
     pageHeader({ title: u.title, actions: ask });
     const body = step === 'practice' ? practice(sp, ctx, v, u, i, since) : step === 'review' ? review(sp, ctx, v, u, i) : understand(sp, ctx, v, u, i, since);
     return `<div class="page ln-page">

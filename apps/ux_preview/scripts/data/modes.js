@@ -3,8 +3,9 @@
    (backend/bomesh/agent/modes/builtin/<key>.md, frontmatter + instructions). WorkspaceAssistant.modes lists the ones
    available to the caller now, in `order` (features/chat-modes.js `available()` plays that rule: every `requires` module
    on and, for a mode with `templateKind`, that kind's workflow on). New chat renders the list as it is: a tab per mode
-   (`title`), the lead line under the heading (`description`), the composer's hint (`placeholder`) and, for a mode with
-   `templateKind`, that kind's ListArtifactTemplates entries as its starters. No client code names a mode: adding a
+   (`title`), the lead line under the heading (`description`), the composer's hint (`placeholder`) and, under it, for a
+   mode with `templateKind`, that kind's ListArtifactTemplates entries as its starters, for one without, its `examples`
+   (the workspace's own starters replace them). No client code names a mode: adding a
    mode is adding an entry here (a file on the server). The server sends one string per field (the built-ins are
    Vietnamese, shown verbatim); the prototype keeps a language map like data/templates.js — `vi` is the server's text —
    and shows it in the interface language. `skills` and `tools` are the frontmatter the server uses for the mode's turns;
@@ -15,6 +16,14 @@ D.modes = [
     title: { vi: 'Hỏi', en: 'Ask' },
     description: { vi: 'Hỏi về tài liệu của tổ chức; câu trả lời dẫn nguồn.', en: 'Ask about your organisation’s documents; every answer cites its sources.' },
     placeholder: { vi: 'Hỏi bất cứ điều gì về tài liệu của tổ chức', en: 'Ask anything about your organisation’s documents' },
+    examples: [
+      { icon: 'book-open', tone: 'blue', title: { vi: 'Tra cứu quy định', en: 'Look up a rule' }, prompt: { vi: 'Điều kiện để được xét tốt nghiệp là gì?', en: 'What are the conditions for graduation?' } },
+      { icon: 'list', tone: 'teal', title: { vi: 'Hỏi thủ tục', en: 'Ask about a procedure' }, prompt: { vi: 'Thủ tục xin nghỉ học tạm thời gồm những bước nào, cần giấy tờ gì?', en: 'What are the steps to take a leave of absence, and which papers are needed?' } },
+      { icon: 'file-text', tone: 'green', title: { vi: 'Tóm tắt', en: 'Summarize' }, prompt: { vi: 'Tóm tắt những điểm chính của quy chế đào tạo hiện hành.', en: 'Summarize the main points of the current training regulations.' } },
+      { icon: 'table', tone: 'purple', title: { vi: 'So sánh', en: 'Compare' }, prompt: { vi: 'Lập bảng so sánh đào tạo chính quy và đào tạo từ xa về thời gian học, cách học và bằng cấp.', en: 'Make a table comparing full-time and distance programs by duration, way of studying and degree.' } },
+      { icon: 'graduation-cap', tone: 'amber', title: { vi: 'Giải thích khái niệm', en: 'Explain a concept' }, prompt: { vi: 'Giải thích các dạng chuẩn 1NF, 2NF, 3NF trong cơ sở dữ liệu, kèm ví dụ.', en: 'Explain the 1NF, 2NF and 3NF normal forms in databases, with examples.' } },
+      { icon: 'search', tone: 'orange', title: { vi: 'Tìm tài liệu', en: 'Find documents' }, prompt: { vi: 'Có những tài liệu nào về thực tập và khóa luận tốt nghiệp?', en: 'Which documents cover internships and the graduation thesis?' } },
+    ],
   },
   {
     key: 'practice', order: 2, requires: ['work'], skills: ['quiz-writing'], templateKind: 'QUIZ',

@@ -44,9 +44,10 @@ class ArtifactWorkCreator:
     linked to it. ``ctx`` is the converse request's own context, so the audit
     event carries the same request metadata (IP address, request id) as an
     artifact made on the web. ``conversation_id`` is the turn's conversation
-    (its artifacts are listed and read) and ``space`` the code of the space a
-    quiz is made in: the conversation's one scoped space the caller is a member
-    of, else ``None``.
+    (its artifacts are listed and read) and ``conversation`` its code, recorded
+    on what the turn makes so its page leads back here; ``space`` is the code of
+    the space a quiz is made in: the conversation's one scoped space the caller
+    is a member of, else ``None``.
     """
 
     def __init__(
@@ -56,18 +57,25 @@ class ArtifactWorkCreator:
         ctx: RequestContext,
         workspace_id: UUID,
         conversation_id: UUID | None = None,
+        conversation: str | None = None,
         space: str | None = None,
     ) -> None:
         self._artifacts = artifacts
         self._ctx = ctx
         self._workspace_id = workspace_id
         self._conversation_id = conversation_id
+        self._conversation = conversation
         self._space = space
         self._started: dict[str, StartedArtifact] = {}
+        self._read: dict[str, None] = {}
 
     @property
     def artifacts(self) -> tuple[StartedArtifact, ...]:
         return tuple(self._started.values())
+
+    @property
+    def read_item_ids(self) -> tuple[str, ...]:
+        return tuple(self._read)
 
     async def create_quiz(self, request: QuizRequest) -> StartedArtifact:
         # A template sets the number and the level, as its tile did; what the request names wins.
@@ -87,6 +95,7 @@ class ArtifactWorkCreator:
                 display_name=request.title,
                 source_items=tuple(UUID(value) for value in request.source_ids),
                 space=self._space,
+                conversation=self._conversation,
                 # The line grammar the web client writes and generation reads is quiz.py's.
                 instructions=settings.instructions(),
             ),
@@ -104,6 +113,7 @@ class ArtifactWorkCreator:
             NewArtifact(
                 kind="DRAFT",
                 display_name=request.title,
+                conversation=self._conversation,
                 # The unfinished text is a source item too (``Continue:`` names which), once.
                 source_items=tuple(dict.fromkeys(documents if draft is None else [*documents, draft])),
                 instructions=_report_instructions(
@@ -134,6 +144,7 @@ class ArtifactWorkCreator:
         record, text = await self._artifacts.read_text(
             self._ctx, self._workspace_id, UUID(artifact_id), max_characters=max_characters
         )
+        self._read[artifact_id] = None
         return ArtifactContent(artifact=_reference(record), text=text)
 
     async def conversation_artifacts(self) -> tuple[ArtifactRef, ...]:

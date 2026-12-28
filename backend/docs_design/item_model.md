@@ -530,6 +530,7 @@ closure (facets over thousands of hits).
 | 54 | `document_profiles` value assessment: `assessment_verdict` (`ok`/`review`/`reject`), `assessment_value` (`high`/`medium`/`low`/`none`, NULL without a model answer), `assessment_flags text[]`, `assessment jsonb` (`reasons`, `evidence`, `duplicates`, `model`, `prompt_version`), `assessment_revision`, `content_simhash bigint`, acknowledgement `assessment_acknowledged_revision`, `assessment_acknowledged_by_user_id`, `assessment_acknowledged_at`, `assessment_note varchar(500)`; indexes `(assessment_verdict, item_id)` and GIN `assessment_flags` (none on `content_simhash`: a Hamming test needs a scan of the tenant's assessed profiles) | personal-data lists, junk, test files and copies were published and embedded like knowledge; nothing stored a value judgement a publish could be gated on, filtered or acknowledged | a separate `document_assessments` table (1:1 with the profile, written by the same CLASSIFYING step: one more join on every filter); `item_classifications` rows (per scheme, not per document); `qualityIssues` only (no verdict, no acknowledgement); everything in one JSON column (the verdict and flags are filtered and faceted) | nullable columns, `assessment_flags` default `{}`; existing documents get an assessment at their next analysis | `document.assessment`, filters `document.assessment.*`, facet `document.assessment.flags`, PublishItem/ApproveContribution `acknowledgeAssessment`, `assessmentNote`, reason `ASSESSMENT_REVIEW_REQUIRED` |
 | 55 | `ingestion_runs.trigger_type` `publish` | publishing must start indexing without a person creating a run, and many single publications must not create many runs | index in the publish request (a long model and embedding call inside an API transaction); a run per publication (thousands of one-document runs); a separate queue table (a second run lifecycle) | extended value list; a publication appends to the tenant's queued `publish` run (≤ 1000 items) | `IngestionRun.trigger` PUBLISH (output only) |
 | 56 | `message_citations.markers int[]` | every marker of one document showed the same number and opened its first stored passage: which passage a `[n]` stood for was in the stream's annotations only, so after a reload a chip in a table row opened another row | the reader-facing number per passage (breaks one number per document); character offsets in a JSON column (no typed array, same content); recompute from the text (a marker shows a document, not a passage) | `{}` default (answers stored before keep opening their document) | `Citation.markers` (output only, message citations) |
+| 57 | `item_revisions.exports.outline` (artifacts: a quiz's question count and topics; a report's cover title, type label and chapter count) | a list of work showed only names, and quizzes made from one document share theirs: nothing told them apart without reading every text | read each text while listing (an object read per row); columns on `artifacts` (facts of a revision's content, stale after a rollback); the text cover's first lines (no count, a report's are raw header lines) | a key in an existing JSON column, written with the revision and taken over by a revision that reuses its content | `Artifact.outline` (output only) |
 
 No item column is a JSON document: every attribute is a typed column, the
 provider facts of a synced Document live in `external_resources.provider_data`
@@ -561,8 +562,9 @@ resource persistence".
    quality issues) and `ancestors` (field and facet) are shown only for items
    the caller can read.
 5. References (item shortcuts, saved, recent, space materials, home, featured,
-   shares, citations in shared conversations and artifacts) never grant access; every read re-checks 3
-   and an unreadable referenced item answers exactly like an absent one.
+   shares, citations in artifacts) never grant access; every read re-checks 3
+   and an unreadable referenced item answers exactly like an absent one. A link
+   to a conversation or an artifact (invariant 13) shows no Item.
 6. A move that changes the governing boundary requires `items.setIamPolicy`
    on the source boundary as well as `items.create` on the destination. A
    subtree delete/undelete requires `items.delete`/`items.undelete` on every
@@ -594,6 +596,13 @@ resource persistence".
     applies). Nothing else of an Item — content, preview, revisions,
     snippets, references, Get — reaches a visitor; a filter naming an item
     outside that catalog is PERMISSION_DENIED.
+13. A link to a conversation or an artifact (`api_design.md` §4) is read by
+    people who hold no grant here, so it is filtered for the workspace: what
+    was written from a document, and that document's name, may be shown only
+    while the document is live and in the creator's own personal collection or
+    readable through the `all_members` grants alone. An artifact of the creator
+    (and its My-files copy) counts as the documents it was made from. Checked in
+    PostgreSQL on every read; the document itself is never served.
 
 ## 7. Workflows
 

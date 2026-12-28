@@ -131,7 +131,7 @@
     const n = suggestionCount();
     const tab = (id, inner) => `<a class="tabs__tab" href="#${taxonomyHref(id)}"${id === view ? ' aria-current="page"' : ''}>${inner}</a>`;
     const items = classSchemes().map(s => tab(s.id, `<span translate="no">${esc(s.name)}</span>`)).join('')
-      + tab('suggestions', `${esc('Suggestions')}${n ? `<span class="tabs__count">${fmtNum(n)}</span>` : ''}`);
+      + tab('suggestions', `${esc('Suggestions')}${badge(n, { tone: 'accent' })}`);
     return contextBar(`<nav class="tabs tabs--secondary" aria-label="${esc('Classification schemes')}" data-overflow><div class="tabs__list">${items}</div></nav>`);
   }
 
@@ -152,7 +152,7 @@
       k && !admin() ? `<span>${esc(`${plural(k, 'unpublished change')}`)}</span>` : '',
       dup ? `<a class="link" href="#${taxonomyHref(s.id, { conflicts: 1 })}">${esc(`Duplicate labels (${fmtNum(dup)})`)}</a>` : '',
     ].filter(Boolean).join(DOT);
-    const pub = admin() && k ? btn(`Publish (${fmtNum(k)} ${k === 1 ? 'change' : 'changes'})`, { v: 'primary', icon: 'upload', act: 'tx-publish', data: { scheme: s.id } }) : '';
+    const pub = admin() && k ? btn(`Publish (${fmtNum(k)} ${k === 1 ? 'change' : 'changes'})`, { v: 'primary', icon: 'publish', act: 'tx-publish', data: { scheme: s.id } }) : '';
     return `<header class="tx-scheme"><div class="tx-scheme__main"><h2 class="tx-scheme__name" translate="no">${esc(s.name)}</h2>${s.desc ? `<p class="tx-scheme__desc" translate="no">${esc(s.desc)}</p>` : ''}<p class="tx-scheme__meta">${meta}</p></div>
       <div class="tx-scheme__acts">${pub}${iconBtn('more', 'More actions for this scheme', { menu: 'tx-scheme-more', data: { scheme: s.id } })}</div></header>`;
   }
@@ -623,7 +623,7 @@
       imp.open && `${plural(imp.open, 'submission')} in review classified again`,
       !remapped && !again && 'No document is classified again: names, labels and definitions apply as they are.',
     ].filter(Boolean);
-    const impact = `<div class="tx-impact">${ic('sparkles', 'i-sm')}<ul>${effects.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
+    const impact = `<div class="tx-impact">${ic('info', 'i-sm')}<ul>${effects.map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`;
     const changeRow = x => `<li class="tx-change">${chip(KIND[x.kind] || x.kind, { size: 'sm', tone: ['deprecated', 'merged', 'split'].includes(x.kind) ? 'warning' : x.kind === 'added' ? 'success' : 'default' })}<span class="medium truncate" translate="no">${esc(conceptName(x.concept))}</span>${x.text ? `<span class="muted truncate" translate="no">${esc(x.text)}</span>` : ''}</li>`;
     const list = `<section class="tx-changes"><h3 class="tx-changes__title">${esc(`Changes (${fmtNum(ch.length)})`)}</h3><ul class="tx-changes__list">${ch.map(changeRow).join('')}</ul></section>`;
     const noteField = field({ id: 'tx-pub-note', label: 'Note', optional: true, control: input({ id: 'tx-pub-note', bind: 'txPub.note', value: S.ui.txPub?.note || '', placeholder: 'What changed and why', attrs: 'maxlength="200"' }) });
@@ -631,7 +631,7 @@
     return {
       size: 'lg', icon: 'upload', title: `Publish ${s.name}`, desc: esc(`Version ${v}. Classification and search start using it at once.`),
       body: `<div class="stack gap-16">${errors}${warnings}${impact}${list}${noteField}</div>`,
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(`Publish version ${v}`, { v: 'primary', icon: 'upload', act: 'tx-publish-go', disabled: blocked, tip: blocked ? 'Fix the problems above first' : '' }),
+      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(`Publish version ${v}`, { v: 'primary', icon: 'publish', act: 'tx-publish-go', disabled: blocked, tip: blocked ? 'Fix the problems above first' : '' }),
     };
   };
   A['tx-pub-go'] = el => { const c = conceptById(el.dataset.id); closeModal(); if (c) go(taxonomyHref(c.scheme, { node: c.id })); };
@@ -897,11 +897,11 @@
     const row = p => {
       const docs = (p.docs || []).map(docById).filter(d => d && canSeeDoc(d)), n = (p.docs || []).length;
       const acts = admin() ? btn('Accept', { v: 'secondary', size: 'sm', icon: 'plus', act: 'tx-learn-accept', data: { id: p.id } }) + btn('Dismiss', { v: 'ghost', size: 'sm', act: 'tx-learn-dismiss', data: { id: p.id } }) : decides();
-      return `<li class="tx-card"><div class="tx-card__head">${itemIcon('sparkles', 'accent', 'sm')}<div class="tx-card__main"><div class="tx-card__title"><span>${esc(`Add “${p.name}” to ${conceptName(p.target)}`)}</span>${p.labelKind === 'hidden' ? `<span class="muted">${esc('as a hidden label')}</span>` : ''}${schemeNote(p.scheme)}</div>
+      return `<li class="tx-card"><div class="tx-card__head">${itemIcon('bot', 'accent', 'sm')}<div class="tx-card__main"><div class="tx-card__title"><span>${esc(`Add “${p.name}” to ${conceptName(p.target)}`)}</span>${p.labelKind === 'hidden' ? `<span class="muted">${esc('as a hidden label')}</span>` : ''}${schemeNote(p.scheme)}</div>
         <div class="tx-card__meta"><span>${esc(`Shared by ${plural(n, 'corrected document')}`)}</span>${docs.length ? `${DOT}${sample(docs.map(d => d.name), docs.length)}` : ''}</div></div><div class="tx-card__acts">${acts}</div></div></li>`;
     };
     const body = props.length ? `<ul class="tx-cards">${props.map(row).join('')}</ul>`
-      : emptyState({ icon: 'sparkles', title: 'Nothing learned yet', desc: 'When reviewers move documents to a concept and their titles share words, those words are suggested as labels.', compact: true });
+      : emptyState({ icon: 'bot', title: 'Nothing learned yet', desc: 'When reviewers move documents to a concept and their titles share words, those words are suggested as labels.', compact: true });
     return section('Learned from edits', body, { desc: esc('Adding a label helps the assistant file the next document like these. Nothing changes until you accept.') });
   }
   A['tx-learn-accept'] = el => {
@@ -1088,7 +1088,7 @@
     const lists = changeList('New drafts', x.added, p => `<li class="tx-change">${name(p)}</li>`, 'success')
       + changeList('Updated', x.updated, p => `<li class="tx-change">${name(p)}<span class="muted">${esc(p.what.join(', '))}</span></li>`, 'accent');
     const none = !total ? emptyState({ icon: 'check-circle', tone: 'success', title: 'Nothing to change', desc: 'The file matches the working copy.', compact: true }) : '';
-    const effects = total ? `<div class="tx-impact">${ic('sparkles', 'i-sm')}<ul><li>${esc('Changes go to the working copy. Classification uses them once you publish each scheme.')}</li></ul></div>` : '';
+    const effects = total ? `<div class="tx-impact">${ic('info', 'i-sm')}<ul><li>${esc('Changes go to the working copy. Classification uses them once you publish each scheme.')}</li></ul></div>` : '';
     return {
       size: 'lg', icon: 'upload', title: 'Check the changes', desc: esc(x.same ? `${plural(x.same, 'row')} unchanged.` : `Importing into ${s.name}.`),
       body: `<div class="stack gap-16">${file}${errs}${none}${lists}${effects}</div>`,
