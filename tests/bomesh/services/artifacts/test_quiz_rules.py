@@ -21,6 +21,7 @@ from uuid import UUID
 import pytest
 
 from bomesh.agent.skills import BUILTIN_SKILLS_DIR
+from bomesh.db.models import Artifact
 from bomesh.document_structure import CitationTarget
 from bomesh.errors import FailedPrecondition
 from bomesh.knowledge import Evidence
@@ -319,6 +320,10 @@ class _Bench:
         }
         self.requests: list[tuple[str, str]] = []
         self.adopted: list[UUID] = []
+        self.artifact = Artifact(kind="quiz")
+
+    async def change_artifact(self, change: Any) -> None:
+        change(self.artifact)
 
     def skill_file(self, skill_name: str, path: str) -> str:
         return (BUILTIN_SKILLS_DIR / skill_name / path).read_text(encoding="utf-8").strip()

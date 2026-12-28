@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
+from bomesh.services.artifacts.quiz_draft import QuizDraft
 from bomesh.services.conversations.records import CitationRecord
 
 Kind = Literal["FILE", "DRAFT", "EVIDENCE_REVIEW", "STUDY_GUIDE", "QUIZ"]
@@ -82,6 +83,8 @@ class ArtifactRecord:
     library_item: UUID | None
     #: ``None`` for other work, and while a source is hidden from the reader.
     outline: OutlineRecord | None = None
+    #: The owner's view only, while the quiz is written or still lacks questions.
+    quiz_draft: QuizDraft | None = None
 
 
 @dataclass(frozen=True, slots=True)

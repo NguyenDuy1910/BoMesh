@@ -36,7 +36,8 @@ export interface WorkStatus {
 export function workStatus(a: Artifact, { staffQuiz = false }: { staffQuiz?: boolean } = {}): WorkStatus | null {
   const t = textOf(workText).status;
   if (a.state === "GENERATING") return { label: t.generating, tone: "accent", variant: "soft", live: true };
-  if (a.state === "FAILED") return { label: t.failed, tone: "danger" };
+  // Stopped with questions written: they are kept, and the writing goes on from them.
+  if (a.state === "FAILED") return a.quizDraft ? { label: t.stopped, tone: "default" } : { label: t.failed, tone: "danger" };
   const shared = a.audience === "SPACE";
   if (a.kind === "DRAFT") return shared ? { label: t.inReview, tone: "accent" } : { label: t.draft, tone: "default" };
   if (a.kind === "QUIZ" && staffQuiz) return shared ? { label: t.published, tone: "accent" } : { label: t.draft, tone: "default" };

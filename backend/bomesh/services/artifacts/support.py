@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
@@ -57,6 +57,7 @@ from bomesh.services.conversations.citations import citation_record, unreadable_
 from bomesh.services.conversations.references import conversation_codes
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.retention import is_purged, purge_time
+from bomesh.services.artifacts.quiz_draft import DraftQuestion, QuizDraft
 from bomesh.services.kernel.workspaces import WorkspaceResolver
 from bomesh.services.knowledge_items.item_store import artifact_copy_id
 from bomesh.services.knowledge_items.summary import ItemSummary, get_item_summaries
@@ -382,6 +383,13 @@ async def artifact_records(
         for _, artifact in rows
         if artifact.item_id in stored
     }
+    drafts = {
+        item.id: draft
+        for item, artifact in rows
+        if full
+        and item.owner_user_id == ctx.user_id
+        and (draft := QuizDraft.from_json(artifact.quiz_draft)) is not None
+    }
     readable = await get_item_summaries(
         session,
         ctx.authorizer,
@@ -389,6 +397,7 @@ async def artifact_records(
         workspace_id,
         [
             *(value for values in sources.values() for value in values),
+            *(value for draft in drafts.values() for value in _draft_sources(draft)),
             *(
                 value
                 for _, artifact in rows
@@ -451,9 +460,42 @@ async def artifact_records(
                 library_item=copies.get(item.id),
                 # Its words come from the text: withheld with it.
                 outline=outline_record(outlines.get(item.id)) if len(shown) == len(sources[item.id]) else None,
+                quiz_draft=(
+                    _readable_draft(drafts[item.id], readable)
+                    if item.id in drafts and len(shown) == len(sources[item.id])
+                    else None
+                ),
             )
         )
     return records
+
+
+def _draft_sources(draft: QuizDraft) -> list[UUID]:
+    """The documents the questions of a draft rest on (a quiz on a topic has no others yet)."""
+    return [
+        item
+        for entry in draft.questions
+        if entry.question is not None
+        and entry.question.source is not None
+        and (item := entry.question.source.item) is not None
+    ]
+
+
+def _readable_draft(draft: QuizDraft, readable: Mapping[UUID, ItemSummary]) -> QuizDraft:
+    """The draft without the questions from a document its owner cannot read now: their places
+    wait, as going on writes them anew."""
+
+    def withheld_question(entry: DraftQuestion) -> bool:
+        source = entry.question.source if entry.question is not None else None
+        return source is not None and source.item not in readable
+
+    return replace(
+        draft,
+        questions=tuple(
+            DraftQuestion(entry.id, spare=entry.spare) if withheld_question(entry) else entry
+            for entry in draft.questions
+        ),
+    )
 
 
 async def live_copies(

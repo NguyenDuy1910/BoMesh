@@ -32,6 +32,7 @@ import { FailedRun, FinishedRun, GeneratingRun } from "./GenerationFlow";
 import { GuideActions, GuideView } from "./GuideView";
 import { MathText } from "./MathText";
 import { SpaceTag, WorkStatusChip, WorkTile } from "./parts";
+import { QuizCanvas } from "./QuizCanvas";
 import { QuizActions, QuizView } from "./QuizView";
 import { EvidencePanel, ReviewActions, ReviewView } from "./ReviewView";
 
@@ -145,13 +146,19 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
   const generating = a.state === "GENERATING" && !a.revision;
   /* A first generation watched to its end on this page: its run stays above the result, folded into one line, with
      how long it took (server times). A later visit shows the result alone. */
-  const [watching, setWatching] = useState(generating);
+  const [watching, setWatching] = useState<string | null>(generating ? (a.createTime ?? "") : null);
   const [took, setTook] = useState<number | null>(null);
-  if (watching && !generating) {
-    setWatching(false);
-    if (a.state === "ACTIVE") setTook(Math.max(0, Date.parse(a.updateTime ?? "") - Date.parse(a.createTime ?? "")) || 0);
+  // A stopped quiz gone on with here: watched from then (its last change), not from when it was first asked for.
+  if (watching === null && generating) setWatching(a.updateTime ?? "");
+  if (watching !== null && !generating) {
+    setWatching(null);
+    if (a.state === "ACTIVE") setTook(Math.max(0, Date.parse(a.updateTime ?? "") - Date.parse(watching)) || 0);
   }
   const failed = a.state === "FAILED";
+  /* A quiz shows its questions as they are written, and what a stopped run left (its owner alone is sent them); a
+     question open in its form keeps that view until it is saved, also when the quiz is finished meanwhile. */
+  const [held, setHeld] = useState(false);
+  const canvas = a.kind === "QUIZ" && (held || (!!a.quizDraft && (generating || failed)));
   /* A draft whose text opens with the report header is a report (authoring contract §3): its own page, shown as soon
      as its first revision is there — also while the assistant still writes, and with whatever a stopped run saved. */
   const text = useArtifactText(a.kind === "DRAFT" ? a : undefined);
@@ -185,15 +192,16 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
     else if (a.kind === "QUIZ") kindActions = <QuizActions {...view} />;
   }
   let body: ReactNode;
-  if (generating) body = <GeneratingRun artifact={a} />;
+  if (canvas) body = <QuizCanvas artifact={a} onHold={setHeld} />;
+  else if (generating) body = <GeneratingRun artifact={a} />;
   else if (report) body = <ReportView {...view} />;
   else if (failed) body = <FailedRun artifact={a} isOwner={isOwner} actions={actions} />;
   else if (a.kind === "EVIDENCE_REVIEW") body = <ReviewView {...view} />;
   else if (a.kind === "DRAFT") body = <DraftView {...view} />;
   else if (a.kind === "STUDY_GUIDE") body = <GuideView {...view} />;
-  else if (a.kind === "QUIZ") body = <QuizView {...view} />;
+  else if (a.kind === "QUIZ") body = <QuizView {...view} fresh={took !== null} />;
   else body = <EmptyState icon={meta.icon} title={t.unknownTitle} description={t.unknownText({ kind: meta.label })} boxed />;
-  if (took !== null && !generating && !failed && !report)
+  if (took !== null && !generating && !failed && !report && !canvas)
     body = (
       <>
         <FinishedRun artifact={a} took={took} />

@@ -234,6 +234,9 @@ class Artifact(Base):
             name="evidence_review_matches_kind",
         ),
         CheckConstraint(
+            "quiz_draft IS NULL OR kind = 'quiz'", name="quiz_draft_matches_kind"
+        ),
+        CheckConstraint(
             "audience <> 'space' OR space_id IS NOT NULL",
             name="space_artifact_names_space",
         ),
@@ -245,6 +248,8 @@ class Artifact(Base):
     space_id: Mapped[UUID | None] = uuid_fk("spaces.id")
     audience: Mapped[str] = choice("private")
     evidence_review: Mapped[JsonObject | None] = mapped_column(JSONB(none_as_null=True))
+    #: A QUIZ's questions while they are written (``QuizDraft``); NULL once every one is stored.
+    quiz_draft: Mapped[JsonObject | None] = mapped_column(JSONB(none_as_null=True))
 
 
 class ArtifactSourceItem(Base):

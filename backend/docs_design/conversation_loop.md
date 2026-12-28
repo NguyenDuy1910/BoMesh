@@ -689,6 +689,13 @@ never writes the questions itself.
   and the independent solve run as the artifact's operation; a failure there
   (no readable text, nothing in the library for the topic, no question that
   passes) is the artifact's `FAILED` state, not the turn's.
+- **Its questions are the artifact's, not the turn's.** The web client opens
+  the quiz beside the thread when the `artifact` progress names it, and shows
+  its questions as they are written from `Artifact.quizDraft`
+  (`api_design.md` "Artifact", Quiz, *While it is written*). The chat stream
+  carries none of them: its events, their order and the agent loop are the
+  same as for any other tool. Leaving the conversation does not stop the
+  writing.
 - **Linked to the answer.** The port remembers every artifact it started; when
   the turn is stored (`finish_turn`, also when it was interrupted or failed)
   they join the exported files in the assistant message's `artifacts[]` (the

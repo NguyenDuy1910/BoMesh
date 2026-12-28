@@ -1015,6 +1015,8 @@ stored; omitted while a source is hidden from the reader, like the text), times.
 | DeleteArtifact / UndeleteArtifact | `DELETE` / `:undelete` | owner |
 | ReviseArtifact | `POST …:revise` `{instructions, cells?}` (`requestId`: the same id replays the first revision's operation, also while it runs) → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION; the agent's `revise_artifact` makes this request in a conversation turn) | owner |
 | CommitArtifact | `POST …:commit` `{text, changeSummary}` — a person's edit becomes a new revision | owner; text kinds |
+| EditQuizQuestion | `POST …:editQuizQuestion` `{question, text, options[4], correctChoice, explanation?}` → Artifact: the owner's words in one place of `quizDraft` (see "Quiz", *While it is written*) | owner (`artifacts.commit`) |
+| RewriteQuizQuestion | `POST …:rewriteQuizQuestion` `{question, note?, overwriteEdited?}` → Artifact: another question asked for in one place of `quizDraft` | owner (`artifacts.revise`) |
 | ExportArtifact | `GET …:export?mimeType=&revision=` (Markdown, CSV, DOCX, PDF. DOCX is a Word document laid out by kind: a report is the standard academic layout — cover, front parts numbered in lower Roman, contents and lists of figures and tables as fields with their entries and page numbers filled in, chapters and sections numbered on one multilevel list, captions, cross-references, running header, references in order of first citation, appendices — built from the report's `layout`; a quiz is an exam paper — title, a line for name / class / date, the questions by part, and for a caller who may edit the quiz (its owner) the answer key and explanations on a new page — and any other text or an evidence review a plain document; fonts carry Vietnamese, `$…$` is a Word equation and a Markdown link prints as its label. A quiz's other readers get the paper without its key and the Markdown without its `## Answer key`; a quiz whose text is not in the canonical form is `FAILED_PRECONDITION` for them. PDF is that Word file converted by the document converter; a report's Word file needs the converter too, for the page numbers of its contents: `UNAVAILABLE` when the converter does not answer, `FAILED_PRECONDITION` when it cannot convert the file or a page number cannot be established — never another file in its place. A report's pictures are read with the caller's access at export; one the caller cannot open prints as a gap box) | readers |
 | PublishArtifact | `POST …:publish` `{collection}` → `{item}`: a new published document Item in that collection (a contributor publishes into their personal collection, then CreateContribution) | owner + `items.create` on the collection |
 | ReadQuizPaper | `GET …:readQuizPaper` → `{revision, questions[] {number, topic, text, options[4], cited}}`: a `QUIZ`'s current revision without its answer key, explanations or source links (see "Quiz", *Taking it*) | owner, or space members when `audience: SPACE` |
@@ -1204,8 +1206,8 @@ most twice; a question still failing is dropped and logged with every reason
 (e.g. `reasons=differed,differed,not_rewritten`). The level the solve sees
 (`easy`, `balanced`, `hard`) orders the kept questions so those of the
 opposite level to the one asked are kept but placed last, and cut first. A
-check that cannot be read fails the generation; no question is ever stored
-unchecked. The server also orders the
+check that cannot be read fails the generation; no revision ever holds an
+unchecked question of the model's. The server also orders the
 options (four numbers ascending, any others shuffled by the question's text),
 so the correct letters spread evenly and a question keeps its order.
 
@@ -1222,6 +1224,42 @@ like any text kind, so its links need no access rule of their own. In a
 conversation the agent's `create_quiz` tool makes this same CreateArtifact as
 the member who asked, with the same `generationInstructions` lines
 (`conversation_loop.md` "Quizzes in chat").
+
+*While it is written.* A new quiz's questions are stored one by one in
+`Artifact.quizDraft` (`artifacts.quiz_draft`), which GetArtifact returns to
+its owner alone (never in a list, never to a space, and not while a source is
+hidden from them): `requestedCount`, `difficulty`, `parts` (the answer names
+them before its first question) and one entry per question asked for —
+`WAITING`, `WRITING`, `CHECKING` (written and valid, not solved again yet),
+`DONE`, `FAILED` — with its text, options, key, explanation and source once
+written. The frame is there before the sources are read; a question is there
+as soon as it is closed in the model's streamed answer and passes the code
+checks. Nothing is added to a stream: a client reads the artifact again when
+WatchOperation reports a step (whose events are the same as before) or on its
+poll, and `version`, which rises with every change, tells an older read from a
+newer one. Reading again after a reload or on another device therefore shows
+the same questions, each once.
+
+The owner may act on the draft while the operation runs and after it was
+stopped. EditQuizQuestion makes a question theirs: it is not checked, never
+written over or cut, and keeps its part and source. RewriteQuizQuestion asks
+for another one (`note` says how it should differ); the run writes it with its
+next rewrites, the question it replaces stays until another passes, and for
+good when none does; an edited question needs `overwriteEdited`
+(`QUIZ_QUESTION_EDITED`). The generation and the owner change the draft under
+one row lock, and storing the quiz closes it in the same way: a change that
+comes later is refused `QUIZ_DRAFT_CLOSED` and is made on the quiz instead
+(CommitArtifact, `Replace: N`).
+
+CancelOperation, a failure or a restart leaves the draft as it stands (the
+artifact is `FAILED`, without a revision); one that holds no question is
+dropped. ReviseArtifact with the single line `Write: empty` — the line a
+report goes on with — is allowed then: what passed stays word for word, what
+was written is checked, and only the missing questions are asked for, beside
+the ones there are; a question from a document the owner cannot read now is
+written anew. A finished quiz with fewer questions than asked keeps the empty
+places as `FAILED` in its draft, and the same line writes and adds them; any
+other revision of the assistant's drops them.
 
 *Taking it.* Whoever reads the quiz (its owner, the space when `audience:
 SPACE`) takes it without ever receiving its answer key before submitting:
@@ -1523,7 +1561,7 @@ operation CANCELLED. What each writer emits:
 | Sources, sync history, connections | Sources, Syncs (`sources/-/syncs`), Connections, CreateIngestionRun |
 | People | Members, Groups/Memberships, Roles, Get/SetIamPolicy, AnalyzeWorkspaceIamPolicy, Requests, Shares (INVITE: role, expiry, max uses, copy, revoke, reset) |
 | Assistant, settings, overview, activity, gaps | Assistant, WorkspaceSettings, UpdateWorkspace (`visibility`: Settings → General "Who can join"), WorkspaceOverview, AuditEvents (+summarize, export), KnowledgeGaps, ArchiveWorkspace |
-| Spaces, Work, Requests | Spaces + children, Artifacts (Work kinds; a quiz is taken with ReadQuizPaper and GradeQuiz, and only its edit view reads the revision text), WatchOperation (the step rail of an artifact in progress; GetOperation polling when the stream is unavailable), RequestTypes, Requests (`validateOnly`) |
+| Spaces, Work, Requests | Spaces + children, Artifacts (Work kinds; a quiz is taken with ReadQuizPaper and GradeQuiz, and only its edit view reads the revision text), WatchOperation (the step rail of an artifact in progress; GetOperation polling when the stream is unavailable), a quiz's questions while they are written (`quizDraft`, EditQuizQuestion, RewriteQuizQuestion), RequestTypes, Requests (`validateOnly`) |
 | Platform console | Workspaces (create/suspend/activate/pauseIngestion/summarizeUsage/exportUsage), Users, Connectors, `workspaces/-/ingestionRuns…`, IngestionPolicy, Components, Incidents, `workspaces/-/auditEvents`, `auditEvents` |
 
 Implementation status — UX surfaces without contract support yet (open

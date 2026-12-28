@@ -939,7 +939,8 @@ P.chatThread = ({ params }) => {
   const panel = u.panel?.conv === conv.id ? u.panel : null;
   const streaming = run?.conv === conv.id;
   const ok = () => `<div class="chat-thread">${conv.messages.map(m => m.role === 'user' ? userHtml(m) : `<div class="chat-msg chat-msg--ai" id="msg-${m.id}">${aiInner(conv, m)}</div>`).join('')}</div><div class="chat-tail" id="chat-tail" aria-hidden="true" style="height:${turn ? u.tail || 0 : 0}px"></div>`;
-  const side = panel?.kind === 'file' ? X.chatFiles?.panel(conv, panel) || '' : '';
+  const making = panel?.kind === 'quiz' ? X.work.byId(panel.work) : null;
+  const side = panel?.kind === 'file' ? X.chatFiles?.panel(conv, panel) || '' : making ? WORK_KINDS.quiz.beside(making) : '';
   return `<div class="split chat-split">
     <div class="split__main chat-main chat-drop" data-drop="${conv.id}">
       <div class="chat-scroll" id="chat-scroll" data-keep-scroll>${gate({ ok, loading: threadSkel, error: ok, empty: ok })}</div>

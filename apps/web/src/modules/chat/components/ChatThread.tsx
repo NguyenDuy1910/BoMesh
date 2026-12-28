@@ -43,15 +43,17 @@ import { ThreadAnswer, UserMessage, type RetryMode } from "./ThreadMessages";
 
 /* The file panel and dialogs load on first open; the thread's first paint needs none of them. */
 const FilePanel = dynamic(() => import("@/modules/artifacts/components/FilePanel").then((m) => m.FilePanel), { ssr: false });
+const QuizPanel = dynamic(() => import("@/modules/work/components/QuizPanel").then((m) => m.QuizPanel), { ssr: false });
 const FeedbackDialog = dynamic(() => import("./FeedbackDialog").then((m) => m.FeedbackDialog), { ssr: false });
 const ShareDialog = dynamic(() => import("@/modules/shares/components/ShareDialog").then((m) => m.ShareDialog), { ssr: false });
 const ProjectDialogs = dynamic(() => import("@/modules/projects/components/ProjectDialogs").then((m) => m.ProjectDialogs), { ssr: false });
 
 /**
- * The side panel is only ever a generated file: citations open the shared document preview. While it is open the
- * thread composer edits that file, unless its "Editing" chip was removed (`ctxOff`).
+ * The side panel shows what the conversation makes: a generated file — while it is open the thread composer edits it,
+ * unless its "Editing" chip was removed (`ctxOff`) — or the quiz an answer has just started, being written. Citations
+ * open the shared document preview.
  */
-type Panel = { kind: "file"; artifact: string; ctxOff?: boolean };
+type Panel = { kind: "file"; artifact: string; ctxOff?: boolean } | { kind: "quiz"; artifact: string };
 
 const RETRY_SUFFIX: Record<RetryMode, string> = { again: "", all: "", ...RETRY_MODIFIER };
 /** Space above a question brought to the top of the thread (`--pin-gap` in chat.css). */
@@ -81,7 +83,7 @@ function ThreadSkeleton() {
 
 /**
  * `/chat/[id]` (preview `P.chatThread`): the thread, the docked follow-up
- * composer, and the side panel (a generated file).
+ * composer, and the side panel (a generated file, or a quiz being written).
  */
 export function ChatThread({ id }: { id: string }) {
   const msg = useCatalogMessages();
@@ -154,7 +156,7 @@ export function ChatThread({ id }: { id: string }) {
   const share = useMyShare(conv?.name ?? "").share;
 
   /* The file the composer edits: the open panel's file, unless its chip was removed (preview `editTarget`). */
-  const target = useArtifact(panel && !panel.ctxOff ? panel.artifact : null).data ?? null;
+  const target = useArtifact(panel?.kind === "file" && !panel.ctxOff ? panel.artifact : null).data ?? null;
   const revising = useRevising(target?.name ?? "");
   /* Asking for changes is a turn of this conversation that writes the file's next version (`editArtifact`). */
   const askChanges = (instructions: string, file: Artifact) => {
@@ -287,13 +289,24 @@ export function ChatThread({ id }: { id: string }) {
   /* ─── Panel ─── */
   const openFile = async (artifact: string) => {
     if (panel?.kind === "file" && panel.artifact !== artifact && !(await confirmLeaveFileEdit())) return;
-    setPanel({ kind: "file", artifact, ctxOff: panel?.artifact === artifact ? panel.ctxOff : false });
+    setPanel({ kind: "file", artifact, ctxOff: panel?.kind === "file" && panel.artifact === artifact ? panel.ctxOff : false });
   };
   const closePanel = useCallback(async () => {
-    if (panel?.kind === "file" && !(await confirmLeaveFileEdit())) return;
+    if (panel && !(await confirmLeaveFileEdit())) return;
     setPanel(null);
     document.querySelector<HTMLTextAreaElement>("#chat-input")?.focus();
   }, [panel]);
+
+  /* A quiz the streaming answer starts opens beside the thread as it is written — once, and never over a panel the
+     person has open. Later its card leads to its page. */
+  const made = useArtifact(liveArtifacts.split("\n").at(-1) || null).data;
+  const openedQuiz = useRef("");
+  useEffect(() => {
+    const quiz = made?.kind === "QUIZ" && made.state === "GENERATING" && !made.revision ? made.name : undefined;
+    if (!quiz || openedQuiz.current === quiz) return;
+    openedQuiz.current = quiz;
+    setPanel((open) => open ?? { kind: "quiz", artifact: quiz });
+  }, [made]);
 
   /* Escape: edit → panel (preview `esc-page`). */
   useEffect(() => {
@@ -535,6 +548,7 @@ export function ChatThread({ id }: { id: string }) {
       {/* A passage of the conversation is asked about in it. */}
       <SelectionToolbar within=".chat-thread .chat-answer, .chat-thread .chat-bubble" onAsk={(passage) => quotePassage(id, passage)} />
       {panel?.kind === "file" ? <FilePanel key={panel.artifact} artifact={panel.artifact} onClose={() => setPanel(null)} /> : null}
+      {panel?.kind === "quiz" ? <QuizPanel key={panel.artifact} artifact={panel.artifact} onClose={() => void closePanel()} /> : null}
       {conv?.name && sharingOpened ? <ShareDialog target={conv.name} title={title} isOpen={sharing} onClose={() => setSharing(false)} /> : null}
       <ProjectDialogs />
       {feedbackOpened ? (

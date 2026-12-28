@@ -175,6 +175,90 @@
     if (managing(w, ctx)) return manageView(w, ctx);
     return ctx.canEdit && !isPractice(w) ? staffView(w, ctx) : takeFlow(w, ctx);
   }
+  /* ═══════════════ The live quiz: its questions while they are written ═══════════════
+     The page opens on the frame (how many questions, how hard, the score, the parts), a place per question; each one
+     is filled as it is written, then checked by solving it again. The owner reads, edits and asks for another question
+     meanwhile: what they wrote is never written over, a question that fails costs only its place. One line under the
+     title says what the assistant does, with Stop; stopped, it says how far it got, with Continue. The page never
+     scrolls by itself: *Follow* keeps the question being written in view until the person scrolls. */
+  const live = w => (w.live ??= { qs: generateQuiz({ workflow: w.workflow, space: w.space, sources: w.sources, options: w.options || {}, title: w.title }).questions.map((q, i) => ({ key: 'q' + (i + 1), q, state: 'waiting' })) });
+  /** The places as the run's steps leave them: written ones wait for the check, the next one is being written. */
+  function liveSync(w) {
+    const L = live(w);
+    // Stopped: what is written stays; the place being written waits.
+    if (!w.gen) { for (const p of L.qs) if (p.state === 'writing') p.state = 'waiting'; return L; }
+    const steps = w.gen.steps || [], write = steps.find(s => s.kind === 'WRITE'), check = steps.find(s => s.kind === 'CHECK');
+    const written = write ? (write.state === 'DONE' ? L.qs.length : write.count?.done || 0) : 0, checked = check ? (check.state === 'DONE' ? L.qs.length : check.count?.done || 0) : 0;
+    L.qs.forEach((p, i) => {
+      if (p.edited || p.state === 'done') return;
+      // Gone on with after a stop: a question already written is not written again.
+      if (p.state === 'checking' && i >= checked) return;
+      p.state = i < checked ? 'done' : i < written ? 'checking' : i === written && write?.state === 'RUNNING' ? 'writing' : 'waiting';
+    });
+    // A question asked for again is written after the check, as the run writes a failed one.
+    for (const p of L.qs) if (p.again && check?.state === 'DONE') { const used = new Set(L.qs.map(x => x.q.q)), next = poolOf(w.sources).find(q => !used.has(q.q)); if (next) p.q = { id: uid('q'), ...clone(next) }; p.again = false; p.state = 'done'; }
+    return L;
+  }
+  const LIVE_STATE = { checking: ['Checking', 'default'], done: ['Checked', 'success'], edited: ['Edited by you', 'accent'], again: ['Another one is coming', 'accent'] };
+  function liveCard(w, p, i, stopped) {
+    const u = qb(w), data = { id: w.id, q: p.key };
+    if (u.liveEdit === p.key) return editCard(w, { ...p.q, id: p.key }, i);
+    const shown = ['checking', 'done'].includes(p.state) || p.edited, head = inner => `<div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span>${inner}</div>`;
+    if (!shown) {
+      return p.state === 'writing'
+        ? `<li class="card quiz-q quiz-q--busy" id="quiz-q-${p.key}" aria-busy="true">${head(`<p class="quiz-q__wait">${spinner('sm')}<span>Writing this question…</span></p>`)}
+            <span class="skeleton skeleton--line" style="width:70%"></span><span class="skeleton skeleton--line" style="width:45%"></span></li>`
+        : `<li class="card quiz-q quiz-q--wait" id="quiz-q-${p.key}">${head(`<p class="quiz-q__wait"><span>${stopped ? 'Not written yet' : 'Waiting'}</span></p>`)}</li>`;
+    }
+    const st = p.state === 'checking' && stopped && !p.again && !p.edited ? ['Not checked yet', 'default'] : LIVE_STATE[p.again ? 'again' : p.edited ? 'edited' : p.state], q = p.q;
+    return `<li class="card quiz-q" id="quiz-q-${p.key}">
+      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text" translate="no">${esc(q.q)}</div></div>
+      <ol class="quiz-key">${q.options.map((o, j) => `<li class="quiz-key__opt ${j === q.answer ? 'is-correct' : ''}"><span class="quiz-opt__key">${KEYS[j]}</span><span class="grow">${esc(o)}</span>${j === q.answer ? `<span class="quiz-key__tag">${ic('check', 'i-sm')}Correct</span>` : ''}</li>`).join('')}</ol>
+      <div class="quiz-q__explain" translate="no">${esc(q.explain || '')}</div>
+      <div class="quiz-q__foot">${sourceOf(q)}${chip(st[0], { tone: st[1], size: 'sm', variant: 'tertiary' })}<span class="grow"></span>
+        <div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'quiz-live-edit', data })}${p.again ? '' : btn('New question in its place', { v: 'ghost', size: 'sm', icon: 'retry', act: 'quiz-live-again', data })}</div></div>
+    </li>`;
+  }
+  function liveView(w, ctx, stopped = false) {
+    const L = liveSync(w), total = L.qs.length, at = L.qs.findIndex(p => p.state === 'writing'), steps = w.gen?.steps || [], run = steps.find(s => s.state === 'RUNNING');
+    const done = L.qs.filter(p => p.edited || ['checking', 'done'].includes(p.state)).length, parts = [...new Set(L.qs.map(p => p.q.topic).filter(Boolean))], u = qb(w);
+    const now = stopped ? `Stopped. ${done} of ${total} questions written` : at >= 0 ? `Writing question ${at + 1} of ${total}` : run?.kind === 'CHECK' ? 'Checking the answers' : run ? X.flow.stepLabel(run) : 'Making your quiz';
+    return `<section class="quiz-live" aria-label="Questions">
+      <div class="quiz-live__bar">
+        <p class="quiz-live__now">${stopped ? ic('stop', 'i-sm') : spinner('sm')}<span>${esc(now)}</span></p>
+        ${stopped || !ctx.isOwner ? '' : `<button type="button" class="button button--ghost button--sm quiz-live__follow" data-act="quiz-live-follow" data-id="${w.id}" aria-pressed="${!!u.follow}">${ic('eye', 'i')}<span>Follow the assistant</span></button>`}
+        ${!ctx.isOwner ? '' : stopped ? btn('Continue writing', { v: 'primary', size: 'sm', icon: 'pencil', act: 'quiz-live-continue', data: { id: w.id } }) : btn('Stop', { v: 'secondary', size: 'sm', icon: 'stop', act: 'work-stop', data: { id: w.id } })}
+      </div>
+      <p class="quiz-live__frame"><span>${plural(total, 'question')}</span>${MIX[w.options?.mix] ? `<span>${esc(MIX[w.options.mix])}</span>` : ''}<span>Scored out of 10</span>${parts.length ? `<span class="quiz-live__parts" translate="no">${esc(parts.join(' · '))}</span>` : ''}</p>
+      <ol class="quiz-list">${L.qs.map((p, i) => liveCard(w, p, i, stopped)).join('')}</ol>
+    </section>`;
+  }
+  /** What the finished quiz holds: the questions as they stand here, the owner's own words among them. */
+  function settleLive(w, ctx) {
+    if (!w.live) return null;
+    const data = generateQuiz(ctx);
+    data.questions = liveSync(w).qs.map((p, i) => ({ ...p.q, id: 'q' + (i + 1), ...(p.edited ? { edited: true } : {}) }));
+    delete w.live; if (isPractice(w)) qb(w).manage = true;
+    return data;
+  }
+  const livePlace = el => { const w = X.work.byId(el.dataset.id); return w && mine(w) ? [w, w.live?.qs.find(p => p.key === el.dataset.q)] : []; };
+  A['quiz-live-edit'] = el => {
+    const [w, p] = livePlace(el); if (!p) return;
+    S.ui.quizEdit = { wid: w.id, live: p.key, q: p.q.q, options: [...p.q.options], answer: p.q.answer, explain: p.q.explain || '', err: '' };
+    qb(w).liveEdit = p.key; refresh(); requestAnimationFrame(() => $('#qe-q')?.focus());
+  };
+  A['quiz-live-again'] = el => {
+    const [w, p] = livePlace(el); if (!p) return;
+    const ask = () => { Object.assign(p, { again: true, edited: false }); refresh(); };
+    if (p.edited) confirmAction({ title: 'Replace the question you edited?', body: 'The assistant writes another one in its place. Your words are lost.', confirm: 'Write the new question', danger: true, onConfirm: ask });
+    else ask();
+  };
+  A['quiz-live-follow'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; const u = qb(w); u.follow = !u.follow; refresh(); if (u.follow) followLive(w); };
+  A['quiz-live-continue'] = el => { const w = X.work.byId(el.dataset.id); if (!w || w.status !== 'failed') return; A['work-retry'](el); };
+  const followLive = w => $('.quiz-q--busy')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  /* Any scroll of the person's own ends Follow: the page is theirs again. */
+  for (const ev of ['wheel', 'touchmove']) document.addEventListener(ev, () => { const w = curWork(); if (w?.status === 'generating' && qb(w).follow) { qb(w).follow = false; $('.quiz-live__follow')?.setAttribute('aria-pressed', 'false'); } }, { passive: true });
+
   /** A private quiz's journey: Set up · Generating · Take the quiz · Results (work.js journey). */
   function quizJourney(w, ctx) {
     if (!isPractice(w) || !ctx.isOwner) return '';
@@ -246,6 +330,7 @@
   A['quiz-edit-answer'] = el => { S.ui.quizEdit.answer = +el.dataset.value; refresh(); };
   A['quiz-edit-cancel'] = () => {
     const e = S.ui.quizEdit, w = X.work.byId(e?.wid); if (!w) return;
+    if (e.live) { qb(w).liveEdit = null; S.ui.quizEdit = null; refresh(); return; }
     if (e.isNew) { const i = w.data.questions.findIndex(q => q.id === e.qid); if (i >= 0) w.data.questions.splice(i, 1); }
     Object.assign(qb(w), { edit: null, pubErr: '' }); S.ui.quizEdit = null; refresh();
   };
@@ -259,6 +344,14 @@
     const e = S.ui.quizEdit, w = X.work.byId(e?.wid); if (!w) return;
     e.err = editProblem(e);
     if (e.err) { refresh(); requestAnimationFrame(() => (!e.q.trim() ? $('#qe-q') : $('.quiz-edit__opt .input[aria-invalid="true"]') || $('#qe-o0'))?.focus()); return; }
+    if (e.live) {
+      // The quiz may have been finished while its form was open: the words go to the same question there.
+      const p = w.live?.qs.find(x => x.key === e.live), q = p?.q || w.data?.questions?.[+e.live.slice(1) - 1]; if (!q) return;
+      Object.assign(q, { q: e.q.trim(), options: e.options.map(o => o.trim()), answer: e.answer, explain: e.explain.trim() });
+      Object.assign(p || q, { edited: true, ...(p ? { again: false, state: 'done' } : {}) });
+      qb(w).liveEdit = null; S.ui.quizEdit = null; X.work.save(w); refresh(); toast('Question saved');
+      return;
+    }
     const q = w.data.questions.find(x => x.id === e.qid); if (!q) return;
     // A question written or changed by hand is kept as written: it is no longer one the run solved again.
     Object.assign(q, { q: e.q.trim(), options: e.options.map(o => o.trim()), answer: e.answer, explain: e.explain.trim(), edited: true });
@@ -822,6 +915,8 @@
 
   /** Header actions: Download (Word · PDF) whenever the paper may be downloaded; a course quiz's team also publishes. */
   function quizActions(w, ctx) {
+    // Nothing to download or publish until the questions are all there.
+    if (w.live) return '';
     const dl = WORK_KINDS.quiz.canDownload(w, ctx) ? X.work.downloadBtn(w) : '';
     if (isPractice(w) || !ctx.canEdit || w.status === 'published' || !ctx.sp) return dl;
     return dl + btn(`Publish to ${ctx.sp.code || ctx.sp.name}`, { v: 'primary', icon: 'send', act: 'quiz-publish', data: { id: w.id } });
@@ -895,7 +990,14 @@
     library: w => { const s = topicSet(w.options?.focus || w.title || ''); return s?.grounded ? [s.doc] : []; },
     // The request as the person made it (its run shows it as their message): count, difficulty, and how it's taken.
     request: w => { const o = w.options || {}; return [o.count === 'auto' ? '' : plural(o.count || 8, 'question'), MIX[o.mix], hasRecipe(w) ? (o.format === 'exam' ? `Mock exam ${o.minutes || 15} min` : 'Practice') : ''].filter(Boolean); },
-    title: quizTitle, generate: generateQuiz, render: renderQuiz, actions: quizActions, summary: quizSummary, standing: quizStanding,
+    title: quizTitle, generate: generateQuiz, live: liveView, settle: settleLive, render: renderQuiz,
+    // Beside the conversation that asked for it: the same questions, then the finished ones; taking it is its page's.
+    beside: w => {
+      const ctx = X.work.ctxFor(w), going = w.status === 'generating', body = going ? liveView(w, ctx) : w.status === 'failed' ? WORK_KINDS.quiz.held(w, ctx) : questionsView(w, ctx);
+      return `<aside class="split__panel split__panel--wide wk-panel" data-work="${w.id}" aria-label="${esc(w.title)}"><div class="panel__header wk-head"><h2 class="panel__title truncate" translate="no">${esc(w.title)}</h2>${going || w.status === 'failed' ? iconBtn('maximize', 'Open the quiz page', { size: 'sm', href: '/work/' + w.id }) : btn('Take the quiz', { v: 'primary', size: 'sm', href: '/work/' + w.id })}${iconBtn('x', 'Close', { size: 'sm', act: 'chat-panel-close' })}</div><div class="panel__body wk-body" data-keep-scroll>${body}</div></aside>`;
+    },
+    held: (w, ctx) => (w.live?.qs.some(p => p.edited || ['checking', 'done'].includes(p.state)) ? liveView(w, ctx, true) : ''),
+    after: w => { if (w.status === 'generating' && qb(w).follow) followLive(w); }, actions: quizActions, summary: quizSummary, standing: quizStanding,
     journey: quizJourney, panel: askPanel, isEmpty: data => !data.questions?.length,
     // The paper and its question list take a wider page; a private quiz's cover and graded paper are one focused column.
     // The quiet way on to other jobs shows with the graded paper, never mid-paper.

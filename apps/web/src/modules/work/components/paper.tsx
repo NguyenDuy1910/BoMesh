@@ -23,7 +23,7 @@ export function scrollToTop({ focus }: { focus?: string } = {}) {
 
 /** The page's own scroller around `el`: scrolled itself, never with scrollIntoView, which would also move the clipped
  *  shell around it and push the sticky question list out of view. */
-function scrollTo(el: HTMLElement, onlyIfAbove = false) {
+export function scrollTo(el: HTMLElement, onlyIfAbove = false) {
   let scroller = el.parentElement;
   while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
   if (!scroller) return;

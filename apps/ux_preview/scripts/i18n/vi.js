@@ -6982,6 +6982,18 @@ const I18N_VI = {
 "summary": "tóm tắt",
 "contents": "mục lục",
 "abbreviations": "chữ viết tắt",
+"Writing this question…": "Đang viết câu này…",
+"Not written yet": "Chưa viết",
+"Another one is coming": "Chờ câu mới",
+"Follow the assistant": "Theo dõi AI",
+"Scored out of 10": "Chấm thang điểm 10",
+"Writing question {0} of {1}": "Đang viết câu {0}/{1}",
+"Checking the answers": "Đang kiểm tra đáp án",
+"Stopped. {0} of {1} questions written": "Đã dừng. Đã viết {0}/{1} câu",
+"Replace the question you edited?": "Thay câu bạn đã sửa?",
+"The assistant writes another one in its place. Your words are lost.": "Trợ lý sẽ viết câu khác vào chỗ này. Nội dung bạn đã sửa sẽ mất.",
+"Checking": "Đang kiểm tra",
+"Open the quiz page": "Mở trang bài kiểm tra",
 };
 
 /** Counter nouns for plural(): singular English → Vietnamese (no plural form). */

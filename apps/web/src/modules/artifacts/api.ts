@@ -217,6 +217,18 @@ export function saveFile({ blob, fileName }: DownloadedFile): void {
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
+/* ═══════════════ A quiz while it is written ═══════════════ */
+
+/** EditQuizQuestion: the owner's words in one place of `quizDraft`; `QUIZ_DRAFT_CLOSED` once the quiz is stored. */
+export function editQuizQuestion(workspace: string, artifact: string, body: Schema<"EditQuizQuestionRequest">): Promise<Artifact> {
+  return call(api.POST("/api/v1/workspaces/{workspace}/artifacts/{artifact}:editQuizQuestion", { params: { path: { workspace, artifact } }, body }));
+}
+
+/** RewriteQuizQuestion: another question in one place; the run writes it, or the next one when the quiz is stopped. */
+export function rewriteQuizQuestion(workspace: string, artifact: string, body: Schema<"RewriteQuizQuestionRequest">): Promise<Artifact> {
+  return call(api.POST("/api/v1/workspaces/{workspace}/artifacts/{artifact}:rewriteQuizQuestion", { params: { path: { workspace, artifact } }, body }));
+}
+
 /* ═══════════════ Operations ═══════════════ */
 
 export function getOperation(name: string): Promise<Operation> {

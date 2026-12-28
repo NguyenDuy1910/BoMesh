@@ -62,6 +62,28 @@ def _script(chat: Chat, *requests: list[Any]):
     return script_model(chat.runtime, chat.fakes, *requests, answer("Spare."))
 
 
+#: Every event of a turn that starts a quiz and answers, in order.
+EVENTS = [
+    "response.created",
+    "response.output_item.added:function_call",
+    "response.function_call_arguments.delta",
+    "response.function_call_arguments.done",
+    "response.output_item.done:function_call",
+    "tool_started",
+    "tool_progress",
+    "tool_completed",
+    "response.output_item.added:function_call_output",
+    "response.output_item.done:function_call_output",
+    "response.output_item.added:message",
+    "response.content_part.added",
+    "response.output_text.delta",
+    "response.output_text.done",
+    "response.content_part.done",
+    "response.output_item.done:message",
+    "response.completed",
+]
+
+
 async def _turn(chat: Chat, user: User | None = None, **body: Any) -> tuple[str, list[tuple[str, dict[str, Any]]]]:
     api = await chat.api(user)
     created_ = await api.post(f"/api/v1/workspaces/{chat.workspace.id}/conversations", json={})
@@ -153,6 +175,21 @@ async def test_a_quiz_asked_for_in_chat_is_a_work_quiz_linked_to_the_answer(chat
     assert audited["CreateArtifact"] == audited["CreateConversation"]
     assert audited["CreateArtifact"][0] is not None
     await _settled(chat, reported["operation"])
+
+
+async def test_a_quiz_turn_streams_the_same_events_in_the_same_order(chat: Chat) -> None:
+    """The chat stream of a quiz turn, pinned: what the live canvas shows is never sent here."""
+    _script(chat, _quiz_call(chat.policy), answer("Your quiz is on its way."))
+
+    _, events = await _turn(chat, attachments=[item_name(chat.policy)])
+
+    assert [
+        f"{name}:{data['item']['type']}" if name.startswith("response.output_item") else name for name, data in events
+    ] == EVENTS
+    [progress] = [data for name, data in events if name == "tool_progress"]
+    assert set(progress["data"]) == {"artifact"}
+    assert set(progress["data"]["artifact"]) == {"id", "kind", "title", "operation"}
+    await _settled(chat, progress["data"]["artifact"]["operation"])
 
 
 async def test_with_the_work_module_off_the_tool_is_not_offered(chat: Chat) -> None:

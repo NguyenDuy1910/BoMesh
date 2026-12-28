@@ -74,6 +74,8 @@
       if (w.due && w.due < Date.now()) return chip('Closed', { dot: true });
       return chip('To do', { tone: 'warning', dot: true });
     }
+    // Stopped with questions written: they are kept, and the writing goes on from them.
+    if (w.status === 'failed' && kindOf(w).held?.(w, ctxFor(w))) return chip('Stopped', { dot: true });
     return STATUS.work[w.status] ? status('work', w.status) : '';
   }
   const spaceTag = sp => sp ? `<span class="work-space"><span class="space-dot" style="background:${esc(sp.color || 'var(--accent)')}" aria-hidden="true"></span><span class="truncate">${esc(sp.code || sp.name)}</span></span>` : '';
@@ -307,6 +309,8 @@
     };
     works().unshift(w);
     if (!quiet) go('/work/' + w.id);
+    // Asked for in a conversation: its questions open beside the thread as they are written, never over an open panel.
+    else if (kind === 'quiz' && conv && kindOf(w).beside) { const u = ui('chat', { panel: null, open: {}, edit: null, editText: '' }); u.panel ??= { conv, kind: 'quiz', work: w.id }; }
     runGen(w);
     return w;
   }
@@ -331,7 +335,7 @@
   window.addEventListener('hashchange', () => { for (const id of made.keys()) if (!location.hash.startsWith('#/work/' + id)) made.delete(id); });
   function finish(w) {
     const k = kindOf(w), ctx = { workflow: w.workflow, space: w.space, sources: w.sources, options: w.options || {}, title: w.title };
-    try { w.data = k.generate?.(ctx) || {}; } catch (e) { console.error(e); w.data = {}; }
+    try { w.data = k.settle?.(w, ctx) || k.generate?.(ctx) || {}; } catch (e) { console.error(e); w.data = {}; }
     // Too little in the documents for what was asked: say so; never invent content to reach it.
     if (k.isEmpty?.(w.data)) { w.data = {}; fail(w, 'thin'); return; }
     const init = typeof k.initialStatus === 'function' ? k.initialStatus(ctx) : k.initialStatus;
@@ -515,7 +519,7 @@
     if (w.status === 'generating') { runGen(w); try { live = k.live?.(w, ctx) || ''; } catch (e) { console.error(e); } }
     if (srcs.length && lost === srcs.length && w.status !== 'generating') body = emptyState({ icon: 'lock', title: 'You can no longer open the documents this was made from', desc: 'So none of it is shown here. Make a new one from documents you can open.', actions: btn('New chat', { v: 'primary', icon: 'message-plus', href: '/chat' }), boxed: true });
     else if (w.status === 'generating') body = live || genState(w, ctx);
-    else if (w.status === 'failed') body = failState(w, ctx);
+    else if (w.status === 'failed') body = k.held?.(w, ctx) || failState(w, ctx);
     else {
       try { body = k.render ? k.render(w, ctx) : emptyState({ icon: 'work', title: 'This can’t be shown here yet', desc: `${esc(k.label)} needs a newer version of BoMesh.`, boxed: true }); }
       catch (e) { console.error(e); body = errorState({ title: 'This didn’t load', desc: String(e.message || e) }); }

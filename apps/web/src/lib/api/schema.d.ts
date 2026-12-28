@@ -3716,6 +3716,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:editQuizQuestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Edit one question of a quiz being written.
+         * @description Puts the owner's words in one place of `quizDraft` while the quiz is written or after its writing was stopped. The question is theirs from then on (`edited`): the assistant neither checks it nor writes over it, and it is part of the quiz when the writing ends. It keeps its topic and source. A place not written yet is 400 FAILED_PRECONDITION; once the quiz is stored, 400 FAILED_PRECONDITION with reason `QUIZ_DRAFT_CLOSED` (change it with CommitArtifact).
+         */
+        post: operations["EditQuizQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:rewriteQuizQuestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask for another question in one place of a quiz being written.
+         * @description Asks the assistant to write another question for one place of `quizDraft`. A running operation writes it with its next rewrites; a stopped quiz when it goes on (ReviseArtifact `Write: empty`). The question it replaces stays until another one passes the check, and for good when none does (`rewriteFailed`). A question the owner edited is 400 FAILED_PRECONDITION with reason `QUIZ_QUESTION_EDITED` unless `overwriteEdited`; once the quiz is stored, `QUIZ_DRAFT_CLOSED` (use ReviseArtifact `Replace: N`).
+         */
+        post: operations["RewriteQuizQuestion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz": {
         parameters: {
             query?: never;
@@ -7445,8 +7485,69 @@ export interface components {
             readonly libraryItem?: string;
             /** @description What a list says about the work without opening it: read from the current revision's text when it is stored. Set for a QUIZ and for a student-report DRAFT; omitted for other work, before the first revision, and while `hiddenSourceCount` is not 0 (its words come from the text, which is withheld then too). */
             readonly outline?: components["schemas"]["ArtifactOutline"];
+            /** @description The questions of a QUIZ while they are written, each stored as it is finished, so a client that reads the artifact again shows the same questions. FULL view, owner only; omitted once every question asked for is in the stored quiz, and while `hiddenSourceCount` is not 0. With a `revision` it holds only the places whose question never passed the check. Read it again when WatchOperation reports a step. */
+            readonly quizDraft?: components["schemas"]["QuizDraft"];
             /** @description Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person's own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`). */
             generationInstructions?: string;
+        };
+        QuizDraft: {
+            /**
+             * Format: int32
+             * @description Rises with every change of the draft; a read with a lower version than one already shown is older.
+             */
+            readonly version?: number;
+            /**
+             * Format: int32
+             * @description How many questions were asked for; omitted while the request names no number.
+             */
+            readonly requestedCount?: number;
+            /** @enum {string} */
+            readonly difficulty?: "EASY" | "BALANCED" | "HARD";
+            /** @description The parts of the quiz as planned before its first question; empty until then. */
+            readonly parts?: string[];
+            /** @description One entry per question asked for, in order, written or not. */
+            readonly questions?: components["schemas"]["QuizDraftQuestion"][];
+        };
+        QuizDraftQuestion: {
+            /** @description Names the place in EditQuizQuestion and RewriteQuizQuestion; it never changes while the quiz is written. */
+            readonly key?: string;
+            /**
+             * @description `CHECKING`: written and valid, not solved again yet. `FAILED`: no question for the place passed the check.
+             * @enum {string}
+             */
+            readonly state?: "WAITING" | "WRITING" | "CHECKING" | "DONE" | "FAILED";
+            readonly topic?: string;
+            /** @description Omitted, like the fields below, until the question is written. */
+            readonly text?: string;
+            readonly options?: string[];
+            /** @enum {string} */
+            readonly correctChoice?: "A" | "B" | "C" | "D";
+            readonly explanation?: string;
+            readonly source?: components["schemas"]["QuizSource"];
+            /** @description The question is the owner's; the assistant never writes over it. */
+            readonly edited?: boolean;
+            /** @description Another question was asked for here; this one stays until it is written. */
+            readonly rewriteRequested?: boolean;
+            /** @description The other question asked for could not be written; this one stayed. */
+            readonly rewriteFailed?: boolean;
+        };
+        EditQuizQuestionRequest: {
+            /** @description `key` of the question in `quizDraft`. */
+            question: string;
+            text: string;
+            /** @description Exactly four, none empty. */
+            options: string[];
+            /** @enum {string} */
+            correctChoice: "A" | "B" | "C" | "D";
+            explanation?: string;
+        };
+        RewriteQuizQuestionRequest: {
+            /** @description `key` of the question in `quizDraft`. */
+            question: string;
+            /** @description How the new question should differ, in the owner's words. */
+            note?: string;
+            /** @description Also replace a question the owner edited. */
+            overwriteEdited?: boolean;
         };
         ArtifactOutline: {
             /**
@@ -7575,7 +7676,7 @@ export interface components {
             etag?: string;
         };
         ReviseArtifactRequest: {
-            /** @description What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored; a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT. */
+            /** @description What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored, and `Write: empty`, alone, to write the questions its `quizDraft` still lacks (also of a quiz whose writing was stopped before its first revision); a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT. */
             instructions?: string;
             cells?: components["schemas"]["EvidenceReviewCellKey"][];
             /** @description Optional current artifact etag; mismatch is 409 ABORTED. */
@@ -17035,6 +17136,72 @@ export interface operations {
                     "application/pdf": string;
                     "text/markdown": string;
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    EditQuizQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditQuizQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    RewriteQuizQuestion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RewriteQuizQuestionRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Artifact"];
                 };
             };
             400: components["responses"]["BadRequest"];

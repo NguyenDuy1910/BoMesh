@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import Field
@@ -28,6 +28,7 @@ from bomesh.errors import InvalidArgument
 from bomesh.services.artifacts.artifact_store import ARTIFACT_STATE, artifact_name
 from bomesh.services.artifacts.artifacts import KIND
 from bomesh.services.artifacts.quiz import LETTERS
+from bomesh.services.artifacts.quiz_draft import DraftQuestion, QuestionEdit, QuizDraft
 from bomesh.services.artifacts.quiz_paper import QuizAnswer, QuizGradesRecord, QuizPaperRecord
 from bomesh.services.artifacts.records import (
     ArtifactRecord,
@@ -94,6 +95,38 @@ class ArtifactOutlineMessage(ProtoMessage):
     chapter_count: int | None = None
 
 
+Choice = Literal["A", "B", "C", "D"]
+
+
+class QuizSourceMessage(ProtoMessage):
+    label: str
+    uri: str
+
+
+class QuizDraftQuestionMessage(ProtoMessage):
+    key: str
+    state: Literal["WAITING", "WRITING", "CHECKING", "DONE", "FAILED"]
+    topic: str | None = None
+    text: str | None = None
+    options: list[str] | None = None
+    correct_choice: Choice | None = None
+    explanation: str | None = None
+    source: QuizSourceMessage | None = None
+    edited: bool | None = None
+    rewrite_requested: bool | None = None
+    rewrite_failed: bool | None = None
+
+
+class QuizDraftMessage(ProtoMessage):
+    """``QuizDraft``: a quiz's questions while they are written. Output only."""
+
+    version: int
+    requested_count: int | None = None
+    difficulty: Literal["EASY", "BALANCED", "HARD"] | None = None
+    parts: list[str] | None = None
+    questions: list[QuizDraftQuestionMessage]
+
+
 class ArtifactMessage(ProtoMessage):
     """``Artifact``. Output-only fields sent on input are ignored."""
 
@@ -117,6 +150,7 @@ class ArtifactMessage(ProtoMessage):
     purge_time: Timestamp | None = None
     library_item: str | None = None
     outline: ArtifactOutlineMessage | None = None
+    quiz_draft: QuizDraftMessage | None = None
     generation_instructions: str | None = None
 
 
@@ -248,6 +282,44 @@ def artifact_message(record: ArtifactRecord) -> ArtifactMessage:
             if record.outline is not None
             else None
         ),
+        quiz_draft=quiz_draft_message(record.quiz_draft) if record.quiz_draft is not None else None,
+    )
+
+
+def quiz_draft_message(draft: QuizDraft) -> QuizDraftMessage:
+    return QuizDraftMessage(
+        version=draft.version,
+        requested_count=draft.asked,
+        difficulty=draft.difficulty.upper() if draft.difficulty else None,  # type: ignore[arg-type]
+        parts=list(draft.parts),
+        questions=[_draft_question(entry) for entry in draft.shown],
+    )
+
+
+def _draft_question(entry: DraftQuestion) -> QuizDraftQuestionMessage:
+    message = QuizDraftQuestionMessage(
+        key=entry.id,
+        state=entry.state.upper(),  # type: ignore[arg-type]
+        edited=entry.edited or None,
+        rewrite_requested=entry.rewrite or None,
+        rewrite_failed=entry.kept or None,
+    )
+    question = entry.question
+    if question is None:
+        return message
+    return message.model_copy(
+        update={
+            "topic": question.topic or None,
+            "text": question.text,
+            "options": list(question.options),
+            "correct_choice": LETTERS[question.answer],
+            "explanation": question.explanation,
+            "source": (
+                QuizSourceMessage(label=question.source.label, uri=question.source.href)
+                if question.source is not None
+                else None
+            ),
+        }
     )
 
 
@@ -365,6 +437,28 @@ class CommitArtifactRequest(ProtoMessage):
     etag: str | None = None
 
 
+class EditQuizQuestionRequest(ProtoMessage):
+    question: str
+    text: str = Field(max_length=4000)
+    options: list[Annotated[str, Field(max_length=2000)]]
+    correct_choice: Choice
+    explanation: str = Field(default="", max_length=4000)
+
+    def edit(self) -> QuestionEdit:
+        return QuestionEdit(
+            text=self.text,
+            options=tuple(self.options),
+            answer=LETTERS.index(self.correct_choice),
+            explanation=self.explanation,
+        )
+
+
+class RewriteQuizQuestionRequest(ProtoMessage):
+    question: str
+    note: str = Field(default="", max_length=500)
+    overwrite_edited: bool = False
+
+
 class PublishArtifactRequest(ProtoMessage):
     collection: str
     etag: str | None = None
@@ -436,9 +530,6 @@ def parse_revision(value: str, workspace_id: UUID, artifact_id: UUID, *, field: 
 # -- Taking a quiz ------------------------------------------------------------------------------
 
 #: An option of a quiz question by its letter.
-Choice = Literal["A", "B", "C", "D"]
-
-
 class QuizPaperQuestionMessage(ProtoMessage):
     """``QuizPaperQuestion``. Output only."""
 
@@ -464,11 +555,6 @@ class QuizAnswerMessage(ProtoMessage):
 class GradeQuizRequest(ProtoMessage):
     revision: str
     answers: list[QuizAnswerMessage]
-
-
-class QuizSourceMessage(ProtoMessage):
-    label: str
-    uri: str
 
 
 class QuizGradeMessage(ProtoMessage):

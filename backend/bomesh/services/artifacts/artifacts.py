@@ -4,7 +4,8 @@ export and publish (``api_design.md`` §7)."""
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from typing import Any
 from uuid import UUID
 
@@ -41,6 +42,13 @@ from bomesh.services.artifacts.artifact_store import (
 from bomesh.services.artifacts.generation import ArtifactGenerator, restore_unfinished
 from bomesh.services.artifacts.outline import work_outline
 from bomesh.services.artifacts.quiz import QuizQuestion, read_quiz
+from bomesh.services.artifacts.quiz_draft import (
+    DRAFT_CLOSED,
+    QuestionEdit,
+    QuizDraft,
+    asked_again,
+    edited,
+)
 from bomesh.services.artifacts.quiz_paper import (
     QuizAnswer,
     QuizGradesRecord,
@@ -102,6 +110,8 @@ from bomesh.services.knowledge_items.summary import get_item_summary
 
 MAX_SOURCES = 50
 MAX_MATRIX_SIDE = 20
+#: ReviseArtifact's request to go on with a quiz's unfinished questions.
+_WRITE_EMPTY = re.compile(r"write\s*:\s*empty", re.IGNORECASE)
 _KEY = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 _DEFAULT_TITLES = {
     "FILE": "Document",
@@ -236,6 +246,7 @@ class ArtifactResourceService:
             ctx, WorkspaceRef(workspace_id), "artifacts.revise", write=True
         )
         instructions = (request.instructions or "").strip() or None
+        resume = instructions is not None and _WRITE_EMPTY.fullmatch(instructions) is not None
         name = artifact_name(workspace_id, artifact_id)
         async with transaction_scope(self._deps.sessions) as session:
             item, artifact = await open_artifact(
@@ -257,7 +268,13 @@ class ArtifactResourceService:
                 if (replayed := await idempotency.replay(key)) is not None:
                     return await _own_operation(session, ctx, replayed)
             require_etag(workspace_id, item, etag)
-            await require_state(session, item, allowed=("ACTIVE",), action="revised")
+            resume = resume and artifact.kind == "quiz"
+            if resume and artifact.quiz_draft is None:
+                raise FailedPrecondition("This quiz has no unfinished questions.")
+            # A quiz stopped before its first revision goes on from its draft.
+            await require_state(
+                session, item, allowed=("ACTIVE", "FAILED") if resume else ("ACTIVE",), action="revised"
+            )
             keys: list[tuple[str, str]] | None = None
             if artifact.kind == "evidence_review":
                 matrix = matrix_keys(artifact)
@@ -297,6 +314,7 @@ class ArtifactResourceService:
                 artifact_id,
                 instructions=instructions,
                 cell_keys=keys,
+                resume=resume,
             ),
         )
         return operation
@@ -609,6 +627,72 @@ class ArtifactResourceService:
         # An autosave burst becomes one revision of the My-files copy, after the edits settle.
         self._deps.engine.copy_soon(workspace_id, artifact_id, settled=False)
         return record
+
+    # -- A quiz while it is written -------------------------------------------------------------
+
+    async def edit_quiz_question(
+        self, ctx: RequestContext, workspace_id: UUID, artifact_id: UUID, question: str, edit: QuestionEdit
+    ) -> ArtifactRecord:
+        """EditQuizQuestion: the owner's words take the place; the assistant never writes over them."""
+        return await self._change_draft(
+            ctx,
+            workspace_id,
+            artifact_id,
+            lambda draft: edited(draft, question, edit),
+            permission="artifacts.commit",
+            action="EditQuizQuestion",
+        )
+
+    async def rewrite_quiz_question(
+        self,
+        ctx: RequestContext,
+        workspace_id: UUID,
+        artifact_id: UUID,
+        question: str,
+        *,
+        note: str,
+        overwrite: bool,
+    ) -> ArtifactRecord:
+        """RewriteQuizQuestion: the running generation writes another question for the place; a
+        stopped quiz does when it goes on. An edited question needs ``overwrite``."""
+        return await self._change_draft(
+            ctx,
+            workspace_id,
+            artifact_id,
+            lambda draft: asked_again(draft, question, note, overwrite=overwrite),
+            permission="artifacts.revise",
+            action="RewriteQuizQuestion",
+        )
+
+    async def _change_draft(
+        self,
+        ctx: RequestContext,
+        workspace_id: UUID,
+        artifact_id: UUID,
+        change: Callable[[QuizDraft], QuizDraft],
+        *,
+        permission: str,
+        action: str,
+    ) -> ArtifactRecord:
+        """Apply the owner's ``change`` to the questions being written, under the row lock the
+        generation takes too, so neither writes over the other."""
+        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), permission, write=True)
+        async with transaction_scope(self._deps.sessions) as session:
+            item, artifact = await open_artifact(
+                session, ctx, workspace_id, artifact_id, permission, owner_only=True, for_update=True
+            )
+            draft = QuizDraft.from_json(artifact.quiz_draft)
+            # Once stored, a quiz is changed as a quiz (CommitArtifact, ReviseArtifact).
+            if draft is None or item.current_revision_id is not None:
+                raise FailedPrecondition("The quiz is finished: change it as a quiz.", reason=DRAFT_CLOSED)
+            await require_state(session, item, allowed=("GENERATING", "FAILED"), action="changed")
+            if await withheld(session, ctx, workspace_id, artifact, None):
+                raise PermissionDenied("The artifact contains content from sources you cannot read now.")
+            draft = replace(change(draft), version=draft.version + 1)
+            artifact.quiz_draft = draft.to_json()
+            await touch(session, item)
+            await self._audit(session, ctx, workspace_id, artifact_id, action)
+            return await artifact_record(session, ctx, workspace_id, item, artifact)
 
     async def _editable(
         self,

@@ -29,16 +29,18 @@ from bomesh.agent.protocol import InputText, MessageItem, Prompt, ResponseOutput
 from bomesh.agent.reducer import ResponseReducer
 from bomesh.agent.transports import response_stream
 from bomesh.db.engine import SessionFactory, transaction_scope
-from bomesh.db.models import Item, ItemRevision, Tenant, User
+from bomesh.db.models import Artifact, Item, ItemRevision, Tenant, User
 from bomesh.document_structure import CitationTarget, ContentNode
 from bomesh.errors import FailedPrecondition, Unavailable
-from bomesh.iam.authorizer import WorkspaceAccess
+from bomesh.iam.authorizer import ItemRef, WorkspaceAccess
+from bomesh.iam.visibility import is_visible
 from bomesh.knowledge import Evidence
 from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.services import DocumentProcessingError
 from bomesh.services.artifacts.answers import json_value
 from bomesh.services.artifacts.artifact_store import add_revision, add_sources, load_artifact, touch
 from bomesh.services.artifacts.outline import work_outline
+from bomesh.services.artifacts.quiz_draft import QuizDraft
 from bomesh.services.artifacts.support import ArtifactDeps
 from bomesh.services.kernel.operations import (
     OperationStep,
@@ -260,6 +262,8 @@ class Job:
     previous: str | None
     #: How many sources the artifact was given (readable now or not).
     source_count: int
+    #: The unfinished questions this job goes on from (``Write: empty`` of a QUIZ).
+    draft: QuizDraft | None = None
 
     @property
     def has_sources(self) -> bool:
@@ -523,6 +527,28 @@ class Workbench:
                 outline=work_outline(artifact.kind, data),
             )
         self.saved = text
+
+    async def change_artifact(self, change: Callable[[Artifact], bool]) -> None:
+        """Apply ``change`` to the artifact's row under its lock; ``False`` from it stores nothing.
+
+        What the work keeps beside its revisions while it goes on (a quiz's
+        draft): the owner's changes take the same lock, so neither is lost."""
+        async with transaction_scope(self._deps.sessions) as session:
+            row = await load_artifact(session, self.workspace_id, self._artifact_id, for_update=True)
+            assert row is not None
+            item, artifact = row
+            if change(artifact):
+                await touch(session, item)
+
+    async def readable(self, items: Collection[UUID]) -> set[UUID]:
+        """Those of ``items`` the owner can read now."""
+        return {
+            value
+            for value in items
+            if await is_visible(
+                self.access.authorizer, self.access.principal, ItemRef(self.workspace_id, value)
+            )
+        }
 
     async def adopt(self, items: Sequence[UUID]) -> None:
         """Record library documents the writing rests on as sources of the artifact.

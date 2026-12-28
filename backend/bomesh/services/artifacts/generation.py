@@ -58,6 +58,7 @@ from bomesh.services.artifacts.authoring import (
     numbered,
 )
 from bomesh.services.artifacts.outline import work_outline
+from bomesh.services.artifacts.quiz_draft import QuizDraft, left_over, stopped
 from bomesh.services.artifacts.quiz_writer import write_quiz
 from bomesh.services.artifacts.report_writer import is_report_job, write_report
 from bomesh.services.artifacts.support import TEXT_KINDS, ArtifactDeps, stored_citations
@@ -157,6 +158,7 @@ class ArtifactGenerator:
         *,
         instructions: str | None,
         cell_keys: Sequence[tuple[str, str]] | None,
+        resume: bool = False,
     ) -> None:
         try:
             await self._generate(
@@ -165,6 +167,7 @@ class ArtifactGenerator:
                 artifact_id,
                 instructions=instructions,
                 cell_keys=cell_keys,
+                resume=resume,
             )
         except asyncio.CancelledError:
             # A CancelOperation already ended the operation; a shutdown did not.
@@ -194,6 +197,7 @@ class ArtifactGenerator:
         *,
         instructions: str | None,
         cell_keys: Sequence[tuple[str, str]] | None,
+        resume: bool,
     ) -> None:
         async with transaction_scope(self._deps.sessions) as session:
             row = await load_artifact(session, workspace_id, artifact_id)
@@ -202,6 +206,10 @@ class ArtifactGenerator:
             sources = await source_ids(session, artifact_id)
             current = await current_revision(session, artifact_id)
             title, kind, owner = item.item_name, artifact.kind, item.owner_user_id
+            # Going on with a quiz: what it was asked for is kept with its unfinished questions.
+            draft = QuizDraft.from_json(artifact.quiz_draft) if resume else None
+            if draft is not None:
+                instructions = draft.instructions
         assert owner is not None
         access = WorkspaceAccess(Principal(owner), workspace_id, self._deps.runtime.authorizer_factory())
         readable = [
@@ -246,6 +254,7 @@ class ArtifactGenerator:
                     instructions=instructions,
                     previous=previous,
                     source_count=len(sources),
+                    draft=draft,
                 )
                 text = await _writer(job)(bench, job)
                 data = text.encode()
@@ -427,6 +436,8 @@ class ArtifactGenerator:
                     )
                 else:
                     await touch(session, item)
+                draft = left_over(QuizDraft.from_json(artifact.quiz_draft))
+                artifact.quiz_draft = draft.to_json() if draft is not None else None
                 await Operations(session).complete(
                     operation_id, result_name=artifact_name(workspace_id, artifact_id)
                 )
@@ -458,16 +469,21 @@ class ArtifactGenerator:
 
 
 async def restore_unfinished(session: AsyncSession, workspace_id: UUID, artifact_id: UUID) -> None:
-    """After generation stopped: every cell still GENERATING becomes FAILED. The
-    artifact's own state follows from its finished operation and its revisions."""
+    """After generation stopped: every cell still GENERATING becomes FAILED, and a quiz's
+    draft waits to be gone on with. The artifact's own state follows from its finished
+    operation and its revisions."""
     row = await load_artifact(session, workspace_id, artifact_id, for_update=True)
     if row is None:
         return
-    item, _ = row
-    stopped = [cell for cell in await cells(session, artifact_id) if cell.state == "generating"]
-    for cell in stopped:
+    item, artifact = row
+    unfinished = [cell for cell in await cells(session, artifact_id) if cell.state == "generating"]
+    for cell in unfinished:
         cell.state = "failed"
-    if stopped:
+    before = QuizDraft.from_json(artifact.quiz_draft)
+    draft = stopped(before, published=item.current_revision_id is not None)
+    if draft != before:
+        artifact.quiz_draft = draft.to_json() if draft is not None else None
+    if unfinished or draft != before:
         await touch(session, item)
 
 

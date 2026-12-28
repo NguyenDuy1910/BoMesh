@@ -7403,6 +7403,72 @@ paths:
           $ref: '#/components/responses/PermissionDenied'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:editQuizQuestion:
+    post:
+      tags:
+        - Assistant
+      operationId: EditQuizQuestion
+      summary: Edit one question of a quiz being written.
+      description: 'Puts the owner''s words in one place of `quizDraft` while the quiz is written or after its writing was stopped. The question is theirs from then on (`edited`): the assistant neither checks it nor writes over it, and it is part of the quiz when the writing ends. It keeps its topic and source. A place not written yet is 400 FAILED_PRECONDITION; once the quiz is stored, 400 FAILED_PRECONDITION with reason `QUIZ_DRAFT_CLOSED` (change it with CommitArtifact).'
+      x-permission: artifacts.commit
+      x-authorization: owner
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EditQuizQuestionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:rewriteQuizQuestion:
+    post:
+      tags:
+        - Assistant
+      operationId: RewriteQuizQuestion
+      summary: Ask for another question in one place of a quiz being written.
+      description: 'Asks the assistant to write another question for one place of `quizDraft`. A running operation writes it with its next rewrites; a stopped quiz when it goes on (ReviseArtifact `Write: empty`). The question it replaces stays until another one passes the check, and for good when none does (`rewriteFailed`). A question the owner edited is 400 FAILED_PRECONDITION with reason `QUIZ_QUESTION_EDITED` unless `overwriteEdited`; once the quiz is stored, `QUIZ_DRAFT_CLOSED` (use ReviseArtifact `Replace: N`).'
+      x-permission: artifacts.revise
+      x-authorization: owner
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RewriteQuizQuestionRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Artifact'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz:
     post:
       tags:
@@ -15432,10 +15498,152 @@ components:
             - $ref: '#/components/schemas/ArtifactOutline'
           readOnly: true
           description: 'What a list says about the work without opening it: read from the current revision''s text when it is stored. Set for a QUIZ and for a student-report DRAFT; omitted for other work, before the first revision, and while `hiddenSourceCount` is not 0 (its words come from the text, which is withheld then too).'
+        quizDraft:
+          allOf:
+            - $ref: '#/components/schemas/QuizDraft'
+          readOnly: true
+          description: 'The questions of a QUIZ while they are written, each stored as it is finished, so a client that reads the artifact again shows the same questions. FULL view, owner only; omitted once every question asked for is in the stored quiz, and while `hiddenSourceCount` is not 0. With a `revision` it holds only the places whose question never passed the check. Read it again when WatchOperation reports a step.'
         generationInstructions:
           type: string
           writeOnly: true
           description: 'Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person''s own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`).'
+    QuizDraft:
+      type: object
+      additionalProperties: false
+      properties:
+        version:
+          type: integer
+          format: int32
+          readOnly: true
+          description: Rises with every change of the draft; a read with a lower version than one already shown is older.
+        requestedCount:
+          type: integer
+          format: int32
+          readOnly: true
+          description: How many questions were asked for; omitted while the request names no number.
+        difficulty:
+          type: string
+          enum:
+            - EASY
+            - BALANCED
+            - HARD
+          readOnly: true
+        parts:
+          type: array
+          items:
+            type: string
+          readOnly: true
+          description: The parts of the quiz as planned before its first question; empty until then.
+        questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuizDraftQuestion'
+          readOnly: true
+          description: One entry per question asked for, in order, written or not.
+    QuizDraftQuestion:
+      type: object
+      additionalProperties: false
+      properties:
+        key:
+          type: string
+          readOnly: true
+          description: Names the place in EditQuizQuestion and RewriteQuizQuestion; it never changes while the quiz is written.
+        state:
+          type: string
+          enum:
+            - WAITING
+            - WRITING
+            - CHECKING
+            - DONE
+            - FAILED
+          readOnly: true
+          description: '`CHECKING`: written and valid, not solved again yet. `FAILED`: no question for the place passed the check.'
+        topic:
+          type: string
+          readOnly: true
+        text:
+          type: string
+          readOnly: true
+          description: Omitted, like the fields below, until the question is written.
+        options:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        correctChoice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+          readOnly: true
+        explanation:
+          type: string
+          readOnly: true
+        source:
+          allOf:
+            - $ref: '#/components/schemas/QuizSource'
+          readOnly: true
+        edited:
+          type: boolean
+          readOnly: true
+          description: The question is the owner's; the assistant never writes over it.
+        rewriteRequested:
+          type: boolean
+          readOnly: true
+          description: Another question was asked for here; this one stays until it is written.
+        rewriteFailed:
+          type: boolean
+          readOnly: true
+          description: The other question asked for could not be written; this one stayed.
+    EditQuizQuestionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - question
+        - text
+        - options
+        - correctChoice
+      properties:
+        question:
+          type: string
+          description: '`key` of the question in `quizDraft`.'
+        text:
+          type: string
+          maxLength: 4000
+        options:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          description: Exactly four, none empty.
+        correctChoice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+        explanation:
+          type: string
+          maxLength: 4000
+    RewriteQuizQuestionRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - question
+      properties:
+        question:
+          type: string
+          description: '`key` of the question in `quizDraft`.'
+        note:
+          type: string
+          maxLength: 500
+          description: How the new question should differ, in the owner's words.
+        overwriteEdited:
+          type: boolean
+          description: Also replace a question the owner edited.
     ArtifactOutline:
       type: object
       additionalProperties: false
@@ -15696,7 +15904,7 @@ components:
       properties:
         instructions:
           type: string
-          description: 'What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored; a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT.'
+          description: 'What the assistant should change, as free text. Some lines of the form `Key: value` are read by the server (api_design.md "Artifact", request lines): a QUIZ takes `Replace: N` to write one new question in place of question N, leaving every other question as stored, and `Write: empty`, alone, to write the questions its `quizDraft` still lacks (also of a quiz whose writing was stopped before its first revision); a report (a DRAFT whose text opens with `report: 1`) is never rewritten as a whole and needs `Write: empty`, `Write: N`, or `Paragraph: N.B` with `Action: rewrite | shorten | expand | cite` — without one of them the operation fails INVALID_ARGUMENT.'
         cells:
           type: array
           items:

@@ -1218,11 +1218,12 @@ Table artifacts {
   space_id uuid [note: 'Artifact.space; required for audience space']
   audience varchar(16) [not null, default: 'private', note: 'private | space']
   evidence_review jsonb [note: 'kind evidence_review only: {options [{key, display_name, description}], criteria [{key, display_name, description}], synthesis, synthesis_citations [CitationTarget]}; CitationTarget = {item_id, revision_number, structure_version, refs, quote, location, page} (message_citations columns); unreadable entries are skipped; cells are evidence_review_cells']
+  quiz_draft jsonb [note: 'kind quiz only, while its questions are written or some are still missing: {instructions, asked, difficulty, parts [], version, closed, questions [{id, state waiting|writing|checking|done|failed, question {topic, text, options [4], answer, explanation, source {label, href}}, edited, rewrite, note, kept, spare}]}. Written under the row lock by the generation and by the owner; NULL once the quiz is stored whole']
   indexes {
     (space_id, audience)
     conversation_id
   }
-  Note: 'Checks: kind IN (file, draft, evidence_review, study_guide, quiz); evidence_review is set exactly for kind evidence_review; space_id is set exactly for audience space. A trigger enforces that item_id is a Document in the conversation_artifacts Collection and that conversation and space belong to the item tenant. Any change to this row bumps items.updated_at (the Artifact etag). mimeType before the first revision is the content type produced for the Artifact kind; state is derived (items Note); hiddenSourceCount is computed per reader.'
+  Note: 'Checks: kind IN (file, draft, evidence_review, study_guide, quiz); evidence_review is set exactly for kind evidence_review; quiz_draft only for kind quiz; space_id is set exactly for audience space. A trigger enforces that item_id is a Document in the conversation_artifacts Collection and that conversation and space belong to the item tenant. Any change to this row bumps items.updated_at (the Artifact etag). mimeType before the first revision is the content type produced for the Artifact kind; state is derived (items Note); hiddenSourceCount is computed per reader.'
 }
 
 // Artifact.sourceItems, fixed at creation.

@@ -388,56 +388,99 @@ def review_questions(
 def requested_count(text: str) -> int | None:
     """``requested_questions`` of the model's answer: the number of questions the person's
     own words asked for (1 to ``MAX_QUESTIONS``), which no request line carried."""
-    data = json_value(text)
+    return _requested(json_value(text))
+
+
+def _requested(data: Any) -> int | None:
     value = data.get("requested_questions") if isinstance(data, dict) else None
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         return None
     return min(value, MAX_QUESTIONS)
 
 
-def written_questions(partial: str) -> int:
-    """How many question objects a possibly unfinished answer has closed so far.
+class QuestionScanner:
+    """The question objects a model's answer has closed so far, read while it streams.
 
-    Generation streams the model's answer and reports its writing progress by
-    this count. ``partial`` is ``{"questions": [{…}, {…`` or a bare ``[{…}``,
-    optionally after a fence or other text; it starts at its first ``{`` or
-    ``[``, as :func:`parse_questions` reads it. Quoted text (escapes included)
-    never counts, and an object still open is not written yet.
+    ``feed`` takes the whole answer so far and reads on from where it stopped,
+    so a long answer is read once. The answer is ``{"questions": [{…}, {…`` or a
+    bare ``[{…}``, optionally after a fence or other text; reading starts at its
+    first ``{`` or ``[``, as :func:`parse_questions` does. Quoted text (escapes
+    included) never counts, and an object still open is not written yet.
     """
-    starts = [index for index in (partial.find("{"), partial.find("[")) if index >= 0]
-    if not starts:
-        return 0
-    open_: list[str] = []
-    questions: int | None = None  # the depth of the list of questions once it is open
-    key = ""  # the last string written directly in a wrapping object
-    count = 0
-    string: int | None = None  # where the open string started
-    escaped = False
-    for index in range(min(starts), len(partial)):
-        char = partial[index]
-        if string is not None:
-            if escaped:
-                escaped = False
+
+    __slots__ = ("_at", "_ended", "_escaped", "_key", "_list", "_object", "_open", "_string", "count", "head")
+
+    def __init__(self) -> None:
+        self._at = 0
+        self._open: list[str] = []
+        self._list: int | None = None  # the depth of the list of questions once it is open
+        self._object = 0  # where the open question started
+        self._key = ""  # the last string written directly in a wrapping object
+        self._string: int | None = None  # where the open string started
+        self._escaped = False
+        self._ended = False
+        self.count = 0
+        #: What the answer says before its questions, once their list is open.
+        self.head: str | None = None
+
+    def feed(self, answer: str) -> list[str]:
+        """The JSON of every question closed since the last call."""
+        closed: list[str] = []
+        if not self._open and not self._ended:
+            starts = [index for index in (answer.find("{"), answer.find("[")) if index >= 0]
+            if not starts:
+                return closed
+            self._at = min(starts)
+        while self._at < len(answer) and not self._ended:
+            self._read(answer, closed)
+            self._at += 1
+        return closed
+
+    def _read(self, answer: str, closed: list[str]) -> None:
+        index = self._at
+        char = answer[index]
+        if self._string is not None:
+            if self._escaped:
+                self._escaped = False
             elif char == "\\":
-                escaped = True
+                self._escaped = True
             elif char == '"':
-                if open_ == ["{"]:
-                    key = partial[string + 1 : index]
-                string = None
+                if self._open == ["{"]:
+                    self._key = answer[self._string + 1 : index]
+                self._string = None
         elif char == '"':
-            string = index
+            self._string = index
         elif char in "{[":
-            open_.append(char)
-            listed = open_ == ["["] or (open_ == ["{", "["] and key == "questions")
-            if questions is None and listed:
-                questions = len(open_)
+            if char == "{" and len(self._open) == self._list:
+                self._object = index
+            self._open.append(char)
+            listed = self._open == ["["] or (self._open == ["{", "["] and self._key == "questions")
+            if self._list is None and listed:
+                self._list = len(self._open)
+                self.head = answer[:index]
         elif char in "}]":
-            closed = open_.pop()
-            if closed == "{" and len(open_) == questions:
-                count += 1
-            if not open_:
-                break
-    return count
+            opened = self._open.pop()
+            if opened == "{" and len(self._open) == self._list:
+                self.count += 1
+                closed.append(answer[self._object : index + 1])
+            self._ended = not self._open
+
+
+def written_questions(partial: str) -> int:
+    """How many question objects a possibly unfinished answer has closed so far (:class:`QuestionScanner`)."""
+    scanner = QuestionScanner()
+    scanner.feed(partial)
+    return scanner.count
+
+
+def planned(head: str) -> tuple[list[str], int | None]:
+    """The parts and the number of questions an answer names before its questions (``head``)."""
+    data = json_value(re.sub(r'[,\s]*"questions"\s*:\s*$', "", head) + "}")
+    if not isinstance(data, dict):
+        return [], None
+    parts = data.get("parts")
+    names = [topic_heading(part) for part in parts if isinstance(part, str)] if isinstance(parts, list) else []
+    return [name for name in names if name], _requested(data)
 
 
 def _question(
@@ -771,6 +814,7 @@ __all__ = [
     "RULES",
     "SOURCE_CHARACTERS",
     "ModelQuestion",
+    "QuestionScanner",
     "QuizQuestion",
     "QuizSettings",
     "QuizSource",
@@ -780,6 +824,7 @@ __all__ = [
     "highlight_param",
     "link_labels",
     "parse_questions",
+    "planned",
     "question_key",
     "read_quiz",
     "reader_href",

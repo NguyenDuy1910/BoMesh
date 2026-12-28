@@ -19,6 +19,7 @@ from api.dto.artifacts import (
     ArtifactMessage,
     ArtifactRevisionMessage,
     CommitArtifactRequest,
+    EditQuizQuestionRequest,
     GradeQuizRequest,
     GradeQuizResponse,
     ListArtifactRevisionsResponse,
@@ -28,6 +29,7 @@ from api.dto.artifacts import (
     PublishArtifactResponse,
     QuizPaperMessage,
     ReviseArtifactRequest,
+    RewriteQuizQuestionRequest,
     RollbackArtifactRequest,
     UndeleteArtifactRequest,
     View,
@@ -194,6 +196,26 @@ async def commit_artifact(
         ctx, workspace, artifact, text=body.text, change_summary=body.change_summary, etag=body.etag
     )
     return artifact_message(record)
+
+
+@router.post(f"{_ARTIFACT}:editQuizQuestion", name="EditQuizQuestion")
+async def edit_quiz_question(
+    workspace: UUID, artifact: UUID, body: EditQuizQuestionRequest, ctx: Context, artifacts: Artifacts
+) -> ArtifactMessage:
+    return artifact_message(
+        await artifacts.edit_quiz_question(ctx, workspace, artifact, body.question, body.edit())
+    )
+
+
+@router.post(f"{_ARTIFACT}:rewriteQuizQuestion", name="RewriteQuizQuestion")
+async def rewrite_quiz_question(
+    workspace: UUID, artifact: UUID, body: RewriteQuizQuestionRequest, ctx: Context, artifacts: Artifacts
+) -> ArtifactMessage:
+    return artifact_message(
+        await artifacts.rewrite_quiz_question(
+            ctx, workspace, artifact, body.question, note=body.note, overwrite=body.overwrite_edited
+        )
+    )
 
 
 @router.get(f"{_ARTIFACT}:export", name="ExportArtifact", response_class=Response)

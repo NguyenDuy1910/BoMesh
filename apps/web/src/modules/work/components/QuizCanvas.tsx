@@ -1,0 +1,285 @@
+"use client";
+
+import { Button, Skeleton, Spinner } from "@heroui/react";
+import clsx from "clsx";
+import { Check, CircleAlert, Eye, Pencil, RefreshCw, Square } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+
+import { confirm, IconButton, StatusChip, toast } from "@/components/ui";
+import { flowText } from "@/i18n/messages/flow";
+import { workText } from "@/i18n/messages/work";
+import { announce } from "@/lib/announce";
+import { errorMessage } from "@/lib/api/client";
+import { plural } from "@/lib/format";
+import { useMessages } from "@/lib/i18n";
+import { flowSteps } from "@/modules/flow";
+
+import { canvasNow, writtenCount, type CanvasNow, type CanvasQuestion } from "../canvas";
+import type { Artifact } from "../model";
+import { useQuizCanvas } from "../useQuizCanvas";
+import { MathText } from "./MathText";
+import { QuestionSource, scrollTo } from "./paper";
+import { AnsweredQuestion, QuestionEditor, ReplaceForm, type EditState } from "./QuizView";
+
+/** The code of a cancelled operation (google.rpc): the person's own Stop, not a failure. */
+const CANCELLED = 1;
+/** Keys that scroll a page; pressing one takes the page back from Follow. */
+const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
+
+/**
+ * A quiz while it is written (preview `liveView`): the frame first — how many questions, how hard, its parts — with a
+ * place per question, each filled as the server stores it. Its owner reads, edits, and asks for another question
+ * meanwhile; Stop keeps what is written, Continue writing goes on from it. The page never scrolls by itself: Follow
+ * keeps the question being written in view until the person scrolls. `onHold`: a question is open in its form, so the
+ * page keeps this view even when the quiz has been finished under it.
+ */
+export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold?: (held: boolean) => void }) {
+  const w = useMessages(workText);
+  const t = w.live;
+  const f = useMessages(flowText);
+  const { state, run, generating, canStop, stop, goOn, edit, again, hold } = useQuizCanvas(a);
+  const [open, setOpen] = useState<EditState | null>(null);
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLElement>(null);
+  const finished = !generating && !!a.revision;
+  const now = canvasNow(state, run.steps, generating ? "generating" : finished ? "finished" : "stopped");
+  const interrupted = now.kind === "stopped" && !!run.operation?.error && run.operation.error.code !== CANCELLED;
+  const [following, setFollowing] = useFollow(root, now.kind === "writing" || now.kind === "rewriting" ? state.questions[now.n - 1]?.key : undefined);
+  useSaid(now, state.questions.length ? writtenCount(state) : 0);
+
+  // Before the first question: the step the run is at (a document it reads, the search), as everywhere else.
+  const step = [...flowSteps(f, run.steps, () => undefined)].reverse().find((s) => s.live)?.label;
+  const line = lineOf(t, now, interrupted, step ?? w.run.making({ noun: w.kinds.QUIZ.noun }));
+  const facts = [
+    state.requested ? plural(state.requested, "question") : "",
+    state.difficulty ? w.quiz.difficulties[state.difficulty] : "",
+    t.scored,
+  ].filter(Boolean);
+
+  const attempt = async (work: () => Promise<unknown>, failure?: string) => {
+    setBusy(true);
+    try {
+      await work();
+      return true;
+    } catch (error) {
+      toast(failure ?? errorMessage(error), { tone: "danger", ...(failure ? { description: errorMessage(error) } : {}) });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const openForm = (q: CanvasQuestion) => {
+    const now = q.question;
+    setAsking(null);
+    setOpen({ id: q.key, isNew: false, q: now?.q ?? "", options: now?.options ?? ["", "", "", ""], answer: Math.max(0, now?.answer ?? 0), explain: now?.explain ?? "", err: "" });
+    hold(q.key);
+    onHold?.(true);
+  };
+  const closeForm = () => {
+    setOpen(null);
+    hold(null);
+    onHold?.(false);
+  };
+  const save = async (q: CanvasQuestion, form: EditState) => {
+    const line = (s: string) => s.trim().replace(/\s+/g, " ");
+    const saved = await attempt(() => edit(q, { q: line(form.q), options: form.options.map(line), answer: form.answer, explain: line(form.explain) }));
+    // Not saved: the form stays open with what was typed.
+    if (!saved) return;
+    closeForm();
+    toast(w.quiz.saved);
+  };
+  const ask = async (q: CanvasQuestion) => {
+    if (q.edited && !(await confirm({ title: t.replaceEditedTitle, description: t.replaceEditedText, confirmLabel: w.quiz.replaceGo, tone: "danger" }))) return;
+    if (q.question) setAsking(asking === q.key ? null : q.key);
+    else void attempt(() => again(q, ""));
+  };
+
+  return (
+    <section className="quiz-live" aria-label={t.label} aria-busy={generating} ref={root}>
+      <div className="quiz-live__bar">
+        <p className="quiz-live__now">
+          {generating ? <Spinner size="sm" aria-hidden /> : finished ? <Check className="i i-sm" aria-hidden /> : interrupted ? <CircleAlert className="i i-sm" aria-hidden /> : <Square className="i i-sm" aria-hidden />}
+          <span>{line}</span>
+        </p>
+        {generating ? (
+          <>
+            <Button size="sm" variant="ghost" className="quiz-live__follow" aria-pressed={following} onPress={() => setFollowing(!following)}>
+              <Eye className="i" aria-hidden />
+              <span>{t.follow}</span>
+            </Button>
+            <Button size="sm" variant="secondary" isDisabled={!canStop} isPending={busy} onPress={() => void attempt(stop)}>
+              <Square className="i" aria-hidden />
+              {w.run.stop}
+            </Button>
+          </>
+        ) : finished ? null : (
+          <Button size="sm" variant="primary" isPending={busy} isDisabled={!!open} onPress={() => void attempt(goOn, t.goOnFailed)}>
+            <Pencil className="i" aria-hidden />
+            {t.goOn}
+          </Button>
+        )}
+      </div>
+      <p className="quiz-live__frame">
+        {facts.map((fact) => (
+          <span key={fact}>{fact}</span>
+        ))}
+        {state.parts.length ? <span translate="no">{state.parts.join(" · ")}</span> : null}
+      </p>
+      <ol className="quiz-list" translate="no">
+        {state.questions.map((q, i) => (
+          <li key={q.key} data-place={q.key}>
+            {open?.id === q.key ? (
+              <QuestionEditor key={open.id} initial={open} index={i} onSave={(form) => void save(q, form)} onCancel={closeForm} />
+            ) : (
+              <Place
+                question={q}
+                n={i + 1}
+                generating={generating}
+                locked={!!open}
+                onEdit={() => openForm(q)}
+                onAsk={() => void ask(q)}
+                form={
+                  asking === q.key ? (
+                    <ReplaceForm
+                      onSubmit={(note) => {
+                        setAsking(null);
+                        void attempt(() => again(q, note)).then((asked) => asked && announce(t.askedAgain));
+                      }}
+                      onCancel={() => setAsking(null)}
+                    />
+                  ) : null
+                }
+              />
+            )}
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
+type LiveText = (typeof workText)["vi"]["live"];
+
+function lineOf(t: LiveText, now: CanvasNow, interrupted: boolean, preparing: string): string {
+  switch (now.kind) {
+    case "writing":
+      return t.writing(now);
+    case "rewriting":
+      return t.rewriting(now.n);
+    case "checking":
+      return t.checking;
+    case "saving":
+      return t.saving;
+    case "finished":
+      return t.finished;
+    case "stopped":
+      return interrupted ? t.interrupted(now) : t.stopped(now);
+    case "preparing":
+      return preparing;
+  }
+}
+
+/** One place of the quiz: waiting, being written, or its question with how it stands and what can be done to it. */
+function Place({ question: q, n, generating, locked, form, onEdit, onAsk }: { question: CanvasQuestion; n: number; generating: boolean; locked: boolean; form: ReactNode; onEdit: () => void; onAsk: () => void }) {
+  const { live: t, quiz } = useMessages(workText);
+  const writing = generating && q.state === "writing";
+  const number = <span className="quiz-q__n">{n}</span>;
+  if (!q.question)
+    return (
+      <div className={clsx("card quiz-q", writing ? "" : "quiz-q--wait")} aria-busy={writing || undefined}>
+        <div className="quiz-q__head">
+          {number}
+          <p className="quiz-q__wait" translate="yes">
+            {writing ? <Spinner size="sm" aria-hidden /> : null}
+            <span>{writing ? t.writingThis : q.state === "failed" ? t.failed : generating ? t.waiting : t.notWritten}</span>
+          </p>
+          {q.state === "failed" ? (
+            <Button size="sm" variant="ghost" isDisabled={locked} onPress={onAsk}>
+              <RefreshCw className="i" aria-hidden />
+              {t.retry}
+            </Button>
+          ) : null}
+        </div>
+        {writing ? (
+          <>
+            <Skeleton className="skeleton--line" style={{ width: "70%" }} />
+            <Skeleton className="skeleton--line" style={{ width: "45%" }} />
+          </>
+        ) : null}
+      </div>
+    );
+  const status = q.again
+    ? { label: writing ? t.writingAgain : t.again, tone: "accent" as const }
+    : q.edited
+      ? { label: t.edited, tone: "accent" as const }
+      : q.kept
+        ? { label: t.kept, tone: "warning" as const }
+        : q.state === "done"
+          ? { label: t.checked, tone: "success" as const }
+          : { label: generating ? t.checkingThis : t.unchecked, tone: "default" as const };
+  return (
+    <div className={clsx("card quiz-q", q.again && "is-replaced")} aria-busy={writing || undefined}>
+      <div className="quiz-q__head">
+        {number}
+        <div className="quiz-q__text">
+          <MathText text={q.question.q} />
+        </div>
+        <div className="quiz-q__acts" role="group" aria-label={`${quiz.question} ${n}`} translate="yes">
+          <IconButton icon={Pencil} tip={quiz.edit} size="sm" onPress={onEdit} isDisabled={locked} />
+          <IconButton icon={RefreshCw} tip={quiz.regenerate} size="sm" onPress={onAsk} isDisabled={locked || q.again} />
+        </div>
+      </div>
+      <AnsweredQuestion question={q.question} />
+      <div className="quiz-q__foot" translate="yes">
+        <QuestionSource source={q.question.source} />
+        <StatusChip label={status.label} tone={status.tone} variant="tertiary" size="sm" dot />
+      </div>
+      {form}
+    </div>
+  );
+}
+
+/**
+ * Follow the assistant: while on, the place being written (`place`) is brought into view each time it changes. Off until
+ * asked for, and off again as soon as the person scrolls: the page is theirs.
+ */
+function useFollow(root: React.RefObject<HTMLElement | null>, place: string | undefined): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    if (!on) return;
+    const leave = () => setOn(false);
+    const keys = (e: KeyboardEvent) => {
+      if (SCROLL_KEYS.has(e.key) && !(e.target as Element).closest?.("input, textarea, button, [role='menu']")) leave();
+    };
+    window.addEventListener("wheel", leave, { passive: true });
+    window.addEventListener("touchmove", leave, { passive: true });
+    window.addEventListener("keydown", keys);
+    return () => {
+      window.removeEventListener("wheel", leave);
+      window.removeEventListener("touchmove", leave);
+      window.removeEventListener("keydown", keys);
+    };
+  }, [on]);
+  useEffect(() => {
+    if (!on || !place) return;
+    const el = root.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(place)}"]`);
+    if (el) scrollTo(el);
+  }, [on, place, root]);
+  return [on, useCallback((next: boolean) => setOn(next), [])];
+}
+
+/** Tells screen readers when the work changes — writing, checking, stopped — never each question's number. */
+function useSaid(now: CanvasNow, written: number) {
+  const { live: t } = useMessages(workText);
+  const said = useRef<CanvasNow["kind"] | null>(null);
+  useEffect(() => {
+    if (said.current === now.kind) return;
+    const first = said.current === null;
+    said.current = now.kind;
+    if (now.kind === "writing") announce(t.writingStarted);
+    else if (now.kind === "checking") announce(t.checking);
+    // A page opened on a stopped quiz shows it; only stopping it here is news.
+    else if (now.kind === "stopped" && !first) announce(t.stopped({ done: written, total: now.total }));
+  }, [now, written, t]);
+}
