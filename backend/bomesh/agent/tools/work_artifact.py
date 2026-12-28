@@ -1,4 +1,5 @@
-"""What the tools that start a Work artifact share (``create_quiz``, ``create_report``).
+"""What the tools that start or change a Work artifact share (``create_quiz``,
+``create_report``, ``revise_artifact``).
 
 Such a tool validates what the model sent, asks the request-scoped
 ``WorkCreator`` port once and reports the started artifact; it never writes
@@ -7,13 +8,21 @@ content and holds no database access.
 
 from __future__ import annotations
 
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Mapping
 from uuid import UUID, uuid5
 
 from bomesh.agent import StartedArtifact
 from bomesh.agent.models import ToolResult
 from bomesh.agent.tools import ToolInvocation, safe_tool_failure
 from bomesh.errors import FailedPrecondition, InvalidArgument
+
+
+def template_lines(templates: Mapping[str, str]) -> str:
+    """The templates a tool offers, for its description: ``key: summary`` each."""
+
+    if not templates:
+        return "no template is offered"
+    return "; ".join(f"{key}: {summary}" for key, summary in templates.items())
 
 
 def failure(message: str, outcome: str) -> ToolResult:
@@ -82,4 +91,4 @@ def _is_uuid(value: str) -> bool:
     return True
 
 
-__all__ = ["call_request_id", "document_problem", "failure", "start_artifact"]
+__all__ = ["call_request_id", "document_problem", "failure", "start_artifact", "template_lines"]

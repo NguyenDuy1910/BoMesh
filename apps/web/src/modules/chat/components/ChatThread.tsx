@@ -22,15 +22,16 @@ import { useAppear } from "@/lib/appear";
 import { textOf, useMessages as useCatalogMessages } from "@/lib/i18n";
 import { useOpened } from "@/lib/lazy";
 import { useWorkspace } from "@/lib/workspace";
-import { confirmLeaveFileEdit, fileNameOf, fileViewOf, revisionNumber, showNewVersion, startRevising, useArtifact, useComposerFiles, useFileDrop, useRevising, type Artifact } from "@/modules/artifacts";
+import { confirmLeaveFileEdit, fileNameOf, fileViewOf, invalidateArtifact, revisionNumber, showNewVersion, startRevising, useArtifact, useComposerFiles, useFileDrop, useRevising, type Artifact } from "@/modules/artifacts";
 import { isSheetView } from "@/modules/artifacts/model";
 import { ConversationMenu, useConversationProject } from "@/modules/projects";
 import { useMySpaces } from "@/modules/spaces";
 
 import { chatKeys, submitFeedback, updateConversation, type ConversationScope, type Message } from "../api";
-import { useConversation, useMessages, useShareSummary } from "../queries";
+import { isDefaultMode } from "../newChat";
+import { useConversation, useMessages, useModes, useShareSummary } from "../queries";
 import { openAnswerCitation, openFoundSource } from "../open";
-import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
+import { dismissTurn, sendTurn, sentFiles, stopTurn, useLiveArtifacts, useLiveShape, useStreamingConversation, type AnswerAttempt, type SentFile } from "../runtime";
 import { buildThread, RETRY_MODIFIER, type AnswerView, type ThreadRow } from "../thread";
 import type { AnswerMarker, FoundSource, Turn } from "../turn";
 import { Composer, setDraft } from "./Composer";
@@ -88,6 +89,8 @@ export function ChatThread({ id }: { id: string }) {
   const conversation = useConversation(id);
   const messages = useMessages(id);
   const live = useLiveShape(id);
+  const liveArtifacts = useLiveArtifacts(id);
+  const { modes } = useModes();
   const streamingIn = useStreamingConversation();
   const showSteps = useShowWorkSteps();
   const project = useConversationProject(conversation.data?.name);
@@ -122,6 +125,22 @@ export function ChatThread({ id }: { id: string }) {
   const rows = useMemo(() => turns.flatMap((t) => t.rows), [turns]);
   const storedByName = useMemo(() => new Map((messages.data ?? []).map((m) => [m.name ?? "", m])), [messages.data]);
   const streamingHere = streamingIn === id;
+  /* Work this conversation changed after making it: linked by more than one answer (stored, or the one streaming now,
+     which names a work as `revise_artifact` starts changing it). Kept as one joined key so its Set keeps its identity
+     across renders and the memoized answers don't re-render for nothing. */
+  const revisedKey = useMemo(() => {
+    const links = new Map<string, number>();
+    const named = [...(messages.data ?? []).flatMap((m) => (m.role === "ASSISTANT" ? (m.artifacts ?? []) : [])), ...(liveArtifacts ? liveArtifacts.split("\n") : [])];
+    for (const a of named) links.set(a, (links.get(a) ?? 0) + 1);
+    return [...links].flatMap(([a, n]) => (n > 1 ? [a] : [])).sort().join("\n");
+  }, [messages.data, liveArtifacts]);
+  const revised = useMemo(() => new Set(revisedKey ? revisedKey.split("\n") : []), [revisedKey]);
+  /* A work a later message links again is being changed: read it again (its cached copy may say ready), so its cards
+     show the change running and poll until it lands. */
+  useEffect(() => {
+    for (const a of revised) void invalidateArtifact(queryClient, ws, a);
+  }, [revised, queryClient, ws]);
+  const modeTitle = conv?.mode && !isDefaultMode(modes, conv.mode) ? modes.find((m) => m.key === conv.mode)?.title : undefined;
   const busy = !!streamingIn;
   const error = conversation.error ?? messages.error;
   const loading = conversation.isPending || (messages.isPending && !live);
@@ -188,7 +207,18 @@ export function ChatThread({ id }: { id: string }) {
       dismissTurn(id);
       scrolling.current.pin = true;
       setPinned(true);
-      return sendTurn(queryClient, { workspace: ws, conversation: id, ...input });
+      return sendTurn(queryClient, {
+        workspace: ws,
+        conversation: id,
+        ...input,
+        /* The turn may have started a change of work it doesn't name (`revise_artifact` on work an earlier answer
+           made): every work of the conversation is read again, so its cards show the change and poll until it lands. */
+        onSettled: (turn) => {
+          input.onSettled?.(turn);
+          const stored = queryClient.getQueryData<Message[]>(chatKeys.messages(ws, id)) ?? [];
+          for (const a of new Set([...turn.artifacts, ...stored.flatMap((m) => m.artifacts ?? [])])) void invalidateArtifact(queryClient, ws, a);
+        },
+      });
     },
     [streamingIn, id, queryClient, ws, t],
   );
@@ -423,6 +453,7 @@ export function ChatThread({ id }: { id: string }) {
       scoped,
       activeCite: null,
       activeArtifact,
+      revised,
       onCite: rowHandlers.cite,
       onOpenArtifact: rowHandlers.openFile,
       onRetry: rowHandlers.retry,
@@ -441,6 +472,13 @@ export function ChatThread({ id }: { id: string }) {
     <div className="split chat-split">
       <PageChrome
         title={conv ? title : undefined}
+        extra={
+          modeTitle ? (
+            <span className="chat-mode-chip" translate="no">
+              {modeTitle}
+            </span>
+          ) : undefined
+        }
         crumbs={crumbs}
         actions={
           conv ? (

@@ -42,6 +42,7 @@ from bomesh.agent.turn import run_turn
 from bomesh.errors import FailedPrecondition, InvalidArgument, PermissionDenied
 from bomesh.iam.authorizer import Principal
 from bomesh.services.agent_runtime.work_creator import ArtifactWorkCreator
+from bomesh.services.artifacts.report import layout_schema
 from bomesh.services.kernel.context import RequestContext
 
 pytestmark = pytest.mark.asyncio
@@ -85,12 +86,21 @@ class FakeWorkCreator:
         )
 
 
+#: The report templates the runtime offers (``ListArtifactTemplates`` kind DRAFT), by key.
+TEMPLATES = {"course": "Course report", "project": "Project report", "thesis": "Thesis", "internship": "Internship"}
+
+
+def _tool() -> CreateReport:
+    return CreateReport(templates=TEMPLATES, layout_schema=layout_schema())
+
+
 def _arguments(**overrides: Any) -> dict[str, Any]:
     return {
         "title": "Normal forms in relational design",
         "type": "auto",
         "document_ids": [LECTURE.id],
         "draft_document_id": None,
+        "layout": None,
         "requirements": None,
         **overrides,
     }
@@ -134,7 +144,7 @@ def _turn(*resources: ResourceRef) -> TurnContext:
 
 def _session(transport: ScriptedResponsesTransport, creator: FakeWorkCreator | None) -> Session:
     registry = ToolRegistry()
-    registry.register(CreateReport())
+    registry.register(_tool())
     configuration = SessionConfiguration(max_model_turns=4, max_tool_rounds=2)
     # No sandbox: the tool does not need one.
     return Session(
@@ -221,23 +231,17 @@ async def test_a_draft_that_is_not_a_document_of_the_turn_is_refused_before_the_
     assert creator.requests == []
 
 
-async def test_the_type_is_auto_or_a_profile_key() -> None:
+async def test_the_type_is_auto_or_a_template_key() -> None:
     creator = FakeWorkCreator()
 
-    for type_ in ("Thesis", "khóa luận", "2nd-year", "", "a" * 33, "course report"):
+    for type_ in ("Thesis", "khóa luận", "lesson_plan", "", "course report"):
         _, outputs, _ = await _run(creator, _arguments(type=type_), LECTURE)
-        assert outputs == [
-            "Tool error: type must be auto or the key of a report type, such as course, project, thesis or "
-            "internship (lowercase letters, digits, - and _, at most 32 characters)."
-        ]
+        assert outputs[0].startswith("Tool error:"), outputs
     assert creator.requests == []
 
-    # A profile added to the report skill later needs no change in the tool.
-    for type_ in ("auto", "course", "project", "thesis", "internship", "lesson_plan", "a" * 32):
+    for type_ in ("auto", *TEMPLATES):
         await _run(creator, _arguments(type=type_), LECTURE)
-    assert [request.type for request in creator.requests] == [
-        "auto", "course", "project", "thesis", "internship", "lesson_plan", "a" * 32,
-    ]
+    assert [request.type for request in creator.requests] == ["auto", *TEMPLATES]
 
 
 @pytest.mark.parametrize(
@@ -284,7 +288,7 @@ async def test_the_request_id_is_one_per_call_of_a_turn() -> None:
     creator = FakeWorkCreator()
     session = _session(ScriptedResponsesTransport([]), creator)
     turn = _turn(LECTURE)
-    tool = CreateReport()
+    tool = _tool()
 
     for on, call_id in ((turn, "call_1"), (turn, "call_1"), (turn, "call_2"), (replace(turn, id="turn_other"), "call_1")):
         await tool.handle(_invocation(session, on, call_id, resources=(LECTURE,)))
@@ -308,7 +312,7 @@ async def test_sources_come_from_the_steps_resources_not_the_live_turn() -> None
     session = _session(ScriptedResponsesTransport([]), creator)
     turn = _turn(LECTURE)
     turn.add_resources((PAPER, DRAFT))
-    tool = CreateReport()
+    tool = _tool()
 
     later = await tool.handle(_invocation(session, turn, "call_1", resources=(LECTURE,), document_ids=[PAPER.id]))
     draft = await tool.handle(
@@ -341,6 +345,9 @@ class RecordingArtifacts:
             id=UUID("00000000-0000-4000-8000-0000000000bb"),
             target=f"workspaces/{workspace_id}/artifacts/{ARTIFACT_ID}",
         )
+
+    async def templates(self, ctx: Any, workspace_id: UUID, *, kind: str | None = None) -> Any:
+        return tuple(SimpleNamespace(kind="DRAFT", key=key, instructions=f"Report: {key}") for key in TEMPLATES)
 
 
 def _port(service: RecordingArtifacts, ctx: RequestContext, workspace: UUID) -> ArtifactWorkCreator:

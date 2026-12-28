@@ -1,7 +1,7 @@
 /* ═══════════════ Step rail (modules/flow) ═══════════════
    A run's steps as the chat shows a turn's work; the rows, dots, live label and document cards are chat.css
-   (.chat-flow, .chat-step, .chat-think, .chat-docs). Here: the one-line form a card shows. */
+   (.chat-flow, .chat-step, .chat-think, .chat-docs). Here: the one-line form a Work card's chip shows. */
 
-/* The compact rail: the live step (or the idle line) with the dots, in the card's own type, nothing to hover. */
+/* The compact rail: the live step (or the idle line) with the dots, in the chip's own type, nothing to hover. */
 .flow-rail--compact { gap: 8px; min-height: 0; margin: 0; padding: 0; font-size: 13px; line-height: 18px; }
 .flow-rail--compact .chat-think { --d: 8px; }

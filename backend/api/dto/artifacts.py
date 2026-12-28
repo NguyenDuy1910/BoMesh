@@ -27,6 +27,8 @@ from bomesh.db.models import Artifact, Item
 from bomesh.errors import InvalidArgument
 from bomesh.services.artifacts.artifact_store import ARTIFACT_STATE, artifact_name
 from bomesh.services.artifacts.artifacts import KIND
+from bomesh.services.artifacts.quiz import LETTERS
+from bomesh.services.artifacts.quiz_paper import QuizAnswer, QuizGradesRecord, QuizPaperRecord
 from bomesh.services.artifacts.records import (
     ArtifactRecord,
     ArtifactUpdate,
@@ -105,6 +107,7 @@ class ArtifactMessage(ProtoMessage):
     update_time: Timestamp | None = None
     delete_time: Timestamp | None = None
     purge_time: Timestamp | None = None
+    library_item: str | None = None
     generation_instructions: str | None = None
 
 
@@ -222,6 +225,9 @@ def artifact_message(record: ArtifactRecord) -> ArtifactMessage:
         update_time=record.update_time,
         delete_time=record.delete_time,
         purge_time=record.purge_time,
+        library_item=(
+            item_name(ws, record.library_item) if record.library_item is not None else None
+        ),
     )
 
 
@@ -407,6 +413,106 @@ def parse_revision(value: str, workspace_id: UUID, artifact_id: UUID, *, field: 
     return int(number)
 
 
+# -- Taking a quiz ------------------------------------------------------------------------------
+
+#: An option of a quiz question by its letter.
+Choice = Literal["A", "B", "C", "D"]
+
+
+class QuizPaperQuestionMessage(ProtoMessage):
+    """``QuizPaperQuestion``. Output only."""
+
+    number: int
+    topic: str | None = None
+    text: str
+    options: list[str]
+    cited: bool
+
+
+class QuizPaperMessage(ProtoMessage):
+    """``QuizPaper`` (ReadQuizPaper). Output only."""
+
+    revision: str
+    questions: list[QuizPaperQuestionMessage]
+
+
+class QuizAnswerMessage(ProtoMessage):
+    question: int = Field(ge=1)
+    choice: Choice | None = None
+
+
+class GradeQuizRequest(ProtoMessage):
+    revision: str
+    answers: list[QuizAnswerMessage]
+
+
+class QuizSourceMessage(ProtoMessage):
+    label: str
+    uri: str
+
+
+class QuizGradeMessage(ProtoMessage):
+    """``QuizGrade``. Output only."""
+
+    question: int
+    correct: bool
+    correct_choice: Choice
+    explanation: str
+    source: QuizSourceMessage | None = None
+
+
+class GradeQuizResponse(ProtoMessage):
+    revision: str
+    grades: list[QuizGradeMessage]
+
+
+def quiz_paper_message(record: QuizPaperRecord) -> QuizPaperMessage:
+    return QuizPaperMessage(
+        revision=revision_name(record.workspace_id, record.artifact_id, record.revision),
+        questions=[
+            QuizPaperQuestionMessage(
+                number=question.number,
+                topic=question.topic or None,
+                text=question.text,
+                options=list(question.options),
+                cited=question.cited,
+            )
+            for question in record.questions
+        ],
+    )
+
+
+def quiz_answers(request: GradeQuizRequest) -> list[QuizAnswer]:
+    """GradeQuiz's answers as typed input: a choice becomes its option index."""
+    return [
+        QuizAnswer(
+            question=answer.question,
+            choice=LETTERS.index(answer.choice) if answer.choice is not None else None,
+        )
+        for answer in request.answers
+    ]
+
+
+def grade_quiz_response(record: QuizGradesRecord) -> GradeQuizResponse:
+    return GradeQuizResponse(
+        revision=revision_name(record.workspace_id, record.artifact_id, record.revision),
+        grades=[
+            QuizGradeMessage(
+                question=grade.question,
+                correct=grade.correct,
+                correct_choice=LETTERS[grade.correct_choice],  # type: ignore[arg-type]
+                explanation=grade.explanation,
+                source=(
+                    QuizSourceMessage(label=grade.source.label, uri=grade.source.href)
+                    if grade.source is not None
+                    else None
+                ),
+            )
+            for grade in record.grades
+        ],
+    )
+
+
 # -- Filters and orderings ---------------------------------------------------------------------
 
 
@@ -458,11 +564,14 @@ __all__ = [
     "ArtifactRevisionMessage",
     "ArtifactTemplateMessage",
     "CommitArtifactRequest",
+    "GradeQuizRequest",
+    "GradeQuizResponse",
     "ListArtifactRevisionsResponse",
     "ListArtifactTemplatesResponse",
     "ListArtifactsResponse",
     "PublishArtifactRequest",
     "PublishArtifactResponse",
+    "QuizPaperMessage",
     "ReviseArtifactRequest",
     "RollbackArtifactRequest",
     "UndeleteArtifactRequest",
@@ -471,8 +580,11 @@ __all__ = [
     "artifact_message",
     "artifact_template_message",
     "artifact_update",
+    "grade_quiz_response",
     "new_artifact",
     "parse_revision",
+    "quiz_answers",
+    "quiz_paper_message",
     "revision_message",
     "template_kind_filter",
 ]

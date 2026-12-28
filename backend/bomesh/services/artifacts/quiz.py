@@ -30,6 +30,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import unicodedata
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Annotated, Any
@@ -80,6 +81,38 @@ _KEY_SEPARATOR = re.compile(r"^\s*[—–:-]\s*")
 #: A number an option starts with: ``12``, ``-3,5``, ``0.25`` (a unit may follow).
 _LEADING_NUMBER = re.compile(r"^[-−]?\d+(?:[.,]\d+)?(?![\d.,]*\d)")
 _REQUEST_LINE = re.compile(r"^\s*(questions|difficulty|focus)\s*:\s*(.*?)\s*$", re.IGNORECASE)
+#: An option that points at other options. Options are shuffled, so such an option means
+#: nothing on the printed paper. Letters are matched upper-case only: ``cả a và b`` is
+#: algebra, ``cả A và B`` names options.
+_POINTS_AT_OPTIONS = re.compile(
+    r"(?i:\b(?:all|none|both|neither|any)\s+of\s+the\s+(?:above|previous|preceding|others|other\s+(?:options|answers|choices))\b)"
+    r"|(?i:\ball\s+the\s+above\b)"
+    r"|(?i:^(?:all|none|both|neither)\s+of\s+these\W*$)"
+    r"|(?i:\b(?:both|neither|either|only))\s+[A-D]\s*(?:,\s*[A-D]\s*)*(?i:and|or|nor|&)\s+[A-D]\b"
+    r"|\b[A-D]\s*(?:,\s*[A-D]\s*)*(?i:and|&)\s+[A-D]\s+(?i:are\s+(?:both\s+)?(?:correct|true|right|wrong|false))"
+    r"|(?i:\btất\s+cả\s+(?:(?:các|những)\s+)?(?:đáp\s+án|phương\s+án|ý|câu\s+trả\s+lời|câu|lựa\s+chọn)\s+(?:trên|đã\s+nêu|kể\s+trên|đều)\b)"
+    r"|(?i:\btất\s+cả\s+đều\s+(?:đúng|sai)\b)"
+    r"|(?i:\bkhông\s+(?:có\s+)?(?:đáp\s+án|phương\s+án|ý|câu\s+trả\s+lời|câu|lựa\s+chọn)\s+nào\b)"
+    r"|(?i:\bcả\s+(?:hai|ba|bốn)\s+(?:đáp\s+án|phương\s+án|ý|câu|lựa\s+chọn)\s*(?:trên|đều|$))"
+    r"|(?i:\b(?:cả|chỉ))\s+[A-D]\s*(?:,\s*[A-D]\s*)*(?i:và|lẫn)\s+[A-D]\b"
+    r"|\b[A-D]\s*(?:,\s*[A-D]\s*)*(?i:và|lẫn)\s+[A-D]\s+(?i:đều|cùng)\b"
+    r"|(?i:\b(?:đáp\s+án|phương\s+án|lựa\s+chọn))\s+[A-D]\s*(?i:và|,)\s*[A-D]\b"
+)
+#: An explanation that names an option by its letter or its place ("option B", "đáp án
+#: đúng là C", "the second option", "phương án thứ hai", "B. …" at its start). The paper
+#: prints the options shuffled, so such a reference points at the wrong one. Narrow on
+#: purpose: a letter only after one of these words, and upper-case (``answer a question``,
+#: ``vitamin D`` pass).
+_NAMES_OPTION = re.compile(
+    r"(?i:\b(?:options?|answers?|choices?|đáp\s+án|phương\s+án|lựa\s+chọn|câu\s+trả\s+lời|ý)"
+    r"(?:\s+(?:đúng|sai|correct|right|wrong|incorrect))?(?:\s+(?:là|is|was))?)\s*\(?[A-D]\)?(?![\w'’])"
+    r"|(?i:\b(?:first|second|third|fourth|last)\s+(?:option|answer|choice)s?\b)"
+    r"|(?i:\b(?:đáp\s+án|phương\s+án|lựa\s+chọn|câu\s+trả\s+lời)\s+(?:thứ\s+(?:nhất|hai|ba|tư|bốn|[1-4])|đầu\s+tiên|cuối\s+cùng)\b)"
+    r"|^\(?[A-D]\)?\s*(?:[.:)–—-]\s|(?i:(?:is|là|đúng|sai)\b))"
+)
+#: A correct option this many times as long as the longest other one, and this many
+#: characters longer, gives the answer away by its length.
+_LONGER_RATIO, _LONGER_BY = 1.5, 20
 
 
 def _not_bool(value: Any) -> Any:
@@ -174,8 +207,9 @@ class QuizSource:
 class QuizQuestion:
     """One valid question: four distinct options, one answer, and its source.
 
-    ``source`` is ``None`` for a question no passage grounds: one written from
-    general knowledge for a topic the library holds nothing about.
+    ``source`` is ``None`` only for a stored question no passage grounds: one
+    its owner wrote, or one an earlier version wrote from general knowledge.
+    Every question the model writes now rests on a passage it was sent.
     """
 
     topic: str
@@ -194,11 +228,35 @@ class ModelQuestion(BaseModel):
     topic: str = ""
     question: str
     options: list[str]
-    #: Index (0-3) of the correct option.
+    #: Index (0-3) of the correct option: exactly one.
     answer: _Number
     explanation: str = ""
     #: Number of the source passage the question is grounded in (1-based, as sent).
     passage: _Number | None = None
+
+
+#: The rules :func:`review_questions` checks, by the code it reports.
+RULES = (
+    "malformed",  # no text or explanation, not exactly four non-empty options
+    "answer",  # not exactly one answer index 0-3
+    "duplicate_options",  # two options equal once Unicode (NFC), spacing and case are normalised
+    "passage",  # no passage, or one that was not sent in this run
+    "points_at_options",  # an option such as "all of the above" or "cả A và B"
+    "explanation_names_option",  # the explanation names an option by letter or place
+)
+
+
+@dataclass(frozen=True, slots=True)
+class Reviewed:
+    """One entry of the model's answer: the question it makes, or the rule it breaks."""
+
+    #: What the model wrote, as parsed JSON (shown to it again when it rewrites the question).
+    entry: Any
+    question: QuizQuestion | None
+    #: The code of :data:`RULES` the entry breaks (``None`` with a question).
+    rule: str | None
+    #: The number of the question this one replaces, when the model was asked to rewrite some.
+    number: int | None = None
 
 
 # -- Passages -----------------------------------------------------------------------------------
@@ -278,17 +336,29 @@ def parse_questions(
     text: str,
     sources: Sequence[QuizSource],
     kept: Mapping[str, QuizSource | None] | None = None,
-    *,
-    ungrounded: bool = False,
 ) -> list[QuizQuestion]:
-    """The valid questions of the model's answer, in its order; ``[]`` when it is not JSON.
+    """The questions of the model's answer that keep every rule, in its order (:func:`review_questions`)."""
+    return [reviewed.question for reviewed in review_questions(text, sources, kept) if reviewed.question]
 
-    ``sources[n - 1]`` is the source of passage ``n``. A question is kept only
-    with a non-empty text and explanation, four distinct non-empty options, an
-    answer index 0-3 and a passage that was sent — or, when revising, a text
-    unchanged from the previous revision (``kept``, by :func:`question_key`),
-    which keeps that revision's source. ``ungrounded`` (a topic was asked, no
-    document) also keeps a question without a passage: it then has no source.
+
+def review_questions(
+    text: str,
+    sources: Sequence[QuizSource],
+    kept: Mapping[str, QuizSource | None] | None = None,
+) -> list[Reviewed]:
+    """Every entry of the model's answer, in its order, with its question or the rule it
+    breaks (:data:`RULES`); ``[]`` when the answer is not JSON.
+
+    ``sources[n - 1]`` is the source of passage ``n``: the passages sent in this
+    run, so a passage number outside them is refused. A question needs a
+    non-empty text and explanation, exactly four non-empty options that differ
+    once Unicode form (NFC), spacing and case are normalised (the four places
+    A-D are its option ids, unique by construction), exactly one answer index
+    0-3, and a passage. A new question also needs options that stand alone (no
+    "all of the above", "cả A và B": the paper shuffles them) and an explanation
+    that names no option by letter or place. A text unchanged from the revision
+    being revised (``kept``, by :func:`question_key`) keeps that revision's
+    source and is the owner's or was checked before: only its form is checked.
     Links, ``/doc/`` paths and passage markers the model wrote are removed; a
     topic is never numbered.
     """
@@ -297,16 +367,22 @@ def parse_questions(
     entries = data.get("questions") if isinstance(data, dict) else data
     if not isinstance(entries, list):
         return []
-    questions: list[QuizQuestion] = []
+    reviewed: list[Reviewed] = []
     for entry in entries:
+        number = entry.get("number") if isinstance(entry, dict) else None
+        number = number if isinstance(number, int) and not isinstance(number, bool) else None
         try:
             raw = ModelQuestion.model_validate(entry)
-        except ValidationError:
+        except ValidationError as error:
+            answer = any(detail["loc"][:1] == ("answer",) for detail in error.errors())
+            reviewed.append(Reviewed(entry, None, "answer" if answer else "malformed", number))
             continue
-        question = _question(raw, sources, kept, ungrounded)
-        if question is not None:
-            questions.append(question)
-    return questions
+        result = _question(raw, sources, kept)
+        if isinstance(result, str):
+            reviewed.append(Reviewed(entry, None, result, number))
+        else:
+            reviewed.append(Reviewed(entry, result, None, number))
+    return reviewed
 
 
 def requested_count(text: str) -> int | None:
@@ -364,29 +440,32 @@ def written_questions(partial: str) -> int:
     return count
 
 
-
 def _question(
     raw: ModelQuestion,
     sources: Sequence[QuizSource],
     kept: Mapping[str, QuizSource | None],
-    ungrounded: bool,
-) -> QuizQuestion | None:
+) -> QuizQuestion | str:
+    """The question ``raw`` makes, or the code of the rule it breaks."""
     text = _NUMBERED.sub("", _plain(raw.question))
     options = [_LEADING_LETTER.sub("", _plain(option)) for option in raw.options]
     explanation = _plain(raw.explanation)
     if not text or not explanation or len(options) != len(LETTERS) or not all(options):
-        return None
-    if len({option.casefold() for option in options}) != len(LETTERS):
-        return None
+        return "malformed"
     if not 0 <= raw.answer < len(LETTERS):
-        return None
+        return "answer"
+    if len({_comparable(option) for option in options}) != len(LETTERS):
+        return "duplicate_options"
     key = question_key(text)
-    source = kept.get(key)
-    if key not in kept:
-        if raw.passage is not None and 1 <= raw.passage <= len(sources):
-            source = sources[raw.passage - 1]
-        elif not ungrounded:
-            return None
+    if key in kept:
+        source = kept[key]
+    elif raw.passage is None or not 1 <= raw.passage <= len(sources):
+        return "passage"
+    elif any(_POINTS_AT_OPTIONS.search(_nfc(option)) for option in options):
+        return "points_at_options"
+    elif _NAMES_OPTION.search(_nfc(explanation)):
+        return "explanation_names_option"
+    else:
+        source = sources[raw.passage - 1]
     return QuizQuestion(
         topic=topic_heading(raw.topic),
         text=text,
@@ -395,6 +474,23 @@ def _question(
         explanation=explanation,
         source=source,
     )
+
+
+def answer_stands_out(question: QuizQuestion) -> bool:
+    """Whether the correct option is so much longer than every other that its length gives it away."""
+    correct = len(question.options[question.answer])
+    longest = max(len(option) for index, option in enumerate(question.options) if index != question.answer)
+    return correct >= _LONGER_RATIO * longest and correct - longest >= _LONGER_BY
+
+
+def _nfc(value: str) -> str:
+    """One line in Unicode's composed form (a model may write Vietnamese decomposed)."""
+    return " ".join(unicodedata.normalize("NFC", value).split())
+
+
+def _comparable(option: str) -> str:
+    """What makes two options the same answer: composed form, spacing and case aside."""
+    return _nfc(option).casefold()
 
 
 def arrange(question: QuizQuestion) -> QuizQuestion:
@@ -672,11 +768,14 @@ __all__ = [
     "ANSWER_KEY_HEADINGS",
     "DIFFICULTIES",
     "QUESTIONS_HEADING",
+    "RULES",
     "SOURCE_CHARACTERS",
     "ModelQuestion",
     "QuizQuestion",
     "QuizSettings",
     "QuizSource",
+    "Reviewed",
+    "answer_stands_out",
     "choose_passages",
     "highlight_param",
     "link_labels",
@@ -685,6 +784,7 @@ __all__ = [
     "read_quiz",
     "reader_href",
     "render_quiz",
+    "review_questions",
     "stored_sources",
     "topic_heading",
     "without_unreadable",

@@ -48,19 +48,13 @@
     const bad = step.state === 'FAILED';
     return row({ icon: bad ? ICON.FAILED : ICON[step.kind] || 'check', label: labelHtml(step) + (step.count ? ' ' + countHtml(step) : ''), bad, body: o.docs === false ? '' : docsHtml(step), cls: o.cls });
   }
-  /** The rail: every step in order. o.compact: only the live step (or the last one), for a card. o.fallback: the live
-      words while no step has arrived yet ("Making the quiz"). o.docs: false hides the document cards. */
+  /** The rail: every step in order. o.live: a live row while no step runs; o.fallback: its words, also while no step has
+      arrived yet ("Making the quiz"). o.docs: false hides the document cards. */
   function rail(steps, o = {}) {
     const list = steps || [];
-    let rows;
-    if (o.compact) {
-      const live = list.find(s => s.state === 'RUNNING') || list.at(-1);
-      rows = live ? [stepRow(live, { ...o, docs: false })] : [row({ live: true, label: esc(o.fallback || 'Working on it') })];
-    } else {
-      rows = list.map(s => stepRow(s, o));
-      if (!rows.length || (o.live && !list.some(s => s.state === 'RUNNING'))) rows.push(row({ live: true, label: esc(o.fallback || 'Working on it') }));
-    }
-    return `<div class="${cx('chat-flow', o.compact && 'chat-flow--compact', o.cls)}">${rows.join('')}</div>`;
+    const rows = list.map(s => stepRow(s, o));
+    if (!rows.length || (o.live && !list.some(s => s.state === 'RUNNING'))) rows.push(row({ live: true, label: esc(o.fallback || 'Working on it') }));
+    return `<div class="${cx('chat-flow', o.cls)}">${rows.join('')}</div>`;
   }
   /** The live step now, if any. */
   const current = steps => (steps || []).find(s => s.state === 'RUNNING') || null;

@@ -102,7 +102,7 @@ body { --frame-h: 100dvh; container: app / inline-size; position: relative; heig
 .nav-item.is-ancestor { font-weight: 500; color: var(--foreground); }
 .nav-item.is-ancestor .i { color: var(--accent-soft-foreground); }
 .sidebar :is(.nav-item, .sidebar__group-toggle, .ws-switch, .user-button, .side-search):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
-/* Work rows mark their space with its colour (features/work.js). */
+/* A work page marks its space with its colour (WorkItemPage; preview features/work.js). */
 .space-dot { width: 10px; height: 10px; border-radius: 3px; flex: none; margin: 0 3px; }
 
 .user-button { display: flex; align-items: center; gap: 8px; width: 100%; height: 44px; padding: 0 8px; border-radius: var(--radius-lg); text-align: left; min-width: 0; transition: background-color var(--dur-fast); }
@@ -146,7 +146,7 @@ body { --frame-h: 100dvh; container: app / inline-size; position: relative; heig
    row follows it. One gutter (--page-px: 32 px desktop, 24 px tablet, 16 px phone) for every width, so switching pages never
    moves the left edge.
    - .page            centered: dashboards, entity and mixed pages (Overview, a collection, a request) — 1200 px.
-   - .page--narrow    form: settings, forms and one focused list (Settings, New request, New work, Search) — 800 px.
+   - .page--narrow    form: settings, forms and one focused list (Settings, New request, Search) — 800 px.
    - .page--wide      workspace: tables, card grids, boards and split workbenches (Browse, Library, Studio, People, Activity,
                       the Requests queue, Spaces, Work, platform tables) — the whole width between the gutters.
    - .page--canvas    canvas: the Knowledge map — full width; the page fills the screen and the canvas pans (atlas.css).

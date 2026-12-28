@@ -133,15 +133,6 @@
   /** A score out of 10, one decimal at most ("7,5" in Vietnamese). */
   const outOf10 = (right, total) => (total ? Math.round((right / total) * 100) / 10 : 0);
 
-  function quizOptions(f, ctx) {
-    const staff = WORKFLOWS[ctx.workflow]?.audience === 'staff';
-    f.opts.count ??= staff ? 8 : 5; f.opts.mix ??= 'balanced';
-    return `<div class="field"><span class="label" id="qo-count">Number of questions</span>${seg({ value: f.opts.count, options: [[5, '5'], [8, '8'], [10, '10']], act: 'quiz-opt', data: { k: 'count' }, label: 'Number of questions' })}</div>
-      <div class="field"><span class="label">Difficulty</span>${seg({ value: f.opts.mix, options: [['easy', 'Easy', 'leaf'], ['balanced', 'Balanced', 'scale'], ['hard', 'Hard', 'zap']], act: 'quiz-opt', data: { k: 'mix' }, label: 'Difficulty' })}</div>
-      <div class="field"><span class="label">Question type</span><div class="t-sm">Multiple choice · 4 answers · one correct</div></div>
-      <div class="field">${staff ? alertBox('accent', 'For students — publish when ready', 'You review and edit every question first. Students see nothing until you publish.') : alertBox('default', 'Private practice', 'Only you see it. Each answer is checked right away, with its source.')}</div>`;
-  }
-  A['quiz-opt'] = el => { const f = ui('workNew'); f.opts[el.dataset.k] = el.dataset.k === 'count' ? +el.dataset.value : el.dataset.value; refresh(); };
   function quizTitle(ctx) {
     const docs = ctxDocs(ctx); if (!docs.length) return 'Quiz';
     if (ctx.workflow === 'practice-quiz') { const s = subjectsLine(docs); return ctx.options?.format === 'exam' ? inLang(`Mock exam — ${s}`, `Thi thử — ${s}`) : inLang(`Practice — ${s}`, `Luyện tập — ${s}`); }
@@ -671,10 +662,9 @@
         : btn('New quiz', { v: 'primary', icon: 'plus', act: 'quiz-new', data: { id: w.id } }))
         + btn(a.retry ? 'Take the whole quiz' : 'Take it again', { icon: 'refresh', act: 'quiz-start', data: { id: w.id } });
     } else {
-      const canGuide = workflowsFor(sp).some(f => f.id === 'study-guide');
       const canAsk = !!A['rq-ask-staff'] && !!sp && !isSpaceStaff(sp);
-      actions = [canGuide && btn(missed.length ? 'Make a study guide on what I missed' : 'Make a study guide', { v: 'primary', icon: 'book', act: 'quiz-guide', data: { id: w.id } }),
-        canAsk && btn('Ask the teaching team', { icon: 'message', act: 'quiz-ask', data: { id: w.id } }),
+      actions = [missed.length && btn('Go over what I missed', { v: 'primary', icon: 'message', act: 'quiz-go-over', data: { id: w.id } }),
+        canAsk && btn('Ask the teaching team', { icon: 'users', act: 'quiz-ask', data: { id: w.id } }),
         w.data.attemptsAllowed !== 1 && btn('Try again', { icon: 'retry', act: 'quiz-start', data: { id: w.id } })].filter(Boolean).join('');
     }
     const meta = [`${right} of ${total} right`, a.retry ? 'Missed questions' : formatLabel(a.format || 'exam'), rel(a.at)].map(s => `<span>${esc(s)}</span>`).join('<span aria-hidden="true">·</span>');
@@ -695,13 +685,13 @@
       </article>`;
   }
   A['quiz-filter'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; take(w).filter = el.dataset.value; refresh(); };
-  /** A student's study guide on what they missed goes through Work's setup in the course. */
-  A['quiz-guide'] = el => {
-    const w = X.work.byId(el.dataset.id), a = w && X.work.myAttempt(w); if (!w) return;
-    const missed = a ? missedOf(w, a) : [];
-    const docs = [...new Set(missed.map(q => q.cite?.item).filter(Boolean))];
-    const short = w.title.split(' — ')[0];
-    A['work-start']({ dataset: { workflow: 'study-guide', space: w.space, docs: (docs.length ? docs : w.sources).join(','), title: missed.length ? `${short} — what I missed` : `${short} — study guide`, from: missed.length ? w.id : '' } });
+  /** A student goes over what they missed in New chat's default mode: the quiz's documents and its space chosen, the
+      missed questions in the box, not sent. */
+  A['quiz-go-over'] = el => {
+    const w = X.work.byId(el.dataset.id), a = w && X.work.myAttempt(w); if (!w || !a) return;
+    const missed = missedOf(w, a).slice(0, 5); if (!missed.length) return;
+    const q = [inLang(`Explain the questions I missed in “${w.title}”:`, `Giải thích những câu mình làm sai trong “${w.title}”:`), ...missed.map(m => `- ${m.q}`)].join('\n');
+    go(X.chatModes.href('', { docs: w.sources || [], space: w.space || '', q }));
   };
   A['quiz-ask'] = el => {
     const w = X.work.byId(el.dataset.id), a = w && X.work.myAttempt(w); if (!w) return;
@@ -787,60 +777,40 @@
     return [`${inLang('Name', 'Họ và tên')}: ........................................`, '', ...paper, '', inLang('Answer key', 'Đáp án'), ...qs.flatMap((q, i) => [keyLine(q, i), `   ${srcLine(q)}`])];
   }
 
-  /* ═══════════════ What the results say (the Work page; New chat's Practice starts) ═══════════════ */
-  /** My whole-quiz attempts, oldest first (a redo of the missed ones is a round of its own and doesn't count). */
-  const wholeTries = w => (w.data?.attempts || []).filter(a => a.user === me().id && !a.retry);
-  /** Topics I keep missing: every question of my latest whole try at each of my practice quizzes, by topic, weakest first.
-      Only topics with a miss; the readable documents the missed questions cite are where to practise them. */
-  function weakTopics() {
-    const by = new Map(); let quizzes = 0;
-    (D.works || []).filter(w => isPractice(w) && mine(w) && w.status === 'ready').forEach(w => {
-      const a = wholeTries(w).at(-1); if (!a) return;
-      quizzes++;
-      attemptQs(w, a).forEach(q => {
-        if (!q.topic) return;
-        if (!by.has(q.topic)) by.set(q.topic, { topic: q.topic, right: 0, total: 0, docs: new Set(), from: new Set() });
-        const t = by.get(q.topic);
-        t.total++;
-        if (isRight(q, answerOf(a, q))) t.right++; else { if (q.cite?.item) t.docs.add(q.cite.item); t.from.add(w.id); }
-      });
-    });
-    const rows = [...by.values()].filter(t => t.right < t.total)
-      .map(t => ({ topic: t.topic, right: t.right, total: t.total, missed: t.total - t.right, quizzes: t.from.size, docs: [...t.docs].filter(X.work.readable) }))
-      .sort((a, b) => a.right / a.total - b.right / b.total || b.missed - a.missed);
-    return { quizzes, rows };
+  /* ═══════════════ Changes asked for in the conversation (ReviseArtifact through `revise_artifact`) ═══════════════
+     The quiz-writing skill's instruction lines — `Replace: N` (one new question in place of question N, every other
+     question as stored), more questions, one removed — simulated with the questions the documents hold (the same set
+     `New question in its place` draws on): nothing is invented, and what the set can't give is said instead.
+     `pick*` decides what would change (the agent says it); `apply` makes the change, a new revision. */
+  const RANK = { easy: 0, medium: 1, hard: 2 };
+  /** Question n (1-based) as the paper numbers it, or null. */
+  const questionAt = (w, n) => (w.data?.questions || [])[n - 1] || null;
+  const unused = w => { const used = new Set((w.data?.questions || []).map(q => q.q)); return poolOf(w.sources, w.data?.from).filter(q => !used.has(q.q)); };
+  /** The question that would take question n's place: harder / easier than it when asked, the same topic first. */
+  function pickReplace(w, n, level) {
+    const cur = questionAt(w, n); if (!cur) return null;
+    const r = RANK[cur.difficulty] ?? 1, fits = q => (level === 'harder' ? (RANK[q.difficulty] ?? 1) > r : level === 'easier' ? (RANK[q.difficulty] ?? 1) < r : true);
+    const list = unused(w).filter(fits);
+    return list.find(q => q.topic === cur.topic) || list[0] || null;
   }
-  /** For the people who teach a course: the most-missed question of each published quiz they can edit, under 60% correct. */
-  function classMisses() {
-    return (D.works || []).filter(w => w.kind === 'quiz' && !isPractice(w) && w.status === 'published' && X.work.canEdit(w) && w.data?.stats?.attempts).map(w => {
-      const by = w.data.stats.byQuestion || [], qs = w.data.questions || [], i = by.length ? by.indexOf(Math.min(...by)) : -1;
-      return i >= 0 && qs[i] && by[i] < 0.6 ? { w, q: qs[i], n: i + 1, rate: by[i] } : null;
-    }).filter(Boolean).sort((a, b) => a.rate - b.rate);
+  /** Up to k more questions, in the order a balanced quiz takes them. */
+  const pickAdd = (w, k) => unused(w).slice(0, k);
+  /** Applies a change: { replace: n, with } · { add: [questions] } · { remove: n }. */
+  function apply(w, change) {
+    const qs = w.data.questions, s = w.data.stats;
+    if (change.replace) { const i = change.replace - 1; qs[i] = { id: uid('q'), ...clone(change.with) }; if (s?.byQuestion && i < s.byQuestion.length) s.byQuestion[i] = null; }
+    else if (change.add) qs.push(...change.add.map(q => ({ id: uid('q'), ...clone(q) })));
+    else if (change.remove) { const i = change.remove - 1; qs.splice(i, 1); s?.byQuestion?.splice(i, 1); }
+    X.work.save(w);
   }
-  X.quizReview = { weakTopics, classMisses };
-  /** A quiz on its Work card (core/sketch.js thumb): the paper's first question with its first two options. */
-  function quizSheet(w) {
-    const q = visibleQs(w)[0]; if (!q) return {};
-    return { heading: `1. ${q.q}`, lines: (q.options || []).slice(0, 2).map((o, i) => `${'ABCD'[i]}. ${o}`) };
-  }
-  /** The tone behind it: the template's it was set up from — a mock exam red, hard questions green, the rest amber. */
-  const quizTone = w => (w.options?.format === 'exam' ? 'red' : w.options?.mix === 'hard' ? 'green' : 'amber');
-  /** What a quiz waits on from me (the Work page's Continue): a paper I left halfway, a practice quiz I made but haven't
-      taken, a course quiz still open for me. */
-  function quizWaiting(w) {
-    const n = visibleQs(w).length; if (!n) return null;
-    if (isPractice(w) && mine(w) && w.status === 'ready') {
-      const t = take(w);
-      if (t.mode === 'taking') {
-        const round = roundQs(w, t), done = round.filter(q => t.answers[q.id] != null).length, mins = minutesOf(w, t);
-        const left = mins ? Math.max(1, Math.ceil((mins * 60000 - (t.elapsed || 0)) / 60000)) : 0;
-        return { state: inLang('In progress', 'Đang làm dở'), detail: [`${done} of ${round.length} answered`, left ? `${left} min left` : ''].filter(Boolean), action: 'Continue', pct: round.length ? done / round.length : 0 };
-      }
-      if (!wholeTries(w).length) return { state: 'Not taken yet', detail: [plural(n, 'question'), formatOf(w) === 'exam' ? `Mock exam ${minutesOf(w)} min` : 'Practice'], action: 'Start' };
-      return null;
-    }
-    if (w.status === 'published' && !X.work.canEdit(w) && !X.work.myAttempt(w) && !(w.due && w.due < Date.now())) return { state: 'To do', detail: [plural(n, 'question'), w.due ? `Due ${fmtDateTime(w.due)}` : ''].filter(Boolean), action: 'Take quiz' };
-    return null;
+  X.quiz = { questionAt, pickReplace, pickAdd, apply, topicSet };
+  /** Where the viewer stands on a quiz, for its Work grid card's pill (features/work.js `cardStatus`): the question they
+      are on while taking it, their last score once submitted, else Not taken. */
+  function quizStanding(w) {
+    const t = take(w);
+    if (t.mode === 'taking') { const qs = roundQs(w, t), n = qs.filter(q => t.answers[q.id] != null).length; return { label: `Question ${Math.min(n + 1, qs.length)}/${qs.length}`, tone: 'accent' }; }
+    const a = X.work.myAttempt(w);
+    return a ? { label: `${a.score}/${a.total}`, tone: 'success' } : { label: 'Not taken', tone: 'default' };
   }
 
   WORK_KINDS.quiz = {
@@ -849,8 +819,7 @@
     library: w => { const s = topicSet(w.options?.focus || w.title || ''); return s?.grounded ? [s.doc] : []; },
     // The request as the person made it (its run shows it as their message): count, difficulty, and how it's taken.
     request: w => { const o = w.options || {}; return [o.count === 'auto' ? '' : plural(o.count || 8, 'question'), MIX[o.mix], hasRecipe(w) ? (o.format === 'exam' ? `Mock exam ${o.minutes || 15} min` : 'Practice') : ''].filter(Boolean); },
-    options: quizOptions, title: quizTitle, generate: generateQuiz, render: renderQuiz, actions: quizActions, summary: quizSummary, sheet: quizSheet, tone: quizTone, waiting: quizWaiting,
-    cardLabel: w => (isPractice(w) ? formatLabel(w.options?.format || 'practice') : 'Quiz'),
+    title: quizTitle, generate: generateQuiz, render: renderQuiz, actions: quizActions, summary: quizSummary, standing: quizStanding,
     journey: quizJourney, panel: askPanel, isEmpty: data => !data.questions?.length,
     // The paper and its answer sheet take a wider page; a private quiz's cover and graded paper are one focused column.
     // The quiet way on to other jobs shows with the graded paper, never mid-paper.
@@ -933,15 +902,6 @@
     const sections = keys.map(k => [k, buildSection(k, banks, { depth, from: o.from })]).filter(([, s]) => s).map(([k, s], i) => ({ id: 's' + (i + 1), key: k, title: TITLE[k], html: s.html, cites: s.cites, ...(s.items ? { items: s.items } : {}), v: 0 }));
     return { depth, check, sections };
   }
-  function guideOptions(f) {
-    f.opts.depth ??= 'full'; f.opts.check ??= true;
-    const from = f.opts.from && X.work.byId(f.opts.from);
-    return `${from ? `<div class="field">${alertBox('accent', 'Focused on what you missed', `Starts with the questions you got wrong in ${esc(from.title)}.`)}</div>` : ''}
-      <div class="field"><span class="label">Depth</span>${seg({ value: f.opts.depth, options: [['quick', 'Quick summary'], ['full', 'Full guide']], act: 'guide-opt', data: { k: 'depth' }, label: 'Depth' })}<div class="description">${f.opts.depth === 'quick' ? 'A paragraph and the key terms.' : 'Summary, key terms and a worked example.'}</div></div>
-      <div class="field">${switchRow({ title: 'Include check-yourself questions', desc: 'A few open questions to test your understanding.', on: f.opts.check, act: 'guide-opt-check' })}</div>`;
-  }
-  A['guide-opt'] = el => { ui('workNew').opts[el.dataset.k] = el.dataset.value; refresh(); };
-  A['guide-opt-check'] = () => { const f = ui('workNew'); f.opts.check = !f.opts.check; refresh(); };
   const guideTitle = ctx => { const docs = ctxDocs(ctx); return docs.length ? `${subjectsLine(docs)} — study guide` : 'Study guide'; };
   /** Sections as written; key terms as cards (term, definition, source) and self-check questions whose answer opens on demand. */
   function sectionBody(s) {
@@ -985,10 +945,10 @@
   function guideActions(w, ctx) {
     // Made in New chat (no space): the quiet line under the guide offers Quiz and the other jobs instead.
     if (!w.space) return '';
-    const flows = workflowsFor(ctx.sp).map(f => f.id);
-    const wf = flows.includes('practice-quiz') ? ['practice-quiz', 'Practice quiz from this'] : flows.includes('quiz') && ctx.isStaff ? ['quiz', 'Make a quiz from this'] : null;
+    // A quiz from the guide's documents, made in its space (Practice: the staff's quiz for students, a member's practice).
+    const p = X.chatModes?.quizIn(ctx.sp);
     // Downloads live in ⋯ with every other kind of work.
-    return wf ? btn(wf[1], { icon: 'target', act: 'work-start', data: { workflow: wf[0], space: w.space || '', docs: w.sources.join(',') } }) : '';
+    return p ? btn(p.staff ? 'Make a quiz from this' : 'Practice quiz from this', { icon: 'target', href: X.chatModes.href(p.mode, { docs: w.sources, space: w.space }) }) : '';
   }
   const sup = (html, cs) => String(html).replace(/\[(\d+)\]/g, (m, n) => (cs[n - 1] ? `<sup>[${n}]</sup>` : ''));
   const guideHtml = w => (w.data.sections || []).map(s => `<h2>${esc(s.title)}</h2>${sup(s.html, s.cites || [])}${s.cites?.some(Boolean) ? `<p><small>${s.cites.map((c, i) => (c ? `[${i + 1}] ${esc(docById(c.item)?.name || '')}, ${esc(X.cite.where(c))} — “${esc(c.quote)}”` : '')).filter(Boolean).join('<br>')}</small></p>` : ''}`).join('');
@@ -997,10 +957,8 @@
 
   WORK_KINDS.guide = {
     label: 'Study guide', icon: 'book', noun: 'study guide', making: 'Making your study guide', made: 'Wrote the study guide', isEmpty: data => !data.sections?.length,
-    options: guideOptions, title: guideTitle, generate: generateGuide, render: renderGuide, actions: guideActions,
+    title: guideTitle, generate: generateGuide, render: renderGuide, actions: guideActions,
     summary: w => `${plural(w.data?.sections?.length || 0, 'section')}${w.data?.depth === 'quick' ? ' · quick summary' : ''}`,
-    // On its Work card: the guide's first section — its heading and first lines.
-    sheet: w => { const first = (w.data?.sections || [])[0]; return first ? { heading: first.title, lines: [X.work.textOf(first.html)] } : {}; },
     exportHtml: guideHtml, exportLines: guideLines,
   };
 })();

@@ -101,6 +101,11 @@ def artifact_collection_id(workspace_id: UUID, user_id: UUID) -> UUID:
     return uuid5(NAMESPACE_URL, f"{_NS}:artifact-collection:{workspace_id}:{user_id}")
 
 
+def artifact_copy_id(workspace_id: UUID, artifact_id: UUID) -> UUID:
+    """The stable ID of an artifact's copy in its owner's My files (``item_model.md`` §4.5)."""
+    return uuid5(NAMESPACE_URL, f"{_NS}:artifact-copy:{workspace_id}:{artifact_id}")
+
+
 def item_content_key(item: Item) -> str:
     """The object key of the content a Document shows (its current revision or pending upload).
 
@@ -1131,6 +1136,7 @@ __all__ = [
     "Cohort",
     "ItemService",
     "artifact_collection_id",
+    "artifact_copy_id",
     "catalog_visibility",
     "collection_subtree",
     "descendants",

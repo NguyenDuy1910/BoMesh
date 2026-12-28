@@ -5,7 +5,7 @@ import { useMemo } from "react";
 
 import { artifactsText } from "@/i18n/messages/artifacts";
 import { resourceId } from "@/lib/api/client";
-import { textOf, useMessages } from "@/lib/i18n";
+import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { listRootCollections, testItemPermissions, type Item } from "@/modules/knowledge/api";
 
@@ -82,30 +82,20 @@ export function useRevisionStructure(artifact: string, n: number, { enabled = tr
   });
 }
 
-export interface PublishTarget {
-  item: Item;
-  personal: boolean;
-}
-
-/** Collections the caller may add documents to (`items.create`), plus "My files". */
+/** Shared collections the caller may add documents to (`items.create`). Never My files: it already holds the artifact's
+ *  copy (item_model.md §4.5), so publishing there would only add a second document. */
 export function usePublishTargets({ enabled = true }: { enabled?: boolean } = {}) {
-  const { id, member } = useWorkspace();
+  const { id } = useWorkspace();
   return useQuery({
     queryKey: artifactKeys.publishTargets(id),
     enabled,
     staleTime: 60_000,
-    queryFn: async (): Promise<PublishTarget[]> => {
-      // The caller's own "My files" only (other people's, which an admin may write to, aren't read nor offered).
-      const roots = (await listRootCollections(id, { personalCollection: member?.personalCollection })).filter((base) => base.access !== "LOCKED" && base.state !== "DELETED");
+    queryFn: async (): Promise<Item[]> => {
+      const roots = (await listRootCollections(id)).filter((base) => base.access !== "LOCKED" && base.state !== "DELETED");
       const allowed = await Promise.all(
         roots.map(async (base) => (await testItemPermissions(id, resourceId(base.name), ["items.create"]).catch((): string[] => [])).includes("items.create")),
       );
-      const targets = roots.filter((_, i) => allowed[i]).map((item) => ({ item, personal: item.itemType === "PERSONAL" }));
-      const personal = member?.personalCollection;
-      if (personal && !targets.some((t) => t.item.name === personal)) {
-        targets.push({ item: { name: personal, displayName: textOf().nav.myFiles, itemKind: "COLLECTION", itemType: "PERSONAL", collection: {} }, personal: true });
-      }
-      return targets.sort((a, b) => Number(a.personal) - Number(b.personal));
+      return roots.filter((_, i) => allowed[i]);
     },
   });
 }

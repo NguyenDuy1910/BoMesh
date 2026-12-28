@@ -25,7 +25,6 @@ route('/w/:code', { page: 'wsLink', mode: 'auth', title: 'Workspace link' });
 route('/spaces', { page: 'spaces', mode: 'workspace', nav: 'spaces', title: 'Spaces', module: 'spaces', simLoad: true });
 route('/space/:id', { page: 'space', mode: 'workspace', nav: 'space', title: 'Space', module: 'spaces', simLoad: true });
 route('/work', { page: 'work', mode: 'workspace', nav: 'work', title: 'Work', module: 'work', simLoad: true });
-route('/work/new', { page: 'workNew', mode: 'workspace', nav: 'work', title: 'New work', module: 'work' });
 route('/work/:id', { page: 'workItem', mode: 'workspace', nav: 'work', title: 'Work', module: 'work', bare: true });
 route('/requests', { page: 'requests', mode: 'workspace', nav: 'requests', title: 'Requests', module: 'requests', simLoad: true });
 route('/requests/new', { page: 'requestNew', mode: 'workspace', nav: 'requests', title: 'New request', module: 'requests' });
@@ -87,6 +86,9 @@ const REDIRECTS = [
   [/^\/connections$/, () => '/studio?tab=sources&view=accounts'],
   [/^\/bases$/, () => '/studio?tab=collections'],
   [/^\/bases\/([^/]+)$/, (m, q) => `/studio/collections/${m[1]}${Object.keys(q).length ? '?' + new URLSearchParams(q) : ''}`],
+  // Work's "new work" flow was retired: work is made in New chat. A quiz opens Practice, a draft Report, anything else Ask —
+  // with the documents (`docs` → `doc`) and the space; nothing else of the old address is kept.
+  [/^\/work\/new$/, (m, q) => '/chat?' + new URLSearchParams(Object.entries({ mode: { quiz: 'practice', 'practice-quiz': 'practice', draft: 'report' }[q.workflow], doc: q.docs, space: q.space }).filter(([, v]) => v))],
 ];
 
 function parseHash() {

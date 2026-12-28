@@ -238,7 +238,9 @@ Nothing is parsed, contextualized, embedded or indexed, and no workflow
 starts — uploading 100 files creates 100 pending documents and zero runs,
 whichever collection they land in. Analysis is a separate, explicit
 `CreateIngestionRun` (`api_design.md` §6), started by a person, an API client
-or a Source schedule; a person may start one right after uploading. A
+or a Source schedule; a person may start one right after uploading. An
+artifact's copy in its owner's My files (`item_model.md` 4.5) is added the
+same way: each copy revision leaves it `PENDING` until a run processes it. A
 submission is analyzed before it is reviewed, so the reviewer decides on the
 assistant's classification and value assessment (`item_model.md` 4.7).
 Indexing is different: it happens only for published documents, and

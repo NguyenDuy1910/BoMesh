@@ -150,6 +150,9 @@ export interface AnswerProps {
   /** The source the panel shows, when it shows one of this answer. */
   activeCite: number | null;
   activeArtifact: string | null;
+  /** Work this conversation changed after making it (linked by more than one answer): its cards say Updating, then
+   *  when it changed. */
+  revised?: ReadonlySet<string>;
   /** A marker (or a source chip, without `marker`) was pressed: open what it cites. */
   onCite: (n: number, answer: AnswerView, marker?: AnswerMarker) => void;
   onOpenArtifact: (artifact: string) => void;
@@ -178,7 +181,7 @@ interface Shown {
 /** One answer (preview `aiInner`): steps, text with markers, states, files, sources, actions. Memoized: settled answers
  *  skip the per-frame renders of the one that streams. */
 export const Answer = memo(function Answer(props: AnswerProps) {
-  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource, latest } = props;
+  const { answer, title, showSteps, busy, scoped, activeCite, activeArtifact, revised, onCite, onOpenArtifact, onRetry, onContinue, onFeedback, onFeedbackComment, onOpenSource, latest } = props;
   const t = useMessages(chatText);
   const { workspace } = useWorkspace();
   const attempts: Shown[] = [...answer.earlier, answer];
@@ -365,7 +368,7 @@ export const Answer = memo(function Answer(props: AnswerProps) {
           <span>{t.message.moreWithAccess}</span>
         </p>
       ) : null}
-      {!streaming ? <ArtifactCards artifacts={shown.artifacts} activeArtifact={activeArtifact} onOpen={onOpenArtifact} /> : null}
+      {!streaming ? <ArtifactCards artifacts={shown.artifacts} activeArtifact={activeArtifact} revised={revised} onOpen={onOpenArtifact} /> : null}
       {!streaming && visible.length ? (
         <div className="chat-sources" role="group" aria-label={t.message.sources}>
           {visible.map((s) => (

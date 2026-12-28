@@ -45,12 +45,14 @@ scope (collections plus the readable materials of `scope.spaces`: Collection
 materials as subtrees and Document materials as single documents, or every
 readable collection when the scope is empty) and the attachments, and reads the
 workspace's assistant settings (`instructions` and `answerLength` become the
-static `<workspace_instructions>` section; `capabilities.fileWork` off hides
-the sandbox tools, and the Work module off (`WorkspaceSettings.modules.work`)
-hides `create_quiz` and `create_report`). `ChatService` then loads,
+static `<workspace_instructions>` section) and the conversation's `mode` (see
+"Assistant modes": the mode's tools, narrowed by `capabilities.fileWork`, which
+hides the sandbox tools, and by the Work module (`WorkspaceSettings.modules.work`),
+which hides `create_quiz`, `create_report` and `revise_artifact`). `ChatService` then loads,
 concurrently and each in its
 own transaction, the conversation's referenced resources, this turn's
-attachments and its history, stores the user message
+attachments, its history and, when the turn offers `revise_artifact`, the
+conversation's Work artifacts, stores the user message
 (`ConversationService.start_turn`) and streams the reply.
 
 - **One reply, one response.** The agent samples once per step (a tool round
@@ -587,26 +589,34 @@ never writes the questions itself.
 
 - **Offered with the Work module.** `create_quiz` is registered with every
   agent (it needs no sandbox, so it is offered whether or not one is
-  available) and offered in a turn only while the workspace's Work module is
-  on, read from the workspace the converse request already opened. Its
+  available) and offered in a turn whose mode lists it, only while the
+  workspace's Work module is on, read from the workspace the converse request already opened. Its
   description says when to use it — a quiz, test, practice or review
   questions to take in the app, not a quiz as a file (file work with the
   `quiz-writing` skill) — that the generator writes every question with
-  the `quiz-writing` rules, and that every question is solved again by an
-  independent check before the quiz is shown.
+  the `quiz-writing` rules, checks them in code and solves every question
+  again by an independent check before the quiz is shown.
 - **Input.** `document_ids` (0–5 resource ids of documents among the step's
   resources, as `read_resource` resolves them: attached, referenced, or found
   by a search or a listing in an earlier step; a collection, a sandbox path or
   any other id is `invalid_input` before anything is created), `title`,
   `question_count` (1–40, the number the user names, or null — the web's
   *Auto*: no `Questions:` line, the generator writes as many as the material
-  supports), `difficulty` (`easy`, `balanced`, `hard`) and `focus` (text or
-  null).
+  supports), `difficulty` (`easy`, `balanced`, `hard`, or null),
+  `template` (the key of a QUIZ template, or null) and `focus` (text or null).
+  A template is expanded as its tile on the web did: its `Questions:` and
+  `Difficulty:` lines apply where `question_count` / `difficulty` are null
+  (difficulty otherwise `balanced`). In a conversation scoped to exactly one
+  space the caller is a member of, the quiz is made in that space (`space`,
+  audience `PRIVATE`). Practice versus timed mock exam is chosen on the
+  quiz's cover when it is taken (it was never server data).
 - **Documents or a topic.** With no document the quiz is on a topic alone and
   `focus` is required (neither is `invalid_input`). CreateArtifact then has no
   `sourceItems` and the `Focus:` line is the request: the generator searches
-  the library the member can read and marks what it writes from general
-  knowledge (an answer-key line without a link).
+  the library the member can read and grounds every question in a passage it
+  found; a topic the library holds nothing about fails the artifact with a
+  reason the member reads (`FAILED_PRECONDITION`), and the `practice` mode
+  tells the member to attach a document instead.
 - **One CreateArtifact, as the converse request.** The tool hands the
   validated request to the request-scoped `WorkCreator` port
   (`ArtifactWorkCreator`, built per turn by `AppRuntime.chat_service` from the
@@ -634,9 +644,10 @@ never writes the questions itself.
   "QUIZ", title, operation}`, `id` the artifact ID and `operation` its
   `operations/{id}`; an exported file's carries `{id, title, file_name,
   mime_type, revision, size_bytes, updated_at}`) and tells the model the
-  member already sees a quiz card. The writing and the independent solve run
-  as the artifact's operation; a failure there (no readable text, no question
-  that passes the check) is the artifact's `FAILED` state, not the turn's.
+  member already sees a quiz card. The writing, the code checks, the rewrites
+  and the independent solve run as the artifact's operation; a failure there
+  (no readable text, nothing in the library for the topic, no question that
+  passes) is the artifact's `FAILED` state, not the turn's.
 - **Linked to the answer.** The port remembers every artifact it started; when
   the turn is stored (`finish_turn`, also when it was interrupted or failed)
   they join the exported files in the assistant message's `artifacts[]` (the
@@ -665,16 +676,22 @@ file made in the sandbox stays file work.
   `^[a-z][a-z0-9_-]{0,31}$`, so a new profile needs no change in the tool),
   `document_ids` (0–10 documents of the step's resources to write from),
   `draft_document_id` (the user's own unfinished text to continue, a document
-  of the step's resources, or null) and `requirements` (the lecturer's or the
-  user's requirements, verbatim, or null). A collection, a sandbox path or an
+  of the step's resources, or null), `layout` (the page layout read from a
+  department's sample — the report header's `layout` keys `font`, `size`,
+  `line`, `top`, `bottom`, `left`, `right`, `page_number`, `header`, its
+  schema generated from the header model — or null) and `requirements` (the lecturer's or the
+  user's requirements and the agreed outline, verbatim, or null). `type` is
+  `auto` or the key of a DRAFT template. A collection, a sandbox path or an
   id the step does not have — as a document or as the draft — is
   `invalid_input` before anything is created.
 - **The request it makes.** `ArtifactResourceService.create` with `kind:
   DRAFT`, `displayName` = the title, `sourceItems` = the documents plus the
-  draft document (once) and `generationInstructions` = `Report: <type>`, then
-  `Continue: <draft item id>` when a draft was given, then the requirements as
-  written. The request lines come first: the server reads the first occurrence
-  of a key, so nothing in the requirements can replace them.
+  draft document (once) and `generationInstructions` written as the web's
+  report request did: the template's request lines (`Report: <type>`), then
+  `Layout: {…}` when a layout was given (validated against the header's
+  layout first), then `Continue: <draft item id>` when a draft was given, then
+  the requirements as written. The request lines come first: the server reads
+  the first occurrence of a key, so nothing in the requirements can replace them.
 - **Returns when writing starts.** The tool reports `data.artifact` = `{id,
   kind: "DRAFT", title, operation}` and tells the model to say in one sentence
   that the report is being written and is opened from its card. The web client
@@ -682,29 +699,116 @@ file made in the sandbox stays file work.
   by chapter (each saved as its own revision), checked and downloaded as Word.
   A run that fails or is cancelled is the artifact's state, not the turn's.
 
+## Assistant modes
+
+A conversation has one mode (`Conversation.mode`, set on CreateConversation,
+default `ask`, never changed). New chat's Ask, Practice and Report are three
+modes of the same agentic conversation: the user talks freely, every turn is
+a Converse turn, and a mode only chooses the turn's tools, adds its
+instructions and preloads its skills.
+
+- **A mode is data.** One Markdown file per mode
+  (`backend/bomesh/agent/modes/builtin/<name>.md`): YAML frontmatter `name`
+  (the key, the file's name), `title`, `description`, `placeholder` (New
+  chat shows them verbatim; Vietnamese built-ins), `order`, `requires`
+  (workspace modules), `tools` (the agent tools it offers), `skills` (skills
+  preloaded in full) and optional `templates` (`QUIZ` or `DRAFT`: the kind
+  whose ListArtifactTemplates entries are its starters), then the mode's
+  instructions as the body. A `ModeRegistry` merges `ModeSource`s like the
+  `SkillRegistry` (an earlier source wins a name clash, a malformed file is
+  logged and skipped, cached until reload); composing the agent fails when
+  a mode names a tool the runtime never registers or a skill that does not
+  exist, or when `ask` is missing. Adding a mode is adding a file: no code
+  names `practice` or `report`, and the web renders what
+  `WorkspaceAssistant.modes` lists.
+- **Built-ins.** `ask` (no body, no preloaded skill; its tools are every
+  tool Ask had — `knowledge_search`, `inspect_resource`, `read_resource`,
+  `create_quiz`, `create_report` and the sandbox tools — so Ask turns are
+  unchanged); `practice` (`requires: [work]`, templates `QUIZ`, tools
+  `knowledge_search`, `inspect_resource`, `read_resource`, `create_quiz`,
+  `revise_artifact`, preloads `quiz-writing`): a study partner that makes a
+  quiz, explains answers from their sources, changes questions with
+  `revise_artifact` and makes the next round on what was missed; `report`
+  (`requires: [work]`, templates `DRAFT`, tools as practice with
+  `create_report` instead of `create_quiz` plus `run_shell` and
+  `materialize_sandbox_resource` to read a sample's page layout, preloads
+  `student-report`): plans the outline with the user, starts the report, then
+  changes it section by section and paragraph by paragraph. Both ground every
+  fact on the sources and keep what is missing a `[CẦN BỔ SUNG: …]` gap.
+- **Available.** A mode is offered (`WorkspaceAssistant.modes`) when every
+  module it requires is on and, for a mode with templates, the workflow of
+  their kind (`quiz`, `draft` in `WorkspaceSettings.workflows`; none listed =
+  all on) is on. CreateConversation with a key that names no mode is
+  `INVALID_ARGUMENT`; with a mode not offered now — and every Converse of a
+  conversation whose mode is no longer offered — `FAILED_PRECONDITION`
+  `MODE_UNAVAILABLE`.
+- **Constant per conversation.** The turn's tools are the mode's `tools` in
+  registration order, narrowed by file work and the Work module; the body is
+  a `<mode>` section right after the base instructions, followed by one
+  `<skill name="…">` section with the full `SKILL.md` of each preloaded
+  skill; the `<skills>` index (with a sandbox) still lists every skill. A mode
+  without sandbox tools binds no sandbox and gets the chat budget, and its
+  conversation's files are not changed (`editArtifact` is
+  `FAILED_PRECONDITION`). Since the mode never changes, the request prefix
+  stays cacheable.
+- **The conversation's artifacts.** When the turn offers `revise_artifact`,
+  the turn's developer resource message lists the caller's Work artifacts
+  (every kind but `FILE`) that active answers of the conversation link
+  (`<artifacts>`: id, kind, title, state, revision), first linked first.
+  `read_resource` with such an id reads it through the Work port (owner only;
+  content from a source the owner cannot read now is `forbidden`): its state,
+  revision and current text — a quiz as numbered questions with options,
+  answer, explanation and source (the number `Replace: N` names), a report as
+  its outline (`§N`, which sections are empty or have gaps) and every block
+  numbered `N.B` (what `Write: N` and `Paragraph: N.B` name), other text as
+  stored with links printed as labels.
+- **`revise_artifact(artifact_id, instructions)`.** Generic over kinds: the
+  artifact must be listed for the turn (or started in it); the request lines
+  are taught by the mode and its skill, never by the tool. It calls
+  `ArtifactService.revise` through the Work port as the converse request
+  (`artifacts.revise`, owner only, `FAILED_PRECONDITION` while `GENERATING`,
+  audited `ReviseArtifact`), with `requestId` = UUIDv5 of the turn and the
+  call (`bomesh.agent.tools.revise_artifact` namespace), so executing the same
+  call again replays its operation. It reports the `artifact` tool progress
+  (`{id, kind, title, operation}`) and the answer links the artifact, so the
+  card follows the new revision.
+
 ## Skills
 
 A skill is a folder in the open Agent Skills layout: `SKILL.md` (YAML
-frontmatter `name` (kebab-case, the folder's name), `description` (when to use
-it), optional `version`, `tags` and `metadata` (`file_extensions`, `verify`)
-plus the instructions), and optional `scripts/`, `reference/`, `assets/`.
+frontmatter `name` (kebab-case, the folder's name), `description` (at most
+1024 characters: what it does, when to use it and, when a neighbour is
+confusable, when not), optional `license`, `compatibility`, `allowed-tools` and
+`metadata` — a string-to-string map whose recognized keys are
+`file_extensions` (comma-separated, e.g. `".xlsx, .xlsm"`) and `verify` (a
+script path inside the skill) — plus the instructions), and optional
+`scripts/`, `references/` (long material, each file linked directly from
+`SKILL.md`, no file linking onward) and `assets/` (data). Any other
+frontmatter field, or a non-string metadata value, fails validation.
 Built-in skills (`backend/bomesh/agent/skills/builtin/`: `xlsx`, `docx`,
 `pptx`, `pdf`, `data-analysis`) teach cheap inspection, the libraries to use,
 a quality checklist and a verification recipe (render with LibreOffice, look
 at the pages, recount, re-open), with mechanical helpers in `scripts/`. The
-built-in `quiz-writing` teaches writing grounded multiple-choice questions and
-laying a quiz out as a file; its question rules (grounding, one defensible
-answer solved before it is written, distractors, difficulty, explanation,
-language, formulas, a topic without documents) live only in its
-`reference/question-rules.md`, which QUIZ generation (`api_design.md`
-"Artifact") also reads from `runtime.skills()` into its prompt. The built-in
-`student-report` does the same for a student's academic document:
-`reference/writing-rules.md` (grounding, what stays a gap, style, coherence,
-references) and one profile per document type under `reference/types/` (a
-YAML header — the type's key, its name, the cover keys, the front parts, the
-number of chapters — and the structure the outline is planned with). Report
-generation reads both from `runtime.skills()`, so a new type of document is a
-new file there and no code.
+built-in `quiz-writing` teaches writing and reviewing grounded multiple-choice
+questions and laying a quiz out as a file; its description names its
+neighbours (`create_quiz` for a quiz taken in the app, `student-report`, the
+format skills for files without questions), and it is preloaded by the
+`practice` mode, so its `SKILL.md` stays a short procedure. Its question rules
+(grounding in retrieved passages only, one defensible answer, distractors and
+why, the three levels — quick check, mock exam, go deeper: purpose, thinking,
+mix, explanation — explanation, language, formulas) live only in its
+`references/question-rules.md`, which QUIZ generation (`api_design.md`
+"Artifact", "Quiz") also reads into its prompt; `references/examples.md` holds
+good and bad pairs in Vietnamese and English for the agent; the starts the app
+offers are data in its `assets/templates/`. The rules marked *checked* there
+are enforced by the generator's code, not only asked for. The built-in
+`student-report` does the same for a
+student's academic document: `references/writing-rules.md` (grounding, what
+stays a gap, style, coherence, references) and one profile per document type
+under `references/types/` (a YAML header — the type's key, its name, the
+cover keys, the front parts, the number of chapters — and the structure the
+outline is planned with). Report generation reads both from the built-in
+skill folder, so a new type of document is a new file there and no code.
 
 - **Sources and precedence.** A `SkillRegistry` merges `SkillSource`s (user,
   then organization, then built-in; the first wins a name clash), validates
@@ -715,10 +819,20 @@ new file there and no code.
   dropped with a warning). Every skill is copied read-only to
   `/skills/<name>/` when a container is bound, and the model loads one by
   reading `/skills/<name>/SKILL.md` with `read_resource` (or the shell). No
-  skill tool exists.
+  skill tool exists. The base instructions (`agent_base.md`, file work) ask
+  for every matching skill: a content skill (`quiz-writing`,
+  `student-report`) whenever the work writes or reviews its subject, in the
+  reply or in a file of any format, plus the format skill of each file built
+  or edited; minutes, CVs, letters and the like take the format skill alone,
+  and `student-report`'s description excludes them, defence slides and plain
+  reformatting.
 - **Observed.** The first read of a skill in a turn is recorded on the turn
   and reported as tool progress `{"skill": name}`; the client shows "Read the
   instructions" without the name.
+- **Trigger eval.** Whether the agent reads the right skill, and leaves it
+  alone on near misses, is measured outside CI through the agent itself
+  (`backend/eval/README.md` "Skill triggers"): every skill has at least three
+  prompts that must trigger it and three near misses.
 
 ## Web conversation client
 

@@ -331,7 +331,8 @@ async def test_a_topic_quiz_searches_the_library_and_the_search_lists_the_docume
 ) -> None:
     await index(runtime, sessions, scene.secret, ["The board approved the travel merger with Northwind."])
     merger = question("Which merger did the board approve?", options=["Northwind", "Contoso", "Fabrikam", "Litware"])
-    quiz_model(runtime, [merger, question("What is jet lag?", passage=None)])
+    partner = question("Who is the board's merger partner?", options=["Northwind", "Contoso", "Fabrikam", "Litware"])
+    quiz_model(runtime, [merger, partner])
     events = recorded(monkeypatch)
 
     operation = await start(scene, {"kind": "QUIZ", "generationInstructions": "Focus: travel merger"})

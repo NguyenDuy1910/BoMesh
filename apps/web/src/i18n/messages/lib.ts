@@ -202,6 +202,8 @@ const vi = {
       "A scanned source cannot be read right now: the service that reads text in pictures is not available. Try again later, or use a document whose text can be selected.":
         "Hiện chưa đọc được tài liệu dạng ảnh quét vì dịch vụ đọc chữ trong ảnh đang không dùng được. Hãy thử lại sau, hoặc dùng tài liệu có chữ bôi chọn được.",
       "None of the quiz's sources has text that can be read.": "Không tài liệu nào của bài luyện tập có văn bản đọc được.",
+      "The library has no passage about this topic to write a quiz from: attach a document or name the topic differently.":
+        "Thư viện không có đoạn nào về chủ đề này để tạo bài luyện tập: hãy đính kèm tài liệu hoặc gọi tên chủ đề theo cách khác.",
       "None of the report's sources has text that can be read.": "Không tài liệu nào của báo cáo có văn bản đọc được.",
       "The file to continue has no text that can be read.": "Tệp đang viết dở không có văn bản đọc được.",
       "Every section of the report already has text.": "Mọi mục của báo cáo đều đã có nội dung.",
@@ -389,6 +391,8 @@ export const libText = defineMessages(vi, {
       "A scanned source cannot be read right now: the service that reads text in pictures is not available. Try again later, or use a document whose text can be selected.":
         "A scanned document can’t be read right now: the service that reads text in pictures isn’t available. Try again later, or use a document whose text can be selected.",
       "None of the quiz's sources has text that can be read.": "None of the practice set’s documents has text that can be read.",
+      "The library has no passage about this topic to write a quiz from: attach a document or name the topic differently.":
+        "The library has nothing about this topic to make a practice set from: attach a document or name the topic differently.",
       "None of the report's sources has text that can be read.": "None of the report’s documents has text that can be read.",
       "The file to continue has no text that can be read.": "Your unfinished file has no text that can be read.",
       "Every section of the report already has text.": "Every section of the report already has text.",

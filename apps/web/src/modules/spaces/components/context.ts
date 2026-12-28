@@ -15,7 +15,7 @@ export interface SpaceView {
   manage: boolean;
   /** Not a member and not a manager (open spaces only reach the page). */
   visitor: boolean;
-  /** The header carries New (staff and non-member managers outside a desk); the tabs then don't repeat it. */
+  /** The header carries the space's quiz mode ("Quiz for students": staff outside a desk); the Work tab then doesn't repeat it. */
   newInHeader: boolean;
   can: (permission: SpacePermission) => boolean;
 }

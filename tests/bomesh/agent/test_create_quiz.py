@@ -77,10 +77,15 @@ class FakeWorkCreator:
         )
 
 
+#: The quiz templates the runtime offers (``ListArtifactTemplates`` kind QUIZ), by key.
+TEMPLATES = {"exam": "Mock exam", "quick": "Quick check", "deep": "Go deeper"}
+
+
 def _arguments(**overrides: Any) -> dict[str, Any]:
     return {
         "document_ids": [HANDBOOK.id],
         "title": "Travel quiz",
+        "template": None,
         "question_count": 10,
         "difficulty": "balanced",
         "focus": None,
@@ -126,7 +131,7 @@ def _turn(*resources: ResourceRef) -> TurnContext:
 
 def _session(transport: ScriptedResponsesTransport, creator: FakeWorkCreator | None) -> Session:
     registry = ToolRegistry()
-    registry.register(CreateQuiz())
+    registry.register(CreateQuiz(templates=TEMPLATES))
     configuration = SessionConfiguration(max_model_turns=4, max_tool_rounds=2)
     # No sandbox: the tool does not need one.
     return Session(
@@ -272,7 +277,7 @@ async def test_the_request_id_is_one_per_call_of_a_turn() -> None:
     creator = FakeWorkCreator()
     session = _session(ScriptedResponsesTransport([]), creator)
     turn = _turn(HANDBOOK)
-    tool = CreateQuiz()
+    tool = CreateQuiz(templates=TEMPLATES)
 
     for on, call_id in ((turn, "call_1"), (turn, "call_1"), (turn, "call_2"), (replace(turn, id="turn_other"), "call_1")):
         await tool.handle(_invocation(session, on, call_id, resources=(HANDBOOK,)))
@@ -289,7 +294,7 @@ async def test_sources_come_from_the_steps_resources_not_the_live_turn() -> None
     session = _session(ScriptedResponsesTransport([]), creator)
     turn = _turn(HANDBOOK)
     turn.add_resources((MINUTES,))
-    tool = CreateQuiz()
+    tool = CreateQuiz(templates=TEMPLATES)
 
     later = await tool.handle(_invocation(session, turn, "call_1", resources=(HANDBOOK,), document_ids=[MINUTES.id]))
     folder = await tool.handle(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import logging
 import zipfile
 from collections.abc import AsyncIterator
 from typing import Any
@@ -35,7 +36,7 @@ from bomesh.document_structure import StructureManifest
 from bomesh.provider_gate import ProviderUnavailableError
 from bomesh.runtime import AppRuntime
 from bomesh.services import DocumentProcessingError
-from bomesh.services.artifacts import authoring
+from bomesh.services.artifacts import authoring, quiz_writer
 from bomesh.services.artifacts.quiz import LETTERS, QuizQuestion, arrange, read_quiz
 from bomesh.services.kernel.operations import Operations
 from bomesh.storage.keys import content_key
@@ -625,54 +626,72 @@ async def test_a_question_the_solve_left_out_is_solved_in_a_second_request(
     assert [[listed.text for listed in request] for request in model.checked] == [[QUESTION, HOTELS], [HOTELS]]
 
 
-async def test_one_more_round_writes_the_questions_the_check_removed(
+async def test_a_question_that_fails_its_check_is_written_again_in_its_place(
     scene: Scene, runtime: AppRuntime, sessions: Sessions, world: World, fakes: Fakes
+) -> None:
+    handbook = await stored(world, sessions, fakes, scene.handbook, "Travel handbook.md", HANDBOOK)
+    cap = "How much is a hotel night capped at?"
+    model = quiz_model(runtime, [question(), question("Wrong key?"), question(HOTELS, answer=1)])
+    model.differing = {"Wrong key?"}
+    model.rewrite(
+        {**question(cap, options=["100 dollars", "120 dollars", "150 dollars", "200 dollars"], answer=1), "number": 1}
+    )
+
+    finished = await quiz(scene, [handbook], generationInstructions="Questions: 3")
+
+    assert "error" not in finished, finished
+    assert texts(await text_of(scene, finished["response"])) == [QUESTION, cap, HOTELS]
+    assert (len(model.writing), len(model.rewrites)) == (1, 1)
+    # The rewrite shows what was written and why it failed, and what the quiz already holds.
+    asked = request_text(model.rewrites[0])
+    assert '"question": "Wrong key?"' in asked and "another option was chosen" in asked
+    assert f"- {QUESTION}" in asked and f"- {HOTELS}" in asked
+    # Only the rewritten question is solved again.
+    assert [listed.text for listed in model.checked[1]] == [cap]
+
+
+async def test_a_failing_question_is_written_again_at_most_twice_then_dropped_with_its_reasons(
+    scene: Scene,
+    runtime: AppRuntime,
+    sessions: Sessions,
+    world: World,
+    fakes: Fakes,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     handbook = await stored(world, sessions, fakes, scene.handbook, "Travel handbook.md", HANDBOOK)
     model = quiz_model(
         runtime,
-        [question(), question("Wrong key?"), question(HOTELS, answer=1)],
-        # The round repeats a kept question, writes one that fails its check and one that passes.
-        [question(HOTELS, answer=1), question("Also wrong?"), question("How much is a hotel night capped at?")],
+        [question(), question("Wrong key?"), question("Same twice?", options=["Economy", "economy ", "First", "Business"])],
     )
     model.differing = {"Wrong key?", "Also wrong?"}
+    # The first rewrite answers only for the first failing place, which fails its check again;
+    # the second writes nothing.
+    model.rewrite({**question("Also wrong?"), "number": 1})
 
-    finished = await quiz(scene, [handbook], generationInstructions="Questions: 3")
+    with caplog.at_level(logging.INFO, logger="bomesh.services.artifacts.quiz_writer"):
+        finished = await quiz(scene, [handbook], generationInstructions="Questions: 3")
 
+    # Still fewer than asked after the rewrites: that is the quiz.
     assert "error" not in finished, finished
-    assert texts(await text_of(scene, finished["response"])) == [
-        QUESTION,
-        HOTELS,
-        "How much is a hotel night capped at?",
-    ]
-    assert len(model.writing) == 2
-    # The round is told what the quiz already holds, and its new questions are checked too.
-    asked = request_text(model.writing[1])
-    assert QUESTION in asked and HOTELS in asked and "Wrong key?" not in asked
-    assert [listed.text for listed in model.checked[1]] == [
-        "Also wrong?",
-        "How much is a hotel night capped at?",
-    ]
+    assert texts(await text_of(scene, finished["response"])) == [QUESTION]
+    assert (len(model.writing), len(model.rewrites)) == (1, 2)
+    assert "quiz question dropped rewrites=2 reasons=differed,differed,not_rewritten" in caplog.text
+    assert "quiz question dropped rewrites=2 reasons=duplicate_options,not_rewritten,not_rewritten" in caplog.text
+    assert "quiz has fewer questions than asked asked=3 kept=1 written=3" in caplog.text
 
 
-async def test_the_missing_questions_are_written_in_one_round_only(
+async def test_no_question_is_written_again_once_the_quiz_has_what_was_asked(
     scene: Scene, runtime: AppRuntime, sessions: Sessions, world: World, fakes: Fakes
 ) -> None:
     handbook = await stored(world, sessions, fakes, scene.handbook, "Travel handbook.md", HANDBOOK)
-    model = quiz_model(
-        runtime,
-        [question(), question("Wrong key?"), question("Wrong too?")],
-        [question("Also wrong?")],
-        [question("Never asked for?")],
-    )
-    model.differing = {"Wrong key?", "Wrong too?", "Also wrong?"}
+    model = quiz_model(runtime, [question(), question("Wrong key?"), question(HOTELS, answer=1)])
+    model.differing = {"Wrong key?"}
 
-    finished = await quiz(scene, [handbook], generationInstructions="Questions: 3")
+    finished = await quiz(scene, [handbook], generationInstructions="Questions: 2")
 
-    # Still fewer than asked after the round: that is the quiz.
     assert "error" not in finished, finished
-    assert texts(await text_of(scene, finished["response"])) == [QUESTION]
-    assert len(model.writing) == 2
+    assert texts(await text_of(scene, finished["response"])) == [QUESTION, HOTELS]
+    assert model.rewrites == []
 
 
 @pytest.mark.parametrize(("asked", "misfit"), [("easy", "hard"), ("hard", "easy")])
@@ -695,7 +714,7 @@ async def test_a_question_of_the_opposite_level_goes_last_and_is_cut_first(
 # -- Written from a topic -------------------------------------------------------------------------
 
 
-async def test_a_topic_without_documents_is_asked_from_the_library_and_from_general_knowledge(
+async def test_a_topic_without_documents_is_asked_from_the_library_passages_alone(
     scene: Scene, runtime: AppRuntime, sessions: Sessions
 ) -> None:
     await index(runtime, sessions, scene.policy, ["Staff book economy class for every travel flight."])
@@ -705,12 +724,10 @@ async def test_a_topic_without_documents_is_asked_from_the_library_and_from_gene
         [
             question(),
             question("What is jet lag?", passage=None, topic="Travel"),
-            question("Which cabin is the cheapest?"),
             question("Which merger was approved?"),
         ],
     )
-    # The passage does not decide these two; one of them is decided without it.
-    model.unsupported = {"Which cabin is the cheapest?"}
+    # The passage does not decide it: it is not solved again without the passage.
     model.undecided = {"Which merger was approved?"}
 
     # The reader reads the handbook's collection and not the board's.
@@ -718,48 +735,37 @@ async def test_a_topic_without_documents_is_asked_from_the_library_and_from_gene
 
     assert "error" not in finished, finished
     markdown = await text_of(scene, finished["response"], scene.as_reader)
-    by_text = {stored.text: stored for stored in questions_of(markdown)}
-    assert set(by_text) == {QUESTION, "What is jet lag?", "Which cabin is the cheapest?"}
-    grounded = by_text[QUESTION].source
-    assert grounded is not None and grounded.href.startswith(f"/doc/{scene.policy.id}?rev=1&ver=")
-    assert by_text["What is jet lag?"].source is None
-    assert by_text["Which cabin is the cheapest?"].source is None
-    assert len(links(markdown)) == 1
+    (grounded,) = questions_of(markdown)
+    assert grounded.text == QUESTION
+    assert grounded.source is not None and grounded.source.href.startswith(f"/doc/{scene.policy.id}?rev=1&ver=")
     # The library document the quiz rests on is now one of its sources.
     assert finished["response"]["sourceItems"] == [scene.item(scene.policy)]
-    # Only what the person can read was offered.
+    # Only what the person can read was offered, as passages every question must rest on.
     offered = request_text(model.writing[0])
     assert "economy class for every travel flight" in offered and "Northwind" not in offered
-    # The check first reads each question with the passage it names, then the undecided ones without it.
+    assert "Ground every question in one of them" in offered
+    # A question without a passage is never solved; the undecided one is solved once, with its passage.
     assert [[(listed.text, listed.passage) for listed in request] for request in model.checked] == [
-        [
-            (QUESTION, 1),
-            ("What is jet lag?", None),
-            ("Which cabin is the cheapest?", 1),
-            ("Which merger was approved?", 1),
-        ],
-        [("Which cabin is the cheapest?", None), ("Which merger was approved?", None)],
+        [(QUESTION, 1), ("Which merger was approved?", 1)],
     ]
+    # Both failing questions are written again with why they failed (the rewrites wrote nothing).
+    assert len(model.rewrites) == 2
+    shown = request_text(model.rewrites[0])
+    assert '"question": "What is jet lag?"' in shown and "one of the numbered passages" in shown
+    assert '"question": "Which merger was approved?"' in shown and "no single option could be chosen" in shown
 
 
-async def test_a_topic_the_library_holds_nothing_about_still_gives_a_quiz_without_sources(
+async def test_a_topic_the_library_holds_nothing_about_fails_before_the_model_is_asked(
     scene: Scene, runtime: AppRuntime
 ) -> None:
-    model = quiz_model(
-        runtime,
-        [question("What is jet lag?", passage=None), question("What does a boarding pass show?", passage=None)],
-    )
+    model = quiz_model(runtime)
 
     finished = await quiz(scene, [], generationInstructions="Focus: air travel basics")
 
-    assert "error" not in finished, finished
-    artifact = finished["response"]
-    assert artifact["state"] == "ACTIVE" and artifact.get("sourceItems", []) == []
-    markdown = await text_of(scene, artifact)
-    assert texts(markdown) == ["What is jet lag?", "What does a boarding pass show?"]
-    assert links(markdown) == [] and "](" not in markdown
-    assert all(listed.passage is None for listed in model.checked[0])
-    assert "Passages:" not in request_text(model.checks[0])
+    assert finished["error"]["code"] == FAILED_PRECONDITION
+    assert finished["error"]["message"] == quiz_writer.NOTHING_FOUND
+    assert model.requests == []
+    assert (await state_of(scene, finished["metadata"]["artifact"]))["state"] == "FAILED"
 
 
 async def test_the_library_documents_a_topic_quiz_rests_on_become_its_sources(
@@ -769,46 +775,32 @@ async def test_the_library_documents_a_topic_quiz_rests_on_become_its_sources(
     merger = question(
         "Which merger did the board approve?", options=["Northwind", "Contoso", "Fabrikam", "Litware"]
     )
-    jet_lag = question("What is jet lag?", passage=None)
-    quiz_model(runtime, [merger, jet_lag], [jet_lag], [merger])
-    shared = {"audience": "SPACE", "space": scene.space_name, "generationInstructions": "Focus: travel merger"}
+    quiz_model(runtime, [merger])
 
-    rests = await quiz(scene, [], **shared)
-    offered = await quiz(scene, [], **shared)  # the passage was offered and no question used it
+    rests = await quiz(
+        scene, [], audience="SPACE", space=scene.space_name, generationInstructions="Focus: travel merger"
+    )
 
-    assert "error" not in rests and "error" not in offered, (rests, offered)
+    assert "error" not in rests, rests
     assert rests["response"]["sourceItems"] == [scene.item(scene.secret)]
-    assert offered["response"].get("sourceItems", []) == []
-
-    # A member of the space who cannot open the board's document has that quiz withheld, like any
-    # quiz made from it; the one that rests on no document is theirs to read.
-    def export(artifact: dict[str, Any]) -> Any:
-        return scene.as_reader.get(f"/api/v1/{artifact['name']}:export", params={"mimeType": "text/markdown"})
-
-    withheld, readable = await export(rests["response"]), await export(offered["response"])
+    # A member of the space who cannot open the board's document has the quiz withheld, like any
+    # quiz made from it.
+    withheld = await scene.as_reader.get(
+        f"/api/v1/{rests['response']['name']}:export", params={"mimeType": "text/markdown"}
+    )
     assert withheld.status_code == 200 and "Unavailable" in withheld.text
-    assert "Northwind" not in withheld.text and "jet lag" not in withheld.text
-    assert "What is jet lag?" in readable.text
-
-    # A question written in place of another brings its document with it.
-    replaced = await revise(scene, offered["response"], "Replace: 1")
-
-    assert "error" not in replaced, replaced
-    assert replaced["response"]["sourceItems"] == [scene.item(scene.secret)]
-    assert "Unavailable" in (await export(replaced["response"])).text
+    assert "Northwind" not in withheld.text
 
 
-async def test_a_quiz_that_holds_unsourced_questions_may_get_more_of_them_when_revised(
+async def test_a_revised_topic_quiz_reads_its_documents_whole_and_keeps_no_question_without_a_passage(
     scene: Scene, runtime: AppRuntime, sessions: Sessions, world: World, fakes: Fakes
 ) -> None:
     handbook = await stored(world, sessions, fakes, scene.handbook, "Travel handbook.md", HANDBOOK)
     await runtime.ingestion_service().process_document(handbook.id, tenant_id=scene.workspace.id)
-    jet_lag = question("What is jet lag?", passage=None)
-    boarding = question("What does a boarding pass show?", passage=None)
     model = quiz_model(
         runtime,
-        [question(), jet_lag],
-        [question(passage=None), jet_lag, boarding, question(HOTELS, answer=1)],
+        [question()],
+        [question(), question("What is jet lag?", passage=None), question(HOTELS, answer=1)],
     )
     created = await quiz(scene, [], generationInstructions="Focus: economy class flights")
     assert "error" not in created, created
@@ -818,14 +810,13 @@ async def test_a_quiz_that_holds_unsourced_questions_may_get_more_of_them_when_r
 
     assert "error" not in revised, revised
     by_text = {stored.text: stored.source for stored in questions_of(await text_of(scene, revised["response"]))}
-    assert list(by_text) == [QUESTION, "What is jet lag?", "What does a boarding pass show?", HOTELS]
-    assert by_text["What is jet lag?"] is None and by_text["What does a boarding pass show?"] is None
-    for grounded in (by_text[QUESTION], by_text[HOTELS]):
+    assert list(by_text) == [QUESTION, HOTELS]
+    for grounded in by_text.values():
         assert grounded is not None and grounded.href.startswith(f"/doc/{handbook.id}?")
     # The quiz's document is now read whole, as a chosen source is.
     sent = request_text(model.writing[1])
     assert "economy class for every flight" in sent and "capped at 120 dollars" in sent
-    assert [listed.text for listed in model.checked[1]] == ["What does a boarding pass show?", HOTELS]
+    assert [listed.text for listed in model.checked[1]] == [HOTELS]
 
 
 # -- Formulas and option order --------------------------------------------------------------------

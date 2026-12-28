@@ -1,10 +1,8 @@
 ---
 name: pdf
 description: Read, extract from, create, merge, split or convert PDF files — text and tables out of a PDF, a new PDF report with Vietnamese text, or an office file exported to PDF — and verify the rendered pages. Use whenever a task reads or produces a PDF.
-version: 1.0.0
-tags: [document, pdf]
 metadata:
-  file_extensions: [.pdf]
+  file_extensions: ".pdf"
   verify: scripts/verify.py
 ---
 
@@ -12,7 +10,7 @@ metadata:
 
 Scripts: `/skills/pdf/scripts/`. Deeper recipes (reportlab layouts with
 Vietnamese fonts, tables, page numbers, links, merging/splitting, extracting
-tables): `/skills/pdf/reference/pdf-recipes.md`.
+tables): `/skills/pdf/references/pdf-recipes.md`.
 
 ## 1. Inspect cheaply first
 

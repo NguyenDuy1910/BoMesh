@@ -281,16 +281,20 @@ class QuizRequest:
 
     ``request_id`` makes the creation idempotent: the same id never makes a
     second quiz. ``source_ids`` are documents of the turn (0–5); with none the
-    quiz is on a topic alone, which ``focus`` then names. ``question_count`` is
-    1–40, or ``None`` to leave the number to the generator.
+    quiz is on a topic alone, which ``focus`` then names. ``template`` is the
+    key of a QUIZ template whose number and level apply where ``question_count``
+    and ``difficulty`` are ``None``; ``question_count`` is 1–40, or ``None`` to
+    leave the number to the template, else to the generator; ``difficulty``
+    ``None`` is the template's, else balanced.
     """
 
     request_id: UUID
     source_ids: tuple[str, ...]
     title: str
     question_count: int | None
-    difficulty: QuizDifficulty
+    difficulty: QuizDifficulty | None
     focus: str | None = None
+    template: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,9 +302,11 @@ class ReportRequest:
     """One report the agent asks for, already validated by the ``create_report`` tool.
 
     ``request_id`` makes the creation idempotent, as for a quiz. ``title`` is
-    the topic; ``type`` a report profile key or ``auto`` (the generator picks).
-    ``source_ids`` are documents of the turn to write from, ``draft_id`` the
-    author's own unfinished text to continue (a document of the turn too) and
+    the topic; ``type`` the key of a report template (a report profile) or
+    ``auto`` (the generator picks). ``source_ids`` are documents of the turn to
+    write from, ``draft_id`` the author's own unfinished text to continue (a
+    document of the turn too), ``layout`` the page layout read from a
+    department's sample (the keys of the report header's ``layout``) and
     ``requirements`` the lecturer's or the author's words, as given.
     """
 
@@ -310,11 +316,25 @@ class ReportRequest:
     source_ids: tuple[str, ...]
     draft_id: str | None
     requirements: str | None
+    layout: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReviseRequest:
+    """One change the agent asks of a Work artifact, validated by ``revise_artifact``.
+
+    ``instructions`` are ReviseArtifact's request lines and the person's words;
+    ``request_id`` makes the request idempotent like a creation's.
+    """
+
+    request_id: UUID
+    artifact_id: str
+    instructions: str
 
 
 @dataclass(frozen=True, slots=True)
 class StartedArtifact:
-    """A Work artifact whose generation has started; its operation finishes it."""
+    """A Work artifact whose generation (or revision) has started; its operation finishes it."""
 
     id: str
     kind: str
@@ -333,20 +353,57 @@ class StartedArtifact:
         }
 
 
-class WorkCreator(Protocol):
-    """Request-scoped CreateArtifact of Work artifacts a turn starts, as its caller.
+@dataclass(frozen=True, slots=True)
+class ArtifactRef:
+    """A Work artifact of the conversation as the turn context lists it."""
 
-    The artifact service behind it owns every rule (Work module, permissions,
-    readable sources, audit); the agent only asks.
+    id: str
+    #: ``QUIZ``, ``DRAFT``, ``STUDY_GUIDE`` or ``EVIDENCE_REVIEW``.
+    kind: str
+    title: str
+    #: ``GENERATING``, ``ACTIVE`` or ``FAILED``.
+    state: str
+    #: The current revision's number; ``None`` before the first one is saved.
+    revision: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class ArtifactContent:
+    """What ``read_resource`` shows of a Work artifact: its facts and its current text.
+
+    ``text`` is the current revision as the model reads it (a quiz's numbered
+    questions with answers and explanations, a report's numbered sections and
+    blocks), ``None`` while no revision is saved yet.
+    """
+
+    artifact: ArtifactRef
+    text: str | None
+
+
+class WorkCreator(Protocol):
+    """Request-scoped Work artifacts of one conversation turn, as its caller.
+
+    Creates (``create_quiz``, ``create_report``), revises (``revise_artifact``)
+    and reads (``read_resource``) through the artifact service, which owns every
+    rule (Work module, permissions, readable sources, owner only, state,
+    idempotency, audit); the agent only asks.
     """
 
     async def create_quiz(self, request: QuizRequest) -> StartedArtifact: ...
 
     async def create_report(self, request: ReportRequest) -> StartedArtifact: ...
 
+    async def revise(self, request: ReviseRequest) -> StartedArtifact: ...
+
+    async def read(self, artifact_id: str, *, max_characters: int) -> ArtifactContent: ...
+
+    async def conversation_artifacts(self) -> tuple[ArtifactRef, ...]:
+        """The caller's Work artifacts the conversation's active answers link, first link first."""
+        ...
+
     @property
     def artifacts(self) -> tuple[StartedArtifact, ...]:
-        """The artifacts started in this request, each once, in order."""
+        """The artifacts started or revised in this request, each once, in order."""
         ...
 
 
@@ -758,6 +815,10 @@ class StepContext:
     tool_names: tuple[str, ...]
     # Static per workspace: the workspace's assistant guidance.
     workspace_instructions: str = ""
+    # Static per conversation: the conversation's mode instructions and the
+    # skills whose instructions it preloads.
+    mode_instructions: str = ""
+    mode_skills: tuple[str, ...] = ()
     # False once a turn's tool limits are reached: the tools stay declared
     # (stable request prefix) but the model is told not to call them.
     tools_enabled: bool = True
@@ -813,6 +874,8 @@ from bomesh.agent.agent import Agent  # noqa: E402
 
 __all__ = [
     "Agent",
+    "ArtifactContent",
+    "ArtifactRef",
     "AgentExecutionError",
     "AgentStreamEvent",
     "COLLECTION_MIME_TYPE",
@@ -824,6 +887,7 @@ __all__ = [
     "QuizDifficulty",
     "QuizRequest",
     "ReportRequest",
+    "ReviseRequest",
     "ShellCommandResult",
     "ShellRun",
     "AttachmentInput",

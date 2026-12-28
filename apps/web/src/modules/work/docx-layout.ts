@@ -369,25 +369,3 @@ export function layoutFromSample(sample: SampleLayout): SampleReading {
   if (sample.header.kind !== "text") layout.header = sample.header.kind;
   return { layout, notes, headerText: sample.header.kind === "text" ? sample.header.text : null };
 }
-
-/* ═══════════════ Picking ═══════════════ */
-
-const STALE = { stale: true } as const;
-
-/**
- * Wraps a read so only the latest call is delivered: picking another file while an earlier, slower one is still being
- * read resolves the earlier call `stale` (its result or error is dropped), so it can never overwrite the newer one.
- */
-export function latestOnly<A, R>(read: (arg: A) => Promise<R>): (arg: A) => Promise<typeof STALE | { stale: false; result: R }> {
-  let last = 0;
-  return async (arg) => {
-    const mine = ++last;
-    try {
-      const result = await read(arg);
-      return mine === last ? { stale: false, result } : STALE;
-    } catch (error) {
-      if (mine !== last) return STALE;
-      throw error;
-    }
-  };
-}

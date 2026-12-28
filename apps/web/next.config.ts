@@ -37,6 +37,17 @@ const nextConfig: NextConfig = {
       destination,
       permanent: true,
     });
+    /** The retired Work wizard (`/work/new?workflow=&space=&docs=`): making something happens in New chat. A quiz opens
+     *  Practice, a draft Report, anything else Ask; `docs` becomes `doc`. `space` passes through unchanged (New chat
+     *  takes the same key); the leftover `workflow` and `docs` keys are ignored by New chat and dropped when it takes
+     *  the address. First match wins, so each workflow's rule with documents comes before the one without. */
+    const oldWorkWizard = (workflow: string | null, docs: boolean, destination: string) => {
+      const has = [
+        ...(workflow ? [{ type: "query" as const, key: "workflow", value: workflow }] : []),
+        ...(docs ? [{ type: "query" as const, key: "docs", value: "(?<docs>.+)" }] : []),
+      ];
+      return { source: "/work/new", ...(has.length ? { has } : {}), destination, permanent: true };
+    };
     return [
       // Clients that ask for /favicon.ico regardless of the page's <link rel="icon"> get the app icon (app/icon.svg),
       // instead of the catch-all rendering the whole workspace shell as a not-found page.
@@ -63,6 +74,12 @@ const nextConfig: NextConfig = {
       libraryTab("recent", "/chat"),
       { source: "/access", destination: "/people", permanent: true },
       { source: "/p/models", destination: "/p/health", permanent: true },
+      oldWorkWizard("QUIZ", true, "/chat?mode=practice&doc=:docs"),
+      oldWorkWizard("QUIZ", false, "/chat?mode=practice"),
+      oldWorkWizard("DRAFT", true, "/chat?mode=report&doc=:docs"),
+      oldWorkWizard("DRAFT", false, "/chat?mode=report"),
+      oldWorkWizard(null, true, "/chat?doc=:docs"),
+      oldWorkWizard(null, false, "/chat"),
     ];
   },
 };

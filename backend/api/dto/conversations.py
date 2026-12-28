@@ -53,6 +53,7 @@ class ConversationMessage(ProtoMessage):
     display_name: str | None = None
     owner: str | None = None
     pinned: bool | None = None
+    mode: str | None = None
     scope: ConversationScopeMessage | None = None
     last_message_time: Timestamp | None = None
     last_answer_snippet: str | None = None
@@ -87,6 +88,7 @@ def conversation_message(record: ConversationRecord) -> ConversationMessage:
         display_name=record.display_name,
         owner=member_name(record.workspace_id, record.owner_user_id),
         pinned=record.pinned,
+        mode=record.mode,
         scope=ConversationScopeMessage(
             collections=list(record.scope_collections), spaces=list(record.scope_spaces)
         ),
@@ -121,6 +123,7 @@ def conversation_filters(workspace_id: UUID) -> FilterSchema:
                 lambda name: parse_conversation_name(name, workspace_id, field="filter"),
             ),
             "pinned": filtering.boolean(Conversation.pinned),
+            "mode": filtering.string(Conversation.mode),
             "displayName": filtering.string(Conversation.conversation_name),
             "lastMessageTime": filtering.timestamp(Conversation.last_message_at),
         }

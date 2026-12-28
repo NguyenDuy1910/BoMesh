@@ -9,7 +9,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { openCitation } from "@/modules/knowledge/content/open";
 import { referenceOfReaderHref } from "@/modules/knowledge/reader/links";
 
-import type { QuizPart, QuizSource } from "../quiz";
+import type { PaperQuestion, QuizPart, QuizSource } from "../quiz";
 
 /** The last five minutes: the countdown stays in view and is announced once. */
 export const LAST_MS = 5 * 60_000;
@@ -72,12 +72,12 @@ export function choiceKeys(e: KeyboardEvent<HTMLElement>, practice: boolean) {
 }
 
 /** A part of the paper with its number among the paper's parts. */
-export interface NumberedPart extends QuizPart {
+export interface NumberedPart extends QuizPart<PaperQuestion> {
   n: number;
 }
 
 /** The paper's parts: a heading per topic ("Part 2 · Sorting"), then its questions, each rendered by `render`. */
-export function PaperParts({ parts, render }: { parts: readonly NumberedPart[]; render: (q: QuizPart["questions"][number]) => ReactNode }) {
+export function PaperParts({ parts, render }: { parts: readonly NumberedPart[]; render: (q: PaperQuestion) => ReactNode }) {
   const t = useMessages(workText).quiz;
   return parts.map((p) => (
     <section key={p.n} className="paper__part" aria-labelledby={p.topic ? `pp-${p.n}` : undefined}>

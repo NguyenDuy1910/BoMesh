@@ -1191,6 +1191,6 @@ def test_the_package_exports_what_the_contract_names() -> None:
         "ReportError", "Layout", "Student", "Reference", "Header", "ReportText", "Block", "Section", "Numbering",
         "Check", "FRONT_PARTS", "GAP", "is_report", "parse", "serialize", "with_header", "with_body", "new_report",
         "blocks", "sections", "numbering", "checks", "labels", "replace_section_text", "replace_block",
-        "section_markdown",
+        "section_markdown", "layout_schema",
     }  # fmt: skip
     assert all(hasattr(package, name) for name in package.__all__)

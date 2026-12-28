@@ -1120,7 +1120,7 @@ seedWorkspace('ws-campus', () => {
           { n: 2, item: C5, highlights: [{ pageNumber: 14 }], quote: Q.bcnf },
           { n: 3, item: C5, highlights: [{ pageNumber: 18 }], quote: Q.tach },
         ],
-        next: [{ label: 'Tạo bộ câu hỏi luyện tập', act: 'work-start', data: { workflow: 'practice-quiz', space: 'sp-ute-csdl', docs: C5 } }] },
+        next: [{ label: 'Tạo bộ câu hỏi luyện tập', act: 'job-start', data: { mode: 'practice', space: 'sp-ute-csdl', docs: C5 } }] },
     ] },
     { id: 'ute-c3', owner: 'u-ute-hung', title: 'Ôn tập dạng chuẩn đầu giờ', at: P(0, 7), scope: [], space: 'sp-ute-csdl', messages: [
       { id: 'ute-m5', role: 'user', text: 'Tóm tắt điều kiện của 2NF, 3NF và BCNF để ôn tập đầu giờ.' },

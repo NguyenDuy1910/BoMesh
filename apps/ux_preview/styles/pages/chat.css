@@ -29,13 +29,13 @@
 .cx-ex:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .cx-ex__icon { flex: none; color: var(--muted); }
 .cx-ex__text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Under Practice and Report: the template strip (features/chat-examples.js templateStrip) — a small muted caption, then
+/* Under a mode with templates: the template strip (features/chat-examples.js templateStrip) — a small muted caption, then
    the tiles in one row that scrolls sideways with snap (184 px tiles, 148 on phones, 16 px gap; four to five show at
-   1440). The edges fade while there is more that way; chevrons show on hover when the row overflows; arrow keys move
-   the selection. Each tile: the scene drawn from the template's data in its tone (core/sketch.js art), the icon
-   bottom-left on a white square; under it the title and a two-line description, nothing else. The tile is the press
-   (a ring in the ink and a check when chosen; the others dim); never a button face — the composer's primary stays the
-   one filled control. Hover lifts 2 px and straightens the tilt (180 ms, none under reduced motion). */
+   1440). The edges fade while there is more that way; chevrons show on hover when the row overflows. Each tile: the
+   scene drawn from the template's data in its tone (core/sketch.js art), the icon bottom-left on a white square; under
+   it the title and a two-line description, nothing else. The tile is the press (it fills the composer with the
+   template's request; nothing stays selected); never a button face — the composer's send stays the one filled control.
+   Hover lifts 2 px and straightens the tilt (180 ms, none under reduced motion). */
 .cx-strip { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .cx-strip__title { margin: 0; text-align: center; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
 .cx-strip__wrap { position: relative; min-width: 0; }
@@ -57,24 +57,20 @@
 .cx-tile__pick .tt { margin-bottom: 7px; }
 .cx-tile__pick:hover .tt { transform: translateY(-2px); box-shadow: var(--lift-shadow); }
 .cx-tile__pick:hover .tt__scene { transform: rotate(0deg); }
-.cx-strip.is-selecting .cx-tile:not(.is-selected) .cx-tile__pick { opacity: .85; }
-.cx-strip.is-selecting .cx-tile:not(.is-selected) .cx-tile__pick:hover { opacity: 1; }
 .cx-tile__title { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cx-tile__desc { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* Loading (chat-examples.js templateStrip): the tile's boxes as skeletons, so the strip keeps its height when tiles land. */
 .cx-tile__skel { aspect-ratio: 10 / 7; margin-bottom: 7px; border-radius: var(--radius-xl); }
 .cx-tile__desc--skel { display: flex; flex-direction: column; }
 .cx-cat--skel { height: 34px; border-radius: var(--radius-full); }
-/* The tile (TemplateTile; also the Work page's "Make something new" row and, as a backdrop class, its cards): the
+/* The tile (TemplateTile; and, as a tone class, the accent of a Work card's kind icon): the
    tone's pastel and ink (`tt--<tone>` sets both from tokens.css), the scene (`.tt__art`, its pages or sheet in
-   `.tt__scene` tilted by `--tilt`), the icon bottom-left on a white square. Chosen: a ring in the ink and a check. */
+   `.tt__scene` tilted by `--tilt`), the icon bottom-left on a white square. */
 .tt { position: relative; display: block; aspect-ratio: 10 / 7; border-radius: var(--radius-xl); background: var(--t-bg); color: var(--t-fg); overflow: hidden; transition: transform 180ms ease-out, box-shadow 180ms ease-out; }
 .tt__art { position: absolute; inset: 0; width: 100%; height: 100%; }
 .tt__scene { transform-box: fill-box; transform-origin: center; transform: rotate(var(--tilt, 0deg)); transition: transform 180ms ease-out; }
 .tt__icon { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--surface); box-shadow: 0 1px 2px color-mix(in oklab, var(--t-fg) 18%, transparent); }
 .tt__icon .i { width: 18px; height: 18px; }
-.tt__check { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--t-fg); color: var(--t-bg); }
-.tt.is-selected { box-shadow: inset 0 0 0 2px var(--t-fg); }
 .tt--blue { --t-bg: var(--tone-blue-bg); --t-fg: var(--tone-blue-fg); }
 .tt--orange { --t-bg: var(--tone-orange-bg); --t-fg: var(--tone-orange-fg); }
 .tt--green { --t-bg: var(--tone-green-bg); --t-fg: var(--tone-green-fg); }
@@ -353,8 +349,16 @@
 .wk-card.is-on { box-shadow: var(--surface-shadow), inset 0 0 0 1.5px var(--accent); }
 .wk-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus); }
 .wk-card__title { font-weight: 500; }
-/* A quiz the answer started: a link to its Work page (never the file panel). */
+/* Work a turn made or changed (a quiz, a report): a link to its Work page (never the file panel). While it is made, the
+   run's live step and a 2 px progress line under it; while a change is applied, Updating with a spinner. */
 .wk-card--work { color: var(--foreground); text-decoration: none; padding-right: 14px; }
+.wk-card--work > .grow { min-width: 0; }
+.wk-card__meta { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.wk-card__meta .spinner { flex: none; width: 12px; height: 12px; }
+.wk-card__meta > .truncate { min-width: 0; }
+.wk-card__bar { display: block; height: 2px; margin-top: 6px; border-radius: 2px; background: var(--surface-secondary); overflow: hidden; }
+.wk-card__bar > span { display: block; height: 100%; background: var(--accent); transition: width 400ms ease-out; }
+.wk-card--work > .chip { flex: none; }
 .wk-card__go { flex: none; color: var(--muted); }
 
 /* The "Editing …" context chip above the thread composer */
@@ -520,63 +524,16 @@
 /* The composer and its suggestions: the product tour's first target. */
 .chat-ask { display: flex; flex-direction: column; gap: 16px; }
 
-/* ───── New chat's jobs (features/chat-modes.js): Ask · Practice · Report ─────
-   Selector: HeroUI Tabs, underline variant, centred, no rule under it — the selected job is the darker label on its
-   underline, never a filled pill (the composer's primary is the only solid shape). Three jobs fit every width. */
+/* ───── New chat's modes (features/chat-modes.js): the server's list as tabs over the one composer ─────
+   Selector: HeroUI Tabs, underline variant, centred, no rule under it — the selected mode is the darker label on its
+   underline, never a filled pill (the composer's send is the only solid shape). Three modes fit every width. */
 .chat-modes { display: flex; justify-content: center; margin-bottom: -4px; }
 .chat-modes__tabs.tabs--secondary { border-bottom: 0; }
 .chat-modes__tabs .tabs__list { gap: 2px; }
-.chat-modes__tabs .tabs__tab { height: 38px; padding: 0 12px; gap: 7px; font-size: var(--text-md); }
-.chat-modes__tabs .tabs__tab > .i { color: var(--muted); transition: color var(--dur-fast); }
-.chat-modes__tabs .tabs__tab[aria-pressed="true"] > .i, .chat-modes__tabs .tabs__tab:hover > .i { color: var(--foreground); }
+.chat-modes__tabs .tabs__tab { height: 38px; padding: 0 12px; font-size: var(--text-md); }
 .chat-modes__tabs .tabs__tab:active { transform: translateY(0.5px); }
-
-/* The job's composer: Ask's composer, unchanged in shape — document chips above the text, under it the chosen template's
-   example chips, then the bar: Add · the chip row · the one primary; under the bar one muted caption. Its height
-   animates when the job changes (chat-modes.js after). */
-.cm-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.chat-composer--mode.is-invalid { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent); }
-.cm-files { padding-top: 2px; }
-.cm-doc { position: relative; display: inline-flex; align-items: center; gap: 6px; max-width: min(320px, 100%); min-width: 0; height: 32px; padding: 0 3px 0 7px; border-radius: var(--radius-lg); background: var(--surface-secondary); font-size: var(--text-sm); overflow: hidden; }
-.cm-doc > .file-icon, .cm-doc__warn { flex: none; }
-.cm-doc__name { min-width: 56px; font-weight: var(--weight-medium); }
-.cm-doc__state { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--text-xs); color: var(--muted); }
-.cm-doc__state .spinner { width: 11px; height: 11px; }
-.cm-doc.is-busy .cm-doc__name { color: var(--muted); }
-.cm-doc.is-bad { background: var(--warning-soft); }
-.cm-doc.is-bad .cm-doc__warn, .cm-doc.is-bad .cm-doc__state { color: var(--warning-soft-foreground); }
-.cm-doc__x { display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: var(--radius-md); color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
-.cm-doc__x:hover { background: var(--default); color: var(--foreground); }
-.cm-doc__x:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.chat-composer--mode .chat-composer__input { min-height: 48px; }
-.cm-add { flex: none; }
-.cm-go { flex: none; margin-left: 4px; }
-.cm-err { margin: -8px 0 0; padding: 0 18px; }
-.cm-gone { display: flex; align-items: center; gap: 6px; margin: -8px 0 0; padding: 0 18px; font-size: var(--text-xs); color: var(--muted); }
-/* The chip row in the bar. Report: the chosen type (its icon, its title, ×) and the sample layout (Layout: file ×), the
-   same shape as a document chip but 30 px and quiet. Practice: format · count · difficulty as tertiary pickers — a chip
-   with a chevron that opens a tiny menu in place (the current value checked). Nothing here is filled: the primary is. */
-.cm-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
-.cm-chip { height: 30px; }
-.cm-chip--type { background: var(--accent-soft); color: var(--accent-soft-foreground); }
-.cm-chip--type .cm-doc__name { min-width: 0; }
-.cm-chip--type > .i { flex: none; }
-.cm-chip > .i { flex: none; color: var(--muted); }
-.cm-chip--type > .i { color: var(--accent-soft-foreground); }
-.cm-chip--pick { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 0 6px 0 8px; border-radius: var(--radius-lg); font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; transition: background-color var(--dur-fast), color var(--dur-fast); }
-.cm-chip--pick > span { overflow: hidden; text-overflow: ellipsis; }
-.cm-chip--pick:hover, .cm-chip--pick[aria-expanded="true"] { background: var(--surface-secondary); color: var(--foreground); }
-.cm-chip--pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-/* Under the text while a template is chosen: up to three example chips — "Try:" then the sentence, one line each. */
-.cm-try { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 2px; min-width: 0; }
-.cm-try__chip { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; max-width: 100%; min-width: 0; height: 26px; padding: 0 10px; border-radius: var(--radius-full); background: var(--surface-secondary); font-size: var(--text-xs); color: var(--foreground); transition: background-color var(--dur-fast); }
-.cm-try__chip:hover { background: var(--default); }
-.cm-try__chip:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.cm-try__label { flex: none; color: var(--muted); }
-.cm-try__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Under the bar: the outline in a line while a type is chosen; what the sample layout said when one was read. */
-.cm-notes { display: flex; flex-direction: column; gap: 2px; margin: -2px 0 0; padding: 0 2px 2px 0; }
-.cm-note { margin: 0; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A conversation's mode, by its title in the top row: one quiet word, no fill competing with the title. */
+.chat-mode-chip { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; }
 /* The layout reader's group (features/report-layout.js, on the design system page and a report's Layout panel): label
    above the control, one muted line on what the choice means. */
 .cm-opt { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -615,12 +572,6 @@
 }
 @container app (max-width: 679px) {
   .chat-modes__tabs .tabs__tab { padding: 0 10px; }
-  .chat-composer--mode .chat-composer__bar { flex-wrap: wrap; row-gap: 8px; }
-  .chat-composer--mode .chat-composer__bar > .grow { display: none; }
-  .cm-chips { flex: 1 1 0; }
-  .cm-go { width: 100%; margin-left: 0; }
-  .cm-err, .cm-gone { padding: 0 6px; }
-  .cm-note { white-space: normal; }
   .cm-opt .toggle-group { display: flex; flex-wrap: wrap; height: auto; }
   .cm-opt .toggle-group > button { flex: 1 1 auto; }
   .chat-thread { padding: 20px 16px 16px; gap: 24px; }

@@ -1,17 +1,15 @@
 ---
 name: xlsx
 description: Read, analyse, create or edit Excel workbooks (.xlsx/.xlsm) — inspecting sheets, building formatted tables with formulas, fixing a workbook, and verifying it renders without formula errors. Use whenever a task reads or produces a spreadsheet.
-version: 1.0.0
-tags: [office, spreadsheet, excel]
 metadata:
-  file_extensions: [.xlsx, .xlsm]
+  file_extensions: ".xlsx, .xlsm"
   verify: scripts/verify.py
 ---
 
 # Excel workbooks
 
 Scripts: `/skills/xlsx/scripts/`. Deeper recipes (styles, widths, hyperlinks,
-charts, conditional formatting, pandas → openpyxl): `/skills/xlsx/reference/openpyxl.md`.
+charts, conditional formatting, pandas → openpyxl): `/skills/xlsx/references/openpyxl.md`.
 
 ## 1. Inspect cheaply first
 

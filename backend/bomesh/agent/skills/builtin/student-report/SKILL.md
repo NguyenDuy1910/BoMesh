@@ -1,8 +1,6 @@
 ---
 name: student-report
-description: Write a student's academic document from sources — course report, project report or essay, graduation thesis, internship report — with the structure of its type, academic style, IEEE references and visible gaps where the student's own data is needed. Use whenever a task outlines, writes, continues or reviews such a report; a report the person edits and downloads in the app is the create_report tool.
-version: 1.0.0
-tags: [learning, report, thesis, writing]
+description: Write a student's academic report itself from sources — course report, project report or essay, graduation thesis, internship report — with the structure of its type, academic style, IEEE references and visible gaps where the student's own data is needed. Use whenever a task outlines, writes, continues or reviews the text of such a report; a report the person edits and downloads in the app is the create_report tool. Not for anything else around a course, project, internship or thesis — meeting minutes, plans, CVs (even for an internship), letters, defence slides — nor for reformatting an existing file; the format skill alone covers those.
 ---
 
 # Student reports
@@ -10,9 +8,9 @@ tags: [learning, report, thesis, writing]
 Two reference files hold the rules, and the Work module's report writer uses
 the same ones:
 
-- `/skills/student-report/reference/writing-rules.md` — style, grounding,
+- `/skills/student-report/references/writing-rules.md` — style, grounding,
   citations, what must stay a gap, coherence across chapters.
-- `/skills/student-report/reference/types/<type>.md` — one file per type
+- `/skills/student-report/references/types/<type>.md` — one file per type
   (`course`, `project`, `thesis`, `internship`): the parts in front, what the
   cover shows, the chapters a report of that type has.
 
@@ -43,7 +41,7 @@ yourself in the answer.
 
 ## 3. Write
 
-Follow `reference/writing-rules.md`. In short:
+Follow `references/writing-rules.md`. In short:
 
 - Each paragraph one idea; the claim, then its support, then what follows.
 - Every fact from a document carries its citation; a claim no document

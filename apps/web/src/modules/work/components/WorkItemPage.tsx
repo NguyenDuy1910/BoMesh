@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Drawer, Dropdown, Input, Label, Separator, TextField } from "@heroui/react";
-import { ChevronRight, Download, FileText, History, Lock, MoreHorizontal, Pencil, Search, Share2, Table, Trash2, Users } from "lucide-react";
+import { ChevronRight, Download, FileText, History, Lock, MessageSquare, MoreHorizontal, Pencil, Search, Share2, Table, Trash2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useRef, useState, type Key, type MutableRefObject, type ReactNode } from "react";
@@ -281,6 +281,14 @@ function Header({
         {shared ? <Users className="i i-sm" aria-hidden /> : <Lock className="i i-sm" aria-hidden />}
         {shared ? t.sharedWithSpace : t.onlyYou}
       </span>,
+    );
+  /* Made in a conversation: that is where it is changed by saying so (a conversation is its owner's alone). */
+  if (isOwner && a.conversation)
+    meta.push(
+      <Link key="chat" className="work-meta__chat" href={`/chat/${resourceId(a.conversation)}`}>
+        <MessageSquare className="i i-sm" aria-hidden />
+        <span>{t.openConversation}</span>
+      </Link>,
     );
 
   const heading = renaming ? (

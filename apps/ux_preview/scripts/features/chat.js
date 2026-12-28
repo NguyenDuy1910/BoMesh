@@ -152,12 +152,11 @@ const NX = {
     if (!sp || !spaceRole(sp) || isSpaceStaff(sp) || !D.requestTypes?.some(t => t.space === sp.id && t.question)) return null;
     return { label: sp.type === 'course' ? 'Ask the teaching team' : `Ask ${sp.name}`, act: 'rq-ask-staff', data: { space: sp.id, q } };
   },
-  work(workflow, label, spaceId, docs = []) {
-    if (!hasModule('work')) return null;
-    const sp = spaceById(spaceId);
-    if (!workflowsFor(sp).some(w => w.id === workflow)) return null;
+  /** A mode of New chat (features/chat-modes.js) with these documents and the space. */
+  job(mode, label, spaceId, docs = []) {
+    if (!X.chatModes?.isOn(mode)) return null;
     const ids = docList(docs);
-    return { label, act: 'work-start', data: { workflow, ...(sp ? { space: sp.id } : {}), ...(ids ? { docs: ids } : {}) } };
+    return { label, act: 'job-start', data: { mode, ...(spaceId ? { space: spaceId } : {}), ...(ids ? { docs: ids } : {}) } };
   },
 };
 /** Where to take a question the sources don't settle: the space's team, else the office that owns the knowledge. */
@@ -260,7 +259,7 @@ const FINX_ANSWERS = [
     next: () => [openDoc('fx-pay-runbook', 'Open the runbook')] },
   { k: /idempot|adr-?031|retr(y|ies) (a )?payment|double (debit|charge)|duplicate payment/i, cites: [FQ.idemHeader, FQ.idemReplay],
     text: 'ADR-031 makes retries safe:\n\n- Every **POST to a payment API must carry an Idempotency-Key header** [1]. Clients create one key per payment and reuse it for every retry.\n- The gateway **stores the first response for 24 hours** and replays it for any retry with the same key [2], so a retry never debits the customer twice.',
-    next: () => [openDoc('fx-eng-adr031', 'Open ADR-031'), NX.work('draft', 'Draft an ADR from these sources', 'sp-cbm', ['fx-eng-adr031', 'fx-eng-adr027'])] },
+    next: () => [openDoc('fx-eng-adr031', 'Open ADR-031'), NX.job('report', 'Write a report from these sources', null, ['fx-eng-adr031', 'fx-eng-adr027'])] },
   { k: /ledger|adr-?027|event.?driven|kafka|pulsar|\bmsk\b|stream(ing)? platform/i, cites: [FQ.ledger],
     text: 'ADR-027 sets the rule: **ledger balances are updated only by consuming events from the payments event stream, never by direct writes** [1].\n\nThat’s why the streaming platform matters — the CBM team is comparing Confluent Cloud, self-hosted Pulsar and Amazon MSK on throughput, exactly-once support, operations effort, data residency and cost.',
     next: () => [(D.works || []).some(w => w.id === 'w-review-stream') && hasModule('work') ? { label: 'Open the streaming evaluation', href: '/work/w-review-stream' } : null, openDoc('fx-eng-adr027', 'Open ADR-027')] },
@@ -582,7 +581,7 @@ function stepsSummary(m) {
   const reads = steps.filter(s => s.k === 'read');
   if (reads.length) parts.push(reads.length === 1 && reads[0].doc ? `Read ${stemName(docById(reads[0].doc)?.name)}` : 'Read the closest matches');
   const arts = m.artifacts || [], files = arts.filter(r => !r.work);
-  if (arts.some(r => r.work)) parts.push('Created a quiz');
+  const made = arts.some(r => r.work) && (m.work || []).find(s => s.k === 'export'); if (made) parts.push(made.label);
   if (files.length) parts.push(files.some(r => r.rev <= 1) ? 'Created a file' : 'Updated a file');
   return parts.join(' · ');
 }
@@ -740,17 +739,16 @@ function keepPlace(sc, change) {
 }
 A['chat-docs-more'] = el => { const u = cui(); u.open[el.dataset.k] = !u.open[el.dataset.k]; const { m } = findMsg(el.dataset.msg); m ? paint(m) : refresh(); };
 /* Next steps an answer suggests: actions, not documents — their own labelled row of secondary buttons, apart from the quiet source chips. */
-const NEXT_IC = { 'rq-new': 'send', 'rq-ask-staff': 'message' };
-const nextIcon = n => n.act === 'work-start' ? (WORKFLOWS[n.data?.workflow]?.icon || 'sparkles') : NEXT_IC[n.act] || 'arrow-right';
+const NEXT_IC = { 'rq-new': 'send', 'rq-ask-staff': 'message', 'job-start': 'message-plus' };
+const nextIcon = n => NEXT_IC[n.act] || 'arrow-right';
 function nextHtml(m) {
   const items = (m.next || []).filter(n => n?.label && (n.act || n.href));
   if (!items.length || m.state === 'streaming') return '';
   return `<div class="chat-next" role="group" aria-labelledby="next-${m.id}"><span class="chat-next__label" id="next-${m.id}">${items.length > 1 ? 'Next steps' : 'Next step'}</span>${items.map(n => btn(n.label, { v: 'secondary', size: 'sm', icon: nextIcon(n), act: 'chat-next', data: { msg: m.id, i: (m.next || []).indexOf(n) } })).join('')}</div>`;
 }
-const qstr = o => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}=${encodeURIComponent(v).replace(/%2C/g, ',')}`).join('&');
-/** Routes to fall back on while the module that owns an action hasn't loaded. */
+/** Where an action goes when no feature module handles it: a mode of New chat is an address; the rest fall back while their module hasn't loaded. */
 const NEXT_ROUTE = {
-  'work-start': d => '/work/new?' + qstr({ workflow: d.workflow, space: d.space, docs: d.docs }),
+  'job-start': d => X.chatModes.href(d.mode, { docs: (d.docs || '').split(',').filter(Boolean), space: d.space }),
   'rq-new': d => '/requests/new' + (d.type ? '?type=' + d.type : ''),
   'rq-ask-staff': d => '/space/' + d.space,
 };
@@ -869,23 +867,25 @@ A['chat-ref'] = el => {
   if (d && canDoc(d) && c.files.length < 5 && !c.files.some(f => f.doc === d.id)) c.files.push({ name: d.name, type: d.type, kind: 'ref', doc: d.id, ready: true });
   refresh(); focusComposer();
 };
-/** New chat (/chat): the heading, the job selector (features/chat-modes.js) and the composer. In Ask: its suggestions,
-    Getting started for new members (onboarding.js), what you just read as one-click context and — when some exist — the
-    conversations whose answers rely on documents that changed since. In another job the composer holds its documents and
-    options, and nothing else competes with it. All your conversations are the sidebar's Recent list.
-    Loading (DESIGN_SYSTEM.md › Loading and arrival): the heading, selector and composer are final at first paint (the
+/** New chat (/chat): the heading, the mode tabs (features/chat-modes.js) and the one composer. The chosen mode sets the
+    lead line (its description; a new member's lead in the default mode), the composer's hint and what is under it: a mode
+    with templates shows them as starters; one without shows the assistant's examples, then Getting started for new
+    members (onboarding.js), what you just read as one-click context and — when some exist — the conversations whose
+    answers rely on documents that changed since. All your conversations are the sidebar's Recent list.
+    Loading (DESIGN_SYSTEM.md › Loading and arrival): the heading, tabs and composer are final at first paint (the
     member's join time and the assistant's welcome line are kept with the workspace); the suggestions row holds its
     height; what follows it appends downward once the member's home lands, fading in. */
 P.chats = ({ query = {} } = {}) => {
   const c = composer('new');
   pageHeader({ title: 'New chat' });
-  const M = X.chatModes, mode = M ? M.sync(query) : 'ask', ask = mode === 'ask';
+  const M = X.chatModes, key = M ? M.sync(query) : '', mode = M?.byKey(key) || null;
   const welcome = X.onboarding.title();
-  // Every job has a title and one lead line, so the composer sits at the same height whichever job is chosen.
-  const head = ask ? { title: welcome?.title || D.assistant?.welcome || 'What can I help you find?', lead: welcome?.lead || 'Answers come from the documents you can read, each with its source.' } : M.head(mode);
+  // One heading for every mode; the lead line is the mode's, so the composer sits at the same height in each.
+  const head = { title: welcome?.title || D.assistant?.welcome || 'What can I help you find?', lead: (M?.isDefault(key) && welcome?.lead) || (mode ? M.txt(mode.description) : 'Answers come from the documents you can read, each with its source.') };
+  const starters = mode && M.templatesOf(mode).length ? X.chatExamples?.templates(mode) || '' : null;
   const loading = pageLoading(), fresh = arrival();
   let rest = '';
-  if (ask && !loading) {
+  if (starters == null && !loading) {
     const recent = recentResources(8).map(x => x.doc).filter(d => !c.files.some(f => f.doc === d.id)).slice(0, 3);
     const context = recent.length ? `<div class="${cx('chat-context', fresh)}" role="group" aria-label="Ask about what you just read"><span class="chat-context__label">Ask about what you just read</span>${recent.map(d => `<button type="button" class="chat-context__doc" data-act="chat-ref" data-id="${esc(d.id)}">${fileIcon(d.type, 'sm')}<span class="truncate" translate="no">${esc(docTitle(d))}</span>${ic('plus', 'i-xs')}</button>`).join('')}</div>` : '';
     const stale = myConvs().filter(cv => outdatedAnswers(cv).length).sort((a, b) => b.at - a.at);
@@ -895,10 +895,10 @@ P.chats = ({ query = {} } = {}) => {
     </section>` : '';
     rest = `${X.onboarding.gettingStarted(fresh)}${context}${review}`;
   }
-  return `<div class="chat-canvas chat-drop" data-drop="new" data-mode="${mode}"${loading ? ' aria-busy="true"' : ''}><div class="chat-canvas__inner">
+  return `<div class="chat-canvas chat-drop" data-drop="new"${loading ? ' aria-busy="true"' : ''}><div class="chat-canvas__inner">
     <h1 class="chat-canvas__title">${esc(head.title)}</h1>
     ${head.lead ? `<p class="chat-canvas__lead">${esc(head.lead)}</p>` : ''}
-    <div class="chat-ask" id="chat-ask">${M ? M.selector(mode) : ''}${ask ? composerHtml({ key: 'new', holder: c, lg: true }) + (X.chatExamples?.ask() || '') : M.composer(mode)}</div>
+    <div class="chat-ask" id="chat-ask">${M ? M.selector(key) : ''}${composerHtml({ key: 'new', holder: c, lg: true, placeholder: mode ? M.txt(mode.placeholder) : '' })}${starters ?? (X.chatExamples?.ask() || '')}</div>
     ${rest}
   </div></div>`;
 };
@@ -923,7 +923,7 @@ P.chatThread = ({ params }) => {
   // The conversation's title is the top row's H1 (click it to rename), its Share and ⋯ the row's actions: the thread starts right under it.
   const u = cui(); if (u.renaming && u.renaming !== conv.id) u.renaming = null;
   const shared = liveShare(conv);
-  pageHeader({ title: conv.title, heading: X.conversations?.title(conv), actions: `<span class="chat-top-actions">${btn(shared ? 'Shared' : 'Share', { v: 'ghost', size: 'sm', icon: shared ? 'users' : 'share', act: 'chat-share', data: { id: conv.id }, tip: shared ? shareSummary(conv) : '' })}${iconBtn('more', 'More', { size: 'sm', menu: 'chat-more', data: { id: conv.id } })}</span>` });
+  pageHeader({ title: conv.title, heading: X.conversations?.title(conv), extra: X.chatModes?.chip(conv) || '', actions: `<span class="chat-top-actions">${btn(shared ? 'Shared' : 'Share', { v: 'ghost', size: 'sm', icon: shared ? 'users' : 'share', act: 'chat-share', data: { id: conv.id }, tip: shared ? shareSummary(conv) : '' })}${iconBtn('more', 'More', { size: 'sm', menu: 'chat-more', data: { id: conv.id } })}</span>` });
   const panel = u.panel?.conv === conv.id ? u.panel : null;
   const streaming = run?.conv === conv.id;
   const ok = () => `<div class="chat-thread">${conv.messages.map(m => m.role === 'user' ? userHtml(m) : `<div class="chat-msg chat-msg--ai" id="msg-${m.id}">${aiInner(conv, m)}</div>`).join('')}</div><div class="chat-tail" id="chat-tail" aria-hidden="true" style="height:${turn ? u.tail || 0 : 0}px"></div>`;
@@ -970,7 +970,8 @@ async function stream(conv, am, fail) {
   const files = (um?.files || []).map(normFile);
   // The answer being replaced keeps when it was written, so stepping back to it (‹ 1/2 ›) shows it as it was.
   if (am.text && ['done', 'stopped'].includes(am.state || 'done')) { am.at ??= conv.at; am.variants ??= [snap(am)]; }
-  const plan = (X.chatFiles?.plan || basicPlan)(am.q, conv, files, am.mod, am.edit); am.mod = null;
+  // A mode's own turn (features/chat-agent.js: its skills, its tools) when it has one; else Ask's.
+  const plan = X.modeAgent?.plan(am.q, conv, files, am.edit) || (X.chatFiles?.plan || basicPlan)(am.q, conv, files, am.mod, am.edit); am.mod = null;
   const refreshed = am.refreshing || null; delete am.refreshing;
   delete am.activity; delete am.artifact;
   Object.assign(am, { text: '', citations: [], work: [], artifacts: [], noResults: null, partial: false, next: null, lowConf: false, feedback: null, reason: null, state: 'streaming', phase: 'work', refreshed });
@@ -1058,17 +1059,17 @@ function ask(conv, q, files = [], { edit = null } = {}) {
   stream(conv, am, fail);
   return am;
 }
-/** Start a conversation. project: the project it belongs to (its Knowledge references are attached to the first question). */
-function start(q, { scope = [], files = [], space = null, project = null } = {}) {
-  const conv = { id: uid('c'), owner: me().id, title: makeTitle(q), at: Date.now(), scope, ...(space ? { space } : {}), ...(project ? { project } : {}), messages: [] };
+/** Start a conversation. project: the project it belongs to (its Knowledge references are attached to the first question).
+    mode: the assistant mode it runs in (Conversation.mode, kept for every turn; none = the default). */
+function start(q, { scope = [], files = [], space = null, project = null, mode = '' } = {}) {
+  const conv = { id: uid('c'), owner: me().id, title: makeTitle(q), at: Date.now(), scope, ...(space ? { space } : {}), ...(project ? { project } : {}), ...(mode ? { mode } : {}), messages: [] };
   D.convs.unshift(conv); cui().panel = null;
   ask(conv, q, files);
   return conv;
 }
-/** Send the composer's question. A visitor can write it; sending asks them to sign in first, then it's sent as written.
-    In another job (Quiz, Study, Compare, Draft) the same press — button or Enter — creates it (features/chat-modes.js). */
+/** Send the composer's message — in every mode the same: it starts (or continues) the conversation. A visitor can write
+    it; sending asks them to sign in first, then it's sent as written. */
 A['chat-send'] = () => {
-  if (composerKey() === 'new' && X.chatModes && X.chatModes.current() !== 'ask') { X.chatModes.create(); return; }
   if (!composer(composerKey()).draft.trim()) { $('#chat-input')?.focus(); return; }
   requireMember('ask', sendComposer);
 };
@@ -1079,7 +1080,7 @@ function sendComposer() {
   if (run) { toast(run.conv === key ? 'Wait for this answer to finish, or stop it.' : 'Another answer is still being written. Wait for it or stop it.', { tone: 'accent' }); return; }
   const files = c.files.filter(f => f.ready).map(({ name, type, kind, doc }) => ({ name, type, kind, doc }));
   const off = c.off; c.draft = ''; c.files = []; c.off = [];
-  if (key === 'new') { const scope = c.scope.filter(id => canReadKb(kbById(id))); const space = holderSpace(c)?.id || null; c.scope = []; c.space = null; start(q, { scope, space, files }); }
+  if (key === 'new') { const scope = c.scope.filter(id => canReadKb(kbById(id))); const space = holderSpace(c)?.id || null; c.scope = []; c.space = null; start(q, { scope, space, files, mode: X.chatModes?.current() || '' }); }
   else if (key.startsWith('proj:')) {
     const pid = key.slice(5), scope = c.scope.filter(id => canReadKb(kbById(id))), space = holderSpace(c)?.id || null;
     const refs = (X.projects?.refs(pid) || []).filter(f => !off.includes(f.doc) && !files.some(x => x.doc === f.doc));
@@ -1333,7 +1334,7 @@ function sharedThread(conv) {
   ensureSeed(conv);
   const share = X.shares.sharedWithMe(conv.id);
   crumbs([{ label: conv.title }]);
-  pageHeader({ title: conv.title, meta: `Shared by ${memberName(conv.owner)} · ${rel(share.at)}` });
+  pageHeader({ title: conv.title, extra: X.chatModes?.chip(conv) || '', meta: `Shared by ${memberName(conv.owner)} · ${rel(share.at)}` });
   const turns = conv.messages.filter(m => m.role === 'user' || (m.state || 'done') === 'done').map(m => m.role === 'user'
     ? `<div class="chat-msg chat-msg--user"><div class="chat-user"><div class="chat-bubble">${esc(m.text)}</div></div></div>`
     : `<div class="chat-msg chat-msg--ai">${sharedAnswer(m)}</div>`).join('');
@@ -1547,6 +1548,6 @@ window.addEventListener('keydown', e => {
 }, true);
 
 /* Internal API shared with chat-files.js and conversations.js */
-X.chat = { findMsg, answer, flowOf, plain, makeTitle, cui, composer, composerKey, composerHtml, composerFiles, afterComposer, changedSources, outdatedAnswers, canDoc, visCites, normFile, mineKb, isMine, paint, focusComposer, ensureSeed, lastLine, ask, CLAIMS,
+X.chat = { findMsg, answer, flowOf, plain, makeTitle, cui, composer, composerKey, composerHtml, composerFiles, afterComposer, changedSources, outdatedAnswers, canDoc, visCites, normFile, mineKb, isMine, paint, focusComposer, ensureSeed, lastLine, ask, CLAIMS, holderSpace, setSpace,
   busy: () => !!run, streamingIn: id => run?.conv === id, stopIfIn: id => { if (run?.conv === id) run.stop = true; } };
 })();

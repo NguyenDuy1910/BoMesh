@@ -93,8 +93,8 @@ log = logging.getLogger(__name__)
 
 #: The skill that owns how a report is structured and worded.
 _SKILL = "student-report"
-_RULES = "reference/writing-rules.md"
-_TYPES = "reference/types"
+_RULES = "references/writing-rules.md"
+_TYPES = "references/types"
 #: ``progressPercent``: sources read, the outline saved, the sections written.
 _READ, _OUTLINED, _WRITTEN = 10, 25, 95
 #: Passages chosen for one section, and carried by one chapter's request.

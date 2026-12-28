@@ -30,6 +30,7 @@ from api.v1 import (
 )
 from bomesh.health import HealthRecorder
 from bomesh.runtime import AppRuntime
+from bomesh.services.artifacts.library_copy import keep_library_copies
 from bomesh.services.operations.operations import reconcile_abandoned_operations
 
 API_PREFIX = "/api/v1"
@@ -104,10 +105,13 @@ def _operation_id(route: APIRoute) -> str:
 @asynccontextmanager
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Mark abandoned operations, start the sandbox and the health recorder, warm the
-    search clients, close clients at shutdown. Ingestion repairs belong to the ingestion worker."""
+    search clients, keep artifacts' My-files copies, close clients at shutdown. Ingestion
+    repairs belong to the ingestion worker."""
 
     runtime: AppRuntime = app.state.runtime
     started = datetime.now(UTC)
+    # Every artifact revision this process writes reaches its owner's My files (item_model.md §4.5).
+    keep_library_copies(runtime)
     # Single replica: every operation unfinished from before this process lost its worker.
     abandoning = asyncio.create_task(_reconcile_operations(runtime, started))
     # The sandbox never delays startup: until Docker answers, chat runs without it.

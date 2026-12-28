@@ -431,6 +431,9 @@ class ArtifactGenerator:
         except FailedPrecondition:
             # Cancelled while the answer was being stored: nothing was written.
             await self._settle_failure(operation_id, workspace_id, artifact_id, None)
+            return
+        # The finished generation is the artifact's complete revision: its My-files copy follows now.
+        self._deps.engine.copy_soon(workspace_id, artifact_id, settled=True)
 
     async def _settle_failure(
         self,

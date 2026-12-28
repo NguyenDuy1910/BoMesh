@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import TYPE_CHECKING
 from uuid import UUID
 
 from bomesh import etag
@@ -11,6 +12,9 @@ from bomesh.db.models import Group, Role, Tenant
 from bomesh.errors import InvalidArgument
 from bomesh.services.identity.records import user_name
 from bomesh.services.kernel.workspaces import workspace_name
+
+if TYPE_CHECKING:
+    from bomesh.agent.modes import AssistantMode
 
 #: ``workspaces/{workspace}/members/me``: the caller.
 ME = "me"
@@ -169,6 +173,8 @@ class AssistantSettings:
     welcome_message: str
     starter_prompts: tuple[StarterPrompt, ...]
     etag: str
+    #: The assistant modes the workspace offers now (``WorkspaceAssistant.modes``), in order.
+    modes: tuple[AssistantMode, ...] = ()
     #: Read by a visitor: ``welcomeMessage`` and the every-role starters only.
     visitor: bool = False
 

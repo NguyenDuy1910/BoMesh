@@ -221,7 +221,7 @@ def test_an_unchanged_question_keeps_its_previous_source_when_revised() -> None:
     assert new.source == _sources(1)[0]
 
 
-def test_a_topic_question_may_rest_on_no_passage_and_then_has_no_source() -> None:
+def test_every_new_question_rests_on_a_passage_sent_in_this_run() -> None:
     sources = _sources(1)
     text = _answer(
         _question(question="From the library?", passage=1),
@@ -229,13 +229,9 @@ def test_a_topic_question_may_rest_on_no_passage_and_then_has_no_source() -> Non
         _question(question="From a passage that was not sent?", passage=4),
     )
 
-    library, general, unsent = parse_questions(text, sources, ungrounded=True)
+    (library,) = parse_questions(text, sources)
 
     assert library.source == sources[0]
-    assert general.source is None and unsent.source is None
-    assert "](" not in render_quiz([general]).split("## Answer key")[1]
-    # With documents chosen the same answer keeps only the grounded question.
-    assert [question.text for question in parse_questions(text, sources)] == ["From the library?"]
 
 
 def test_latex_written_with_one_backslash_is_read_as_it_was_meant() -> None:

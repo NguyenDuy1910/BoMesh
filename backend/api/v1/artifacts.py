@@ -19,11 +19,14 @@ from api.dto.artifacts import (
     ArtifactMessage,
     ArtifactRevisionMessage,
     CommitArtifactRequest,
+    GradeQuizRequest,
+    GradeQuizResponse,
     ListArtifactRevisionsResponse,
     ListArtifactsResponse,
     ListArtifactTemplatesResponse,
     PublishArtifactRequest,
     PublishArtifactResponse,
+    QuizPaperMessage,
     ReviseArtifactRequest,
     RollbackArtifactRequest,
     UndeleteArtifactRequest,
@@ -32,8 +35,11 @@ from api.dto.artifacts import (
     artifact_message,
     artifact_template_message,
     artifact_update,
+    grade_quiz_response,
     new_artifact,
     parse_revision,
+    quiz_answers,
+    quiz_paper_message,
     revision_message,
     template_kind_filter,
 )
@@ -172,8 +178,11 @@ async def revise_artifact(
     ctx: Context,
     artifacts: Artifacts,
     operations: Operations,
+    request_id: RequestId = None,
 ) -> OperationMessage:
-    operation = await artifacts.revise(ctx, workspace, artifact, body.revise(), etag=body.etag)
+    operation = await artifacts.revise(
+        ctx, workspace, artifact, body.revise(), etag=body.etag, request_id=request_id
+    )
     return operation_message(await operations.describe(operation))
 
 
@@ -201,6 +210,17 @@ async def export_artifact(
     return _download(download)
 
 
+@router.post(f"{_ARTIFACT}:gradeQuiz", name="GradeQuiz")
+async def grade_quiz(
+    workspace: UUID, artifact: UUID, body: GradeQuizRequest, ctx: Context, artifacts: Artifacts
+) -> GradeQuizResponse:
+    number = parse_revision(body.revision, workspace, artifact, field="revision")
+    record = await artifacts.grade_quiz(
+        ctx, workspace, artifact, revision=number, answers=quiz_answers(body)
+    )
+    return grade_quiz_response(record)
+
+
 @router.post(f"{_ARTIFACT}:publish", name="PublishArtifact")
 async def publish_artifact(
     workspace: UUID,
@@ -215,6 +235,13 @@ async def publish_artifact(
         ctx, workspace, artifact, collection, etag=body.etag, request_id=request_id
     )
     return PublishArtifactResponse(item=item)
+
+
+@router.get(f"{_ARTIFACT}:readQuizPaper", name="ReadQuizPaper")
+async def read_quiz_paper(
+    workspace: UUID, artifact: UUID, ctx: Context, artifacts: Artifacts
+) -> QuizPaperMessage:
+    return quiz_paper_message(await artifacts.quiz_paper(ctx, workspace, artifact))
 
 
 # -- Templates --------------------------------------------------------------------------------

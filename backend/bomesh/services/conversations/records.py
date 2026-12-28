@@ -118,6 +118,8 @@ class ConversationRecord:
     owner_user_id: UUID
     display_name: str | None
     pinned: bool
+    #: The assistant mode (``Conversation.mode``), fixed when the conversation is created.
+    mode: str
     scope_collections: tuple[str, ...]
     scope_spaces: tuple[str, ...]
     last_message_at: datetime | None
@@ -145,6 +147,7 @@ class ConversationRecord:
             owner_user_id=row.owner_user_id,
             display_name=row.conversation_name,
             pinned=row.pinned,
+            mode=row.mode,
             scope_collections=tuple(
                 item_name(row.tenant_id, value) for value in row.scope_collection_ids
             ),

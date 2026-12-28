@@ -25,7 +25,7 @@ def _builtin(name: str) -> Path:
 def _skills(tmp_path: Path, quiz_files: dict[str, str]) -> dict[str, Path]:
     """The real student-report skill beside a quiz-writing skill made of ``quiz_files``."""
     quiz = tmp_path / "quiz-writing"
-    folder = quiz / "reference" / "templates"
+    folder = quiz / "assets" / "templates"
     folder.mkdir(parents=True)
     for name, text in quiz_files.items():
         (folder / name).write_text(text, encoding="utf-8")

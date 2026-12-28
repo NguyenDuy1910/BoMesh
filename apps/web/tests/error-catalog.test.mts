@@ -19,6 +19,7 @@ const SENTENCES = [
   "This quiz is not in the canonical form; it cannot be changed by question.",
   "Only a paragraph can be changed this way.",
   "The Layout line is not a valid page layout.",
+  "The library has no passage about this topic to write a quiz from: attach a document or name the topic differently.",
 ];
 
 type Sentence = keyof (typeof libText)["vi"]["errors"]["message"];

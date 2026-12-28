@@ -73,6 +73,7 @@ async def create_conversation(
         conversation_id=conversation_id,
         display_name=body.display_name,
         pinned=bool(body.pinned),
+        mode=body.mode,
         scope_collections=(scope.collections or []) if scope else [],
         scope_spaces=(scope.spaces or []) if scope else [],
         request_id=request_id,

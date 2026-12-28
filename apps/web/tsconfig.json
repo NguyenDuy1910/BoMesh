@@ -40,7 +40,9 @@
     ".next/prod2/types/**/*.ts",
     ".next/prod2/dev/types/**/*.ts",
     ".next/prod3/types/**/*.ts",
-    ".next/prod3/dev/types/**/*.ts"
+    ".next/prod3/dev/types/**/*.ts",
+    ".next/dev3001/types/**/*.ts",
+    ".next/dev3001/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules"

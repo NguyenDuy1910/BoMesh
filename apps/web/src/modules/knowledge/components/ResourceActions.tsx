@@ -4,21 +4,17 @@ import { Button, Dropdown, Header, Label, Separator, Tooltip } from "@heroui/rea
 import clsx from "clsx";
 import {
   Archive,
-  BookOpen,
   Bookmark,
   Download,
   Ellipsis,
-  Files,
   Folder,
   Library,
   Link,
   Link2,
-  ListChecks,
   Pencil,
   Settings,
   ShieldCheck,
   Sparkles,
-  Table,
   Upload,
   type LucideIcon,
 } from "lucide-react";
@@ -92,14 +88,6 @@ export function SaveButton({ resource, size = "sm", label = false, name, classNa
 
 /* ═══════════════ ⋯ menu ═══════════════ */
 
-/** Workflows offered in “Use in”: their label (`actions.workflows`) and icon. */
-const WORKFLOWS: Readonly<Record<string, { label: "evidenceReview" | "draft" | "studyGuide" | "quiz"; icon: LucideIcon }>> = {
-  EVIDENCE_REVIEW: { label: "evidenceReview", icon: Table },
-  DRAFT: { label: "draft", icon: Pencil },
-  STUDY_GUIDE: { label: "studyGuide", icon: BookOpen },
-  QUIZ: { label: "quiz", icon: ListChecks },
-};
-
 /** One action in a resource menu. */
 export interface MenuEntry {
   id: string;
@@ -111,26 +99,6 @@ export interface MenuEntry {
 
 /** A menu holds at most this many actions (preview `MENU_MAX`); past it, Manage folds into one "Manage…" entry. */
 const MENU_MAX = 8;
-
-/**
- * "Use in…" entries (preview `X.res.useItems` / `MENUS['res-use']`): the workspace's enabled workflows,
- * each starting new work with this document (`/work/new?docs=&workflow=`). Empty when Work is off or the
- * document isn't readable yet; one generic "New work…" when no workflow is configured.
- */
-export function useUseInEntries(r: Resource): MenuEntry[] {
-  const router = useRouter();
-  const t = useMessages(knowledgeText).actions;
-  const { hasModule, settings } = useWorkspace();
-  if (!hasModule("work") || !r.readable) return [];
-  const workflows = (settings?.workflows ?? []).filter((w) => w.enabled && w.key && WORKFLOWS[w.key]);
-  if (!workflows.length) return [{ id: "use-work", label: t.newWork, icon: Files, run: () => router.push(`/work/new?docs=${r.id}`) }];
-  return workflows.map((w) => ({
-    id: `use-${w.key}`,
-    label: t.workflows[WORKFLOWS[w.key!].label],
-    icon: WORKFLOWS[w.key!].icon,
-    run: () => router.push(`/work/new?docs=${r.id}&workflow=${w.key}`),
-  }));
-}
 
 export interface ResourceMenuProps {
   resource: Resource;
@@ -153,9 +121,9 @@ const entryItem = (e: MenuEntry): ReactNode => (
 );
 
 /**
- * A resource's ⋯ (preview `MENUS['res-more']`): reading (Ask, Copy link, Download),
- * Use in, then Manage for editors, Archive last — at most 8 entries; when Manage would push it past 8 it
- * becomes one "Manage…" entry with its own menu. Item permissions load when the menu first opens. A visitor has none.
+ * A resource's ⋯ (preview `MENUS['res-more']`): reading (Ask, Copy link, Download), then Manage for editors,
+ * Archive last — at most 8 entries; when Manage would push it past 8 it becomes one "Manage…" entry with its own
+ * menu. Item permissions load when the menu first opens. A visitor has none.
  */
 export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: ResourceMenuProps) {
   const router = useRouter();
@@ -164,7 +132,6 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
   const [opened, setOpened] = useState(false);
   const perms = useItemPermissions(r.name, { enabled: opened && r.editable });
   const ops = useDocumentOperations();
-  const useIn = useUseInEntries(r);
   if (visitor) return null;
 
   const published = r.item.document?.publicationState !== "UNPUBLISHED";
@@ -178,7 +145,6 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
     { id: "download", label: common.download, icon: Download, run: () => void ops.download(r) },
     ...extra,
   ].filter(Boolean) as MenuEntry[];
-  const use = r.readable ? useIn : [];
   const manage = [
     edit && { id: "edit", label: t.editDetails, icon: Pencil, run: () => openEditDetails(r.name) },
     edit && hasModule("spaces") && { id: "spaces", label: t.linkToSpaces, icon: Link2, run: () => openLinkToSpaces(r.name) },
@@ -204,7 +170,7 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
     },
   ].filter(Boolean) as MenuEntry[];
   const archive: MenuEntry | null = perms.can("items.delete") ? { id: "archive", label: t.archive, icon: Archive, danger: true, run: () => void ops.archive(r) } : null;
-  const fold = reading.length + use.length + manage.length + (archive ? 1 : 0) > MENU_MAX;
+  const fold = reading.length + manage.length + (archive ? 1 : 0) > MENU_MAX;
 
   const manageSection = manage.length ? (
     <Dropdown.Section key="manage">
@@ -222,12 +188,6 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.actionsFor({ title: r.title })}>
           <Dropdown.Section key="reading">{reading.map(entryItem)}</Dropdown.Section>
-          {use.length ? (
-            <Dropdown.Section key="use">
-              <Header>{t.useIn}</Header>
-              {use.map(entryItem)}
-            </Dropdown.Section>
-          ) : null}
           {fold ? (
             <>
               <Separator />

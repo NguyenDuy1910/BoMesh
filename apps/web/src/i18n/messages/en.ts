@@ -70,7 +70,6 @@ export const en: Messages = {
     space: "Space",
     myContributions: "My contributions",
     work: "Work",
-    newWork: "New work",
     requests: "Requests",
     newRequest: "New request",
     request: "Request",

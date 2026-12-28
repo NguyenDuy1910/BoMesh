@@ -5,12 +5,13 @@ import { Check, ChevronDown, Eye, Info, Pencil, Play } from "lucide-react";
 
 import { LinkButton, Segmented } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
+import { resourceId } from "@/lib/api/client";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+import { useModeHref } from "@/modules/chat/queries";
 
-import { practiceHref } from "../kinds";
 import { practiceSetupOf, recipeOf, type Artifact } from "../model";
-import { QUIZ_KEYS, type QuizFormat, type QuizQuestion } from "../quiz";
+import { QUIZ_KEYS, type PaperQuestion, type QuizFormat } from "../quiz";
 import { MathText } from "./MathText";
 import type { TakeSetup } from "./QuizTake";
 
@@ -24,7 +25,6 @@ const MINUTES = ["10", "15", "30"] as const;
 export function QuizCover({
   artifact: a,
   quiz,
-  written,
   setup,
   own,
   choose,
@@ -35,9 +35,7 @@ export function QuizCover({
   onEdit,
 }: {
   artifact: Artifact;
-  quiz: readonly QuizQuestion[];
-  /** Every question the quiz holds (also any without an answer key), for the "fewer than asked" note. */
-  written: number;
+  quiz: readonly PaperQuestion[];
   setup: TakeSetup;
   own: boolean;
   /** The owner chooses the format (no recipe on this device). */
@@ -59,11 +57,14 @@ export function QuizCover({
   if (difficulty) facts.push([t.difficulty, t.difficulties[difficulty]]);
   if (!choose) facts.push([t.format, t.formats[setup.format]]);
   // A quiz none of whose questions cites a document (written from a topic alone) promises explanations, not pages.
-  const practiceRules = quiz.some((q) => q.source) ? t.rulesPractice : [t.rulesPractice[0], t.ruleExplained, t.rulesPractice[2]];
+  const practiceRules = quiz.some((q) => q.cited) ? t.rulesPractice : [t.rulesPractice[0], t.ruleExplained, t.rulesPractice[2]];
   const rules = setup.format === "practice" ? practiceRules : [setup.minutes ? t.ruleTimed(setup.minutes) : t.ruleUntimed, t.ruleChange, t.ruleAfter];
   // Fewer questions than asked for: the documents held no more, and none is made up to reach the number.
-  const want = own && requested && requested > written && !a.hiddenSourceCount ? requested : 0;
+  const want = own && requested && requested > n && !a.hiddenSourceCount ? requested : 0;
   const recipe = recipeOf(a);
+  /* More documents are asked for where the quiz is asked for: its conversation, else New chat's mode that makes quizzes. */
+  const modeHref = useModeHref();
+  const addDocuments = a.conversation ? `/chat/${resourceId(a.conversation)}` : modeHref("QUIZ", { docs: recipe.sources, space: recipe.space ?? a.space, q: practiceSetupOf(recipe).focus });
 
   return (
     <section className="card card--lg quiz-cover" aria-labelledby="quiz-cover-h">
@@ -109,9 +110,9 @@ export function QuizCover({
         <div className="quiz-cover__note">
           <Info className="i i-sm" aria-hidden />
           <p>
-            <span className="medium">{recipe.sources.length ? t.thin({ n: written, want }) : t.thinTopic({ n: written, want })}</span> <span>{t.thinText}</span>
+            <span className="medium">{recipe.sources.length ? t.thin({ n, want }) : t.thinTopic({ n, want })}</span> <span>{t.thinText}</span>
           </p>
-          <LinkButton href={practiceHref(recipe.sources, practiceSetupOf(recipe))}>{t.addDocuments}</LinkButton>
+          {addDocuments ? <LinkButton href={addDocuments}>{t.addDocuments}</LinkButton> : null}
         </div>
       ) : null}
       <ul className="quiz-cover__rules">

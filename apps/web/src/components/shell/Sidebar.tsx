@@ -40,7 +40,7 @@ import {
 import { isPlatformOperator, useSession } from "@/lib/session";
 import { useOptionalWorkspace, useWorkspace } from "@/lib/workspace";
 import { useOpenSignIn } from "@/modules/auth/gate";
-import { openAsk } from "@/modules/chat/newChat";
+import { openNewChat } from "@/modules/chat/newChat";
 import { useStreamingConversation } from "@/modules/chat/runtime";
 import {
   ConversationMenu,
@@ -165,8 +165,8 @@ function NavRow({ item, active, rail, count, subs }: NavRowProps) {
         href={item.href}
         prefetch={PREFETCHED[item.id] ? undefined : false}
         aria-current={active && !inKid ? "page" : undefined}
-        // New chat always opens Ask (preview: `/chat` is Ask), also when it is the page on screen.
-        onClick={item.id === "chat" ? openAsk : undefined}
+        // New chat always opens its default mode (preview: `/chat` is the default), also when it is the page on screen.
+        onClick={item.id === "chat" ? openNewChat : undefined}
         data-tip={rail ? (soon ? t.comingSoonTip({ label }) : label) : undefined}
       >
         <Icon className="i" aria-hidden />

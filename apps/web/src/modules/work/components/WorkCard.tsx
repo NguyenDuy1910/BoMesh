@@ -1,13 +1,14 @@
 "use client";
 
-import { Button } from "@heroui/react";
+import { Dropdown, Label, Separator } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Square } from "lucide-react";
+import { AlertCircle, MessageSquare, MoreHorizontal, Square, Trash2 } from "lucide-react";
 import NextLink from "next/link";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useSyncExternalStore, type Key } from "react";
 
-import { toast } from "@/components/ui";
+import { IconButton, StatusChip, toast } from "@/components/ui";
 import { flowText } from "@/i18n/messages/flow";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
@@ -15,70 +16,100 @@ import { rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { artifactKeys, cancelOperation } from "@/modules/artifacts";
-import { StepRail, flowSteps } from "@/modules/flow";
+import { StepRail, flowSteps, type FlowStep } from "@/modules/flow";
 import { useOperationRun } from "@/modules/operations";
+import { spacesKeys } from "@/modules/spaces";
+import { kindTone, toneClass } from "@/modules/templates";
 
+import { useWorkActions } from "../actions";
+import { loadAttempt, standingOf, storedAttempt, type Standing } from "../attempt";
 import { kindMeta } from "../kinds";
-import { loadRecipe, workStatus, workSummary, type Artifact } from "../model";
+import { cardStatus, loadRecipe, type Artifact } from "../model";
 import { useRunOperation, workKeys } from "../queries";
-import { WorkStatusChip, WorkTile } from "./parts";
-import { WorkThumb } from "./WorkThumb";
 
 export interface WorkCardProps {
   artifact: Artifact;
   /** Opened from a space: the work page crumbs back to the space's Work tab. */
   from?: "space";
-  /** Name of the artifact's space, shown after the summary (omit inside a space). */
-  spaceName?: string;
-  /** Work shared with you: the owner's name ("From …"). */
-  ownerName?: string;
-  /** The viewer runs the artifact's space (a quiz shows Draft / Published). */
+  /** The viewer owns the artifact: its ⋯, and while it is generated the card follows the run and can stop it. */
+  mine: boolean;
+  /** A quiz in a space the viewer runs: Draft / Published instead of where they stand on it. */
   staffQuiz?: boolean;
-  /** The viewer owns the artifact: while it is generated, the card follows the run and can stop it. */
-  mine?: boolean;
 }
 
 /**
- * One piece of work in the grid (preview `X.workCard`; contract §E, §G): a thumbnail of the document on the kind's
- * tone (a white sheet: title, date, then its first heading and lines once the card is in view), the title (the link,
- * stretched over the whole card), `kind · N sources · space`, when it was last updated, the status chip. While it is
- * being generated the card has no thumbnail: it shows the assistant's current step on the compact rail, and Stop —
- * the only control a card ever carries.
+ * One piece of work (preview `gridCard`; contract §G): on top the kind's icon on a 32 px square in its accent and beside
+ * it one pill from the work's real state (`cardStatus`; while it is generated, the run's live step); the title (two
+ * lines at most) — the link, stretched over the card; one muted line at the foot (kind · when). The owner's icon-only
+ * action on the top-right, on hover or focus (always on touch): Stop while it is generated, else ⋯ (Open the
+ * conversation · Delete).
  */
-export function WorkCard({ artifact, from, spaceName, ownerName, staffQuiz, mine }: WorkCardProps) {
+export function WorkCard({ artifact: a, from, mine, staffQuiz = false }: WorkCardProps) {
   const t = useMessages(workText);
-  const id = resourceId(artifact.name);
-  const generating = artifact.state === "GENERATING";
-  // A "Draft" chip already names the kind: the summary doesn't repeat it.
-  const summary = workSummary(artifact, { kind: workStatus(artifact, { staffQuiz })?.label !== kindMeta(artifact.kind).label });
-  const meta = [summary, spaceName, ownerName ? t.item.from({ name: ownerName }) : ""].filter(Boolean).join(" · ");
+  const meta = kindMeta(a.kind);
+  const generating = a.state === "GENERATING";
+  const standing = useStanding(a, a.kind === "QUIZ" && a.state === "ACTIVE" && !staffQuiz);
+  const status = cardStatus(a, { staffQuiz, standing });
+
   return (
-    <article className={clsx("card card--action work-card", generating && "is-live", !generating && "has-thumb")}>
-      {generating ? (
-        <div className="work-card__top">
-          <WorkTile kind={artifact.kind} />
-          <WorkStatusChip artifact={artifact} staffQuiz={staffQuiz} />
-        </div>
-      ) : (
-        <div className="work-card__top">
-          <WorkThumb artifact={artifact} />
-          <WorkStatusChip artifact={artifact} staffQuiz={staffQuiz} />
-        </div>
-      )}
-      <NextLink className="work-card__title clamp-2" href={`/work/${id}${from ? `?from=${from}` : ""}`} translate="no" title={artifact.displayName}>
-        {artifact.displayName}
+    <li className="work-card" data-reveal-root>
+      <div className="work-card__head">
+        <span className={clsx("work-card__kind", toneClass(kindTone(a.kind)))} aria-hidden>
+          <meta.icon />
+        </span>
+        {generating ? (
+          mine ? (
+            <LiveRun artifact={a} />
+          ) : (
+            <LivePill steps={[]} idle={t.status.generating} />
+          )
+        ) : status ? (
+          <StatusChip label={status.label} tone={status.tone} icon={a.state === "FAILED" ? AlertCircle : undefined} />
+        ) : null}
+      </div>
+      <NextLink className="work-card__title" href={`/work/${resourceId(a.name)}${from ? `?from=${from}` : ""}`} translate="no" title={a.displayName}>
+        {a.displayName}
       </NextLink>
-      {meta ? (
-        <div className="work-card__meta truncate" translate="no">
-          {meta}
-        </div>
+      <div className="work-card__meta">
+        {meta.label}
+        <span aria-hidden> · </span>
+        {rel(a.updateTime)}
+      </div>
+      {mine && !generating ? (
+        <span className="work-card__acts reveal-on-hover">
+          <CardMenu artifact={a} />
+        </span>
       ) : null}
-      {generating && mine ? <LiveRun artifact={artifact} /> : <div className="work-card__foot">{rel(artifact.updateTime)}</div>}
-    </article>
+    </li>
   );
 }
 
-/** The assistant's current step (the operation's live stream) and Stop, for my work being generated. */
+const watchStorage = (onChange: () => void) => {
+  window.addEventListener("storage", onChange);
+  return () => window.removeEventListener("storage", onChange);
+};
+
+/** Where the viewer stands on a quiz, from the attempt kept on this device (`"new"` without one); followed across tabs. */
+function useStanding(a: Artifact, wanted: boolean): Standing | "new" | null {
+  const name = wanted ? (a.name ?? "") : "";
+  const raw = useSyncExternalStore(watchStorage, () => (name ? storedAttempt(name) : null), () => null);
+  const revision = a.revision ?? "";
+  return useMemo(() => {
+    const saved = raw && revision ? loadAttempt(name, revision) : null;
+    return saved ? standingOf(saved) : "new";
+  }, [raw, name, revision]);
+}
+
+/** The run's live step as the chat says it (the dots and the sweeping label), or `idle` before a step arrives. */
+function LivePill({ steps, idle }: { steps: readonly FlowStep[]; idle: string }) {
+  return (
+    <span className="work-card__live">
+      <StepRail steps={steps} compact idle={idle} />
+    </span>
+  );
+}
+
+/** My work being generated: its live step (the operation's stream) and Stop, on the card's top-right. */
 function LiveRun({ artifact: a }: { artifact: Artifact }) {
   const t = useMessages(workText).run;
   const ft = useMessages(flowText);
@@ -107,18 +138,49 @@ function LiveRun({ artifact: a }: { artifact: Artifact }) {
 
   return (
     <>
-      <div className="work-card__run">
-        <StepRail steps={steps} compact idle={t.making({ noun: kindMeta(a.kind).noun })} />
-      </div>
-      <div className="work-card__foot">
-        <span>{rel(a.updateTime)}</span>
-        {operation ? (
-          <Button size="sm" variant="tertiary" className="work-card__stop" isDisabled={stopping} onPress={() => void stop()}>
-            <Square aria-hidden />
-            {t.stop}
-          </Button>
-        ) : null}
-      </div>
+      <LivePill steps={steps} idle={t.making({ noun: kindMeta(a.kind).noun })} />
+      {operation ? (
+        <span className="work-card__acts reveal-on-hover">
+          <IconButton icon={Square} tip={t.stop} size="sm" isDisabled={stopping} onPress={() => void stop()} />
+        </span>
+      ) : null}
     </>
+  );
+}
+
+/** ⋯ on my card (preview `work-card-more`): back to the conversation that made it, and Delete — the list stays. */
+function CardMenu({ artifact: a }: { artifact: Artifact }) {
+  const t = useMessages(workText).item;
+  const router = useRouter();
+  const client = useQueryClient();
+  const { id } = useWorkspace();
+  const actions = useWorkActions(a);
+  const onAction = (key: Key) => {
+    if (key === "chat" && a.conversation) router.push(`/chat/${resourceId(a.conversation)}`);
+    else if (key === "delete")
+      void actions.remove({ leave: false }).then(() => {
+        // A space's Work tab reads its own list.
+        if (a.space) void client.invalidateQueries({ queryKey: spacesKeys.artifacts(id, resourceId(a.space)) });
+      });
+  };
+  return (
+    <Dropdown>
+      <IconButton icon={MoreHorizontal} tip={t.more} size="sm" />
+      <Dropdown.Popover placement="bottom end">
+        <Dropdown.Menu aria-label={t.more} onAction={onAction}>
+          {a.conversation ? (
+            <Dropdown.Item id="chat" textValue={t.openConversation}>
+              <MessageSquare className="i" aria-hidden />
+              <Label>{t.openConversation}</Label>
+            </Dropdown.Item>
+          ) : null}
+          {a.conversation ? <Separator /> : null}
+          <Dropdown.Item id="delete" textValue={t.delete} variant="danger">
+            <Trash2 className="i" aria-hidden />
+            <Label>{t.delete}</Label>
+          </Dropdown.Item>
+        </Dropdown.Menu>
+      </Dropdown.Popover>
+    </Dropdown>
   );
 }

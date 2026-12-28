@@ -81,7 +81,7 @@ class Profile(BaseModel):
     """One document type: what its cover and front hold and how it is structured.
 
     A profile is a file of the ``student-report`` skill
-    (``reference/types/<key>.md``): a YAML header and the guidance the outline
+    (``references/types/<key>.md``): a YAML header and the guidance the outline
     is planned with. Adding a type is adding a file. ``description`` (one
     sentence: when to use the type) and ``examples`` (topics, verbatim) are
     what the app shows as the type's template; both are maps by language.

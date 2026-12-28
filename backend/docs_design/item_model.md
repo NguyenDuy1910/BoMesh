@@ -169,12 +169,61 @@ created with the membership; `Member.personalCollection` names it. Conversation
 attachments live there with `purpose CONVERSATION_ATTACHMENT`. Tenant-wide
 roles keep reading it, as today (`services/knowledge_items/item_store.py`).
 
-**4.5 Artifacts stay an Assistant resource.** They already reuse the Item row
-and revision table for storage and previews; exposing them through `items`
-too would give one row two public resources. The items API, search and
-ingestion exclude the hidden Collection of `item_type`
-`conversation_artifacts`. Publishing
-an artifact creates a new Document Item in a collection (`items.create`).
+**4.5 Artifacts stay an Assistant resource; their owner's My files holds a
+copy.** They already reuse the Item row and revision table for storage and
+previews; exposing them through `items` too would give one row two public
+resources. The items API, search and ingestion exclude the hidden Collection
+of `item_type` `conversation_artifacts`. Publishing an artifact creates a new
+Document Item in a collection (`items.create`).
+
+Everything a member uploads or the assistant makes for them is in their My
+files, so every artifact (kinds `FILE`, `DRAFT` — student reports included —
+`STUDY_GUIDE`, `QUIZ`, `EVIDENCE_REVIEW`) also has a *copy*: an ordinary
+KNOWLEDGE Document in the owner's PERSONAL collection (only the owner's, even
+for `audience SPACE`), the member's file from then on.
+
+- Identity: the copy's ID is derived from the artifact
+  (`artifact_copy_id(workspace, artifact)`, uuid5 like
+  `personal_collection_id`), so no column links them and every sync is
+  idempotent. Each copy revision records the artifact revision number it was
+  made from in `item_revisions.external_version` (a source's version, which
+  the artifact is here). No schema change.
+- Content: what the owner would download, rendered as the owner reads the
+  artifact then. A `FILE` reuses its revision (`content_id`, no object copy,
+  as publishing does); a `DRAFT`, `STUDY_GUIDE` or `QUIZ` is its DOCX export
+  (a report in its academic layout, as ExportArtifact makes it); an
+  `EVIDENCE_REVIEW` its Markdown. An export is new derived content with its
+  own `content_id`. A `FILE` My files refuses as KNOWLEDGE (image, ZIP) gets
+  no copy. Display name: the artifact's title when the copy is created;
+  later renames on either side are independent.
+- When: the first complete revision creates the copy — the generation
+  operation completed, or the agent wrote a FILE — and each newer artifact
+  revision (assistant, edit, rollback, deleted newest edit) appends one copy
+  revision. A person's edits sync after 30 quiet seconds, a newer edit
+  restarting the wait, so an autosave burst is one revision. The API process
+  schedules syncs after the artifact's commit (the artifact engine's
+  background tasks, turned on at startup); a sync never fails the artifact
+  write: an artifact that is generating, failed or deleted, whose owner left
+  the workspace or cannot read every source now, or a storage error, leaves
+  the copy at its last revision (logged), and the next revision tries again.
+  Syncs pending when the API stops are dropped; `python -m script.artifact_copies
+  <workspace> [--member <user>]` catches up (idempotent).
+- Lifecycle: the copy is `PUBLISHED` in My files and waits `PENDING` like an
+  upload; nothing processes it until its owner does. Deleting the copy is
+  final: later revisions never recreate it (the tombstoned row keeps the ID
+  taken). Deleting the artifact keeps the copy — it is the member's file;
+  the artifact's undo window does not reach into My files.
+- Retrieval: a processed copy feeds retrieval for its owner like any
+  personal document, so a later answer may cite what the assistant wrote.
+  Accepted explicitly, unmarked: the member processes the copy themselves,
+  a citation of it names a PERSONAL document (`document.collectionKind`) the
+  owner sees as their own file, and no other member retrieves it.
+
+Rejected: an `artifacts.library_item_id` column (the derived ID already names
+the copy; a column would be kept equal by hand); exposing the artifact's own
+Item in My files (one row, two resources); a shortcut (shortcuts show
+Documents of the tree, and the artifact Item is hidden); a durable queue or a
+worker job (copies are idempotent and caught up by the script).
 
 **4.6 Publication is a placement fact plus one flag.** A document is visible
 to the readers of its governing collection when it is `PUBLISHED`; editors
@@ -741,3 +790,7 @@ document resources; document status → `contentState`; processing state →
    Confirm this is acceptable for "My files" privacy.
 2. **No batch move/delete.** Bulk actions issue one call per item; add
    `items:batchMove` only if latency becomes a problem.
+3. **Assistant-written copies in My files** (4.5). Once processed, a copy can
+   be cited in its owner's later answers as their own file; tenant admins
+   (risk 1) read it as they read any personal document. Accepted; revisit
+   with a marker if answers must tell assistant-written files apart.

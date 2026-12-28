@@ -1,13 +1,14 @@
 """The agent model of a quiz generation: a scripted writer and a check that solves what it wrote.
 
 A quiz generation asks the model to write questions and then, in separate
-requests, to solve them without their key (``quiz_writer.py``). The writer's
-answers are scripted by the test, one per writing request; every check request
-is answered here from what the writer was scripted to know: the text of each
-question's correct option, found again among the options the check request
-lists (the server rearranges them). A test makes the check disagree, stay
-undecided, flag a repeat or name a level per question, or scripts a check
-answer word for word.
+requests, to solve them without their key and to rewrite the ones that failed
+(``quiz_writer.py``). The writer's answers are scripted by the test, one per
+writing request, and so are the rewrites (none scripted: the model rewrites
+nothing); every check request is answered here from what the writer was
+scripted to know: the text of each question's correct option, found again
+among the options the check request lists (the server rearranges them). A test
+makes the check disagree, stay undecided, flag a repeat or name a level per
+question, or scripts a check answer word for word.
 """
 
 from __future__ import annotations
@@ -69,9 +70,9 @@ def _key(text: str) -> str:
 class QuizModel(ScriptedResponsesTransport):
     """Writing requests take the scripted answers in order; check requests are solved.
 
-    ``writing`` and ``checks`` hold the requests of each kind (``requests``
-    all of them, in order) and ``checked`` the questions each check request
-    listed. Questions are named by their text (case and spacing aside):
+    ``writing``, ``rewrites`` and ``checks`` hold the requests of each kind
+    (``requests`` all of them, in order) and ``checked`` the questions each
+    check request listed. Questions are named by their text (case and spacing aside):
 
     - ``differing``: solved to another option than the writer's;
     - ``undecided``: not decided at all (``null``);
@@ -84,6 +85,7 @@ class QuizModel(ScriptedResponsesTransport):
     def __init__(self) -> None:
         super().__init__([])
         self.writing: list[dict[str, Any]] = []
+        self.rewrites: list[dict[str, Any]] = []
         self.checks: list[dict[str, Any]] = []
         self.checked: list[list[CheckedQuestion]] = []
         self.differing: set[str] = set()
@@ -95,6 +97,7 @@ class QuizModel(ScriptedResponsesTransport):
         #: Questions a check listed that no scripted answer wrote: they stay undecided.
         self.unknown: list[str] = []
         self._answers: list[Sequence[str]] = []
+        self._rewritten: list[str] = []
         self._correct: dict[str, str] = {}
 
     # -- The script -------------------------------------------------------------------------
@@ -107,6 +110,15 @@ class QuizModel(ScriptedResponsesTransport):
             if isinstance(options, list) and type(answer) is int and 0 <= answer < len(options):
                 self.knows(str(question.get("question")), str(options[answer]))
         self._answers.append([quiz_answer(*questions, requested=requested)])
+
+    def rewrite(self, *questions: Mapping[str, Any]) -> None:
+        """Script the next rewrite answer: ``questions`` as the model's JSON (each may name
+        the ``number`` of the question it replaces)."""
+        for question in questions:
+            options, answer = question.get("options"), question.get("answer")
+            if isinstance(options, list) and type(answer) is int and 0 <= answer < len(options):
+                self.knows(str(question.get("question")), str(options[answer]))
+        self._rewritten.append(quiz_answer(*questions))
 
     def say(self, *deltas: str, knows: Mapping[str, str] | None = None) -> None:
         """Script the next writing answer word for word, streamed as ``deltas``.
@@ -134,6 +146,9 @@ class QuizModel(ScriptedResponsesTransport):
             deltas: Sequence[str] = [
                 self.check_answers.pop(0) if self.check_answers else self._solved(listed)
             ]
+        elif str(params.get("instructions")).startswith(quiz_writer._REWRITE_SYSTEM):
+            self.rewrites.append(request)
+            deltas = [self._rewritten.pop(0) if self._rewritten else quiz_answer()]
         else:
             self.writing.append(request)
             if len(self.writing) > len(self._answers):

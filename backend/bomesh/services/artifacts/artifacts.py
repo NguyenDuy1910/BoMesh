@@ -12,7 +12,7 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh.db.engine import transaction_scope
-from bomesh.db.models import Artifact, Item, ItemRevision, Operation
+from bomesh.db.models import Artifact, Item, ItemRevision, Message, MessageItem, Operation
 from bomesh.errors import (
     AlreadyExists,
     FailedPrecondition,
@@ -39,6 +39,15 @@ from bomesh.services.artifacts.artifact_store import (
     touch,
 )
 from bomesh.services.artifacts.generation import ArtifactGenerator, restore_unfinished
+from bomesh.services.artifacts.quiz import QuizQuestion, read_quiz
+from bomesh.services.artifacts.quiz_paper import (
+    QuizAnswer,
+    QuizGradesRecord,
+    QuizPaperRecord,
+    grade,
+    paper,
+)
+from bomesh.services.artifacts.reading import artifact_text
 from bomesh.services.artifacts.records import (
     ArtifactRecord,
     ArtifactUpdate,
@@ -49,14 +58,13 @@ from bomesh.services.artifacts.records import (
 )
 from bomesh.services.artifacts.rendering import (
     MARKDOWN,
-    ExportSource,
     export_file_name,
+    export_source,
     library_pictures,
     render,
     review_markdown,
 )
 from bomesh.services.artifacts.support import (
-    UNAVAILABLE_TEXT,
     ArtifactDeps,
     artifact_record,
     artifact_records,
@@ -217,16 +225,36 @@ class ArtifactResourceService:
         request: Revise,
         *,
         etag: str | None,
+        request_id: UUID | None = None,
     ) -> Operation:
-        """ReviseArtifact: a new assistant revision, or the named cells regenerated."""
+        """ReviseArtifact: a new assistant revision, or the named cells regenerated.
+
+        A ``request_id`` already used for the same request replays its operation,
+        also while the revision it started is still running."""
         await self._deps.workspaces.open(
             ctx, WorkspaceRef(workspace_id), "artifacts.revise", write=True
         )
         instructions = (request.instructions or "").strip() or None
+        name = artifact_name(workspace_id, artifact_id)
         async with transaction_scope(self._deps.sessions) as session:
             item, artifact = await open_artifact(
                 session, ctx, workspace_id, artifact_id, "artifacts.revise", owner_only=True, for_update=True
             )
+            idempotency = Idempotency(session, self._deps.request_hash_secret)
+            key = None
+            if request_id is not None:
+                key = idempotency.key(
+                    ctx.principal,
+                    request_id,
+                    method="ReviseArtifact",
+                    parent=name,
+                    request={
+                        "instructions": instructions,
+                        "cells": [[cell.option, cell.criterion] for cell in request.cells],
+                    },
+                )
+                if (replayed := await idempotency.replay(key)) is not None:
+                    return await _own_operation(session, ctx, replayed)
             require_etag(workspace_id, item, etag)
             await require_state(session, item, allowed=("ACTIVE",), action="revised")
             keys: list[tuple[str, str]] | None = None
@@ -252,13 +280,14 @@ class ArtifactResourceService:
                     raise InvalidArgument.for_field("instructions", "instructions are required.")
             # The unfinished operation makes the artifact GENERATING.
             await touch(session, item)
-            name = artifact_name(workspace_id, artifact_id)
             operation = await Operations(session).create(
                 ctx.principal, verb="reviseArtifact", target=name, workspace_id=workspace_id
             )
             await Audit(session).record(
                 ctx, workspace_id=workspace_id, category="files", action="ReviseArtifact", target=name
             )
+            if key is not None:
+                await idempotency.remember(key, operation_name(operation.id))
         self._deps.engine.start(
             operation.id,
             self._generator.run(
@@ -297,6 +326,85 @@ class ArtifactResourceService:
                 session, ctx, workspace_id, artifact_id, "artifacts.get", owner_only=False
             )
             return await artifact_record(session, ctx, workspace_id, item, artifact, full=full)
+
+    async def read_text(
+        self, ctx: RequestContext, workspace_id: UUID, artifact_id: UUID, *, max_characters: int
+    ) -> tuple[ArtifactRecord, str | None]:
+        """The owner's artifact and its current text as the assistant reads it (``reading.py``);
+        ``None`` before a revision is saved.
+
+        What a turn of the artifact's conversation reads: owner only, and, like
+        ``alt=media``, content whose sources the owner cannot all read now is
+        PERMISSION_DENIED.
+        """
+        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "artifacts.get", write=False)
+        async with transaction_scope(self._deps.sessions) as session:
+            item, artifact = await open_artifact(
+                session, ctx, workspace_id, artifact_id, "artifacts.get", owner_only=True
+            )
+            record = await artifact_record(session, ctx, workspace_id, item, artifact, full=False)
+            current = await current_revision(session, artifact_id)
+        if current is None:
+            return record, None
+        data = await self._deps.engine.read_revision(item, current)
+        async with transaction_scope(self._deps.sessions) as session:
+            review = (
+                await revision_review(session, ctx, workspace_id, artifact, data)
+                if artifact.kind == "evidence_review"
+                else None
+            )
+            hidden = await withheld(session, ctx, workspace_id, artifact, review)
+        if hidden:
+            raise PermissionDenied("The artifact contains content from sources you cannot read now.")
+        text = (
+            review_markdown(item.item_name, review)
+            if review is not None
+            else data.decode("utf-8", errors="replace")
+        )
+        return record, artifact_text(record.kind, text, max_characters=max_characters)
+
+    async def in_conversation(
+        self, ctx: RequestContext, workspace_id: UUID, conversation_id: UUID
+    ) -> list[ArtifactRecord]:
+        """The caller's Work artifacts (every kind but FILE) the active messages of their
+        conversation ``conversation_id`` link, the first linked first.
+
+        A turn links what it created or revised to its answer, so these are the
+        artifacts the conversation made or changed; deleted ones are left out.
+        """
+        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "artifacts.list", write=False)
+        async with transaction_scope(self._deps.sessions) as session:
+            linked = (
+                select(
+                    MessageItem.item_id,
+                    func.min(Message.sequence_number).label("first_message"),
+                    func.min(MessageItem.position).label("position"),
+                )
+                .join(Message, Message.id == MessageItem.message_id)
+                .where(
+                    Message.conversation_id == conversation_id,
+                    Message.superseded_at.is_(None),
+                    MessageItem.relation_type == "artifact",
+                    MessageItem.deleted_at.is_(None),
+                )
+                .group_by(MessageItem.item_id)
+                .subquery()
+            )
+            rows = await session.execute(
+                select(Item, Artifact)
+                .join(Artifact, Artifact.item_id == Item.id)
+                .join(linked, linked.c.item_id == Item.id)
+                .where(
+                    Item.tenant_id == workspace_id,
+                    Item.owner_user_id == ctx.user_id,
+                    Item.deleted_at.is_(None),
+                    Artifact.kind != "file",
+                )
+                .order_by(linked.c.first_message, linked.c.position, Item.id)
+            )
+            return await artifact_records(
+                session, ctx, workspace_id, [(item, artifact) for item, artifact in rows], full=False
+            )
 
     async def media(self, ctx: RequestContext, workspace_id: UUID, artifact_id: UUID) -> Download:
         """GetArtifact ``alt=media``: the current revision as stored, unless it holds unreadable content."""
@@ -494,7 +602,10 @@ class ArtifactResourceService:
                 summary=(change_summary or "").strip()[:500] or None,
             )
             await self._audit(session, ctx, workspace_id, artifact_id, "CommitArtifact")
-            return await artifact_record(session, ctx, workspace_id, item, artifact)
+            record = await artifact_record(session, ctx, workspace_id, item, artifact)
+        # An autosave burst becomes one revision of the My-files copy, after the edits settle.
+        self._deps.engine.copy_soon(workspace_id, artifact_id, settled=False)
+        return record
 
     async def _editable(
         self,
@@ -542,8 +653,16 @@ class ArtifactResourceService:
             raise FailedPrecondition("The artifact has no content yet.")
         data = await self._deps.engine.read_revision(item, stored)
         async with transaction_scope(self._deps.sessions) as session:
-            source = await self._export_source(
-                session, ctx, workspace_id, item, artifact, stored.mime_type, data
+            source = await export_source(
+                session,
+                ctx,
+                workspace_id,
+                item,
+                artifact,
+                stored.mime_type,
+                data,
+                # Only who may edit a quiz (its owner, as CommitArtifact) exports its answer key.
+                answer_key=item.owner_user_id == ctx.user_id,
             )
         return Download(
             data=await render(
@@ -557,34 +676,56 @@ class ArtifactResourceService:
             file_name=export_file_name(stored.file_name, mime_type),
         )
 
-    async def _export_source(
+    # -- Taking a quiz --------------------------------------------------------------------------
+
+    async def quiz_paper(
+        self, ctx: RequestContext, workspace_id: UUID, artifact_id: UUID
+    ) -> QuizPaperRecord:
+        """ReadQuizPaper: the current revision's questions without the answer key."""
+        number, questions = await self._quiz(ctx, workspace_id, artifact_id, None)
+        return QuizPaperRecord(workspace_id, artifact_id, number, paper(questions))
+
+    async def grade_quiz(
         self,
-        session: AsyncSession,
         ctx: RequestContext,
         workspace_id: UUID,
-        item: Item,
-        artifact: Artifact,
-        mime_type: str,
-        data: bytes,
-    ) -> ExportSource:
-        if artifact.kind == "evidence_review":
-            return ExportSource(
-                title=item.item_name,
-                mime_type=mime_type,
-                kind=artifact.kind,
-                review=await revision_review(session, ctx, workspace_id, artifact, data),
+        artifact_id: UUID,
+        *,
+        revision: int,
+        answers: Sequence[QuizAnswer],
+    ) -> QuizGradesRecord:
+        """GradeQuiz: the key of each submitted question of ``revision``, the current one."""
+        number, questions = await self._quiz(ctx, workspace_id, artifact_id, revision)
+        return QuizGradesRecord(workspace_id, artifact_id, number, grade(questions, answers))
+
+    async def _quiz(
+        self, ctx: RequestContext, workspace_id: UUID, artifact_id: UUID, revision: int | None
+    ) -> tuple[int, list[QuizQuestion]]:
+        """The number and questions of the current revision of a quiz the caller reads
+        (GetArtifact's rule); ``revision``, when given, must be that revision."""
+        await self._deps.workspaces.open(ctx, WorkspaceRef(workspace_id), "artifacts.get", write=False)
+        async with transaction_scope(self._deps.sessions) as session:
+            item, artifact = await open_artifact(
+                session, ctx, workspace_id, artifact_id, "artifacts.get", owner_only=False
             )
-        hidden = await withheld(session, ctx, workspace_id, artifact, None)
-        if mime_type.startswith("text/"):
-            return ExportSource(
-                title=item.item_name,
-                mime_type=mime_type,
-                kind=artifact.kind,
-                text=UNAVAILABLE_TEXT if hidden else data.decode("utf-8", errors="replace"),
-            )
+            if artifact.kind != "quiz":
+                raise FailedPrecondition("Only a QUIZ is taken.")
+            current = await current_revision(session, artifact_id)
+            if current is None:
+                raise FailedPrecondition("The quiz has no content yet.")
+            if revision is not None and revision != current.revision_number:
+                raise FailedPrecondition(
+                    f"Revision {revision} is no longer the quiz's current revision "
+                    f"({current.revision_number}); read the quiz again."
+                )
+            hidden = await withheld(session, ctx, workspace_id, artifact, None)
         if hidden:
             raise PermissionDenied("The artifact contains content from sources you cannot read now.")
-        return ExportSource(title=item.item_name, mime_type=mime_type, kind=artifact.kind, data=data)
+        data = await self._deps.engine.read_revision(item, current)
+        questions = read_quiz(data.decode("utf-8", errors="replace"))
+        if questions is None:
+            raise FailedPrecondition("This quiz is not in the quiz form, so it cannot be taken.")
+        return current.revision_number, questions
 
     async def publish(
         self,

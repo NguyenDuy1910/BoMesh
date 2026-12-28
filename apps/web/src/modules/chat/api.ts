@@ -74,7 +74,8 @@ export function trackCreation(id: string, creation: Promise<unknown>) {
   });
 }
 
-export function createConversation(workspace: string, body: { displayName?: string; scope?: ConversationScope }, conversationId?: string): Promise<Conversation> {
+/** CreateConversation; `mode` (an assistant mode's key, immutable) is omitted for the server's default. */
+export function createConversation(workspace: string, body: Pick<Conversation, "displayName" | "scope" | "mode">, conversationId?: string): Promise<Conversation> {
   return call(
     api.POST("/api/v1/workspaces/{workspace}/conversations", {
       params: { path: { workspace }, query: { requestId: requestId(), ...(conversationId ? { conversationId } : {}) } },

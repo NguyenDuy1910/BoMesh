@@ -44,6 +44,8 @@ MESSAGE_ITEM_RELATIONS = ("attachment", "artifact")
 ARTIFACT_KINDS = ("file", "draft", "evidence_review", "study_guide", "quiz")
 ARTIFACT_AUDIENCES = ("private", "space")
 EVIDENCE_CELL_STATES = ("generating", "supported", "partial", "not_found", "failed")
+#: A conversation's mode is a key of the mode files (``agent/modes``), not a fixed vocabulary.
+CONVERSATION_MODE_PATTERN = "^[a-z][a-z0-9-]{0,62}$"
 
 
 class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
@@ -54,6 +56,7 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UniqueConstraint("tenant_id", "code"),
         Index(None, "tenant_id", "owner_user_id", "last_message_at"),
         Index(None, "tenant_id", "owner_user_id", "updated_at"),
+        CheckConstraint(f"mode ~ '{CONVERSATION_MODE_PATTERN}'", name="conversation_mode_is_a_key"),
     )
 
     tenant_id: Mapped[UUID] = uuid_fk("tenants.id", nullable=False)
@@ -62,6 +65,8 @@ class Conversation(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     created_by_session_id: Mapped[UUID] = uuid_fk("access_sessions.id", nullable=False)
     conversation_name: Mapped[str | None] = mapped_column(String(512))
     pinned: Mapped[bool] = flag(False)
+    #: ``Conversation.mode``: the assistant mode's key (a mode file), fixed at creation.
+    mode: Mapped[str] = choice("ask", 63)
     scope_collection_ids: Mapped[list[UUID]] = uuid_array()
     scope_space_ids: Mapped[list[UUID]] = uuid_array()
     summary: Mapped[str | None] = mapped_column(Text)

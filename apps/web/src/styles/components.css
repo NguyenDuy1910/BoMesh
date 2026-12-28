@@ -592,10 +592,10 @@ a.item { cursor: pointer; transition: background-color var(--dur-fast); }
 
 /* Template tile (modules/templates/TemplateTile; contract §H, preview `templateTile()`): a pastel tile in the template's
    tone with the scene drawn from its data (`templateArt`: pages or an answer sheet, tilted by `--tilt`), its icon
-   bottom-left on a white square, the title and description under it. The whole thing is one control — a link, or the
-   button that chooses it — so there is nothing else to press on it. Hover lifts it 2px and straightens the scene;
+   bottom-left on a white square, the title and description under it. The whole thing is one control — the button that
+   fills the composer with its request — so there is nothing else to press on it. Hover lifts it 2px and straightens the scene;
    180ms ease-out, none under reduced motion. */
-.tpl { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; text-align: left; color: var(--foreground); border-radius: var(--radius-lg); transition: opacity 180ms var(--ease-out); }
+.tpl { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 0; text-align: left; color: var(--foreground); border-radius: var(--radius-lg); }
 .tpl:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .tpl-tile { position: relative; display: block; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--radius-xl); background: var(--tone-bg); color: var(--tone-fg); transition: transform 180ms var(--ease-out), box-shadow 180ms var(--ease-out); }
 .tpl-tile__art { position: absolute; inset: 0; display: block; }
@@ -604,20 +604,12 @@ a.item { cursor: pointer; transition: background-color var(--dur-fast); }
 @media (hover: hover) {
   .tpl:hover .tpl-tile { transform: translateY(-2px); box-shadow: var(--lift-shadow); }
   .tpl:hover .tpl-art__scene { transform: rotate(0deg); }
-  .tpl:hover .tpl-tile.is-selected { box-shadow: inset 0 0 0 2px var(--tone-fg), var(--lift-shadow); }
 }
 .tpl:active .tpl-tile { transform: none; box-shadow: none; }
-.tpl-tile.is-selected { box-shadow: inset 0 0 0 2px var(--tone-fg); }
 .tpl-tile__badge { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--surface); color: var(--tone-fg); box-shadow: 0 1px 2px rgba(16, 24, 20, 0.1); }
 .tpl-tile__icon { width: 16px; height: 16px; stroke-width: 1.75; }
-.tpl-tile__check { position: absolute; top: 10px; right: 10px; width: 18px; height: 18px; padding: 2px; border-radius: var(--radius-full); background: var(--tone-fg); color: var(--tone-bg); }
 .tpl-tile__label { font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .tpl-tile__desc { margin-top: -5px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
-.tpl--sm { flex: none; width: 148px; gap: 6px; }
-.tpl--sm .tpl-tile { aspect-ratio: 148 / 104; border-radius: var(--radius-lg); }
-.tpl--sm .tpl-tile__badge { left: 8px; bottom: 8px; width: 24px; height: 24px; border-radius: var(--radius-sm); }
-.tpl--sm .tpl-tile__icon { width: 14px; height: 14px; }
-.tpl--sm .tpl-tile__label { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tpl--skeleton { pointer-events: none; }
 .tpl-tile__skel { aspect-ratio: 4 / 3; width: 100%; border-radius: var(--radius-xl); }
 @media (prefers-reduced-motion: reduce) {

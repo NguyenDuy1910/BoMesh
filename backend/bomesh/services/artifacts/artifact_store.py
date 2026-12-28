@@ -17,7 +17,8 @@ FAILED without a current revision, else ACTIVE.
 Nothing here authorizes: ``bomesh.services.artifacts`` does, and the
 session-taking functions run inside its transaction. :class:`ArtifactService`
 is the process-wide part: object storage, first-read Structured Documents of
-revisions, the running generation tasks, and the agent boundary
+revisions, the running generation tasks, the scheduling of My-files copy
+syncs (:meth:`ArtifactService.copy_soon`), and the agent boundary
 (:meth:`ArtifactService.record_generated` for a sandbox export during a turn,
 :meth:`ArtifactService.source_file` for a sandbox materialization).
 """
@@ -28,7 +29,7 @@ import asyncio
 import json
 import logging
 import re
-from collections.abc import Callable, Coroutine, Iterable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Coroutine, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -163,6 +164,12 @@ class ArtifactService:
         self.max_content_bytes = max_content_bytes
         self.download_url_seconds = download_url_seconds
         self._jobs: dict[UUID, asyncio.Task[None]] = {}
+        #: Syncs an artifact's My-files copy (``keep_copies``); unset = no copies (no serving process).
+        self._copy: Callable[[UUID, UUID], Awaitable[object]] | None = None
+        self.copy_quiet_seconds = 0.0
+        #: Per artifact, the copy sync still waiting for its edits to settle.
+        self._copy_waiting: dict[UUID, asyncio.Task[None]] = {}
+        self._copy_tasks: set[asyncio.Task[None]] = set()
 
     # -- Objects --------------------------------------------------------------
 
@@ -252,11 +259,61 @@ class ArtifactService:
         return True
 
     async def aclose(self) -> None:
-        """Shutdown: stop every running generation and let each settle its operation."""
+        """Shutdown: stop every running generation and let each settle its operation; copy
+        syncs still pending are dropped (the next revision, or the catch-up script, syncs)."""
+        for task in self._copy_tasks:
+            task.cancel()
         tasks = list(self._jobs.values())
         for task in tasks:
             task.cancel()
-        await asyncio.gather(*tasks, return_exceptions=True)
+        await asyncio.gather(*tasks, *self._copy_tasks, return_exceptions=True)
+
+    # -- My-files copies ------------------------------------------------------
+
+    def keep_copies(
+        self, sync: Callable[[UUID, UUID], Awaitable[object]], *, quiet_seconds: float
+    ) -> None:
+        """Keep every artifact's copy in its owner's My files with ``sync(workspace, artifact)``
+        (the serving process registers it at startup; ``item_model.md`` §4.5)."""
+        self._copy = sync
+        self.copy_quiet_seconds = quiet_seconds
+
+    def copy_soon(self, workspace_id: UUID, artifact_id: UUID, *, settled: bool) -> None:
+        """Sync the artifact's My-files copy after a committed revision, in the background.
+
+        A ``settled`` revision (a finished generation, a file the agent wrote)
+        syncs at once; a person's edit waits :attr:`copy_quiet_seconds`, and a
+        newer request replaces one still waiting, so a burst of autosaves
+        becomes one copy revision. A failure is logged and never reaches the
+        writer: the next revision syncs again.
+        """
+        if self._copy is None:
+            return
+        waiting = self._copy_waiting.pop(artifact_id, None)
+        if waiting is not None:
+            waiting.cancel()
+        delay = 0.0 if settled else self.copy_quiet_seconds
+        task = asyncio.create_task(
+            self._sync_copy(workspace_id, artifact_id, delay), name=f"artifact-copy-{artifact_id}"
+        )
+        self._copy_waiting[artifact_id] = task
+        self._copy_tasks.add(task)
+        task.add_done_callback(self._copy_tasks.discard)
+
+    async def _sync_copy(self, workspace_id: UUID, artifact_id: UUID, delay: float) -> None:
+        await asyncio.sleep(delay)
+        # Running now: a newer request starts its own sync instead of cancelling this one.
+        if self._copy_waiting.get(artifact_id) is asyncio.current_task():
+            del self._copy_waiting[artifact_id]
+        assert self._copy is not None
+        try:
+            await self._copy(workspace_id, artifact_id)
+        except Exception:  # noqa: BLE001 - a copy never fails the artifact; the next revision retries
+            log.warning(
+                "artifact copy sync failed artifact=%s",
+                artifact_name(workspace_id, artifact_id),
+                exc_info=True,
+            )
 
     # -- Agent boundary --------------------------------------------------------
 
@@ -345,7 +402,7 @@ class ArtifactService:
                 target_name=target,
                 details={"revision": revision.revision_number, "size_bytes": len(data)},
             )
-            return GeneratedArtifact(
+            generated = GeneratedArtifact(
                 artifact_id=item.id,
                 name=target,
                 display_name=item.item_name,
@@ -355,6 +412,9 @@ class ArtifactService:
                 size_bytes=len(data),
                 update_time=item.updated_at,
             )
+        # A file the agent wrote is complete: its My-files copy follows now.
+        self.copy_soon(access.workspace_id, generated.artifact_id, settled=True)
+        return generated
 
     async def source_file(self, access: WorkspaceAccess, document_id: UUID) -> WorkspaceSource:
         """Read one document the caller may read, as bytes with its file name.

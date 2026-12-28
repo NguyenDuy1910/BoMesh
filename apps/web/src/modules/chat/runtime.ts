@@ -130,6 +130,12 @@ export function useLiveShape(conversation: string | undefined): LiveShape | unde
   return useSyncExternalStore(subscribe, () => (conversation ? shapes.get(conversation) : undefined), () => undefined);
 }
 
+/** The artifacts the live turn of `conversation` has named so far (a work it made, or changed: `revise_artifact`'s
+ *  progress names it), joined; re-renders only when that list changes, never per frame. */
+export function useLiveArtifacts(conversation: string | undefined): string {
+  return useSyncExternalStore(subscribe, () => (conversation ? (live.get(conversation)?.turn.artifacts.join("\n") ?? "") : ""), () => "");
+}
+
 /** The conversation whose answer is streaming right now, if any; re-renders only when that changes. */
 export function useStreamingConversation(): string | null {
   return useSyncExternalStore(subscribe, streamingConversation, () => null);

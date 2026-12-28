@@ -16,7 +16,8 @@ const art = id => D.artifacts[id];
 const latest = a => a.revs[a.revs.length - 1];
 const revOf = (a, n) => a.revs.find(r => r.n === +n) || latest(a);
 const sizeOf = rev => rev.sheets ? 6000 + rev.sheets.reduce((s, sh) => s + sh.rows.length * sh.cols.length * 22, 0) : 9000 + (rev.html || '').length * 2;
-function addRev(a, rev) { const r = { n: a.revs.length + 1, at: Date.now(), by: 'assistant', summary: 'First version', ...rev }; r.size = sizeOf(r); a.revs.push(r); return r; }
+/** Every version also lands in the file's copy in My files (features/library.js). */
+function addRev(a, rev) { const r = { n: a.revs.length + 1, at: Date.now(), by: 'assistant', summary: 'First version', ...rev }; r.size = sizeOf(r); a.revs.push(r); X.myFiles?.art(a); return r; }
 function newArt({ id, conv, title, file, type, rev, sources = [] }) {
   id = id || uid('art'); const a = { id, conv, title, file, type, revs: [], published: [], sources };
   D.artifacts[id] = a; addRev(a, rev); return a;
@@ -148,7 +149,7 @@ function plan(q, conv, files, mod, edit) {
     const names = quizDocs.map(id => docTitle(docById(id)));
     work.push({ k: 'skill', label: 'Read the instructions' }, { k: 'export', label: 'Created a quiz', d: plural(quizDocs.length, 'document') });
     text = `I started a practice quiz from ${names.join(', ')}: 10 questions, each with the passage it comes from. It takes a moment; open it below when it’s ready.`;
-    const apply = () => [{ work: X.work.create({ ...ctx, title: title || WORKFLOWS['practice-quiz'].label, quiet: true }).id }];
+    const apply = () => [{ work: X.work.create({ ...ctx, title: title || WORKFLOWS['practice-quiz'].label, quiet: true, conv: conv.id }).id }];
     return { text, citations: base.citations, noResults: null, partial: base.partial, next: null, gap: null, lowConf: false, work, apply };
   }
   let apply = null;
@@ -195,15 +196,23 @@ function cards(m) {
   const refs = (m.artifacts || []).filter(r => (r.work ? X.work?.byId(r.work) : art(r.id))); if (!refs.length) return '';
   const p = panelState();
   return `<div class="wk-cards" role="group" aria-label="Files from this answer">${refs.map(r => {
-    if (r.work) return quizCard(X.work.byId(r.work));
+    if (r.work) return workCard(X.work.byId(r.work));
     const a = art(r.id), rev = revOf(a, r.rev), last = latest(a);
     return `<div class="${cx('wk-card', p?.art === a.id && p.rev === rev.n && 'is-on')}" role="button" tabindex="0" data-act="wk-open" data-id="${a.id}" data-rev="${rev.n}" aria-label="Open ${esc(a.title)}${a.revs.length > 1 ? `, version ${rev.n}` : ''}">${fileIcon(a.type, 'lg')}<div class="grow"><div class="wk-card__title truncate">${esc(a.title)}</div><div class="t-xs muted truncate">${a.revs.length > 1 ? `Version ${rev.n} · ` : ''}${FMT[a.type] || a.type.toUpperCase()} · ${fmtSize(rev.size)}${last.n > rev.n ? ` · <span class="text-accent">Version ${last.n} available</span>` : ''}</div></div>${iconBtn('download', 'Download', { size: 'sm', menu: 'wk-dl', data: { id: a.id, rev: rev.n } })}</div>`;
   }).join('')}</div>`;
 }
-/** A quiz the answer started (create_quiz): it opens its Work page, never the file panel. */
-function quizCard(w) {
-  const state = w.status === 'generating' ? 'Writing questions' : w.status === 'failed' ? 'Not created' : '';
-  return `<a class="wk-card wk-card--work" href="#/work/${w.id}" aria-label="Open ${esc(w.title)}">${X.work.tile(w, 'lg')}<div class="grow"><div class="wk-card__title truncate" translate="no">${esc(w.title)}</div><div class="t-xs muted truncate">${esc(['Practice quiz', state].filter(Boolean).join(' · '))}</div></div>${ic('arrow-right', 'i-sm wk-card__go')}</a>`;
+/** A piece of Work a turn made or changed (create_quiz, create_report, revise_artifact): one card, the same object
+    wherever it shows in the thread, opening its Work page — never the file panel. While it is made: the run's live step
+    and its progress; while a change is applied: Updating; then what it is, its state (a quiz for students: Draft) and,
+    after a change asked for in the conversation, when it was changed. Never a revision number: a report counts every
+    chapter it saves as one, so a new report is already on its fifth or eighth. */
+function workCard(w) {
+  const updating = !!X.modeAgent?.updating(w), gen = w.status === 'generating', busy = gen || updating, step = gen ? X.flow.current(w.gen?.steps) : null;
+  const now = gen ? (step ? X.flow.labelHtml(step) + X.flow.countHtml(step) : `<span>${esc(X.work.kindOf(w).making || 'Generating')}</span>`)
+    : updating ? `<span>Updating</span>` : `<span>${esc(w.status === 'failed' ? 'Not created' : X.work.summary(w))}</span>${w.changed && w.status !== 'failed' ? ` · <span>${esc(`Updated ${rel(w.changed).replace(/^(Just now|Yesterday)$/, s => s.toLowerCase())}`)}</span>` : ''}`;
+  const chip = busy || w.status === 'failed' ? '' : X.work.statusChip(w);
+  const bar = gen ? `<span class="wk-card__bar" aria-hidden="true"><span style="width:${Math.max(4, Math.round(w.gen?.pct || 0))}%"></span></span>` : '';
+  return `<a class="${cx('wk-card wk-card--work', busy && 'is-busy')}" href="#/work/${w.id}" data-work="${w.id}" aria-label="Open ${esc(w.title)}"${busy ? ' aria-busy="true"' : ''}>${X.work.tile(w, 'lg')}<div class="grow"><div class="wk-card__title truncate" translate="no">${esc(w.title)}</div><div class="wk-card__meta t-xs muted">${busy ? spinner('sm') : ''}<span class="truncate">${now}</span></div>${bar}</div>${chip}${ic('arrow-right', 'i-sm wk-card__go')}</a>`;
 }
 
 /* ═══════════════ A document revision's Structured Document (GetItemContent, mock) ═══════════════
@@ -487,7 +496,7 @@ MENUS['wk-file-more'] = el => {
   const a = art(el.dataset.id); if (!a) return []; const p = panelState();
   // Wider/Narrower only where the panel can grow (it fills the screen below 1024 px).
   const wide = p?.art === a.id && ($('#frame')?.clientWidth || 0) > 1023;
-  const save = visibleKbs().some(canEditKb);
+  const save = pubKbs().length > 0;
   return [save && { label: 'Save to knowledge…', icon: 'book', run: () => A['wk-publish']({ dataset: { id: a.id } }) },
     save && { sep: true },
     wide && { label: p.full ? 'Narrower panel' : 'Wider panel', icon: p.full ? 'chevron-right' : 'maximize', run: () => A['wk-wide']() },
@@ -536,19 +545,20 @@ document.addEventListener('mousedown', e => {
 });
 document.addEventListener('keydown', e => { const b = e.target.closest?.('[data-wk-cmd]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); } });
 
-/* Save to knowledge: publish a version into a collection you can edit */
-/** Default target: where it was saved before, else the collection its sources came from, else the first shared one you can edit. */
+/* Save to knowledge: publish a version into a shared collection you can edit (My files already holds its copy). */
+const pubKbs = () => visibleKbs().filter(k => canEditKb(k) && !k.personal);
+/** Default target: where it was saved before, else the collection its sources came from, else the first one you can edit. */
 A['wk-publish'] = el => {
-  const a = art(el.dataset.id); const kbs = visibleKbs().filter(canEditKb); if (!a || !kbs.length) return;
+  const a = art(el.dataset.id); const kbs = pubKbs(); if (!a || !kbs.length) return;
   const ok = id => kbs.some(k => k.id === id) && id;
   const fromSources = (a.sources || []).map(id => docById(id)?.kb).find(ok);
-  S.ui.wkPub = { id: a.id, kb: ok(el.dataset.kb) || ok(a.published[0]?.kb) || fromSources || (kbs.find(k => !k.personal) || kbs[0]).id, name: a.published[0] ? docById(a.published[0].doc)?.name || a.file : `${a.title}.${a.type}`, touched: false, busy: false };
+  S.ui.wkPub = { id: a.id, kb: ok(el.dataset.kb) || ok(a.published[0]?.kb) || fromSources || kbs[0].id, name: a.published[0] ? docById(a.published[0].doc)?.name || a.file : `${a.title}.${a.type}`, touched: false, busy: false };
   openModal('wk-publish');
 };
 M['wk-publish'] = () => {
-  const f = ui('wkPub'); const a = art(f.id); const l = latest(a); const kbs = visibleKbs().filter(canEditKb); const kb = kbById(f.kb); const existing = a.published.find(x => x.kb === f.kb);
+  const f = ui('wkPub'); const a = art(f.id); const l = latest(a); const kbs = pubKbs(); const kb = kbById(f.kb); const existing = a.published.find(x => x.kb === f.kb);
   const dis = f.busy ? 'disabled' : '', err = f.touched && !f.name.trim() ? 'Enter a document name.' : '';
-  const [whoIcon, who] = kb?.personal ? ['lock', 'Only you can find it.'] : kb?.general === 'workspace' ? ['building', `All members of ${curWs().name} can find and cite it.`] : ['users', `People with access to ${kb?.name} can find and cite it.`];
+  const [whoIcon, who] = kb?.general === 'workspace' ? ['building', `All members of ${curWs().name} can find and cite it.`] : ['users', `People with access to ${kb?.name} can find and cite it.`];
   const file = `<div class="chat-ctx">${fileIcon(a.type)}<div class="grow"><div class="chat-ctx__title truncate" translate="no">${esc(a.title)}</div><div class="t-xs muted truncate">Version ${l.n} · ${FMT[a.type] || a.type.toUpperCase()} · ${fmtSize(l.size)}</div></div></div>`;
   return { title: existing ? 'Update saved copy' : 'Save to knowledge', icon: existing ? 'refresh' : 'book',
     desc: existing ? `Replace version ${existing.rev} in ${esc(kb.name)} with version ${l.n}.` : 'Turn this file into a document people can find, read and ask about.',
@@ -614,7 +624,7 @@ function paintFiles(key) {
 async function addFiles(list, key = C().composerKey()) {
   const c = C().composer(key); const fresh = [];
   for (const raw of list) {
-    if (c.files.length >= MAX) { toast(X.chatModes?.current() !== 'ask' && key === 'new' ? `Up to ${MAX} documents. Remove one to add another.` : `You can add up to ${MAX} files to one message.`, { tone: 'accent' }); break; }
+    if (c.files.length >= MAX) { toast(`You can add up to ${MAX} files to one message.`, { tone: 'accent' }); break; }
     const name = raw.name, type = name.split('.').pop().toLowerCase();
     const f = { name, type, kind: 'upload', ready: false, progress: 0, size: raw.size || 120e3 };
     if (BLOCKED.test(name)) { f.error = 'Video and app files can’t be attached'; f.progress = null; }
@@ -654,11 +664,10 @@ document.addEventListener('drop', e => {
   e.preventDefault(); const fs = [...(e.dataTransfer?.files || [])].map(f => ({ name: f.name, size: f.size })); if (fs.length) addFiles(fs, zone.dataset.drop);
 });
 
-/* Add from knowledge: reference documents instead of re-uploading — to this message, to a New chat job's documents
-   (forMode: Practice, Study, Compare, Draft) or (wkPick.project) to a project.
+/* Add from knowledge: reference documents instead of re-uploading — to this message or (wkPick.project) to a project.
    One scrollable option list grouped by collection; long groups show the newest few until expanded or searched. */
 const PICK_FEW = 5;
-function openPicker({ forMode = false } = {}) { S.ui.wkPick = { q: '', sel: {}, more: {}, forMode }; openModal('wk-pick'); }
+function openPicker() { S.ui.wkPick = { q: '', sel: {}, more: {} }; openModal('wk-pick'); }
 M['wk-pick'] = () => {
   const p = ui('wkPick', { q: '', sel: {}, more: {} }); p.more ??= {}; const q = p.q.trim().toLowerCase(), toks = tokens(p.q);
   const proj = p.project && X.projects?.byId(p.project), c = proj ? null : C().composer(C().composerKey());
@@ -680,10 +689,10 @@ M['wk-pick'] = () => {
     ${groups.length ? `<div class="option-list wk-pick__list" role="group" aria-label="Documents">${groups.map(group).join('')}</div>` : empty}</div>`;
   const left = Math.max(0, room - n);
   const footStart = p.tried && !n ? `<span class="field-error" role="alert">${ic('alert-circle')}<span>Select at least one document.</span></span>`
-    : room <= 0 ? `<span class="muted">${proj ? `This project already has ${X.projects.max} documents.` : p.forMode ? `You’ve chosen ${MAX} documents, the most it can use.` : `This message already has ${MAX} files.`}</span>`
+    : room <= 0 ? `<span class="muted">${proj ? `This project already has ${X.projects.max} documents.` : `This message already has ${MAX} files.`}</span>`
     : `<span class="muted">${n ? `${n} selected · ${left ? `you can add ${left} more` : 'that’s the limit'}` : `You can add ${room} more`}</span>`;
-  return { size: 'lg', icon: p.forMode ? 'library' : 'book', title: proj ? `Add documents to ${proj.name}` : p.forMode ? 'Choose from the library' : 'Add from knowledge',
-    desc: proj ? 'New chats in this project start with these. Nothing is copied; access rules still apply.' : p.forMode ? 'The assistant works only from the documents you choose. Nothing is copied; access rules still apply.' : 'The assistant reads these where they are. Nothing is copied; access rules still apply.', body, footStart,
+  return { size: 'lg', icon: 'book', title: proj ? `Add documents to ${proj.name}` : 'Add from knowledge',
+    desc: proj ? 'New chats in this project start with these. Nothing is copied; access rules still apply.' : 'The assistant reads these where they are. Nothing is copied; access rules still apply.', body, footStart,
     foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn(n ? `Add ${plural(n, 'document')}` : 'Add documents', { v: 'primary', icon: 'plus', act: 'wk-pick-add' }) };
 };
 A['wk-pick-more'] = el => { ui('wkPick').more[el.dataset.kb] = true; refreshLayer(); };

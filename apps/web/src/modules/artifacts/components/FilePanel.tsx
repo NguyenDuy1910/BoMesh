@@ -18,7 +18,7 @@ import { commitArtifact, deleteRevision, rollbackRevision, type Artifact } from 
 import { columnLetter } from "../sheet";
 import { fileNameOf, fileViewOf, isEditableView, isSheetView, revisionNumber, toDelimited, type Version } from "../model";
 import { listenPanel, setLeaveGuard, type PanelTab } from "../panel-bus";
-import { artifactKeys, useArtifact, useVersions } from "../queries";
+import { artifactKeys, useArtifact, usePublishTargets, useVersions } from "../queries";
 import { useRevising } from "../revise";
 import { DownloadMenu, FileMoreMenu, VersionMenu } from "./ArtifactMenus";
 import { DocEditor, MarkdownPage, PlainPage, StructureDiff, TextDiff, type DocEditorHandle } from "./DocView";
@@ -88,6 +88,8 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
   const [saving, setSaving] = useState(false);
   const [dialog, setDialog] = useState<"rename" | "publish" | null>(null);
   const editor = useRef<DocEditorHandle | null>(null);
+  // Save to knowledge goes to a shared collection only (My files already holds the copy): offered once one exists.
+  const publishTargets = usePublishTargets({ enabled: isOwner });
 
   const revising = useRevising(name);
   const busy = revising > 0 || artifact.state === "GENERATING";
@@ -314,6 +316,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
         <FileMoreMenu
           isOwner={isOwner}
           canPublish={artifact.state === "ACTIVE" && !!latest}
+          canSave={!!publishTargets.data?.length}
           inConversation={!!artifact.conversation}
           onPublish={() => setDialog("publish")}
           onRename={() => setDialog("rename")}

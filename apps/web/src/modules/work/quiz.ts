@@ -1,5 +1,6 @@
 /**
- * Quiz grammar: the one place that reads and writes a quiz's Markdown (api_design.md, Artifact).
+ * Quiz grammar: the one place that reads and writes a quiz's Markdown (api_design.md, Artifact), and the shape of the
+ * paper a taker gets instead of it (ReadQuizPaper, GradeQuiz: no key before the answer is submitted).
  *
  * Canonical text, written only by the server or by `serializeQuiz`:
  *
@@ -48,15 +49,37 @@ export interface QuizQuestion {
 
 export const QUIZ_KEYS = "ABCD";
 
-/** One part of the paper: the questions on one topic (`topic` absent for questions without one). */
-export interface QuizPart {
+/** A question as its taker gets it before submitting (ReadQuizPaper): never its answer, explanation or source. */
+export interface PaperQuestion {
+  /** `q<number>`, like the questions `parseQuiz` reads. */
+  id: string;
+  /** The number GradeQuiz names it by. */
+  number: number;
+  q: string;
+  options: string[];
   topic?: string;
-  questions: QuizQuestion[];
+  /** A passage grounds it: its source is shown once it is graded (else it is general knowledge). */
+  cited: boolean;
+}
+
+/** What grading one submitted question tells (GradeQuiz): what the graded paper shows of it. */
+export interface QuizGrade {
+  correct: boolean;
+  /** Index of the correct option. */
+  answer: number;
+  explain: string;
+  source?: QuizSource;
+}
+
+/** One part of the paper: the questions on one topic (`topic` absent for questions without one). */
+export interface QuizPart<Q extends { topic?: string } = QuizQuestion> {
+  topic?: string;
+  questions: Q[];
 }
 
 /** The paper's parts: questions grouped by topic, in the order each topic first appears. */
-export function quizParts(qs: readonly QuizQuestion[]): QuizPart[] {
-  const parts = new Map<string | undefined, QuizQuestion[]>();
+export function quizParts<Q extends { topic?: string }>(qs: readonly Q[]): QuizPart<Q>[] {
+  const parts = new Map<string | undefined, Q[]>();
   for (const q of qs) {
     const topic = q.topic?.trim() || undefined;
     const part = parts.get(topic);
@@ -64,6 +87,31 @@ export function quizParts(qs: readonly QuizQuestion[]): QuizPart[] {
     else parts.set(topic, [q]);
   }
   return [...parts].map(([topic, questions]) => (topic ? { topic, questions } : { questions }));
+}
+
+/** The paper: every gradable question (its key names the answer), part by part, numbered straight through. */
+export function quizPaper(qs: readonly QuizQuestion[]): QuizQuestion[] {
+  return quizParts(qs.filter((q) => q.answer >= 0)).flatMap((p) => p.questions);
+}
+
+/** ReadQuizPaper's questions as the take view reads them, part by part; a question without four options is left out. */
+export function paperQuestions(qs: readonly { number?: number; topic?: string; text?: string; options?: readonly string[]; cited?: boolean }[]): PaperQuestion[] {
+  const read = qs.flatMap(({ number, topic, text, options, cited }) =>
+    number && text && options?.length === QUIZ_KEYS.length ? [{ id: `q${number}`, number, q: text, options: [...options], ...(topic ? { topic } : {}), cited: !!cited }] : [],
+  );
+  return quizParts(read).flatMap((p) => p.questions);
+}
+
+/** GradeQuiz's grades by question ID; a grade naming no option is left out, a source only when it is a Reader address. */
+export function quizGrades(gs: readonly { question?: number; correct?: boolean; correctChoice?: string; explanation?: string; source?: { label?: string; uri?: string } }[]): Record<string, QuizGrade> {
+  const grades: Record<string, QuizGrade> = {};
+  for (const { question, correct, correctChoice, explanation, source } of gs) {
+    const answer = correctChoice ? QUIZ_KEYS.indexOf(correctChoice) : -1;
+    if (!question || answer < 0) continue;
+    const href = source?.uri ?? "";
+    grades[`q${question}`] = { correct: !!correct, answer, explain: explanation ?? "", ...(href.startsWith("/doc/") ? { source: { label: source?.label ?? "", href } } : {}) };
+  }
+  return grades;
 }
 
 /** Drops bold markers. It also eats `__` inside URLs, so links are read before it runs. */

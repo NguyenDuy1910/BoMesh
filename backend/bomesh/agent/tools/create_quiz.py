@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import get_args
 from uuid import NAMESPACE_OID, uuid5
 
@@ -13,6 +14,7 @@ from bomesh.agent.tools.work_artifact import (
     document_problem,
     failure,
     start_artifact,
+    template_lines,
 )
 
 TOOL_NAME = "create_quiz"
@@ -29,12 +31,19 @@ class CreateQuiz(Tool):
     """Ask the artifact service for a QUIZ and return as soon as it is generating.
 
     The tool only validates what the model sent and names the documents (or the
-    topic when there are none); the Work module, permissions, readable sources,
-    audit, the writing and the independent check of every question belong to
-    CreateArtifact and the quiz generator. The ``requestId`` is derived from the
-    turn and the call, so the same call can never create a second quiz; another
-    turn (a retry of the message included) is another request.
+    topic when there are none) and the template; the Work module, permissions,
+    readable sources, the space, audit, the template's expansion, the writing
+    and the independent check of every question belong to CreateArtifact, its
+    port and the quiz generator. The ``requestId`` is derived from the turn and
+    the call, so the same call can never create a second quiz; another turn (a
+    retry of the message included) is another request.
+
+    ``templates`` are the QUIZ templates' keys with a one-line summary each
+    (``ListArtifactTemplates``), static per deployment.
     """
+
+    def __init__(self, *, templates: Mapping[str, str]) -> None:
+        self._templates = dict(templates)
 
     def spec(self) -> ToolSpec:
         return ToolSpec(
@@ -45,17 +54,21 @@ class CreateQuiz(Tool):
                 "— not for a quiz as a downloadable file. It is written from the full text of up "
                 f"to {MAX_DOCUMENTS} documents of this conversation (attached, referenced or found "
                 "by search), or from a topic alone when the user names no document: the generator "
-                "then searches the workspace library and marks what it writes from general "
-                "knowledge. The quiz generator writes every question with the quiz-writing rules "
-                "and every question is solved again by an independent check before the quiz is "
+                "then searches the workspace library and grounds every question in a passage it "
+                "finds, and fails when the library holds nothing about the topic. The quiz "
+                "generator writes every question with the quiz-writing rules, checks them in code "
+                "and solves each again by an independent check before the quiz is "
                 "shown, so do not write or check questions yourself. It returns as soon as "
-                "writing starts and the user sees a quiz card that opens the quiz. document_ids: "
-                "resource ids of the documents, or an empty list for a quiz on a topic alone. "
-                "title: a short name in the user's language. question_count: the number the user "
-                f"names (1-{MAX_QUESTIONS}), else null (the generator then writes as many as the "
-                "material supports). difficulty: easy, balanced or hard (balanced unless asked). "
-                "focus: the topic to concentrate on — required when document_ids is empty — or "
-                "null."
+                "writing starts and the user sees a quiz card that opens the quiz; in a "
+                "conversation scoped to one space the user belongs to, the quiz is made in that "
+                "space. document_ids: resource ids of the documents, or an empty list for a quiz "
+                "on a topic alone. title: a short name in the user's language. template: the "
+                "start the user names, which sets the number of questions and the level, or "
+                f"null — {template_lines(self._templates)}. question_count: the number the user "
+                f"names (1-{MAX_QUESTIONS}), else null (the template's number, else as many as "
+                "the material supports). difficulty: easy, balanced or hard when the user says, "
+                "else null (the template's level, else balanced). focus: the topic to "
+                "concentrate on — required when document_ids is empty — or null."
             ),
             input_schema={
                 "type": "object",
@@ -66,15 +79,23 @@ class CreateQuiz(Tool):
                         "maxItems": MAX_DOCUMENTS,
                     },
                     "title": {"type": "string", "minLength": 1},
+                    "template": {"type": ["string", "null"], "enum": [*self._templates, None]},
                     "question_count": {
                         "type": ["integer", "null"],
                         "minimum": 1,
                         "maximum": MAX_QUESTIONS,
                     },
-                    "difficulty": {"type": "string", "enum": list(DIFFICULTIES)},
+                    "difficulty": {"type": ["string", "null"], "enum": [*DIFFICULTIES, None]},
                     "focus": {"type": ["string", "null"]},
                 },
-                "required": ["document_ids", "title", "question_count", "difficulty", "focus"],
+                "required": [
+                    "document_ids",
+                    "title",
+                    "template",
+                    "question_count",
+                    "difficulty",
+                    "focus",
+                ],
                 "additionalProperties": False,
             },
             activity_label="Create quiz",
@@ -87,12 +108,14 @@ class CreateQuiz(Tool):
         arguments = invocation.payload.arguments
         documents = tuple(dict.fromkeys(str(value) for value in arguments["document_ids"]))
         title = " ".join(str(arguments["title"]).split())
+        template = arguments.get("template")
         count = arguments["question_count"]
-        difficulty = arguments["difficulty"]
+        difficulty = arguments.get("difficulty")
         focus = " ".join(str(arguments.get("focus") or "").split()) or None
         problem = (
             _sources_problem(invocation, documents, focus)
             or _settings_problem(title, count, difficulty)
+            or self._template_problem(template)
         )
         if problem is not None:
             return failure(problem, "invalid_input")
@@ -103,19 +126,26 @@ class CreateQuiz(Tool):
             question_count=count,
             difficulty=difficulty,
             focus=focus,
+            template=template,
         )
         artifact = await start_artifact(invocation, creator.create_quiz(request))
         if isinstance(artifact, ToolResult):
             return artifact
         return ToolResult(
             content=(
-                f"Started the quiz {artifact.title} ({_size(count)}, {difficulty}). It is being "
-                "written now; the user already sees it as a quiz card in this chat and opens it "
-                "from there when it is ready. Tell them so in a sentence, without a link, and do "
-                "not write the questions yourself."
+                f"Started the quiz {artifact.title} ({_size(count, template)}, "
+                f"{_level(difficulty, template)}). It is being written now; the user already sees "
+                "it as a quiz card in this chat and opens it from there when it is ready. Tell "
+                "them so in a sentence, without a link, and do not write the questions yourself."
             ),
             metadata={"outcome": "success", "result_count": 1},
         )
+
+    def _template_problem(self, template: object) -> str | None:
+        if template is None or template in self._templates:
+            return None
+        keys = ", ".join(self._templates) or "none"
+        return f"template must be one of {keys}, or null."
 
 
 def _sources_problem(
@@ -144,15 +174,23 @@ def _settings_problem(title: str, count: object, difficulty: object) -> str | No
         isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_QUESTIONS
     ):
         return f"question_count must be a whole number from 1 to {MAX_QUESTIONS}, or null."
-    if difficulty not in DIFFICULTIES:
-        return "difficulty must be easy, balanced or hard."
+    if difficulty is not None and difficulty not in DIFFICULTIES:
+        return "difficulty must be easy, balanced or hard, or null."
     return None
 
 
-def _size(count: int | None) -> str:
-    if count is None:
-        return "as many questions as the material supports"
-    return "1 question" if count == 1 else f"{count} questions"
+def _size(count: int | None, template: str | None) -> str:
+    if count is not None:
+        return "1 question" if count == 1 else f"{count} questions"
+    if template is not None:
+        return f"the number of questions of the {template} template"
+    return "as many questions as the material supports"
+
+
+def _level(difficulty: str | None, template: str | None) -> str:
+    if difficulty is not None:
+        return difficulty
+    return f"the level of the {template} template" if template is not None else "balanced"
 
 
 __all__ = ["CreateQuiz", "TOOL_NAME"]

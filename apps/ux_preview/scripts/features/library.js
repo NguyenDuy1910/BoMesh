@@ -41,6 +41,7 @@
   P.library = ({ query }) => {
     const kb = personalKb(), tab = X.res.libraryTab(query);
     const files = tab === 'files' && !!kb;
+    if (files) syncMade();
     // Each section is its own page (the sidebar lists it under Knowledge); its one action sits in the header, once there is
     // something listed (an empty section's empty state carries it instead). My files says who sees them in the top row.
     const has = files && (docsIn(kb.id).length > 0 || (S.uploads || []).some(u => u.kb === kb.id)) && S.pageState !== 'empty';
@@ -59,6 +60,39 @@
     const waiting = docsIn(kb.id).filter(d => ['pending', 'outdated'].includes(d.status));
     if (waiting.length) X.processDocs?.(waiting, { quiet: true, notify: false });
   };
+
+  /* ═══════════════ What the assistant made for you ═══════════════
+     Everything the assistant makes for you also sits in My files (item_model.md §4.5): a file from chat, a report, a
+     draft, a study guide, a quiz, a comparison. Its copy is an ordinary document there, named once as you would download
+     it (a chat file in its own type, the rest as Word; renaming either later leaves the other), waiting to be prepared like
+     an upload, and back to waiting with each new version. The artifact remembers its copy (`copy`, the API's
+     Artifact.libraryItem): a copy you delete is not made again. Pictures and archives get none (My files refuses them). */
+  const NO_COPY = /^(png|jpe?g|gif|webp|svg|zip)$/;
+  function keepCopy(x, { name, updated, size, pages }) {
+    const kb = personalKb(); if (!kb || NO_COPY.test(name.split('.').pop().toLowerCase())) return;
+    if (x.copy) {
+      const d = docById(x.copy);
+      if (!d || d.archived || d.updated >= updated) return;
+      Object.assign(d, { updated, size, pages, status: d.status === 'processing' ? d.status : d.status === 'ready' ? 'outdated' : 'pending' });
+      return;
+    }
+    const d = mkDoc(kb.id, uid('d-me'), name, { addedBy: 'You', updated, size, pages, status: 'pending' });
+    D.docs.push(d); x.copy = d.id;
+  }
+  /** A file the assistant made in one of your chats, on its latest version. */
+  function copyArt(a) {
+    const l = a?.revs?.at(-1); if (!l || !X.chat?.isMine(convById(a.conv))) return;
+    keepCopy(a, { name: a.file, updated: l.at, size: l.size, pages: l.sheets ? 1 : Math.max(1, Math.round((l.html || '').length / 2500)) });
+  }
+  /** Your Work item once it has content (a report from its saved outline on), as a Word document. */
+  function copyWork(w) {
+    if (!w || w.owner !== me().id || w.status === 'failed' || !Object.keys(w.data || {}).length) return;
+    const n = JSON.stringify(w.data).length;
+    keepCopy(w, { name: fileNameSafe(w.title) + '.docx', updated: w.updated, size: 14e3 + n * 2, pages: Math.max(1, Math.round(n / 3000)) });
+  }
+  /** Everything made before (seeded samples, another session) gets its copy when My files is listed. Idempotent. */
+  function syncMade() { Object.values(D.artifacts || {}).forEach(copyArt); (D.works || []).forEach(copyWork); }
+  X.myFiles = { art: copyArt, work: copyWork };
 
   /* ═══════════════ My contributions: what you shared, where it stands, what to do next ═══════════════ */
   const CTB_GROUPS = [['all', 'All', null], ['changes', 'Needs your action', ['changes']], ['review', 'In review', ['analyzing', 'review']],

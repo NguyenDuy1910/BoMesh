@@ -1,5 +1,5 @@
 'use strict';
-/* Sketches drawn from data, no pictures stored anywhere (docs/DESIGN_SYSTEM.md › TemplateTile, Work card).
+/* Sketches drawn from data, no pictures stored anywhere (docs/DESIGN_SYSTEM.md › TemplateTile).
    - X.sketch.art(template, index): a template tile's scene, composed from the template's own fields so that different
      templates look different and a new profile gets its art for free (never a drawing per key):
      · background: a soft gradient from the tone's pastel to a lighter mix of it, one large and one small faint disc in
@@ -13,9 +13,7 @@
      · tilt: by `index` (−5°, +3°, −2°, +4°) as `--tilt` on the scene, so a strip never repeats an angle in a row and
        hover can straighten it (chat.css).
      Pages have rounded corners, a hairline in the ink and a soft shadow. Everything is `currentColor` (the tile sets the
-     ink) over `--t-bg`; paper is the theme's surface, so the dark theme keeps its contrast.
-   - X.sketch.thumb({ title, date, heading, lines }): the Work card's white page — serif title, the date, the document's
-     first heading and its first lines — as HTML (text clamps and wraps as text). */
+     ink) over `--t-bg`; paper is the theme's surface, so the dark theme keeps its contrast. */
 (() => {
   const W = 160, H = 112;
   let seq = 0;
@@ -85,10 +83,5 @@
     return scene(id, index, t.kind === 'QUIZ' || t.options ? sheet(id, t.options) : pages(id, t.outline));
   }
 
-  function thumb({ title = '', date = '', heading = '', lines: body = [] } = {}) {
-    const ps = body.filter(Boolean).slice(0, 2).map(l => `<span class="sk-page__p">${esc(l)}</span>`).join('');
-    return `<span class="sk-page" aria-hidden="true" translate="no"><span class="sk-page__title">${esc(title)}</span>${date ? `<span class="sk-page__date">${esc(date)}</span>` : ''}${heading ? `<span class="sk-page__h">${esc(heading)}</span>` : ''}${ps}</span>`;
-  }
-
-  X.sketch = { art, thumb };
+  X.sketch = { art };
 })();

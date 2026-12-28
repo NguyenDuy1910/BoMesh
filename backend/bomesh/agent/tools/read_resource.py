@@ -16,12 +16,14 @@ from bomesh.services import ArtifactValidationError
 
 
 class ReadResource(Tool):
-    """Read one resource: an available Item by id, or a sandbox file by path.
+    """Read one resource: an available Item by id, a Work artifact of the
+    conversation by id, or a sandbox file by path.
 
     Documents return bounded, untrusted text (an image returns the image); a
     collection returns the list of what it holds, whose entries become resources
-    of the turn. Sandbox paths return numbered text lines, a directory listing,
-    an image or rendered PDF pages.
+    of the turn. A Work artifact returns its state, revision and current text
+    as its kind reads (through the Work port, owner only). Sandbox paths return
+    numbered text lines, a directory listing, an image or rendered PDF pages.
     """
 
     def __init__(self, *, max_characters: int = 12_000, max_bytes: int = 8 * 1024 * 1024) -> None:
@@ -34,13 +36,17 @@ class ReadResource(Tool):
         return ToolSpec(
             name="read_resource",
             description=(
-                "Read a resource. resource_id is either an available resource id or a "
-                "sandbox path (~/…, /home/sandbox/…, /skills/<skill>/…). A document id "
+                "Read a resource. resource_id is either an available resource id, the id of "
+                "one of this conversation's Work artifacts, or a sandbox path (~/…, "
+                "/home/sandbox/…, /skills/<skill>/…). A document id "
                 "returns untrusted text extracted from it (an image is shown to you). A "
                 "collection id (a found document's collection_id) lists the readable "
                 "documents and sub-collections it holds, with their ids, from offset "
                 f"(default the first {DEFAULT_LINE_LIMIT}): use it to cover every document "
-                "of a folder, since search returns only the closest passages. "
+                "of a folder, since search returns only the closest passages. A Work "
+                "artifact id returns its state, revision and current content: a quiz's "
+                "numbered questions with their options, answer, explanation and source; a "
+                "report's numbered sections and the numbered blocks of each (N.B). "
                 "A sandbox path returns: for text, numbered lines from offset "
                 f"(default the first {DEFAULT_LINE_LIMIT}) with the total line count; for "
                 "a directory, its entries; for an image (PNG, JPEG, WebP, GIF), the "
@@ -76,6 +82,8 @@ class ReadResource(Tool):
     async def handle(self, invocation: ToolInvocation) -> ToolResult:
         arguments = invocation.payload.arguments
         resource_id = str(arguments["resource_id"])
+        if self._is_artifact(invocation, resource_id):
+            return await self._read_artifact(invocation, resource_id)
         resource = invocation.resource(resource_id)
         if resource is not None and resource.is_collection:
             try:
@@ -109,6 +117,40 @@ class ReadResource(Tool):
             pages=pages,
             max_characters=self._max_characters,
             max_bytes=self._max_bytes,
+        )
+
+    @staticmethod
+    def _is_artifact(invocation: ToolInvocation, resource_id: str) -> bool:
+        """A Work artifact of the conversation: listed for the turn, or started in it."""
+
+        # Only a session with the Work port has artifacts; a resource read never needs one.
+        services = getattr(invocation.session, "services", None)
+        creator = services.work_creator if services is not None else None
+        if creator is None:
+            return False
+        return any(
+            artifact.id == resource_id
+            for artifact in (*invocation.agent_context.artifacts, *creator.artifacts)
+        )
+
+    async def _read_artifact(self, invocation: ToolInvocation, artifact_id: str) -> ToolResult:
+        creator = invocation.session.services.work_creator
+        assert creator is not None
+        try:
+            content = await creator.read(artifact_id, max_characters=self._max_characters)
+        except Exception as exc:
+            # Gone or no longer the caller's: an observation the model can act on.
+            refusal = safe_tool_failure(exc)
+            if refusal is None:
+                raise
+            return refusal
+        facts = content.artifact
+        revision = f", revision {facts.revision}" if facts.revision is not None else ""
+        head = f"{facts.kind} {facts.title!r} ({facts.id}): {facts.state}{revision}."
+        body = content.text if content.text is not None else "No content is saved yet."
+        return ToolResult(
+            content=f"{head}\n\n{body}",
+            metadata={"outcome": "success", "result_count": 1},
         )
 
     async def _list_collection(

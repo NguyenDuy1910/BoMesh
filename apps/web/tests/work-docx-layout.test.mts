@@ -8,7 +8,7 @@ import { makeZip } from "./support/zip.mts";
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { DocxLayoutError, STANDARD_LAYOUT, latestOnly, layoutFromSample, readSampleFile, readSampleLayout } = await import("../src/modules/work/docx-layout.ts");
+const { DocxLayoutError, STANDARD_LAYOUT, layoutFromSample, readSampleFile, readSampleLayout } = await import("../src/modules/work/docx-layout.ts");
 
 /* ── Building samples ── */
 
@@ -247,25 +247,4 @@ test("a fixed header text is not copied: it is handed back for the student to ch
   assert.equal(reading.headerText, "TRƯỜNG ĐẠI HỌC UTE");
   assert.equal(reading.layout.header, STANDARD_LAYOUT.header);
   assert.equal(layoutFromSample({ ...full, header: { kind: "chapter" } }).layout.header, "chapter");
-});
-
-/* ── Picking ── */
-
-test("of two files picked quickly, the last one wins even when the first finishes later", async () => {
-  const done: Record<string, (v: string) => void> = {};
-  const fail: Record<string, (e: Error) => void> = {};
-  const pick = latestOnly((name: string) => new Promise<string>((resolve, reject) => ((done[name] = resolve), (fail[name] = reject))));
-  const first = pick("a.docx");
-  const second = pick("b.docx");
-  done["b.docx"]("B");
-  done["a.docx"]("A");
-  assert.deepEqual(await second, { stale: false, result: "B" });
-  assert.deepEqual(await first, { stale: true });
-  // An earlier read that fails after a newer pick is dropped too; the latest one's error is not.
-  const third = pick("c.docx");
-  const fourth = pick("d.docx");
-  fail["c.docx"](new Error("damaged"));
-  fail["d.docx"](new Error("no text"));
-  assert.deepEqual(await third, { stale: true });
-  await assert.rejects(fourth, /no text/);
 });

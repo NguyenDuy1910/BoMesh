@@ -18,7 +18,11 @@ import pytest
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from bomesh.services.ingestion.credentials import IntegrationCredentialService
-from bomesh.services.knowledge_items.item_store import artifact_collection_id, personal_collection_id
+from bomesh.services.knowledge_items.item_store import (
+    artifact_collection_id,
+    artifact_copy_id,
+    personal_collection_id,
+)
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 USER = UUID("d9dd5362-b584-45c7-8120-dcace0f36dfd")
@@ -36,6 +40,10 @@ def test_derived_identities_keep_the_original_namespace() -> None:
 
     assert artifact_collection_id(TENANT, USER) == uuid5(
         NAMESPACE_URL, f"bothesis:artifact-collection:{TENANT}:{USER}"
+    )
+    # The My-files copy of an artifact (artifact ID in place of the member).
+    assert artifact_copy_id(TENANT, USER) == uuid5(
+        NAMESPACE_URL, f"bothesis:artifact-copy:{TENANT}:{USER}"
     )
 
 

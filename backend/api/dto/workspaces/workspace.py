@@ -375,6 +375,16 @@ class StarterPromptMessage(ProtoMessage):
     roles: list[str] = Field(default_factory=list)
 
 
+class AssistantModeMessage(ProtoMessage):
+    """An entry of ``WorkspaceAssistant.modes`` (output only)."""
+
+    key: str
+    title: str
+    description: str
+    placeholder: str
+    template_kind: Literal["DRAFT", "QUIZ"] | None = None
+
+
 class WorkspaceAssistantMessage(ProtoMessage):
     name: str | None = None
     instructions: str | None = None
@@ -382,6 +392,7 @@ class WorkspaceAssistantMessage(ProtoMessage):
     capabilities: CapabilitiesMessage | None = None
     welcome_message: str | None = None
     starter_prompts: list[StarterPromptMessage] | None = None
+    modes: list[AssistantModeMessage] | None = None
     etag: str | None = None
 
 
@@ -435,6 +446,16 @@ def assistant_message(assistant: AssistantSettings) -> WorkspaceAssistantMessage
         ),
         welcome_message=assistant.welcome_message,
         starter_prompts=starters,
+        modes=[
+            AssistantModeMessage(
+                key=mode.name,
+                title=mode.title,
+                description=mode.description,
+                placeholder=mode.placeholder,
+                template_kind=mode.templates,
+            )
+            for mode in assistant.modes
+        ],
         etag=assistant.etag,
     )
 

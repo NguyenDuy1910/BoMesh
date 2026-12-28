@@ -67,6 +67,8 @@ class ArtifactRecord:
     update_time: datetime
     delete_time: datetime | None
     purge_time: datetime | None
+    #: The live My-files copy (owner's view only; ``item_model.md`` §4.5).
+    library_item: UUID | None
 
 
 @dataclass(frozen=True, slots=True)

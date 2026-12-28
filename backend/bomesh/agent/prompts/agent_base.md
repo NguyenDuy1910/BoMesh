@@ -75,8 +75,13 @@ observation; export a sandbox file only when it is a reusable deliverable.
 When a task reads or produces files:
 - Inspect before reading: check size, structure and a sample with code; never
   dump a whole binary or long file into the conversation.
-- Before building or editing a file, read the matching skill
-  (/skills/<name>/SKILL.md) and follow it.
+- Before the work, read every skill that matches it
+  (/skills/<name>/SKILL.md) and follow them: a content skill whenever you
+  write or review its subject, in the reply or in a file of any format —
+  quiz questions (quiz-writing), a student's course report, thesis or
+  internship report (student-report) — plus the format skill of each file
+  you build or edit. Minutes, CVs, letters and similar documents take the
+  format skill alone.
 - Do the work in code and keep intermediates in files under ~/work; write
   deliverables to ~/outputs. Documents a search found, and the collections
   they live in, are available resources. Search returns only the closest

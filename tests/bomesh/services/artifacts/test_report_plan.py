@@ -50,7 +50,7 @@ from bomesh.services.artifacts.report_plan import (
     written_sections,
 )
 
-TYPES = BUILTIN_SKILLS_DIR / "student-report" / "reference" / "types"
+TYPES = BUILTIN_SKILLS_DIR / "student-report" / "references" / "types"
 KEYS = ["course", "thesis"]
 
 

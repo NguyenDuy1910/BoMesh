@@ -1,4 +1,4 @@
-import { QUIZ_KEYS, type QuizFormat, type QuizQuestion } from "./quiz";
+import { QUIZ_KEYS, type QuizFormat, type QuizGrade } from "./quiz";
 
 /**
  * Taking a quiz: the rules of one attempt, apart from React and storage events.
@@ -7,6 +7,9 @@ import { QUIZ_KEYS, type QuizFormat, type QuizQuestion } from "./quiz";
  * answers change freely until it is submitted, questions can be flagged, and a time limit submits it at zero.
  * Time is measured from timestamps (`now` on every action), never by counting ticks, so a throttled tab or a
  * reload can't stretch or shrink it; leaving the page pauses the clock (self-study).
+ *
+ * The device never holds a key it was not graded for: the server grades a question once its answer is final
+ * (GradeQuiz, asked for {@link toGrade}) and the attempt keeps what it said (`grades`); a verdict is only that.
  */
 export interface Attempt {
   mode: QuizFormat;
@@ -25,7 +28,12 @@ export interface Attempt {
   /** When the clock last started (epoch ms); `null` while paused and once submitted. */
   runningSince: number | null;
   submitted: boolean;
+  /** What the server said of each graded question of this round, by question ID. */
+  grades: Record<string, QuizGrade>;
 }
+
+/** What the attempt needs of a question: its ID, and its part for the result per part. */
+type Asked = { id: string; topic?: string };
 
 export type AttemptAction =
   | { type: "answer"; id: string; choice: number; now: number }
@@ -35,8 +43,10 @@ export type AttemptAction =
   | { type: "submit"; now: number }
   /** The countdown reached zero (the view's timer fires it); ignored while time is left. */
   | { type: "timeUp"; now: number }
+  /** GradeQuiz answered for round `round`: kept for the questions of that round whose answer is final. */
+  | { type: "graded"; round: number; grades: Record<string, QuizGrade> }
   /** After grading: a Practice round (checked as you go, untimed) over the questions this one missed. */
-  | { type: "redoMissed"; quiz: readonly QuizQuestion[]; now: number };
+  | { type: "redoMissed"; quiz: readonly Asked[]; now: number };
 
 /** A new attempt over the question IDs `questions` with its clock running from `now`. Practice is never timed. */
 export function startAttempt({ mode, questions, limitMs, now, round = 1 }: { mode: QuizFormat; questions: readonly string[]; limitMs: number | null; now: number; round?: number }): Attempt {
@@ -50,6 +60,7 @@ export function startAttempt({ mode, questions, limitMs, now, round = 1 }: { mod
     spentMs: 0,
     runningSince: now,
     submitted: false,
+    grades: {},
   };
 }
 
@@ -80,6 +91,11 @@ export function reduceAttempt(a: Attempt, action: AttemptAction): Attempt {
     const ids = a.submitted ? missed(a, action.quiz) : [];
     return ids.length ? startAttempt({ mode: "practice", questions: ids, limitMs: null, now: action.now, round: a.round + 1 }) : a;
   }
+  if (action.type === "graded") {
+    // A grade arriving for an answer that can still change (a Mock exam before submit) or for another round is dropped.
+    const kept = Object.entries(action.grades).filter(([id]) => action.round === a.round && a.questions.includes(id) && isLocked(a, id) && !(id in a.grades));
+    return kept.length ? { ...a, grades: { ...a.grades, ...Object.fromEntries(kept) } } : a;
+  }
   if (a.submitted) return a;
   // Whatever happens at or after zero, the paper was handed in at zero.
   if (timeLeft(a, action.now) === 0) return submit(a, action.now);
@@ -105,21 +121,42 @@ export function reduceAttempt(a: Attempt, action: AttemptAction): Attempt {
 /* ═══════════════ Selectors ═══════════════ */
 
 /** This round's questions, in paper order. */
-export function roundQuestions(a: Attempt, quiz: readonly QuizQuestion[]): QuizQuestion[] {
+export function roundQuestions<Q extends Asked>(a: Attempt, quiz: readonly Q[]): Q[] {
   const asked = new Set(a.questions);
   return quiz.filter((q) => asked.has(q.id));
 }
 
-/** How a question stands in an attempt: the one place an answer is compared with the key. */
-export function verdict(a: Attempt, q: QuizQuestion): "right" | "wrong" | "unanswered" {
-  if (!(q.id in a.answers)) return "unanswered";
-  return q.answer >= 0 && a.answers[q.id] === q.answer ? "right" : "wrong";
+/** Questions whose answer is final but not graded yet, in paper order: what GradeQuiz is asked for (a submitted paper's
+ *  unanswered questions too, without a choice). */
+export function toGrade(a: Attempt): string[] {
+  return a.questions.filter((id) => isLocked(a, id) && !(id in a.grades));
 }
 
-const isRight = (a: Attempt, q: QuizQuestion) => verdict(a, q) === "right";
+/** A submitted round whose every question is graded: its results can be shown. */
+export const isGraded = (a: Attempt) => a.submitted && a.questions.every((id) => id in a.grades);
+
+/** GradeQuiz's `answers` for `ids`: each question's number on the paper and the choice made, none when left open. */
+export function gradeAnswers(a: Attempt, quiz: readonly { id: string; number: number }[], ids: readonly string[]): { question: number; choice?: "A" | "B" | "C" | "D" }[] {
+  const numbers = new Map(quiz.map((q) => [q.id, q.number]));
+  return ids.flatMap((id) => {
+    const question = numbers.get(id);
+    if (!question) return [];
+    const choice = a.answers[id];
+    return [choice === undefined ? { question } : { question, choice: QUIZ_KEYS[choice] as "A" | "B" | "C" | "D" }];
+  });
+}
+
+/** How a question stands in an attempt: unanswered, answered and waiting for its grade, or what the grade said. */
+export function verdict(a: Attempt, q: { id: string }): "right" | "wrong" | "unanswered" | "pending" {
+  if (!(q.id in a.answers)) return "unanswered";
+  const grade = a.grades[q.id];
+  return !grade ? "pending" : grade.correct ? "right" : "wrong";
+}
+
+const isRight = (a: Attempt, q: { id: string }) => verdict(a, q) === "right";
 
 /** Questions of this round not answered right (wrong or unanswered), in paper order. */
-export function missed(a: Attempt, quiz: readonly QuizQuestion[]): string[] {
+export function missed(a: Attempt, quiz: readonly Asked[]): string[] {
   return roundQuestions(a, quiz)
     .filter((q) => !isRight(a, q))
     .map((q) => q.id);
@@ -143,13 +180,13 @@ export interface Score {
 
 const scoreOf = (correct: number, total: number): Score => ({ correct, total, outOf10: total ? Math.round((correct / total) * 100) / 10 : 0 });
 
-export function score(a: Attempt, quiz: readonly QuizQuestion[]): Score {
+export function score(a: Attempt, quiz: readonly Asked[]): Score {
   const qs = roundQuestions(a, quiz);
   return scoreOf(qs.filter((q) => isRight(a, q)).length, qs.length);
 }
 
 /** Result per part (`topic`), in the order the parts appear; questions without a topic share one entry. */
-export function resultByTopic(a: Attempt, quiz: readonly QuizQuestion[]): (Score & { topic?: string })[] {
+export function resultByTopic(a: Attempt, quiz: readonly Asked[]): (Score & { topic?: string })[] {
   const parts = new Map<string | undefined, { correct: number; total: number }>();
   for (const q of roundQuestions(a, quiz)) {
     const part = parts.get(q.topic) ?? { correct: 0, total: 0 };
@@ -160,33 +197,15 @@ export function resultByTopic(a: Attempt, quiz: readonly QuizQuestion[]): (Score
   return [...parts].map(([topic, { correct, total }]) => ({ ...scoreOf(correct, total), ...(topic ? { topic } : {}) }));
 }
 
-/** A topic the person missed questions on, with how many and the documents (bare item IDs) those questions cite. */
-export interface MissedTopic {
-  topic: string;
-  missed: number;
-  docs: string[];
-}
+/** Where the viewer stands on a quiz (a Work card's pill, preview `quizStanding`): the question they are on while taking
+ *  it, or the round's score once submitted and graded. */
+export type Standing = { taking: true; at: number; total: number } | { taking: false; correct: number; total: number };
 
-/**
- * Where a person is weakest, over graded attempts with the quiz each was taken on: the topics of the questions they
- * missed, most missed first (ties keep the order met). Questions without a topic name none; a question written from
- * general knowledge cites no document.
- */
-export function weakTopics(results: readonly { attempt: Attempt; quiz: readonly QuizQuestion[] }[]): MissedTopic[] {
-  const topics = new Map<string, { missed: number; docs: Set<string> }>();
-  for (const { attempt, quiz } of results) {
-    if (!attempt.submitted) continue;
-    for (const q of roundQuestions(attempt, quiz)) {
-      const topic = q.topic?.trim();
-      if (!topic || isRight(attempt, q)) continue;
-      const entry = topics.get(topic) ?? { missed: 0, docs: new Set<string>() };
-      entry.missed += 1;
-      const doc = /^\/doc\/([^/?#]+)/.exec(q.source?.href ?? "")?.[1];
-      if (doc) entry.docs.add(doc);
-      topics.set(topic, entry);
-    }
-  }
-  return [...topics].map(([topic, { missed, docs }]) => ({ topic, missed, docs: [...docs] })).sort((a, b) => b.missed - a.missed);
+/** The standing of an attempt; `null` while a submitted paper still waits for its grades. */
+export function standingOf(a: Attempt): Standing | null {
+  const total = a.questions.length;
+  if (!a.submitted) return { taking: true, at: Math.min(Object.keys(a.answers).length + 1, total), total };
+  return isGraded(a) ? { taking: false, correct: a.questions.filter((id) => verdict(a, { id }) === "right").length, total } : null;
 }
 
 /* ═══════════════ Storage (this device) ═══════════════ */
@@ -201,11 +220,36 @@ interface StoredAttempt {
 
 const attemptKey = (artifact: string) => `bomesh.work.attempt.${artifact.split("/").pop() ?? ""}`;
 
+/** The attempt saved for this artifact as stored — a stable snapshot to watch it by (`useSyncExternalStore`); `null`
+ *  when there is none or storage is blocked. */
+export function storedAttempt(artifact: string): string | null {
+  try {
+    return localStorage.getItem(attemptKey(artifact));
+  } catch {
+    return null;
+  }
+}
+
 const isIdList = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === "string");
 const isTime = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0;
+const isChoice = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= 0 && v < QUIZ_KEYS.length;
 
-/** Whether stored JSON is an attempt this code wrote; anything else (damaged, older, foreign) is dropped. */
-function isAttempt(v: unknown): v is Attempt {
+/** Whether stored JSON is a grade this code kept: the correct option, its explanation, a Reader address as source. */
+function isGrade(v: unknown): v is QuizGrade {
+  if (!v || typeof v !== "object") return false;
+  const g = v as Record<string, unknown>;
+  const s = g.source as { label?: unknown; href?: unknown } | null | undefined;
+  return (
+    typeof g.correct === "boolean" &&
+    isChoice(g.answer) &&
+    typeof g.explain === "string" &&
+    (s === undefined || (!!s && typeof s === "object" && typeof s.label === "string" && typeof s.href === "string" && s.href.startsWith("/doc/")))
+  );
+}
+
+/** Whether stored JSON is an attempt this code wrote; anything else (damaged, foreign) is dropped. One saved before
+ *  grades were kept has none: its final answers are graded again. */
+function isAttempt(v: unknown): v is Omit<Attempt, "grades"> & { grades?: Attempt["grades"] } {
   if (!v || typeof v !== "object") return false;
   const a = v as Record<string, unknown>;
   return (
@@ -217,11 +261,12 @@ function isAttempt(v: unknown): v is Attempt {
     !!a.answers &&
     typeof a.answers === "object" &&
     !Array.isArray(a.answers) &&
-    Object.values(a.answers).every((c) => typeof c === "number" && Number.isInteger(c) && c >= 0 && c < QUIZ_KEYS.length) &&
+    Object.values(a.answers).every(isChoice) &&
     (a.limitMs === null || (isTime(a.limitMs) && a.limitMs > 0)) &&
     isTime(a.spentMs) &&
     (a.runningSince === null || isTime(a.runningSince)) &&
-    typeof a.submitted === "boolean"
+    typeof a.submitted === "boolean" &&
+    (a.grades === undefined || (!!a.grades && typeof a.grades === "object" && !Array.isArray(a.grades) && Object.values(a.grades).every(isGrade)))
   );
 }
 
@@ -232,44 +277,11 @@ export function loadAttempt(artifact: string, revision: string): Attempt | null 
     if (!raw) return null;
     const stored = JSON.parse(raw) as Partial<StoredAttempt> | null;
     if (!stored || stored.revision !== revision || !isTime(stored.savedAt) || !isAttempt(stored.attempt)) return null;
-    const a = stored.attempt;
+    const a: Attempt = { ...stored.attempt, grades: stored.attempt.grades ?? {} };
     return a.runningSince === null ? a : reduceAttempt(a, { type: "pause", now: Math.max(stored.savedAt, a.runningSince) });
   } catch {
     return null;
   }
-}
-
-/** A graded attempt kept on this device: the quiz (bare artifact ID) and the revision it was taken on. */
-export interface KeptAttempt {
-  artifact: string;
-  revision: string;
-  savedAt: number;
-  attempt: Attempt;
-}
-
-/** Every graded attempt this device kept, newest first (what `weakTopics` reads once each quiz's text is loaded). */
-export function gradedAttempts(): KeptAttempt[] {
-  const prefix = attemptKey("");
-  const out: KeptAttempt[] = [];
-  const keys: string[] = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(prefix)) keys.push(key);
-    }
-  } catch {
-    /* storage blocked: nothing was kept */
-  }
-  for (const key of keys) {
-    try {
-      const stored = JSON.parse(localStorage.getItem(key) ?? "null") as Partial<StoredAttempt> | null;
-      if (!stored || typeof stored.revision !== "string" || !isTime(stored.savedAt) || !isAttempt(stored.attempt) || !stored.attempt.submitted) continue;
-      out.push({ artifact: key.slice(prefix.length), revision: stored.revision, savedAt: stored.savedAt, attempt: stored.attempt });
-    } catch {
-      /* a damaged entry is not an attempt */
-    }
-  }
-  return out.sort((a, b) => b.savedAt - a.savedAt);
 }
 
 export function saveAttempt(artifact: string, revision: string, attempt: Attempt, now: number) {

@@ -459,6 +459,8 @@ async def test_step_context_is_immutable_and_model_input_is_materialized_per_ste
         "resources",
         "tool_names",
         "workspace_instructions",
+        "mode_instructions",
+        "mode_skills",
         "tools_enabled",
         "limit",
     )

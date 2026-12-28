@@ -11,6 +11,7 @@ import { memberName } from "@/modules/shares/api";
 import { useLiveShares } from "@/modules/shares/queries";
 
 import { chatKeys, getAssistant, getConversation, listMemberCandidates, listMessages } from "./api";
+import { isDefaultMode, modeForKind, modeHref, type AssistantMode, type ModeLink } from "./newChat";
 
 /** The published assistant: welcome message and starters (readable by every member). Publishing writes it into the cache.
  *  A visitor reads its reduced form (welcome message, every-role starters), kept apart from the member's. It starts from
@@ -24,6 +25,27 @@ export function useAssistant() {
     initialData: assistant ?? undefined,
     initialDataUpdatedAt: 0,
   });
+}
+
+const NO_MODES: readonly AssistantMode[] = [];
+
+/** The assistant modes the caller can use now (`WorkspaceAssistant.modes`, in order; none for a visitor), and whether
+ *  the list is still unknown (no copy kept with the workspace context, the first read not back). */
+export function useModes(): { modes: readonly AssistantMode[]; pending: boolean } {
+  const assistant = useAssistant();
+  return { modes: assistant.data?.modes ?? NO_MODES, pending: assistant.isPending };
+}
+
+/**
+ * Links into New chat in the mode that makes work of a kind (`templateKind` QUIZ, DRAFT) or names a key: the function
+ * answers null while no such mode is offered (its module or workflow off, a visitor), so the caller shows no link.
+ */
+export function useModeHref(): (kindOrKey: string, link?: ModeLink) => string | null {
+  const { modes } = useModes();
+  return (kindOrKey, link) => {
+    const mode = modeForKind(modes, kindOrKey) ?? modes.find((m) => m.key === kindOrKey);
+    return mode ? modeHref(isDefaultMode(modes, mode.key) ? null : mode.key, link) : null;
+  };
 }
 
 export function useConversation(conversation: string | undefined) {

@@ -11,7 +11,7 @@ The demo workspace that shows BoMesh as a company's central knowledge platform. 
 | Template | Enterprise | Company knowledge with governed sources and access |
 | Modules | Spaces, Work, Requests on | Teams and programs work in spaces; reviews and drafts are AI workflows; IT and compliance run service queues |
 | Space types | Team, Project, Office | Payments Platform and Data Platform (teams), Core Banking Modernization (project), IT Service Desk and Risk & Compliance (offices) |
-| Workflows | Evidence review, Draft a document | Compare vendors and options with cited evidence; draft decision records and summaries from sources |
+| Workflows | Evidence review, Draft a document | The seeded evidence review and drafts open in Work, where a review drafts a decision record from itself; new work is made in New chat (Report while Draft is on). Nothing creates a new evidence review: the assistant's tools make quizzes and reports only |
 
 ## People (prototype bar → Finx)
 

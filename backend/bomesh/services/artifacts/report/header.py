@@ -167,6 +167,21 @@ class Layout(_Model):
     header: Literal["chapter", "title", "none"] = "chapter"
 
 
+def layout_schema() -> dict[str, Any]:
+    """:class:`Layout` as a strict JSON schema — every key required, no other key — for a
+    tool that sets a report's page layout (the agent's ``create_report``)."""
+    properties = {
+        key: {name: value for name, value in field.items() if name not in ("default", "title")}
+        for key, field in Layout.model_json_schema()["properties"].items()
+    }
+    return {
+        "type": "object",
+        "properties": properties,
+        "required": list(properties),
+        "additionalProperties": False,
+    }
+
+
 class Student(_Model):
     name: OneLine = ""
     student_id: OneLine = ""

@@ -156,24 +156,9 @@
   const critId = label => DEFAULT_IDS[label] || uid('c');
   const rvu = w => ui('rv:' + w.id, { pendingRows: {}, pendingCols: {}, synth: false, fresh: {}, sel: null, busy: false });
 
-  function rvOptions(f) {
-    const o = (f.opts ??= {}), sp = spaceById(f.space), type = sp?.type || '';
-    // Until someone picks criteria themselves, they follow the chosen space.
-    if (!o.critTouched && o.critFor !== type) { o.criteria = [...criteriaFor(sp)]; o.critFor = type; }
-    const all = [...new Set([...criteriaFor(sp), ...suggestionsFor(sp), ...o.criteria])];
-    const chips = all.map(l => `<button type="button" class="rv-chip" aria-pressed="${o.criteria.includes(l)}" data-act="rv-opt-crit" data-label="${esc(l)}">${o.criteria.includes(l) ? ic('check', 'i-sm') : ic('plus', 'i-sm')}${esc(l)}</button>`).join('');
-    return field({ id: 'rv-opt-new', label: 'Compare sources on', desc: 'Each criterion becomes a column. Every cell cites the passage it comes from.', control: `<div class="rv-chips" role="group" aria-label="Criteria">${chips}</div><div class="row gap-8 mt-8">${input({ id: 'rv-opt-new', bind: 'workNew.opts.critNew', value: o.critNew || '', placeholder: 'Add your own, e.g. Time to migrate', onEnter: 'rv-opt-crit-add', size: 'sm' })}${btn('Add', { size: 'sm', act: 'rv-opt-crit-add' })}</div>` });
-  }
-  A['rv-opt-crit'] = el => { const o = ui('workNew').opts; const l = el.dataset.label; o.critTouched = true; o.criteria = o.criteria.includes(l) ? o.criteria.filter(x => x !== l) : [...o.criteria, l]; refresh(); };
-  A['rv-opt-crit-add'] = () => {
-    const o = ui('workNew').opts; const l = String(o.critNew || $('#rv-opt-new')?.value || '').trim(); if (!l) return;
-    if (!o.criteria.some(x => x.toLowerCase() === l.toLowerCase())) o.criteria.push(l);
-    o.critTouched = true; o.critNew = ''; refresh(); $('#rv-opt-new')?.focus();
-  };
-
   function rvGenerate(ctx) {
     const sp = spOf(ctx.space), o = ctx.options || {};
-    // Every selected source becomes a row: the New work flow already kept the pick within MAX_SOURCES.
+    // Every selected source becomes a row (the review's Add sources keeps them within MAX_SOURCES).
     let papers = idsOf(ctx.sources).filter(id => docById(id));
     if (!papers.length) papers = paperDocs(sp).filter(d => /\b(19|20)\d\d\s+[—–-]/.test(d.name)).map(d => d.id).slice(0, MAX_SOURCES);
     const labels = (o.criteria?.length ? o.criteria : criteriaFor(sp));
@@ -486,9 +471,8 @@
   }
 
   WORK_KINDS.review = {
-    label: 'Evidence review', icon: 'table', noun: 'review', layout: 'wide', maxSources: MAX_SOURCES,
-    what: 'comparison', making: 'Building your comparison', made: 'Built the comparison', isEmpty: data => !data.papers?.length || !data.criteria?.length, nextSkip: ['draft'],
-    options: rvOptions,
+    label: 'Evidence review', icon: 'table', noun: 'review', layout: 'wide',
+    what: 'comparison', making: 'Building your comparison', made: 'Built the comparison', isEmpty: data => !data.papers?.length || !data.criteria?.length, nextSkip: ['DRAFT'],
     // In a space: the space's review. From New chat: what is compared.
     title: ctx => { const sp = spOf(ctx?.space); if (sp) return `${sp.name} — evidence review`; const ns = idsOf(ctx?.sources).map(docById).filter(Boolean).map(d => docTitle(d)); return ns.length ? `Compare — ${ns.slice(0, 2).join(' · ')}${ns.length > 2 ? ` +${ns.length - 2}` : ''}` : 'Evidence review'; },
     generate: rvGenerate,
@@ -503,26 +487,14 @@
     sourceLine: w => { const n = w.data?.papers?.length || 0, c = contextDocs(w).length; return `${plural(n, 'source')} compared${c ? ` · ${plural(c, 'context document')}` : ''}`; },
     sourceGroups: w => [{ title: 'Compared', ids: w.data?.papers || [] }, { title: 'Context', ids: contextDocs(w) }],
     summary: w => `${plural(w.data?.papers?.length || 0, 'source')} · ${plural(w.data?.criteria?.length || 0, 'criterion', 'criteria')}${w.data?.synthesis ? ' · synthesized' : ''}`,
-    // On its Work card: what was compared, on which criteria — the criteria as the heading, the sources as the lines.
-    sheet: w => {
-      const crit = (w.data?.criteria || []).map(c => c.label), docs = (w.data?.papers || []).filter(X.work.readable).map(id => docTitle(docById(id)));
-      return { heading: crit.join(' · '), lines: docs };
-    },
     exportHtml: rvExportHtml,
     exportLines: rvExportLines,
   };
 
   /* ═══════════════ Draft (grounded document) ═══════════════ */
-  const DRAFT_TYPES = [
-    ['decision', 'Decision record', 'Context, options, decision and consequences — like an ADR.'],
-    ['proposal', 'Proposal', 'Background, objectives and a plan grounded in your sources.'],
-    ['litreview', 'Evidence summary', 'What your sources say, compared side by side.'],
-    ['announcement', 'Announcement', 'A clear notice for a team, project or course.'],
-    ['email', 'Email', 'A short message that summarises your sources.'],
-  ];
+  /** The kinds of draft, by name (a draft's type: from a review, or the seeded drafts). */
+  const DRAFT_TYPES = [['decision', 'Decision record'], ['proposal', 'Proposal'], ['litreview', 'Evidence summary'], ['announcement', 'Announcement'], ['email', 'Email']];
   const typeLabel = t => (DRAFT_TYPES.find(x => x[0] === t) || DRAFT_TYPES[0])[1];
-  const TONES = [['formal', 'Formal'], ['neutral', 'Neutral'], ['friendly', 'Friendly']];
-  const LENGTHS = [['short', 'Short'], ['medium', 'Medium'], ['long', 'Long']];
   const isAdr = d => /^ADR-\d+/i.test(d?.name || '');
   const drType = w => w.data?.type || defaultType(spaceById(w.space), w.sources || []);
   function defaultType(sp, docs) {
@@ -531,20 +503,6 @@
     if (sp?.type === 'research' || sp?.type === 'project') return 'litreview';
     return 'email';
   }
-  function drOptions(f, ctx) {
-    const o = (f.opts ??= {}); const sp = spOf(ctx?.space ?? f.space);
-    o.type ??= defaultType(sp, idsOf(ctx?.sources)); o.tone ??= o.type === 'announcement' || o.type === 'email' ? 'neutral' : 'formal'; o.length ??= 'medium';
-    return `<div class="stack gap-16">
-      ${field({ id: 'dr-opt-type', label: 'What are you writing?', control: choiceGroup({ name: 'dr-opt-type', value: o.type, options: DRAFT_TYPES, act: 'dr-opt-type', cols: 1 }) })}
-      <div class="dr-optrow">${field({ id: 'dr-opt-tone', label: 'Tone', control: seg({ value: o.tone, options: TONES, act: 'dr-opt', data: { k: 'tone' }, label: 'Tone' }) })}${field({ id: 'dr-opt-len', label: 'Length', control: seg({ value: o.length, options: LENGTHS, act: 'dr-opt', data: { k: 'length' }, label: 'Length' }) })}</div>
-    </div>`;
-  }
-  A['dr-opt-type'] = el => {
-    const f = ui('workNew'); f.opts.type = el.dataset.value;
-    if (!f.titleTouched) f.title = WORK_KINDS.draft.title({ space: f.space, sources: Object.keys(f.docs || {}).filter(k => f.docs[k]), options: f.opts });
-    refresh();
-  };
-  A['dr-opt'] = el => { ui('workNew').opts[el.dataset.k] = el.dataset.value; refresh(); };
 
   /* Writing helpers: sentences are parts [text | [item, page] | citation]; refs become "[n]". */
   function writer() {
@@ -964,7 +922,6 @@
     // A draft whose text is a report has its own page (features/work-report.js): one document system, two editors.
     variant: w => (X.report?.isReport(w) ? X.report.kind : null),
     label: 'Draft', icon: 'pencil', noun: 'draft', layout: 'doc', initialStatus: 'draft', making: 'Writing your draft', made: 'Wrote the draft', isEmpty: data => !data.html,
-    options: drOptions,
     title: ctx => {
       const sp = spOf(ctx?.space), o = ctx?.options || {}, docs = idsOf(ctx?.sources);
       const t = o.type || defaultType(sp, docs);
@@ -980,11 +937,6 @@
     sourceLine: drSourceLine,
     menu: w => [{ label: 'Version history', icon: 'history', run: () => { const u = dru(w); u.rail = true; u.tab = 'versions'; refresh(); } }],
     summary: w => `${typeLabel(drType(w))} · ${plural(words(w.data?.html), 'word')}`,
-    // On its Work card: the draft's own heading and first lines.
-    sheet: w => {
-      const html = String(w.data?.html || ''), h = html.match(/<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i);
-      return { heading: h ? X.work.textOf(h[1]) : '', lines: [X.work.textOf(h ? html.replace(h[0], '') : html)] };
-    },
     exportHtml: drExportHtml,
     exportLines: drExportLines,
   };

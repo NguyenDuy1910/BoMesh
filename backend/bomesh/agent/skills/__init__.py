@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import re
 import shlex
@@ -22,9 +23,13 @@ BUILTIN_SKILLS_DIR = Path(__file__).resolve().parent / "builtin"
 SKILL_FILE = "SKILL.md"
 MAX_NAME_LENGTH = 64
 MAX_DESCRIPTION_LENGTH = 1024
+MAX_COMPATIBILITY_LENGTH = 500
 
-_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-_EXTENSION = re.compile(r"^\.[a-z0-9][a-z0-9._-]*$")
+_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+_EXTENSION = re.compile(r"\.[a-z0-9][a-z0-9._-]*")
+# The Agent Skills frontmatter fields; anything else (the old ``version`` and
+# ``tags`` included) is rejected so a skill cannot silently carry ignored data.
+_FIELDS = frozenset({"name", "description", "license", "compatibility", "metadata", "allowed-tools"})
 # Commands whose path arguments are read by the model (progressive disclosure).
 _READ_COMMANDS = frozenset({"cat", "head", "less", "more", "bat", "sed"})
 _COMMAND_SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")", "\n"})
@@ -42,15 +47,16 @@ class SkillMeta:
     description: str
     source: str
     root: Path
-    version: str | None = None
-    tags: tuple[str, ...] = ()
-    # Optional frontmatter ``metadata``; recognized keys: ``file_extensions``
-    # (normalized to a tuple of lower-case ``.ext``) and ``verify`` (a script
-    # path relative to the skill root).
-    metadata: Mapping[str, Any] = field(default_factory=lambda: MappingProxyType({}))
+    license: str | None = None
+    compatibility: str | None = None
+    allowed_tools: str | None = None
+    # Frontmatter ``metadata``: a string-to-string map. Recognized keys:
+    # ``file_extensions`` (comma-separated, normalized to lower-case ``.ext``
+    # joined by ``,``) and ``verify`` (a script path relative to the skill root).
+    metadata: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
     def __post_init__(self) -> None:
-        if len(self.name) > MAX_NAME_LENGTH or not _NAME.match(self.name):
+        if len(self.name) > MAX_NAME_LENGTH or not _NAME.fullmatch(self.name):
             raise SkillValidationError(
                 f"skill name {self.name!r} must be kebab-case "
                 f"([a-z0-9] words joined by '-') and at most {MAX_NAME_LENGTH} characters"
@@ -64,13 +70,14 @@ class SkillMeta:
 
     @property
     def file_extensions(self) -> tuple[str, ...]:
-        value = self.metadata.get("file_extensions", ())
-        return tuple(value)
+        """``metadata.file_extensions`` as a tuple of ``.ext``; empty when absent."""
+
+        value = self.metadata.get("file_extensions", "")
+        return tuple(item for item in value.split(",") if item)
 
     @property
     def verify(self) -> str | None:
-        value = self.metadata.get("verify")
-        return value if isinstance(value, str) else None
+        return self.metadata.get("verify") or None
 
 
 class Skill:
@@ -148,7 +155,7 @@ class FilesystemSkillSource:
 
     def materialize(self, name: str) -> Path:
         folder = self.root / name
-        if not _NAME.match(name) or not (folder / SKILL_FILE).is_file():
+        if not _NAME.fullmatch(name) or not (folder / SKILL_FILE).is_file():
             raise KeyError(name)
         return folder
 
@@ -258,10 +265,17 @@ def parse_skill(folder: Path, *, source: str) -> SkillMeta:
     if not isinstance(data, dict):
         raise SkillValidationError(f"{path}: frontmatter must be a YAML mapping")
 
+    unknown = sorted(str(key) for key in data if key not in _FIELDS)
+    if unknown:
+        raise SkillValidationError(
+            f"{path}: unsupported frontmatter field(s) {', '.join(unknown)}; "
+            f"allowed: {', '.join(sorted(_FIELDS))}"
+        )
+
     name = data.get("name")
     if not isinstance(name, str) or not name:
         raise SkillValidationError(f"{path}: 'name' is required and must be a string")
-    if len(name) > MAX_NAME_LENGTH or not _NAME.match(name):
+    if len(name) > MAX_NAME_LENGTH or not _NAME.fullmatch(name):
         raise SkillValidationError(
             f"{path}: name {name!r} must be kebab-case ([a-z0-9] words joined by '-') "
             f"and at most {MAX_NAME_LENGTH} characters"
@@ -279,28 +293,31 @@ def parse_skill(folder: Path, *, source: str) -> SkillMeta:
             f"at most {MAX_DESCRIPTION_LENGTH} are allowed"
         )
 
-    version = data.get("version")
-    if version is not None:
-        if isinstance(version, bool) or not isinstance(version, (str, int, float)):
-            raise SkillValidationError(f"{path}: 'version' must be a string")
-        version = str(version)
-
-    tags = data.get("tags", [])
-    if tags is None:
-        tags = []
-    if not isinstance(tags, list) or not all(isinstance(tag, str) and tag for tag in tags):
-        raise SkillValidationError(f"{path}: 'tags' must be a list of strings")
-
-    metadata = _metadata(data.get("metadata"), folder, path)
+    compatibility = _optional_text(data, "compatibility", path)
+    if compatibility is not None and len(compatibility) > MAX_COMPATIBILITY_LENGTH:
+        raise SkillValidationError(
+            f"{path}: 'compatibility' has {len(compatibility)} characters; "
+            f"at most {MAX_COMPATIBILITY_LENGTH} are allowed"
+        )
     return SkillMeta(
         name=name,
         description=description,
         source=source,
         root=folder,
-        version=version,
-        tags=tuple(tags),
-        metadata=metadata,
+        license=_optional_text(data, "license", path),
+        compatibility=compatibility,
+        allowed_tools=_optional_text(data, "allowed-tools", path),
+        metadata=_metadata(data.get("metadata"), folder, path),
     )
+
+
+def _optional_text(data: Mapping[str, Any], key: str, path: Path) -> str | None:
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value.strip():
+        raise SkillValidationError(f"{path}: '{key}' must be a non-empty string")
+    return " ".join(value.split())
 
 
 def render_skill_index(
@@ -351,7 +368,7 @@ def skill_name_from_path(path: str, *, root: str = SKILLS_ROOT) -> str | None:
     if len(parts) != len(root_parts) + 2 or parts[: len(root_parts)] != root_parts:
         return None
     name, file_name = parts[-2], parts[-1]
-    if file_name != SKILL_FILE or not _NAME.match(name):
+    if file_name != SKILL_FILE or not _NAME.fullmatch(name):
         return None
     return name
 
@@ -392,32 +409,37 @@ def _simple_commands(command: str) -> Iterator[list[str]]:
         yield current
 
 
-def _metadata(value: object, folder: Path, path: Path) -> Mapping[str, Any]:
+def _metadata(value: object, folder: Path, path: Path) -> Mapping[str, str]:
     if value is None:
         return MappingProxyType({})
     if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
         raise SkillValidationError(f"{path}: 'metadata' must be a mapping with string keys")
-    metadata: dict[str, Any] = dict(value)
+    for key, item in value.items():
+        if not isinstance(item, str):
+            raise SkillValidationError(
+                f"{path}: 'metadata.{key}' must be a string (metadata maps strings to strings)"
+            )
+    metadata: dict[str, str] = dict(value)
     if "file_extensions" in metadata:
-        extensions = metadata["file_extensions"]
-        if not isinstance(extensions, list) or not all(isinstance(item, str) for item in extensions):
-            raise SkillValidationError(f"{path}: 'metadata.file_extensions' must be a list of strings")
         normalized: list[str] = []
-        for item in extensions:
+        for item in metadata["file_extensions"].split(","):
             extension = item.strip().lower()
             if not extension.startswith("."):
                 extension = f".{extension}"
-            if not _EXTENSION.match(extension):
-                raise SkillValidationError(f"{path}: file extension {item!r} is invalid")
+            if not _EXTENSION.fullmatch(extension):
+                raise SkillValidationError(
+                    f"{path}: file extension {item.strip()!r} is invalid; "
+                    "write 'metadata.file_extensions' like \".xlsx, .xlsm\""
+                )
             if extension not in normalized:
                 normalized.append(extension)
-        metadata["file_extensions"] = tuple(normalized)
+        metadata["file_extensions"] = ",".join(normalized)
     if "verify" in metadata:
-        verify = metadata["verify"]
-        if not isinstance(verify, str) or not verify.strip():
+        verify = metadata["verify"].strip()
+        if not verify:
             raise SkillValidationError(f"{path}: 'metadata.verify' must be a script path")
-        relative = PurePosixPath(verify.strip())
-        if relative.is_absolute() or any(part in {"", ".", ".."} for part in verify.strip().split("/")):
+        relative = PurePosixPath(verify)
+        if relative.is_absolute() or any(part in {"", ".", ".."} for part in verify.split("/")):
             raise SkillValidationError(
                 f"{path}: 'metadata.verify' must be a path inside the skill, like scripts/verify.py"
             )
@@ -457,19 +479,12 @@ def _skill_files(root: Path) -> Iterator[Path]:
 
 
 def _with_root(meta: SkillMeta, root: Path) -> SkillMeta:
-    return SkillMeta(
-        name=meta.name,
-        description=meta.description,
-        source=meta.source,
-        root=root,
-        version=meta.version,
-        tags=meta.tags,
-        metadata=meta.metadata,
-    )
+    return dataclasses.replace(meta, root=root)
 
 
 __all__ = [
     "BUILTIN_SKILLS_DIR",
+    "MAX_COMPATIBILITY_LENGTH",
     "MAX_DESCRIPTION_LENGTH",
     "MAX_NAME_LENGTH",
     "SKILL_FILE",

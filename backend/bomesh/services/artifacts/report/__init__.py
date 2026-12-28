@@ -16,7 +16,15 @@ keep every other byte, ``checklist`` what is still missing.
 from bomesh.services.artifacts.report.body import Block, blocks
 from bomesh.services.artifacts.report.checklist import Check, checks
 from bomesh.services.artifacts.report.edit import replace_block, replace_section_text, section_markdown
-from bomesh.services.artifacts.report.header import FRONT_PARTS, Header, Layout, Reference, ReportError, Student
+from bomesh.services.artifacts.report.header import (
+    FRONT_PARTS,
+    Header,
+    Layout,
+    Reference,
+    ReportError,
+    Student,
+    layout_schema,
+)
 from bomesh.services.artifacts.report.inline import GAP
 from bomesh.services.artifacts.report.outline import Numbering, Section, labels, numbering, sections
 from bomesh.services.artifacts.report.text import (
@@ -46,6 +54,7 @@ __all__ = [
     "checks",
     "is_report",
     "labels",
+    "layout_schema",
     "new_report",
     "numbering",
     "parse",

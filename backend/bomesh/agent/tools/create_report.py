@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-import re
+from collections.abc import Mapping
+from typing import Any
 from uuid import NAMESPACE_OID, uuid5
 
 from bomesh.agent import ReportRequest
@@ -13,6 +14,7 @@ from bomesh.agent.tools.work_artifact import (
     document_problem,
     failure,
     start_artifact,
+    template_lines,
 )
 
 TOOL_NAME = "create_report"
@@ -20,9 +22,6 @@ TOOL_NAME = "create_report"
 MAX_DOCUMENTS = 10
 #: The generator picks the report type from the request.
 AUTO_TYPE = "auto"
-#: A report type is a profile key of the report-writing skill, so a new type needs no change here.
-_TYPE_PATTERN = r"^[a-z][a-z0-9_-]{0,31}$"
-_TYPE = re.compile(_TYPE_PATTERN)
 #: Namespace of the per-call CreateArtifact ``requestId``.
 _REQUEST_NAMESPACE = uuid5(NAMESPACE_OID, "bomesh.agent.tools.create_report")
 
@@ -30,13 +29,23 @@ _REQUEST_NAMESPACE = uuid5(NAMESPACE_OID, "bomesh.agent.tools.create_report")
 class CreateReport(Tool):
     """Ask the artifact service for a report (a DRAFT) and return as soon as it is being written.
 
-    The tool only validates what the model sent and names the topic, the
-    documents and the unfinished text; the Work module, permissions, readable
-    sources, audit, the outline and every chapter belong to CreateArtifact and
-    the report generator. The ``requestId`` is derived from the turn and the
-    call, so the same call can never create a second report; another turn (a
-    retry of the message included) is another request.
+    The tool only validates what the model sent and names the topic, the type
+    (a report template's key), the documents, the unfinished text and the page
+    layout; the Work module, permissions, readable sources, audit, the
+    template's request lines, the layout's values, the outline and every
+    chapter belong to CreateArtifact, its port and the report generator. The
+    ``requestId`` is derived from the turn and the call, so the same call can
+    never create a second report; another turn (a retry of the message
+    included) is another request.
+
+    ``templates`` are the DRAFT templates' keys (the report types) with a
+    one-line summary each, and ``layout_schema`` the strict JSON schema of a
+    report's page layout; both are static per deployment.
     """
+
+    def __init__(self, *, templates: Mapping[str, str], layout_schema: Mapping[str, Any]) -> None:
+        self._templates = dict(templates)
+        self._layout_schema = dict(layout_schema)
 
     def spec(self) -> ToolSpec:
         return ToolSpec(
@@ -50,28 +59,39 @@ class CreateReport(Tool):
                 "outline yourself. It returns as soon as writing starts and the user sees a card "
                 "that opens the report, where it is written chapter by chapter, checked and "
                 "downloaded as Word. title: the topic of the report, in the user's language. "
-                f"type: {AUTO_TYPE} unless the user names the kind — course, project (a project "
-                "report or an essay), thesis or internship. document_ids: resource ids of up to "
-                f"{MAX_DOCUMENTS} documents of this conversation (attached, referenced or found by "
-                "search) to write from, or an empty list; the report generator then searches the "
-                "workspace library. draft_document_id: the resource id of the user's own "
-                "unfinished text to continue, a document of this conversation, or null. "
-                "requirements: the lecturer's or the user's requirements, word for word, or null."
+                f"type: {AUTO_TYPE} unless the user names the kind, else the key of the report "
+                f"template — {template_lines(self._templates)}. document_ids: resource ids of up "
+                f"to {MAX_DOCUMENTS} documents of this conversation (attached, referenced or found "
+                "by search) to write from, or an empty list; the report generator then searches "
+                "the workspace library. draft_document_id: the resource id of the user's own "
+                "unfinished text to continue, a document of this conversation, or null. layout: "
+                "the page layout read from a department's sample file (font, font size in points, "
+                "line spacing, margins in centimetres, page-number position, running header), or "
+                "null for the standard one. requirements: the lecturer's or the user's "
+                "requirements and the outline agreed with the user, word for word, or null."
             ),
             input_schema={
                 "type": "object",
                 "properties": {
                     "title": {"type": "string", "minLength": 1},
-                    "type": {"type": "string", "pattern": _TYPE_PATTERN},
+                    "type": {"type": "string", "enum": [AUTO_TYPE, *self._templates]},
                     "document_ids": {
                         "type": "array",
                         "items": {"type": "string", "minLength": 1},
                         "maxItems": MAX_DOCUMENTS,
                     },
                     "draft_document_id": {"type": ["string", "null"]},
+                    "layout": {**self._layout_schema, "type": ["object", "null"]},
                     "requirements": {"type": ["string", "null"]},
                 },
-                "required": ["title", "type", "document_ids", "draft_document_id", "requirements"],
+                "required": [
+                    "title",
+                    "type",
+                    "document_ids",
+                    "draft_document_id",
+                    "layout",
+                    "requirements",
+                ],
                 "additionalProperties": False,
             },
             activity_label="Create report",
@@ -86,7 +106,10 @@ class CreateReport(Tool):
         type_ = str(arguments["type"]).strip()
         documents = tuple(dict.fromkeys(str(value) for value in arguments["document_ids"]))
         draft = str(arguments.get("draft_document_id") or "").strip() or None
-        problem = _request_problem(title, type_) or _sources_problem(invocation, documents, draft)
+        layout = arguments.get("layout")
+        problem = self._request_problem(title, type_, layout) or _sources_problem(
+            invocation, documents, draft
+        )
         if problem is not None:
             return failure(problem, "invalid_input")
         request = ReportRequest(
@@ -97,6 +120,7 @@ class CreateReport(Tool):
             draft_id=draft,
             # The person's words reach the generator as written; only the ends are trimmed.
             requirements=str(arguments.get("requirements") or "").strip() or None,
+            layout=dict(layout) if layout is not None else None,
         )
         artifact = await start_artifact(invocation, creator.create_report(request))
         if isinstance(artifact, ToolResult):
@@ -112,16 +136,15 @@ class CreateReport(Tool):
             metadata={"outcome": "success", "result_count": 1},
         )
 
-
-def _request_problem(title: str, type_: str) -> str | None:
-    if not title:
-        return "title must not be blank."
-    if _TYPE.fullmatch(type_) is None:
-        return (
-            f"type must be {AUTO_TYPE} or the key of a report type, such as course, project, "
-            "thesis or internship (lowercase letters, digits, - and _, at most 32 characters)."
-        )
-    return None
+    def _request_problem(self, title: str, type_: str, layout: object) -> str | None:
+        if not title:
+            return "title must not be blank."
+        if type_ != AUTO_TYPE and type_ not in self._templates:
+            keys = ", ".join((AUTO_TYPE, *self._templates))
+            return f"type must be one of {keys}."
+        if layout is not None and not isinstance(layout, Mapping):
+            return "layout must be an object or null."
+        return None
 
 
 def _sources_problem(

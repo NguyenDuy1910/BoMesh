@@ -1,15 +1,12 @@
 import { defineMessages } from "@/i18n/messages"; // never `from "."`: the test resolver needs the alias
 import { fmtNum, plural } from "@/lib/format";
 
-/** An English indefinite article for a lower-case noun ("a quiz", "an evidence review"). */
-const a = (noun: string) => `${/^[aeiou]/i.test(noun) ? "an" : "a"} ${noun}`;
-
 /**
- * Work (`modules/work`: kinds and workflows, the Work list, New work, a work item and its study guide, quiz, draft
- * and evidence review views). Vietnamese is the source; English says the same for English readers.
+ * Work (`modules/work`: kinds and workflows, the Work list, a work item and its study guide, quiz, draft and evidence
+ * review views). Vietnamese is the source; English says the same for English readers.
  */
 const vi = {
-  /** Work kinds: the label in lists and the Type filter; `noun` in "Writing the {noun}" while generating. */
+  /** Work kinds: the label in lists; `noun` in "Writing the {noun}" while generating. */
   kinds: {
     EVIDENCE_REVIEW: { label: "Tổng hợp bằng chứng", noun: "bản tổng hợp bằng chứng" },
     DRAFT: { label: "Bản nháp", noun: "bản nháp" },
@@ -18,7 +15,7 @@ const vi = {
     /** An artifact kind this version doesn't know. */
     WORK: { label: "Công việc", noun: "nội dung" },
   },
-  /** What a person starts (workflow cards, New ▾ menus, settings). */
+  /** Workflows the workspace turns on (settings; a space's Practice button reads QUIZ's staff label). */
   workflows: {
     STUDY_GUIDE: { label: "Tài liệu ôn tập", desc: "Bản tóm tắt, thuật ngữ chính và câu hỏi tự kiểm tra từ tài liệu bạn chọn." },
     QUIZ: { label: "Bài luyện tập", desc: "Tự kiểm tra với tài liệu đã chọn. Mỗi câu trả lời đều được giải thích kèm nguồn." },
@@ -41,9 +38,6 @@ const vi = {
     draft: "Bản nháp",
     published: "Đã công bố",
   },
-  /** An evidence review's line in lists. */
-  reviewSummary: ({ sources, criteria, synthesized }: { sources: number; criteria: number; synthesized: boolean }) =>
-    `${plural(sources, "source")} · ${plural(criteria, "criterion")}${synthesized ? " · đã tổng hợp" : ""}`,
   /** An evidence review's sources in the header and the Sources panel. */
   reviewSourceLine: (compared: number, context: number) =>
     `Đã so sánh ${plural(compared, "source")}${context ? ` · ${plural(context, "context document")}` : ""}`,
@@ -55,7 +49,7 @@ const vi = {
   },
   /** A compared document without a name. */
   untitled: "Chưa đặt tên",
-  /** Draft types (New work options; the description also goes into the generation instructions). */
+  /** Draft types (the description also goes into the generation instructions). */
   draftTypes: {
     decision: { label: "Hồ sơ quyết định", desc: "Bối cảnh, phương án, quyết định và hệ quả — như một ADR." },
     proposal: { label: "Đề xuất", desc: "Bối cảnh, mục tiêu và kế hoạch dựa trên các nguồn bạn chọn." },
@@ -72,18 +66,6 @@ const vi = {
     costBreakdown: "Thêm bảng phân tích chi phí",
     rolloutTimeline: "Thêm lộ trình triển khai",
   },
-  tones: { formal: "Trang trọng", neutral: "Trung tính", friendly: "Thân thiện" },
-  lengths: { short: "Ngắn gọn", medium: "Vừa", long: "Dài" },
-  /** Default titles of new work (the person may change them). */
-  titles: {
-    review: (space: string) => `${space} — tổng hợp bằng chứng`,
-    studyGuide: (subject: string) => `${subject} — tài liệu ôn tập`,
-    quiz: (subject: string) => `Bài kiểm tra — ${subject}`,
-    practice: (subject: string) => `Luyện tập — ${subject}`,
-    mockExam: (subject: string) => `Thi thử — ${subject}`,
-    /** A study guide on the questions a quiz taker missed. */
-    missed: (subject: string) => `${subject} — những câu tôi làm sai`,
-  },
 
   actions: {
     ready: ({ title }: { title: string }) => `“${title}” đã sẵn sàng`,
@@ -98,86 +80,19 @@ const vi = {
 
   list: {
     search: "Tìm kiếm công việc",
-    type: "Loại",
-    space: "Cộng đồng",
+    /** The header's one button: opens New chat, where work is made. */
+    create: "Tạo mới",
     /** `<NoMatches what>`: the noun as shown (English plural). */
     noMatchesWhat: "công việc",
     /** Section titles of the card grid: my work being made, my finished work, work others shared with my spaces. */
     inProgress: "Đang thực hiện",
     ready: "Sẵn sàng",
     shared: "Được chia sẻ với tôi",
-    /** The row of template tiles above the sections (contract §G). */
-    makeNew: "Tạo mới",
-  },
-
-  flows: {
-    nothingTitle: "Chưa có gì để tạo ở đây",
-    nothingSpaces: "Công việc bắt đầu từ tài liệu của cộng đồng. Hãy tham gia một khóa học, nhóm hoặc đội để bắt đầu.",
-    nothingAdmin: "Hãy nhờ quản trị viên bật quy trình cho không gian làm việc này.",
-    browseSpaces: "Xem các cộng đồng",
-    introTitle: "Biến tài liệu thành sản phẩm hoàn chỉnh",
-    introText: "Chọn nội dung bạn cần và tài liệu sử dụng. Mỗi phần đều trích dẫn trang nguồn.",
-    new: "Mới",
-    newMenu: "Công việc mới",
-  },
-
-  newWork: {
-    pickDoc: "Chọn ít nhất một tài liệu.",
-    tooMany: ({ max, picked }: { max: number; picked: number }) => `Chọn tối đa ${max} nguồn để so sánh. Bạn đã chọn ${picked}.`,
-    needTitle: "Hãy đặt tiêu đề.",
-    pickCriterion: "Chọn ít nhất một tiêu chí để so sánh.",
-    /** Crumb of `/work/new`. */
-    crumb: "Mới",
-    cancel: "Hủy",
-    back: "Quay lại",
-    whatTitle: "Bạn muốn tạo gì?",
-    noSpace: "Không chọn cộng đồng — mọi tài liệu tôi có thể đọc",
-    fromTitle: "Từ tài liệu nào?",
-    space: "Cộng đồng",
-    documents: "Tài liệu",
-    noSpaceTitle: ({ workflow }: { workflow: string }) => `Không có cộng đồng nào để bạn tạo ${workflow}`,
-    noSpaceDescription: "Hãy tham gia một cộng đồng trước. Trợ lý sẽ làm việc dựa trên tài liệu của cộng đồng đó.",
-    browseSpaces: "Xem các cộng đồng",
-    continue: "Tiếp tục",
-    setupTitle: "Thiết lập",
-    /** The picked documents and their space; the space's name goes where it says `{space}` ("3 tài liệu từ CS101"). */
-    docsFromSpace: (docs: string) => `${docs} từ {space}`,
-    change: "Thay đổi",
-    title: "Tiêu đề",
-    generate: "Tạo",
-    steps: "Các bước",
-    stepType: "Loại",
-    stepDocuments: "Tài liệu",
-    stepOptions: "Tùy chọn",
-  },
-
-  options: {
-    depth: "Độ chi tiết",
-    quick: "Tóm tắt nhanh",
-    full: "Hướng dẫn đầy đủ",
-    quickHelp: "Một đoạn văn và các thuật ngữ chính.",
-    fullHelp: "Tóm tắt, thuật ngữ chính và một ví dụ minh họa.",
-    checkTitle: "Kèm câu hỏi tự kiểm tra",
-    checkHelp: "Một vài câu hỏi mở để kiểm tra mức độ hiểu bài.",
-    count: "Số câu hỏi",
-    difficulty: "Độ khó",
-    easy: "Phần lớn dễ",
-    balanced: "Cân bằng",
-    hard: "Thử thách",
-    questionType: "Loại câu hỏi",
-    questionTypeValue: "Trắc nghiệm · 4 đáp án · một đáp án đúng",
-    staffTitle: "Dành cho sinh viên — công bố khi sẵn sàng",
-    staffText: "Bạn duyệt và chỉnh sửa từng câu hỏi trước. Sinh viên sẽ không thấy gì cho đến khi bạn công bố.",
-    practiceTitle: "Luyện tập riêng",
-    practiceText: "Chỉ bạn nhìn thấy. Mỗi câu trả lời được chấm ngay, kèm nguồn.",
-    compareOn: "So sánh các nguồn theo",
-    compareHelp: "Mỗi tiêu chí thành một cột. Mỗi ô đều trích dẫn đoạn văn gốc.",
-    ownCriterion: "Tự thêm tiêu chí",
-    ownCriterionPlaceholder: "Tự thêm, ví dụ: Thời gian chuyển đổi",
-    add: "Thêm",
-    writing: "Bạn đang viết gì?",
-    tone: "Giọng điệu",
-    length: "Độ dài",
+    /** The first run (no work yet): one line under the header. */
+    firstRun: "Chưa có gì ở đây. Những gì bạn tạo trong Trò chuyện mới sẽ hiện ở đây.",
+    /** A quiz card's pill, from the attempt kept on this device: not started, or the question being answered. */
+    notTaken: "Chưa làm",
+    atQuestion: ({ n, total }: { n: number; total: number }) => `Câu ${fmtNum(n)}/${fmtNum(total)}`,
   },
 
   picker: {
@@ -209,6 +124,8 @@ const vi = {
     unknownText: ({ kind }: { kind: string }) => `${kind} cần phiên bản BoMesh mới hơn.`,
     needTitle: "Hãy đặt tiêu đề.",
     updated: (when: string) => `Đã cập nhật ${when}`,
+    /** Work made in a conversation: the way back to it (where it is changed by saying so). */
+    openConversation: "Mở cuộc trò chuyện",
     from: ({ name }: { name: string }) => `Từ ${name}`,
     /** The owner's name is unknown. */
     someone: "một người",
@@ -250,6 +167,8 @@ const vi = {
     stopped: "Đã dừng. Thiết lập của bạn vẫn được giữ.",
     retry: "Thử lại",
     changeSetup: "Đổi thiết lập",
+    /** Work made in a conversation: back to it, to ask again or differently. */
+    backToConversation: "Quay lại cuộc trò chuyện",
   },
 
   sources: {
@@ -470,8 +389,10 @@ const vi = {
     newQuiz: "Tạo bài mới",
     takeAgain: "Làm lại cả bài",
     takeWhole: "Làm cả bài",
-    guideMissed: "Tạo tài liệu ôn tập về phần tôi làm sai",
-    guide: "Tạo tài liệu ôn tập",
+    /** A student who missed questions goes over them in New chat (Ask, the request waiting in the box). */
+    goOver: "Ôn lại phần tôi làm sai",
+    /** The request's first line; one line per missed question follows. */
+    goOverPrompt: ({ title }: { title: string }) => `Giải thích những câu mình làm sai trong “${title}”:`,
     tryAgain: "Thử lại",
   },
 
@@ -593,8 +514,6 @@ export const workText = defineMessages(vi, {
     draft: "Draft",
     published: "Published",
   },
-  reviewSummary: ({ sources, criteria, synthesized }) =>
-    `${plural(sources, "source")} · ${plural(criteria, "criterion")}${synthesized ? " · synthesized" : ""}`,
   reviewSourceLine: (compared, context) =>
     `${plural(compared, "source")} compared${context ? ` · ${plural(context, "context document")}` : ""}`,
   criteria: {
@@ -618,16 +537,6 @@ export const workText = defineMessages(vi, {
     costBreakdown: "Add a cost breakdown",
     rolloutTimeline: "Add a rollout timeline",
   },
-  tones: { formal: "Formal", neutral: "Neutral", friendly: "Friendly" },
-  lengths: { short: "Short", medium: "Medium", long: "Long" },
-  titles: {
-    review: (space) => `${space} — evidence review`,
-    studyGuide: (subject) => `${subject} — study guide`,
-    quiz: (subject) => `Quiz — ${subject}`,
-    practice: (subject) => `Practice — ${subject}`,
-    mockExam: (subject) => `Mock exam — ${subject}`,
-    missed: (subject) => `${subject} — what I missed`,
-  },
 
   actions: {
     ready: ({ title }) => `“${title}” is ready`,
@@ -642,81 +551,14 @@ export const workText = defineMessages(vi, {
 
   list: {
     search: "Search work",
-    type: "Type",
-    space: "Space",
+    create: "Create new",
     noMatchesWhat: "work items",
     inProgress: "In progress",
     ready: "Ready",
     shared: "Shared with me",
-    makeNew: "Make something new",
-  },
-
-  flows: {
-    nothingTitle: "Nothing to make here yet",
-    nothingSpaces: "Work starts from a space’s documents. Join a course, group or team to begin.",
-    nothingAdmin: "Ask an admin to turn on workflows for this workspace.",
-    browseSpaces: "Browse spaces",
-    introTitle: "Turn your documents into finished work",
-    introText: "Pick what you need and the documents to use. Every part cites the page it came from.",
-    new: "New",
-    newMenu: "New work",
-  },
-
-  newWork: {
-    pickDoc: "Pick at least one document.",
-    tooMany: ({ max, picked }) => `Pick up to ${max} sources to compare. You picked ${picked}.`,
-    needTitle: "Give it a title.",
-    pickCriterion: "Pick at least one criterion to compare.",
-    crumb: "New",
-    cancel: "Cancel",
-    back: "Back",
-    whatTitle: "What do you want to make?",
-    noSpace: "No space — any document I can read",
-    fromTitle: "From which documents?",
-    space: "Space",
-    documents: "Documents",
-    noSpaceTitle: ({ workflow }) => `There’s no space where you can make ${a(workflow)}`,
-    noSpaceDescription: "Join a space first. The assistant works from its documents.",
-    browseSpaces: "Browse spaces",
-    continue: "Continue",
-    setupTitle: "Set it up",
-    docsFromSpace: (docs) => `${docs} from {space}`,
-    change: "Change",
-    title: "Title",
-    generate: "Generate",
-    steps: "Steps",
-    stepType: "Type",
-    stepDocuments: "Documents",
-    stepOptions: "Options",
-  },
-
-  options: {
-    depth: "Depth",
-    quick: "Quick summary",
-    full: "Full guide",
-    quickHelp: "A paragraph and the key terms.",
-    fullHelp: "Summary, key terms and a worked example.",
-    checkTitle: "Include check-yourself questions",
-    checkHelp: "A few open questions to test your understanding.",
-    count: "Number of questions",
-    difficulty: "Difficulty",
-    easy: "Mostly easy",
-    balanced: "Balanced",
-    hard: "Challenging",
-    questionType: "Question type",
-    questionTypeValue: "Multiple choice · 4 answers · one correct",
-    staffTitle: "For students — publish when ready",
-    staffText: "You review and edit every question first. Students see nothing until you publish.",
-    practiceTitle: "Private practice",
-    practiceText: "Only you see it. Each answer is checked right away, with its source.",
-    compareOn: "Compare sources on",
-    compareHelp: "Each criterion becomes a column. Every cell cites the passage it comes from.",
-    ownCriterion: "Add your own criterion",
-    ownCriterionPlaceholder: "Add your own, e.g. Time to migrate",
-    add: "Add",
-    writing: "What are you writing?",
-    tone: "Tone",
-    length: "Length",
+    firstRun: "Nothing here yet. What you make in New chat shows up here.",
+    notTaken: "Not taken",
+    atQuestion: ({ n, total }) => `Question ${fmtNum(n)}/${fmtNum(total)}`,
   },
 
   picker: {
@@ -745,6 +587,7 @@ export const workText = defineMessages(vi, {
     unknownText: ({ kind }) => `${kind} needs a newer version of BoMesh.`,
     needTitle: "Give it a title.",
     updated: (when) => `Updated ${when}`,
+    openConversation: "Open the conversation",
     from: ({ name }) => `From ${name}`,
     someone: "someone",
     sharedWithSpace: "Shared with the space",
@@ -782,6 +625,7 @@ export const workText = defineMessages(vi, {
     stopped: "Stopped. Your setup is kept.",
     retry: "Try again",
     changeSetup: "Change setup",
+    backToConversation: "Back to the conversation",
   },
 
   sources: {
@@ -985,8 +829,8 @@ export const workText = defineMessages(vi, {
     newQuiz: "New quiz",
     takeAgain: "Take it again",
     takeWhole: "Take the whole quiz",
-    guideMissed: "Make a study guide on what I missed",
-    guide: "Make a study guide",
+    goOver: "Go over what I missed",
+    goOverPrompt: ({ title }) => `Explain the questions I missed in “${title}”:`,
     tryAgain: "Try again",
   },
 

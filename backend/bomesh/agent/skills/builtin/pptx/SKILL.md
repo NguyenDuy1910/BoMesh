@@ -1,10 +1,8 @@
 ---
 name: pptx
 description: Read, create or edit PowerPoint decks (.pptx) — summaries, pitch or training slides, reports as slides — with one message per slide, real title placeholders and readable text, then verify the rendered slides. Use whenever a task reads or produces a presentation.
-version: 1.0.0
-tags: [office, presentation, powerpoint]
 metadata:
-  file_extensions: [.pptx]
+  file_extensions: ".pptx"
   verify: scripts/verify.py
 ---
 
@@ -12,7 +10,7 @@ metadata:
 
 Scripts: `/skills/pptx/scripts/`. Deeper recipes (layouts, placeholders,
 bullets and levels, fitting images, tables, charts, notes, editing a template):
-`/skills/pptx/reference/python-pptx.md`.
+`/skills/pptx/references/python-pptx.md`.
 
 ## 1. Inspect cheaply first
 

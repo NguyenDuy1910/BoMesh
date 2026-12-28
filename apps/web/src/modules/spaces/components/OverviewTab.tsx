@@ -16,7 +16,6 @@ import { BaseMark } from "@/modules/knowledge/bases/components/BaseMark";
 import { openContribute } from "@/modules/knowledge/components/contribute-store";
 import { useMemberNames } from "@/modules/knowledge/queries";
 import { catalogHref } from "@/modules/knowledge/model";
-import { newWorkHref, workflowsFor } from "@/modules/work";
 
 import { createAnnouncement, createSpaceEvent, deleteAnnouncement, deleteSpaceEvent, joinSpace, updateAnnouncement, type Announcement } from "../api";
 import { invalidateSpaces, useAnnouncementPages, useRequestTypes, useSpaceBases, useUpNext, type UpNextItem } from "../queries";
@@ -34,17 +33,14 @@ export interface OverviewActions {
   editEvent: (item?: UpNextItem) => void;
 }
 
-/** Overview (preview `overviewTab`): Up next and announcements; request catalog, workflows and collections beside. */
+/** Overview (preview `overviewTab`): Up next and announcements; request catalog and collections beside. */
 export function OverviewTab({ view, actions }: { view: SpaceView; actions: OverviewActions }) {
   const m = useMessages();
   const t = useMessages(spacesText);
-  const { space, sid, manage, visitor, staff, newInHeader, can } = view;
-  const { settings, hasModule } = useWorkspace();
+  const { space, sid, manage, can } = view;
   const router = useRouter();
   const bases = useSpaceBases(space);
   const catalog = useRequestTypes(sid);
-  // Staff start work from the header; members get the same workflows here.
-  const workflows = !visitor && !newInHeader && !staff && hasModule("work") ? workflowsFor(settings, space) : [];
 
   const linked = bases.data ?? [];
   const editable = linked.find((b) => b.access === "EDITOR" || b.access === "OWNER");
@@ -70,21 +66,6 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
           </List>
         </Section>
       ) : null}
-      {workflows.length ? (
-        <Section title={t.overview.getStarted}>
-          <List className="sp-side-list">
-            {workflows.map((w) => (
-              <ListItem
-                key={w.id}
-                lead={<ItemIcon icon={w.icon} tone="accent" size="sm" />}
-                title={w.label}
-                description={<span className="clamp-2">{w.desc}</span>}
-                href={newWorkHref({ workflow: w.id, space: sid })}
-              />
-            ))}
-          </List>
-        </Section>
-      ) : null}
       {collections.length ? (
         <Section title={m.nav.knowledge}>
           <List className="sp-side-list">
@@ -103,7 +84,7 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
       ) : null}
     </>
   );
-  const hasSide = !!catalog.data?.length || workflows.length > 0 || collections.length > 0;
+  const hasSide = !!catalog.data?.length || collections.length > 0;
 
   return (
     <>

@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh import etag as etags
@@ -55,6 +56,7 @@ from bomesh.services.conversations.references import conversation_codes
 from bomesh.services.kernel.context import RequestContext
 from bomesh.services.kernel.retention import is_purged, purge_time
 from bomesh.services.kernel.workspaces import WorkspaceResolver
+from bomesh.services.knowledge_items.item_store import artifact_copy_id
 from bomesh.services.knowledge_items.summary import ItemSummary, get_item_summaries
 from bomesh.services.workspaces.members import active_member_ids
 
@@ -399,6 +401,10 @@ async def artifact_records(
     conversations = await conversation_codes(
         session, (a.conversation_id for _, a in rows if a.conversation_id)
     )
+    # The copy lives in the owner's My files: only the owner is shown it.
+    copies = await live_copies(
+        session, workspace_id, (item.id for item, _ in rows if item.owner_user_id == ctx.user_id)
+    )
     records: list[ArtifactRecord] = []
     for item, artifact in rows:
         shown = [readable[value] for value in sources[item.id] if value in readable]
@@ -439,9 +445,23 @@ async def artifact_records(
                 update_time=item.updated_at,
                 delete_time=item.deleted_at,
                 purge_time=purge_time(item.deleted_at),
+                library_item=copies.get(item.id),
             )
         )
     return records
+
+
+async def live_copies(
+    session: AsyncSession, workspace_id: UUID, artifact_ids: Iterable[UUID]
+) -> dict[UUID, UUID]:
+    """The live My-files copy of each artifact that has one, in one query."""
+    wanted = {artifact_copy_id(workspace_id, artifact_id): artifact_id for artifact_id in artifact_ids}
+    if not wanted:
+        return {}
+    live = await session.scalars(
+        select(Item.id).where(Item.id.in_(list(wanted)), Item.deleted_at.is_(None))
+    )
+    return {wanted[copy_id]: copy_id for copy_id in live}
 
 
 async def withheld(
@@ -544,6 +564,7 @@ __all__ = [
     "etag_of",
     "is_space_reader",
     "is_text",
+    "live_copies",
     "member_space",
     "open_artifact",
     "readable_sources",

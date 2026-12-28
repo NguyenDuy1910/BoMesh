@@ -8,16 +8,15 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
-import { toast } from "@/components/ui";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { chatText } from "@/i18n/messages/chat";
 import { resourceId } from "@/lib/api/client";
 import { useAppear } from "@/lib/appear";
 import { rel } from "@/lib/format";
-import { textOf, useMessages } from "@/lib/i18n";
+import { useLang, useMessages } from "@/lib/i18n";
 import { useSession } from "@/lib/session";
 import { useWorkspace } from "@/lib/workspace";
-import { MAX_ATTACHMENTS, templatesQuery, useComposerFiles, type ArtifactTemplate } from "@/modules/artifacts";
+import { templatesQuery, useComposerFiles } from "@/modules/artifacts";
 import { batchGetItems, itemName, type Item } from "@/modules/knowledge/api";
 import { useItemsByName, useRecentItems } from "@/modules/knowledge/queries";
 import { GettingStarted } from "@/modules/onboarding/components/GettingStarted";
@@ -26,34 +25,34 @@ import { conversationTitle, usePinnedConversations, useRecentConversations, type
 import { conversationTime } from "@/modules/projects/conversations";
 
 import type { ConversationScope } from "../api";
-import { chatHref, chatModeOf, practiceFromParams, reportFromParams, setNewChatStart } from "../newChat";
+import { modeKeyOf, modeHref, setNewChatStart, templateRequest } from "../newChat";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
 import { setDraft } from "./Composer";
+import { ModeStarts } from "./ModeStarts";
 import { focusComposer, NewChatBox, useChatMode } from "./NewChatBox";
-import { PracticeStarts } from "./PracticeStarts";
-import { ReportStarts } from "./ReportStarts";
 
-/** What an address can hand New chat beside the job (`mode` stays in the address; these are taken once and removed). */
-const PAYLOAD_KEYS = ["q", "send", "scope", "space", "doc", "project", "count", "mix", "format", "minutes", "type", "layout", "draft", "template"];
+/** What an address can hand New chat beside the mode (`mode` stays in the address; these are taken once and removed). */
+const PAYLOAD_KEYS = ["q", "send", "scope", "space", "doc", "project", "template"];
 
 /**
- * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line; a new member's name and one line on what
- * the workspace is for; a job's own title and lead), the composer and its suggestions, Getting started for new members
- * (modules/onboarding), what you just read as one-click context, and — when some exist — the conversations whose answers
- * rely on documents that changed since. All your conversations are the sidebar's Recent list. The heading is final at the
- * first paint: whether you are new comes from your membership and the welcome line from the assistant kept with the
- * workspace context (only a context kept before it held the assistant holds the line, then fades it in). What lands under
- * the composer only ever appends below and fades in (`UnderComposer`). Until the member's read model has loaded the canvas
- * is busy (the product tour waits for it). A visitor gets the welcome line, the composer (sending asks them to sign in)
- * and the assistant's starters; nothing of their own.
+ * New chat (`/chat`, preview `P.chats`): the heading (the assistant's welcome line; a new member's name), one lead line
+ * (the chosen mode's description; a new member in the default mode: what the workspace is for), the mode tabs and the
+ * composer, then what fits the mode under it: a mode with templates shows them as quick starts; the others keep Ask's
+ * suggestions, Getting started for new members (modules/onboarding), what you just read as one-click context, and — when
+ * some exist — the conversations whose answers rely on documents that changed since. All your conversations are the
+ * sidebar's Recent list. The heading and the modes are final at the first paint when the assistant was kept with the
+ * workspace context (only a context kept before it held the assistant holds them, then fades them in). What lands under
+ * the composer only ever appends below and fades in (`UnderComposer`). Until the member's read model has loaded the
+ * canvas is busy (the product tour waits for it). A visitor gets the welcome line, the composer (sending asks them to
+ * sign in) and the assistant's starters; nothing of their own.
  *
- * The address: `mode` is the job (`practice`, `report`; absent is Ask) and stays, so a job can be linked, reloaded and
- * left with Back. Everything else is taken once, then removed: `q` is the composer's text (`send=1` sends a question at
- * once), `scope` (collection item IDs, repeatable), `space` (space ID), `doc` (document item IDs, repeatable or
- * comma-separated → the chosen documents), `project` (project ID), Practice's setup (`count`, `mix`, `format`, `minutes`:
- * `practiceHref`), Report's (`type`, `layout`, `draft`: `reportHref`) and `template` (a template's key, `templateHref`:
- * its card chosen); nothing is created. A visitor's `q`, job and setup wait in the composer; the rest needs membership.
+ * The address: `mode` is the assistant mode's key (absent: the default) and stays, so a mode can be linked, reloaded and
+ * left with Back. Everything else is taken once, then removed: `q` is the composer's text (`send=1` sends it at once),
+ * `scope` (collection item IDs, repeatable), `space` (space ID: the conversation's scope), `doc` (document item IDs,
+ * repeatable or comma-separated → attached), `project` (project ID) and `template` (a template key of the mode's kind:
+ * its request fills the composer, as its tile does); nothing is created. A visitor's `q` waits in the composer; the
+ * rest needs membership.
  */
 export function ChatHome() {
   const t = useMessages(chatText);
@@ -65,17 +64,12 @@ export function ChatHome() {
   const client = useQueryClient();
   const params = useSearchParams();
   const files = useComposerFiles("new");
-  const mode = useChatMode();
+  const lang = useLang();
+  const { mode, modes, pending: modesPending } = useChatMode();
   const { start } = useStartConversation();
 
-  /* Arriving without anything to take (the sidebar, a link, Back, a reload) starts clean of what an earlier address left out. */
-  useEffect(() => {
-    if (!PAYLOAD_KEYS.some((k) => params.has(k))) setNewChatStart({ leftOut: 0 });
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- on arrival only
-  }, []);
-
-  /* What the address hands over is taken once (a quick start or "New quiz" may bring more while this page is open),
-     then the address keeps only its job. */
+  /* What the address hands over is taken once (a link may bring more while this page is open), then the address keeps
+     only its mode. */
   const search = params.toString();
   const taken = useRef<string | null>(null);
   useEffect(() => {
@@ -86,13 +80,10 @@ export function ChatHome() {
     if (taken.current === search) return;
     taken.current = search;
     const q = (params.get("q") ?? "").trim();
-    const entryMode = chatModeOf(params.get("mode"));
-    const setupOf = (templates: readonly ArtifactTemplate[] = []) =>
-      entryMode === "practice" ? { practice: practiceFromParams(params, templates) } : entryMode === "report" ? { report: reportFromParams(params) } : {};
-    const here = chatHref(entryMode);
+    const entry = modeKeyOf(params.get("mode"));
+    const here = modeHref(entry);
     if (visitor) {
       router.replace(here);
-      setNewChatStart(setupOf());
       if (q) setDraft("new", q);
       focusComposer();
       return;
@@ -106,16 +97,17 @@ export function ChatHome() {
           : {};
     const docIds = [...new Set(params.getAll("doc").flatMap((d) => d.split(",")).filter(Boolean))].slice(0, 10);
     const project = params.get("project");
+    const templateKey = params.get("template");
+    /* The mode the address names, as the list known now says it (the conversation is created in it). */
+    const entryMode = modes.find((m) => m.key === entry) ?? modes[0];
     router.replace(here);
     void (async () => {
-      /* A quiz template's setup needs the server's list (a visitor can't read it; a type is just its key). */
-      const templates = entryMode === "practice" && params.has("template") ? await client.fetchQuery(templatesQuery(ws)).catch(() => []) : [];
-      const setup = setupOf(templates);
       const loaded = new Map((await batchGetItems(ws, docIds, { view: "FULL" }).catch(() => [])).map((i) => [resourceId(i.name), i]));
       const items = docIds.map((d) => loaded.get(resourceId(d))).filter((i) => !!i && i.itemKind === "DOCUMENT");
-      if (q && params.get("send") === "1" && entryMode === "ask") {
+      if (q && params.get("send") === "1") {
         await start({
           question: q,
+          mode: entryMode?.key,
           scope,
           attachments: items.map((i) => i!.name ?? ""),
           files: items.map((i) => ({ name: i!.displayName ?? "", item: i!.name, mime: i!.document?.mimeType })),
@@ -124,12 +116,18 @@ export function ChatHome() {
         });
         return;
       }
-      /* A job says what the address held that it can't use: documents no longer open to you, and any past the limit. */
-      const fresh = items.filter((i) => !files.files.some((f) => f.item === i!.name));
-      if (entryMode !== "ask" && fresh.length > MAX_ATTACHMENTS - files.count) toast(textOf(chatText).compose.tooMany(MAX_ATTACHMENTS), { tone: "accent" });
-      setNewChatStart({ scope, project, ...setup, leftOut: docIds.length - items.length });
-      if (q) setDraft("new", q);
+      setNewChatStart({ scope, project });
       if (items.length) files.addRefs(items.map((i) => i!));
+      /* A template of the mode's kind fills the composer as its tile does (the server's list: read once, kept). */
+      const kind = entryMode?.templateKind;
+      const template = templateKey && kind ? (await client.fetchQuery(templatesQuery(ws)).catch(() => [])).find((x) => x.kind === kind && x.key === templateKey) : undefined;
+      if (template) {
+        const request = templateRequest(template, lang);
+        setDraft("new", request.text);
+        focusComposer(request.pick);
+        return;
+      }
+      if (q) setDraft("new", q);
       focusComposer();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is read as of `search`
@@ -138,29 +136,24 @@ export function ChatHome() {
   const name = session?.user.displayName || member?.displayName || session?.user.email || "";
   const loading = visitor ? assistant.isPending : onboarding.home.isPending || assistant.isPending;
   const isNew = onboarding.isNew;
-  const job = mode === "ask" ? null : t[mode];
-  /* Only a workspace context kept before it held the assistant leaves the welcome line to arrive (held, then faded in). */
+  const fresh = isNew && (!mode || mode.key === modes[0]?.key);
+  /* Only a workspace context kept before it held the assistant leaves the welcome line and the lead to arrive (held,
+     then faded in). */
   const welcomeIn = useAppear(assistant.isPending);
-  const title = job ? job.title : isNew ? t.home.welcome({ name }) : assistant.isPending ? "\u00a0" : assistant.data?.welcomeMessage || t.home.ask;
+  const title = isNew ? t.home.welcome({ name }) : assistant.isPending ? "\u00a0" : assistant.data?.welcomeMessage || t.home.ask;
+  const lead = fresh ? t.home.lead({ name: workspace.displayName ?? "" }) : mode?.description || (modesPending && !visitor ? "\u00a0" : "");
   return (
     <div className="chat-canvas" aria-busy={loading}>
       {/* The welcome is this page's heading: the top row stays empty. */}
       <PageChrome hero />
       <div className="chat-canvas__inner">
-        {/* Known at the first paint and never changed under the reader. A job has its own title and lead, so the box sits at
-            the same height in every job. */}
-        <h1 className={clsx("chat-canvas__title", !job && !isNew && welcomeIn)}>{title}</h1>
-        {job ? (
-          <p className="chat-canvas__lead">{job.lead}</p>
-        ) : isNew ? (
-          <p className="chat-canvas__lead">{t.home.lead({ name: workspace.displayName ?? "" })}</p>
-        ) : null}
+        {/* Known at the first paint and never changed under the reader. The lead is the mode's own line. */}
+        <h1 className={clsx("chat-canvas__title", !isNew && welcomeIn)}>{title}</h1>
+        {lead ? <p className={clsx("chat-canvas__lead", !fresh && welcomeIn)}>{lead}</p> : null}
         <NewChatBox autoFocus />
-        {visitor ? null : mode === "practice" ? (
-          /* A job: nothing competes with the box; the server's templates wait under it as a strip of tiles. */
-          <PracticeStarts />
-        ) : mode === "report" ? (
-          <ReportStarts />
+        {visitor ? null : mode?.templateKind ? (
+          /* A mode with templates: nothing competes with the box; its templates wait under it as quick starts. */
+          <ModeStarts kind={mode.templateKind} />
         ) : (
           <UnderComposer settled={!loading} starting={onboarding.starting} steps={onboarding.steps} onHide={onboarding.setHidden} />
         )}

@@ -34,7 +34,7 @@ export function GettingStarted({ steps, onHide, className }: { steps: StartSteps
       title: t.ask.title,
       desc: t.ask.desc,
       action: (
-        <Button size="sm" variant="tertiary" onPress={focusComposer}>
+        <Button size="sm" variant="tertiary" onPress={() => focusComposer()}>
           {t.ask.action}
         </Button>
       ),

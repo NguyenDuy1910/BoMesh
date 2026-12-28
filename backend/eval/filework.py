@@ -24,7 +24,7 @@ import time
 import uuid
 import zipfile
 from collections import Counter
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
@@ -496,10 +496,14 @@ def count_published_pdfs(api: httpx.Client, workspace: str, folder: str) -> int:
     )
 
 
-def converse(api: httpx.Client, conversation: str, prompt: str, timeout: float) -> Trace:
+def converse(
+    api: httpx.Client, conversation: str, prompt: str, timeout: float, *, attachments: Sequence[str] = ()
+) -> Trace:
     builder = TraceBuilder()
     started = time.monotonic()
-    body = {"message": prompt, "clientMessageId": str(uuid.uuid4())}
+    body: dict[str, Any] = {"message": prompt, "clientMessageId": str(uuid.uuid4())}
+    if attachments:
+        body["attachments"] = list(attachments)
     stream_timeout = httpx.Timeout(connect=30, read=120, write=30, pool=30)
     try:
         with api.stream("POST", f"/{conversation}:converse", json=body, timeout=stream_timeout) as response:

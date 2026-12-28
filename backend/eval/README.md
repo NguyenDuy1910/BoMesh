@@ -97,6 +97,42 @@ and an xlsx was exported. The report lists each check, the tool-call timeline
 and the limits hit; the run goes to `eval/runs/filework/<timestamp>.json` with
 the workbook beside it. Exit code 0 only when every check passes.
 
+## Skill triggers (does the agent read the right skill?)
+
+Each case of `eval/skill_triggers.json` is one prompt sent through BoMesh's own
+agent: a new Ask-mode conversation per run, one ConverseConversation turn
+against a live API (the `.env` model, the Docker sandbox). A run reads from the
+SSE stream whether the case's skill was read (the `tool_progress`
+`{"skill": name}` a read of `/skills/<name>/SKILL.md` reports): a `trigger`
+case passes when it was, a `no_trigger` case (a near miss) when it was not.
+Not part of CI (`tests/eval/test_skill_triggers.py` checks only the case file
+and the summary); the script calls only the BoMesh API, never a model.
+
+```json
+{"runs": 3, "cases": [{"id": "quiz-word-file-vi", "skill": "quiz-writing", "expect": "trigger",
+  "prompt": "…", "attachments": ["<item name, or display name of a DOCUMENT>"]}]}
+```
+
+Every skill needs at least three `trigger` and three `no_trigger` cases. The
+agent only reads skills when the sandbox is up, and `api.app` with
+`--lifespan off` never starts it, while its full lifespan would mark the
+running API's unfinished operations abandoned. Run the eval against the
+eval-only factory `eval/skills_api.py` (the normal app; on startup only
+`AppRuntime.start()`: templates and the sandbox, with a warm pool of its own,
+never adopting another process's containers):
+
+```bash
+set -a && . ../.env && set +a
+uv run uvicorn eval.skills_api:create_app --factory --port 8010   # one instance; stop it afterwards
+BOMESH_EVAL_PASSWORD=… uv run python -m eval.skills --api-url http://127.0.0.1:8010 \
+  --workspace <id> --username <user> [--skill quiz-writing] [--case <id>] [--runs 3] [--concurrency 3]
+```
+
+The report lists per case `passed/runs` and per run the skills read and the
+tools called; per skill the trigger rate and the near-miss rate. The run goes
+to `eval/runs/skills/<timestamp>.json`; exit code 0 only when every run passes.
+Each run leaves a conversation (and whatever the agent made) in the workspace.
+
 ## Ingestion benchmark (corpus sample, scratch resources)
 
 Measures the whole ingestion pipeline on a stratified sample of a crawled corpus

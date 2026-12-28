@@ -1,6 +1,5 @@
 import { defineMessages } from "@/i18n/messages"; // never `from "."`: the test resolver needs the alias
-import { fmtNum, plural } from "@/lib/format";
-import type { LayoutField, PageNumber, ReportHeader, ReportLayout, SampleError } from "@/modules/work/docx-layout";
+import { fmtNum } from "@/lib/format";
 
 /**
  * Chat (New chat, a conversation's thread, the answer and its flow, sharing a conversation, feedback, downloads).
@@ -104,8 +103,11 @@ const vi = {
     sourcesChanged: ({ count, when }: { count: number; when: string }) => `${fmtNum(count)} nguồn đã thay đổi${when}`,
     /** After the document's name. */
     changed: ({ when }: { when: string }) => ` đã thay đổi${when}`,
-    startWork: ({ name }: { name: string }) => `Bắt đầu công việc trong ${name}`,
     suggested: "Gợi ý",
+    /** The mode tabs' accessible name (their labels are the server's mode titles). */
+    modes: "Chế độ",
+    /** The caption over a mode's templates under the composer. */
+    quickStarts: "Bắt đầu nhanh",
     /** What a question can ask for (preview `INTENTS`): `open` is finished by the person, `attached` reads the attached documents. */
     intents: {
       summary: { label: "Tóm tắt", open: "Tóm tắt những điểm chính về ", attached: "Tóm tắt những điểm chính của các tài liệu đính kèm." },
@@ -121,164 +123,6 @@ const vi = {
       },
       file: { label: "Soạn tệp", open: "Soạn một tệp Word về ", attached: "Soạn một tệp Word từ các tài liệu đính kèm về " },
     },
-  },
-
-  /** New chat's jobs (preview `chat-modes.js`): Ask, Practice — a quiz — or Report, from a topic or the documents chosen here. */
-  modes: {
-    label: "Việc cần làm",
-    ask: "Hỏi",
-    practice: "Luyện tập",
-    report: "Báo cáo",
-  },
-
-  /** What Practice's and Report's composers share: adding documents, a chosen file's state, what stops the start. */
-  compose: {
-    /** The Add button: named while nothing is chosen (the next step), short after. */
-    addDocuments: "Thêm tài liệu",
-    add: "Thêm",
-    recent: "Vừa đọc",
-    library: "Chọn từ mục Tài liệu…",
-    upload: "Tải lên từ máy tính…",
-    libraryTitle: "Chọn từ mục Tài liệu",
-    chooseFiles: "Chọn tệp để tải lên",
-    /** The library dialog's primary. */
-    addN: (n: number) => (n ? `Thêm ${fmtNum(n)} tài liệu` : "Thêm tài liệu"),
-    /** A pick chip's accessible name: the choice and its current value. */
-    pickLabel: ({ name, value }: { name: string; value: string }) => `${name}: ${value}`,
-    /** The chosen template's example sentences under the text; each chip starts with the quiet word. */
-    examples: "Ví dụ",
-    tryPrefix: "Thử:",
-    /** A chosen file's state, on its chip. */
-    preparingState: "Đang chuẩn bị…",
-    noText: "Không có văn bản đọc được",
-    notProcessed: "Không xử lý được",
-    /** What stops the start, said under the box. */
-    uploading: ({ name }: { name: string }) => `Chờ ${name} tải lên xong.`,
-    preparing: ({ name }: { name: string }) => `${name} đang được chuẩn bị, chờ một chút.`,
-    remove: ({ name, why }: { name: string; why: string }) => `Gỡ ${name} để tiếp tục (${why}).`,
-    tooMany: (n: number) => `Tối đa ${fmtNum(n)} tài liệu. Gỡ bớt một tài liệu để thêm tài liệu khác.`,
-    /** Documents an address asked for that the person can no longer open; never named. */
-    leftOut: (n: number) => (n === 1 ? "Đã bỏ qua một tài liệu bạn không còn mở được." : `Đã bỏ qua ${fmtNum(n)} tài liệu bạn không còn mở được.`),
-  },
-
-  /** New chat in Practice: a topic or documents, the quiz's options and Create. */
-  practice: {
-    title: "Luyện tập theo chủ đề hoặc tài liệu",
-    lead: "Nhập một chủ đề hoặc thêm tài liệu. Đề có đáp án và lời giải, sửa được và tải về được.",
-    placeholder: "Chủ đề hoặc phần muốn luyện tập, ví dụ: chuẩn hóa cơ sở dữ liệu",
-    /** Named by how it's taken, never by a count (Auto leaves the count to the assistant). */
-    create: (format: "practice" | "exam") => (format === "exam" ? "Tạo đề thi thử" : "Tạo bài luyện tập"),
-    documents: "Tài liệu sẽ dùng",
-    needInput: "Nhập chủ đề hoặc thêm một tài liệu.",
-    questions: "Câu hỏi",
-    /** No number asked: as many as the material supports. */
-    auto: "Tự động",
-    autoNote: "Số câu tùy theo nội dung, tối đa 15.",
-    difficulty: "Độ khó",
-    easy: "Dễ",
-    balanced: "Cân bằng",
-    hard: "Khó",
-    /** "Format" alone is a file's format (Định dạng): how the quiz is taken has its own word. */
-    format: "Hình thức",
-    practiceFormat: "Luyện tập",
-    exam: "Thi thử",
-    minutes: "Số phút",
-    practiceNote: "Mỗi câu được chấm ngay, kèm nguồn.",
-    examNote: "Tính giờ. Đáp án và nguồn hiện sau khi nộp bài.",
-    /** The chips in the bar: what will be made, in words. */
-    summaryAuto: "Số câu tự động",
-    summaryCount: (n: number) => plural(n, "question"),
-    minutesChip: (n: number) => `${fmtNum(n)} phút`,
-    /** Ready-made starts under the box: the server's quiz templates, and the client's own *weak spots*. */
-    starts: {
-      title: "Bắt đầu nhanh",
-      weak: { title: "Phần bạn còn yếu", desc: ({ topics }: { topics: string }) => (topics ? `${topics} — từ những câu bạn làm sai` : "Từ những câu bạn làm sai") },
-    },
-  },
-
-  /** The report types' strip: what the caption under the chip says beside the server's title and description. */
-  templates: {
-    /** A report type's outline in one line: how many chapters, then the front parts by name. */
-    outline: ({ min, max, parts }: { min: number; max: number; parts: string }) => `${min === max ? fmtNum(min) : `${fmtNum(min)}–${fmtNum(max)}`} chương${parts ? ` · ${parts}` : ""}`,
-    /** The front parts a profile may list, as the caption names them (`outline.front`); an unknown one is left out. */
-    parts: {
-      declaration: "lời cam đoan",
-      acknowledgements: "lời cảm ơn",
-      summary: "tóm tắt",
-      contents: "mục lục",
-      figures: "danh mục hình",
-      tables: "danh mục bảng",
-      abbreviations: "chữ viết tắt",
-      supervisor_comments: "nhận xét của giảng viên",
-    } as Readonly<Record<string, string>>,
-  },
-
-  /** New chat in Report: a topic or the author's unfinished file, the report's type and page layout, and Write. */
-  report: {
-    title: "Viết báo cáo, tiểu luận, khóa luận",
-    lead: "Một câu hoặc một tệp là đủ. Nhận tệp Word đúng chuẩn.",
-    placeholder: "Đề tài hoặc nội dung báo cáo của bạn",
-    create: "Viết báo cáo",
-    documents: "Tài liệu và tệp sẽ dùng",
-    needInput: "Nhập đề tài hoặc thêm một tệp.",
-    /** The Add menu's last entry: one file, the author's own text to go on from. */
-    continueFile: "Viết tiếp từ tệp đang viết dở…",
-    chooseDraft: "Chọn tệp đang viết dở",
-    /** On the chip of that file. */
-    draftTag: "Bài đang viết",
-    /** The strip's caption. */
-    pick: "Chọn kiểu báo cáo",
-    /** The type when no tile is chosen: the assistant picks from the request. */
-    autoType: "Tự chọn loại",
-    removeType: "Bỏ chọn loại báo cáo",
-    /** The Add menu's entry that reads a department sample's layout; the chip it leaves. */
-    fromSample: "Theo tệp mẫu của khoa…",
-    layoutChip: "Bố cục:",
-    removeLayout: "Bỏ bố cục theo tệp mẫu",
-    /** The chip's name for a layout that came back with a report's setup: only its values were kept, not the file. */
-    standardSummary: "Bố cục chuẩn",
-    sampleSummary: "Bố cục theo tệp mẫu",
-    /** A layout in words: body text, margins, page number, running header. */
-    textLine: (l: ReportLayout) => `${l.font}, cỡ ${fmtNum(l.size)}, giãn dòng ${fmtNum(l.line)}`,
-    marginsLine: (l: ReportLayout) => `Lề trên ${fmtNum(l.top)} · dưới ${fmtNum(l.bottom)} · trái ${fmtNum(l.left)} · phải ${fmtNum(l.right)} cm`,
-    /** Where the page number sits, as a value ("using bottom centre") and inside its line. */
-    pagePosition: {
-      "bottom-center": "giữa cuối trang",
-      "bottom-right": "bên phải cuối trang",
-      "top-center": "giữa đầu trang",
-      "top-right": "bên phải đầu trang",
-    } satisfies Record<PageNumber, string>,
-    pageNumberLine: ({ position }: { position: string }) => `Số trang ở ${position}`,
-    header: {
-      chapter: "Đầu trang ghi tên chương",
-      title: "Đầu trang ghi tên báo cáo",
-      none: "Không có đầu trang",
-    } satisfies Record<ReportHeader, string>,
-    chooseSample: "Chọn tệp mẫu (.docx)",
-    readingSample: "Đang đọc tệp mẫu…",
-    samplePrivacy: "Tệp mẫu chỉ được đọc trên máy của bạn, không tải lên.",
-    /** What a sample's value is called in the notes below. */
-    fields: {
-      font: "phông chữ",
-      size: "cỡ chữ",
-      line: "giãn dòng",
-      top: "lề trên",
-      bottom: "lề dưới",
-      left: "lề trái",
-      right: "lề phải",
-      page_number: "vị trí số trang",
-    } satisfies Record<LayoutField, string>,
-    /** A value the sample doesn't give, or gives outside what a report offers; `used` is what the report takes. */
-    noteUnread: ({ field, used }: { field: string; used: string }) => `Không đọc được ${field}: dùng ${used}.`,
-    noteAdjusted: ({ field, read, used }: { field: string; read: string; used: string }) => `Tệp mẫu có ${field} ${read}: báo cáo dùng ${used}.`,
-    sampleHeader: ({ text }: { text: string }) => `Đầu trang của tệp mẫu là dòng chữ “${text}”. Báo cáo ghi tên chương; đổi được trong phần Bố cục của báo cáo.`,
-    /** Why a sample can't be read, each with its next step (`SampleError`). */
-    sampleErrors: {
-      legacy: "Không đọc được tệp .doc hoặc tệp đặt mật khẩu. Hãy lưu thành tệp .docx không có mật khẩu rồi chọn lại.",
-      "not-docx": "Đây không phải tệp Word (.docx) đọc được. Hãy chọn tệp khác.",
-      "too-large": "Tệp mẫu lớn hơn 20 MB. Hãy chọn tệp nhỏ hơn.",
-      "no-text": "Tệp mẫu không có đoạn văn nào để đọc bố cục. Hãy chọn tệp mẫu có nội dung.",
-    } satisfies Record<SampleError, string>,
   },
 
   /** A conversation's thread (`/chat/[id]`). */
@@ -512,8 +356,9 @@ export const chatText = defineMessages(vi, {
       n === 1 ? "1 conversation relies on a document that changed" : `${fmtNum(n)} conversations rely on documents that changed`,
     sourcesChanged: ({ count, when }) => `${fmtNum(count)} sources changed${when}`,
     changed: ({ when }) => ` changed${when}`,
-    startWork: ({ name }) => `Start work in ${name}`,
     suggested: "Suggestions",
+    modes: "Mode",
+    quickStarts: "Quick starts",
     intents: {
       summary: { label: "Summarize", open: "Summarize the key points about ", attached: "Summarize the key points of the attached documents." },
       compare: {
@@ -527,134 +372,6 @@ export const chatText = defineMessages(vi, {
         attached: "Write 10 multiple-choice questions from the attached documents to test me.",
       },
       file: { label: "Create a file", open: "Draft a Word document about ", attached: "Draft a Word document from the attached documents about " },
-    },
-  },
-
-  modes: {
-    label: "What to do",
-    ask: "Ask",
-    practice: "Practice",
-    report: "Report",
-  },
-
-  compose: {
-    addDocuments: "Add documents",
-    add: "Add",
-    recent: "Recently read",
-    library: "Choose from library…",
-    upload: "Upload from your computer…",
-    libraryTitle: "Choose from library",
-    chooseFiles: "Choose files to upload",
-    addN: (n) => (!n ? "Add documents" : n === 1 ? "Add 1 document" : `Add ${fmtNum(n)} documents`),
-    pickLabel: ({ name, value }) => `${name}: ${value}`,
-    examples: "Examples",
-    tryPrefix: "Try:",
-    preparingState: "Preparing…",
-    noText: "No readable text",
-    notProcessed: "Couldn’t be processed",
-    uploading: ({ name }) => `Wait for ${name} to finish uploading.`,
-    preparing: ({ name }) => `${name} is still being prepared. It takes a moment.`,
-    remove: ({ name, why }) => `Remove ${name} to continue (${why}).`,
-    tooMany: (n) => `Up to ${fmtNum(n)} documents. Remove one to add another.`,
-    leftOut: (n) => (n === 1 ? "A document you can no longer open was left out." : `${fmtNum(n)} documents you can no longer open were left out.`),
-  },
-
-  practice: {
-    title: "Practise a topic or your documents",
-    lead: "Type a topic or add documents. You get the paper with answers and explanations, to edit and download.",
-    placeholder: "Topic or what to practise, for example database normalization",
-    create: (format) => (format === "exam" ? "Create mock exam" : "Create practice"),
-    documents: "Documents to use",
-    needInput: "Type a topic or add a document.",
-    questions: "Questions",
-    auto: "Auto",
-    autoNote: "As many as the material supports, up to 15.",
-    difficulty: "Difficulty",
-    easy: "Easy",
-    balanced: "Balanced",
-    hard: "Hard",
-    format: "Format",
-    practiceFormat: "Practice",
-    exam: "Mock exam",
-    minutes: "Minutes",
-    practiceNote: "Each answer is checked right away, with its source.",
-    examNote: "Timed. Answers and sources show after you submit.",
-    summaryAuto: "Auto count",
-    summaryCount: (n) => plural(n, "question"),
-    minutesChip: (n) => `${fmtNum(n)} min`,
-    starts: {
-      title: "Quick starts",
-      weak: { title: "Your weak spots", desc: ({ topics }) => (topics ? `${topics} — from the questions you missed` : "From the questions you missed") },
-    },
-  },
-
-  templates: {
-    outline: ({ min, max, parts }) => `${min === max ? fmtNum(min) : `${fmtNum(min)}–${fmtNum(max)}`} chapters${parts ? ` · ${parts}` : ""}`,
-    parts: {
-      declaration: "declaration",
-      acknowledgements: "acknowledgements",
-      summary: "summary",
-      contents: "contents",
-      figures: "list of figures",
-      tables: "list of tables",
-      abbreviations: "abbreviations",
-      supervisor_comments: "supervisor’s comments",
-    },
-  },
-
-  report: {
-    title: "Write a report, essay or thesis",
-    lead: "One sentence or one file is enough. You get a Word file laid out to standard.",
-    placeholder: "Your topic or what the report is about",
-    create: "Write the report",
-    documents: "Documents and files to use",
-    needInput: "Type a topic or add a file.",
-    continueFile: "Continue from my unfinished file…",
-    chooseDraft: "Choose your unfinished file",
-    draftTag: "Your draft",
-    pick: "Choose a report type",
-    autoType: "Auto type",
-    removeType: "Clear the report type",
-    fromSample: "Use my department’s sample layout…",
-    layoutChip: "Layout:",
-    removeLayout: "Clear the sample layout",
-    standardSummary: "Standard layout",
-    sampleSummary: "Sample layout",
-    textLine: (l) => `${l.font}, ${fmtNum(l.size)} pt, line spacing ${fmtNum(l.line)}`,
-    marginsLine: (l) => `Margins top ${fmtNum(l.top)} · bottom ${fmtNum(l.bottom)} · left ${fmtNum(l.left)} · right ${fmtNum(l.right)} cm`,
-    pagePosition: {
-      "bottom-center": "bottom centre",
-      "bottom-right": "bottom right",
-      "top-center": "top centre",
-      "top-right": "top right",
-    },
-    pageNumberLine: ({ position }) => `Page number ${position}`,
-    header: {
-      chapter: "Running header: the chapter’s name",
-      title: "Running header: the report’s title",
-      none: "No running header",
-    },
-    chooseSample: "Choose a sample (.docx)",
-    readingSample: "Reading the sample…",
-    samplePrivacy: "The sample is read on your device and never uploaded.",
-    fields: {
-      font: "font",
-      size: "font size",
-      line: "line spacing",
-      top: "top margin",
-      bottom: "bottom margin",
-      left: "left margin",
-      right: "right margin",
-      page_number: "page number position",
-    },
-    noteUnread: ({ field, used }) => `Couldn’t read the ${field}: using ${used}.`,
-    noteAdjusted: ({ field, read, used }) => `The sample’s ${field} is ${read}: the report uses ${used}.`,
-    sampleHeader: ({ text }) => `The sample’s header is the line “${text}”. The report shows the chapter’s name; change it in the report’s Layout.`,
-    sampleErrors: {
-      legacy: "A .doc or password-protected file can’t be read. Save it as a .docx without a password and choose it again.",
-      "not-docx": "This isn’t a Word (.docx) file that can be read. Choose another file.",
-      "too-large": "The sample is larger than 20 MB. Choose a smaller file.",
-      "no-text": "The sample has no paragraphs to read a layout from. Choose a sample with text in it.",
     },
   },
 

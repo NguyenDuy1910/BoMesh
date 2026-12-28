@@ -1,19 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
 
 import { ApiError, call, api, resourceId, type Schema } from "@/lib/api/client";
 import { useTokenPages } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
-import { getArtifact, getOperation, getRevision, listArtifacts, listOperations } from "@/modules/artifacts/api";
+import { getArtifact, getOperation, getRevision, listArtifacts, listOperations, readQuizPaper } from "@/modules/artifacts/api";
 import { artifactKeys } from "@/modules/artifacts/queries";
 import { batchGetItems, listItems, quote, type Item } from "@/modules/knowledge/api";
 import { useItemsByName } from "@/modules/knowledge/queries";
 
 import { WORK_KINDS, type WorkKind } from "./kinds";
 import { reviewGenerating, type Artifact } from "./model";
-import { thumbOf, type ThumbText } from "./thumb";
+import { paperQuestions } from "./quiz";
 
 type Space = Schema<"Space">;
 
@@ -23,43 +22,29 @@ export const workKeys = {
   docs: (ws: string, scope: string) => [ws, "items", "work-docs", scope] as const,
 };
 
-/** Cards per page of `/work`: whole rows at three, two and one columns. */
+/** Cards per page of `/work`: whole rows at four, three, two and one across. */
 export const WORK_PAGE = 24;
 
-/** Only Work kinds (FILE artifacts are attachments, never listed as work). */
-const WORK_KIND_FILTER = `(${(Object.keys(WORK_KINDS) as WorkKind[]).map((k) => `kind = ${k}`).join(" OR ")})`;
-
-export interface WorkListFilter {
-  kind?: string;
-  /** Bare space ID. */
-  space?: string;
-  /** Title search (case-insensitive substring). */
-  q?: string;
-}
-
-function workFilter(ws: string, { kind, space, q }: WorkListFilter): string {
-  return [kind ? `kind = ${kind}` : WORK_KIND_FILTER, space && `space = ${quote(`workspaces/${ws}/spaces/${space}`)}`, q && `displayName = ${quote(`*${q}*`)}`]
-    .filter(Boolean)
-    .join(" AND ");
-}
+/** Only Work kinds (FILE artifacts are attachments, never listed as work); `q` matches titles (case-insensitive substring). */
+const workFilter = (q: string) => [`(${(Object.keys(WORK_KINDS) as WorkKind[]).map((k) => `kind = ${k}`).join(" OR ")})`, q && `displayName = ${quote(`*${q}*`)}`].filter(Boolean).join(" AND ");
 
 /**
- * One page of the Work artifacts the caller can read — mine and those shared with my spaces, the page groups them
- * (`groupWork`) — newest first; re-read every 3 s while a card on it is being generated.
+ * One page of the Work artifacts the caller can read whose title holds `q` — mine and those shared with my spaces, the
+ * page groups them (`groupWork`) — newest first; re-read every 3 s while a card on it is being generated.
  */
-export function useWorkList(filter: WorkListFilter) {
+export function useWorkList(q: string) {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, filter);
+  const f = workFilter(q);
   return useTokenPages([...workKeys.list(id), f], (pageToken) => listArtifacts(id, { filter: f, orderBy: "updateTime desc", pageSize: WORK_PAGE, pageToken }), {
     enabled: !!member?.name,
     refetchInterval: (page) => ((page?.artifacts ?? []).some((a) => a.state === "GENERATING") ? 3000 : false),
   });
 }
 
-/** How many Work artifacts the caller can read, unfiltered (`pageSize=1` → `totalSize`): first run or a list, tools or not. */
+/** How many Work artifacts the caller can read, unsearched (`pageSize=1` → `totalSize`): first run or a list, search or not. */
 export function useWorkCount() {
   const { id, member } = useWorkspace();
-  const f = workFilter(id, {});
+  const f = workFilter("");
   return useQuery({
     queryKey: [...workKeys.list(id), "count", f],
     queryFn: async () => (await listArtifacts(id, { filter: f, pageSize: 1 })).totalSize ?? 0,
@@ -121,10 +106,6 @@ export function useRunOperation(artifact: Artifact | undefined, known: string | 
   return known ?? found.data ?? null;
 }
 
-/** The current revision's text, by artifact and revision: `useArtifactText` and `useArtifactPreview` share one cache entry. */
-const textKey = (workspace: string, artifact: string, revision: string) => [...artifactKeys.one(workspace, artifact), "text", revision] as const;
-const readText = async (workspace: string, artifact: string, revision: string) => (await getRevision(workspace, artifact, resourceId(revision))).snapshot?.text ?? "";
-
 /**
  * The current revision of a text kind (DRAFT, STUDY_GUIDE, QUIZ) as Markdown, from the revision's snapshot
  * (GetArtifact `alt=media` answers 500 for generated text artifacts); re-read when the revision moves.
@@ -134,8 +115,8 @@ export function useArtifactText(artifact: Artifact | undefined) {
   const key = resourceId(artifact?.name);
   const revision = artifact?.revision ?? "";
   return useQuery({
-    queryKey: textKey(id, key, revision),
-    queryFn: () => readText(id, key, revision),
+    queryKey: [...artifactKeys.one(id, key), "text", revision] as const,
+    queryFn: async () => (await getRevision(id, key, resourceId(revision))).snapshot?.text ?? "",
     enabled: !!key && !!revision && artifact?.kind !== "EVIDENCE_REVIEW",
     staleTime: Infinity,
     /* A new revision of the same artifact keeps the previous text until it arrives (no skeleton flash). */
@@ -144,41 +125,26 @@ export function useArtifactText(artifact: Artifact | undefined) {
   });
 }
 
-/** At most this many thumbnail reads at once: a page of cards scrolled past must not queue thirty requests ahead of what the person opens. */
-const PREVIEW_PARALLEL = 4;
-let previewActive = 0;
-const previewWaiting: (() => void)[] = [];
-async function gated<T>(work: () => Promise<T>): Promise<T> {
-  // lib es2022: no `Promise.withResolvers`.
-  if (previewActive >= PREVIEW_PARALLEL) await new Promise<void>((resolve) => previewWaiting.push(resolve));
-  previewActive++;
-  try {
-    return await work();
-  } finally {
-    previewActive--;
-    previewWaiting.shift()?.();
-  }
-}
-
 /**
- * What a work card's thumbnail says of the document (contract §G): the current revision's text — the same cache entry
- * the work page reads, so opening the card costs nothing more — read once `wanted` (the card is in view), at most
- * {@link PREVIEW_PARALLEL} at a time, never while it is being generated. Null until the text is here.
+ * The paper of a quiz for whoever takes it (ReadQuizPaper): its questions without their key, and the revision they are
+ * (the attempt is kept, and graded, by it); re-read when the artifact's revision moves.
  */
-export function useArtifactPreview(artifact: Artifact, wanted: boolean): ThumbText | null {
+export function useQuizPaper(artifact: Artifact | undefined) {
   const { id } = useWorkspace();
-  const key = resourceId(artifact.name);
-  const revision = artifact.revision ?? "";
-  const text = useQuery({
-    queryKey: textKey(id, key, revision),
-    queryFn: () => gated(() => readText(id, key, revision)),
-    enabled: wanted && !!key && !!revision && artifact.kind !== "EVIDENCE_REVIEW" && artifact.state !== "GENERATING",
+  const key = resourceId(artifact?.name);
+  const revision = artifact?.revision ?? "";
+  return useQuery({
+    queryKey: [...artifactKeys.one(id, key), "paper", revision] as const,
+    queryFn: async () => {
+      const paper = await readQuizPaper(id, key);
+      return { revision: paper.revision ?? "", questions: paperQuestions(paper.questions ?? []) };
+    },
+    enabled: !!key && !!revision && artifact?.kind === "QUIZ",
     staleTime: Infinity,
+    /* A new revision keeps the previous paper on screen until it arrives (no skeleton flash). */
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey.includes(key) ? previous : undefined),
     retry: false,
   });
-  const kind = artifact.kind;
-  const title = artifact.displayName;
-  return useMemo(() => (text.data === undefined ? null : thumbOf(kind, text.data, title)), [text.data, kind, title]);
 }
 
 /** Documents (FULL items) for names, in one batch read; unreadable ones are left out. */
@@ -272,7 +238,8 @@ export function useMaterialDocs(space: Space | null, { mine = false, q = "", ena
   /** A space that lends nothing: no document to list. */
   const none = !!terms && !!scope.data && !terms.length;
   const filter = [
-    "itemKind = DOCUMENT AND document.purpose = KNOWLEDGE",
+    // My files holds everything the member uploaded, files attached in New chat included (they live only there).
+    personal ? `itemKind = DOCUMENT AND (document.purpose = KNOWLEDGE OR ancestors:${quote(personal)})` : "itemKind = DOCUMENT AND document.purpose = KNOWLEDGE",
     terms?.length && `(${terms.join(" OR ")})`,
     !space?.name && !mine && personal && `NOT ancestors:${quote(personal)}`,
     q && `displayName = ${quote(`*${q}*`)}`,
@@ -310,49 +277,4 @@ export function useMaterialDocs(space: Space | null, { mine = false, q = "", ena
     error: scope.error ?? pages.error,
     refetch: () => void (scope.error ? scope.refetch() : pages.refetch()),
   };
-}
-
-/**
- * Documents handed to `/work/new` in `docs` (bare IDs), grouped by collection. They stay listed and
- * selectable whatever space is browsed: the space only scopes browsing.
- */
-export function usePassedDocs(ids: readonly string[]) {
-  const { id, member } = useWorkspace();
-  const personal = member?.personalCollection;
-  return useQuery({
-    queryKey: workKeys.docs(id, `passed|${ids.join(",")}`),
-    enabled: ids.length > 0,
-    staleTime: 30_000,
-    queryFn: async (): Promise<DocGroup[]> => {
-      const found = new Map((await batchGetItems(id, [...ids])).map((d) => [resourceId(d.name), d]));
-      const docs = ids.flatMap((d) => found.get(resourceId(d)) ?? []).filter(isDoc);
-      const parents = [...new Set(docs.map((d) => d.parentItem ?? "").filter(Boolean))];
-      const parent = new Map((await batchGetItems(id, parents)).filter((c) => !!c.name).map((c) => [c.name ?? "", c]));
-      const groups = new Map<string, DocGroup>();
-      for (const d of docs) {
-        const p = parent.get(d.parentItem ?? "");
-        /** Other members' My files never feed my work (admins can read them). */
-        if (p?.itemType === "PERSONAL" && p.name !== personal) continue;
-        const key = d.parentItem ?? "";
-        const g = groups.get(key) ?? { collection: key, label: p?.displayName ?? "", personal: p?.itemType === "PERSONAL", docs: [] };
-        g.docs.push(d);
-        groups.set(key, g);
-      }
-      return [...groups.values()];
-    },
-  });
-}
-
-/** A space's material groups plus the passed documents it lacks (passed ones first, or in their collection's group). */
-export function withPassedDocs(groups: DocGroup[] | undefined, passed: DocGroup[] | undefined): DocGroup[] | undefined {
-  if (!groups || !passed?.length) return groups;
-  const have = new Set(groups.flatMap((g) => g.docs.map((d) => d.name)));
-  const extra = passed.map((g) => ({ ...g, docs: g.docs.filter((d) => !have.has(d.name)) })).filter((g) => g.docs.length);
-  const byName = (a: Item, b: Item) => (a.displayName ?? "").localeCompare(b.displayName ?? "");
-  const merged = groups.map((g) => {
-    const e = extra.find((x) => x.collection === g.collection);
-    return e ? { ...g, docs: [...g.docs, ...e.docs].sort(byName) } : g;
-  });
-  const fresh = extra.filter((e) => !groups.some((g) => g.collection === e.collection)).map((g) => ({ ...g, docs: [...g.docs].sort(byName) }));
-  return [...fresh, ...merged];
 }

@@ -4,137 +4,55 @@
 .work-space { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 13px; color: var(--foreground); }
 .work-space .space-dot { margin: 0 2px 0 0; width: 8px; height: 8px; }
 
-/* ───── /work (work.js P.work): cards grouped by state — In progress, Continue, Worth reviewing, Ready, Shared with me ───── */
-.work-intro { margin-bottom: 16px; }
-.work-flows { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.work-flow { flex-direction: row; align-items: flex-start; gap: 12px; width: 100%; }
-.work-flow__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.work-flow__title { font-weight: 600; font-size: 14px; line-height: 20px; }
-.work-flow__desc { font-size: 13px; line-height: 18px; color: var(--muted); }
+/* ───── /work (work.js P.work): one header row (the title; search and Create new in the top row), then the cards ───── */
+/* No work yet: one muted line saying what is made in New chat shows up here. */
+.wl-first { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 .wl-page .section { margin-top: var(--space-8); }
 .wl-page .section:first-child { margin-top: 0; }
-/* Continue: what waits on you, at most three — its state, title, where it stands and the way back in. */
-.wl-nexts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.wl-next { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 0; padding: 14px 16px; color: var(--foreground); }
-.wl-next__head { display: flex; align-items: center; gap: 8px; }
-.wl-next__state { font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
-.wl-next__title { font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.wl-next__detail { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
-.wl-next__go { display: inline-flex; align-items: center; gap: 4px; margin-top: auto; padding-top: 6px; font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--accent); }
-.wl-bar { display: block; height: 4px; border-radius: var(--radius-full); background: var(--default); overflow: hidden; }
-.wl-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--accent); }
-/* Worth reviewing: one row per topic (or class question) — name and why, how often right, the one way to act on it. */
-.wl-weak { margin: 0; padding: 4px 16px; list-style: none; }
-.wl-weak__row { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(72px, auto) auto; align-items: center; gap: 16px; min-height: 56px; padding: 8px 0; }
-.wl-weak__row + .wl-weak__row { border-top: 1px solid var(--separator); }
-.wl-weak__main { display: flex; flex-direction: column; min-width: 0; }
-.wl-weak__name { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wl-weak__note { font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wl-weak__bar { display: block; height: 6px; border-radius: var(--radius-full); background: var(--danger-soft); overflow: hidden; }
-.wl-weak__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--success); }
-.wl-weak__num { font-size: var(--text-sm); color: var(--muted); text-align: right; white-space: nowrap; }
-.wl-weak__act { display: flex; justify-content: flex-end; min-width: 0; }
-/* Make something new: the templates as tiles (chat.css `.tt`, TemplateTile — the same scene art as New chat's strip,
-   varied by place in the row) in one row that scrolls sideways, each a way into New chat with that template chosen. */
-.wl-make__title { margin: 0 0 10px; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); color: var(--muted); }
-.wl-make__row { display: flex; gap: 16px; margin: 0 -4px; padding: 4px 4px 10px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; }
-.tt-link { flex: none; display: flex; flex-direction: column; gap: 8px; width: 160px; border-radius: var(--radius-xl); color: var(--foreground); scroll-snap-align: start; }
-.tt-link:hover .tt { transform: translateY(-2px); box-shadow: var(--lift-shadow); }
-.tt-link:hover .tt__scene { transform: rotate(0deg); }
-.tt-link:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
-.tt-link__label { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The cards: a picture of the result on top — the document's first page as a white sheet (core/sketch.js thumb) over
-   the kind's tone (`tt--<tone>`, chat.css) — then title and what it is. */
-.wl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
-.wl-card { display: flex; flex-direction: column; align-items: stretch; gap: 0; min-width: 0; padding: 0; overflow: hidden; color: var(--foreground); }
-.wl-card__thumb { display: flex; flex-direction: column; justify-content: center; gap: 10px; height: 148px; padding: 18px 24px 0; background: var(--t-bg, var(--surface-secondary)); overflow: hidden; }
-.wl-card__thumb:has(.sk-page) { justify-content: flex-start; }
-.wl-card__body { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px 14px; min-width: 0; }
-.wl-card__title { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.wl-card__meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
-.wl-card__meta > .i { flex: none; }
-.wl-card--skel .wl-card__thumb { border-radius: 0; }
-.wl-thumb__state { display: inline-flex; align-items: center; gap: 8px; padding-bottom: 18px; font-size: var(--text-sm); color: var(--muted); }
-.wl-thumb__state.is-bad { color: var(--danger-soft-foreground); }
-/* The sheet: paper in every theme (the viewer's paper tokens), its top rounded, cropped by the card's picture — a serif
-   title, the date as a small tag, the first heading, the first lines. */
-.sk-page { display: flex; flex-direction: column; gap: 4px; flex: 1 1 auto; min-height: 0; padding: 16px 18px 0; border-radius: 6px 6px 0 0; background: var(--paper); color: var(--paper-ink); box-shadow: var(--paper-shadow); overflow: hidden; }
-.sk-page > * { flex: none; }
-.sk-page__title { font-family: Georgia, 'Times New Roman', serif; font-size: 15px; line-height: 19px; font-weight: 600; letter-spacing: -.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.sk-page__date { align-self: flex-start; padding: 0 5px; border-radius: 3px; background: color-mix(in oklab, var(--paper-ink) 7%, var(--paper)); font-size: 8px; line-height: 13px; font-weight: 500; color: var(--paper-muted); }
-.sk-page__h { margin-top: 4px; font-family: Georgia, 'Times New Roman', serif; font-size: 11px; line-height: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sk-page__p { font-size: 9px; line-height: 13px; color: color-mix(in oklab, var(--paper-ink) 78%, var(--paper)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.wl-card:hover .sk-page { box-shadow: var(--paper-shadow), 0 10px 24px -12px rgba(0, 0, 0, .25); }
-/* In progress: the picture is the run's live step (the chat's dots and sweeping label, features/flow.js compact rail)
-   with Stop; the body opens the page. The rail loses its left line here: one step, no list. */
-.wl-card--live .wl-card__thumb--live { justify-content: space-between; align-items: stretch; gap: 8px; padding: 14px 16px; }
-.wl-card--live .wl-card__thumb--live > .button { align-self: flex-end; }
-.wl-card--live .chat-flow--compact { flex: 1 1 auto; min-width: 0; margin: 0; }
-.wl-card--live .chat-flow--compact .chat-flow__item { margin-left: 0; padding: 0; border-left: 0; }
-.wl-card--live .chat-flow--compact .chat-step { flex-wrap: nowrap; align-items: flex-start; }
-.wl-card--live .chat-flow--compact .chat-step > .chat-think { margin-top: 5px; }
-.wl-card--live .chat-flow--compact .chat-steps__q { flex: none; }
-.wl-card--live .chat-flow--compact .chat-steps__label { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.wl-card--live .wl-card__body { color: var(--foreground); border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
-.wl-card--live .wl-card__body:hover .wl-card__title { color: var(--accent); }
-.wl-card--live .wl-card__body:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-@media (max-width: 640px) {
-  .wl-weak { padding: 4px 12px; }
-  .wl-weak__row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; }
-  .wl-weak__bar { grid-column: 1; grid-row: 2; }
-  .wl-weak__num { grid-column: 2; grid-row: 2; }
-  .wl-weak__act { grid-column: 2; grid-row: 1; }
-  .wl-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
-  .wl-card__thumb { height: 112px; padding: 12px 14px 0; }
-  .wl-card--live .wl-card__thumb--live { padding: 12px; }
-  .sk-page { padding: 12px 12px 0; }
+.topbar__actions .wl-search { width: 280px; max-width: 28cqi; }
+/* The cards (work.js gridCard; DESIGN_SYSTEM.md › Work grid card): compact cards in an auto-fill grid — four across a
+   1440 px page, two on a tablet, one on a phone. White, a 1 px border, no shadow; every card the same height (two title
+   lines are always reserved). Top: the kind's icon on a 32 px square in its accent and beside it the status pill; the
+   owner's icon-only action on the top-right (hover or focus, always on touch). Then the title — the link, stretched over
+   the card — and one muted line at the foot (kind · when). Hover darkens the border; keyboard focus rings the card. */
+.wl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.wl-card { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--surface); transition: border-color var(--dur-fast); }
+.wl-card:not(.wl-card--skel):hover { border-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
+.wl-card:has(.wl-card__title:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+.wl-card__head { display: flex; align-items: center; gap: 10px; height: 32px; padding-right: 30px; }
+.wl-card__kind { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-lg); background: var(--t-bg); color: var(--t-fg); }
+.wl-card__kind > .i { width: 16px; height: 16px; }
+.wl-card--skel .wl-card__kind { background: color-mix(in oklab, var(--surface-tertiary) 70%, transparent); }
+.wl-card__acts { position: absolute; z-index: 1; top: 16px; right: 10px; }
+.wl-card__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 40px; font-size: 15px; line-height: 20px; font-weight: var(--weight-semibold); color: var(--foreground); outline: none; overflow-wrap: anywhere; }
+.wl-card__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.wl-card--skel .wl-card__title { display: flex; flex-direction: column; }
+.wl-card__meta { display: block; margin-top: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--muted); }
+.wl-card__head > .chip { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+/* The live step as a pill (chat.css .chat-steps__live: the orbiting dots, the sweeping label), on the accent's tint. */
+.wl-pill--live.chat-steps__live { flex: 0 1 auto; gap: 6px; min-width: 0; min-height: 0; height: 20px; margin: 0; padding: 0 8px 0 6px; border-radius: var(--radius-2xl); background: var(--accent-soft); color: var(--accent-soft-foreground); font-size: 12px; line-height: 16px; font-weight: 500; }
+.wl-pill--live .chat-think { --d: 7px; }
+/* Phones: the page's own search replaces the top row's global search button. */
+@container app (max-width: 640px) {
+  .topbar__actions .wl-search { width: 150px; max-width: 40cqi; }
+  .topbar__inner:has(.wl-search) .topbar-search { display: none; }
 }
 
-/* ───── /work/new ───── */
+/* ───── Step line (a quiz's journey, work-learning.js) ───── */
 .work-steps { display: flex; align-items: center; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; min-width: 0; }
 .work-steps__item { flex: 0 1 auto; min-width: 0; }
 .work-steps__line { flex: 1 1 24px; min-width: 12px; height: 1px; background: var(--separator); }
 .work-steps__btn { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px 4px 4px; border-radius: var(--radius-full); text-align: left; color: var(--muted); }
-button.work-steps__btn:hover { background: var(--default); color: var(--foreground); }
 .work-steps__dot { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; font-size: 12px; font-weight: 600; background: var(--default); color: var(--muted); font-variant-numeric: tabular-nums; }
 .work-steps__dot .i { width: 14px; height: 14px; }
-.work-steps__text { display: flex; flex-direction: column; min-width: 0; }
 .work-steps__label { font-size: 13px; line-height: 16px; font-weight: 500; }
-.work-steps__meta { font-size: 11px; line-height: 14px; color: var(--muted); max-width: 160px; }
 .work-steps__item.is-current .work-steps__btn { color: var(--foreground); }
 .work-steps__item.is-current .work-steps__dot { background: var(--accent); color: var(--accent-foreground); }
 .work-steps__item.is-done .work-steps__btn { color: var(--foreground); }
 .work-steps__item.is-done .work-steps__dot { background: var(--accent-soft); color: var(--accent-soft-foreground); }
-.work-new__card { gap: 0; }
-.work-q { font-size: 16px; line-height: 24px; font-weight: 600; margin-bottom: 16px; }
-.work-new__foot { display: flex; align-items: center; gap: 8px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--separator); }
-.work-new__picked { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 16px; border-radius: var(--radius-xl); background: var(--surface-secondary); }
-.work-new__picked .t-sm { flex: 1 1 auto; min-width: 0; }
-.work-new__opts { margin-bottom: 16px; }
-.work-new__opts:empty { display: none; }
-.work-new__opts .field + .field { margin-top: 16px; }
-.work-new .field > .toggle-group, .quiz-q--edit .field > .toggle-group, .quiz-pub .field > .toggle-group { align-self: flex-start; }
+.quiz-q--edit .field > .toggle-group, .quiz-pub .field > .toggle-group { align-self: flex-start; }
 .quiz-pub { display: flex; flex-direction: column; gap: 16px; }
 .quiz-pub .field + .field { margin-top: 0; }
-
-/* Materials picker */
-.work-pick { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.work-pick__bar { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.work-pick__bar .search-field { flex: 0 1 320px; min-width: 0; }
-.work-pick__all { padding: 4px 12px; }
-.work-pick__group { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
-.work-pick__group > .t-label { padding: 0 4px; }
-.work-pick__list { display: flex; flex-direction: column; border-radius: var(--radius-xl); box-shadow: inset 0 0 0 1px var(--border); overflow: hidden; }
-.work-pick__doc { display: flex; align-items: center; gap: 12px; padding: 8px 12px; min-width: 0; transition: background-color var(--dur-fast); }
-.work-pick__doc + .work-pick__doc { border-top: 1px solid var(--separator); }
-.work-pick__doc:hover { background: var(--surface-hover); }
-.work-pick__doc.is-on { background: color-mix(in oklab, var(--accent) 5%, transparent); }
-.work-pick__doc .checkbox { flex: 1 1 auto; min-width: 0; align-items: center; }
-.work-pick__doc .checkbox__label { min-width: 0; flex: 1 1 auto; }
-.work-pick__name { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.work-pick__meta { flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.work-pick__over { color: var(--danger); font-weight: 500; }
-.work-pick__none { padding: 16px 4px; }
 
 /* ───── /work/:id shell ───── */
 /* The page and a kind's side panel (review evidence) share one split; the panel never covers the work on wide screens. */
@@ -151,6 +69,9 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .work-meta__space:hover .work-space { text-decoration: underline; text-underline-offset: 3px; }
 .work-meta__src { font-size: 13px; }
 .work-meta__vis { display: inline-flex; align-items: center; gap: 4px; }
+/* Work made in a conversation: the way back to it (where it is changed by saying so). */
+.work-meta__chat { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; border-radius: var(--radius-sm); }
+.work-meta__chat:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Journey (X.work.journey): Set up · Generating · Take the quiz · Results. Done steps are a check, the current one is filled
    with the accent, later ones are outlined. Phones show only the current step: icon, name, "Step n of N". */
@@ -482,13 +403,7 @@ details[open] > summary .guide-check__show { visibility: hidden; }
   .quiz-bar__pct { grid-row: 1; grid-column: 3; }
 }
 @container app (max-width: 679px) {
-  .work-steps__meta { display: none; }
   .work-steps__btn { padding-right: 4px; }
-  .work-new__card { padding: 16px; }
-  .work-pick__bar { flex-wrap: wrap; }
-  .work-pick__bar .search-field { flex: 1 1 100%; }
-  .work-pick__meta { display: none; }
-  .work-new__foot { flex-wrap: wrap; }
   .quiz-key, .quiz-q__explain, .quiz-q__foot { padding-left: 0; }
   .quiz-stats { grid-template-columns: minmax(0, 1fr); }
   .quiz-cover, .quiz-score { padding: 18px 16px; }

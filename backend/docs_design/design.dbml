@@ -1108,6 +1108,7 @@ Table conversations {
   created_by_session_id uuid [not null, note: 'Immutable creation lineage; a session of owner_user_id']
   conversation_name varchar(512) [note: 'Conversation.displayName']
   pinned boolean [not null, default: false]
+  mode varchar(63) [not null, default: 'ask', note: 'Conversation.mode: the key of an assistant mode (a mode file of the agent runtime: ask, practice, report, ...); set at creation, never changed. CHECK: matches ^[a-z][a-z0-9-]{0,62}$. Not a fixed vocabulary: modes are data, so the service validates the key against the mode registry']
   scope_collection_ids uuid[] [not null, default: `{}`, note: 'scope.collections: Collection Items of the tenant (subtrees); re-checked on every read and turn']
   scope_space_ids uuid[] [not null, default: `{}`, note: 'scope.spaces: spaces of the tenant; each searches the Items of its space_materials (Collections as subtrees), re-checked on every turn']
   summary text

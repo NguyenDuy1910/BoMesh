@@ -2,8 +2,8 @@
 
 A template is static per deployment and comes from the skills' files, read
 once when the runtime is composed: every type profile of the
-``student-report`` skill (``reference/types/*.md``) is a DRAFT template, and
-every file of the ``quiz-writing`` skill's ``reference/templates/`` is a
+``student-report`` skill (``references/types/*.md``) is a DRAFT template, and
+every file of the ``quiz-writing`` skill's ``assets/templates/`` is a
 QUIZ template. Adding a template is adding a file; nothing here is read per
 request.
 """
@@ -31,9 +31,9 @@ TEMPLATE_KINDS: tuple[TemplateKind, ...] = ("DRAFT", "QUIZ")
 
 #: Where each kind's files live, by skill.
 _REPORT_SKILL = "student-report"
-_REPORT_TYPES = "reference/types"
+_REPORT_TYPES = "references/types"
 _QUIZ_SKILL = "quiz-writing"
-_QUIZ_TEMPLATES = "reference/templates"
+_QUIZ_TEMPLATES = "assets/templates"
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +68,7 @@ class ArtifactTemplate:
 
 
 class _QuizTemplate(BaseModel):
-    """The header of one ``quiz-writing/reference/templates/<key>.md`` file."""
+    """The header of one ``quiz-writing/assets/templates/<key>.md`` file."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

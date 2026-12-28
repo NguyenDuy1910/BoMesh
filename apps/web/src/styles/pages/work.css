@@ -1,80 +1,47 @@
-/* Work — list, new-work flow, item shell (work-*), quizzes (quiz-*), study guides (guide-*). */
+/* Work — list, item shell (work-*), quizzes (quiz-*), study guides (guide-*). */
 
 /* ───── Shared ───── */
 .work-space { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; font-size: 13px; color: var(--foreground); }
 .work-space .space-dot { margin: 0 2px 0 0; width: 8px; height: 8px; }
 
-/* ───── /work "Make something new" (MakeNewRow; contract §G): compact template tiles in one row that scrolls sideways,
-   the page's gutter kept clear so the last tile can run under the edge. ───── */
-.work-new { display: flex; flex-direction: column; gap: 10px; margin-bottom: var(--space-8); }
-.work-new__title { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-medium); color: var(--muted); }
-.work-new__row { display: flex; gap: 12px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; padding: 2px 2px 6px; margin: -2px -2px -6px; scrollbar-width: thin; }
-.work-new__row > .tpl { scroll-snap-align: start; }
-/* While the templates load: compact tiles of the same size (tile 148/104, one 19px label line), so the grid below never moves. */
-.work-new__skel-tile { display: block; width: 100%; aspect-ratio: 148 / 104; border-radius: var(--radius-lg); }
-.work-new__skel-label { display: block; width: 70%; height: 12px; margin: 3.5px 0; }
-
-/* ───── /work grid (X.workCard): sections (In progress · Ready · Shared with me) of cards, three a row (base.css .cols-3:
-   two, then one, as the page narrows). The title is the link, stretched over the whole card; Stop sits above it. A
-   ready card opens on its thumbnail (WorkThumb): the document's first page as a white sheet, serif, on the kind's tone,
-   cropped by the card with a soft fade; the status chip sits over its corner. ───── */
+/* ───── /work (WorkListPage; preview `P.work`): one header row — the title; search and Create new in the top row ───── */
+.topbar__actions .work-search { width: 280px; max-width: 28cqi; }
 .work-sections > .section + .section { margin-top: var(--space-8); }
-.work-grid { gap: 12px; }
-.work-card { position: relative; gap: 8px; padding: 16px; }
-.work-card__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.work-card__top > .chip { position: relative; z-index: 1; }
-.work-card.has-thumb { padding: 8px 8px 14px; }
-.work-card.has-thumb .work-card__top { position: relative; display: block; margin-bottom: 4px; }
-.work-card.has-thumb .work-card__top > .chip { position: absolute; top: 8px; right: 8px; }
-.work-card.has-thumb .work-card__title, .work-card.has-thumb .work-card__meta, .work-card.has-thumb .work-card__foot { padding-inline: 8px; }
-.work-thumb { position: relative; height: 150px; overflow: hidden; border-radius: var(--radius-xl); background: var(--tone-bg); color: var(--tone-fg); }
-.work-thumb__sheet { position: absolute; left: 12%; right: 12%; top: 18px; bottom: -8px; padding: 14px 14px 0; border-radius: 6px 6px 0 0; background: var(--paper); color: var(--paper-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 14px -6px rgba(0, 0, 0, 0.14); font-family: Georgia, "Times New Roman", Times, serif; overflow: hidden; -webkit-mask-image: linear-gradient(to bottom, var(--black) 62%, transparent 100%); mask-image: linear-gradient(to bottom, var(--black) 62%, transparent 100%); }
-.work-thumb__title { font-size: 13px; line-height: 16px; font-weight: 600; letter-spacing: -0.01em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.work-thumb__date { display: inline-block; margin-top: 5px; padding: 1px 5px; border-radius: 3px; background: var(--paper-rule); font-family: var(--font-sans); font-size: 7px; line-height: 10px; font-weight: 500; color: var(--paper-muted); }
-.work-thumb__heading { margin-top: 10px; font-size: 9px; line-height: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.work-thumb__line { margin: 3px 0 0; font-family: var(--font-sans); font-size: 7px; line-height: 10px; color: var(--paper-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.work-thumb__heading + .work-thumb__line { margin-top: 4px; }
-.work-thumb__icon { position: absolute; left: 10px; bottom: 8px; width: 18px; height: 18px; stroke-width: 1.75; opacity: 0.9; }
-.work-card__title { font-size: 15px; line-height: 22px; font-weight: var(--weight-semibold); color: var(--foreground); outline: none; overflow-wrap: anywhere; }
-.work-card__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+/* No work yet: one muted line saying what is made in New chat shows up here. */
+.work-first { margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
+
+/* ───── Work cards (WorkGrid / WorkCard; preview `gridCard`, DESIGN_SYSTEM.md › Work grid card): compact cards in an
+   auto-fill grid — four across a 1440 px page, two on a tablet, one on a phone. White, a 1 px border, no shadow; every
+   card the same height (two title lines are always reserved). Top: the kind's icon on a 32 px square in its accent and
+   beside it the status pill; the owner's icon-only action on the top-right (hover or focus, always on touch). Then the
+   title — the link, stretched over the card — and one muted line at the foot (kind · when). Hover darkens the border;
+   keyboard focus rings the card. ───── */
+.work-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.work-card { position: relative; display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius-2xl); background: var(--surface); transition: border-color var(--dur-fast); }
+.work-card:not(.work-card--skel):hover { border-color: color-mix(in oklab, var(--foreground) 22%, transparent); }
 .work-card:has(.work-card__title:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
-.work-card__meta { font-size: 13px; line-height: 18px; color: var(--muted); }
-.work-card__run { margin-top: 2px; min-width: 0; }
-.work-card__foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; min-height: 24px; padding-top: 4px; font-size: 12px; line-height: 16px; color: var(--muted); }
-.work-card__stop { position: relative; z-index: 1; }
+.work-card__head { display: flex; align-items: center; gap: 10px; height: 32px; padding-right: 30px; }
+.work-card__kind { display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: var(--radius-lg); }
+.work-card__kind:not(.skeleton) { background: var(--tone-bg); color: var(--tone-fg); }
+.work-card__kind > svg { width: 16px; height: 16px; }
+.work-card__acts { position: absolute; z-index: 1; top: 16px; right: 10px; }
+.work-card__title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 40px; font-size: 15px; line-height: 20px; font-weight: var(--weight-semibold); color: var(--foreground); outline: none; overflow-wrap: anywhere; }
+.work-card__title::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.work-card--skel .work-card__title { display: flex; flex-direction: column; }
+.work-skel__line { height: 0.8em; margin-block: calc((1lh - 0.8em) / 2); border-radius: var(--radius-sm); }
+.work-card__meta { margin-top: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; line-height: 18px; color: var(--muted); }
+.work-card__head > .chip { flex: 0 1 auto; min-width: 0; overflow: hidden; }
+/* The live step as a pill (the compact StepRail: the orbiting dots, the sweeping label), on the accent's tint. */
+.work-card__live { display: inline-flex; align-items: center; flex: 0 1 auto; min-width: 0; height: 20px; padding: 0 8px 0 6px; border-radius: var(--radius-2xl); background: var(--accent-soft); color: var(--accent-soft-foreground); overflow: hidden; }
+.work-card__live .flow-rail--compact { gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; font-weight: var(--weight-medium); color: inherit; }
+.work-card__live .chat-think { --d: 7px; }
+/* Phones: the page's own search replaces the top row's global search button. */
+@container app (max-width: 640px) {
+  .topbar__actions .work-search { width: 150px; max-width: 40cqi; }
+  .topbar__inner:has(.work-search) .topbar-search { display: none; }
+}
 
-/* ───── /work first run (X.firstRun) ───── */
-.work-intro { margin-bottom: 16px; }
-.work-flows { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.work-flow { flex-direction: row; align-items: flex-start; gap: 12px; width: 100%; }
-.work-flow__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.work-flow__title { font-weight: 600; font-size: 14px; line-height: 20px; }
-.work-flow__desc { font-size: 13px; line-height: 18px; color: var(--muted); }
-
-/* ───── /work/new ───── */
-.work-steps { display: flex; align-items: center; gap: 8px; list-style: none; margin: 0 0 16px; padding: 0; min-width: 0; }
-.work-steps__item { flex: 0 1 auto; min-width: 0; }
-.work-steps__line { flex: 1 1 24px; min-width: 12px; height: 1px; background: var(--separator); }
-.work-steps__btn { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 4px 8px 4px 4px; border-radius: var(--radius-full); text-align: left; color: var(--muted); }
-button.work-steps__btn:hover { background: var(--default); color: var(--foreground); }
-.work-steps__dot { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 50%; font-size: 12px; font-weight: 600; background: var(--default); color: var(--muted); font-variant-numeric: tabular-nums; }
-.work-steps__dot .i { width: 14px; height: 14px; }
-.work-steps__text { display: flex; flex-direction: column; min-width: 0; }
-.work-steps__label { font-size: 13px; line-height: 16px; font-weight: 500; }
-.work-steps__meta { font-size: 11px; line-height: 14px; color: var(--muted); max-width: 160px; }
-.work-steps__item.is-current .work-steps__btn { color: var(--foreground); }
-.work-steps__item.is-current .work-steps__dot { background: var(--accent); color: var(--accent-foreground); }
-.work-steps__item.is-done .work-steps__btn { color: var(--foreground); }
-.work-steps__item.is-done .work-steps__dot { background: var(--accent-soft); color: var(--accent-soft-foreground); }
-.work-new__card { gap: 0; }
-.work-q { font-size: 16px; line-height: 24px; font-weight: 600; margin-bottom: 16px; }
-.work-new__foot { display: flex; align-items: center; gap: 8px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--separator); }
-.work-new__picked { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 16px; border-radius: var(--radius-xl); background: var(--surface-secondary); }
-.work-new__picked .t-sm { flex: 1 1 auto; min-width: 0; }
-.work-new__opts { margin-bottom: 16px; }
-.work-new__opts:empty { display: none; }
-.work-new__opts .field + .field { margin-top: 16px; }
-.work-new .field > .toggle-group, .quiz-q--edit .field > .toggle-group, .quiz-pub .field > .toggle-group { align-self: flex-start; }
+.quiz-q--edit .field > .toggle-group, .quiz-pub .field > .toggle-group { align-self: flex-start; }
 .quiz-pub { display: flex; flex-direction: column; gap: 16px; }
 .quiz-pub .field + .field { margin-top: 0; }
 .quiz-pub__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 16px; align-items: start; padding-top: 4px; }
@@ -123,6 +90,10 @@ button.work-steps__btn:hover { background: var(--default); color: var(--foregrou
 .work-meta__space:hover .work-space { text-decoration: underline; text-underline-offset: 3px; }
 .work-meta__src { font-size: 13px; }
 .work-meta__vis { display: inline-flex; align-items: center; gap: 4px; }
+/* Work made in a conversation: the way back to it (where it is changed by saying so). */
+.work-meta__chat { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); text-decoration: none; border-radius: var(--radius-sm); }
+.work-meta__chat:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
+.work-meta__chat:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 
 /* A run as a chat turn (preview `.work-run`; no card, no progress bar): the request as the person's message, then the
    assistant's stages on the chat's rail (chat.css .chat-flow, .chat-step, .chat-think), then a quiet line with the
@@ -393,13 +364,9 @@ details[open] > .pq__sum .pq__chev { transform: rotate(180deg); }
   .quiz-bar__pct { grid-row: 1; grid-column: 3; }
 }
 @container app (max-width: 679px) {
-  .work-steps__meta { display: none; }
-  .work-steps__btn { padding-right: 4px; }
-  .work-new__card { padding: 16px; }
   .work-pick__bar { flex-wrap: wrap; }
   .work-pick__bar .search-field { flex: 1 1 100%; }
   .work-pick__meta { display: none; }
-  .work-new__foot { flex-wrap: wrap; }
   .quiz-key, .quiz-q__explain, .quiz-q__foot { padding-left: 0; }
   .quiz-stats { grid-template-columns: minmax(0, 1fr); }
   .quiz-pub__row { grid-template-columns: minmax(0, 1fr); }

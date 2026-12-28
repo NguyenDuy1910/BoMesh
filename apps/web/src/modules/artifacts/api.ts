@@ -20,6 +20,9 @@ export type ReviseArtifactRequest = Schema<"ReviseArtifactRequest">;
 export type CommitArtifactRequest = Schema<"CommitArtifactRequest">;
 export type ArtifactTemplate = Schema<"ArtifactTemplate">;
 export type ArtifactTemplateKind = NonNullable<ArtifactTemplate["kind"]>;
+export type QuizPaper = Schema<"QuizPaper">;
+export type GradeQuizRequest = Schema<"GradeQuizRequest">;
+export type GradeQuizResponse = Schema<"GradeQuizResponse">;
 
 const path = (workspace: string, artifact: string) => ({ workspace, artifact: resourceId(artifact) });
 const revPath = (workspace: string, artifact: string, revision: string | number) => ({
@@ -110,6 +113,18 @@ export async function publishArtifact(workspace: string, artifact: string, colle
     }),
   );
   return res.item ?? "";
+}
+
+/* ═══════════════ Taking a quiz ═══════════════ */
+
+/** ReadQuizPaper: a quiz's current revision without its answer key, explanations or sources; it names its revision. */
+export function readQuizPaper(workspace: string, artifact: string): Promise<QuizPaper> {
+  return call(api.GET("/api/v1/workspaces/{workspace}/artifacts/{artifact}:readQuizPaper", { params: { path: path(workspace, artifact) } }));
+}
+
+/** GradeQuiz: the key of each submitted question of `revision` (FAILED_PRECONDITION once it is not the current one), nothing about the rest. */
+export function gradeQuiz(workspace: string, artifact: string, body: GradeQuizRequest): Promise<GradeQuizResponse> {
+  return call(api.POST("/api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz", { params: { path: path(workspace, artifact) }, body }));
 }
 
 /* ═══════════════ Revisions ═══════════════ */

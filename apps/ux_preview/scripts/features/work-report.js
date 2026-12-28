@@ -373,13 +373,15 @@ HAVING COUNT(d.MaSV) < l.SiSo;
   /* ═══════════════ Versions (each save is one: the outline, each chapter, each change) ═══════════════ */
   const CONTENT = ['type', 'cover', 'layout', 'front', 'text', 'abbr', 'sections', 'refs', 'ai'];
   const snap = r => JSON.stringify(Object.fromEntries(CONTENT.map(k => [k, r[k]])));
-  /** Keep the report as a version. The same kind of change within a few minutes is one version (typing saves per pause). */
+  /** Keep the report as a version (and in its copy in My files, features/library.js). The same kind of change within a few
+      minutes is one version (typing saves per pause). */
   function keep(w, note) {
     const r = rep(w), s = snap(r), last = r.versions.at(-1);
     if (last?.snap === s) return;
     if (last && last.note === note && Date.now() - last.at < 3 * MIN) Object.assign(last, { at: Date.now(), snap: s, words: wordsOf(r) });
     else r.versions.push({ id: uid('v'), at: Date.now(), note, snap: s, words: wordsOf(r) });
     if (r.versions.length > 40) r.versions.splice(1, r.versions.length - 40);
+    X.myFiles?.work(w);
   }
   /** A change is saved at once: the report, its version, the page. */
   function saved(w, note) { w.updated = Date.now(); keep(w, note); persist(); refresh(); }
@@ -1098,6 +1100,38 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     if (before.length) toast(`Wrote “${s.title}” again`, { action: { label: 'Undo', run: () => { if (secOf(w, sid)) { s.blocks = before; saved(w, 'Restored a section'); } } } });
   }
   A['rp-write'] = el => { const w = W(el.dataset.id); if (w) writeAgain(w, el.dataset.s); };
+
+  /* ═══════════════ Changes asked for in the conversation (ReviseArtifact through `revise_artifact`) ═══════════════
+     The student-report skill's lines — `Paragraph: N.B` + `Action: shorten` for each paragraph of a section, `Write: N`
+     for one section, `Write: empty` for every section still empty — played with the writers the page's own actions use.
+     `sectionAt` / `shorter` decide what would change (the agent says it); `revise` makes it, saved as a version. */
+  /** The section the report numbers `n` ("2.1"): { id, head } — or null, with `numbers` listing what it has. */
+  function sectionAt(w, n) {
+    const r = rep(w); if (!r) return null;
+    const num = numbering(r), s = r.sections.find(x => num.sec.get(x.id) === n);
+    return s ? { id: s.id, head: headText(r, num, s) } : null;
+  }
+  const numbers = w => { const r = rep(w); if (!r) return []; const num = numbering(r); return r.sections.map(s => num.sec.get(s.id)).filter(Boolean); };
+  /** A section shorter: its first half of written paragraphs kept (at least one), each of those cut to its first
+      sentences where it can be. `{ texts, drop }`, or null when nothing can be cut. Never adds anything. */
+  function shorter(w, sid) {
+    const r = rep(w), s = secOf(w, sid); if (!s) return null;
+    const ps = s.blocks.filter(b => b.kind === 'p' && b.text.trim()), keepN = Math.max(1, Math.ceil(ps.length / 2));
+    const texts = ps.slice(0, keepN).map(b => [b.id, assistResult(w, r, s, b, 'shorten').text]).filter(x => x[1]), drop = ps.slice(keepN).map(b => b.id);
+    return texts.length || drop.length ? { texts, drop } : null;
+  }
+  /** Applies a change: { sid, kind: 'shorten', texts } · { sid, kind: 'write' } · { kind: 'empty' } (a new run). */
+  function revise(w, change) {
+    const r = rep(w); if (!r || w.status === 'generating') return false;
+    closeEdit(w);
+    if (change.kind === 'empty') { delete r.halt; Object.assign(w, { status: 'generating', gen: { pct: 0, started: Date.now(), steps: [], fail: S.pageState === 'error' }, updated: Date.now() }); persist(); run(w); return true; }
+    const s = secOf(w, change.sid); if (!s) return false;
+    if (change.kind === 'shorten') { change.texts.forEach(([id, text]) => { const b = s.blocks.find(x => x.id === id); if (b) b.text = text; }); s.blocks = s.blocks.filter(b => !change.drop.includes(b.id)); }
+    else s.blocks = writeSection(w, r, s);
+    w.updated = Date.now(); keep(w, change.kind === 'shorten' ? `Made ${s.title} shorter` : `Wrote again ${s.title}`); persist();
+    return true;
+  }
+  const left = w => { const r = rep(w); return r ? queue(r).length : 0; };
   /** Front parts in or out (the menu stays a list of what the report can open with). */
   MENUS['rp-front'] = el => {
     const w = W(el.dataset.id), r = rep(w), t = L[r.lang];
@@ -1269,21 +1303,10 @@ HAVING COUNT(d.MaSV) < l.SiSo;
     // A report kept from before reports had a page of their own holds no text to show: it is started again.
     render: (w, ctx) => (rep(w) ? render(w, ctx) : emptyState({ icon: 'graduation', title: 'This report was started in an earlier version', desc: 'Start it again from its topic and files: it is written at once.', actions: ctx.isOwner ? btn('Start again', { v: 'primary', icon: 'retry', act: 'work-setup', data: { id: w.id } }) : '', boxed: true })),
     panel, actions, after, showNext: () => false,
-    cardLabel: () => 'Report',
     summary: w => { const r = rep(w); return r ? `${TYPES[r.type][0]} · ${plural(wordsOf(r), 'word')}` : 'Report'; },
-    // On its Work card: the cover's title, then the first section that has text — its heading and first two paragraphs.
-    sheet: w => {
-      const r = rep(w); if (!r) return {};
-      const s = r.sections.find(x => x.blocks.some(b => b.kind === 'p' && b.text.trim()));
-      return { title: r.cover.title || w.title, heading: s?.title || '', lines: s ? s.blocks.filter(b => b.kind === 'p').slice(0, 2).map(b => b.text.replace(/\[[@#][^\]]*\]/g, '')) : [] };
-    },
-    // Behind it, the tone of the template the report was written to (its type); none when the type is still Auto.
-    tone: w => (D.templates || []).find(t => t.kind === 'DRAFT' && t.key === rep(w)?.type)?.tone,
-    // What a report waits on from its owner: sections still to write.
-    waiting: w => { const r = rep(w), n = r && mine(w) ? queue(r).length : 0; return n ? { state: 'Not finished', detail: [leftLine(n)], action: 'Continue' } : null; },
     menu: w => (rep(w) ? [{ label: 'Version history', icon: 'history', run: () => openTab(w, 'versions') }] : []),
     sourceLine: w => plural((w.sources || []).length, 'file'),
   };
 
-  X.report = { TYPES, isReport, kind };
+  X.report = { TYPES, isReport, kind, libraryDocs, pickType, sectionAt, numbers, shorter, revise, left };
 })();

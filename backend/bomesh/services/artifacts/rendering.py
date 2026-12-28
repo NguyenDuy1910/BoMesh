@@ -7,7 +7,8 @@ answer key, any other text and an evidence review a plain document. PDF is
 that Word file converted, so both show the same pages; without the converter
 the export fails with a clear error instead of answering another file.
 Content the reader may not open arrives here already replaced by
-placeholders.
+placeholders, and a quiz read by someone who may not edit it arrives without
+its answer key (``ExportSource.answer_key``): the paper alone in every format.
 """
 
 from __future__ import annotations
@@ -20,20 +21,25 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from uuid import UUID
 
-from bomesh.errors import InvalidArgument, NotFound, PermissionDenied
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from bomesh.db.models import Artifact, Item
+from bomesh.errors import FailedPrecondition, InvalidArgument, NotFound, PermissionDenied
 from bomesh.iam import WorkspaceAccess
 from bomesh.services import DocumentServiceError
 from bomesh.services.artifacts.artifact_store import ArtifactService
-from bomesh.services.artifacts.quiz import read_quiz
+from bomesh.services.artifacts.quiz import QuizQuestion, read_quiz
+from bomesh.services.artifacts.quiz_paper import paper_markdown
 from bomesh.services.artifacts.records import (
     CellRecord,
     EvidenceReviewRecord,
     ReviewEntry,
 )
 from bomesh.services.artifacts.report import is_report
-from bomesh.services.artifacts.support import UNAVAILABLE_TEXT
+from bomesh.services.artifacts.support import UNAVAILABLE_TEXT, revision_review, withheld
 from bomesh.services.artifacts.word import docx_to_pdf, markdown_docx, quiz_docx
 from bomesh.services.artifacts.word.report import PictureReader, export_report
+from bomesh.services.kernel.context import RequestContext
 from bomesh.services.previews.gotenberg import GotenbergClient
 from bomesh.storage import ObjectStorageError
 
@@ -53,7 +59,9 @@ class ExportSource:
     ``kind`` is the artifact's kind in lower case (``draft``, ``quiz`` …): it
     decides how the Word document is laid out. ``text`` is set for text
     revisions (the placeholder when withheld), ``review`` for an evidence
-    review; otherwise ``data`` holds the stored bytes.
+    review; otherwise ``data`` holds the stored bytes. ``answer_key`` is false
+    only for a quiz in the canonical form read by someone who may not edit it:
+    every format then leaves its answer key out.
     """
 
     title: str
@@ -62,6 +70,7 @@ class ExportSource:
     text: str | None = None
     review: EvidenceReviewRecord | None = None
     data: bytes | None = None
+    answer_key: bool = True
 
 
 async def render(
@@ -94,6 +103,51 @@ async def render(
     if source.data is not None and source.mime_type == target:
         return source.data
     raise _unsupported(target)
+
+
+async def export_source(
+    session: AsyncSession,
+    ctx: RequestContext,
+    workspace_id: UUID,
+    item: Item,
+    artifact: Artifact,
+    mime_type: str,
+    data: bytes,
+    *,
+    answer_key: bool = True,
+) -> ExportSource:
+    """A revision's ``data`` as the caller may see it now: a matrix rendered for them, a
+    text replaced by the placeholder when withheld; withheld binary content is PERMISSION_DENIED.
+
+    ``answer_key`` false (the caller may not edit the artifact) leaves a quiz's key
+    out; a quiz whose text is not in the canonical form is then FAILED_PRECONDITION,
+    since its answers cannot be told from its questions.
+    """
+    if artifact.kind == "evidence_review":
+        return ExportSource(
+            title=item.item_name,
+            mime_type=mime_type,
+            kind=artifact.kind,
+            review=await revision_review(session, ctx, workspace_id, artifact, data),
+        )
+    hidden = await withheld(session, ctx, workspace_id, artifact, None)
+    if mime_type.startswith("text/"):
+        text = UNAVAILABLE_TEXT if hidden else data.decode("utf-8", errors="replace")
+        paper_only = artifact.kind == "quiz" and not answer_key and not hidden
+        if paper_only and read_quiz(text) is None:
+            raise FailedPrecondition(
+                "This quiz is not in the quiz form, so its answers cannot be left out; only its owner can export it."
+            )
+        return ExportSource(
+            title=item.item_name,
+            mime_type=mime_type,
+            kind=artifact.kind,
+            text=text,
+            answer_key=not paper_only,
+        )
+    if hidden:
+        raise PermissionDenied("The artifact contains content from sources you cannot read now.")
+    return ExportSource(title=item.item_name, mime_type=mime_type, kind=artifact.kind, data=data)
 
 
 def library_pictures(engine: ArtifactService, access: WorkspaceAccess) -> PictureReader:
@@ -187,7 +241,7 @@ async def _from_markdown(
     source: ExportSource, markdown: str, target: str, converter: GotenbergClient
 ) -> bytes:
     if target == MARKDOWN:
-        return markdown.encode()
+        return (markdown if source.answer_key else paper_markdown(_paper_questions(markdown))).encode()
     if target not in (DOCX, PDF):
         raise _unsupported(target)
     # Building a document is CPU work: it must not hold the event loop.
@@ -201,9 +255,19 @@ def _word(source: ExportSource, markdown: str) -> bytes:
     A quiz whose text reads as one is an exam paper; a quiz a person rewrote
     into something else, and every other text, is a plain document.
     """
+    if not source.answer_key:
+        return quiz_docx(source.title, _paper_questions(markdown), answer_key=False)
     if source.kind == "quiz" and (questions := read_quiz(markdown)) is not None:
         return quiz_docx(source.title, questions)
     return markdown_docx(source.title, markdown)
+
+
+def _paper_questions(markdown: str) -> list[QuizQuestion]:
+    """The questions of a quiz exported without its key (``export_source`` checked its form)."""
+    questions = read_quiz(markdown)
+    if questions is None:
+        raise FailedPrecondition("This quiz is not in the quiz form, so its answers cannot be left out.")
+    return questions
 
 
 def _unsupported(target: str) -> InvalidArgument:
@@ -219,6 +283,7 @@ __all__ = [
     "PDF",
     "ExportSource",
     "export_file_name",
+    "export_source",
     "library_pictures",
     "render",
     "review_markdown",

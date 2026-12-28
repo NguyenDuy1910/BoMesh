@@ -16,7 +16,7 @@ import type { FlowDoc, FlowKind, FlowStep } from "./types";
  * The rail of steps, as the chat shows a turn's work (preview `flowHtml`, `docCard`): done rows quiet, the live row
  * with two orbiting dots and a gradient label, document cards under a search or a read. The Ask tab lays its rows
  * between the assistant's notes (`AnswerFlow`); Work shows a whole rail (`StepRail`): a run's steps as the server
- * streams them, or one compact line for a card. The same classes everywhere (chat.css .chat-step, .chat-docs).
+ * streams them, or one compact line for a Work card's chip. The same classes everywhere (chat.css .chat-step, .chat-docs).
  */
 
 const ICON: Record<FlowKind, LucideIcon> = { search: Search, read: FileText, outline: ListTree, write: Pencil, check: ShieldCheck, save: Check, export: Check };
@@ -168,7 +168,7 @@ export interface StepRailProps {
 /**
  * A run's steps in order: the done ones quiet, the live one with the dots; without a live step, `idle` is the live
  * row. Each step is said once to assistive technology as it starts (never the first: the page says it). `compact`
- * is the one live line, for a card.
+ * is the one live line, for a Work card's chip.
  */
 export function StepRail({ steps, compact = false, idle, onOpenDoc }: StepRailProps) {
   const live = [...steps].reverse().find((s) => s.live);

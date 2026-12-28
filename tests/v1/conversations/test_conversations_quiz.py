@@ -38,6 +38,7 @@ def _quiz_call(*documents: Item | str, **overrides: Any) -> list[Any]:
     arguments = {
         "document_ids": [value if isinstance(value, str) else str(value.id) for value in documents],
         "title": "Leave quiz",
+        "template": None,
         "question_count": 5,
         "difficulty": "easy",
         "focus": None,

@@ -103,7 +103,6 @@ const wsTemplate = (ws = curWs()) => TEMPLATES[wsTemplateId(ws)];
 const mapLevels = (ws = curWs()) => [...(ws?.mapLevels || wsTemplate(ws).levels)];
 /** Work kinds (artifact types) register their behaviour here — see features/work*.js:
     WORK_KINDS[kind] = { label, icon, noun,
-      options(f, ctx) → HTML of kind-specific options in the "new work" flow (f = ui('workNew')),
       title(ctx) → default title, generate(ctx) → data (ctx = { workflow, space, sources, options }),
       render(work, ctx) → HTML of the work page body (ctx = { query, canEdit, isOwner }),
       summary(work) → one line for lists }. */
@@ -213,7 +212,7 @@ const visitorMay = cur => VISITOR_PAGES.has(cur.r.page) && !(cur.r.page === 'cat
 /** Any other address a visitor opens shows the nearest page they may open — nothing asks them to sign in until they act: searched
     words wait in Browse's search field (Enter asks), a request form shows the request types, a space Spaces, a project Projects…,
     anything else Browse. Signing in from that page with the sidebar's Sign in then goes on to the address (visitorReturn). */
-const VISITOR_BASE = { space: '/spaces', project: '/projects', requestNew: '/requests/new', requestItem: '/requests', workItem: '/work', workNew: '/work' };
+const VISITOR_BASE = { space: '/spaces', project: '/projects', requestNew: '/requests/new', requestItem: '/requests', workItem: '/work' };
 let visitorReturn = null;   // { path: the address asked for, at: the page shown instead } — memory only
 function visitorAddress(cur) {
   const q = ['catalog', 'search'].includes(cur.r.page) ? (cur.query.q || '').trim() : '';

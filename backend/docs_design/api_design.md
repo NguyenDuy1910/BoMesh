@@ -351,8 +351,12 @@ image). Both write an audit entry.
 **Assistant** ◇ `…/assistant` — `instructions` (≤ 2000), `answerLength`
 (`CONCISE`, `BALANCED`, `DETAILED`), `capabilities {webSearch, fileWork,
 charts}`, `welcomeMessage`, `starterPrompts [{title, prompt, roles[]}]` (≤ 3
-per role), `etag`. Get (members; a visitor of a public workspace gets only
-`welcomeMessage` and the every-role starters) / Update (`workspaces.updateAssistant`).
+per role), `modes[] {key, title, description, placeholder, templateKind?}`
+(output: the assistant modes the workspace offers now, Ask first — every
+module a mode requires is on and its templates' workflow is on;
+conversation_loop.md "Assistant modes"), `etag`. Get (members; a visitor of a
+public workspace gets only `welcomeMessage` and the every-role starters) /
+Update (`workspaces.updateAssistant`).
 
 **WorkspaceOverview** ◇ `…/overview` — output only; Get with `timeZone`,
 `window` (`P1D`, `P7D`, `P30D`). Attention items (`kind`: `CONTRIBUTIONS_WAITING`,
@@ -913,7 +917,11 @@ always reviewed), `rejectedRetentionDuration`, `etag`. Get/List/Update
 **Conversation** `…/conversations/{conversation}` — owner-private unless
 shared: a live Share targeting it (`kind: SHARE`, audience `WORKSPACE` or
 `PEOPLE`) lets its audience read the live conversation read-only.
-`displayName`, `owner`, `pinned`, `scope {collections[] (collection
+`displayName`, `owner`, `pinned`, `mode` (immutable, set on Create, default
+`ask`: the key of one of `WorkspaceAssistant.modes`, which fixes every turn's
+tools, mode instructions and preloaded skills; a key naming no mode is
+`INVALID_ARGUMENT`, a mode not offered now `FAILED_PRECONDITION`
+`MODE_UNAVAILABLE` on Create and on Converse; filterable), `scope {collections[] (collection
 subtrees), spaces[]}`, `lastMessageTime`, `lastAnswerSnippet` (output:
 the first 300 characters of the latest COMPLETED answer, so lists show a
 preview without a ListMessages call per row; never shown to a shared
@@ -966,7 +974,8 @@ collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, 
 `audience` (`PRIVATE`, `SPACE`), `sourceItems[]` (readable),
 `hiddenSourceCount`, `evidenceReview {options[], criteria[], cells[]
 {option, criterion, state, summary, citations[]}, synthesis}`, `state`
-(`GENERATING`, `ACTIVE`, `FAILED`, `DELETED`), `revision`, times.
+(`GENERATING`, `ACTIVE`, `FAILED`, `DELETED`), `revision`, `libraryItem`
+(output: the owner's My-files copy, below), times.
 
 | Method | HTTP | Rule |
 | --- | --- | --- |
@@ -974,10 +983,12 @@ collection that `items` never returns). `displayName`, `kind` (`FILE`, `DRAFT`, 
 | GetArtifact / ListArtifacts | `GET` (`?alt=media` downloads the current revision) / `GET` — `filter` `kind`, `space`, `owner`, `conversation`, `state`, `displayName` | owner, or space members when `audience: SPACE` |
 | UpdateArtifact | `PATCH` — `displayName`, `audience`, `space`, `evidenceReview.options`, `evidenceReview.criteria`; `audience: SPACE` is refused (`AUDIENCE_CANNOT_READ_SOURCES`) when the space's members cannot read every source. Reads (Get, Export) also withhold cells and text whose sources the reader cannot open now | owner |
 | DeleteArtifact / UndeleteArtifact | `DELETE` / `:undelete` | owner |
-| ReviseArtifact | `POST …:revise` `{instructions, cells?}` → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION) | owner |
+| ReviseArtifact | `POST …:revise` `{instructions, cells?}` (`requestId`: the same id replays the first revision's operation, also while it runs) → Operation (assistant rewrites a Work artifact — draft, study guide, quiz — as a new revision, or regenerates cells; a conversation's FILE is changed by a turn with `editArtifact`, so revising it is FAILED_PRECONDITION; the agent's `revise_artifact` makes this request in a conversation turn) | owner |
 | CommitArtifact | `POST …:commit` `{text, changeSummary}` — a person's edit becomes a new revision | owner; text kinds |
-| ExportArtifact | `GET …:export?mimeType=&revision=` (Markdown, CSV, DOCX, PDF. DOCX is a Word document laid out by kind: a report is the standard academic layout — cover, front parts numbered in lower Roman, contents and lists of figures and tables as fields with their entries and page numbers filled in, chapters and sections numbered on one multilevel list, captions, cross-references, running header, references in order of first citation, appendices — built from the report's `layout`; a quiz is an exam paper — title, a line for name / class / date, the questions by part, the answer key and explanations on a new page — and any other text or an evidence review a plain document; fonts carry Vietnamese, `$…$` is a Word equation and a Markdown link prints as its label. PDF is that Word file converted by the document converter; a report's Word file needs the converter too, for the page numbers of its contents: `UNAVAILABLE` when the converter does not answer, `FAILED_PRECONDITION` when it cannot convert the file or a page number cannot be established — never another file in its place. A report's pictures are read with the caller's access at export; one the caller cannot open prints as a gap box) | readers |
+| ExportArtifact | `GET …:export?mimeType=&revision=` (Markdown, CSV, DOCX, PDF. DOCX is a Word document laid out by kind: a report is the standard academic layout — cover, front parts numbered in lower Roman, contents and lists of figures and tables as fields with their entries and page numbers filled in, chapters and sections numbered on one multilevel list, captions, cross-references, running header, references in order of first citation, appendices — built from the report's `layout`; a quiz is an exam paper — title, a line for name / class / date, the questions by part, and for a caller who may edit the quiz (its owner) the answer key and explanations on a new page — and any other text or an evidence review a plain document; fonts carry Vietnamese, `$…$` is a Word equation and a Markdown link prints as its label. A quiz's other readers get the paper without its key and the Markdown without its `## Answer key`; a quiz whose text is not in the canonical form is `FAILED_PRECONDITION` for them. PDF is that Word file converted by the document converter; a report's Word file needs the converter too, for the page numbers of its contents: `UNAVAILABLE` when the converter does not answer, `FAILED_PRECONDITION` when it cannot convert the file or a page number cannot be established — never another file in its place. A report's pictures are read with the caller's access at export; one the caller cannot open prints as a gap box) | readers |
 | PublishArtifact | `POST …:publish` `{collection}` → `{item}`: a new published document Item in that collection (a contributor publishes into their personal collection, then CreateContribution) | owner + `items.create` on the collection |
+| ReadQuizPaper | `GET …:readQuizPaper` → `{revision, questions[] {number, topic, text, options[4], cited}}`: a `QUIZ`'s current revision without its answer key, explanations or source links (see "Quiz", *Taking it*) | owner, or space members when `audience: SPACE` |
+| GradeQuiz | `POST …:gradeQuiz` `{revision, answers[] {question, choice?}}` → `{revision, grades[] {question, correct, correctChoice, explanation, source {label, uri}}}` for the submitted questions only | owner, or space members when `audience: SPACE` |
 | Revisions | `GET …/revisions[/{revision}]` (`snapshot`, `author`: `ASSISTANT`\|`USER`, `changeSummary`; a binary document revision's `snapshot.structureVersion`, on Get and on the list's current revision, is read with GetItemContent like any document), `POST …/revisions/{revision}:rollback`, `DELETE …/revisions/{revision}` (only the newest user revision, within 10 minutes) | owner |
 
 Withholding is per reader and per part: a cell (or the synthesis) is withheld
@@ -999,6 +1010,24 @@ by topic alone records the library documents it ends up resting on the same
 way. Every assistant-written kind shares one pipeline (request lines, the
 owner's readable material, the model call, progress, saves) and adds only its
 writer: its prompt, its validation and its canonical text.
+
+**My-files copy.** Everything the assistant makes for a member is also their
+file (`item_model.md` 4.5): when an artifact's generation finishes (or the
+agent writes a FILE), the server creates an ordinary KNOWLEDGE document in the
+owner's PERSONAL collection — the owner's only, whatever the artifact's
+`audience` — and adds a revision to it whenever the artifact gets a newer
+one; a person's edits (autosave, rollback) are followed once they rest for 30
+seconds, so a burst of saves is one copy revision. It holds what the owner
+would download: the DOCX export of a `DRAFT` (a report in its layout),
+`STUDY_GUIDE` or `QUIZ`, an `EVIDENCE_REVIEW`'s Markdown, a `FILE`'s own
+content (an image or ZIP gets no copy: My files refuses them). Its
+`displayName` is the artifact's title when it is created; renames on either
+side are independent. Like an upload it waits `PENDING` until its owner
+processes it. Deleting the copy is final — later revisions never recreate
+it — and deleting the artifact keeps the copy. `Artifact.libraryItem` names
+the live copy to its owner. A copy that cannot be written (the owner cannot
+read every source now, a storage error) keeps its last revision; nothing
+fails the artifact write, and the next revision tries again.
 
 **Request lines.** `generationInstructions` and ReviseArtifact's
 `instructions` are free text in which the server reads some lines of the form
@@ -1044,9 +1073,9 @@ palette colour). Id = `<kind
 lowercase>-<key>`. ListArtifactTemplates (`artifacts.create`; `filter`
 `kind = DRAFT`) is the only method: templates are read-only and static per
 deployment, read at startup from the skills — one per student-report profile
-(`student-report/reference/types/*.md`, whose front matter gains
+(`student-report/references/types/*.md`, whose front matter gains
 `description`, `examples` and optional `order`, `icon`, `tone`) and one per quiz template
-(`quiz-writing/reference/templates/*.md`: `exam`, `quick`, `deep`). The list
+(`quiz-writing/assets/templates/*.md`: `exam`, `quick`, `deep`). The list
 is DRAFT then QUIZ, each kind by `order` (files without one after, by key).
 The client hard-codes no report type: a new type of document is one profile
 file, and it appears in the list.
@@ -1069,13 +1098,23 @@ questions are written is the built-in `quiz-writing` skill's rules
 travel in `generationInstructions` as optional lines `Questions: 10`,
 `Difficulty: easy | balanced | hard` and `Focus: …` (no field of their own;
 the web client and the agent tool write them alike) and the title is
-`displayName`. The model answers JSON; a question is kept only with four
-distinct non-empty options, one answer, an explanation and the number of a
-passage it was sent; links and `/doc/` paths it wrote are removed. At most the
+`displayName`. The model answers JSON, and every new question is checked in
+code (`quiz.review_questions`): a text and an explanation; exactly four
+non-empty options (their places A–D are the option ids) that stay different
+once Unicode form (NFC), spacing and letter case are normalised; exactly one
+answer index 0–3; the number of a passage sent in this run; no option that
+points at other options ("all of the above", "none of the above", "both A and
+B", "tất cả các đáp án trên", "không có đáp án nào", "cả A và B", …, since the
+options are shuffled); and an explanation that names no option by its letter
+or place ("option B", "đáp án đúng là C", "phương án thứ hai"). A correct
+option much longer than the others (1.5 times the longest other and 20
+characters more) is only logged. Links and `/doc/` paths the model wrote are
+removed. At most the
 `Questions:` count is kept (1–40); without that line the number the person's
 own words name (the model reports it as `requested_questions`), else as many
 as the material supports and at most 15 (New chat's *Auto*, the default).
-Fewer checked questions than asked is a quiz, none fails the generation. The
+Fewer checked questions than asked is a quiz (logged with the counts; no field
+of the API carries why), none fails the generation. The
 revision is the canonical quiz text (written only by the server and the web
 client's editor):
 
@@ -1103,33 +1142,39 @@ exactly as the web client builds it), labelled with the document title and
 page (or place); `\`, `[` and `]` in a label are backslash-escaped. Readers
 accept a quiz without topics or links, an answer key headed `## Đáp án`, and
 only `/doc/…` links as sources; an answer-key line without a link is a
-question written from general knowledge (clients show that in place of the
-source), and an explanation is one to three sentences. A formula is LaTeX
+question no passage grounds — one its owner wrote, or one an earlier version
+wrote from general knowledge (clients show that in place of the source) — and
+an explanation is one to three sentences. A formula is LaTeX
 between `$…$` in a question, an option or an explanation.
 
 *From a topic alone.* A quiz without `sourceItems` is asked by topic (the
 `Focus:` line, else the person's words, else `displayName`): the library the
 owner can read is searched for it and those passages are offered to the model,
-which grounds a question in one only when it states the fact and otherwise
-writes from well-established knowledge of the topic with no passage — that
-question has no link. The library documents the kept questions rest on become
-`sourceItems` of the quiz, so every source rule covers them. A quiz with
-sources never keeps a question without a passage, unless it already holds one
-(asked by topic, or added by its owner).
+which grounds every question in one of them; a question without a passage is
+never kept. A library holding no passage about the topic fails the operation
+`FAILED_PRECONDITION` before the model is asked ("The library has no passage
+about this topic to write a quiz from: attach a document or name the topic
+differently."); a search that fails is a failed generation. The library
+documents the kept questions rest on become `sourceItems` of the quiz, so
+every source rule covers them. A question already stored without a passage
+(the owner's own) is kept unchanged when the quiz is revised; a new one never.
 
-*The check.* Nothing the model wrote is kept as written: after writing, a
-second request solves every new question without its key, each with only the
-passage it claims to rest on. A question is dropped when the solved answer
-differs, when its passage does not decide it (for a topic it is solved once
-more without the passage and, confirmed, kept without a source), when no
-option or more than one is correct, or when it repeats an earlier one (and a
-question holding letters of a writing system that neither the request nor the
-material uses is left out before the check: a slip of the model); the
-level the solve sees (`easy`, `balanced`, `hard`) orders the kept questions so
-those that miss the asked difficulty are cut first. When a count was asked and
-the check removed questions the material could supply, one more round writes
-the missing ones, checked the same way. A check that cannot be read fails the
-generation; no question is ever stored unchecked. The server also orders the
+*The check.* Nothing the model wrote is kept as written: after the code
+checks, a second request solves every new question without its key, each with
+only the passage it claims to rest on. A question fails when the solved answer
+differs, when its passage does not decide it, when no option or more than one
+is correct, or when it repeats an earlier one (and a question holding letters
+of a writing system that neither the request nor the material uses, or asking
+what another question asks, fails before the check: a slip of the model).
+While the quiz has fewer passing questions than it needs, every failing
+question is written again on its own place — one request for all of them,
+each shown as written with the reason it failed — and checked the same way, at
+most twice; a question still failing is dropped and logged with every reason
+(e.g. `reasons=differed,differed,not_rewritten`). The level the solve sees
+(`easy`, `balanced`, `hard`) orders the kept questions so those of the
+opposite level to the one asked are kept but placed last, and cut first. A
+check that cannot be read fails the generation; no question is ever stored
+unchecked. The server also orders the
 options (four numbers ascending, any others shuffled by the question's text),
 so the correct letters spread evenly and a question keeps its order.
 
@@ -1138,13 +1183,33 @@ links and without the questions whose source document the owner cannot read
 now; a question whose text did not change keeps its source and is not checked
 again, one from such a document is dropped. The instruction line `Replace: N`
 (other lines say how) writes candidates for question N only and puts the
-first that passes the check in its place: every other question stays byte for
+first that passes the rules and the check in its place (failing candidates are
+written again as above while none passed): every other question stays byte for
 byte, the place keeps its topic, and no passing candidate fails the operation
 and leaves the quiz as it was. An unreadable source withholds the quiz text
 like any text kind, so its links need no access rule of their own. In a
 conversation the agent's `create_quiz` tool makes this same CreateArtifact as
 the member who asked, with the same `generationInstructions` lines
 (`conversation_loop.md` "Quizzes in chat").
+
+*Taking it.* Whoever reads the quiz (its owner, the space when `audience:
+SPACE`) takes it without ever receiving its answer key before submitting:
+ReadQuizPaper returns the current revision's questions in the stored order,
+numbered as the text numbers them, with topic, text, the four options as
+printed and `cited` (whether a passage grounds the question, so the cover can
+promise sources), and GradeQuiz grades the answers given for some questions
+(Practice: each as it is chosen) or all of them (a Mock exam on submit; a
+question left open is submitted without `choice`). For each submitted question
+only it returns whether the choice is right, the correct choice, the
+explanation and the source link the graded paper shows. Both name the
+revision: GradeQuiz on another revision than the current one is
+`FAILED_PRECONDITION`, so a quiz edited during an attempt is never graded
+against a different key. Nothing is stored: the attempt (answers, flags, time,
+the grades received) stays on the taker's device, and grading again returns
+the same grades. Only the canonical text can be taken (another text is
+`FAILED_PRECONDITION`); an unreadable source withholds both like the text
+(`PERMISSION_DENIED`). The full text with the key stays owner-only
+(revisions), and an export by any other reader leaves the key out.
 
 **Report.** A student report (course report, project, thesis, internship
 report …) is a `DRAFT` whose Markdown revision opens with a YAML header
@@ -1412,7 +1477,7 @@ operation CANCELLED. What each writer emits:
 | Open a link `/s/:token` (signed out: the link page with Sign in — the dialog opens on it —, then on) | ResolveShare, AcceptShare (INVITE), then the target's Get; Request access when `reason = NO_ACCESS` |
 | Home | GetMemberHome (greeting; `starterPrompts`; Getting started from `joinTime`, `counts.conversationCount`, `continue.recentItems`, `counts.savedItemCount` — hiding it is a per-browser preference, not stored; `recommended` with reasons, cards via BatchGetItems; `featuredConcepts`); ask → CreateConversation + Converse; search → SearchItems |
 | Knowledge map `/knowledge/map` | ListItems (`itemKind = COLLECTION`, `showLocked`), SearchItems, WorkspaceSettings `branding.mapBackground` |
-| New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetMemberHome (`starterPrompts`), ListRecentItems (ask about what you just read), ListArtifactTemplates (Report tab: `kind = DRAFT` cards; Practice tab: QUIZ cards) |
+| New chat, sidebar Recent | ListConversations (one page of 20, `orderBy=lastMessageTime desc`; `outdatedSources` marks conversations to review — New chat lists those among the same 20), GetMemberHome (`starterPrompts`), ListRecentItems (ask about what you just read), GetWorkspaceAssistant (`modes`: one tab per mode, Ask first), ListArtifactTemplates (`kind` = the selected mode's `templateKind`: its starters). Every mode sends the same way: CreateConversation with `mode`, then ConverseConversation — Practice and Report are conversations whose agent creates the quiz or report (`create_quiz`, `create_report`) and changes it (`revise_artifact`), never a one-shot CreateArtifact from New chat |
 | Living answers | ListMessages (`citations[].outdated`, `updateTime`); Update answer → Converse with `replaceFromMessage` = the answer's question |
 | Browse | SearchItems (facets, snippets) over the workspace's public knowledge only: `document.collectionKind = STANDARD AND document.publicationState = PUBLISHED AND (document.indexingState = SUCCEEDED OR document.indexingState = OUTDATED)` — members' My files, unpublished documents and documents not yet processed never appear (a contribution shows up once approved and processed); ListItems (`parentItem=""` + `showLocked` for knowledge bases), ListSpaces, ListMembers |
 | ⌘K, `/search` | SearchItems (facets, snippets) over everything the caller can read, My files included; `/search` matches conversation titles client-side (accent-insensitive) in one ListConversations page (`pageSize=200`, `orderBy=lastMessageTime desc`) |
@@ -1427,7 +1492,7 @@ operation CANCELLED. What each writer emits:
 | Sources, sync history, connections | Sources, Syncs (`sources/-/syncs`), Connections, CreateIngestionRun |
 | People | Members, Groups/Memberships, Roles, Get/SetIamPolicy, AnalyzeWorkspaceIamPolicy, Requests, Shares (INVITE: role, expiry, max uses, copy, revoke, reset) |
 | Assistant, settings, overview, activity, gaps | Assistant, WorkspaceSettings, UpdateWorkspace (`visibility`: Settings → General "Who can join"), WorkspaceOverview, AuditEvents (+summarize, export), KnowledgeGaps, ArchiveWorkspace |
-| Spaces, Work, Requests | Spaces + children, Artifacts (Work kinds), WatchOperation (the step rail of an artifact in progress; GetOperation polling when the stream is unavailable), RequestTypes, Requests (`validateOnly`) |
+| Spaces, Work, Requests | Spaces + children, Artifacts (Work kinds; a quiz is taken with ReadQuizPaper and GradeQuiz, and only its edit view reads the revision text), WatchOperation (the step rail of an artifact in progress; GetOperation polling when the stream is unavailable), RequestTypes, Requests (`validateOnly`) |
 | Platform console | Workspaces (create/suspend/activate/pauseIngestion/summarizeUsage/exportUsage), Users, Connectors, `workspaces/-/ingestionRuns…`, IngestionPolicy, Components, Incidents, `workspaces/-/auditEvents`, `auditEvents` |
 
 Implementation status — UX surfaces without contract support yet (open

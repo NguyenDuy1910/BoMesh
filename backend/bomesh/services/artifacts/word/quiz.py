@@ -5,7 +5,7 @@ questions, then the questions in their stored order — numbered across the
 whole paper and grouped under their topics as parts. A question and its four
 options never part across pages. The key starts a new page: a compact grid
 (number → letter), then for every question its answer, explanation and where
-it comes from.
+it comes from. A reader who may not edit the quiz gets the paper without it.
 
 The fixed words follow the quiz's language (:data:`LABELS`): Vietnamese when
 the questions are written in it, else English. Question, option and
@@ -115,8 +115,8 @@ def quiz_language(questions: Sequence[QuizQuestion]) -> str:
     return "en"
 
 
-def quiz_docx(title: str, questions: Sequence[QuizQuestion]) -> bytes:
-    """The paper and its answer key as a Word file."""
+def quiz_docx(title: str, questions: Sequence[QuizQuestion], *, answer_key: bool = True) -> bytes:
+    """The paper as a Word file, and its answer key unless ``answer_key`` is false."""
     look = PageLook()
     labels = LABELS[quiz_language(questions)]
     document = new_document(look)
@@ -125,7 +125,8 @@ def quiz_docx(title: str, questions: Sequence[QuizQuestion]) -> bytes:
     set_title(document, title)
     inline = InlineWriter()
     _paper(document, inline, labels, title, questions)
-    _answer_key(document, inline, labels, questions)
+    if answer_key:
+        _answer_key(document, inline, labels, questions)
     return document_bytes(document)
 
 

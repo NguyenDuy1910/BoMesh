@@ -62,54 +62,21 @@
 .chat-scope > span { overflow: hidden; text-overflow: ellipsis; }
 .chat-scope--on { --button-bg: var(--accent-soft); --button-bg-hover: var(--accent-soft-hover); --button-fg: var(--accent-soft-foreground); }
 
-/* ───── New chat's modes (NewChatBox, preview chat-modes.js) ─────
-   Selector: HeroUI Tabs, underline variant, centred, no rule under it — the selected mode is the darker label on its
-   underline, never a filled pill (the composer's primary is the only solid shape). */
+/* ───── New chat's modes (NewChatBox, preview chat-modes.js): the server's list as tabs over the one composer ─────
+   Selector: HeroUI Tabs, underline variant, centred, no rule under it, titles only — the selected mode is the darker
+   label on its underline, never a filled pill (the composer's send is the only solid shape). While the list is not
+   known its row is held at the same height. */
 .chat-modes { align-self: center; margin-bottom: -4px; }
 .chat-modes.tabs--secondary > .tabs__list-container { border-bottom: 0; }
 .chat-modes .tabs__list { gap: 2px; }
-.chat-modes .tabs__tab { height: 38px; padding: 0 12px; gap: 7px; font-size: var(--text-md); }
-.chat-modes .tabs__tab > .i { color: var(--muted); transition: color var(--dur-fast); }
-.chat-modes .tabs__tab[data-selected="true"] > .i, .chat-modes .tabs__tab:hover > .i { color: var(--foreground); }
-/* A job's composer (ModeComposer, preview chat-modes.js; contract §H): Ask's composer, unchanged in shape — file cards
-   above the text, the chosen template's examples under it, then the bar: Add documents · the setup chips · the one
-   primary; under the bar, at most one muted line. */
-.chat-composer--mode.is-invalid { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--danger) 55%, transparent); }
-.cm-add { flex: none; }
-.cm-add-menu { max-width: min(360px, calc(100vw - 24px)); }
-/* The setup chips (ComposerChips): quiet, one line each, after Add. A value chip says a choice and takes it away with ×;
-   a pick chip opens its tiny picker in place. Nothing in the bar but the primary is solid. */
-.cm-chip { display: inline-flex; align-items: center; gap: 5px; flex: 0 1 auto; min-width: 0; max-width: 100%; height: 28px; padding: 0 9px; border-radius: var(--radius-full); background: var(--default-soft); color: var(--foreground); font-size: var(--text-sm); line-height: 1; white-space: nowrap; }
-.cm-chip:has(> .cm-chip__x) { padding-right: 2px; }
-.cm-chip__icon, .cm-chip__prefix, .cm-chip__caret { flex: none; color: var(--muted); }
-.cm-chip__label { min-width: 0; }
-.cm-chip--pick { cursor: pointer; transition: background-color var(--dur-fast); }
-.cm-chip--pick:hover, .cm-chip--pick[data-pressed="true"], .cm-chip--pick[data-open="true"] { background: var(--default); }
-.cm-chip--pick:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.cm-chip.is-busy { color: var(--muted); }
-.cm-chip .spinner { width: 12px; height: 12px; }
-.cm-chip__x { display: grid; place-items: center; flex: none; width: 22px; height: 22px; border-radius: var(--radius-full); color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
-.cm-chip__x:hover { background: var(--default); color: var(--foreground); }
-.cm-chip__x:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.cm-pick { min-width: 220px; }
-/* The one muted line under the bar: the chosen type's outline (chapters, then the front parts). */
-.cm-caption { margin: -2px 0 0; padding: 0 2px 2px; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* The chosen template's examples under the text: "Try:" then the sentence, each a chip that fills the box. */
-.cm-examples { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 2px; padding: 0; list-style: none; }
-.cm-examples > li { min-width: 0; max-width: 100%; }
-.cm-example { display: inline-flex; align-items: baseline; gap: 4px; max-width: 100%; padding: 4px 10px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); text-align: left; transition: background-color var(--dur-fast), color var(--dur-fast); }
-.cm-example:hover { background: var(--default-soft); color: var(--foreground); }
-.cm-example:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.cm-example__try { flex: none; font-weight: var(--weight-medium); }
-.cm-example__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cm-go { flex: none; margin-left: 4px; }
-.cm-err { margin: -8px 0 0; padding: 0 18px; }
-.cm-err:focus { outline: none; }
-.cm-gone { display: flex; align-items: center; gap: 6px; margin: -8px 0 0; padding: 0 18px; font-size: var(--text-xs); color: var(--muted); }
-/* The template strip under a job's composer (TemplateStrip; contract §H): a caption, then one row of tiles that scrolls
-   sideways and snaps; the edges fade where there is more; chevrons appear on hover while it overflows. While one tile
-   is chosen the others dim a little. Tiles are 184px wide (148 on phones), 16px apart: four and a bit fit the 880px
-   column, so the row says it scrolls. The row's own outline is off: the tiles carry the focus ring. */
+.chat-modes .tabs__tab { height: 38px; padding: 0 12px; font-size: var(--text-md); }
+.chat-modes--skel { width: 240px; height: 38px; border-radius: var(--radius-lg); }
+/* A conversation's mode, after its title in the top row: one quiet word, no fill competing with the title. */
+.chat-mode-chip { flex: none; display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: var(--radius-full); box-shadow: inset 0 0 0 1px var(--separator); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); white-space: nowrap; }
+/* A mode's quick starts under the composer (TemplateStrip; preview `templateStrip()`): a caption, then one row of tiles
+   that scrolls sideways and snaps; the edges fade where there is more; chevrons appear on hover while it overflows.
+   Tiles are 184px wide (148 on phones), 16px apart: four and a bit fit the 880px column, so the row says it scrolls.
+   The row's own outline is off: the tiles carry the focus ring. */
 .tpl-strip { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
 .tpl-strip__title { margin: 0; text-align: center; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
 .tpl-strip__frame { position: relative; margin: 0 -4px; }
@@ -119,7 +86,6 @@
 .tpl-strip__frame.can-prev > .tpl-strip__row { mask-image: linear-gradient(to right, transparent, #000 36px); }
 .tpl-strip__frame.can-next > .tpl-strip__row { mask-image: linear-gradient(to left, transparent, #000 36px); }
 .tpl-strip__frame.can-prev.can-next > .tpl-strip__row { mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent); }
-.tpl-strip.has-selected .tpl:not(.is-selected) { opacity: .85; }
 .tpl-strip__nav { position: absolute; top: 73px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--surface); color: var(--foreground); box-shadow: var(--lift-shadow), inset 0 0 0 1px var(--card-border); opacity: 0; pointer-events: none; transform: translateY(-50%); transition: opacity 180ms var(--ease-out); }
 .tpl-strip__nav--prev { left: 0; }
 .tpl-strip__nav--next { right: 0; }
@@ -374,8 +340,18 @@
 .wk-card.is-on { box-shadow: var(--surface-shadow), inset 0 0 0 1.5px var(--accent); }
 .wk-card:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--focus); }
 .wk-card__title { font-weight: 500; }
-/* A quiz the answer started: a link to its Work page (never the file panel). */
+/* Work a turn made or changed (a quiz, a report): a link to its Work page (never the file panel). While it is made, the
+   run's live step and a 2 px progress line under it; while a change is applied, Updating with a spinner; then what it
+   is, its state, and when a change asked for in the conversation landed. */
 .wk-card--work { color: var(--foreground); text-decoration: none; padding-right: 14px; }
+.wk-card--work > .grow { position: relative; min-width: 0; }
+.wk-card__meta { display: flex; align-items: center; gap: 6px; min-width: 0; height: 16px; }
+.wk-card__meta > .truncate { min-width: 0; }
+.wk-card__meta .spinner { flex: none; width: 12px; height: 12px; }
+/* Inside the card's bottom padding: it comes and goes without changing the card's height. */
+.wk-card__bar { position: absolute; left: 0; right: 0; bottom: -5px; height: 2px; border-radius: 2px; background: var(--surface-secondary); overflow: hidden; }
+.wk-card__bar > span { display: block; height: 100%; background: var(--accent); transition: width 400ms ease-out; }
+.wk-card--work > .chip { flex: none; }
 .wk-card__go { flex: none; color: var(--muted); }
 
 /* The "Editing …" context chip above the thread composer */
@@ -543,12 +519,9 @@
   .chat-dock { padding: 0 12px 12px; }
   .chat-user { max-width: 88%; }
   .chat-scope { max-width: 170px; }
-  .chat-composer--mode .chat-composer__bar { flex-wrap: wrap; row-gap: 8px; }
-  .chat-composer--mode .chat-composer__bar > .grow { display: none; }
-  .cm-go { width: 100%; margin-left: 0; }
+  .chat-modes .tabs__tab { padding: 0 10px; }
   .tpl-strip__row > .tpl { width: 148px; }
   .tpl-strip__row { scroll-snap-type: x proximity; }
-  .cm-err, .cm-gone { padding: 0 6px; }
   .chat-answer { font-size: 15px; }
   .chat-actions .button { min-width: 40px; min-height: 40px; }
   .wk-quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }

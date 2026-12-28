@@ -11,7 +11,7 @@ from bomesh.knowledge import Evidence
 
 
 if TYPE_CHECKING:
-    from bomesh.agent import ResourceRef
+    from bomesh.agent import ArtifactRef, ResourceRef
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +32,10 @@ class AgentContext:
     ``document_item_ids`` the single documents it may search besides them.
     ``workspace_instructions`` is the workspace's assistant guidance; it is
     static per workspace, so it stays part of the cached instruction prefix.
+    ``mode_instructions`` and ``mode_skills`` are the conversation's mode (its
+    instructions and the skills it preloads), static per conversation for the
+    same reason. ``artifacts`` are the conversation's Work artifacts the turn
+    may read and change.
     """
 
     user_id: str
@@ -47,6 +51,9 @@ class AgentContext:
     model_extra_body: Mapping[str, Any] | None = None
     #: The turn may work on files (the sandbox tools); it gets the file-work budget.
     file_work: bool = False
+    mode_instructions: str = ""
+    mode_skills: tuple[str, ...] = ()
+    artifacts: tuple["ArtifactRef", ...] = ()
 
 
 @dataclass(slots=True)

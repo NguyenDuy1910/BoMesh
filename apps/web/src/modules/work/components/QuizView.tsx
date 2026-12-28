@@ -6,12 +6,12 @@ import { useState, type FormEvent } from "react";
 
 import { Callout, confirm, ErrorState, IconButton, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
-import { errorMessage } from "@/lib/api/client";
+import { ApiError, errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 
 import type { DownloadFormat } from "../actions";
 import { isSpaceStaff } from "../kinds";
-import { useArtifactText } from "../queries";
+import { useArtifactText, useQuizPaper } from "../queries";
 import { parseQuiz, QUIZ_KEYS, replaceInstructions, serializeQuiz, type QuizQuestion } from "../quiz";
 import { MathText } from "./MathText";
 import { QuestionSource, scrollToTop } from "./paper";
@@ -41,23 +41,52 @@ export function QuizActions({ artifact: a, canEdit, space, actions }: WorkViewPr
 }
 
 /**
- * Quiz: the cover, paper and graded paper for everyone taking it (preview `renderQuiz`); the questions with their
- * answer key for whoever may change them — the teaching team of its space always, its owner from *View and edit* on
- * the cover or the graded paper, and back.
+ * Quiz: the cover, paper and graded paper for everyone taking it (preview `renderQuiz`), from its paper without the
+ * key (ReadQuizPaper, graded by GradeQuiz); the questions with their answer key — the full text, which only the owner
+ * reads — for whoever may change them: the teaching team of its space always, its owner from *View and edit* on the
+ * cover or the graded paper, and back.
  */
 export function QuizView(props: WorkViewProps) {
-  const { artifact: a, canEdit, space } = props;
-  const text = useArtifactText(a);
-  const w = useMessages(workText);
+  const { canEdit, space } = props;
   /* Kept above the attempt (which restarts with each revision), so an edit leaves its owner in the editing view. */
   const [editing, setEditing] = useState(false);
+  if (canEdit && isSpaceStaff(space)) return <QuizText {...props} />;
+  const show = (next: boolean) => {
+    setEditing(next);
+    scrollToTop({ focus: next ? "#quiz-edit-back" : "#quiz-edit" });
+  };
+  if (canEdit && editing) return <QuizText {...props} onBack={() => show(false)} />;
+  return <QuizTaker {...props} onEdit={canEdit ? () => show(true) : undefined} />;
+}
+
+/** Sources the reader cannot open now withhold the quiz (its text and its paper alike). */
+function HiddenQuiz() {
+  const w = useMessages(workText);
+  return <Callout tone="warning" icon={TriangleAlert} title={w.quiz.hiddenTitle} description={w.hiddenText} />;
+}
+
+/** Taking the quiz from its paper; a new revision of the paper starts a new attempt. */
+function QuizTaker(props: WorkViewProps & { onEdit?: () => void }) {
+  const { artifact: a, canEdit } = props;
+  const paper = useQuizPaper(a);
+  if (paper.isPending && a.revision) return <SkeletonRows rows={6} />;
+  if (paper.isError) {
+    if ((a.hiddenSourceCount ?? 0) > 0) return <HiddenQuiz />;
+    // A text that is not in the quiz form can't be taken: its owner gets it as it is, to see or repair.
+    if (canEdit && paper.error instanceof ApiError && paper.error.code === "FAILED_PRECONDITION") return <QuizText {...props} />;
+    return <ErrorState error={paper.error} onRetry={() => void paper.refetch()} />;
+  }
+  const revision = paper.data?.revision ?? "";
+  return <QuizTake key={revision} {...props} paper={paper.data?.questions ?? []} revision={revision} />;
+}
+
+/** The full text with its key, for whoever may change it: the questions to edit, or the text as it is when it isn't a quiz. */
+function QuizText(props: WorkViewProps & { onBack?: () => void }) {
+  const { artifact: a } = props;
+  const text = useArtifactText(a);
+  const w = useMessages(workText);
   if (text.isPending && a.revision) return <SkeletonRows rows={6} />;
-  if (text.isError)
-    return (a.hiddenSourceCount ?? 0) > 0 ? (
-      <Callout tone="warning" icon={TriangleAlert} title={w.quiz.hiddenTitle} description={w.hiddenText} />
-    ) : (
-      <ErrorState error={text.error} onRetry={() => void text.refetch()} />
-    );
+  if (text.isError) return (a.hiddenSourceCount ?? 0) > 0 ? <HiddenQuiz /> : <ErrorState error={text.error} onRetry={() => void text.refetch()} />;
   const qs = parseQuiz(text.data ?? "");
   if (!qs)
     return (
@@ -68,14 +97,7 @@ export function QuizView(props: WorkViewProps) {
         </div>
       </div>
     );
-  if (canEdit && isSpaceStaff(space)) return <StaffView {...props} questions={qs} />;
-  const show = (next: boolean) => {
-    setEditing(next);
-    scrollToTop({ focus: next ? "#quiz-edit-back" : "#quiz-edit" });
-  };
-  if (canEdit && editing) return <StaffView {...props} questions={qs} onBack={() => show(false)} />;
-  // A new revision starts a new attempt.
-  return <QuizTake key={a.revision} {...props} questions={qs} onEdit={canEdit ? () => show(true) : undefined} />;
+  return <StaffView {...props} questions={qs} />;
 }
 
 /* ═══════════════ Questions with the answer key: the teaching team, and a quiz's owner ═══════════════ */

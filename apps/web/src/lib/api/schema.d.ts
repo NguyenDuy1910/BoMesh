@@ -3485,7 +3485,7 @@ export interface paths {
         };
         /**
          * List the ready-made templates for generating an artifact.
-         * @description Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `reference/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `reference/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language.
+         * @description Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `references/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `assets/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language.
          */
         get: operations["ListArtifactTemplates"];
         put?: never;
@@ -3641,11 +3641,31 @@ export interface paths {
         };
         /**
          * Export an artifact.
-         * @description Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper with its answer key, or a plain document); PDF is that Word document converted by the document converter, which a report's DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).
+         * @description Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper, or a plain document); PDF is that Word document converted by the document converter, which a report's DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. A quiz's answer key is exported only to a caller who may edit the quiz (its owner): the paper then ends with the key on a new page and the Markdown is the stored text; any other reader gets the paper alone and the Markdown without its `## Answer key`, and a quiz whose text is not in the canonical quiz form is 400 FAILED_PRECONDITION for them (its answers cannot be told apart). Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).
          */
         get: operations["ExportArtifact"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Grade answers to a quiz.
+         * @description Grades the submitted `answers` against the answer key of `revision`, which must be the quiz's current revision, else 400 FAILED_PRECONDITION (the quiz changed since its paper was read: read the artifact and its paper again). Practice submits one question at a time, a Mock exam every question of the paper; an answer without `choice` submits its question unanswered. Returns, in the order submitted and for the submitted questions only, whether the choice is correct, the correct choice, the explanation and the source link the graded paper shows; nothing about a question not submitted. No answers, a question number the paper does not have, or a question submitted twice is 400 INVALID_ARGUMENT. Grading stores nothing (attempts stay on the taker's device); the kind, content and readability rules are ReadQuizPaper's.
+         */
+        post: operations["GradeQuiz"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3666,6 +3686,26 @@ export interface paths {
          * @description Renders the current revision and creates a new DOCUMENT item in `collection` (a COLLECTION item) exactly as CreateItem does; the result is that Item (Knowledge `Item` schema), returned here by name. The new document is PUBLISHED and the artifact itself is unchanged. Requires `items.create` on `collection`, otherwise 403 PERMISSION_DENIED; a contributor publishes into their own PERSONAL collection (always writable) and then calls CreateContribution. `collection` that is not a COLLECTION item is 400 INVALID_ARGUMENT; a collection the caller cannot read is 403 PERMISSION_DENIED. Before publishing, the audience check runs against the destination: if any source item of the artifact is not readable by every reader of `collection`, the call fails with 400 FAILED_PRECONDITION reason AUDIENCE_CANNOT_READ_SOURCES and nothing is created. The artifact must be ACTIVE, else 400 FAILED_PRECONDITION. A stale `etag` is 409 ABORTED.
          */
         post: operations["PublishArtifact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workspaces/{workspace}/artifacts/{artifact}:readQuizPaper": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a quiz's paper without its answer key.
+         * @description Returns the current revision of a QUIZ as its takers get it before they submit: each question's number, topic, text and four options in the order the paper prints them, and whether it rests on a source passage. Never its answer, explanation or source link: GradeQuiz returns those for the questions submitted. The response names the revision it is, which GradeQuiz must name back: answers given on a revision that is no longer current are never graded. Another kind, an artifact without content yet, or a quiz whose text is not in the canonical quiz form (api_design.md "Artifact", Quiz) is 400 FAILED_PRECONDITION. Readability is re-checked on every read: a quiz with a source the caller cannot read now is 403 PERMISSION_DENIED, as for GetArtifact `alt=media`. Nothing about an attempt is stored: answers, flags and time stay on the taker's device.
+         */
+        get: operations["ReadQuizPaper"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3721,7 +3761,7 @@ export interface paths {
         };
         /**
          * List the caller's conversations.
-         * @description Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = "workspaces/w/conversations/a" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`).
+         * @description Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = "workspaces/w/conversations/a" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `mode`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`).
          */
         get: operations["ListConversations"];
         put?: never;
@@ -5430,6 +5470,22 @@ export interface components {
                 prompt?: string;
                 roles?: string[];
             }[];
+            /** @description Output only. The assistant modes the workspace offers now, in order (Ask first): every module a mode requires is on and, for a mode with templates, the workflow of their kind (`quiz`, `draft`) is on. New chat shows one tab per entry and creates the conversation with its `key` (Conversation.mode). Omitted for a visitor. */
+            readonly modes?: {
+                /** @description The value of Conversation.mode. */
+                key?: string;
+                /** @description Tab label, shown verbatim. */
+                title?: string;
+                /** @description What the mode is for, shown verbatim. */
+                description?: string;
+                /** @description Composer hint, shown verbatim. */
+                placeholder?: string;
+                /**
+                 * @description Absent when the mode has no starters: the kind whose ListArtifactTemplates entries are its starters.
+                 * @enum {string}
+                 */
+                templateKind?: "DRAFT" | "QUIZ";
+            }[];
             /** @description Concurrency token. */
             etag?: string;
         };
@@ -7104,6 +7160,8 @@ export interface components {
             /** @description workspaces/{workspace}/members/{member} */
             readonly owner?: string;
             pinned?: boolean;
+            /** @description The assistant mode (conversation_loop.md "Assistant modes"): the key of one of `WorkspaceAssistant.modes` (`ask`, `practice`, `report`, …). Set on CreateConversation (default `ask`) and immutable: it fixes the tools, the mode instructions and the preloaded skills of every turn. A key that names no mode is INVALID_ARGUMENT; a mode the workspace does not offer now (its module or its templates' workflow is off) is FAILED_PRECONDITION `MODE_UNAVAILABLE`, on CreateConversation and on every ConverseConversation of a conversation in it. `mode` in an `updateMask` is INVALID_ARGUMENT. */
+            mode?: string;
             scope?: components["schemas"]["ConversationScope"];
             /** Format: date-time */
             readonly lastMessageTime?: string;
@@ -7196,7 +7254,7 @@ export interface components {
             reason?: string;
             comment?: string;
         };
-        /** @description Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact). */
+        /** @description Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Its owner also gets a copy in My files (`libraryItem`), a separate DOCUMENT the server keeps current. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact). */
         Artifact: {
             /** @description workspaces/{workspace}/artifacts/{artifact} */
             readonly name?: string;
@@ -7236,6 +7294,8 @@ export interface components {
             readonly deleteTime?: string;
             /** Format: date-time */
             readonly purgeTime?: string;
+            /** @description Item name (`workspaces/{workspace}/items/{item}`) of the artifact's copy in its owner's My files: an ordinary KNOWLEDGE document of the owner's PERSONAL collection that the server creates from the first complete revision and keeps current with later ones (the DOCX export of a DRAFT, STUDY_GUIDE or QUIZ, an EVIDENCE_REVIEW's Markdown, a FILE's own content). Set only for the owner while the copy is live; omitted before it exists and once the owner deleted it (a deleted copy is never recreated). */
+            readonly libraryItem?: string;
             /** @description Input only: instructions for the assistant on CreateArtifact, as free text. Some lines of the form `Key: value` are read by the server and every other line is the person's own words (api_design.md "Artifact", request lines): a QUIZ reads `Questions: N` (1-40), `Difficulty: easy | balanced | hard` and `Focus: …`, and with no `sourceItems` is written about that topic; a DRAFT with `Report: auto | <type>` is a student report (optional `Layout: {…}`, `Continue: <item>`, `Language: vi | en`). */
             generationInstructions?: string;
         };
@@ -7370,6 +7430,69 @@ export interface components {
         PublishArtifactResponse: {
             /** @description Item name of the new DOCUMENT (`workspaces/{workspace}/items/{item}`). */
             readonly item?: string;
+        };
+        /** @description A QUIZ as its takers get it before they submit (ReadQuizPaper); no answer key, explanation or source link. */
+        QuizPaper: {
+            /** @description The revision this paper is (`workspaces/{workspace}/artifacts/{artifact}/revisions/{revision}`); GradeQuiz names it. */
+            readonly revision?: string;
+            /** @description In the order of the stored text (part by part, numbered straight through). */
+            readonly questions?: components["schemas"]["QuizPaperQuestion"][];
+        };
+        QuizPaperQuestion: {
+            /**
+             * Format: int32
+             * @description The question's number on the paper (1-based); GradeQuiz `answers[].question` names it.
+             */
+            readonly number?: number;
+            /** @description The part (`### Topic`) it belongs to; unset for a question without one. */
+            readonly topic?: string;
+            readonly text?: string;
+            /** @description Options A–D in the order the paper prints them. */
+            readonly options?: string[];
+            /** @description Whether the question rests on a source passage (its source is returned once it is graded); false for one written from general knowledge. */
+            readonly cited?: boolean;
+        };
+        GradeQuizRequest: {
+            /** @description The revision of the paper the answers were given on (QuizPaper `revision`, a name or its number). */
+            revision: string;
+            /** @description The questions submitted, each once. */
+            answers: components["schemas"]["QuizAnswer"][];
+        };
+        QuizAnswer: {
+            /**
+             * Format: int32
+             * @description QuizPaperQuestion `number`.
+             */
+            question: number;
+            /**
+             * @description The option chosen; unset submits the question unanswered.
+             * @enum {string}
+             */
+            choice?: "A" | "B" | "C" | "D";
+        };
+        GradeQuizResponse: {
+            /** @description The revision graded. */
+            readonly revision?: string;
+            /** @description One per submitted answer, in the order submitted. */
+            readonly grades?: components["schemas"]["QuizGrade"][];
+        };
+        QuizGrade: {
+            /** Format: int32 */
+            readonly question?: number;
+            /** @description Whether the submitted choice is the correct one (false when submitted unanswered). */
+            readonly correct?: boolean;
+            /** @enum {string} */
+            readonly correctChoice?: "A" | "B" | "C" | "D";
+            readonly explanation?: string;
+            /** @description Unset for a question written from general knowledge. */
+            readonly source?: components["schemas"]["QuizSource"];
+        };
+        /** @description The passage a question rests on, as its answer-key link (api_design.md "Artifact", Quiz). */
+        QuizSource: {
+            /** @description The document title and page (or place). */
+            readonly label?: string;
+            /** @description The Reader address of the passage (`/doc/{item}?rev=…&ver=…&ref=…`), as the web client builds it for a citation. */
+            readonly uri?: string;
         };
         ArtifactRevision: {
             /** @description workspaces/{workspace}/artifacts/{artifact}/revisions/{revision} */
@@ -16632,6 +16755,39 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    GradeQuiz: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GradeQuizRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GradeQuizResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
     PublishArtifact: {
         parameters: {
             query?: {
@@ -16669,9 +16825,41 @@ export interface operations {
             409: components["responses"]["Conflict"];
         };
     };
-    ReviseArtifact: {
+    ReadQuizPaper: {
         parameters: {
             query?: never;
+            header?: never;
+            path: {
+                /** @description Workspace ID. */
+                workspace: components["parameters"]["Workspace"];
+                /** @description Artifact ID. */
+                artifact: components["parameters"]["PathArtifact"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuizPaper"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["PermissionDenied"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    ReviseArtifact: {
+        parameters: {
+            query?: {
+                /** @description Client-generated UUID that makes the request idempotent (AIP-155). A retry with the same requestId and the same request returns the original result; reusing it for a different request is 400 INVALID_ARGUMENT with reason `REQUEST_ID_REUSED`. */
+                requestId?: components["parameters"]["RequestId"];
+            };
             header?: never;
             path: {
                 /** @description Workspace ID. */

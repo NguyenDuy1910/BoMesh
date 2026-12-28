@@ -1,15 +1,20 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { List } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { EmptyState } from "@/components/ui";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
+import { ApiError, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
+import { useWorkspace } from "@/lib/workspace";
+import { gradeQuiz } from "@/modules/artifacts/api";
+import { artifactKeys } from "@/modules/artifacts/queries";
 
-import { dropAttempt, loadAttempt, reduceAttempt, saveAttempt, startAttempt, timeLeft, verdict, type Attempt, type AttemptAction } from "../attempt";
+import { dropAttempt, gradeAnswers, isGraded, loadAttempt, reduceAttempt, saveAttempt, startAttempt, timeLeft, toGrade, type Attempt, type AttemptAction } from "../attempt";
 import { loadRecipe, recipeDifficulty } from "../model";
-import { QUIZ_KEYS, quizParts, type QuizFormat, type QuizQuestion } from "../quiz";
+import { QUIZ_KEYS, quizGrades, type PaperQuestion, type QuizFormat } from "../quiz";
 import { GradedPaper } from "./GradedPaper";
 import { LAST_MS, scrollToTop } from "./paper";
 import { QuizCover } from "./QuizCover";
@@ -28,8 +33,11 @@ export interface TakeSetup {
 
 /**
  * Taking a quiz (preview `takeFlow`): the cover, then the paper with its answer sheet, then the graded paper. The rules
- * of the attempt live in `attempt.ts`; this keeps it on the device (by artifact and revision), pauses the clock while
- * the page is hidden or left, submits at zero and says the two moments the clock is announced.
+ * of the attempt live in `attempt.ts`; this keeps it on the device (by artifact and the paper's revision), pauses the
+ * clock while the page is hidden or left, submits at zero and says the two moments the clock is announced.
+ *
+ * The paper holds no key: an answer that is final (Practice at once, a Mock exam on submit) is graded by the server
+ * (GradeQuiz, pinned to the paper's revision); a quiz changed since is read again, which starts a new attempt.
  *
  * The owner takes it as set up in New chat (the stored recipe), else as chosen on the cover (Practice by default).
  * Everyone else — a quiz shared to a space — takes it as a Mock exam without a time limit.
@@ -37,11 +45,20 @@ export interface TakeSetup {
  * The saved attempt is the truth across tabs: another tab's save is taken over here (paused), coming back to this tab
  * reads it again before the clock resumes, and the clock runs only in the tab being used.
  */
-export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /** The owner opens the questions with their answers, to change them. */ onEdit?: () => void }) {
-  const { artifact: a, canEdit: own, questions, onEdit } = props;
+export function QuizTake(
+  props: WorkViewProps & {
+    /** The questions without their key (ReadQuizPaper), in paper order. */
+    paper: PaperQuestion[];
+    /** The revision the paper is: the attempt is kept and graded by it. */
+    revision: string;
+    /** The owner opens the questions with their answers, to change them. */
+    onEdit?: () => void;
+  },
+) {
+  const { artifact: a, canEdit: own, paper, revision, onEdit } = props;
   const t = useMessages(workText).quiz;
-  /** Every gradable question in paper order: part by part, numbered straight through. */
-  const paper = useMemo(() => quizParts(questions.filter((q) => q.answer >= 0)).flatMap((p) => p.questions), [questions]);
+  const { id: ws } = useWorkspace();
+  const queryClient = useQueryClient();
   const recipe = useMemo(() => (own && a.name ? loadRecipe(a.name) : null), [own, a.name]);
   const [chosen, setChosen] = useState<TakeSetup>({ format: "practice", minutes: DEFAULT_MINUTES });
   const fixed = own && recipe?.format ? recipe.format : null;
@@ -49,7 +66,6 @@ export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /**
   const setup: TakeSetup = { format, minutes: !own || format !== "exam" ? 0 : fixed ? (recipe?.minutes ?? DEFAULT_MINUTES) : chosen.minutes };
 
   const store = a.name ?? "";
-  const revision = a.revision ?? "";
   /** The attempt saved for this revision, if it asks questions this paper has. */
   const saved = useCallback(() => {
     const found = store ? loadAttempt(store, revision) : null;
@@ -84,6 +100,36 @@ export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /**
      words twice are said twice. */
   const [said, setSaid] = useState({ text: "", n: 0 });
   const say = useCallback((text: string) => setSaid((s) => ({ text, n: s.n + 1 })), []);
+
+  /* Grading: every answer that became final is sent once; what comes back joins the attempt (a Practice verdict is
+     said). A quiz changed since its paper was read is read again (a new revision starts a new attempt); any other
+     failure, or an answer the server left ungraded, waits for Try again. */
+  const [gradeFailure, setGradeFailure] = useState<{ error?: unknown } | null>(null);
+  const asking = useRef(new Set<string>());
+  useEffect(() => {
+    if (!attempt || gradeFailure || !store) return;
+    const ids = toGrade(attempt).filter((id) => !asking.current.has(id));
+    if (!ids.length) return;
+    ids.forEach((id) => asking.current.add(id));
+    const round = attempt.round;
+    gradeQuiz(ws, store, { revision, answers: gradeAnswers(attempt, paper, ids) })
+      .then((res) => {
+        const grades = quizGrades(res.grades ?? []);
+        const before = current.current;
+        const next = act({ type: "graded", round, grades });
+        if (ids.some((id) => !(id in grades))) setGradeFailure({});
+        if (!before || !next || next.mode !== "practice" || next.submitted) return;
+        for (const id of ids) {
+          const g = next.grades[id];
+          if (g && !before.grades[id]) say(g.correct ? t.right : t.notQuite(QUIZ_KEYS[g.answer]));
+        }
+      })
+      .catch((error: unknown) => {
+        setGradeFailure({ error });
+        if (error instanceof ApiError && error.code === "FAILED_PRECONDITION") void queryClient.invalidateQueries({ queryKey: artifactKeys.one(ws, resourceId(store)) });
+      })
+      .finally(() => ids.forEach((id) => asking.current.delete(id)));
+  }, [attempt, gradeFailure, store, ws, revision, paper, act, say, t, queryClient]);
 
   /* Another tab saved this quiz: take its attempt over (it comes back paused), never write over it. */
   useEffect(() => {
@@ -147,11 +193,7 @@ export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /**
   };
   const answer = (id: string, choice: number) => {
     wake();
-    const before = current.current;
-    const next = act({ type: "answer", id, choice, now: Date.now() });
-    const q = paper.find((x) => x.id === id);
-    if (q && next && before && next.mode === "practice" && verdict(before, q) === "unanswered" && verdict(next, q) !== "unanswered")
-      say(verdict(next, q) === "right" ? t.right : t.notQuite(QUIZ_KEYS[q.answer]));
+    act({ type: "answer", id, choice, now: Date.now() });
   };
   const submit = () => {
     act({ type: "submit", now: Date.now() });
@@ -164,9 +206,11 @@ export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /**
   /* Taking it again starts from the cover, with this person's format and time as there (also after a reload). */
   const again = () => {
     if (store) dropAttempt(store);
+    setGradeFailure(null);
     show(null);
     scrollToTop({ focus: "#quiz-start" });
   };
+  const failed = gradeFailure ? <ErrorState error={gradeFailure.error} onRetry={() => setGradeFailure(null)} /> : null;
 
   let body;
   if (!attempt)
@@ -174,7 +218,6 @@ export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /**
       <QuizCover
         artifact={a}
         quiz={paper}
-        written={questions.length}
         setup={setup}
         own={own}
         choose={own && !fixed}
@@ -185,19 +228,27 @@ export function QuizTake(props: WorkViewProps & { questions: QuizQuestion[]; /**
         onEdit={onEdit}
       />
     );
-  else if (attempt.submitted) body = <GradedPaper {...props} attempt={attempt} quiz={paper} onRedo={redo} onRestart={again} />;
+  else if (attempt.submitted)
+    body = isGraded(attempt) ? (
+      <GradedPaper {...props} attempt={attempt} quiz={paper} onRedo={redo} onRestart={again} />
+    ) : (
+      (failed ?? <SkeletonRows rows={6} />)
+    );
   else
     body = (
-      <QuizPaper
-        attempt={attempt}
-        quiz={paper}
-        onAnswer={answer}
-        onFlag={(id) => {
-          wake();
-          act({ type: "flag", id, now: Date.now() });
-        }}
-        onSubmit={submit}
-      />
+      <>
+        {failed}
+        <QuizPaper
+          attempt={attempt}
+          quiz={paper}
+          onAnswer={answer}
+          onFlag={(id) => {
+            wake();
+            act({ type: "flag", id, now: Date.now() });
+          }}
+          onSubmit={submit}
+        />
+      </>
     );
 
   return (

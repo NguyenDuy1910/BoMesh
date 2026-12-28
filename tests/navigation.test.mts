@@ -114,7 +114,6 @@ test("routes carry the preview's titles, modes and nav items", () => {
   assert.equal(route("/studio/collections/abc").nav, "studio");
   assert.equal(route("/space/s1").nav, "spaces");
   assert.equal(route("/project/p1").nav, "projects");
-  assert.equal(route("/work/new").title, "Công việc mới");
   assert.equal(route("/work/w1").bare, true);
   assert.equal(route("/chat/c1").bare, true);
   assert.equal(route("/doc/d1").bare, true);
@@ -190,7 +189,7 @@ test("permission is checked before the module, and gated routes render a state i
   assert.equal(routeGate(matchRoute("/spaces"), member), "module");
   assert.equal(routeGate(matchRoute("/space/s1"), admin), null);
   assert.equal(routeGate(matchRoute(LANDING_PATH), member), null);
-  for (const path of ["/work", "/work/new", "/work/w1"]) {
+  for (const path of ["/work", "/work/w1"]) {
     assert.equal(routeGate(matchRoute(path), member), "module", path);
     assert.equal(routeGate(matchRoute(path), admin), null, path);
   }
@@ -218,7 +217,6 @@ test("a visitor outside the preview lands on the nearest page they may open, wit
   assert.deepEqual(away("/requests/new?type=t1"), { to: "/requests", words: null });
   assert.deepEqual(away("/requests/r1"), { to: "/requests", words: null });
   assert.deepEqual(away("/project/p1"), { to: "/projects", words: null });
-  assert.deepEqual(away("/work/new"), { to: "/work", words: null });
   assert.deepEqual(away("/work/w1"), { to: "/work", words: null });
   for (const href of ["/spaces", "/space/s1", "/chat/c1", "/studio?tab=sources", "/settings"]) assert.deepEqual(away(href), { to: "/knowledge", words: null }, href);
 });

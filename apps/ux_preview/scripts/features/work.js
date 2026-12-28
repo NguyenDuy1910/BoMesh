@@ -1,9 +1,7 @@
-/* Work — artifacts made with AI workflows (study guides, quizzes, reviews,
-   drafts). This file is the kind-agnostic engine: the Work list, the
-   "new work" flow (what → from which materials → options → generate), the
-   item page shell (title, meta, status, more menu, generating state) and the
-   shared citation drawer. Each kind registers its behaviour in WORK_KINDS
-   (features/work-learning.js: quiz, guide · features/work-research.js:
+/* Work — artifacts made with AI (study guides, quizzes, reviews, drafts). Work is where they are viewed and managed;
+   they are made in New chat's conversations (features/chat-agent.js: a mode's turns) and changed there by saying so. This file is the kind-agnostic engine: the
+   Work list, the item page shell (title, meta, status, more menu, generating state) and the shared citation drawer.
+   Each kind registers its behaviour in WORK_KINDS (features/work-learning.js: quiz, guide · features/work-research.js:
    review, draft). Helpers other modules use live on X.work. */
 (() => {
   'use strict';
@@ -17,8 +15,7 @@
   /** A kind's run words (making, writing, wrote, made): text, or the text for one item (a report's outline vs its writing). */
   const said = (w, key) => { const v = kindOf(w)[key]; return typeof v === 'function' ? v(w) : v; };
   const KIND_TONE = { quiz: 'accent', guide: 'success', review: 'warning', draft: 'accent' };
-  /* The tone behind a Work card's page (tokens.css `--tone-<name>-bg`): the kind's, unless the kind names one for the item
-     (a report's type, a quiz's format) — the same tones its template tile wears on New chat. */
+  /* A kind's accent on a Work card's icon square (tokens.css `--tone-<name>-bg/-fg`, the same as the web's `kindTone`). */
   const KIND_LOOK = { quiz: 'amber', guide: 'green', review: 'teal', draft: 'blue' };
   /* "ready" (generated, nothing to do) carries no chip; drafts move draft → in review → changes requested | approved. */
   STATUS.work = { generating: ['accent', 'Generating', 'soft', 1], failed: ['danger', 'Not created'], draft: ['default', 'Draft'], in_review: ['accent', 'In review'], changes: ['warning', 'Changes requested'], approved: ['success', 'Approved', 'tertiary'], published: ['accent', 'Published'] };
@@ -80,65 +77,46 @@
     return STATUS.work[w.status] ? status('work', w.status) : '';
   }
   const spaceTag = sp => sp ? `<span class="work-space"><span class="space-dot" style="background:${esc(sp.color || 'var(--accent)')}" aria-hidden="true"></span><span class="truncate">${esc(sp.code || sp.name)}</span></span>` : '';
-  /** Generated HTML as one line of plain text, without its [n] markers (a card's preview). */
-  const textOf = html => { const t = document.createElement('div'); t.innerHTML = String(html || ''); return (t.textContent || '').replace(/\s?\[\d+\]/g, '').replace(/\s+/g, ' ').trim(); };
-  /** The one Work card (Work page, a space's Work tab): a picture of the result — the document's first page as a white
-      sheet over the kind's tone (core/sketch.js thumb: serif title, when it changed, then what the kind puts on its first
-      page, `sheet(w)` → { heading, lines }: a report's first heading and lines, a quiz's first question) — then its title,
-      status and what it is. o.hideSpace inside a space; o.owner adds "by …" for work shared with you; o.from comes back to
-      the space. */
-  function workCard(w, o = {}) {
-    if (w.status === 'generating') return liveCard(w, o);
-    const k = kindOf(w);
-    let pic = '', tone = '';
-    if (w.status === 'failed') pic = `<span class="wl-thumb__state is-bad">${ic('alert-circle', 'i-sm')}<span>Not created</span></span>`;
-    else {
-      try {
-        const s = k.sheet?.(w) || {};
-        tone = k.tone?.(w) || KIND_LOOK[w.kind] || 'blue';
-        pic = X.sketch.thumb({ title: s.title || shownTitle(w), date: fmtDate(w.updated), heading: s.heading, lines: s.lines || [] });
-      } catch (e) { console.error(e); }
+  /** The one Work grid card (Work page, a space's Work tab; docs/DESIGN_SYSTEM.md › Work grid card): on top the kind's icon
+      on a 32 px square in its accent and beside it one status pill from the work's real state; the title (two lines at
+      most) — the link, stretched over the card; one muted line at the foot (kind · when). Icon-only actions on the
+      top-right, the owner's only, on hover or focus (always on touch): Stop while it is made, else ⋯ (Open the
+      conversation · Delete). o.from comes back to the space. */
+  function gridCard(w, o = {}) {
+    const live = w.status === 'generating', mine = isOwner(w), k = WORK_KINDS[w.kind] || kindOf(w);
+    const act = !mine ? '' : live ? iconBtn('stop', 'Stop', { size: 'sm', act: 'work-stop', data: { id: w.id } }) : iconBtn('more', 'More', { size: 'sm', menu: 'work-card-more', data: { id: w.id } });
+    return `<li class="wl-card" data-reveal-root${live ? ` data-work="${esc(w.id)}"` : ''}>
+      <div class="wl-card__head"><span class="${cx('wl-card__kind', 'tt--' + (KIND_LOOK[w.kind] || 'purple'))}" aria-hidden="true">${ic(k.icon || 'sparkles')}</span>${cardStatus(w)}${act ? `<span class="wl-card__acts reveal-on-hover">${act}</span>` : ''}</div>
+      <a class="wl-card__title" href="#/work/${esc(w.id)}${o.from ? '?from=' + esc(o.from) : ''}" translate="no">${esc(shownTitle(w))}</a>
+      <div class="wl-card__meta"><span>${esc(k.label || 'Work')}</span><span aria-hidden="true"> · </span><span>${esc(rel(w.updated))}</span></div>
+    </li>`;
+  }
+  /** The card's one pill, from the work's real state: the run's live step (the chat's orbiting dots and sweeping label),
+      Not created; a quiz: Draft / Published for its space's staff, else where the viewer stands (their score, the
+      question they are on, Not taken); a draft in review, changes requested, approved. Nothing when the state only
+      repeats the kind (a draft's Draft) or there is none (a study guide, a review). */
+  function cardStatus(w) {
+    if (w.status === 'generating') {
+      const step = X.flow.current(w.gen?.steps);
+      return `<span class="wl-pill--live chat-steps__live">${X.flow.THINK}<span class="chat-steps__label truncate">${step ? X.flow.labelHtml(step) + (step.count ? ' ' + X.flow.countHtml(step) : '') : `<span>${esc(said(w, 'making') || 'Generating')}</span>`}</span></span>`;
     }
-    return `<a class="card card--action wl-card" href="#/work/${esc(w.id)}${o.from ? '?from=' + esc(o.from) : ''}">
-      <span class="${cx('wl-card__thumb', tone && 'tt--' + tone)}">${pic}</span>
-      <span class="wl-card__body"><span class="wl-card__title">${esc(shownTitle(w))}</span>
-      <span class="wl-card__meta">${cardMeta(w, o)}${statusChip(w)}</span></span>
-    </a>`;
+    if (w.status === 'failed') return chip('Not created', { tone: 'danger', icon: 'alert-circle' });
+    if (w.kind === 'quiz' && !isSpaceStaff(spaceById(w.space))) {
+      const s = kindOf(w).standing?.(w);
+      return s ? chip(s.label, { tone: s.tone, dot: true }) : '';
+    }
+    const s = STATUS.work[w.status];
+    return s && s[1] !== WORK_KINDS[w.kind]?.label ? status('work', w.status) : '';
   }
-  /** Kind · space · by whom · updated, under a card's title. */
-  function cardMeta(w, o = {}) {
-    const sp = !o.hideSpace && spaceById(w.space), k = kindOf(w);
-    const label = (() => { try { return k.cardLabel?.(w) || k.label; } catch (_) { return k.label; } })();
-    const meta = [esc(label), sp && esc(sp.code || sp.name), o.owner && !isOwner(w) && esc(`by ${actorName(w.owner)}`), esc(rel(w.updated))].filter(Boolean).join('<span aria-hidden="true">·</span>');
-    return `${ic(k.icon || 'sparkles', 'i-xs')}${meta}`;
-  }
-  /** A card for work still being made: in place of the picture, the run's live step (features/flow.js, compact: the
-      step and the dots) and the owner's Stop; the title opens the page. */
-  function liveCard(w, o = {}) {
-    const stop = isOwner(w) ? btn('Stop', { v: 'ghost', size: 'sm', icon: 'stop', act: 'work-stop', data: { id: w.id } }) : '';
-    return `<div class="card wl-card wl-card--live" data-id="${esc(w.id)}">
-      <div class="wl-card__thumb wl-card__thumb--live">${X.flow.rail(w.gen?.steps, { compact: true, fallback: said(w, 'making') || 'Generating' })}${stop}</div>
-      <a class="wl-card__body" href="#/work/${esc(w.id)}${o.from ? '?from=' + esc(o.from) : ''}"><span class="wl-card__title">${esc(shownTitle(w))}</span>
-      <span class="wl-card__meta">${cardMeta(w, o)}</span></a>
-    </div>`;
-  }
-  const workGrid = (list, o) => `<div class="wl-grid">${list.map(w => workCard(w, o)).join('')}</div>`;
-  /** What a piece of my work waits on from me: a draft sent back, or the kind's own (a quiz left halfway, made but not
-      taken, or still open for me). A run still going is not waiting: it shows in In progress. */
-  function waitingOf(w) {
-    if (w.status === 'generating') return null;
-    if (w.status === 'changes' && isOwner(w)) return { state: 'Changes requested', detail: ['A reviewer asked for changes'], action: 'Revise' };
-    try { return kindOf(w).waiting?.(w) || null; } catch (_) { return null; }
-  }
-  function nextCard(w, x) {
-    return `<a class="card card--action wl-next" href="#/work/${esc(w.id)}">
-      <span class="wl-next__head">${tile(w, 'sm')}<span class="wl-next__state">${esc(x.state)}</span></span>
-      <span class="wl-next__title">${esc(shownTitle(w))}</span>
-      <span class="wl-next__detail">${x.detail.map(p => `<span>${esc(p)}</span>`).join('<span aria-hidden="true"> · </span>')}</span>
-      ${x.pct != null ? `<span class="wl-bar" aria-hidden="true"><span style="width:${Math.round(x.pct * 100)}%"></span></span>` : ''}
-      <span class="wl-next__go">${esc(x.action)}${ic('arrow-right', 'i-sm')}</span>
-    </a>`;
-  }
+  /* The card's ⋯: what its owner does to a work without opening it. */
+  MENUS['work-card-more'] = el => {
+    const w = workById(el.dataset.id); if (!w || !isOwner(w)) return [];
+    const chat = w.conv && convById(w.conv) ? [{ label: 'Open the conversation', icon: 'message', run: () => go('/chat/' + w.conv) }, { sep: true }] : [];
+    return [...chat, { label: 'Delete', icon: 'trash', danger: true, run: () => remove(w, { leave: false }) }];
+  };
+  const workGrid = (list, o) => `<ul class="wl-grid">${list.map(w => gridCard(w, o)).join('')}</ul>`;
+  /** The cards while the list loads: the same cards (the icon square, two title lines, the meta line), so nothing moves when they land. */
+  const gridSkeleton = (n = 8) => `<ul class="wl-grid" aria-busy="true" aria-label="Loading">${Array.from({ length: n }, (_, i) => `<li class="wl-card wl-card--skel"><div class="wl-card__head"><span class="skeleton wl-card__kind"></span></div><span class="wl-card__title"><span class="skeleton skeleton--text" style="width:${82 + (i * 7) % 16}%"></span><span class="skeleton skeleton--text" style="width:${38 + (i * 13) % 30}%"></span></span><span class="wl-card__meta"><span class="skeleton skeleton--text" style="width:${44 + (i * 11) % 20}%"></span></span></li>`).join('')}</ul>`;
 
   /* ═══════════════ Citations (shared drawer) ═══════════════ */
   function cite(c, n) {
@@ -182,42 +160,15 @@
   const sourceLine = w => kindOf(w).sourceLine?.(w) || plural((w.sources || []).length, 'source');
 
   /* ═══════════════ Materials ═══════════════ */
-  const usable = d => d.status === 'ready' || d.status === 'outdated';
-  /** Documents grouped by collection: the space's materials (its bases, then documents linked from other bases), plus My files for private work. */
-  function docGroups(sp, mine) {
-    const kbs = sp ? (sp.kbs || []).map(kbById) : visibleKbs().filter(k => !k.personal);
-    if (mine || !sp) kbs.push(...visibleKbs().filter(k => k.personal));
+  /** Documents grouped by collection: the space's materials (its bases, then documents linked from other bases); without a space, every collection I can read, My files included. */
+  function docGroups(sp) {
+    const kbs = sp ? (sp.kbs || []).map(kbById) : [...visibleKbs().filter(k => !k.personal), ...visibleKbs().filter(k => k.personal)];
     const groups = [...new Set(kbs)].filter(k => k && !k.archived && canReadKb(k)).map(kb => ({ name: kb.name, docs: docsIn(kb.id) }));
     const linked = sp && X.spaceLinkedDocs ? X.spaceLinkedDocs(sp) : [];
     if (linked.length) groups.push({ name: 'Linked from other collections', docs: linked });
     return groups.filter(g => g.docs.length);
   }
-  const docsForSpace = (sp, o = {}) => docGroups(sp, o.mine).flatMap(g => g.docs);
-  const privateFlow = wf => WORKFLOWS[wf]?.audience === 'member';
-  /** Checklist of documents for f.space (f = a view-state bucket with docs:{id:true}, q). o.max: how many the workflow can use (the counter says so). */
-  function sourcePicker(f, o = {}) {
-    const sp = spaceById(f.space), uiKey = o.uiKey || 'workNew';
-    const groups = docGroups(sp, o.mine ?? privateFlow(f.workflow));
-    if (!groups.length) return emptyState({ icon: 'files', title: 'No materials here yet', desc: sp ? `${esc(sp.name)} has no documents you can read.` : 'Add documents to a collection first.', boxed: true, compact: true });
-    const q = (f.q || '').trim().toLowerCase();
-    const shown = groups.map(g => ({ ...g, docs: g.docs.filter(d => !q || d.name.toLowerCase().includes(q)) })).filter(g => g.docs.length);
-    const pickable = shown.flatMap(g => g.docs).filter(usable);
-    const on = pickable.filter(d => f.docs[d.id]).length;
-    const all = groups.flatMap(g => g.docs), n = all.filter(d => f.docs[d.id]).length, over = o.max && n > o.max;
-    const count = o.max ? `${n ? `${fmtNum(n)} selected` : 'None selected'} · up to ${fmtNum(o.max)}` : n ? `${fmtNum(n)} selected` : 'None selected';
-    const head = `<div class="work-pick__bar">${needsTools(all.length, uiKey) ? searchField({ uiKey, placeholder: 'Search documents' }) : ''}<span class="grow"></span><span class="${cx('t-sm num', over ? 'work-pick__over' : 'muted')}" aria-live="polite">${count}</span></div>
-      ${pickable.length ? `<div class="work-pick__all">${checkbox({ label: q ? 'Select all matches' : 'Select all', checked: on && on === pickable.length, indeterminate: on && on < pickable.length, act: 'work-doc-all', data: { ids: pickable.map(d => d.id).join(','), ui: uiKey } })}</div>` : ''}`;
-    const body = shown.length ? shown.map(g => `<div class="work-pick__group"><div class="t-label">${esc(g.name)}</div><div class="work-pick__list">${g.docs.map(d => {
-      const ok = usable(d);
-      return `<div class="work-pick__doc ${f.docs[d.id] ? 'is-on' : ''}">${checkbox({ label: `<span class="work-pick__name">${fileIcon(d.type, 'sm')}<span class="truncate">${esc(d.name)}</span></span>`, checked: !!f.docs[d.id], disabled: !ok, act: 'work-doc-toggle', data: { id: d.id, ui: uiKey } })}<span class="work-pick__meta">${ok ? `${plural(d.pages, 'page')}` : status('doc', d.status)}</span></div>`;
-    }).join('')}</div></div>`).join('') : `<div class="t-sm muted work-pick__none">No documents match “${esc(f.q)}”.</div>`;
-    return `<div class="work-pick">${head}${body}</div>`;
-  }
-  A['work-doc-toggle'] = el => { const f = ui(el.dataset.ui || 'workNew'); f.docs ??= {}; f.docs[el.dataset.id] = !f.docs[el.dataset.id]; if (!f.docs[el.dataset.id]) delete f.docs[el.dataset.id]; f.err = ''; refresh(); };
-  A['work-doc-all'] = el => {
-    const f = ui(el.dataset.ui || 'workNew'); f.docs ??= {}; const ids = el.dataset.ids.split(',').filter(Boolean);
-    const all = ids.every(id => f.docs[id]); ids.forEach(id => { if (all) delete f.docs[id]; else f.docs[id] = true; }); f.err = ''; refresh();
-  };
+  const docsForSpace = sp => docGroups(sp).flatMap(g => g.docs);
 
   /* ═══════════════ Exports ═══════════════ */
   const srcNames = w => (w.sources || []).map(id => docById(id)?.name).filter(Boolean);
@@ -237,7 +188,8 @@
   /** Download as a named action with one menu (Word · PDF), for kinds whose download is a page action (`ownDownload`). */
   const downloadBtn = w => btn('Download', { v: 'secondary', icon: 'download', menu: 'work-dl', data: { id: w.id } });
   MENUS['work-dl'] = el => { const w = workById(el.dataset.id); return w ? [{ label: 'Word', icon: 'file-text', run: () => download(w, 'word') }, { label: 'PDF', icon: 'file', run: () => download(w, 'pdf') }] : []; };
-  const save = w => { w.updated = Date.now(); persist(); };
+  /** A change is saved at once, and lands in the work's copy in My files (features/library.js). */
+  const save = w => { w.updated = Date.now(); X.myFiles?.work(w); persist(); };
 
   /* ═══════════════ Generation (simulated) ═══════════════
      A run is what WatchOperation streams (api_design.md › Operations): its steps — READ each document, SEARCH the
@@ -270,6 +222,8 @@
     steps.push({ kind: 'SAVE' });
     return steps;
   }
+  /** Is the work on screen — its page, or a card that shows its run (a Work list card, a chat thread's card)? */
+  const onScreen = w => viewing(w) || !!document.querySelector(`[data-work="${CSS.escape(w.id)}"]`);
   /** Plays a plan for `w`: the steps land on w.gen.steps (replaced by name), the percent on w.gen.pct; a step that
       starts is announced; `onDone(error)` ends the run. The prototype's Error page state fails the first step after the
       reads. A page reopened mid-run skips the steps already done; a kind that plans only what is left (`o.fresh`, a
@@ -287,18 +241,19 @@
         X.ops.upsert(g.steps, ev.step);
         o.onStep?.(ev.step, steps[ev.index]);
         if (!was && viewing(w)) srAnnounce(X.flow.stepLabel(ev.step));
-      } else { running.delete(w.id); onDone(ev.error); return; }
-      persist(); if (viewing(w) || $(`.wl-card--live[data-id="${w.id}"]`)) refresh();
+      } else { running.delete(w.id); const shown = onScreen(w); onDone(ev.error); if (shown && !viewing(w)) refresh(); return; }
+      persist(); if (onScreen(w)) refresh();
     });
     running.set(w.id, handle);
   }
-  /** Starts a piece of work and opens it; `quiet` keeps the page (the chat's create_quiz: its card opens it). `autoTitle`:
-      the title was made from the sources' names (false: the person's own words, kept as typed). */
-  function create({ kind, workflow, title, space, sources = [], options = {}, quiet = false, autoTitle = true }) {
+  /** Starts a piece of work and opens it; `quiet` keeps the page (a chat turn's create_quiz / create_report: its card in
+      the thread opens it). `autoTitle`: the title was made from the sources' names (false: the person's own words, kept
+      as typed). `conv`: the conversation that made it — where it is changed by saying so. */
+  function create({ kind, workflow, title, space, sources = [], options = {}, quiet = false, autoTitle = true, conv = null }) {
     const wf = WORKFLOWS[workflow];
     kind = kind || wf?.kind;
     const w = {
-      id: uid('w'), kind, workflow, title: title || kindOf(kind).label, autoTitle, space: space || null, owner: me().id, status: 'generating',
+      id: uid('w'), kind, workflow, title: title || kindOf(kind).label, autoTitle, space: space || null, owner: me().id, status: 'generating', ...(conv ? { conv } : {}),
       visibility: wf?.audience === 'staff' && space ? 'space' : 'private', created: Date.now(), updated: Date.now(), sources: [...sources], options: { ...options }, data: {}, gen: { pct: 0, started: Date.now(), fail: S.pageState === 'error' },
     };
     works().unshift(w);
@@ -334,6 +289,7 @@
     w.status = init || (WORKFLOWS[w.workflow]?.audience === 'staff' ? 'draft' : 'ready');
     if (viewing(w)) made.set(w.id, { ms: Date.now() - (w.gen?.started || w.created), at: Date.now(), steps: w.gen?.steps || [] });
     delete w.gen; delete w.fail; w.updated = Date.now(); running.delete(w.id);
+    X.myFiles?.work(w);
     audit(`Created ${k.noun || 'work'}`, w.title);
     persist();
     if (viewing(w)) { refresh(); srAnnounce(madeLine(w)); if (!k.quietReady) toast(w.status === 'draft' && w.kind === 'quiz' ? 'Quiz ready — review it before you publish' : `${k.label || 'Work'} ready`); }
@@ -384,20 +340,23 @@
   A['work-run-open'] = el => { const u = runUi(); u.open[el.dataset.id] = !u.open[el.dataset.id]; refresh(); };
   /* The time so far, a second at a time, in place (never announced). */
   /** Not created: the request, then the assistant's line says why — an error or a stop (Try again keeps everything) or
-      too little to work from (add documents first). */
+      too little to work from (add documents first). Work made in a conversation goes back to it (*Back to the
+      conversation*: say what to change); older work in a mode's kind goes back to New chat in that mode (*Change setup* /
+      *Add documents*); work no mode makes (a review, a study guide) only tries again. */
   function failState(w, ctx) {
-    const thin = w.fail === 'thin', stopped = w.fail === 'stopped', mine = ctx.isOwner;
+    const thin = w.fail === 'thin', stopped = w.fail === 'stopped', mine = ctx.isOwner, M = X.chatModes, chat = !!(w.conv && convById(w.conv)), back = chat || !!M?.forKind(M.kindOfWork(w));
     const why = stopped ? '' : !thin ? 'Something went wrong on our side. Your setup is kept: try again, or change it first.'
       : (w.sources || []).length ? 'They don’t hold enough to work from. Add documents with more on the topic, then try again.' : 'Add a document on it, or try another topic.';
     const again = mine && !thin ? btn('Try again', { v: 'primary', size: 'sm', icon: 'retry', act: 'work-retry', data: { id: w.id } }) : '';
-    const setup = mine ? btn(thin ? 'Add documents' : 'Change setup', { v: thin ? 'primary' : 'secondary', size: 'sm', icon: thin ? 'plus' : 'sliders', act: 'work-setup', data: { id: w.id } }) : '';
+    const setup = !mine || !back ? '' : chat ? btn('Back to the conversation', { v: thin ? 'primary' : 'secondary', size: 'sm', icon: 'message', act: 'work-setup', data: { id: w.id } })
+      : btn(thin ? 'Add documents' : 'Change setup', { v: thin ? 'primary' : 'secondary', size: 'sm', icon: thin ? 'plus' : 'sliders', act: 'work-setup', data: { id: w.id } });
     return `<section class="work-run" aria-label="${esc(failTitle(w))}">${requestHtml(w)}
       <div class="chat-flow work-run__flow"><div class="${cx('chat-flow__item is-work chat-step', !stopped && 'is-bad')}" role="${stopped ? 'status' : 'alert'}">${ic(stopped ? 'stop' : thin ? 'files' : 'alert-circle', 'i-sm')}<div class="grow"><span class="medium">${esc(failTitle(w))}</span>${why ? `<p class="work-run__why">${esc(why)}</p>` : ''}</div></div></div>
       ${again || setup ? `<div class="work-run__acts">${again}${setup}</div>` : ''}
     </section>`;
   }
-  /** Where the work was set up (New chat's job), with its documents and options back in place. */
-  const backToSetup = w => (X.chatModes?.modeOf(w) && X.chatModes.isOn(X.chatModes.modeOf(w)) ? X.chatModes.restore(w) : go('/work'));
+  /** Where the work is changed: the conversation that made it, else New chat in its mode with its documents and space. */
+  const backToSetup = w => X.chatModes.restore(w);
   /* Stop: the run ends where it is (the server cancels its operation); the work stays, Stopped, with its setup. A kind
      that saves as it goes keeps what is written instead (`stop`: a report with its outline saved). */
   A['work-stop'] = el => {
@@ -415,208 +374,38 @@
     return `<div class="work-journey"><ol class="work-steps work-steps--icons" aria-label="Progress">${steps.map(([icon, label], i) => `<li class="work-steps__item ${i < cur ? 'is-done' : i === cur ? 'is-current' : ''}" ${i === cur ? 'aria-current="step"' : ''}><span class="work-steps__btn"><span class="work-steps__dot">${ic(i < cur ? 'check' : icon)}</span><span class="work-steps__label">${esc(label)}</span></span></li>`).join(line)}</ol>
       <p class="work-journey__now" aria-hidden="true">${ic(steps[cur][0], 'i-sm')}<span class="medium">${esc(steps[cur][1])}</span><span class="muted">Step ${cur + 1} of ${steps.length}</span></p></div>`;
   }
-  /** A quiet way on, under a result: the same documents in New chat's other jobs. Never competes with the page's primary. */
+  /** A quiet way on, under a result: the same documents in New chat's other modes that make work. Never competes with the page's primary. */
   function continueLine(w) {
-    // A job the page's primary already offers (a comparison's "Draft from this review") isn't repeated here.
-    const skip = kindOf(w).nextSkip || [], next = isOwner(w) ? (X.chatModes?.nextModes(w) || []).filter(x => !skip.includes(x.mode)) : [];
+    // A kind the page's primary already offers (a comparison's "Draft from this review") isn't repeated here.
+    const skip = kindOf(w).nextSkip || [], next = isOwner(w) ? (X.chatModes?.nextModes(w) || []).filter(x => !skip.includes(x.kind)) : [];
     if (!next.length) return '';
-    return `<nav class="work-next" aria-label="Use these documents"><span class="work-next__label">Use these documents to</span>${next.map(x => `<a class="work-next__link" href="#${esc(x.href)}">${ic(x.icon, 'i-sm')}<span>${esc(x.label)}</span></a>`).join('')}</nav>`;
-  }
-
-  /* ═══════════════ Start a workflow ═══════════════ */
-  let wnStale = true;
-  window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#/work/new')) wnStale = true; });
-  A['work-start'] = el => {
-    const d = el?.dataset || {};
-    const q = Object.fromEntries(Object.entries({ workflow: d.workflow, space: d.space, docs: d.docs, title: d.title, from: d.from }).filter(([, v]) => v));
-    wnStale = true;
-    const qs = new URLSearchParams(q).toString();
-    go('/work/new' + (qs ? '?' + qs : ''));
-  };
-  MENUS['work-new'] = el => workflowsFor(spaceById(el.dataset.space)).map(f => ({ label: f.label, icon: f.icon, run: () => A['work-start']({ dataset: { workflow: f.id, space: el.dataset.space } }) }));
-  function flowCards(flows, act, data = {}) {
-    return `<div class="work-flows">${flows.map(f => `<button type="button" class="card card--action work-flow" data-act="${act}" ${dataAttrs({ workflow: f.id, ...data })}>${itemIcon(f.icon, 'accent')}<span class="work-flow__body"><span class="work-flow__title">${esc(f.label)}</span><span class="work-flow__desc">${esc(f.desc)}</span></span></button>`).join('')}</div>`;
+    return `<nav class="work-next" aria-label="Use these documents"><span class="work-next__label">Use these documents to</span>${next.map(x => `<a class="work-next__link" href="#${esc(x.href)}">${ic('message-plus', 'i-sm')}<span translate="no">${esc(x.label)}</span></a>`).join('')}</nav>`;
   }
 
   /* ═══════════════ /work ═══════════════ */
-  function firstRun(flows) {
-    if (!flows.length) return emptyState({ icon: 'sparkles', title: 'Nothing to make here yet', desc: hasModule('spaces') ? 'Work starts from a space’s materials. Join a course, group or team to begin.' : 'Ask an admin to turn on workflows for this workspace.', actions: hasModule('spaces') ? btn('Browse spaces', { v: 'primary', href: '/spaces' }) : '', boxed: true });
-    return `<div class="work-intro"><div class="t-heading">Turn your materials into finished work</div><p class="t-sm muted mt-4">Pick what you need and the documents to use. Every part cites the page it came from.</p></div>${flowCards(flows, 'work-start')}`;
-  }
-  /** New: one workflow is a direct button; several open a menu. */
-  const newButton = (flows, space) => flows.length === 1
-    ? btn(flows[0].label, { v: 'primary', icon: flows[0].icon, act: 'work-start', data: { workflow: flows[0].id, space } })
-    : btn('New', { v: 'primary', icon: 'plus', iconRight: 'chevron-down', menu: 'work-new', data: { space } });
-  /** "Worth reviewing": what the results say, one row each, at most three — topics I keep missing in my practice (from my
-      latest try at each quiz) with Practise this, and for those who teach, a question their class keeps missing. */
-  function reviewSection() {
-    const R = X.quizReview; if (!R) return '';
-    const weak = R.weakTopics(), practice = X.chatModes?.isOn('practice');
-    const bar = r => `<span class="wl-weak__bar" aria-hidden="true"><span style="width:${Math.round(r * 100)}%"></span></span>`;
-    const row = (name, r, num, note, action) => `<li class="wl-weak__row"><span class="wl-weak__main"><span class="wl-weak__name">${name}</span><span class="wl-weak__note">${note}</span></span>${bar(r)}<span class="wl-weak__num num">${esc(num)}</span><span class="wl-weak__act">${action}</span></li>`;
-    const rows = [
-      ...weak.rows.map(t => row(`<span translate="no">${esc(t.topic)}</span>`, t.right / t.total, `${t.right}/${t.total} right`, esc(`${plural(t.missed, 'question')} missed in ${plural(t.quizzes, 'quiz', 'quizzes')}`),
-        practice && t.docs.length ? btn('Practise this', { v: 'secondary', size: 'sm', icon: 'target', href: `/chat?mode=practice&doc=${t.docs.slice(0, 5).join(',')}&q=${encodeURIComponent(t.topic)}` }) : '')),
-      ...R.classMisses().map(x => row(`<span>${esc(`Question ${x.n}`)}</span> · <span translate="no">${esc(shownTitle(x.w))}</span>`, x.rate, `${Math.round(x.rate * 100)}% right`, `<span translate="no">${esc(x.q.q)}</span>`,
-        btn('See results', { v: 'secondary', size: 'sm', href: `/work/${x.w.id}?tab=results` }))),
-    ].slice(0, 3);
-    if (!rows.length) return '';
-    const desc = weak.rows.length ? `From your latest try at ${plural(weak.quizzes, 'quiz', 'quizzes')}` : 'From your class’s answers';
-    return `<section class="${cx('section', arrival())}" aria-labelledby="wl-weak-h"><div class="section__header"><div><h2 class="section__title" id="wl-weak-h">Worth reviewing</h2><p class="section__description">${esc(desc)}</p></div></div><ul class="card wl-weak">${rows.join('')}</ul></section>`;
-  }
-  /** Make something new: every template the server lists whose job is on here (the report types in Report, the quiz
-      templates in Practice), as compact tiles in one row that scrolls sideways; each opens New chat with that template
-      chosen (`template=<key>`). Nothing when neither job is on or the server lists none. It shows once the work list is
-      known and has work (the first-run screen has no row), so the page's loading state holds only the cards' skeleton.
-      The prototype's reads land together; the web reserves the row with skeleton tiles if the templates are still
-      loading when the list lands (DESIGN_SYSTEM.md › Loading and arrival). */
-  function makeRow() {
-    const C = X.chatExamples, M = X.chatModes; if (!C || !M) return '';
-    const mode = t => (t.kind === 'DRAFT' ? 'report' : 'practice');
-    const list = (D.templates || []).filter(t => M.isOn(mode(t)));
-    if (!list.length) return '';
-    const tiles = list.map((t, i) => `<a class="tt-link" href="#/chat?mode=${mode(t)}&template=${esc(t.key)}">${C.templateTile(C.templateLook(t, i))}<span class="tt-link__label" translate="no">${esc(C.txt(t.title))}</span></a>`).join('');
-    return `<section class="${cx('section', 'wl-make', arrival())}" aria-labelledby="wl-make-h"><h2 class="wl-make__title" id="wl-make-h">Make something new</h2><div class="wl-make__row">${tiles}</div></section>`;
-  }
-  /** /work — come back to what you made: Make something new (the templates, each a way into New chat), then cards grouped
-      by state, a section only when it has something. In progress (runs still going, each with its live step and Stop) ·
-      Continue (what waits on you, at most three) · Worth reviewing (what your results say) · Ready (my work, done or not
-      created) · Shared with me. The toolbar (search, type, space) only with seven items or more; searching or filtering
-      shows only the grouped cards. */
+  /** /work — come back to what you made: one header row (the title; search and *Create new*, which opens New chat —
+      where work is made), then the cards, newest first. They are grouped by state — In progress (my runs still going) ·
+      Ready (the rest of mine) · Shared with me — only when more than one group has cards; otherwise one grid without a
+      heading. Search shows once there is work; it matches titles, and the grid shows what matches. No work yet: one line
+      saying what is made in New chat shows up here. */
   P.work = () => {
-    const u = ui('workList');
-    const flows = workflowsFor();
-    const vis = worksVisible();
-    const head = pageHeader({ title: 'Work', actions: flows.length ? newButton(flows) : '' });
-    const kindOpts = [...new Set(vis.map(w => w.kind))].map(k => [k, kindOf(k).label]);
-    const spaceOpts = [...new Set(vis.map(w => w.space).filter(Boolean))].map(id => [id, spaceById(id)?.name || id]);
-    const tools = needsTools(vis.length, 'workList', ['kind', 'space']);
+    const u = ui('workList'), vis = worksVisible();
+    const search = vis.length || u.q ? searchField({ uiKey: 'workList', placeholder: 'Search work', cls: 'wl-search' }) : '';
+    const head = pageHeader({ title: 'Work', actions: search + btn('Create new', { v: 'primary', icon: 'plus', act: 'chat-new' }) });
     // worksVisible() is newest first, the order people come back to work in.
-    const rows = vis.filter(w => matchesQ('workList', w.title, summary(w), spaceById(w.space)?.name) && (!u.kind || w.kind === u.kind) && (!u.space || w.space === u.space));
-    // The sections already show how many there are; a count only helps while filtering.
-    const filtering = !!u.q || !!u.kind || !!u.space;
-    const toolbar = tools ? `<div class="${cx('toolbar', arrival())}">${searchField({ uiKey: 'workList', placeholder: 'Search work' })}${kindOpts.length > 1 ? filterButton('Type', 'workList', 'kind', kindOpts) : ''}${spaceOpts.length > 1 ? filterButton('Space', 'workList', 'space', spaceOpts) : ''}${clearFilters('workList', ['kind', 'space'])}${filtering ? `<span class="toolbar__end t-sm muted num">${plural(rows.length, 'item')}</span>` : ''}</div>` : '';
-    const section = (id, title, inner, desc = '') => (inner ? `<section class="${cx('section', 'wl-group', arrival())}" aria-labelledby="wl-${id}-h"><div class="section__header"><div><h2 class="section__title" id="wl-${id}-h">${esc(title)}</h2>${desc ? `<p class="section__description">${esc(desc)}</p>` : ''}</div></div>${inner}</section>` : '');
-    /** The grouped cards: In progress (mine, still being made) · Ready (the rest of mine) · Shared with me. */
+    const rows = vis.filter(w => matchesQ('workList', shownTitle(w)));
     const groups = list => {
-      const live = list.filter(w => w.status === 'generating' && isOwner(w)), ready = list.filter(w => w.status !== 'generating' && isOwner(w)), shared = list.filter(w => !isOwner(w));
-      return section('live', 'In progress', live.length ? workGrid(live) : '') + section('ready', 'Ready', ready.length ? workGrid(ready) : '') + section('shared', 'Shared with me', shared.length ? workGrid(shared, { owner: true }) : '');
+      const sets = [['live', 'In progress', list.filter(w => w.status === 'generating' && isOwner(w))], ['ready', 'Ready', list.filter(w => w.status !== 'generating' && isOwner(w))], ['shared', 'Shared with me', list.filter(w => !isOwner(w))]].filter(s => s[2].length);
+      if (sets.length < 2) return `<div class="${arrival()}">${workGrid(list)}</div>`;
+      return sets.map(([id, title, cards]) => `<section class="${cx('section', 'wl-group', arrival())}" aria-labelledby="wl-${id}-h"><div class="section__header"><h2 class="section__title" id="wl-${id}-h">${esc(title)}</h2></div>${workGrid(cards)}</section>`).join('');
     };
+    const firstRun = () => `<p class="${cx('wl-first', arrival())}">Nothing here yet. What you make in New chat shows up here.</p>`;
     const body = gate({
-      loading: () => `<div class="wl-grid">${Array.from({ length: 6 }, () => '<span class="card wl-card wl-card--skel"><span class="skeleton wl-card__thumb"></span><span class="wl-card__body"><span class="skeleton skeleton--line" style="width:80%"></span><span class="skeleton skeleton--line" style="width:45%"></span></span></span>').join('')}</div>`,
-      empty: () => firstRun(flows),
-      ok: () => {
-        if (!vis.length) return firstRun(flows);
-        if (!rows.length) return toolbar + noMatches('workList', ['kind', 'space'], 'work');
-        if (filtering) return toolbar + groups(rows);
-        const waiting = vis.map(w => ({ w, x: waitingOf(w) })).filter(o => o.x).slice(0, 3);
-        const next = section('next', 'Continue', waiting.length ? `<div class="wl-nexts">${waiting.map(o => nextCard(o.w, o.x)).join('')}</div>` : '');
-        const [live, rest] = [rows.filter(w => w.status === 'generating' && isOwner(w)), rows.filter(w => !(w.status === 'generating' && isOwner(w)))];
-        return makeRow() + section('live', 'In progress', live.length ? workGrid(live) : '') + next + reviewSection() + toolbar + groups(rest);
-      },
+      loading: () => gridSkeleton(),
+      empty: firstRun,
+      ok: () => (!vis.length ? firstRun() : rows.length ? groups(rows) : noMatches('workList', [], 'work')),
     });
     return `<div class="page page--wide wl-page">${head}${body}</div>`;
-  };
-
-  /* ═══════════════ /work/new ═══════════════ */
-  /** Spaces where the caller can run this workflow. */
-  const wnSpaces = wf => mySpaces().filter(sp => workflowsFor(sp).some(x => x.id === wf));
-  const allowsNoSpace = wf => WORKFLOWS[wf] && !WORKFLOWS[wf].spaceTypes;
-  const wnDocs = f => docsForSpace(spaceById(f.space), { mine: privateFlow(f.workflow) }).filter(d => f.docs[d.id] && usable(d));
-  function wnInit(query) {
-    const wf = workflowsFor().some(x => x.id === query.workflow) ? query.workflow : '';
-    const f = S.ui.workNew = { workflow: wf, space: '', docs: {}, q: '', opts: query.from ? { from: query.from } : {}, title: query.title || '', titleTouched: !!query.title, step: 1, err: '' };
-    if (!wf) return f;
-    const spaces = wnSpaces(wf);
-    f.space = spaces.some(s => s.id === query.space) ? query.space : spaces[0]?.id || '';
-    const ok = new Set(docsForSpace(spaceById(f.space), { mine: privateFlow(wf) }).filter(usable).map(d => d.id));
-    (query.docs || '').split(',').filter(id => ok.has(id)).forEach(id => (f.docs[id] = true));
-    // Arriving with picked documents skips to options, unless the pick needs fixing first (then step 2 says why).
-    f.err = Object.keys(f.docs).length ? docsError(f) : '';
-    f.step = Object.keys(f.docs).length && query.space && !f.err ? 3 : 2;
-    if (f.step === 3) wnDefaultTitle(f);
-    return f;
-  }
-  const wnCtx = f => ({ workflow: f.workflow, space: f.space || null, sources: wnDocs(f).map(d => d.id), options: f.opts });
-  function wnDefaultTitle(f) {
-    if (f.titleTouched) return;
-    const k = kindOf(WORKFLOWS[f.workflow]?.kind);
-    try { f.title = k.title?.(wnCtx(f)) || WORKFLOWS[f.workflow].label; } catch (_) { f.title = WORKFLOWS[f.workflow].label; }
-  }
-  function stepper(f) {
-    const wf = WORKFLOWS[f.workflow];
-    const steps = [['Type', wf?.label || ''], ['Documents', f.step > 2 ? plural(wnDocs(f).length, 'document') : ''], ['Options', '']];
-    return `<ol class="work-steps" aria-label="Steps">${steps.map(([label, meta], i) => {
-      const s = i + 1, st = s < f.step ? 'is-done' : s === f.step ? 'is-current' : '';
-      const inner = `<span class="work-steps__dot">${s < f.step ? ic('check') : s}</span><span class="work-steps__text"><span class="work-steps__label">${label}</span>${meta ? `<span class="work-steps__meta truncate">${esc(meta)}</span>` : ''}</span>`;
-      return `<li class="work-steps__item ${st}" ${s === f.step ? 'aria-current="step"' : ''}>${s < f.step ? `<button type="button" class="work-steps__btn" data-act="wn-step" data-step="${s}">${inner}</button>` : `<span class="work-steps__btn">${inner}</span>`}</li>`;
-    }).join('<li class="work-steps__line" aria-hidden="true"></li>')}</ol>`;
-  }
-  P.workNew = ({ query }) => {
-    if (wnStale || !S.ui.workNew) { wnInit(query); wnStale = false; }
-    const f = S.ui.workNew, wf = WORKFLOWS[f.workflow];
-    crumbs([{ label: 'Work', to: '/work' }, { label: 'New' }]);
-    const flows = workflowsFor();
-    const head = pageHeader({ title: wf ? wf.label : 'New work' });
-    let body = '', foot = '';
-    const cancel = btn('Cancel', { v: 'ghost', act: 'wn-cancel' });
-    if (f.step === 1 || !wf) {
-      body = `<h2 class="work-q">What do you want to make?</h2>${flows.length ? flowCards(flows, 'wn-flow') : firstRun(flows)}`;
-      foot = `<div class="work-new__foot">${cancel}</div>`;
-    } else if (f.step === 2) {
-      const spaces = wnSpaces(f.workflow);
-      const opts = [...(allowsNoSpace(f.workflow) ? [['', 'No space — any knowledge I can read']] : []), ...spaces.map(s => [s.id, s.name + (s.code ? ` · ${s.code}` : '')])];
-      const spaceField = opts.length ? field({ id: 'wn-space', label: 'Space', control: select({ id: 'wn-space', value: f.space, options: opts, change: 'wn-space' }) }) : '';
-      const pick = (!opts.length) ? emptyState({ icon: 'layers', title: `No space where you can make a ${wf.label.toLowerCase()}`, desc: 'Join a space first. Its materials are what the assistant works from.', actions: btn('Browse spaces', { href: '/spaces' }), boxed: true, compact: true }) : sourcePicker(f, { max: maxFor(f) });
-      body = `<h2 class="work-q">From which materials?</h2>${spaceField}<div class="field mt-16"><span class="label">Documents<span class="label__req" aria-hidden="true">*</span></span>${pick}${f.err ? `<div class="field-error" role="alert">${ic('alert-circle')}<span>${esc(f.err)}</span></div>` : ''}</div>`;
-      foot = `<div class="work-new__foot">${btn('Back', { icon: 'arrow-left', act: 'wn-step', data: { step: 1 } })}<span class="grow"></span>${cancel}${opts.length ? btn('Continue', { v: 'primary', act: 'wn-next' }) : ''}</div>`;
-    } else {
-      const k = WORK_KINDS[wf.kind], ctx = wnCtx(f), sp = spaceById(f.space);
-      let optsHtml = '';
-      try { optsHtml = k?.options?.(f, ctx) || ''; } catch (e) { console.error(e); }
-      const docs = wnDocs(f);
-      body = `<h2 class="work-q">Set it up</h2>
-        <div class="work-new__picked"><span class="t-sm">${plural(docs.length, 'document')}${sp ? ` from ${esc(sp.name)}` : ''}</span>${linkBtn('Change', { act: 'wn-step', data: { step: 2 } })}</div>
-        ${k ? '' : `<div class="mb-16">${alertBox('default', `${esc(wf.label)} isn’t available yet`, 'It will be generated with default settings.')}</div>`}
-        <div class="work-new__opts">${optsHtml}</div>
-        ${field({ id: 'wn-title', label: 'Title', required: true, error: f.titleErr || '', control: input({ id: 'wn-title', bind: 'workNew.title', value: f.title, attrs: 'data-input="wn-title"', onEnter: 'wn-generate', invalid: !!f.titleErr }) })}`;
-      foot = `<div class="work-new__foot">${btn('Back', { icon: 'arrow-left', act: 'wn-step', data: { step: 2 } })}<span class="grow"></span>${cancel}${btn('Generate', { v: 'primary', icon: 'sparkles', act: 'wn-generate' })}</div>`;
-    }
-    return `<div class="page page--narrow work-new">${head}${stepper(wf ? f : { ...f, step: 1 })}<div class="card card--lg work-new__card">${body}${foot}</div></div>`;
-  };
-  A['wn-flow'] = el => {
-    const f = ui('workNew'), id = el.dataset.workflow;
-    if (f.workflow !== id) {
-      f.workflow = id; f.opts = f.opts?.from ? { from: f.opts.from } : {}; if (!f.titleTouched) f.title = '';
-      const spaces = wnSpaces(id);
-      if (!spaces.some(s => s.id === f.space)) { f.space = spaces[0]?.id || ''; f.docs = {}; }
-    }
-    f.step = 2; f.err = ''; refresh();
-  };
-  A['wn-space'] = el => { const f = ui('workNew'); f.space = el.value; f.docs = {}; f.q = ''; f.err = ''; refresh(); };
-  A['wn-step'] = el => { const f = ui('workNew'); f.step = +el.dataset.step; f.err = ''; f.titleErr = ''; refresh(); };
-  /** How many sources the workflow can use at once (a comparison stays readable); nothing is ever dropped silently. */
-  const maxFor = f => kindOf(WORKFLOWS[f.workflow]?.kind).maxSources || 0;
-  function docsError(f) {
-    const n = wnDocs(f).length, max = maxFor(f);
-    if (!n) return 'Pick at least one document.';
-    return max && n > max ? `Pick up to ${max} sources to compare. You picked ${n}.` : '';
-  }
-  A['wn-next'] = () => {
-    const f = ui('workNew'), err = docsError(f);
-    if (err) { f.err = err; refresh(); return; }
-    f.step = 3; f.err = ''; wnDefaultTitle(f); refresh();
-  };
-  A['wn-title'] = () => { const f = ui('workNew'); f.titleTouched = true; if (f.titleErr) { f.titleErr = ''; refresh(); } };
-  A['wn-cancel'] = () => { wnStale = true; if (history.length > 1) history.back(); else go('/work'); };
-  A['wn-generate'] = () => {
-    const f = ui('workNew'), wf = WORKFLOWS[f.workflow]; if (!wf) return;
-    const title = (f.title || '').trim();
-    if (!title) { f.titleErr = 'Give it a title.'; refresh(); $('#wn-title')?.focus(); return; }
-    const sources = wnDocs(f).map(d => d.id), err = docsError(f);
-    if (err) { f.step = 2; f.err = err; refresh(); return; }
-    wnStale = true;
-    create({ kind: wf.kind, workflow: f.workflow, title, space: f.space || null, sources, options: { ...f.opts } });
   };
 
   /* ═══════════════ /work/:id ═══════════════ */
@@ -635,6 +424,8 @@
       `<span>Updated ${esc(rel(w.updated))}</span>`,
       !ctx.isOwner && `<span>by ${esc(actorName(w.owner))}</span>`,
       ctx.isOwner && w.space && `<span class="work-meta__vis">${ic(w.visibility === 'space' ? 'users' : 'lock', 'i-sm')}${w.visibility === 'space' ? 'Shared with the space' : 'Only you'}</span>`,
+      // Made in a conversation: that is where it is changed by saying so.
+      ctx.isOwner && w.conv && convById(w.conv) && `<a class="work-meta__chat" href="#/chat/${esc(w.conv)}">${ic('message', 'i-sm')}<span>Open the conversation</span></a>`,
     ].filter(Boolean).join('<span class="work-meta__dot" aria-hidden="true">·</span>');
     let actions = '';
     if (w.status !== 'generating' || live) { try { actions = k.actions?.(w, ctx) || ''; } catch (e) { console.error(e); } }
@@ -721,15 +512,16 @@
     const prev = w.visibility; w.visibility = v; save(w); audit(v === 'space' ? 'Shared work to space' : 'Made work private', w.title); refresh();
     toast(v === 'space' ? `Shared to ${spaceById(w.space)?.name || 'the space'}` : 'Now only you can see it', { action: { label: 'Undo', run: () => { w.visibility = prev; save(w); refresh(); } } });
   }
-  /** Unpublished work goes at once (Undo brings it back); published work takes students' results with it, so that asks first. */
-  function remove(w) {
+  /** Unpublished work goes at once (Undo brings it back); published work takes students' results with it, so that asks
+      first. From its page it goes back to Work; from a card (`leave: false`) the list stays where it is. */
+  function remove(w, { leave = true } = {}) {
     const run = () => {
       const i = works().indexOf(w); if (i < 0) return;
       works().splice(i, 1);
       const evs = (D.events || []).filter(e => e.work === w.id);
       if (evs.length) D.events = D.events.filter(e => e.work !== w.id);
       audit('Deleted work', w.title);
-      go('/work');
+      if (leave) go('/work'); else refresh();
       toast(`Deleted “${w.title}”`, { action: { label: 'Undo', run: () => { works().splice(Math.min(i, works().length), 0, w); if (evs.length) (D.events ??= []).push(...evs); refresh(); } } });
     };
     if (w.status !== 'published') { run(); return; }
@@ -739,5 +531,5 @@
   /* ═══════════════ Exports ═══════════════ */
   X.worksVisible = worksVisible;
   X.workIcon = workIcon;
-  X.work = { create, cite, cites, sourceBtn, readable, journey, continueLine, sourcePicker, docsForSpace, save, exportWord, exportPdf, download, downloadBtn, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, newButton, sourceLine, grid: workGrid, textOf, fail, viewing, play };
+  X.work = { create, cite, cites, sourceBtn, readable, journey, continueLine, docsForSpace, save, exportWord, exportPdf, download, downloadBtn, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, sourceLine, grid: workGrid, gridSkeleton, fail, viewing, play, kindOf, summary };
 })();

@@ -333,8 +333,8 @@ async def test_opens_check_runs_the_verify_script_of_the_skill_for_the_extension
     failing = ShellRun(results=(ShellCommandResult(command="verify", stdout="", stderr="File is not a zip file", exit_code=1),))
     sandbox = FakeSandbox(runs=[failing, _ok()])
     skills = SimpleNamespace(skills=lambda: (
-        SimpleNamespace(name="docx", metadata={"file_extensions": (".docx",), "verify": "scripts/verify.py"}),
-        SimpleNamespace(name="xlsx", metadata={"file_extensions": (".xlsx", ".xlsm"), "verify": "scripts/verify.py"}),
+        SimpleNamespace(name="docx", file_extensions=(".docx",), verify="scripts/verify.py"),
+        SimpleNamespace(name="xlsx", file_extensions=(".xlsx", ".xlsm"), verify="scripts/verify.py"),
     ))
     ctx = HookContext(turn=_turn(), sandbox=sandbox, skills=skills)  # type: ignore[arg-type]
     check = OpensCheck()

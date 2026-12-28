@@ -344,7 +344,6 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/spaces", title: place("spaces"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/space/:id", title: place("space"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/work", title: place("work"), mode: "workspace", nav: "work", module: "work", visitor: true },
-  { pattern: "/work/new", title: place("newWork"), mode: "workspace", nav: "work", module: "work" },
   { pattern: "/work/:id", title: place("work"), mode: "workspace", nav: "work", module: "work", bare: true },
   { pattern: "/requests", title: place("requests"), mode: "workspace", nav: "requests", module: "requests", visitor: true },
   { pattern: "/requests/new", title: place("newRequest"), mode: "workspace", nav: "requests", module: "requests" },

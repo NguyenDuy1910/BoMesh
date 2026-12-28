@@ -76,7 +76,6 @@ export const vi = {
     space: "Cộng đồng",
     myContributions: "Tài liệu tôi đã gửi",
     work: "Công việc",
-    newWork: "Công việc mới",
     requests: "Yêu cầu",
     newRequest: "Yêu cầu mới",
     request: "Yêu cầu",

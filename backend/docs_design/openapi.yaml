@@ -6892,7 +6892,7 @@ paths:
         - Assistant
       operationId: ListArtifactTemplates
       summary: List the ready-made templates for generating an artifact.
-      description: "Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `reference/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `reference/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language."
+      description: "Lists the templates a client offers before CreateArtifact: one per student-report profile (kind DRAFT, from the student-report skill's `references/types/*.md`) and one per quiz template (kind QUIZ, from the quiz-writing skill's `assets/templates/*.md`). Templates are static per deployment (read at startup), returned DRAFT first then QUIZ, each kind by the file's optional `order:` front matter (files without one after, by key); a new document type is one profile file. `filter` accepts only `kind = DRAFT | QUIZ` (anything else is 400 INVALID_ARGUMENT); no `orderBy`. Texts are maps keyed by language (`vi`, `en`); the client picks the user's language."
       x-permission: artifacts.create
       x-authorization: any workspace member
       parameters:
@@ -7234,7 +7234,7 @@ paths:
         - Assistant
       operationId: ExportArtifact
       summary: Export an artifact.
-      description: 'Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper with its answer key, or a plain document); PDF is that Word document converted by the document converter, which a report''s DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).'
+      description: 'Converts a revision (default current) to another format given by `mimeType` (CSV, PDF, Markdown, DOCX) and returns the rendered file; GetArtifact `alt=media` instead returns the stored bytes unconverted. DOCX is a Word document laid out by kind (a report, a quiz paper, or a plain document); PDF is that Word document converted by the document converter, which a report''s DOCX also needs for the page numbers of its contents: 503 UNAVAILABLE when the converter does not answer, 400 FAILED_PRECONDITION when the file cannot be converted or a page number cannot be established — never another file in its place. A format unsupported for the kind is 400 INVALID_ARGUMENT. A quiz''s answer key is exported only to a caller who may edit the quiz (its owner): the paper then ends with the key on a new page and the Markdown is the stored text; any other reader gets the paper alone and the Markdown without its `## Answer key`, and a quiz whose text is not in the canonical quiz form is 400 FAILED_PRECONDITION for them (its answers cannot be told apart). Readability is re-checked on every read, not only on write: the export is rendered for the caller, omitting cells, synthesis and passages whose sources the caller cannot read now; omitted parts appear as an "unavailable" placeholder, and a picture of a report the caller cannot open is left out. Export is a download only; it never creates an item (use PublishArtifact to add the artifact to knowledge).'
       x-permission: artifacts.export
       x-authorization: owner, or space members when audience is SPACE
       parameters:
@@ -7262,6 +7262,39 @@ paths:
               schema:
                 type: string
                 format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:gradeQuiz:
+    post:
+      tags:
+        - Assistant
+      operationId: GradeQuiz
+      summary: Grade answers to a quiz.
+      description: 'Grades the submitted `answers` against the answer key of `revision`, which must be the quiz''s current revision, else 400 FAILED_PRECONDITION (the quiz changed since its paper was read: read the artifact and its paper again). Practice submits one question at a time, a Mock exam every question of the paper; an answer without `choice` submits its question unanswered. Returns, in the order submitted and for the submitted questions only, whether the choice is correct, the correct choice, the explanation and the source link the graded paper shows; nothing about a question not submitted. No answers, a question number the paper does not have, or a question submitted twice is 400 INVALID_ARGUMENT. Grading stores nothing (attempts stay on the taker''s device); the kind, content and readability rules are ReadQuizPaper''s.'
+      x-permission: artifacts.get
+      x-authorization: owner, or space members when audience is SPACE
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GradeQuizRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GradeQuizResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -7306,6 +7339,33 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+  /api/v1/workspaces/{workspace}/artifacts/{artifact}:readQuizPaper:
+    get:
+      tags:
+        - Assistant
+      operationId: ReadQuizPaper
+      summary: Read a quiz's paper without its answer key.
+      description: 'Returns the current revision of a QUIZ as its takers get it before they submit: each question''s number, topic, text and four options in the order the paper prints them, and whether it rests on a source passage. Never its answer, explanation or source link: GradeQuiz returns those for the questions submitted. The response names the revision it is, which GradeQuiz must name back: answers given on a revision that is no longer current are never graded. Another kind, an artifact without content yet, or a quiz whose text is not in the canonical quiz form (api_design.md "Artifact", Quiz) is 400 FAILED_PRECONDITION. Readability is re-checked on every read: a quiz with a source the caller cannot read now is 403 PERMISSION_DENIED, as for GetArtifact `alt=media`. Nothing about an attempt is stored: answers, flags and time stay on the taker''s device.'
+      x-permission: artifacts.get
+      x-authorization: owner, or space members when audience is SPACE
+      parameters:
+        - $ref: '#/components/parameters/Workspace'
+        - $ref: '#/components/parameters/PathArtifact'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuizPaper'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PermissionDenied'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/v1/workspaces/{workspace}/artifacts/{artifact}:revise:
     post:
       tags:
@@ -7318,6 +7378,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Workspace'
         - $ref: '#/components/parameters/PathArtifact'
+        - $ref: '#/components/parameters/RequestId'
       requestBody:
         required: true
         content:
@@ -7423,7 +7484,7 @@ paths:
         - Assistant
       operationId: ListConversations
       summary: List the caller's conversations.
-      description: "Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = \"workspaces/w/conversations/a\" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`)."
+      description: "Lists conversations owned by the caller. Soft-deleted ones are hidden unless `showDeleted=true`. `filter` accepts `name` (batch read: `name = \"workspaces/w/conversations/a\" OR name = …`; conversations not listed for the caller are simply absent), `pinned`, `mode`, `displayName`, `lastMessageTime`; `orderBy` accepts `lastMessageTime`, `createTime`, `updateTime` (default `lastMessageTime desc`)."
       x-permission: conversations.list
       x-authorization: lists only the caller's own conversations
       parameters:
@@ -11508,6 +11569,33 @@ components:
                   type: string
                   description: Role name.
             additionalProperties: false
+        modes:
+          type: array
+          readOnly: true
+          description: 'Output only. The assistant modes the workspace offers now, in order (Ask first): every module a mode requires is on and, for a mode with templates, the workflow of their kind (`quiz`, `draft`) is on. New chat shows one tab per entry and creates the conversation with its `key` (Conversation.mode). Omitted for a visitor.'
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              key:
+                type: string
+                pattern: '^[a-z][a-z0-9-]{0,62}$'
+                description: The value of Conversation.mode.
+              title:
+                type: string
+                description: Tab label, shown verbatim.
+              description:
+                type: string
+                description: What the mode is for, shown verbatim.
+              placeholder:
+                type: string
+                description: Composer hint, shown verbatim.
+              templateKind:
+                type: string
+                enum:
+                  - DRAFT
+                  - QUIZ
+                description: 'Absent when the mode has no starters: the kind whose ListArtifactTemplates entries are its starters.'
         etag:
           type: string
           description: Concurrency token.
@@ -14741,6 +14829,10 @@ components:
           description: workspaces/{workspace}/members/{member}
         pinned:
           type: boolean
+        mode:
+          type: string
+          pattern: '^[a-z][a-z0-9-]{0,62}$'
+          description: 'The assistant mode (conversation_loop.md "Assistant modes"): the key of one of `WorkspaceAssistant.modes` (`ask`, `practice`, `report`, …). Set on CreateConversation (default `ask`) and immutable: it fixes the tools, the mode instructions and the preloaded skills of every turn. A key that names no mode is INVALID_ARGUMENT; a mode the workspace does not offer now (its module or its templates'' workflow is off) is FAILED_PRECONDITION `MODE_UNAVAILABLE`, on CreateConversation and on every ConverseConversation of a conversation in it. `mode` in an `updateMask` is INVALID_ARGUMENT.'
         scope:
           $ref: '#/components/schemas/ConversationScope'
         lastMessageTime:
@@ -14943,7 +15035,7 @@ components:
     Artifact:
       type: object
       additionalProperties: false
-      description: 'Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact).'
+      description: 'Assistant-made file or Work output. An artifact is its own Assistant resource (`workspaces/{workspace}/artifacts/{artifact}`): its storage row in the items table lives in a hidden per-member system collection that the items API (Get/List/SearchItems, ingestion) never returns. Its owner also gets a copy in My files (`libraryItem`), a separate DOCUMENT the server keeps current. Publishing it into knowledge creates a separate DOCUMENT item (PublishArtifact).'
       properties:
         name:
           type: string
@@ -15022,6 +15114,10 @@ components:
           type: string
           format: date-time
           readOnly: true
+        libraryItem:
+          type: string
+          readOnly: true
+          description: 'Item name (`workspaces/{workspace}/items/{item}`) of the artifact''s copy in its owner''s My files: an ordinary KNOWLEDGE document of the owner''s PERSONAL collection that the server creates from the first complete revision and keeps current with later ones (the DOCX export of a DRAFT, STUDY_GUIDE or QUIZ, an EVIDENCE_REVIEW''s Markdown, a FILE''s own content). Set only for the owner while the copy is live; omitted before it exists and once the owner deleted it (a deleted copy is never recreated).'
         generationInstructions:
           type: string
           writeOnly: true
@@ -15305,6 +15401,139 @@ components:
           type: string
           readOnly: true
           description: Item name of the new DOCUMENT (`workspaces/{workspace}/items/{item}`).
+    QuizPaper:
+      type: object
+      additionalProperties: false
+      description: A QUIZ as its takers get it before they submit (ReadQuizPaper); no answer key, explanation or source link.
+      properties:
+        revision:
+          type: string
+          readOnly: true
+          description: The revision this paper is (`workspaces/{workspace}/artifacts/{artifact}/revisions/{revision}`); GradeQuiz names it.
+        questions:
+          type: array
+          readOnly: true
+          description: In the order of the stored text (part by part, numbered straight through).
+          items:
+            $ref: '#/components/schemas/QuizPaperQuestion'
+    QuizPaperQuestion:
+      type: object
+      additionalProperties: false
+      properties:
+        number:
+          type: integer
+          format: int32
+          readOnly: true
+          description: The question's number on the paper (1-based); GradeQuiz `answers[].question` names it.
+        topic:
+          type: string
+          readOnly: true
+          description: The part (`### Topic`) it belongs to; unset for a question without one.
+        text:
+          type: string
+          readOnly: true
+        options:
+          type: array
+          readOnly: true
+          minItems: 4
+          maxItems: 4
+          description: Options A–D in the order the paper prints them.
+          items:
+            type: string
+        cited:
+          type: boolean
+          readOnly: true
+          description: Whether the question rests on a source passage (its source is returned once it is graded); false for one written from general knowledge.
+    GradeQuizRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - revision
+        - answers
+      properties:
+        revision:
+          type: string
+          description: The revision of the paper the answers were given on (QuizPaper `revision`, a name or its number).
+        answers:
+          type: array
+          minItems: 1
+          description: The questions submitted, each once.
+          items:
+            $ref: '#/components/schemas/QuizAnswer'
+    QuizAnswer:
+      type: object
+      additionalProperties: false
+      required:
+        - question
+      properties:
+        question:
+          type: integer
+          format: int32
+          minimum: 1
+          description: QuizPaperQuestion `number`.
+        choice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+          description: The option chosen; unset submits the question unanswered.
+    GradeQuizResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        revision:
+          type: string
+          readOnly: true
+          description: The revision graded.
+        grades:
+          type: array
+          readOnly: true
+          description: One per submitted answer, in the order submitted.
+          items:
+            $ref: '#/components/schemas/QuizGrade'
+    QuizGrade:
+      type: object
+      additionalProperties: false
+      properties:
+        question:
+          type: integer
+          format: int32
+          readOnly: true
+        correct:
+          type: boolean
+          readOnly: true
+          description: Whether the submitted choice is the correct one (false when submitted unanswered).
+        correctChoice:
+          type: string
+          enum:
+            - A
+            - B
+            - C
+            - D
+          readOnly: true
+        explanation:
+          type: string
+          readOnly: true
+        source:
+          allOf:
+            - $ref: '#/components/schemas/QuizSource'
+          readOnly: true
+          description: Unset for a question written from general knowledge.
+    QuizSource:
+      type: object
+      additionalProperties: false
+      description: The passage a question rests on, as its answer-key link (api_design.md "Artifact", Quiz).
+      properties:
+        label:
+          type: string
+          readOnly: true
+          description: The document title and page (or place).
+        uri:
+          type: string
+          readOnly: true
+          description: The Reader address of the passage (`/doc/{item}?rev=…&ver=…&ref=…`), as the web client builds it for a citation.
     ArtifactRevision:
       type: object
       additionalProperties: false

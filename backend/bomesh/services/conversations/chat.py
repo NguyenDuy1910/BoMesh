@@ -28,6 +28,7 @@ import anyio
 from bomesh.agent import (
     Agent,
     AgentStreamEvent,
+    ArtifactRef,
     AttachmentInput,
     AttachmentRef,
     ImageInput,
@@ -39,6 +40,7 @@ from bomesh.agent import (
     WorkCreator,
 )
 from bomesh.agent.models import AgentContext
+from bomesh.agent.modes import AssistantMode
 from bomesh.agent.protocol import (
     DOCUMENT_CITATION_TYPE,
     ErrorEvent,
@@ -54,6 +56,7 @@ from bomesh.agent.protocol import (
     ResponseQueuedEvent,
     ResponseStatus,
 )
+from bomesh.agent.tools.revise_artifact import TOOL_NAME as REVISE_TOOL_NAME
 from bomesh.db.engine import SessionFactory
 from bomesh.document_structure import CitationTarget, Highlight
 from bomesh.errors import (
@@ -75,8 +78,8 @@ from bomesh.services.kernel.context import RequestContext
 _SANDBOX_TOOL_NAMES = frozenset(
     {"run_shell", "materialize_sandbox_resource", "export_sandbox_file"}
 )
-#: Tools that create Work artifacts: offered only while the Work module is on.
-_WORK_TOOL_NAMES = frozenset({"create_quiz", "create_report"})
+#: Tools that create or change Work artifacts: offered only while the Work module is on.
+_WORK_TOOL_NAMES = frozenset({"create_quiz", "create_report", REVISE_TOOL_NAME})
 _STEP_START_EVENTS = (ResponseCreatedEvent, ResponseQueuedEvent, ResponseInProgressEvent)
 
 _log = logging.getLogger(__name__)
@@ -92,7 +95,8 @@ class TurnRequest:
     ``question_id`` is the user message the turn stores (the client's
     ``clientMessageId`` when it sent one) and ``message_id`` the assistant
     message; ``metadata`` is reported on the response (conversation, question
-    and message names).
+    and message names). ``mode`` is the conversation's mode, available in the
+    workspace (checked by the caller).
     """
 
     conversation_id: UUID
@@ -105,12 +109,22 @@ class TurnRequest:
     document_ids: tuple[UUID, ...]
     workspace_instructions: str
     file_work: bool
-    #: The workspace's Work module is on: the turn may create Work artifacts
-    #: (``create_quiz``, ``create_report``).
+    #: The workspace's Work module is on: the turn may create and change Work
+    #: artifacts (``create_quiz``, ``create_report``, ``revise_artifact``).
     work_module: bool
+    mode: AssistantMode
     #: The artifact of this conversation the message asks to change (``editArtifact``).
     edit_artifact_id: UUID | None = None
+    #: The code of the space a quiz the turn creates is made in (the conversation's
+    #: one scoped space the caller is a member of), else ``None``.
+    work_space: str | None = None
     metadata: dict[str, str] = field(default_factory=dict)
+
+
+def offers_file_work(mode: AssistantMode) -> bool:
+    """Whether ``mode`` offers the sandbox tools (it can work on, and change, files)."""
+
+    return not _SANDBOX_TOOL_NAMES.isdisjoint(mode.tools)
 
 
 class TurnFailedEvent(ResponseFailedEvent):
@@ -131,7 +145,8 @@ class ChatService:
         resource_resolver: Callable[[WorkspaceAccess], ResourceResolver] | None = None,
         sandbox_runtime: Callable[[WorkspaceAccess, UUID], SandboxRuntime | None]
         | None = None,
-        work_creator: Callable[[RequestContext, UUID], WorkCreator] | None = None,
+        work_creator: Callable[[RequestContext, UUID, UUID, str | None], WorkCreator]
+        | None = None,
     ) -> None:
         self._sessions = session_factory
         self._agent = agent
@@ -153,8 +168,18 @@ class ChatService:
         """
 
         access = ctx.in_workspace(workspace_id)
+        allowed = self._tool_names(
+            file_work=turn.file_work, work_module=turn.work_module, mode=turn.mode
+        )
+        # File work (the sandbox and its budget) needs the capability and a mode that works on files.
+        file_work = turn.file_work and offers_file_work(turn.mode)
+        work = (
+            self._work_creator(ctx, workspace_id, turn.conversation_id, turn.work_space)
+            if self._work_creator is not None and turn.work_module
+            else None
+        )
         # Independent reads, each in its own transaction: run them together.
-        referenced, attachments, history, editing = await _gather(
+        referenced, attachments, history, editing, artifacts = await _gather(
             self._conversations.referenced_resources(
                 turn.conversation_id, access=access, before_message=turn.replace_from
             ),
@@ -165,6 +190,7 @@ class ChatService:
                 before_message=turn.replace_from,
             ),
             self._conversations.artifact_resource(turn.edit_artifact_id),
+            _conversation_artifacts(work if REVISE_TOOL_NAME in allowed else None),
         )
         request_id = uuid4().hex
         context = AgentContext(
@@ -175,12 +201,13 @@ class ChatService:
             conversation_id=str(turn.conversation_id),
             request_id=request_id,
             history=history,
-            allowed_tool_names=self._tool_names(
-                file_work=turn.file_work, work_module=turn.work_module
-            ),
+            allowed_tool_names=allowed,
             resources=referenced,
             workspace_instructions=turn.workspace_instructions,
-            file_work=turn.file_work,
+            file_work=file_work,
+            mode_instructions=turn.mode.instructions,
+            mode_skills=turn.mode.skills,
+            artifacts=artifacts,
         )
         question = await self._conversations.start_turn(
             turn.conversation_id,
@@ -192,12 +219,7 @@ class ChatService:
         )
         sandbox = (
             self._sandbox_runtime(access, turn.conversation_id)
-            if self._sandbox_runtime is not None and turn.file_work
-            else None
-        )
-        work = (
-            self._work_creator(ctx, workspace_id)
-            if self._work_creator is not None and turn.work_module
+            if self._sandbox_runtime is not None and file_work
             else None
         )
         # Built for every turn: documents a search finds are resources too. It only
@@ -259,19 +281,24 @@ class ChatService:
             artifact_ids=artifact_ids,
         )
 
-    def _tool_names(self, *, file_work: bool, work_module: bool) -> tuple[str, ...]:
-        """The registered chat tools this turn may use.
+    def _tool_names(
+        self, *, file_work: bool, work_module: bool, mode: AssistantMode
+    ) -> tuple[str, ...]:
+        """The registered chat tools this turn may use: the mode's, narrowed by the gates.
 
-        Resource tools are always offered: any turn can find documents (one
-        resource concept), and every read re-checks access. The sandbox tools
-        need the workspace's file-work capability; the Work tools (``create_quiz``,
-        ``create_report``) need its Work module, and do not need the sandbox.
+        The mode names the tools its conversations offer; the workspace then
+        narrows them. The sandbox tools need the workspace's file-work
+        capability; the Work tools (``create_quiz``, ``create_report``,
+        ``revise_artifact``) need its Work module, and do not need the sandbox.
+        Every read re-checks access. Registration order is kept, and a
+        conversation keeps its mode, so the surface is constant per conversation.
         """
 
         return tuple(
             name
             for name, _ in self._agent.tools.executors()
-            if (file_work or name not in _SANDBOX_TOOL_NAMES)
+            if name in mode.tools
+            and (file_work or name not in _SANDBOX_TOOL_NAMES)
             and (work_module or name not in _WORK_TOOL_NAMES)
         )
 
@@ -487,6 +514,12 @@ def _artifact_ids(
     return tuple(result)
 
 
+async def _conversation_artifacts(work: WorkCreator | None) -> tuple[ArtifactRef, ...]:
+    """The conversation's Work artifacts, listed when the turn may change them."""
+
+    return await work.conversation_artifacts() if work is not None else ()
+
+
 def _annotation_target(citation: dict[str, Any]) -> CitationTarget:
     """The target of one ``bomesh:document_citation`` annotation (``CitationProjection``).
 
@@ -528,4 +561,4 @@ async def _gather(*operations: Awaitable[Any]) -> list[Any]:
         raise
 
 
-__all__ = ["ChatService", "TurnFailedEvent", "TurnRequest"]
+__all__ = ["ChatService", "TurnFailedEvent", "TurnRequest", "offers_file_work"]

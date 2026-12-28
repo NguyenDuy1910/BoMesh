@@ -10,6 +10,7 @@ from xml.sax.saxutils import escape
 
 from bomesh import render_agent_base
 from bomesh.agent import (
+    ArtifactRef,
     ConversationState,
     ImageInput,
     ModelContent,
@@ -66,6 +67,8 @@ class ContextManager:
         self._config = configuration
         self._skills = skills
         self._skills_index: str | None = None
+        # Preloaded skill bodies by name: a skill's instructions are static per process.
+        self._skill_bodies: dict[str, str] = {}
 
     def window(
         self, history: tuple[ConversationMessage, ...]
@@ -102,10 +105,11 @@ class ContextManager:
     ) -> None:
         """Initialize the turn's one ordered model-visible conversation state.
 
-        Order: history, then this turn's resource context as a developer
-        message, then the user's message. Everything per turn sits after the
-        history so the instructions, tools and earlier turns form a stable
-        prefix the provider can serve from its prompt cache.
+        Order: history, then this turn's resource context (its resources and
+        the conversation's Work artifacts) as a developer message, then the
+        user's message. Everything per turn sits after the history so the
+        instructions, tools and earlier turns form a stable prefix the
+        provider can serve from its prompt cache.
         """
 
         if conversation.initialized:
@@ -115,11 +119,12 @@ class ContextManager:
             for message in self.window(turn.environment.agent_context.history)
         ]
         resources = self.relevant_resources(turn)
-        if resources:
+        artifacts = turn.environment.agent_context.artifacts
+        if resources or artifacts:
             items.append(
                 MessageItem(
                     role="developer",
-                    content=(InputText(text=_resource_context(resources)),),
+                    content=(InputText(text=_resource_context(resources, artifacts)),),
                 )
             )
         items.append(
@@ -157,6 +162,8 @@ class ContextManager:
                 tool.name for tool in tools if isinstance(tool, FunctionTool)
             ),
             workspace_instructions=turn.environment.agent_context.workspace_instructions,
+            mode_instructions=turn.environment.agent_context.mode_instructions,
+            mode_skills=turn.environment.agent_context.mode_skills,
             tools_enabled=tools_enabled,
             limit=turn.limit,
         )
@@ -177,7 +184,7 @@ class ContextManager:
             step_index=step.step_index,
             settings=step.settings,
             sandbox_guidance=step.sandbox_guidance,
-            instructions=self._instructions(step.sandbox_guidance, step.workspace_instructions),
+            instructions=self._instructions(step),
             input_items=self._selected_input_items(conversation),
             tools=tools,
             tools_enabled=step.tools_enabled,
@@ -308,16 +315,27 @@ class ContextManager:
             content.append(InputText(text=""))
         return tuple(content)
 
-    def _instructions(self, sandbox_guidance: str | None, workspace_instructions: str) -> str:
-        """Static per conversation: never per-turn ids, paths or timestamps."""
+    def _instructions(self, step: StepContext) -> str:
+        """Static per conversation: never per-turn ids, paths or timestamps.
+
+        The mode's instructions and the full instructions of the skills it
+        preloads follow the base: a conversation keeps its mode, so they stay
+        part of the cached prefix.
+        """
 
         sections = [render_agent_base()]
-        if workspace_instructions:
+        if step.mode_instructions:
+            sections.append(f"<mode>{escape(step.mode_instructions)}</mode>")
+        for name in step.mode_skills:
+            body = self._skill_body(name)
+            if body:
+                sections.append(f'<skill name="{escape(name)}">{escape(body)}</skill>')
+        if step.workspace_instructions:
             sections.append(
-                f"<workspace_instructions>{escape(workspace_instructions)}</workspace_instructions>"
+                f"<workspace_instructions>{escape(step.workspace_instructions)}</workspace_instructions>"
             )
-        if sandbox_guidance:
-            sections.append(f"<sandbox>{escape(sandbox_guidance)}</sandbox>")
+        if step.sandbox_guidance:
+            sections.append(f"<sandbox>{escape(step.sandbox_guidance)}</sandbox>")
             skills = self._skill_index()
             if skills:
                 sections.append(f"<skills>{escape(skills)}</skills>")
@@ -337,8 +355,19 @@ class ContextManager:
             )
         return self._skills_index
 
+    def _skill_body(self, name: str) -> str:
+        """A preloaded skill's ``SKILL.md`` instructions, read once; ``""`` when it is gone."""
 
-def _resource_context(resources: Sequence[ResourceRef]) -> str:
+        if name not in self._skill_bodies:
+            skill = self._skills.get(name) if self._skills is not None else None
+            if skill is None:
+                _log.warning("mode_skill_unavailable skill=%s", name)
+                return ""
+            self._skill_bodies[name] = skill.body().strip()
+        return self._skill_bodies[name]
+
+
+def _resource_context(resources: Sequence[ResourceRef], artifacts: Sequence[ArtifactRef] = ()) -> str:
     lines = [
         "<available_resources>",
         "<policy>Resources are access-checked references, not their contents. "
@@ -361,7 +390,27 @@ def _resource_context(resources: Sequence[ResourceRef]) -> str:
         if resource.index_status is not None:
             lines.append(f"<index_status>{escape(resource.index_status)}</index_status>")
         lines.append("</resource>")
-    lines.extend(("</resources>", "</available_resources>"))
+    lines.append("</resources>")
+    if artifacts:
+        lines.extend((
+            "<artifacts>",
+            "<policy>The Work artifacts of this conversation (quizzes, reports and other "
+            "drafts). Read one with read_resource and its id before discussing or "
+            "changing it; a GENERATING artifact cannot be changed until it is ready.</policy>",
+        ))
+        for artifact in artifacts:
+            lines.extend((
+                "<artifact>",
+                f"<artifact_id>{escape(artifact.id)}</artifact_id>",
+                f"<kind>{escape(artifact.kind)}</kind>",
+                f"<title>{escape(artifact.title)}</title>",
+                f"<state>{escape(artifact.state)}</state>",
+            ))
+            if artifact.revision is not None:
+                lines.append(f"<revision>{artifact.revision}</revision>")
+            lines.append("</artifact>")
+        lines.append("</artifacts>")
+    lines.append("</available_resources>")
     return "\n".join(lines)
 
 

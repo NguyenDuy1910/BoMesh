@@ -161,13 +161,6 @@ const vi = {
     save: "Lưu",
     unsave: "Bỏ lưu",
     saveDocument: "Lưu tài liệu",
-    workflows: {
-      evidenceReview: "Tổng hợp bằng chứng",
-      draft: "Soạn tài liệu",
-      studyGuide: "Tài liệu ôn tập",
-      quiz: "Bài luyện tập",
-    },
-    newWork: "Công việc mới…",
     copyLink: "Sao chép liên kết",
     editDetails: "Sửa chi tiết…",
     linkToSpaces: "Liên kết với cộng đồng…",
@@ -181,7 +174,6 @@ const vi = {
     manageMore: "Quản trị…",
     more: "Thao tác khác",
     actionsFor: ({ title }: { title: string }) => `Thao tác cho ${title}`,
-    useIn: "Dùng trong",
   },
 
   details: {
@@ -444,13 +436,6 @@ export const knowledgeText = defineMessages(vi, {
     save: "Save",
     unsave: "Remove from saved",
     saveDocument: "Save document",
-    workflows: {
-      evidenceReview: "Evidence review",
-      draft: "Draft a document",
-      studyGuide: "Study guide",
-      quiz: "Practice quiz",
-    },
-    newWork: "New work…",
     copyLink: "Copy link",
     editDetails: "Edit details…",
     linkToSpaces: "Link to spaces…",
@@ -464,7 +449,6 @@ export const knowledgeText = defineMessages(vi, {
     manageMore: "Manage…",
     more: "More actions",
     actionsFor: ({ title }) => `Actions for ${title}`,
-    useIn: "Use in",
   },
 
   details: {

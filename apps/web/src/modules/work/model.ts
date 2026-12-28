@@ -1,9 +1,10 @@
 import { workText } from "@/i18n/messages/work";
 import type { Schema } from "@/lib/api/client";
-import { plural } from "@/lib/format";
+import { fmtNum, plural } from "@/lib/format";
 import { textOf } from "@/lib/i18n";
 
-import { kindMeta, type PracticeSetup, type WorkKind, type WorkflowId } from "./kinds";
+import type { Standing } from "./attempt";
+import { kindMeta, type WorkKind, type WorkflowId } from "./kinds";
 import type { QuizFormat } from "./quiz";
 
 /**
@@ -42,15 +43,22 @@ export function workStatus(a: Artifact, { staffQuiz = false }: { staffQuiz?: boo
   return null;
 }
 
-/** One line for lists (preview `kind.summary`). `kind: false` drops the kind label when a status chip already says it. */
-export function workSummary(a: Artifact, { kind = true }: { kind?: boolean } = {}): string {
-  const meta = kindMeta(a.kind);
-  if (a.kind === "EVIDENCE_REVIEW") {
-    const r = a.evidenceReview;
-    return textOf(workText).reviewSummary({ sources: r?.options?.length ?? 0, criteria: r?.criteria?.length ?? 0, synthesized: !!r?.synthesis });
+/**
+ * A Work card's one pill (preview `cardStatus`); while generating the card shows its live step instead. Failed; a quiz
+ * the viewer takes: where they stand (`standing`, from the attempt kept on this device: `"new"` without one, `null`
+ * while a submitted paper waits for its grades); for its space's staff, Draft / Published; a draft In review. Nothing
+ * when the state only repeats the kind (a draft's Draft).
+ */
+export function cardStatus(a: Artifact, { staffQuiz = false, standing = "new" }: { staffQuiz?: boolean; standing?: Standing | "new" | null } = {}): WorkStatus | null {
+  if (a.state === "GENERATING") return null;
+  if (a.state === "ACTIVE" && a.kind === "QUIZ" && !staffQuiz) {
+    const t = textOf(workText).list;
+    if (standing === "new") return { label: t.notTaken, tone: "default" };
+    if (!standing) return null;
+    return standing.taking ? { label: t.atQuestion({ n: standing.at, total: standing.total }), tone: "accent" } : { label: `${fmtNum(standing.correct)}/${fmtNum(standing.total)}`, tone: "success" };
   }
-  const n = a.sourceItems?.length ?? 0;
-  return [kind ? meta.label : "", n ? plural(n, "source") : ""].filter(Boolean).join(" · ");
+  const s = workStatus(a, { staffQuiz });
+  return s && s.label !== kindMeta(a.kind).label ? s : null;
 }
 
 /** Evidence review: the source items that are compared (matrix rows) and those read only for context. */
@@ -85,7 +93,7 @@ export function suggestionsFor(spaceType: string | undefined): string[] {
   const c = textOf(workText).criteria;
   return [...new Set([...(comparesPapers(spaceType) ? c.option : c.research), ...c.more])];
 }
-/** A comparison stays readable up to this many rows; the New work flow says so before generating. */
+/** A comparison stays readable up to this many rows; adding papers to a review says so. */
 export const MAX_REVIEW_SOURCES = 8;
 
 /** A matrix key (1–64 letters, digits, `_` or `-`) from a label, unique among `taken`. */
@@ -102,13 +110,6 @@ export function entryKey(label: string, taken: Iterable<string>): string {
   let key = base;
   for (let i = 2; used.has(key); i++) key = `${base}-${i}`;
   return key;
-}
-
-/** Criteria entries for labels, in order. */
-export function criteriaOf(labels: readonly string[]): ReviewEntry[] {
-  const out: ReviewEntry[] = [];
-  for (const label of labels) out.push({ key: entryKey(label, out.map((e) => e.key)), displayName: label });
-  return out;
 }
 
 /** A matrix row per document; the key is the item ID so a row links back to its document. */
@@ -128,8 +129,8 @@ export const reviewGenerating = (a: Artifact) => (a.evidenceReview?.cells ?? [])
 /* ═══════════════ Draft options ═══════════════ */
 
 export type DraftType = "decision" | "proposal" | "litreview" | "announcement" | "email";
-/** Draft types in picker order; labels and descriptions are `workText.draftTypes`. */
-export const DRAFT_TYPES: readonly DraftType[] = ["decision", "proposal", "litreview", "announcement", "email"];
+/** Draft types; labels and descriptions are `workText.draftTypes`. */
+const DRAFT_TYPES: readonly DraftType[] = ["decision", "proposal", "litreview", "announcement", "email"];
 const isDraftType = (t: string): t is DraftType => (DRAFT_TYPES as readonly string[]).includes(t);
 export const draftTypeLabel = (t: string) => textOf(workText).draftTypes[isDraftType(t) ? t : DRAFT_TYPES[0]].label;
 /** The noun the generation instructions name a draft type by (`Write a {noun}:`); stable, never the display label, so saved recipes keep parsing. */
@@ -147,96 +148,29 @@ export function draftQuickAsks(type: DraftType | undefined): readonly string[] {
   if (type === "announcement" || type === "email") return [q.shorter, q.friendlier, q.moreFormal];
   return [q.shorter, q.longer, q.moreFormal];
 }
-/** Tones and lengths in picker order; labels are `workText.tones` / `workText.lengths`. */
-export const TONES = ["formal", "neutral", "friendly"] as const;
-export const LENGTHS = ["short", "medium", "long"] as const;
-export type Tone = (typeof TONES)[number];
-export type Length = (typeof LENGTHS)[number];
 
-/** Default draft type for a space type (preview `defaultType`). */
-export function defaultDraftType(spaceType: string | undefined, docNames: readonly string[] = []): DraftType {
-  if (docNames.some((n) => /^ADR-\d+/i.test(n))) return "decision";
-  if (spaceType === "course") return "announcement";
-  if (spaceType === "research" || spaceType === "project") return "litreview";
-  return "email";
-}
+/* ═══════════════ Work options → generation instructions ═══════════════ */
 
-/** Draft options with the preview's defaults filled in (`drOptions`): type from the space/sources, tone from the type. */
-export function withDraftDefaults(o: WorkOptions, spaceType: string | undefined, docNames: readonly string[]): WorkOptions {
-  const type = o.type ?? defaultDraftType(spaceType, docNames);
-  return { ...o, type, tone: o.tone ?? (type === "announcement" || type === "email" ? "neutral" : "formal"), length: o.length ?? "medium" };
-}
-
-/* ═══════════════ New-work options → generation instructions ═══════════════ */
+type Tone = "formal" | "neutral" | "friendly";
+type Length = "short" | "medium" | "long";
 
 export interface WorkOptions {
-  /* review */
-  criteria?: string[];
-  /* draft */
+  /* draft (ReviewView's "Draft from this review") */
   type?: DraftType;
   tone?: Tone;
   length?: Length;
-  /** Review this draft builds on (artifact ID). */
-  fromReview?: string;
-  /* study guide */
-  depth?: "quick" | "full";
-  check?: boolean;
-  /* quiz (api_design.md, Artifact: the generator reads these as `Questions:` / `Difficulty:` / `Focus:` lines) */
-  /** `auto`: no `Questions:` line — the generator writes as many as the documents support. */
-  count?: number | "auto";
-  mix?: "easy" | "balanced" | "hard";
-  focus?: string;
 }
 
-/** Instructions the assistant receives with CreateArtifact (`generationInstructions`). */
-export function generationInstructions(kind: WorkKind, o: WorkOptions, { staffQuiz = false, extra = "" }: { staffQuiz?: boolean; extra?: string } = {}): string | undefined {
+/** Instructions the assistant receives with CreateArtifact (`generationInstructions`): a draft's type, tone and length. */
+export function generationInstructions(kind: WorkKind, o: WorkOptions, { extra = "" }: { extra?: string } = {}): string | undefined {
   const lines: string[] = [];
   if (kind === "DRAFT") {
     const type = o.type && isDraftType(o.type) ? o.type : "email";
     lines.push(`Write a ${DRAFT_NOUN[type]}: ${textOf(workText).draftTypes[type].desc}`, `Tone: ${o.tone ?? "formal"}. Length: ${o.length ?? "medium"}.`);
-  } else if (kind === "STUDY_GUIDE") {
-    const sections = ["## In one paragraph", "## Key terms", ...(o.depth === "quick" ? [] : ["## Worked example"]), ...(o.check === false ? [] : ["## Check yourself"])];
-    lines.push(
-      o.depth === "quick" ? "A quick summary: a paragraph and the key terms." : "A full guide: summary, key terms and a worked example.",
-      `Use exactly these Markdown sections, in order: ${sections.join(", ")}.`,
-      o.check === false ? "" : "Under “Check yourself”, a few open questions to test understanding.",
-    );
-  } else if (kind === "QUIZ") {
-    // The server owns the quiz's format and writing rules; it reads only these settings.
-    const count = o.count === "auto" ? "" : `Questions: ${o.count ?? (staffQuiz ? 8 : 5)}`;
-    lines.push(count, `Difficulty: ${o.mix ?? "balanced"}`, o.focus?.trim() ? `Focus: ${o.focus.trim().replace(/\s+/g, " ")}` : "");
   }
   if (extra) lines.push(extra);
   const text = lines.filter(Boolean).join("\n");
   return text || undefined;
-}
-
-/* ═══════════════ Default titles (preview `kind.title(ctx)`) ═══════════════ */
-
-const stripExt = (n: string) => n.replace(/\.[a-z0-9]{1,5}$/i, "");
-/** "W3 — Sorting & searching.pdf" → "Sorting & searching". */
-function docSubject(name: string) {
-  const base = stripExt(name);
-  return /^(.{1,16}?)\s+—\s+(.+)$/.exec(base)?.[2] ?? base;
-}
-function subjectsLine(names: readonly string[]) {
-  if (names.length === 1) return docSubject(names[0]);
-  const short = names.slice(0, 2).map((n) => docSubject(n).split(" & ")[0].replace(/\s*\(.*?\)\s*/g, " ").trim());
-  return short.join(" & ") + (names.length > 2 ? ` +${names.length - 2}` : "");
-}
-
-/** `format`: how a private quiz is taken (New chat's Practice): a Mock exam is titled as one. */
-export function defaultTitle(
-  kind: WorkKind,
-  { spaceName, docNames, options, staffQuiz, format }: { spaceName?: string; docNames: readonly string[]; options: WorkOptions; staffQuiz?: boolean; format?: QuizFormat },
-): string {
-  const titles = textOf(workText).titles;
-  if (kind === "EVIDENCE_REVIEW") return spaceName ? titles.review(spaceName) : kindMeta(kind).label;
-  if (kind === "DRAFT") return `${draftTypeLabel(options.type ?? "email")}${spaceName ? ` — ${spaceName}` : ""}`;
-  if (!docNames.length) return kindMeta(kind).label;
-  if (kind === "STUDY_GUIDE") return titles.studyGuide(subjectsLine(docNames));
-  if (staffQuiz) return titles.quiz(subjectsLine(docNames));
-  return format === "exam" ? titles.mockExam(subjectsLine(docNames)) : titles.practice(subjectsLine(docNames));
 }
 
 /* ═══════════════ Retry recipe ═══════════════ */
@@ -323,14 +257,21 @@ export function recipeOf(a: Artifact): Recipe {
   };
 }
 
-/**
- * A quiz's setup as this device started it, for `practiceHref`: count, format and minutes from the recipe; difficulty and
- * focus read back from its instructions (`generationInstructions` writes them as `Difficulty:` / `Focus:` lines). A quiz
- * whose instructions name no number was made with Auto.
- */
-export function practiceSetupOf(recipe: Recipe): PracticeSetup {
+/** A quiz's setup as this device kept it (a quiz asked for before quizzes were made in conversations): `count`
+ *  `auto` when its instructions name no number. */
+export interface QuizSetup {
+  count?: number | "auto";
+  mix?: "easy" | "balanced" | "hard";
+  format?: QuizFormat;
+  minutes?: number;
+  focus?: string;
+}
+
+/** A quiz's setup from its kept request: count, format and minutes from the recipe; difficulty and focus read back from
+ *  its instructions (the `Difficulty:` / `Focus:` lines). */
+export function practiceSetupOf(recipe: Recipe): QuizSetup {
   const text = recipe.instructions ?? "";
-  const mix = /^Difficulty: (easy|balanced|hard)$/m.exec(text)?.[1] as PracticeSetup["mix"];
+  const mix = /^Difficulty: (easy|balanced|hard)$/m.exec(text)?.[1] as QuizSetup["mix"];
   const focus = /^Focus: (.+)$/m.exec(text)?.[1];
   const count = recipe.count ?? (/^Questions: /m.test(text) ? undefined : "auto");
   return { count, mix, format: recipe.format, minutes: recipe.minutes, focus };

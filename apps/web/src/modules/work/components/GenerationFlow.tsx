@@ -2,28 +2,26 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, CircleAlert, RotateCcw, SlidersHorizontal, Square } from "lucide-react";
+import { ChevronDown, ChevronRight, CircleAlert, MessageSquare, RotateCcw, SlidersHorizontal, Square } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { toast } from "@/components/ui";
-import { chatText } from "@/i18n/messages/chat";
 import { flowText } from "@/i18n/messages/flow";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId, statusError } from "@/lib/api/client";
 import { byMessage } from "@/lib/errors";
 import { announce } from "@/lib/announce";
 import { fmtDuration, plural } from "@/lib/format";
-import { useLang, useMessages } from "@/lib/i18n";
-import { useWorkspace } from "@/lib/workspace";
-import { AttachmentCard, chipFileFromItem, useArtifactTemplates } from "@/modules/artifacts";
-import { reportRequestOf, reportTypeTitle, templateOf } from "@/modules/chat/newChat";
+import { useMessages } from "@/lib/i18n";
+import { AttachmentCard, chipFileFromItem } from "@/modules/artifacts";
+import { useModeHref } from "@/modules/chat/queries";
 import { StepRail, flowSteps, itemDoc, type FlowDoc } from "@/modules/flow";
 import { useOperationRun } from "@/modules/operations";
 import type { Item } from "@/modules/knowledge/api";
 
 import { useStartWork, type WorkActions } from "../actions";
-import { kindMeta, newWorkHref, practiceHref, reportHref } from "../kinds";
+import { kindMeta } from "../kinds";
 import { askedQuestions, isReportRecipe, loadRecipe, practiceSetupOf, recipeOf, type Artifact, type Recipe } from "../model";
 import { useArtifactText, useDocs, useRunOperation } from "../queries";
 import { parseQuiz } from "../quiz";
@@ -61,15 +59,10 @@ function useOpenDoc() {
   return (doc: FlowDoc) => router.push(`/doc/${resourceId(doc.item)}`);
 }
 
-/** The request as the person's message: the setup (a quiz's or a report's from the request this device kept), the
- *  person's own words, the documents. */
+/** The request as the person's message: a quiz's setup from the request this device kept (a quiz asked for before
+ *  quizzes were made in conversations), else the kind; the person's own words; the documents. */
 function Request({ artifact: a, recipe, items }: { artifact: Artifact; recipe: Recipe | null; items: readonly Item[] }) {
   const w = useMessages(workText);
-  const c = useMessages(chatText).report;
-  const lang = useLang();
-  const { id: ws } = useWorkspace();
-  const report = isReportRecipe(recipe) ? reportRequestOf(recipe?.instructions) : null;
-  const templates = useArtifactTemplates(report ? ws : "", "DRAFT");
   let setup: string[] = [kindMeta(a.kind).label];
   let focus: string | undefined;
   if (a.kind === "QUIZ" && recipe) {
@@ -77,9 +70,6 @@ function Request({ artifact: a, recipe, items }: { artifact: Artifact; recipe: R
     const count = askedQuestions(recipe);
     setup = [count ? plural(count, "question") : "", s.mix ? w.quiz.difficulties[s.mix] : "", s.format === "exam" ? w.run.mockExam(s.minutes ?? 15) : s.format ? w.quiz.formats.practice : ""].filter(Boolean);
     focus = s.focus;
-  } else if (report) {
-    setup = [reportTypeTitle(c, report.type, templateOf(templates.data ?? [], report.type), lang), report.layout ? c.sampleSummary : c.standardSummary];
-    focus = report.text || undefined;
   }
   return (
     <div className="chat-msg chat-msg--user">
@@ -164,11 +154,13 @@ export function FinishedRun({ artifact: a, took }: { artifact: Artifact; took: n
 }
 
 /** Not made: the request, then the assistant's line says why — stopped, or the reason from the operation — with Try
- *  again (the same request) and Change setup (back to where it was set up). */
+ *  again (the same request) and the way back: the conversation it was asked for in, else (older work) New chat in the
+ *  mode that makes its kind, with its documents, space and focus. */
 export function FailedRun({ artifact: a, isOwner, actions }: { artifact: Artifact; isOwner: boolean; actions: WorkActions }) {
   const t = useMessages(workText).failed;
   const router = useRouter();
-  const startWork = useStartWork();
+  const modeHref = useModeHref();
+  const generate = useStartWork();
   const { recipe, run, items } = useRun(a);
   const [busy, setBusy] = useState(false);
   const error = run.operation?.error;
@@ -176,7 +168,7 @@ export function FailedRun({ artifact: a, isOwner, actions }: { artifact: Artifac
   const retry = async () => {
     setBusy(true);
     try {
-      await startWork({ ...recipeOf(a), operation: undefined }, { replace: true });
+      await generate({ ...recipeOf(a), operation: undefined }, { replace: true });
       await actions.discard();
     } catch (e) {
       toast(errorMessage(e), { tone: "danger" });
@@ -184,14 +176,11 @@ export function FailedRun({ artifact: a, isOwner, actions }: { artifact: Artifac
       setBusy(false);
     }
   };
-  /* Back to where it was set up, with what was chosen there: a quiz in Practice, a report in Report (New chat), the rest in Work. */
-  const changeSetup = () => {
-    const r = recipeOf(a);
-    const report = isReportRecipe(r) ? reportRequestOf(r.instructions) : null;
-    if (a.kind === "QUIZ") router.push(practiceHref(r.sources, practiceSetupOf(r)));
-    else if (report) router.push(reportHref(r.sources, { type: report.type, topic: report.text, draft: report.draft, layout: report.layout }));
-    else router.push(newWorkHref({ workflow: r.workflow, space: r.space, docs: r.sources, title: r.title }));
-  };
+  /* Back to where it is asked for: the conversation it was made in (owner-private, as the work's owner is), else New
+     chat in the mode that makes its kind. Kinds no mode makes: Try again only. */
+  const r = recipeOf(a);
+  const conversation = a.conversation ? `/chat/${resourceId(a.conversation)}` : null;
+  const setupHref = conversation ?? modeHref(a.kind ?? "", { docs: r.sources, space: a.kind === "QUIZ" ? (r.space ?? a.space) : null, q: a.kind === "QUIZ" ? practiceSetupOf(r).focus : undefined });
   return (
     <section className="work-run" aria-label={stopped ? t.stopped : t.title}>
       <Request artifact={a} recipe={recipe} items={items} />
@@ -213,10 +202,12 @@ export function FailedRun({ artifact: a, isOwner, actions }: { artifact: Artifac
             <RotateCcw className="i" aria-hidden />
             {t.retry}
           </Button>
-          <Button size="sm" variant="secondary" onPress={changeSetup}>
-            <SlidersHorizontal className="i" aria-hidden />
-            {t.changeSetup}
-          </Button>
+          {setupHref ? (
+            <Button size="sm" variant="secondary" onPress={() => router.push(setupHref)}>
+              {conversation ? <MessageSquare className="i" aria-hidden /> : <SlidersHorizontal className="i" aria-hidden />}
+              {conversation ? t.backToConversation : t.changeSetup}
+            </Button>
+          ) : null}
         </div>
       ) : null}
     </section>

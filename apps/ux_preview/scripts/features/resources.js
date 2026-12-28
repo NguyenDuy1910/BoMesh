@@ -315,17 +315,9 @@
     toast(`Verified “${docTitle(d)}” until ${fmtDate(d.verify.due)}`, { action: { label: 'Undo', run: () => { if (prev) d.verify = prev; else delete d.verify; refresh(); } } });
   };
 
-  /** Workflows a resource can start (Work module), scoped to its first space. */
-  function useItems(d) {
-    if (!hasModule('work')) return [];
-    const sp = res(d).contexts.map(spaceById).find(s => s && spaceRole(s));
-    return workflowsFor(sp).map(w => ({ label: w.label, icon: w.icon, run: () => A['work-start']?.({ dataset: { workflow: w.id, docs: d.id, ...(sp ? { space: sp.id } : {}) } }) }));
-  }
-  X.res.useItems = useItems;
-  MENUS['res-use'] = el => { const d = docById(el.dataset.id); return d ? [{ section: 'Use in' }, ...useItems(d)] : []; };
   /** A resource's ⋯: never repeats what the surface already shows (Open is the row or card itself; Save is its bookmark; the Reader and
-      the quick preview show Ask), at most 8 entries, grouped — reading, Use in, then Manage (editors), Archive last. When Manage would
-      push the menu past 8 it becomes one "Manage…" entry that opens its own menu. */
+      the quick preview show Ask), at most 8 entries, grouped — reading (Ask about this document is the way into New chat), then
+      Manage (editors), Archive last. When Manage would push the menu past 8 it becomes one "Manage…" entry that opens its own menu. */
   const MENU_MAX = 8;
   const nItems = l => l.filter(x => x && !x.sep && !x.section).length;
   MENUS['res-more'] = el => {
@@ -333,7 +325,7 @@
     const kb = kbById(d.kb), personal = !!kb?.personal, edit = canEditRes(d), readable = isSearchable(d);
     const reader = S.cur.r.page === 'docViewer' && S.cur.params?.id === d.id;
     const askShown = reader || el.dataset.ctx === 'peek';
-    const reading = [
+    const head = [
       !askShown && readable && { label: 'Ask about this document', icon: 'sparkles', run: () => A['res-ask']({ dataset: { id: d.id } }) },
       { label: 'Copy link', icon: 'link', run: () => A['res-copy-link']({ dataset: { id: d.id } }) },
       { label: 'Download', icon: 'download', run: () => X.downloadDocument?.(d) },
@@ -341,8 +333,6 @@
       // A private file reaches the team only through review (My files has no other way to share).
       personal && isMine(d) && canContribute() && contributionTargets().length && { label: 'Share as knowledge…', icon: 'share', run: () => A['ctb-share']?.({ dataset: { id: d.id } }) },
     ].filter(Boolean);
-    const use = readable ? useItems(d) : [];
-    const head = [...reading, ...(use.length ? [{ section: 'Use in' }, ...use] : [])];
     const manage = [
       edit && { label: 'Edit details…', icon: 'pencil', run: () => A['res-edit']({ dataset: { id: d.id } }) },
       edit && linkableSpaces().length && { label: 'Link to spaces…', icon: 'link-2', run: () => A['res-link']({ dataset: { id: d.id } }) },

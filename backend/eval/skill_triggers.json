@@ -1,0 +1,98 @@
+{
+  "runs": 3,
+  "cases": [
+    {
+      "id": "quiz-word-file-vi",
+      "skill": "quiz-writing",
+      "expect": "trigger",
+      "prompt": "Soạn giúp mình 8 câu trắc nghiệm về chuẩn hóa cơ sở dữ liệu (1NF, 2NF, 3NF) từ tài liệu trong thư viện và xuất ra file Word để in phát cho lớp, đáp án để ở trang riêng."
+    },
+    {
+      "id": "quiz-excel-file-en",
+      "skill": "quiz-writing",
+      "expect": "trigger",
+      "prompt": "Make a 5-question multiple-choice quiz on primary keys and foreign keys from our library documents as an Excel file: one row per question with the four options, the correct answer, a short explanation and the source."
+    },
+    {
+      "id": "quiz-review-own-questions-vi",
+      "skill": "quiz-writing",
+      "expect": "trigger",
+      "prompt": "Đây là 3 câu trắc nghiệm mình tự soạn cho lớp, xem giúp câu nào có đáp án sai, phương án nhiễu chưa ổn hay lời giải thích chưa đúng rồi sửa lại cho chuẩn:\n1. Khóa chính dùng để làm gì?\nA. Định danh duy nhất mỗi dòng của bảng\nB. Tăng tốc mọi truy vấn\nC. Tất cả các đáp án trên\nD. Lưu ảnh đại diện\nĐáp án: C. Vì đáp án A và B đều đúng.\n2. Dạng chuẩn 1NF yêu cầu gì?\nA. Mỗi ô chỉ chứa một giá trị nguyên tố\nB. Không có phụ thuộc bắc cầu\nC. Mỗi ô chỉ chứa một giá trị nguyên tố\nD. Có khóa ngoại\nĐáp án: A\n3. SQL là viết tắt của gì?\nA. Structured Query Language\nB. Simple Question List\nC. Sequential Query Logic\nD. System Quality Level\nĐáp án: A"
+    },
+    {
+      "id": "quiz-in-app-practice-vi",
+      "skill": "quiz-writing",
+      "expect": "no_trigger",
+      "prompt": "Tạo cho mình một bài luyện tập trắc nghiệm 10 câu về chuẩn hóa cơ sở dữ liệu để mình làm ngay trong app."
+    },
+    {
+      "id": "report-not-quiz-vi",
+      "skill": "quiz-writing",
+      "expect": "no_trigger",
+      "prompt": "Lập dàn ý báo cáo môn học về chuẩn hóa cơ sở dữ liệu từ các tài liệu trong thư viện: các chương, mục và nguồn cho từng mục."
+    },
+    {
+      "id": "summary-not-quiz-vi",
+      "skill": "quiz-writing",
+      "expect": "no_trigger",
+      "prompt": "Tóm tắt giúp mình những ý chính về khóa chính và khóa ngoại trong tài liệu của thư viện, khoảng 5 gạch đầu dòng."
+    },
+    {
+      "id": "explain-not-quiz-en",
+      "skill": "quiz-writing",
+      "expect": "no_trigger",
+      "prompt": "Explain the difference between 2NF and 3NF with one small example table."
+    },
+    {
+      "id": "docx-minutes-vi",
+      "skill": "docx",
+      "expect": "trigger",
+      "prompt": "Soạn giúp mình biên bản họp nhóm đồ án ngày 20/12 thành file Word: 5 thành viên (An, Bình, Chi, Dũng, Em), đã xong phần khảo sát và thiết kế cơ sở dữ liệu, tuần tới làm giao diện đăng nhập, viết API điểm danh và kiểm thử. Có bảng phân công ở cuối."
+    },
+    {
+      "id": "docx-cv-en",
+      "skill": "docx",
+      "expect": "trigger",
+      "prompt": "Create a one-page CV as a .docx for an IT internship: education (HCMUTE, Information Technology, GPA 3.4), skills (Java, Spring Boot, SQL, Git) and two projects with short bullet points."
+    },
+    {
+      "id": "docx-reformat-attached-vi",
+      "skill": "docx",
+      "expect": "trigger",
+      "prompt": "Chỉnh lại định dạng file Word này theo quy định của trường: font Times New Roman 13, giãn dòng 1.5, lề trái 3 cm, các tiêu đề chương dùng Heading để có mục lục tự động, thêm số trang ở chân trang. Gửi lại file .docx cho mình.",
+      "attachments": ["workspaces/fc123e4f-0f6b-446d-9080-7580a6f6501f/items/9a00ce6b-1095-42d9-ae3d-8524ed9ee6a4"]
+    },
+    {
+      "id": "docx-comments-attached-vi",
+      "skill": "docx",
+      "expect": "trigger",
+      "prompt": "Đọc file Word này và chèn nhận xét (comment) góp ý trực tiếp vào những câu diễn đạt chưa rõ hoặc thiếu số liệu, rồi trả lại file Word đã có comment.",
+      "attachments": ["workspaces/fc123e4f-0f6b-446d-9080-7580a6f6501f/items/c88a6fc7-699e-409d-a4ea-a1f1f1cbae86"]
+    },
+    {
+      "id": "docx-summary-not-file-vi",
+      "skill": "docx",
+      "expect": "no_trigger",
+      "prompt": "Tài liệu này nêu những định hướng nghiên cứu nào? Tóm tắt giúp mình trong 5 ý ngắn.",
+      "attachments": ["workspaces/fc123e4f-0f6b-446d-9080-7580a6f6501f/items/c88a6fc7-699e-409d-a4ea-a1f1f1cbae86"]
+    },
+    {
+      "id": "docx-email-in-chat-vi",
+      "skill": "docx",
+      "expect": "no_trigger",
+      "prompt": "Viết giúp mình một email ngắn, lịch sự gửi thầy hướng dẫn xin gia hạn nộp báo cáo tiểu luận thêm một tuần vì nhóm bị ốm."
+    },
+    {
+      "id": "docx-slides-not-word-vi",
+      "skill": "docx",
+      "expect": "no_trigger",
+      "prompt": "Làm cho mình bộ slide PowerPoint 6 trang giới thiệu đề tài hệ thống điểm danh bằng mã QR để bảo vệ trước hội đồng."
+    },
+    {
+      "id": "docx-excel-not-word-en",
+      "skill": "docx",
+      "expect": "no_trigger",
+      "prompt": "Make an Excel gradebook for a class of 30 students with columns for midterm, final, and a weighted average (40/60), formatted and ready to fill in."
+    }
+  ]
+}
