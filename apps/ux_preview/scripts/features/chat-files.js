@@ -613,7 +613,7 @@ function chipHtml(f, i, inComposer) {
   const uploading = f.progress != null && f.progress < 100;
   const state = uploading ? `Uploading ${Math.round(f.progress)}%` : !f.ready && inComposer ? 'Reading…' : '';
   const size = f.size || doc?.size;
-  const meta = f.proj ? 'Project' : f.kind === 'ref' ? (locked ? 'No access' : kbById(doc?.kb)?.name || 'Knowledge') : size ? fmtSize(size) : '';
+  const meta = f.sample ? inLang('Sample', 'Mẫu') : f.proj ? 'Project' : f.kind === 'ref' ? (locked ? 'No access' : kbById(doc?.kb)?.name || 'Knowledge') : size ? fmtSize(size) : '';
   return fileCard({ name: f.name, type: f.type, doc: f.ready || !inComposer ? doc?.id : null, meta, state, busy: uploading ? 'upload' : state ? 'prep' : null, pct: f.progress, locked, ref: f.kind === 'ref', x, tip: f.name });
 }
 function paintFiles(key) {
@@ -621,8 +621,16 @@ function paintFiles(key) {
   const box = $('#chat-files'); if (!box) return;
   box.innerHTML = C().composerFiles(key); box.hidden = !box.innerHTML;
 }
+/** Takes a quick start's sample document off a composer: the person's own files, or another mode, take its place. The
+    request that came with it, if untouched, is said for their file instead (`own`), or cleared. */
+function dropSample(c, own = false) {
+  const s = c.files.find(f => f.sample); if (!s) return;
+  c.files = c.files.filter(f => !f.sample);
+  if (c.draft === s.prompt) c.draft = own ? s.own : '';
+}
 async function addFiles(list, key = C().composerKey()) {
   const c = C().composer(key); const fresh = [];
+  if (list.length) dropSample(c, true);
   for (const raw of list) {
     if (c.files.length >= MAX) { toast(`You can add up to ${MAX} files to one message.`, { tone: 'accent' }); break; }
     const name = raw.name, type = name.split('.').pop().toLowerCase();
@@ -644,7 +652,7 @@ async function addFiles(list, key = C().composerKey()) {
   }));
   if (fresh.length) { refresh(); C().focusComposer(); toast(fresh.length > 1 ? `Added ${fresh.length} files to My files` : `Added ${fresh[0].name} to My files`); }
 }
-A['wk-unattach'] = el => { C().composer(C().composerKey()).files.splice(+el.dataset.i, 1); refresh(); C().focusComposer(); };
+A['wk-unattach'] = el => { const c = C().composer(C().composerKey()); if (c.files[+el.dataset.i]?.sample) dropSample(c); else c.files.splice(+el.dataset.i, 1); refresh(); C().focusComposer(); };
 A['wk-unref'] = el => { const c = C().composer(C().composerKey()); if (!c.off.includes(el.dataset.doc)) c.off.push(el.dataset.doc); refresh(); C().focusComposer(); };
 A['wk-file-picked'] = el => { const fs = [...el.files].map(f => ({ name: f.name, size: f.size })); el.value = ''; if (fs.length) addFiles(fs); };
 MENUS['wk-attach'] = () => [
@@ -703,9 +711,10 @@ A['wk-pick-add'] = () => {
   if (!ids.length) { p.tried = true; refreshLayer(); $('.wk-pick__list input:not(:disabled)')?.focus(); return; }
   if (p.project) { const n = X.projects?.addDocs(p.project, ids) || 0; closeModal(); refresh(); if (n) toast(`Added ${plural(n, 'document')} to the project. New chats here start with them.`); return; }
   const c = C().composer(C().composerKey());
+  if (ids.length) dropSample(c, true);
   ids.forEach(id => { const d = docById(id); if (d && c.files.length < MAX && !c.files.some(f => f.doc === id)) c.files.push({ name: d.name, type: d.type, kind: 'ref', doc: id, ready: true }); });
   closeModal(); refresh(); C().focusComposer();
 };
 
-X.chatFiles = { addFiles, plan, afterStream, migrate, cards, panel, chip: chipHtml, fileCard, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
+X.chatFiles = { addFiles, dropSample, plan, afterStream, migrate, cards, panel, chip: chipHtml, fileCard, after, leaveEdit, openFile, editTarget, ctxChip, quickAsks, openPicker };
 })();

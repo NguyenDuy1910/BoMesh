@@ -67,6 +67,11 @@ class SampleReportMessage(ProtoMessage):
     citations: list[SampleCitationMessage] | None = None
 
 
+class SampleStartMessage(ProtoMessage):
+    template: str | None = None
+    prompt: str | None = None
+
+
 class SampleMessage(ProtoMessage):
     """The contract ``Sample``; its contents (``answer``, ``quiz``, ``report``) on Get only."""
 
@@ -77,6 +82,7 @@ class SampleMessage(ProtoMessage):
     mode: str | None = None
     template: str | None = None
     prompt: str | None = None
+    starts: list[SampleStartMessage] | None = None
     featured: bool | None = None
     source: SampleDocumentMessage | None = None
     outline: SampleOutlineMessage | None = None
@@ -110,6 +116,8 @@ def sample_message(sample: Sample, *, full: bool) -> SampleMessage:
         mode=sample.mode,
         template=sample.template,
         prompt=sample.prompt,
+        starts=[SampleStartMessage(template=start.template, prompt=start.prompt) for start in sample.starts]
+        or None,
         featured=sample.featured,
         source=SampleDocumentMessage(
             display_name=sample.source.display_name,

@@ -1020,7 +1020,9 @@ claim (conversation_loop.md "Citations in an answer").
 
 **Sample** `samples/{sample}` — a finished example of what the assistant
 makes, from a document written for it: `displayName`, `description`, `kind`
-(`ANSWER`, `QUIZ`, `REPORT`), `mode`, `template`, `prompt`, `featured`, `source`,
+(`ANSWER`, `QUIZ`, `REPORT`), `mode`, `template`, `prompt`, `starts` (other
+templates its source fits, each with its request: a quick start attaches the
+source, so every artifact template has one), `featured`, `source`,
 `outline`, `preview`, and on Get its contents (`answer`, `quiz` with its key, or
 `report`) with citations marked on the source's pages. Samples are files of the
 deployment (`backend/bomesh/samples/`), not rows: they belong to no workspace, so

@@ -2085,6 +2085,7 @@ D.samples = [
   "mode": "report",
   "template": "internship",
   "prompt": "Viết báo cáo thực tập từ nhật ký này, theo mẫu báo cáo thực tập của khoa. Chỉ dùng những gì có trong nhật ký.",
+  "starts": [{ "template": "project", "prompt": "Viết đồ án về chức năng đặt lịch và quản lý lịch hẹn cho website phòng khám nha khoa, dựa trên nhật ký này. Chỉ dùng những gì có trong nhật ký." }],
   "featured": true,
   "source": {
    "name": "Nhật ký thực tập lập trình web",
@@ -2936,6 +2937,7 @@ D.samples = [
   "mode": "report",
   "template": "course",
   "prompt": "Viết báo cáo môn học theo đề bài trong tài liệu này. Chỉ dùng số liệu của Phần C và nêu rõ hạn chế của khảo sát.",
+  "starts": [{ "template": "thesis", "prompt": "Viết khóa luận về mức độ sử dụng và hài lòng của sinh viên với thư viện, dựa trên tài liệu này. Chỉ dùng số liệu của Phần C; phần nào thiếu dữ liệu thì ghi rõ cần bổ sung gì." }],
   "featured": false,
   "source": {
    "name": "Đề bài và số liệu khảo sát thư viện",

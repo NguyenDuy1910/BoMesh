@@ -6,6 +6,10 @@ template: course
 displayName: "Báo cáo khảo sát thư viện"
 description: "Báo cáo môn học viết từ đề bài và bảng số liệu cho sẵn, có phân tích và đề xuất."
 prompt: "Viết báo cáo môn học theo đề bài trong tài liệu này. Chỉ dùng số liệu của Phần C và nêu rõ hạn chế của khảo sát."
+# Other templates the source fits: what a quick start sends with it.
+starts:
+  - template: thesis
+    prompt: "Viết khóa luận về mức độ sử dụng và hài lòng của sinh viên với thư viện, dựa trên tài liệu này. Chỉ dùng số liệu của Phần C; phần nào thiếu dữ liệu thì ghi rõ cần bổ sung gì."
 source: khao-sat-thu-vien
 citations:
   - "Thư viện trường muốn cải thiện dịch vụ nhưng ngân sách năm tới chỉ đủ cho một đến hai thay đổi lớn."

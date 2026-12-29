@@ -41,6 +41,17 @@ export interface ComposerFile extends ChipFile {
   key: string;
   kind: "upload" | "ref";
   ready: boolean;
+  /** A quick start's sample document: it has no item until the message is sent. */
+  sample?: SampleFile;
+}
+
+export interface SampleFile {
+  /** Sample ID (CopySample). */
+  id: string;
+  /** The request that came with it. */
+  prompt: string;
+  /** The same request, for a file of the person's own. */
+  own: string;
 }
 
 /** A sent attachment's chip from its item: an upload shows its file name, a knowledge reference its title. */
@@ -80,6 +91,8 @@ function patch(key: string, fileKey: string, change: Partial<ComposerFile>) {
 }
 
 let seq = 0;
+/** What is attached but a sample: the person's own files take its place. */
+const ownFiles = (key: string) => (stores.get(key) ?? []).filter((f) => !f.sample);
 
 export interface ComposerAttachments {
   files: ComposerFile[];
@@ -91,6 +104,8 @@ export interface ComposerAttachments {
   /** `fullText`: what to say when the files pass the limit (a message's files by default). */
   addFiles: (files: FileList | File[], options?: { fullText?: string }) => void;
   addRefs: (items: Item[]) => void;
+  /** Attaches a sample document in place of another; false when the person's own files are there, which stay. */
+  offerSample: (name: string, sample: SampleFile) => boolean;
   remove: (index: number) => void;
   clear: () => void;
 }
@@ -110,7 +125,7 @@ export function useComposerFiles(key: string): ComposerAttachments {
   const addFiles = useCallback(
     (list: FileList | File[], { fullText }: { fullText?: string } = {}) => {
       const t = textOf(artifactsText).attach;
-      const current = [...(stores.get(storeKey) ?? [])];
+      const current = ownFiles(storeKey);
       const fresh: { file: File; entry: ComposerFile }[] = [];
       for (const file of Array.from(list)) {
         if (current.length >= MAX_ATTACHMENTS) {
@@ -157,7 +172,7 @@ export function useComposerFiles(key: string): ComposerAttachments {
 
   const addRefs = useCallback(
     (items: Item[]) => {
-      const current = [...(stores.get(storeKey) ?? [])];
+      const current = ownFiles(storeKey);
       for (const item of items) {
         if (current.length >= MAX_ATTACHMENTS || current.some((f) => f.item === item.name)) continue;
         current.push({ ...chipFileFromItem(item, personal), key: `f${++seq}`, kind: "ref", ready: true });
@@ -165,6 +180,15 @@ export function useComposerFiles(key: string): ComposerAttachments {
       set(storeKey, current);
     },
     [personal, storeKey],
+  );
+
+  const offerSample = useCallback(
+    (name: string, sample: SampleFile) => {
+      if (ownFiles(storeKey).length) return false;
+      set(storeKey, [{ key: `f${++seq}`, name, mime: "application/pdf", kind: "ref", base: textOf(artifactsText).chip.sample, ready: true, sample }]);
+      return true;
+    },
+    [storeKey],
   );
 
   const remove = useCallback(
@@ -187,9 +211,10 @@ export function useComposerFiles(key: string): ComposerAttachments {
       attachments: files.filter((f) => f.ready && f.item).map((f) => f.item!),
       addFiles,
       addRefs,
+      offerSample,
       remove,
       clear,
     }),
-    [addFiles, addRefs, clear, files, remove],
+    [addFiles, addRefs, clear, files, offerSample, remove],
   );
 }

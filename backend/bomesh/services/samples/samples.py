@@ -166,7 +166,8 @@ class SampleService:
         """The caller's artifact holding the sample's quiz or report, resting on their copy of its document."""
         text = _quiz_text(sample, source_id) if sample.kind == "QUIZ" else _report_text(sample, source_id)
         # The digest of the result as shipped: the text of a copy names the caller's own document.
-        origin = f"samples/{sample.id}@{sha256(sample.model_dump_json().encode()).hexdigest()[:16]}"
+        result = sample.model_dump_json(exclude={"starts"}).encode()
+        origin = f"samples/{sample.id}@{sha256(result).hexdigest()[:16]}"
         async with transaction_scope(self._deps.sessions) as session:
             existing = await _copied_artifact(session, ctx.user_id, workspace_id, source_id, origin)
         if existing is not None:

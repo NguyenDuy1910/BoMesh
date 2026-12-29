@@ -38,6 +38,10 @@ of no workspace.
 4. `cd backend && uv run python -m pytest ../tests/v1/samples`, look at the PDFs
    in `built/`, and commit the sources, the results and `built/` together.
 
+`starts` names other templates the source fits, each with the request that makes
+it: New chat's quick starts attach the source with that request, so every
+template of a mode needs a sample of its own or a `starts` entry.
+
 `featured: true` puts a sample first and on New chat; `order` sorts the rest. A
 changed document or result is a new sample to people who copied the old one:
 their copy stays, and copying again makes the new one.

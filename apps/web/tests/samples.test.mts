@@ -4,7 +4,7 @@ import test from "node:test";
 // Resolves the modules' aliased imports; the modules below must load after it.
 import "./support/register-aliases.mjs";
 
-const { featuredTrio, otherSamples, ownFileRequest, placeInSource, quizSetup, samplesOfKinds } = await import("../src/modules/samples/model.ts");
+const { featuredTrio, otherSamples, ownFileRequest, placeInSource, quizSetup, sampleStart, samplesOfKinds } = await import("../src/modules/samples/model.ts");
 const { lastTried } = await import("../src/modules/samples/state.ts");
 const { isNewMember, ownStarters } = await import("../src/modules/chat/newChat.ts");
 const { aiQuotaOf } = await import("../src/modules/chat/quota.ts");
@@ -24,6 +24,13 @@ test("New chat shows one featured sample of each kind: practise, ask, report", (
 test("an empty screen gets the kinds it asks for, the featured one first, never the same twice", () => {
   assert.deepEqual(samplesOfKinds(ALL, ["QUIZ", "REPORT"]), [quiz, report]);
   assert.deepEqual(samplesOfKinds(ALL, ["QUIZ", "QUIZ", "QUIZ"]), [quiz, exam]);
+});
+
+test("a quick start takes the sample made with its template, else one whose document fits it", () => {
+  const made = { ...report, template: "internship", starts: [{ template: "project", prompt: "Viết đồ án" }] };
+  assert.deepEqual(sampleStart([quiz, made], "internship"), { sample: made, prompt: made.prompt });
+  assert.deepEqual(sampleStart([quiz, made], "project"), { sample: made, prompt: "Viết đồ án" });
+  assert.equal(sampleStart([quiz, made], "thesis"), null);
 });
 
 test("after a sample, the other featured ones come first", () => {

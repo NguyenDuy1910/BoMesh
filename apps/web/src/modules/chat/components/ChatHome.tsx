@@ -24,9 +24,10 @@ import { HomeSamples, SamplesEntry, takeHandoff, useHandoff, useOwnWork } from "
 
 import type { ConversationScope } from "../api";
 import { setDraft } from "../drafts";
-import { isNewMember, modeKeyOf, modeHref, ownStarters, setNewChatStart, templateRequest } from "../newChat";
+import { isNewMember, modeKeyOf, modeHref, ownStarters, setNewChatStart } from "../newChat";
 import { useAssistant } from "../queries";
 import { useStartConversation } from "../useStartConversation";
+import { useTemplateStart } from "../useTemplateStart";
 import { ExampleQuestions } from "./ExampleQuestions";
 import { ModeStarts } from "./ModeStarts";
 import { focusComposer, NewChatBox, useChatMode } from "./NewChatBox";
@@ -69,6 +70,7 @@ export function ChatHome() {
   const lang = useLang();
   const { mode, modes, pending: modesPending } = useChatMode();
   const { start } = useStartConversation();
+  const startTemplate = useTemplateStart();
 
   /* What the address hands over is taken once (a link may bring more while this page is open), then the address keeps
      only its mode. */
@@ -123,17 +125,12 @@ export function ChatHome() {
       /* A template of the mode's kind fills the composer as its tile does (the server's list: read once, kept). */
       const kind = entryMode?.templateKind;
       const template = templateKey && kind ? (await client.fetchQuery(templatesQuery(ws)).catch(() => [])).find((x) => x.kind === kind && x.key === templateKey) : undefined;
-      if (template) {
-        const request = templateRequest(template, lang);
-        setDraft("new", request.text);
-        focusComposer(request.pick);
-        return;
-      }
+      if (template) return startTemplate(template);
       if (q) setDraft("new", q);
       focusComposer();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `params` is read as of `search`
-  }, [search, router, client, ws, hasModule, start, files, visitor]);
+  }, [search, router, client, ws, hasModule, start, startTemplate, files, visitor]);
 
   /* A file of their own, chosen before New chat (or signing in) let it be attached. */
   const handoff = useHandoff();

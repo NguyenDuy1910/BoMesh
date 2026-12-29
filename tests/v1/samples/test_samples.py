@@ -48,6 +48,13 @@ def pages(source_id: str) -> PdfTextLayer:
 # -- What ships ---------------------------------------------------------------------------------
 
 
+async def test_every_template_has_a_document_a_quick_start_can_attach(runtime: AppRuntime) -> None:
+    offered = {sample.template: sample.mode for sample in samples() if sample.template}
+    offered |= {start.template: sample.mode for sample in samples() for start in sample.starts}
+    modes = {"QUIZ": "practice", "DRAFT": "report"}
+    assert offered == {template.key: modes[template.kind] for template in runtime.artifact_templates()}
+
+
 async def test_the_eight_samples_ship_featured_first() -> None:
     assert [sample.id for sample in samples()][:3] == FEATURED
     assert [sample.featured for sample in samples()] == [True] * 3 + [False] * 5
