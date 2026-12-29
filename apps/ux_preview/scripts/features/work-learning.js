@@ -307,14 +307,6 @@
   /* Any scroll of the person's own ends Follow: the page is theirs again. */
   for (const ev of ['wheel', 'touchmove']) document.addEventListener(ev, () => { const w = X.work.byId($('.quiz-page[data-live]')?.dataset.live); if (w?.status === 'generating' && qb(w).follow) { qb(w).follow = false; refresh(); } }, { passive: true });
 
-  /** A private quiz's journey: Set up · Generating · Take the quiz · Results (work.js journey). */
-  function quizJourney(w, ctx) {
-    if (!isPractice(w) || !ctx.isOwner) return '';
-    const t = take(w), a = X.work.myAttempt(w);
-    const cur = ['generating', 'failed'].includes(w.status) ? 1 : t.mode !== 'taking' && a ? 3 : 2;
-    return X.work.journey([['sliders', 'Set up'], ['bot', 'Generating'], ['pencil', 'Take the quiz'], ['chart', 'Results']], cur);
-  }
-
   /* ── Staff: questions + results ── */
   function staffView(w, ctx) {
     const d = w.data || {}, qs = d.questions || [], s = d.stats || {}, published = w.status === 'published';
@@ -342,12 +334,12 @@
   const answerSource = (w, q) => (!w.linked ? X.work.sourceBtn(q.cite) : q.cite?.item ? `<span class="quiz-src">${ic('quote', 'i-xs')}<span class="truncate" translate="no">${esc(docTitle(docById(q.cite.item)))}</span></span>` : sourceOf(q));
   function qCard(w, q, i, ctx, rate) {
     const diff = DIFF[q.difficulty], data = { id: w.id, q: q.id };
-    // The three things a person does to one question, named: a paper is edited here, so they are never hover-only.
-    const acts = ctx.canEdit ? `<div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'quiz-edit', data })}${btn('New question in its place', { v: 'ghost', size: 'sm', icon: 'refresh', act: 'quiz-regen', data })}${btn('Delete', { v: 'ghost', size: 'sm', icon: 'trash', act: 'quiz-remove', data })}</div>` : '';
+    const acts = ctx.canEdit ? `<div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${iconBtn('pencil', 'Edit', { size: 'sm', act: 'quiz-edit', data })}${iconBtn('refresh', 'New question in its place', { size: 'sm', act: 'quiz-regen', data })}${iconBtn('trash', 'Delete', { size: 'sm', act: 'quiz-remove', data })}</div>` : '';
+    const foot = `${keyShown(w) ? sourceOf(q) + (diff ? chip(diff[0], { tone: diff[1], size: 'sm' }) : '') : ''}${rate != null && w.status === 'published' ? chip(`${Math.round(rate * 100)}% correct`, { size: 'sm', variant: 'outline' }) : ''}`;
     return `<div class="quiz-q" id="quiz-q-${q.id}">
-      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text" translate="no">${esc(q.q)}</div></div>
+      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text" translate="no">${esc(q.q)}</div>${acts}</div>
       ${optionsHtml(w, q)}
-      <div class="quiz-q__foot">${keyShown(w) ? sourceOf(q) : ''}${diff ? chip(diff[0], { tone: diff[1], size: 'sm' }) : ''}${rate != null && w.status === 'published' ? chip(`${Math.round(rate * 100)}% correct`, { size: 'sm', variant: 'outline' }) : ''}<span class="grow"></span>${acts}</div>
+      ${foot ? `<div class="quiz-q__foot">${foot}</div>` : ''}
     </div>`;
   }
   /** One question being written again: the others stay as they are. */
@@ -548,37 +540,27 @@
     return coverView(w, t);
   }
 
-  /* ── Cover: what it is (questions, time, difficulty, format), three short rules, Start; its owner can also View and
-     edit the paper. A quiz without a stored recipe lets its owner choose the format here; Practice can preview its
-     questions (never the answers). ── */
-  function rulesOf(w, t) {
-    const why = visibleQs(w).every(q => q.cite?.item) ? 'Each answer shows why, with the page it comes from.' : 'Each answer shows why, with its source when it comes from a document.';
-    if (formatOf(w, t) === 'practice') return ['Choose an answer to check it. It can’t be changed afterwards.', why, 'Answer in any order: select a number to go to that question.'];
-    const m = minutesOf(w, t);
-    return [m ? `${m} minutes. The clock pauses when you leave the page, and your answers are submitted at zero.` : 'No time limit. Take the time you need.',
-      'Change any answer until you submit. Flag a question to come back to it.',
-      w.data?.attemptsAllowed === 1 ? 'You can submit once. Your score and the answers show after that.' : 'Your score, the answers and their sources show after you submit.'];
+  /* ── Cover: what taking it is like in one sentence, its facts on one line, the parts it asks about, Start; its owner can
+     also View and edit the paper. A quiz without a stored recipe lets its owner choose the format here. ── */
+  function howOf(w, t) {
+    if (formatOf(w, t) === 'practice') return visibleQs(w).some(q => q.cite?.item) ? 'Each answer is checked at once, with why and the page it comes from. It can’t be changed afterwards.' : 'Each answer is checked at once, with why. It can’t be changed afterwards.';
+    return [minutesOf(w, t) && 'The clock pauses when you leave the page, and your answers are submitted at zero.', 'Change any answer until you submit. Your score and the answers show after that.', w.data?.attemptsAllowed === 1 && 'You can submit once.'].filter(Boolean);
   }
   function coverView(w, t) {
     const n = visibleQs(w).length, f = formatOf(w, t), m = minutesOf(w, t), own = isPractice(w) && mine(w), choose = own && !hasRecipe(w);
-    const facts = [['Questions', fmtNum(n)], ['Time', m ? `${m} minutes` : 'No time limit'], w.options?.mix && ['Difficulty', MIX[w.options.mix]], !choose && [inLang('Format', 'Hình thức'), formatLabel(f)], !own && w.due && ['Due', fmtDateTime(w.due)]].filter(Boolean);
-    const pickFormat = choose ? `<div class="quiz-cover__choose">
-        <div class="field"><span class="label">${esc(inLang('Format', 'Hình thức'))}</span>${seg({ value: f, options: [['practice', 'Practice'], ['exam', 'Mock exam']], act: 'quiz-format', data: { id: w.id }, label: inLang('Format', 'Hình thức') })}</div>
-        ${f === 'exam' ? `<div class="field"><span class="label">Minutes</span>${seg({ value: m, options: [[10, '10'], [15, '15'], [30, '30']], act: 'quiz-minutes', data: { id: w.id }, label: 'Minutes' })}</div>` : ''}
-      </div>` : '';
+    const facts = [['Questions', plural(n, 'question'), 'list'], (!choose || !m) && ['Time', m ? `${m} minutes` : 'No time limit', 'clock'], w.options?.mix && ['Difficulty', MIX[w.options.mix], 'chart'], !own && w.due && ['Due', fmtDateTime(w.due), 'calendar']].filter(Boolean);
+    const parts = partsOf(visibleQs(w));
+    // Chosen here, the format is the picker itself; set up elsewhere, it is the title.
+    const pickFormat = choose ? `<div class="quiz-cover__choose">${seg({ value: f, options: [['practice', 'Practice'], ['exam', 'Mock exam']], act: 'quiz-format', data: { id: w.id }, label: inLang('Format', 'Hình thức') })}${f === 'exam' ? seg({ value: m, options: [10, 15, 30].map(x => [x, `${x} minutes`]), act: 'quiz-minutes', data: { id: w.id }, label: 'Minutes' }) : ''}</div>` : '';
     // Fewer questions than asked for: there was no more to write them from, and none is made up to reach the number.
     const want = w.data?.requested || 0, thin = own && want > n && (w.sources || []).every(id => X.work.readable(id));
     const enough = (w.sources || []).length ? `These documents hold enough for ${plural(n, 'question')}, not ${want}.` : `The library holds enough on this topic for ${plural(n, 'question')}, not ${want}.`;
     const thinHtml = thin ? `<div class="quiz-cover__note">${ic('info', 'i-sm')}<p><span class="medium">${esc(enough)}</span> <span>No question is made up to reach the number. Add documents to get more.</span></p>${linkBtn('Add documents', { act: 'work-setup', data: { id: w.id } })}</div>` : '';
-    // Ready: what the run's last stage did, said once where the paper starts.
-    const solved = own && w.data?.solved ? `<p class="quiz-note">${ic('shield-check', 'i-sm')}<span>The answers were checked by solving each question again.</span></p>` : '';
-    const preview = f === 'practice' ? `<details class="quiz-cover__preview"><summary>${ic('eye', 'i-sm')}<span>Preview the questions</span>${ic('chevron-down', 'i-sm quiz-cover__chev')}</summary><ol class="quiz-cover__qs">${roundQs(w, t).map(q => `<li><p class="quiz-cover__q">${esc(q.q)}</p><ol class="quiz-cover__opts">${q.options.map((o, j) => `<li><span class="quiz-opt__key" aria-hidden="true">${KEYS[j]}</span><span>${esc(o)}</span></li>`).join('')}</ol></li>`).join('')}</ol></details>` : '';
     return `<section class="card card--lg quiz-cover" aria-labelledby="quiz-cover-h">
-      <h2 class="sr-only" id="quiz-cover-h">${esc(formatLabel(f))}</h2>
-      <dl class="quiz-cover__facts">${facts.map(([k, v]) => `<div class="quiz-cover__fact"><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-      ${pickFormat}${thinHtml}
-      <ul class="quiz-cover__rules">${rulesOf(w, t).map(r => `<li>${ic('check', 'i-sm')}<span>${esc(r)}</span></li>`).join('')}</ul>
-      ${preview}${solved}
+      <div><h2 class="${choose ? 'sr-only' : 'quiz-cover__title'}" id="quiz-cover-h">${esc(formatLabel(f))}</h2>${pickFormat}<p class="quiz-cover__how">${[howOf(w, t)].flat().map(x => `<span>${esc(x)}</span>`).join(' ')}</p></div>
+      <dl class="quiz-cover__facts">${facts.map(([k, v, icon]) => `<div class="quiz-cover__fact"><dt class="sr-only">${esc(k)}</dt>${ic(icon, 'i-sm')}<dd>${esc(v)}</dd></div>`).join('')}</dl>
+      ${thinHtml}
+      ${parts.length > 1 ? `<ul class="quiz-cover__parts" aria-label="Parts">${parts.map(p => `<li class="quiz-cover__part"><span ${p.topic ? 'translate="no"' : ''}>${esc(p.topic || 'Other questions')}</span><span>${plural(p.qs.length, 'question')}</span></li>`).join('')}</ul>` : ''}
       <div class="quiz-cover__go">${btn('Start', { v: 'primary', icon: 'play', act: 'quiz-start', data: { id: w.id }, id: 'quiz-start' })}${own ? btn('View and edit', { v: 'secondary', icon: 'pencil', act: 'quiz-manage', data: { id: w.id }, id: 'quiz-manage-open' }) + keepChatting(w) : ''}</div>
     </section>`;
   }
@@ -589,18 +571,22 @@
      on; the question list beside it (a sheet from the bottom bar on phones) shows how every question stands and goes to
      any of them. It opens on the first question not answered. Practice locks an answer as it is chosen; a mock exam's
      answers change until submit, and its questions can be flagged. ── */
-  const mark = (ok, text) => `<span class="quiz-opt__mark">${ic(ok ? 'check-circle' : 'x-circle', 'i-sm')}<span>${text}</span></span>`;
+  /** The option's letter; once it is checked, a tick on the right one and a cross on a wrong pick. */
+  const optKey = (j, state) => `<span class="quiz-opt__key" aria-hidden="true">${state === 'is-correct' ? ic('check') : state === 'is-wrong' ? ic('x') : KEYS[j]}</span>`;
+  /** What an option turned out to be, in words. Picked and right needs none to be seen: the fill and the tick say it. */
+  const mark = (isAns, picked) => (isAns && picked ? '<span class="quiz-opt__mark sr-only">Your answer · right</span>' : `<span class="quiz-opt__mark">${isAns ? 'Right answer' : 'Your pick'}</span>`);
   const feedback = (w, q, ans) => {
     const ok = isRight(q, ans);
-    return `<div class="${cx('quiz-feedback', ok ? 'is-right' : 'is-wrong')}"><p class="quiz-feedback__title">${ic(ok ? 'check-circle' : 'x-circle', 'i-sm')}<span>${ok ? inLang('Right', 'Chính xác') : `Not quite. The answer is ${KEYS[q.answer]}.`}</span></p>${q.explain ? `<p class="quiz-feedback__why">${esc(q.explain)}</p>` : ''}${answerSource(w, q)}</div>`;
+    const ask = !w.linked && isPractice(w) && mine(w) ? linkBtn('Ask about this question', { act: 'quiz-ask-open', data: { id: w.id, q: q.id, n: '' } }) : '';
+    return `<div class="${cx('quiz-feedback', ok ? 'is-right' : 'is-wrong')}"><p class="quiz-feedback__title">${ok ? inLang('Right', 'Chính xác') : q.explain ? 'Not quite. Here is why' : 'Not quite'}</p>${q.explain ? `<p class="quiz-feedback__why">${esc(q.explain)}</p>` : ''}<div class="quiz-feedback__foot">${answerSource(w, q)}${ask}</div></div>`;
   };
   function paperQ(w, t, q, exam) {
     const ans = t.answers[q.id] ?? null, locked = !exam && ans != null;
     const opts = q.options.map((o, j) => {
       const isAns = j === q.answer, picked = ans === j;
       const state = locked ? (isAns ? 'is-correct' : picked ? 'is-wrong' : 'is-dim') : picked ? 'is-picked' : '';
-      const m = locked && isAns ? mark(true, picked ? 'Your answer · right' : 'Right answer') : locked && picked ? mark(false, 'Your answer') : '';
-      return `<label class="${cx('quiz-opt', state)}"><input type="radio" id="pq-${q.id}-${j}" name="pq-${q.id}" value="${j}" ${picked ? 'checked' : ''} ${locked ? 'aria-disabled="true"' : ''} data-change="quiz-pick" data-id="${w.id}" data-q="${q.id}"><span class="quiz-opt__key" aria-hidden="true">${KEYS[j]}</span><span class="quiz-opt__text">${esc(o)}</span>${m}</label>`;
+      const m = locked && (isAns || picked) ? mark(isAns, picked) : '';
+      return `<label class="${cx('quiz-opt', state)}"><input type="radio" id="pq-${q.id}-${j}" name="pq-${q.id}" value="${j}" ${picked ? 'checked' : ''} ${locked ? 'aria-disabled="true"' : ''} data-change="quiz-pick" data-id="${w.id}" data-q="${q.id}">${optKey(j, state)}<span class="quiz-opt__text">${esc(o)}</span>${m}</label>`;
     }).join('');
     return `<div class="${cx('pq', locked && (isRight(q, ans) ? 'is-right' : 'is-wrong'))}" id="pq-${q.id}">
       <p class="pq__q" id="pq-${q.id}-q" tabindex="-1" translate="no">${esc(q.q)}</p>
@@ -659,10 +645,10 @@
     </article>`;
     const count = `${done} of ${qs.length} answered`;
     const sheet = `<aside class="quiz-sheet" aria-labelledby="quiz-sheet-h">
-      <div class="quiz-sheet__head"><h2 class="quiz-sheet__title" id="quiz-sheet-h">Questions</h2><span class="quiz-sheet__count num">${count}</span></div>
+      <div class="quiz-sheet__head"><h2 class="quiz-sheet__title" id="quiz-sheet-h">Questions</h2><span class="sr-only">${count}</span></div>
       ${timerHtml(w, t)}
       ${takeNav(w, t)}
-      ${btn(end, { v: all ? 'primary' : 'secondary', act: 'quiz-submit', data: D, cls: 'quiz-sheet__submit' })}
+      ${btn(end, { v: all ? 'primary' : exam ? 'secondary' : 'ghost', act: 'quiz-submit', data: D, cls: 'quiz-sheet__submit' })}
     </aside>`;
     const bar = `<div class="quiz-mbar" role="group" aria-label="Questions">${timerHtml(w, t)}${prev({ icon: 1 })}<button type="button" class="button button--secondary quiz-mbar__sheet" data-popover="quiz-sheet" data-id="${w.id}" aria-haspopup="dialog" aria-expanded="false">${ic('grid')}<span class="num">${count}</span></button>${next('Next')}</div>`;
     return `<div class="quiz-paper">${paper}${sheet}</div>${bar}`;
@@ -811,20 +797,22 @@
   /* ── Graded paper: the score out of 10, one line on how it went, the result per part, then the same paper with every
      question marked. Wrong answers are open with their explanation and source; right ones open on demand. ── */
   const missedOf = (w, a) => attemptQs(w, a).filter(q => !isRight(q, answerOf(a, q)));
-  const comment = p => (p === 100 ? 'Every answer right' : p >= 80 ? 'Strong result' : p >= 50 ? 'A good base, with a few things to review' : 'Worth another look at the material');
+  const comment = p => (p === 100 ? 'Well done, every answer right' : p >= 80 ? 'Well done' : p >= 50 ? 'A good base, with a few things to review' : 'Go over it once more, then try again');
   function gradedQ(w, a, q, n, own) {
     const ans = answerOf(a, q), ok = isRight(q, ans), none = ans == null;
-    // "Right"/"Wrong" here is the outcome, said in full in Vietnamese ("Đúng" alone also names an option).
-    const state = ok ? ['check-circle', inLang('Right', 'Trả lời đúng')] : none ? ['circle-dashed', 'Not answered'] : ['x-circle', inLang('Wrong', 'Trả lời sai')];
+    // "Right"/"Wrong" here is the outcome, said in full in Vietnamese ("Đúng" alone also names an option). The number shows it
+    // with its fill and a corner mark; only a question left open says so in words.
+    const state = ok ? inLang('Right', 'Trả lời đúng') : none ? 'Not answered' : inLang('Wrong', 'Trả lời sai');
     const opts = q.options.map((o, j) => {
       const isAns = j === q.answer, picked = ans === j;
-      return `<li class="${cx('quiz-opt', isAns ? 'is-correct' : picked ? 'is-wrong' : 'is-dim')}"><span class="quiz-opt__key" aria-hidden="true">${KEYS[j]}</span><span class="quiz-opt__text">${esc(o)}</span>${isAns ? mark(true, picked ? 'Your answer · right' : 'Right answer') : picked ? mark(false, 'Your answer') : ''}</li>`;
+      const st = isAns ? 'is-correct' : picked ? 'is-wrong' : 'is-dim';
+      return `<li class="${cx('quiz-opt', st)}">${optKey(j, st)}<span class="quiz-opt__text">${esc(o)}</span>${isAns || picked ? mark(isAns, picked) : ''}</li>`;
     }).join('');
-    return `<li class="${cx('pq', 'pq--graded', ok ? 'is-right' : 'is-wrong')}" id="pq-${q.id}"><details ${ok ? '' : 'open'}>
-      <summary class="pq__sum"><span class="pq__n num">${n}</span><span class="pq__q">${esc(q.q)}</span><span class="pq__mark">${ic(state[0], 'i-sm')}<span>${state[1]}</span></span>${ic('chevron-down', 'i-sm pq__chev')}</summary>
+    return `<li class="${cx('pq', 'pq--graded', ok ? 'is-right' : 'is-wrong', none && 'pq--open')}" id="pq-${q.id}"><details ${ok ? '' : 'open'}>
+      <summary class="pq__sum"><span class="pq__n num">${n}${none ? '' : `<span class="qnav__mark" aria-hidden="true">${ic(ok ? 'check' : 'x')}</span>`}</span><span class="pq__q">${esc(q.q)}</span><span class="${cx('pq__mark', !none && 'sr-only')}">${state}</span>${ic('chevron-down', 'i-sm pq__chev')}</summary>
       <div class="pq__body"><ol class="quiz-opts quiz-opts--static" aria-label="Answers">${opts}</ol>
         ${q.explain ? `<p class="pq__why">${esc(q.explain)}</p>` : ''}
-        <div class="pq__foot">${answerSource(w, q)}${own ? linkBtn('Ask about this', { act: 'quiz-ask-open', data: { id: w.id, q: q.id, n }, icon: 'message' }) : ''}</div>
+        <div class="pq__foot">${answerSource(w, q)}${own ? linkBtn('Ask about this question', { act: 'quiz-ask-open', data: { id: w.id, q: q.id, n } }) : ''}</div>
       </div></details></li>`;
   }
   function gradedView(w, a, ctx) {
@@ -842,22 +830,24 @@
         canAsk && btn('Ask the teaching team', { icon: 'users', act: 'quiz-ask', data: { id: w.id } }),
         w.data.attemptsAllowed !== 1 && btn('Try again', { icon: 'retry', act: 'quiz-start', data: { id: w.id } })].filter(Boolean).join('');
     }
-    const meta = [`${right} of ${total} right`, a.retry ? 'Missed questions' : formatLabel(a.format || 'exam'), rel(a.at)].map(s => `<span>${esc(s)}</span>`).join('<span aria-hidden="true">·</span>');
-    const perPart = parts.length > 1 ? `<ul class="quiz-parts" aria-label="Result per part">${parts.map(p => `<li class="quiz-parts__row"><span class="quiz-parts__name truncate" translate="no">${esc(p.topic || 'Other questions')}</span><span class="quiz-parts__n num">${rightOf(p.qs)}/${p.qs.length}</span></li>`).join('')}</ul>` : '';
+    const p10 = pct(right, total);
+    const perPart = parts.length > 1 ? `<ul class="quiz-parts" aria-label="Result per part">${parts.map(p => `<li class="quiz-parts__row"><span class="quiz-parts__name truncate" translate="no">${esc(p.topic || 'Other questions')}</span><span class="quiz-parts__bar" aria-hidden="true"><span style="width:${pct(rightOf(p.qs), p.qs.length)}%"></span></span><span class="quiz-parts__n num">${rightOf(p.qs)}/${p.qs.length}</span></li>`).join('')}</ul>` : '';
     const filter = t.filter === 'missed' && missed.length ? 'missed' : 'all';
     const shown = filter === 'missed' ? parts.map(p => ({ ...p, qs: p.qs.filter(q => missed.includes(q)) })).filter(p => p.qs.length) : parts;
     const num = new Map(qs.map((q, i) => [q.id, i + 1]));
-    const tools = missed.length && missed.length < total ? seg({ value: filter, options: [['all', 'All'], ['missed', `Only missed (${missed.length})`]], act: 'quiz-filter', data: { id: w.id }, label: 'Show', size: 'sm' }) : '';
+    const tools = missed.length && missed.length < total ? seg({ value: filter, options: [['all', 'All'], ['missed', 'Only missed']], act: 'quiz-filter', data: { id: w.id }, label: 'Show', size: 'sm' }) : '';
     return `<section class="card card--lg quiz-score" aria-labelledby="qr-h">
-        <div class="quiz-score__head"><p class="quiz-score__num num"><span class="sr-only">Score </span>${esc(fmtNum(outOf10(right, total)))}<span class="quiz-score__of">/10</span></p><div class="quiz-score__text"><h2 class="quiz-score__msg" id="qr-h">${comment(pct(right, total))}</h2><p class="quiz-score__meta">${meta}</p></div></div>
+        <div class="quiz-score__head">
+          <div class="quiz-score__ring"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="45"/>${right ? `<circle cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="${p10} 100"/>` : ''}</svg><p class="quiz-score__num"><span class="sr-only">Score </span>${esc(fmtNum(outOf10(right, total)))}<span class="quiz-score__of">/10</span></p></div>
+          <div class="quiz-score__text"><h2 class="quiz-score__msg" id="qr-h">${comment(p10)}</h2><p class="quiz-score__meta">${esc(`${right} of ${total} right`)}${a.retry ? ` (${esc(inLang('missed questions', 'các câu làm sai'))})` : ''}</p>${actions ? `<div class="quiz-score__acts">${actions}</div>` : ''}</div>
+        </div>
         ${a.timeUp ? `<p class="quiz-score__note">${ic('clock', 'i-sm')}<span>Time ran out, so your answers were submitted.</span></p>` : ''}
         ${perPart}
-        ${actions ? `<div class="quiz-score__acts">${actions}</div>` : ''}
       </section>
       <div class="quiz-paper quiz-paper--graded"><article class="paper paper--graded" aria-labelledby="paper-h">
         <header class="paper__head"><h2 class="paper__title" id="paper-h">Your paper</h2><span class="grow"></span>${tools}</header>
         ${partsHtml(shown, q => gradedQ(w, a, q, num.get(q.id), own))}
-      </article>${total > 5 ? `<aside class="quiz-sheet" aria-labelledby="quiz-sheet-h"><div class="quiz-sheet__head"><h2 class="quiz-sheet__title" id="quiz-sheet-h">Questions</h2><span class="quiz-sheet__count num">${esc(`${right} of ${total} right`)}</span></div>${questionNav(w, shown, num, q => { const ans = answerOf(a, q); return ans == null ? '' : isRight(q, ans) ? 'right' : 'wrong'; })}</aside>` : ''}</div>`;
+      </article>${total > 20 ? `<aside class="quiz-sheet" aria-labelledby="quiz-sheet-h"><div class="quiz-sheet__head"><h2 class="quiz-sheet__title" id="quiz-sheet-h">Questions</h2><span class="quiz-sheet__count num">${esc(`${right} of ${total} right`)}</span></div>${questionNav(w, shown, num, q => { const ans = answerOf(a, q); return ans == null ? '' : isRight(q, ans) ? 'right' : 'wrong'; })}</aside>` : ''}</div>`;
   }
   A['quiz-filter'] = el => { const w = quizOf(el.dataset.id); if (!w) return; take(w).filter = el.dataset.value; refresh(); };
   /** A student goes over what they missed in the Ask panel beside the paper: the missed questions explained at once. */
@@ -1044,7 +1034,7 @@
     },
     held: (w, ctx) => (w.live?.qs.some(p => p.edited || ['checking', 'done'].includes(p.state)) ? liveView(w, ctx, true) : ''),
     after: w => { if (w.status === 'generating' && qb(w).follow) followLive(w); }, actions: quizActions, summary: quizSummary, standing: quizStanding,
-    journey: quizJourney, panel: askPanel, isEmpty: data => !data.questions?.length,
+    panel: askPanel, isEmpty: data => !data.questions?.length,
     // The paper and its question list take a wider page; a private quiz's cover and graded paper are one focused column.
     // The quiet way on to other jobs shows with the graded paper, never mid-paper.
     layout: w => (take(w).mode === 'taking' ? 'paper' : isPractice(w) ? 'focus' : ''),

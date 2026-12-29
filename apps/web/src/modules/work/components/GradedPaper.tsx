@@ -2,7 +2,7 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, CircleCheck, CircleDashed, CircleX, Clock, RefreshCw, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, Clock, RefreshCw, RotateCcw, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Segmented } from "@/components/ui";
@@ -11,17 +11,20 @@ import { fmtNum, pct } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
 import { missed, ranOut, resultByTopic, roundQuestions, score, verdict, type Attempt } from "../attempt";
-import { QUIZ_KEYS, quizParts, type PaperQuestion } from "../quiz";
+import { quizParts, type PaperQuestion } from "../quiz";
 import { MathText } from "./MathText";
-import { goToQuestion, keepSelection, OptionMark, PaperParts, QuestionNav, QuestionSource } from "./paper";
+import { goToQuestion, keepSelection, OptionKey, OptionMark, PaperParts, QuestionNav, QuestionSource } from "./paper";
+
+/** A paper longer than this has its question list beside it; a shorter one is read from top to bottom. */
+const LONG = 20;
 
 /**
- * The graded paper (preview `gradedView`): the score out of 10, one line on how it went, the result per part, what to do
- * next (`actions`: `GradedActions` in a workspace, redo and take again behind a shared link), then the same paper with
- * every question marked from its grade. Wrong answers are open with their explanation and source; right ones open on
- * demand.
+ * The graded paper (preview `gradedView`): the score out of 10 as a ring, one line on how it went and what to do next
+ * (`actions`: `GradedActions` in a workspace, redo and take again behind a shared link), the result per part, then the
+ * same paper with every question marked from its grade. Wrong answers are open with their explanation and source; right
+ * ones open on demand. A long paper has its question list beside it. `onAsk` asks the assistant about a question.
  */
-export function GradedPaper({ attempt, quiz, actions }: { attempt: Attempt; quiz: readonly PaperQuestion[]; actions: ReactNode }) {
+export function GradedPaper({ attempt, quiz, actions, onAsk }: { attempt: Attempt; quiz: readonly PaperQuestion[]; actions: ReactNode; onAsk?: (q: PaperQuestion) => void }) {
   const t = useMessages(workText).quiz;
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const qs = roundQuestions(attempt, quiz);
@@ -40,20 +43,26 @@ export function GradedPaper({ attempt, quiz, actions }: { attempt: Attempt; quiz
     <>
       <section className="card card--lg quiz-score" aria-labelledby="qr-h">
         <div className="quiz-score__head">
-          <p className="quiz-score__num">
-            <span className="sr-only">{t.score} </span>
-            {fmtNum(result.outOf10)}
-            <span className="quiz-score__of">/10</span>
-          </p>
+          <div className="quiz-score__ring">
+            <svg viewBox="0 0 100 100" aria-hidden>
+              <circle cx="50" cy="50" r="45" />
+              {result.correct ? <circle cx="50" cy="50" r="45" pathLength={100} strokeDasharray={`${p} 100`} /> : null}
+            </svg>
+            <p className="quiz-score__num">
+              <span className="sr-only">{t.score} </span>
+              {fmtNum(result.outOf10)}
+              <span className="quiz-score__of">/10</span>
+            </p>
+          </div>
           <div className="quiz-score__text">
             <h2 className="quiz-score__msg" id="qr-h" tabIndex={-1}>
               {comment}
             </h2>
             <p className="quiz-score__meta">
-              <span>{t.rightOf({ right: result.correct, total: result.total })}</span>
-              <span aria-hidden>·</span>
-              <span>{redoRound ? t.missedTitle : t.formats[attempt.mode]}</span>
+              {t.rightOf({ right: result.correct, total: result.total })}
+              {redoRound ? ` (${t.missedNote})` : null}
             </p>
+            <div className="quiz-score__acts">{actions}</div>
           </div>
         </div>
         {ranOut(attempt) ? (
@@ -69,6 +78,9 @@ export function GradedPaper({ attempt, quiz, actions }: { attempt: Attempt; quiz
                 <span className="quiz-parts__name" translate={part.topic ? "no" : undefined}>
                   {part.topic ?? t.otherQuestions}
                 </span>
+                <span className="quiz-parts__bar" aria-hidden>
+                  <span style={{ width: `${pct(part.correct, part.total)}%` }} />
+                </span>
                 <span className="quiz-parts__n num">
                   {part.correct}/{part.total}
                 </span>
@@ -76,7 +88,6 @@ export function GradedPaper({ attempt, quiz, actions }: { attempt: Attempt; quiz
             ))}
           </ul>
         ) : null}
-        <div className="quiz-score__acts">{actions}</div>
       </section>
       <div className="quiz-paper quiz-paper--graded">
       <article className="paper paper--graded" aria-labelledby="paper-h">
@@ -90,15 +101,15 @@ export function GradedPaper({ attempt, quiz, actions }: { attempt: Attempt; quiz
               value={onlyMissed ? "missed" : "all"}
               options={[
                 { value: "all", label: t.all },
-                { value: "missed", label: t.onlyMissed(missedIds.size) },
+                { value: "missed", label: t.onlyMissed },
               ]}
               onChange={setFilter}
             />
           ) : null}
         </header>
-        <PaperParts parts={shown} render={(q) => <GradedQuestion key={q.id} q={q} n={number.get(q.id) ?? 0} attempt={attempt} />} />
+        <PaperParts parts={shown} render={(q) => <GradedQuestion key={q.id} q={q} n={number.get(q.id) ?? 0} attempt={attempt} onAsk={onAsk} />} />
       </article>
-      {qs.length > 5 ? (
+      {qs.length > LONG ? (
         <aside className="quiz-sheet" aria-labelledby="quiz-sheet-h">
           <div className="quiz-sheet__head">
             <h2 className="quiz-sheet__title" id="quiz-sheet-h">
@@ -136,25 +147,31 @@ export function TakeAgain({ attempt, onPress }: { attempt: Attempt; onPress: () 
   );
 }
 
-function GradedQuestion({ q, n, attempt }: { q: PaperQuestion; n: number; attempt: Attempt }) {
+function GradedQuestion({ q, n, attempt, onAsk }: { q: PaperQuestion; n: number; attempt: Attempt; onAsk?: (q: PaperQuestion) => void }) {
   const t = useMessages(workText).quiz;
   const ans = attempt.answers[q.id];
   const grade = attempt.grades[q.id];
   const state = verdict(attempt, q);
   const ok = state === "right";
-  const [Icon, label] = ok ? [CircleCheck, t.markRight] : state === "unanswered" ? [CircleDashed, t.notAnswered] : [CircleX, t.markWrong];
+  const open = state === "unanswered";
+  const Mark = ok ? Check : X;
   return (
-    <li className={clsx("pq pq--graded", ok ? "is-right" : "is-wrong")} id={`pq-${q.id}`} onClickCapture={keepSelection}>
+    <li className={clsx("pq pq--graded", ok ? "is-right" : "is-wrong", open && "pq--open")} id={`pq-${q.id}`} onClickCapture={keepSelection}>
       <details open={!ok}>
         <summary className="pq__sum">
-          <span className="pq__n">{n}</span>
+          <span className="pq__n">
+            {n}
+            {open ? null : (
+              <span className="qnav__mark" aria-hidden>
+                <Mark />
+              </span>
+            )}
+          </span>
           <span className="pq__q" translate="no">
             <MathText text={q.q} />
           </span>
-          <span className="pq__mark">
-            <Icon className="i i-sm" aria-hidden />
-            <span>{label}</span>
-          </span>
+          {/* The number shows right or wrong; only a question left open says so in words. */}
+          <span className={clsx("pq__mark", !open && "sr-only")}>{ok ? t.markRight : open ? t.notAnswered : t.markWrong}</span>
           <ChevronDown className="i i-sm pq__chev" aria-hidden />
         </summary>
         <div className="pq__body">
@@ -164,9 +181,7 @@ function GradedQuestion({ q, n, attempt }: { q: PaperQuestion; n: number; attemp
               const correct = j === grade?.answer;
               return (
                 <li key={j} className={clsx("quiz-opt", correct ? "is-correct" : picked ? "is-wrong" : "is-dim")}>
-                  <span className="quiz-opt__key" aria-hidden>
-                    {QUIZ_KEYS[j]}
-                  </span>
+                  <OptionKey index={j} state={correct ? "right" : picked ? "wrong" : undefined} />
                   <span className="quiz-opt__text">
                     <MathText text={o} />
                   </span>
@@ -182,6 +197,11 @@ function GradedQuestion({ q, n, attempt }: { q: PaperQuestion; n: number; attemp
           ) : null}
           <div className="pq__foot">
             <QuestionSource source={grade?.source} />
+            {onAsk ? (
+              <button type="button" className="link-button" onClick={() => onAsk(q)}>
+                {t.askThis}
+              </button>
+            ) : null}
           </div>
         </div>
       </details>

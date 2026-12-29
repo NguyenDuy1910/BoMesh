@@ -420,13 +420,6 @@
   };
   A['work-retry'] = el => { const w = workById(el.dataset.id); if (!w || w.status !== 'failed') return; Object.assign(w, { status: 'generating', gen: { pct: 0, started: Date.now(), steps: [], fail: S.pageState === 'error' }, updated: Date.now() }); delete w.fail; refresh(); runGen(w); };
   A['work-setup'] = el => { const w = workById(el.dataset.id); if (!w) return; backToSetup(w); };
-  /** Steps of a journey as one compact line (icons; done steps turn to a check, the current one stands out, later ones are
-      quiet). Phones show only the current step: its icon, name and "Step n of N". */
-  function journey(steps, cur) {
-    const line = '<li class="work-steps__line" aria-hidden="true"></li>';
-    return `<div class="work-journey"><ol class="work-steps work-steps--icons" aria-label="Progress">${steps.map(([icon, label], i) => `<li class="work-steps__item ${i < cur ? 'is-done' : i === cur ? 'is-current' : ''}" ${i === cur ? 'aria-current="step"' : ''}><span class="work-steps__btn"><span class="work-steps__dot">${ic(i < cur ? 'check' : icon)}</span><span class="work-steps__label">${esc(label)}</span></span></li>`).join(line)}</ol>
-      <p class="work-journey__now" aria-hidden="true">${ic(steps[cur][0], 'i-sm')}<span class="medium">${esc(steps[cur][1])}</span><span class="muted">Step ${cur + 1} of ${steps.length}</span></p></div>`;
-  }
   /** A quiet way on, under a result: the same documents in New chat's other modes that make work. Never competes with the page's primary. */
   function continueLine(w) {
     // A kind the page's primary already offers (a comparison's "Draft from this review") isn't repeated here.
@@ -527,14 +520,12 @@
       if (k.showNext?.(w, ctx) !== false) body += continueLine(w);
       if (made.has(w.id)) body = doneState(w, body);
     }
-    let journeyHtml = '';
-    try { journeyHtml = k.journey?.(w, ctx) || ''; } catch (e) { console.error(e); }
     const lay = typeof k.layout === 'function' ? k.layout(w, ctx) : k.layout;
     const layout = lay === 'wide' ? 'page--wide work-page--wide' : lay === 'doc' ? 'page--wide work-page--doc' : lay === 'focus' ? 'work-page work-page--focus' : lay === 'paper' ? 'work-page work-page--paper' : 'work-page';
     // A kind's side panel (the review's evidence) sits beside the page, non-modal, so the work stays usable while it's open.
     let panel = '';
     if ((live || !['generating', 'failed'].includes(w.status)) && (!srcs.length || lost < srcs.length)) { try { panel = k.panel?.(w, ctx) || ''; } catch (e) { console.error(e); } }
-    return `<div class="split work-split"><div class="split__main">${scroller(`<div class="page ${layout}">${header(w, k, ctx, live)}${journeyHtml}${body}</div>`)}</div>${panel}</div>`;
+    return `<div class="split work-split"><div class="split__main">${scroller(`<div class="page ${layout}">${header(w, k, ctx, live)}${body}</div>`)}</div>${panel}</div>`;
   };
   AFTER.workItem = ({ params }) => {
     const w = workById(params.id); if (!w || !canSee(w)) return;
@@ -605,5 +596,5 @@
   /* ═══════════════ Exports ═══════════════ */
   X.worksVisible = worksVisible;
   X.workIcon = workIcon;
-  X.work = { makingIn: conv => works().find(w => w.conv === conv && w.kind === 'quiz' && w.status === 'generating' && isOwner(w)) || null, create, cite, cites, sourceBtn, readable, journey, continueLine, docsForSpace, save, exportWord, exportPdf, download, downloadBtn, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, sourceLine, grid: workGrid, gridSkeleton, fail, viewing, play, kindOf, summary };
+  X.work = { makingIn: conv => works().find(w => w.conv === conv && w.kind === 'quiz' && w.status === 'generating' && isOwner(w)) || null, create, cite, cites, sourceBtn, readable, continueLine, docsForSpace, save, exportWord, exportPdf, download, downloadBtn, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, sourceLine, grid: workGrid, gridSkeleton, fail, viewing, play, kindOf, summary };
 })();

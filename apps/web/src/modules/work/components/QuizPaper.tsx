@@ -2,7 +2,7 @@
 
 import { Button, Drawer, Modal } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowLeft, ArrowRight, CircleCheck, CircleX, Clock, Flag, LayoutGrid, Send } from "lucide-react";
+import { ArrowLeft, ArrowRight, CircleCheck, Clock, Flag, LayoutGrid, Send } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
@@ -10,9 +10,9 @@ import { workText } from "@/i18n/messages/work";
 import { useMessages } from "@/lib/i18n";
 
 import { flagged, isLocked, roundQuestions, timeLeft, unanswered, verdict, type Attempt } from "../attempt";
-import { QUIZ_KEYS, quizParts, type PaperQuestion } from "../quiz";
+import { quizParts, type PaperQuestion } from "../quiz";
 import { MathText } from "./MathText";
-import { choiceKeys, focusQuestion, keepSelection, LAST_MS, OptionMark, QuestionNav, QuestionSource, type NavState } from "./paper";
+import { choiceKeys, focusQuestion, keepSelection, LAST_MS, OptionKey, OptionMark, QuestionNav, QuestionSource, type NavState } from "./paper";
 
 interface PaperProps {
   attempt: Attempt;
@@ -22,6 +22,8 @@ interface PaperProps {
   /** A Mock exam's questions can be flagged. */
   onFlag?: (id: string) => void;
   onSubmit: () => void;
+  /** Asks the assistant about a question whose answer is known; absent behind a shared link. */
+  onAsk?: (q: PaperQuestion) => void;
 }
 
 /**
@@ -31,7 +33,7 @@ interface PaperProps {
  * Practice locks an answer as it is chosen and, once it is graded, shows right or wrong with its explanation and source;
  * a Mock exam's answers change until submit, and its questions can be flagged.
  */
-export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperProps) {
+export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk }: PaperProps) {
   const t = useMessages(workText).quiz;
   const ui = useMessages(uiText);
   const [hideTime, setHideTime] = useState(false);
@@ -104,7 +106,7 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperPr
               <span style={{ width: `${(done / total) * 100}%` }} />
             </span>
           </header>
-          <PaperItem key={q.id} q={q} attempt={attempt} onAnswer={onAnswer} />
+          <PaperItem key={q.id} q={q} attempt={attempt} onAnswer={onAnswer} onAsk={onAsk} />
           <footer className="paper__foot">
             <Button variant="ghost" isDisabled={index === 0} onPress={() => go(qs[index - 1]?.id)}>
               <ArrowLeft className="i" aria-hidden />
@@ -121,11 +123,11 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperPr
             <h2 className="quiz-sheet__title" id="quiz-sheet-h">
               {t.questions}
             </h2>
-            <span className="quiz-sheet__count num">{t.answeredOf({ done, total })}</span>
+            <span className="sr-only">{t.answeredOf({ done, total })}</span>
           </div>
           {clock}
           <QuestionNav parts={parts} number={number} current={q.id} stateOf={stateOf} isFlagged={isFlagged} onGo={(id) => go(id)} />
-          <Button variant={open.length ? "secondary" : "primary"} className="quiz-sheet__submit" onPress={submit}>
+          <Button variant={!open.length ? "primary" : exam ? "secondary" : "ghost"} className="quiz-sheet__submit" onPress={submit}>
             {primary}
           </Button>
         </aside>
@@ -195,7 +197,7 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit }: PaperPr
 
 /* ═══════════════ The question ═══════════════ */
 
-function PaperItem({ q, attempt, onAnswer }: { q: PaperQuestion; attempt: Attempt } & Pick<PaperProps, "onAnswer">) {
+function PaperItem({ q, attempt, onAnswer, onAsk }: { q: PaperQuestion; attempt: Attempt } & Pick<PaperProps, "onAnswer" | "onAsk">) {
   const t = useMessages(workText).quiz;
   const ans = attempt.answers[q.id];
   const locked = isLocked(attempt, q.id);
@@ -214,9 +216,7 @@ function PaperItem({ q, attempt, onAnswer }: { q: PaperQuestion; attempt: Attemp
           return (
             <label key={j} className={clsx("quiz-opt", state)}>
               <input type="radio" name={`pq-${q.id}`} value={j} checked={picked} aria-disabled={locked || undefined} onChange={() => onAnswer(q.id, j)} />
-              <span className="quiz-opt__key" aria-hidden>
-                {QUIZ_KEYS[j]}
-              </span>
+              <OptionKey index={j} state={grade && (j === grade.answer ? "right" : picked ? "wrong" : undefined)} />
               <span className="quiz-opt__text">
                 <MathText text={o} />
               </span>
@@ -227,16 +227,20 @@ function PaperItem({ q, attempt, onAnswer }: { q: PaperQuestion; attempt: Attemp
       </div>
       {grade ? (
         <div className={clsx("quiz-feedback", right ? "is-right" : "is-wrong")}>
-          <p className="quiz-feedback__title">
-            {right ? <CircleCheck className="i i-sm" aria-hidden /> : <CircleX className="i i-sm" aria-hidden />}
-            <span>{right ? t.right : t.notQuite(QUIZ_KEYS[grade.answer])}</span>
-          </p>
+          <p className="quiz-feedback__title">{right ? t.right : grade.explain ? t.notQuiteWhy : t.notQuitePlain}</p>
           {grade.explain ? (
             <p className="quiz-feedback__why" translate="no">
               <MathText text={grade.explain} />
             </p>
           ) : null}
-          <QuestionSource source={grade.source} />
+          <div className="quiz-feedback__foot">
+            <QuestionSource source={grade.source} />
+            {onAsk ? (
+              <button type="button" className="link-button" onClick={() => onAsk(q)}>
+                {t.askThis}
+              </button>
+            ) : null}
+          </div>
         </div>
       ) : null}
     </div>

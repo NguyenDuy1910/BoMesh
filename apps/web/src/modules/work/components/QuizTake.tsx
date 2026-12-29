@@ -48,7 +48,7 @@ export interface TakeSetup {
  * The saved attempt is the truth across tabs: another tab's save is taken over here (paused), coming back to this tab
  * reads it again before the clock resumes, and the clock runs only in the tab being used.
  *
- * Words selected in a question can be asked about (Ask AI): the answer comes in the panel beside the paper, so taking the
+ * An answered question (*Ask about this question*), or words selected in one (Ask AI), can be asked about: the answer comes in the panel beside the paper, so taking the
  * quiz goes on. A question not answered yet asks not to be told its answer; a Mock exam offers this only once submitted.
  */
 export function QuizTake(
@@ -217,15 +217,17 @@ export function QuizTake(
     show(null);
     scrollToTop({ focus: "#quiz-start" });
   };
+  /* The quiz's documents go with the conversation; saying so makes the assistant read them before searching elsewhere. */
+  const ask = (q: PaperQuestion, passage?: string) => {
+    const question = q.q.replace(/\s+/g, " ").trim();
+    const known = !!attempt && (attempt.submitted || attempt.answers[q.id] !== undefined);
+    const text = !passage || passage === question ? t.askQuestion({ question }) : t.askPassage({ passage: clipPassage(passage), question });
+    setPanel({ kind: "ask", text: [text, a.sourceItems?.length && t.askFromDocuments, !known && t.askNoAnswer].filter(Boolean).join(" "), n: Date.now() });
+  };
   const askAbout = (passage: string, node: Element) => {
     const id = node.closest(".pq")?.id.slice("pq-".length);
     const q = paper.find((x) => x.id === id);
-    if (!q || !attempt) return;
-    const question = q.q.replace(/\s+/g, " ").trim();
-    const known = attempt.submitted || attempt.answers[q.id] !== undefined;
-    const text = passage === question ? t.askQuestion({ question }) : t.askPassage({ passage: clipPassage(passage), question });
-    /* The quiz's documents go with the conversation; saying so makes the assistant read them before searching elsewhere. */
-    setPanel({ kind: "ask", text: [text, a.sourceItems?.length && t.askFromDocuments, !known && t.askNoAnswer].filter(Boolean).join(" "), n: Date.now() });
+    if (q) ask(q, passage);
   };
   /* The conversation is its owner's, as the quiz is. */
   const onChat = own && a.conversation ? () => setPanel({ kind: "chat", n: Date.now() }) : undefined;
@@ -253,6 +255,7 @@ export function QuizTake(
       <GradedPaper
         attempt={attempt}
         quiz={paper}
+        onAsk={ask}
         actions={<GradedActions {...props} attempt={attempt} quiz={paper} onRedo={redo} onRestart={again} onChat={onChat} />}
       />
     ) : (
@@ -271,6 +274,7 @@ export function QuizTake(
             act({ type: "flag", id, now: Date.now() });
           }}
           onSubmit={submit}
+          onAsk={ask}
         />
       </>
     );

@@ -1,7 +1,7 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowUpRight, CircleCheck, CircleX, Flag, Globe, Quote, X } from "lucide-react";
+import { ArrowUpRight, Check, Flag, Globe, Quote, X } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
 import { workText } from "@/i18n/messages/work";
@@ -10,7 +10,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { openCitation } from "@/modules/knowledge/content/open";
 import { referenceOfReaderHref } from "@/modules/knowledge/reader/links";
 
-import type { PaperQuestion, QuizPart, QuizSource } from "../quiz";
+import { QUIZ_KEYS, type PaperQuestion, type QuizPart, type QuizSource } from "../quiz";
 
 /** The last five minutes: the countdown stays in view and is announced once. */
 export const LAST_MS = 5 * 60_000;
@@ -181,13 +181,21 @@ export function QuestionNav({ parts, number, current, stateOf, isFlagged, onGo }
   );
 }
 
-/** Right or wrong on an option, as an icon and words (never colour alone). */
+/** An option's letter; once it is checked, a tick on the right one and a cross on a wrong pick. */
+export function OptionKey({ index, state }: { index: number; state?: "right" | "wrong" }) {
+  return (
+    <span className="quiz-opt__key" aria-hidden>
+      {state === "right" ? <Check className="i" /> : state === "wrong" ? <X className="i" /> : QUIZ_KEYS[index]}
+    </span>
+  );
+}
+
+/** What an option turned out to be, in words. Picked and right needs none to be seen: the fill and the tick say it. */
 export function OptionMark({ right, picked }: { right: boolean; picked: boolean }) {
   const t = useMessages(workText).quiz;
   return (
-    <span className="quiz-opt__mark" translate="yes">
-      {right ? <CircleCheck className="i i-sm" aria-hidden /> : <CircleX className="i i-sm" aria-hidden />}
-      <span>{right ? (picked ? t.yourAnswerRight : t.rightAnswer) : t.yourAnswer}</span>
+    <span className={clsx("quiz-opt__mark", right && picked && "sr-only")} translate="yes">
+      {right ? (picked ? t.yourAnswerRight : t.rightAnswer) : t.yourAnswer}
     </span>
   );
 }
