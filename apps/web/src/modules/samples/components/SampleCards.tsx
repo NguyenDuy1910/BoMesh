@@ -2,10 +2,10 @@
 
 import { Chip, Skeleton } from "@heroui/react";
 import clsx from "clsx";
-import { Check, X } from "lucide-react";
 import Link from "next/link";
 import { useId, useRef, useState } from "react";
 
+import { CheckIcon, XIcon } from "@/components/ui/icons";
 import { samplesText } from "@/i18n/messages/samples";
 import { announce } from "@/lib/announce";
 import { useMessages } from "@/lib/i18n";
@@ -127,7 +127,7 @@ export function TryQuizCard({ sample: s }: { sample: Sample }) {
           return (
             <button key={i} type="button" className={clsx("smp-opt", state)} aria-disabled={done || undefined} onClick={() => pick(i)}>
               <span className="smp-opt__key" aria-hidden>
-                {state === "is-right" ? <Check className="i i-sm" /> : state === "is-wrong" ? <X className="i i-sm" /> : QUIZ_KEYS[i]}
+                {state === "is-right" ? <CheckIcon className="i i-sm" /> : state === "is-wrong" ? <XIcon className="i i-sm" /> : QUIZ_KEYS[i]}
               </span>
               <span className="smp-opt__text" translate="no">
                 <MathText text={option} />

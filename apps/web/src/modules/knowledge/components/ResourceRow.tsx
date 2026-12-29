@@ -2,10 +2,10 @@
 
 import { Checkbox } from "@heroui/react";
 import clsx from "clsx";
-import { Check } from "lucide-react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
+import { CheckIcon } from "@/components/ui/icons";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { relInline } from "@/lib/format";
@@ -13,7 +13,6 @@ import { textOf, useMessages } from "@/lib/i18n";
 
 import { conceptHref, conceptOrder, indexStatusOf, type Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
-import { useKnowledgeModel } from "../queries";
 import { HighlightText } from "./HighlightText";
 import { ResourceMenu, SaveButton } from "./ResourceActions";
 import { SourceIcon } from "./SourceIcon";
@@ -50,7 +49,7 @@ function onActivateKey(open: () => void) {
 /** A row's concepts (preview `conceptChips`): at most `max` tags in reading order, each a link to Browse filtered to it, the
  *  rest as +n with their names in its tooltip. */
 export function ConceptChips({ resource: r, max = 2 }: { resource: Resource; max?: number }) {
-  const { taxonomy } = useKnowledgeModel();
+  const { taxonomy } = r;
   const ids = conceptOrder(taxonomy, r.assignments);
   const rest = ids.slice(max);
   if (!ids.length) return null;
@@ -151,7 +150,7 @@ export function ResourceRow({
           {status ? <StatusChip kind="doc" value={status} size="sm" /> : null}
           {read ? (
             <span className="res-row__read">
-              <Check className="i i-xs" aria-hidden />
+              <CheckIcon className="i i-xs" aria-hidden />
               {t.row.read}
             </span>
           ) : null}

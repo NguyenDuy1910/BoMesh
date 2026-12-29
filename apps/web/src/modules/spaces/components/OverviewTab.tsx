@@ -2,11 +2,22 @@
 
 import { Button } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Calendar, ClipboardList, Megaphone, MoreHorizontal, Pencil, Plus, Trash2, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Callout, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Pager, Section, SkeletonRows, StatusChip, UserAvatar, confirm, toast } from "@/components/ui";
+import {
+  ArrowUpIcon,
+  CalendarIcon,
+  ClipboardIcon,
+  MegaphoneIcon,
+  MoreIcon,
+  PencilIcon,
+  PlusIcon,
+  TrashIcon,
+  UploadIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural, rel } from "@/lib/format";
@@ -56,7 +67,7 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
             {catalog.data.map((rt) => (
               <ListItem
                 key={rt.name}
-                lead={<ItemIcon icon={ClipboardList} size="sm" />}
+                lead={<ItemIcon icon={ClipboardIcon} size="sm" />}
                 title={rt.displayName}
                 contentTitle
                 description={rt.description ? <span className="clamp-2" translate="no">{rt.description}</span> : undefined}
@@ -96,7 +107,7 @@ export function OverviewTab({ view, actions }: { view: SpaceView; actions: Overv
             description={t.overview.setupDesc}
             actions={
               <Button size="sm" variant="tertiary" onPress={() => openContribute({ collection: setup.name })}>
-                <Upload aria-hidden />
+                <UploadIcon aria-hidden />
                 {t.common.contribute}
               </Button>
             }
@@ -159,13 +170,13 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
   else if (!shown.length && query.page === 1)
     body = (
       <EmptyState
-        icon={Megaphone}
+        icon={MegaphoneIcon}
         title={t.overview.noAnnouncements}
         description={canPost ? t.overview.noAnnouncementsPost : t.overview.noAnnouncementsRead}
         actions={
           canPost ? (
             <Button variant="tertiary" onPress={() => onPost()}>
-              <Plus aria-hidden />
+              <PlusIcon aria-hidden />
               {t.common.postAnnouncement}
             </Button>
           ) : null
@@ -194,14 +205,14 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
                   <Menu
                     label={t.overview.announcementOptions}
                     nodes={[
-                      { id: "edit", label: t.common.edit, icon: Pencil, run: () => onPost(a) },
-                      { id: "pin", label: a.pinned ? t.overview.unpin : t.common.pinToTop, icon: a.pinned ? X : ArrowUp, run: () => void togglePin(a) },
+                      { id: "edit", label: t.common.edit, icon: PencilIcon, run: () => onPost(a) },
+                      { id: "pin", label: a.pinned ? t.overview.unpin : t.common.pinToTop, icon: a.pinned ? XIcon : ArrowUpIcon, run: () => void togglePin(a) },
                       { sep: "1" },
-                      { id: "delete", label: t.common.delete, icon: Trash2, danger: true, run: () => void remove(a) },
+                      { id: "delete", label: t.common.delete, icon: TrashIcon, danger: true, run: () => void remove(a) },
                     ]}
                   >
                     <Button isIconOnly size="sm" variant="ghost" aria-label={t.overview.announcementOptions} className="button--muted">
-                      <MoreHorizontal aria-hidden />
+                      <MoreIcon aria-hidden />
                     </Button>
                   </Menu>
                 ) : null}
@@ -236,7 +247,7 @@ function Announcements({ view, onPost, canPost, canEdit }: { view: SpaceView; on
       actions={
         canPost && shown.length ? (
           <Button variant="ghost" size="sm" onPress={() => onPost()}>
-            <Plus aria-hidden />
+            <PlusIcon aria-hidden />
             {t.overview.post}
           </Button>
         ) : null
@@ -282,7 +293,7 @@ function UpNext({ view, onEdit }: { view: SpaceView; onEdit: (item?: UpNextItem)
   if (!query.data || (!items.length && !canAdd)) return null;
   const add = canAdd ? (
     <Button variant="ghost" size="sm" onPress={() => onEdit()}>
-      <Plus aria-hidden />
+      <PlusIcon aria-hidden />
       {t.common.addEvent}
     </Button>
   ) : null;
@@ -291,7 +302,7 @@ function UpNext({ view, onEdit }: { view: SpaceView; onEdit: (item?: UpNextItem)
       <UpNextList
         items={items}
         space={view.sid}
-        empty={<EmptyState icon={Calendar} title={t.overview.noEvents} description={t.overview.noEventsDesc} actions={add} compact boxed />}
+        empty={<EmptyState icon={CalendarIcon} title={t.overview.noEvents} description={t.overview.noEventsDesc} actions={add} compact boxed />}
         renderActions={
           canEdit
             ? (item) =>
@@ -299,13 +310,13 @@ function UpNext({ view, onEdit }: { view: SpaceView; onEdit: (item?: UpNextItem)
                   <Menu
                     label={t.overview.eventOptions}
                     nodes={[
-                      { id: "edit", label: t.common.edit, icon: Pencil, run: () => onEdit(item) },
+                      { id: "edit", label: t.common.edit, icon: PencilIcon, run: () => onEdit(item) },
                       { sep: "1" },
-                      { id: "delete", label: t.common.delete, icon: Trash2, danger: true, run: () => void remove(item) },
+                      { id: "delete", label: t.common.delete, icon: TrashIcon, danger: true, run: () => void remove(item) },
                     ]}
                   >
                     <Button isIconOnly size="sm" variant="ghost" aria-label={t.overview.eventOptions} className="button--muted">
-                      <MoreHorizontal aria-hidden />
+                      <MoreIcon aria-hidden />
                     </Button>
                   </Menu>
                 ) : null
@@ -338,7 +349,7 @@ function VisitorJoin({ view, onJoined }: { view: SpaceView; onJoined: () => void
   return (
     <Section title={t.common.announcements}>
       <EmptyState
-        icon={Megaphone}
+        icon={MegaphoneIcon}
         title={t.overview.joinTitle}
         description={t.overview.joinDesc}
         actions={

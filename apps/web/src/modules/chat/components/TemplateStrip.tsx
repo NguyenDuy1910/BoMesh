@@ -2,9 +2,9 @@
 
 import { Skeleton } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { useAppear } from "@/lib/appear";
 import { useMessages } from "@/lib/i18n";
 import { TemplateTile, type TemplateLook } from "@/modules/templates";
@@ -95,10 +95,10 @@ export function TemplateStrip({ label, items, pending = false, onPress }: Props)
         </div>
         {/* Pointer conveniences: the keys and a swipe do the same, so they stay out of the tab order. */}
         <button type="button" className="tpl-strip__nav tpl-strip__nav--prev" tabIndex={-1} aria-hidden onClick={() => scrollBy(-1)}>
-          <ChevronLeft className="i" aria-hidden />
+          <ChevronLeftIcon className="i" aria-hidden />
         </button>
         <button type="button" className="tpl-strip__nav tpl-strip__nav--next" tabIndex={-1} aria-hidden onClick={() => scrollBy(1)}>
-          <ChevronRight className="i" aria-hidden />
+          <ChevronRightIcon className="i" aria-hidden />
         </button>
       </div>
     </section>

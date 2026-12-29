@@ -165,8 +165,8 @@
     return `<section class="cat-explore" aria-labelledby="cat-explore-h"><div class="cat-explore__head">${head}</div>${body}</section>`;
   }
   /** A top concept as one row of a topic index (GOV.UK's browse lists, docs-portal indexes — rows, not boxes): its icon in its family's
-      tone, its name, what it means (one line), then its busiest narrower concepts as a quiet line ("A · B · C · +n"), and a chevron.
-      The whole row is the link; the narrower names only say what's inside (the concept's page lists and opens them). */
+      tone, its name and one quiet line — its busiest narrower concepts ("A · B · C · +n"), or what it means when it has none — and a
+      chevron. The whole row is the link; the narrower names only say what's inside (the concept's page lists and opens them). */
   function tile(c, counts) {
     const l = conceptLook(c.id), kids = narrowerOf(c.id).filter(k => counts.get(k.id)).sort(byCount(counts));
     const named = kids.slice(0, TILE_KIDS), rest = kids.length - named.length;
@@ -174,7 +174,7 @@
     const line = named.length ? `<span class="cat-topic__kids">${named.map(k => `<span translate="no">${esc(conceptName(k.id))}</span>`).join(sep)}${rest ? `${sep}<span class="cat-topic__more" title="${esc(kids.slice(TILE_KIDS).map(k => conceptName(k.id)).join(', '))}">${esc(`+${rest} groups`)}</span>` : ''}</span>` : '';
     return `<a class="cat-topic" href="#${conceptHref(c.id)}" data-act="cat-concept" data-v="${esc(c.id)}"${l.style}>
       <span class="cat-topic__ic" aria-hidden="true">${ic(l.icon)}</span>
-      <span class="cat-topic__main"><span class="cat-topic__name" translate="no">${esc(conceptName(c.id))}</span>${c.definition ? `<span class="cat-topic__def" translate="no">${esc(c.definition)}</span>` : ''}${line}</span>
+      <span class="cat-topic__main"><span class="cat-topic__name" translate="no">${esc(conceptName(c.id))}</span>${line || (c.definition ? `<span class="cat-topic__def" translate="no">${esc(c.definition)}</span>` : '')}</span>
       <span class="cat-topic__chev" aria-hidden="true">${ic('chevron-right', 'i-sm')}</span>
     </a>`;
   }

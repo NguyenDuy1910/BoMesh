@@ -1,9 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowUpRight, Check, Flag, Globe, Quote, X } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 
+import { ArrowUpRightIcon, CheckIcon, FlagIcon, GlobeIcon, QuoteIcon, XIcon } from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -157,7 +157,7 @@ export function QuestionNav({ parts, number, current, stateOf, isFlagged, onGo }
             {p.questions.map((q) => {
               const state = stateOf(q.id);
               const flag = !!isFlagged?.(q.id);
-              const Mark = flag ? Flag : state === "wrong" ? X : null;
+              const Mark = flag ? FlagIcon : state === "wrong" ? XIcon : null;
               return (
                 <button key={q.id} type="button" className={clsx("qnav__q num", state && `is-${state}`, flag && "is-flagged")} aria-current={q.id === current || undefined} onClick={() => onGo(q.id)}>
                   <span className="sr-only">{t.goTo} </span>
@@ -185,7 +185,7 @@ export function QuestionNav({ parts, number, current, stateOf, isFlagged, onGo }
 export function OptionKey({ index, state }: { index: number; state?: "right" | "wrong" }) {
   return (
     <span className="quiz-opt__key" aria-hidden>
-      {state === "right" ? <Check className="i" /> : state === "wrong" ? <X className="i" /> : QUIZ_KEYS[index]}
+      {state === "right" ? <CheckIcon className="i" /> : state === "wrong" ? <XIcon className="i" /> : QUIZ_KEYS[index]}
     </span>
   );
 }
@@ -208,11 +208,11 @@ export function SourceButton({ source }: { source?: QuizSource }) {
   if (!source || !reference) return null;
   return (
     <button type="button" className="work-source" aria-label={t.openSource(source.label)} onClick={() => openCitation(reference)}>
-      <Quote className="i i-sm" aria-hidden />
+      <QuoteIcon className="i i-sm" aria-hidden />
       <span className="work-source__name" translate="no">
         {source.label}
       </span>
-      <ArrowUpRight className="i i-sm work-source__go" aria-hidden />
+      <ArrowUpRightIcon className="i i-sm work-source__go" aria-hidden />
     </button>
   );
 }
@@ -228,7 +228,7 @@ export function QuestionSource({ source, onOpen }: { source?: QuizSource; onOpen
   if (source) {
     const name = (
       <>
-        <Quote className="i i-xs" aria-hidden />
+        <QuoteIcon className="i i-xs" aria-hidden />
         <span className="truncate" translate="no">
           {source.label}
         </span>
@@ -244,7 +244,7 @@ export function QuestionSource({ source, onOpen }: { source?: QuizSource; onOpen
   }
   return (
     <span className="quiz-general" title={t.generalKnowledgeTip} translate="yes">
-      <Globe className="i i-sm" aria-hidden />
+      <GlobeIcon className="i i-sm" aria-hidden />
       <span>{t.generalKnowledge}</span>
     </span>
   );

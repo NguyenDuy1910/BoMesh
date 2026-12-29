@@ -1,11 +1,11 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Building2, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { AdminHeader } from "@/components/admin";
 import { ClearFilters, DataTable, EmptyState, FilterButton, Gate, NoMatches, Page, SearchInput, SkeletonRows, toast, WorkspaceMark } from "@/components/ui";
+import { BuildingIcon, PlusIcon } from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { fmtNum, plural } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -71,7 +71,7 @@ export function WorkspacesPage() {
 
   const createButton = (variant: "primary" | "tertiary") => (
     <Button variant={variant} onPress={() => setCreating(true)}>
-      <Plus className="i" aria-hidden />
+      <PlusIcon className="i" aria-hidden />
       {t.workspaces.create}
     </Button>
   );
@@ -102,7 +102,7 @@ export function WorkspacesPage() {
         isEmpty={(data) => data.length === 0}
         empty={
           <EmptyState
-            icon={Building2}
+            icon={BuildingIcon}
             title={t.workspaces.emptyTitle}
             description={t.workspaces.emptyDescription}
             actions={isAdmin ? createButton("tertiary") : undefined}

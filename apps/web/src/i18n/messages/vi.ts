@@ -75,7 +75,6 @@ export const vi = {
     project: "Dự án",
     spaces: "Cộng đồng",
     space: "Cộng đồng",
-    myContributions: "Tài liệu tôi đã gửi",
     work: "Công việc",
     requests: "Yêu cầu",
     newRequest: "Yêu cầu mới",
@@ -256,13 +255,6 @@ export const vi = {
         "30d": "Tháng qua",
         "365d": "Năm qua",
       },
-    },
-    contributionGroups: {
-      all: ALL,
-      changes: "Cần bạn xử lý",
-      review: IN_REVIEW,
-      published: PUBLISHED,
-      rejected: DECLINED,
     },
   },
 

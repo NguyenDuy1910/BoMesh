@@ -11,7 +11,7 @@ import type { LifecycleKey } from "../model";
 import { useItemsByName, useKnowledgeModel, useMemberNames } from "../queries";
 import { contributionLife, type TimelineContext } from "./contributions";
 
-/** What the contributions list and panel show about one contribution. */
+/** What the contribution panel and the history show about one contribution. */
 export interface ContributionView {
   contribution: Contribution;
   /** Bare contribution ID (`?open=`). */
@@ -28,8 +28,6 @@ export interface ContributionView {
   published?: Item | null;
   /** Collection display name ("" when not chosen yet). */
   base: string;
-  /** Collection item name (target, or the assistant's suggestion). */
-  baseName: string;
   life: LifecycleKey;
   mine: boolean;
   ctx: TimelineContext;
@@ -57,13 +55,11 @@ export function useContributionViews(contributions: readonly Contribution[]) {
       const candidate = c.item ? items.items.get(c.item) : undefined;
       const revised = c.replacesItem ? items.items.get(c.replacesItem) : undefined;
       const published = c.state === "APPROVED" ? (c.kind === "NEW_REVISION" ? (revised ?? null) : (candidate ?? null)) : null;
-      const baseName = c.targetCollection || c.suggestions?.collection || "";
-      const base = (baseName && model.collectionNames?.get(baseName)) || published?.ancestors?.[0]?.displayName || "";
+      const target = c.targetCollection || c.suggestions?.collection || "";
+      const base = (target && model.collectionNames?.get(target)) || published?.ancestors?.[0]?.displayName || "";
       const doc = (candidate ?? revised)?.document;
       const mine = !!c.contributor && c.contributor === me;
-      // Contribute writes what the contributor confirmed (their concepts, set by a person) onto the candidate before submitting.
-      const confirmed = c.kind !== "NEW_REVISION" && !!candidate?.document?.concepts?.some((a) => a.source === "HUMAN");
-      const ctx: TimelineContext = { me, names, base, audience: c.audienceSummary, published, mine, revisedName: revised?.displayName, confirmed };
+      const ctx: TimelineContext = { me, names, base, published, mine, revisedName: revised?.displayName };
       return {
         contribution: c,
         id: (c.name ?? "").slice((c.name ?? "").lastIndexOf("/") + 1),
@@ -75,7 +71,6 @@ export function useContributionViews(contributions: readonly Contribution[]) {
         revised,
         published,
         base,
-        baseName,
         life: contributionLife(c, published),
         mine,
         ctx,

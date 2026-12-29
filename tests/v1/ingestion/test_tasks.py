@@ -206,6 +206,18 @@ async def test_platform_callers_never_read_task_error_details(
         assert task["errorClass"] == "unsupported_format"
 
 
+async def test_one_read_finds_documents_tasks_across_runs(scene: Scene, sessions: Sessions) -> None:
+    first, second, other = [await document(sessions, scene.handbook) for _ in range(3)]
+    runs = [await _run(scene, doc) for doc in (first, second, other)]
+    url = runs_url(str(scene.workspace.id), "-", "tasks")
+
+    wanted = f'item = "{item_ref(first)}" OR item = "{item_ref(second)}"'
+    tasks = (await scene.as_editor.get(url, params={"filter": wanted})).json()["tasks"]
+
+    assert {task["item"] for task in tasks} == {item_ref(first), item_ref(second)}
+    assert {task["name"].split("/")[3] for task in tasks} == {str(run) for run in runs[:2]}
+
+
 async def test_list_pages_and_filters_tasks(scene: Scene, sessions: Sessions) -> None:
     docs = [await document(sessions, scene.handbook) for _ in range(3)]
     run_id = await _run(scene, *docs)

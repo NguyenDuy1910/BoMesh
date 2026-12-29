@@ -2,10 +2,10 @@
 
 import { Button, Checkbox, Modal } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Download, RotateCcw, TriangleAlert } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 
 import { Callout, ChoiceGroup, LinkButton } from "@/components/ui";
+import { AlertIcon, ArrowLeftIcon, DownloadIcon, RetryIcon } from "@/components/ui/icons";
 import { uiText } from "@/i18n/messages/ui";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -52,7 +52,7 @@ export const PrintView = memo(function PrintView() {
 
   const back = (
     <Button variant="secondary" onPress={() => setUi({ view: "write" })}>
-      <ArrowLeft className="i" aria-hidden />
+      <ArrowLeftIcon className="i" aria-hidden />
       {t.print.back}
     </Button>
   );
@@ -67,7 +67,7 @@ export const PrintView = memo(function PrintView() {
         actions={
           <>
             <Button variant="primary" onPress={() => void pdf.refetch()}>
-              <RotateCcw className="i" aria-hidden />
+              <RetryIcon className="i" aria-hidden />
               {t.print.retry}
             </Button>
             {back}
@@ -178,7 +178,7 @@ export const DownloadDialog = memo(function DownloadDialog() {
             ) : null}
             {problem ? (
               <p className="field-error" role="alert">
-                <TriangleAlert className="i" aria-hidden />
+                <AlertIcon className="i" aria-hidden />
                 <span>
                   {d.failed}: {problem}
                 </span>
@@ -190,7 +190,7 @@ export const DownloadDialog = memo(function DownloadDialog() {
               {d.close}
             </Button>
             <Button variant="primary" onPress={() => void download()} isPending={working}>
-              <Download className="i" aria-hidden />
+              <DownloadIcon className="i" aria-hidden />
               {working ? d.preparing : format === "word" ? d.downloadWord : d.downloadPdf}
             </Button>
           </Modal.Footer>

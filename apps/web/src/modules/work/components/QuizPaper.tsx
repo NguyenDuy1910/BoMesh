@@ -2,9 +2,9 @@
 
 import { Button, Drawer, Modal } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowLeft, ArrowRight, CircleCheck, Clock, Flag, LayoutGrid, Send } from "lucide-react";
 import { useEffect, useState, type KeyboardEvent } from "react";
 
+import { ArrowLeftIcon, ArrowRightIcon, CheckCircleIcon, ClockIcon, FlagIcon, GridIcon, SendIcon } from "@/components/ui/icons";
 import { uiText } from "@/i18n/messages/ui";
 import { workText } from "@/i18n/messages/work";
 import { useMessages } from "@/lib/i18n";
@@ -102,7 +102,7 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk, on
             {exam ? (
               // A toggle keeps one name; pressed is a filled pill, and the question list repeats the flag.
               <button type="button" className={clsx("pq__flag", isFlagged(q.id) && "is-on")} aria-pressed={isFlagged(q.id)} onClick={() => onFlag?.(q.id)}>
-                <Flag className="i i-sm" aria-hidden />
+                <FlagIcon className="i i-sm" aria-hidden />
                 <span>{t.flag}</span>
               </button>
             ) : null}
@@ -113,12 +113,12 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk, on
           <PaperItem key={q.id} q={q} attempt={attempt} onAnswer={onAnswer} onAsk={onAsk} onShow={onShow} onSource={onSource} />
           <footer className="paper__foot">
             <Button variant="ghost" isDisabled={index === 0} onPress={() => go(qs[index - 1]?.id)}>
-              <ArrowLeft className="i" aria-hidden />
+              <ArrowLeftIcon className="i" aria-hidden />
               {t.previous}
             </Button>
             <Button variant={answered ? "primary" : "secondary"} onPress={next}>
               {last ? primary : t.next}
-              {last ? null : <ArrowRight className="i" aria-hidden />}
+              {last ? null : <ArrowRightIcon className="i" aria-hidden />}
             </Button>
           </footer>
         </article>
@@ -140,10 +140,10 @@ export function QuizPaper({ attempt, quiz, onAnswer, onFlag, onSubmit, onAsk, on
       <div className="quiz-mbar" role="group" aria-label={t.questions}>
         {clock}
         <Button variant="secondary" isIconOnly aria-label={t.previous} isDisabled={index === 0} onPress={() => go(qs[index - 1]?.id)}>
-          <ArrowLeft className="i" aria-hidden />
+          <ArrowLeftIcon className="i" aria-hidden />
         </Button>
         <Button variant="secondary" className="quiz-mbar__sheet" aria-haspopup="dialog" onPress={() => setSheet(true)}>
-          <LayoutGrid className="i" aria-hidden />
+          <GridIcon className="i" aria-hidden />
           <span className="num">{t.answeredOf({ done, total })}</span>
         </Button>
         <Button variant={answered ? "primary" : "secondary"} onPress={next}>
@@ -285,7 +285,7 @@ function QuizClock({ attempt, hidden, onToggle }: { attempt: Attempt; hidden: bo
   const clock = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   return (
     <div className={clsx("quiz-time", last && "is-last")}>
-      <Clock className="i i-sm" aria-hidden />
+      <ClockIcon className="i i-sm" aria-hidden />
       {off ? (
         <span className="quiz-time__text">{t.timeHidden}</span>
       ) : (
@@ -312,7 +312,7 @@ function SubmitDialog({ isOpen, attempt, qs, onClose, onGo, onSubmit }: { isOpen
   const byId = new Map(qs.map((q, i) => [q.id, { q, n: i + 1 }]));
   const open = unanswered(attempt).flatMap((id) => byId.get(id) ?? []);
   const marked = exam ? flagged(attempt).flatMap((id) => byId.get(id) ?? []) : [];
-  const Icon = exam ? Send : CircleCheck;
+  const Icon = exam ? SendIcon : CheckCircleIcon;
   // Initial focus: the first question still open (the likely next step), else Keep working; never Submit itself.
   const group = (label: string, items: { q: PaperQuestion; n: number }[], focusFirst = false) =>
     items.length ? (
@@ -329,7 +329,7 @@ function SubmitDialog({ isOpen, attempt, qs, onClose, onGo, onSubmit }: { isOpen
                 <span className="quiz-left__text" translate="no">
                   <MathText text={q.q} />
                 </span>
-                <ArrowRight className="i i-sm" aria-hidden />
+                <ArrowRightIcon className="i i-sm" aria-hidden />
               </button>
             </li>
           ))}

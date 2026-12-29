@@ -1,8 +1,7 @@
 "use client";
 
-import { CircleAlert, Clock, Plug, UserPlus, type LucideIcon } from "lucide-react";
-
 import { APPS, type Tone } from "@/components/ui";
+import { AlertCircleIcon, ClockIcon, type IconComponent, PlugIcon, UserPlusIcon } from "@/components/ui/icons";
 import { overviewText } from "@/i18n/messages/overview";
 import { resourceId } from "@/lib/api/client";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -17,7 +16,7 @@ import { useAccessRequests, useConnections, useServiceSla, useSources } from "..
 export interface Attn {
   id: string;
   tone: Tone;
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   desc: string;
   /** The one place its fix lives; none when someone else fixes it. */
@@ -59,7 +58,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
       out.push({
         id: "sla",
         tone: late ? "danger" : "warning",
-        icon: Clock,
+        icon: ClockIcon,
         title: late ? t.late(late) : t.dueSoon(soon),
         desc: t.slaDesc({ requests: first.map((r) => `${r.title ?? t.request} · ${who(r.requester)}`).join(", "), more: late && soon ? soon : 0 }),
         href: "/requests?tab=queue",
@@ -82,7 +81,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
         out.push({
           id: `src-${s.name}`,
           tone: "danger",
-          icon: CircleAlert,
+          icon: AlertCircleIcon,
           title: t.syncFailed(s.displayName ?? t.aSource),
           desc: t.lastSyncFailed,
           href: `/studio?tab=sources&open=${resourceId(s.name)}`,
@@ -94,7 +93,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
       out.push({
         id: `acc-${connection}`,
         tone: "danger",
-        icon: Plug,
+        icon: PlugIcon,
         title: t.stoppedSyncing(names(list.map((s) => s.displayName ?? ""))),
         desc: t.accessExpired({ app, collections: names(kbs), count: kbs.length }),
         href: `/studio?tab=sources&view=accounts&reconnect=${resourceId(connection)}`,
@@ -103,7 +102,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
   } else {
     // Without access to sources the read model still counts them; a source administrator fixes them.
     const n = (kinds.get("SOURCE_FAILING") ?? 0) + (kinds.get("CONNECTION_EXPIRED") ?? 0);
-    if (n) out.push({ id: "src", tone: "danger", icon: Plug, title: t.sourcesStopped(n), desc: t.adminCanReconnect });
+    if (n) out.push({ id: "src", tone: "danger", icon: PlugIcon, title: t.sourcesStopped(n), desc: t.adminCanReconnect });
   }
 
   /* Access requests: one row, linking to People › Access requests. */
@@ -118,7 +117,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
     out.push({
       id: "req",
       tone: "warning",
-      icon: UserPlus,
+      icon: UserPlusIcon,
       title: one
         ? t.askedFor({ who: who(r.requester), role: accessLabel(r.requestedRole) })
         : complete
@@ -129,7 +128,7 @@ export function useAttention(overview: WorkspaceOverview | undefined, extra: Att
     });
   } else if (!access.data && kinds.get("ACCESS_REQUESTS")) {
     const n = kinds.get("ACCESS_REQUESTS")!;
-    out.push({ id: "req", tone: "warning", icon: UserPlus, title: t.requestsWaiting(n), desc: "", href: "/people?tab=requests" });
+    out.push({ id: "req", tone: "warning", icon: UserPlusIcon, title: t.requestsWaiting(n), desc: "", href: "/people?tab=requests" });
   }
 
   if (extra) out.push(extra);

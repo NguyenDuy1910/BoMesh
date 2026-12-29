@@ -2,30 +2,30 @@
 
 import { Button, Dropdown, Label, Separator } from "@heroui/react";
 import clsx from "clsx";
-import {
-  ArrowRight,
-  ChevronDown,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  File,
-  Folder,
-  Library,
-  ListTree,
-  Lock,
-  Maximize,
-  Minus,
-  Network,
-  Plus,
-  RotateCcw,
-  Search,
-  ShieldCheck,
-  Target,
-  X,
-} from "lucide-react";
 import NextLink from "next/link";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 
 import { EmptyState, ErrorState, IconButton, LinkButton, SearchInput } from "@/components/ui";
+import {
+  ArrowRightIcon,
+  ChevronDownIcon,
+  ChevronsDownUpIcon,
+  ChevronsIcon,
+  FileBlankIcon,
+  FolderIcon,
+  LibraryIcon,
+  ListTreeIcon,
+  LockIcon,
+  MaximizeIcon,
+  MinusIcon,
+  NetworkIcon,
+  PlusIcon,
+  RetryIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  TargetIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { mapText } from "@/i18n/messages/map";
 import { samplesText } from "@/i18n/messages/samples";
 import { resourceId } from "@/lib/api/client";
@@ -383,7 +383,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
                       {href ? (
                         <NextLink className="atlas-band__open" href={href}>
                           {tm.atlas.openInKnowledge}
-                          <ArrowRight className="i i-xs" aria-hidden />
+                          <ArrowRightIcon className="i i-xs" aria-hidden />
                         </NextLink>
                       ) : null}
                     </header>
@@ -459,7 +459,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
             <Dropdown>
               <Button size="sm" variant="ghost" className="atlas-goto" aria-label={tm.atlas.viewByNamed({ name: lensName })}>
                 <span translate="no">{lensName}</span>
-                <ChevronDown className="i i-sm" aria-hidden />
+                <ChevronDownIcon className="i i-sm" aria-hidden />
               </Button>
               <Dropdown.Popover placement="bottom start">
                 <Dropdown.Menu aria-label={tm.atlas.viewBy} selectionMode="single" selectedKeys={[lens]} onAction={(k) => onLens(String(k))}>
@@ -476,7 +476,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
                   })}
                   <Separator />
                   <Dropdown.Item id={COLLECTIONS_LENS} textValue={tm.kinds.collections}>
-                    <Library className="i" aria-hidden />
+                    <LibraryIcon className="i" aria-hidden />
                     <Label>{tm.kinds.collections}</Label>
                     <Dropdown.ItemIndicator />
                   </Dropdown.Item>
@@ -486,14 +486,14 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
           ) : null}
           <span className="atlas-toolbar__sep" aria-hidden />
           <IconButton
-            icon={ListTree}
+            icon={ListTreeIcon}
             tip={showDocs ? tm.atlas.hideDocs : tm.atlas.showDocs}
             size="sm"
             onPress={() => setShowDocs((s) => !s)}
             className={clsx(!showDocs && "is-pressed")}
           />
           <IconButton
-            icon={ChevronsUpDown}
+            icon={ChevronsIcon}
             tip={tm.atlas.expandAll}
             size="sm"
             onPress={() => {
@@ -503,7 +503,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
             }}
           />
           <IconButton
-            icon={ChevronsDownUp}
+            icon={ChevronsDownUpIcon}
             tip={tm.atlas.collapseAll}
             size="sm"
             onPress={() => {
@@ -514,14 +514,14 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
             }}
           />
           <Dropdown>
-            <Button size="sm" variant="ghost" className="atlas-goto">
+            <Button size="sm" variant="ghost" className="atlas-goto atlas-goto--places">
               {tm.atlas.goTo}
-              <ChevronDown className="i i-sm" aria-hidden />
+              <ChevronDownIcon className="i i-sm" aria-hidden />
             </Button>
             <Dropdown.Popover placement="bottom start">
               <Dropdown.Menu aria-label={scheme ? tm.atlas.goToTop : tm.atlas.goToCollection}>
                 {layout.territories.map((t) => {
-                  const Icon = t.locked ? Lock : containerLook(t.coll, "").Icon;
+                  const Icon = t.locked ? LockIcon : containerLook(t.coll, "").Icon;
                   return (
                     <Dropdown.Item
                       key={t.id}
@@ -547,15 +547,15 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
         </div>
 
         <div className="atlas-zoom" role="toolbar" aria-label={tm.atlas.zoom}>
-          <IconButton icon={Minus} tip={tm.atlas.zoomOut} size="sm" onPress={() => view.zoomBy(0.8)} />
+          <IconButton icon={MinusIcon} tip={tm.atlas.zoomOut} size="sm" onPress={() => view.zoomBy(0.8)} />
           <button ref={zoomLabel} type="button" className="atlas-zoom__level num" title={tm.atlas.zoom100} onClick={view.zoomTo100}>
             100%
           </button>
-          <IconButton icon={Plus} tip={tm.atlas.zoomIn} size="sm" onPress={() => view.zoomBy(1.25)} />
+          <IconButton icon={PlusIcon} tip={tm.atlas.zoomIn} size="sm" onPress={() => view.zoomBy(1.25)} />
           <span className="atlas-toolbar__sep" aria-hidden />
-          <IconButton icon={Maximize} tip={tm.atlas.fit} size="sm" onPress={fitAll} />
+          <IconButton icon={MaximizeIcon} tip={tm.atlas.fit} size="sm" onPress={fitAll} />
           <IconButton
-            icon={RotateCcw}
+            icon={RetryIcon}
             tip={tm.atlas.reset}
             size="sm"
             onPress={() => {
@@ -589,7 +589,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
         {searching && search.settled && !shown.roots.length ? (
           <div className="atlas-nomatch">
             <EmptyState
-              icon={Search}
+              icon={SearchIcon}
               title={tm.atlas.noMatch({ q: debounced })}
               description={
                 scheme ? tm.atlas.noMatchConcepts : tm.atlas.noMatchCollections
@@ -619,7 +619,7 @@ function Legend({ scheme }: { scheme?: ConceptScheme }) {
   const marks = (
     <span className="atlas-legend__marks">
       <span>
-        <ShieldCheck className="i i-xs an-ok" aria-hidden />
+        <ShieldCheckIcon className="i i-xs an-ok" aria-hidden />
         {m.state.verification.verified.label}
       </span>
       <span>
@@ -646,15 +646,15 @@ function Legend({ scheme }: { scheme?: ConceptScheme }) {
     <div className="atlas-legend">
       <ol className="atlas-levels" aria-label={tm.legend.levels}>
         <li className="atlas-level">
-          <Library className="i i-xs" aria-hidden />
+          <LibraryIcon className="i i-xs" aria-hidden />
           <span>{tm.kinds.collection}</span>
         </li>
         <li className="atlas-level">
-          <Folder className="i i-xs" aria-hidden />
+          <FolderIcon className="i i-xs" aria-hidden />
           <span>{tm.kinds.folder}</span>
         </li>
         <li className="atlas-level atlas-level--leaf">
-          <File className="i i-xs" aria-hidden />
+          <FileBlankIcon className="i i-xs" aria-hidden />
           <span>{tm.kinds.document}</span>
         </li>
       </ol>
@@ -693,14 +693,14 @@ function Inspector({
   const c = node.coll;
   const docs = useContainerDocs(c, !!c && node.kind !== "locked" && c.direct > 0 && !far);
   if (!c) return null;
-  const close = <IconButton icon={X} tip={tm.inspector.close} size="sm" onPress={onClose} />;
+  const close = <IconButton icon={XIcon} tip={tm.inspector.close} size="sm" onPress={onClose} />;
   if (node.kind === "locked") {
     const item = items.get(node.id);
     return (
       <aside className="atlas-inspector" aria-label={tm.inspector.label}>
         <div className="atlas-inspector__head">
           <span className="an__icon">
-            <Lock className="i" aria-hidden />
+            <LockIcon className="i" aria-hidden />
           </span>
           <div className="grow">
             <div className="an__type">{tm.kinds.restricted}</div>
@@ -785,16 +785,16 @@ function Inspector({
       <div className="atlas-inspector__actions">
         {node.hasKids ? (
           <Button size="sm" variant="tertiary" onPress={() => onToggle(node.id)}>
-            {node.open ? <ChevronsDownUp className="i" aria-hidden /> : <ChevronsUpDown className="i" aria-hidden />}
+            {node.open ? <ChevronsDownUpIcon className="i" aria-hidden /> : <ChevronsIcon className="i" aria-hidden />}
             {node.open ? tm.nodes.collapse : tm.nodes.expand}
           </Button>
         ) : null}
         <Button size="sm" variant="tertiary" onPress={onFocus}>
-          <Target className="i" aria-hidden />
+          <TargetIcon className="i" aria-hidden />
           {tm.inspector.focus}
         </Button>
         {href ? (
-          <LinkButton href={href} size="sm" icon={ArrowRight}>
+          <LinkButton href={href} size="sm" icon={ArrowRightIcon}>
             {tm.atlas.openInKnowledge}
           </LinkButton>
         ) : null}
@@ -811,5 +811,5 @@ function Inspector({
 /** No published document yet (preview `emptyBody`): what the map will draw, and a finished answer meanwhile. */
 function EmptyAtlas() {
   const t = useMessages(samplesText).empty.map;
-  return <SampleEmpty icon={Network} title={t.title} description={t.desc} kinds={["ANSWER"]} />;
+  return <SampleEmpty icon={NetworkIcon} title={t.title} description={t.desc} kinds={["ANSWER"]} />;
 }

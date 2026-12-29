@@ -1,11 +1,11 @@
 "use client";
 
 import { Button, Drawer, Dropdown, Label, Separator } from "@heroui/react";
-import { Layers, MoreHorizontal, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { toast, WorkspaceMark } from "@/components/ui";
+import { type IconComponent, LayersIcon, MoreIcon } from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import type { Schema } from "@/lib/api/client";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -65,7 +65,7 @@ export function WsCell({ workspace, size = 20, platform }: { workspace?: Schema<
     return (
       <span className="row gap-8">
         <span className="pf-plat">
-          <Layers className="i i-xs" aria-hidden />
+          <LayersIcon className="i i-xs" aria-hidden />
         </span>
         <span className="muted">{platform ?? t.shared.platform}</span>
       </span>
@@ -128,7 +128,7 @@ export function PlatformDrawer({ isOpen, onClose, title, lead, description, head
 export interface MoreMenuItem {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   danger?: boolean;
   isDisabled?: boolean;
   /** Draw a separator above this entry. */
@@ -144,7 +144,7 @@ export function MoreMenu({ items, label }: { items: readonly MoreMenuItem[]; lab
   return (
     <Dropdown>
       <Button isIconOnly size="sm" variant="ghost" aria-label={name} className="button--muted">
-        <MoreHorizontal className="i" aria-hidden />
+        <MoreIcon className="i" aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={name} onAction={(key) => items.find((i) => i.id === key)?.onAction()} disabledKeys={items.filter((i) => i.isDisabled).map((i) => i.id)}>

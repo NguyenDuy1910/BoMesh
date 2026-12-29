@@ -2,10 +2,10 @@
 
 import { Button, buttonVariants } from "@heroui/react";
 import clsx from "clsx";
-import { FileText } from "lucide-react";
 import NextLink from "next/link";
 
 import { EmptyState, ErrorState, Page, PageHeader, Section } from "@/components/ui";
+import { FileTextIcon } from "@/components/ui/icons";
 import { samplesText } from "@/i18n/messages/samples";
 import { useAppear } from "@/lib/appear";
 import { useMessages } from "@/lib/i18n";
@@ -34,7 +34,7 @@ export function SamplesPage() {
   else if (!list.length)
     body = (
       <EmptyState
-        icon={FileText}
+        icon={FileTextIcon}
         title={t.list.emptyTitle}
         description={t.list.emptyDesc}
         actions={

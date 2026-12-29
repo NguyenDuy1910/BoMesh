@@ -1,8 +1,7 @@
 "use client";
 
-import { ClipboardList, MessageCircle } from "lucide-react";
-
 import { ItemIcon, ListItem } from "@/components/ui";
+import { AskIcon, ClipboardIcon } from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { resourceId } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
@@ -36,7 +35,7 @@ export function RequestRow({ request }: { request: Request }) {
   return (
     <ListItem
       className="rq-item"
-      lead={<ItemIcon icon={isQuestion(request) ? MessageCircle : ClipboardList} tone={needs ? "warning" : isOpen(request) ? "accent" : undefined} />}
+      lead={<ItemIcon icon={isQuestion(request) ? AskIcon : ClipboardIcon} tone={needs ? "warning" : isOpen(request) ? "accent" : undefined} />}
       title={requestTitle(request, type)}
       contentTitle={isQuestion(request) || !!request.title}
       description={description}

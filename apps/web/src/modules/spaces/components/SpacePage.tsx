@@ -2,13 +2,13 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { Button, buttonVariants } from "@heroui/react";
-import { Clock, Layers, Link, Lock, Plus, Settings, Sparkles, Users } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { EmptyState, ErrorState, IconButton, Page, PageHeader, SectionTabs, SkeletonRows, UserAvatar, toast, type SectionTab } from "@/components/ui";
+import { AskIcon, ClockIcon, LinkIcon, LockIcon, PlusIcon, SettingsIcon, SpacesIcon, UsersIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
@@ -95,7 +95,7 @@ function Unavailable() {
     <Page>
       <PageChrome crumbs={[{ label: msg.nav.spaces, href: "/spaces" }, { label: t.spacePage.unavailable }]} />
       <EmptyState
-        icon={Layers}
+        icon={SpacesIcon}
         boxed
         title={t.spacePage.unavailableTitle}
         description={t.spacePage.unavailableDesc}
@@ -187,7 +187,7 @@ function LockedPage({ view }: { view: BaseView }) {
   else if (pending)
     body = (
       <EmptyState
-        icon={Clock}
+        icon={ClockIcon}
         boxed
         title={t.spacePage.pendingTitle}
         description={t.spacePage.pendingDesc({ when: relInline(pending.createTime) })}
@@ -201,7 +201,7 @@ function LockedPage({ view }: { view: BaseView }) {
   else
     body = (
       <EmptyState
-        icon={Lock}
+        icon={LockIcon}
         boxed
         title={t.spacePage.joinTitle}
         description={space.description ? <span translate="no">{space.description}</span> : type.desc}
@@ -291,13 +291,13 @@ function SpaceBody({ base }: { base: BaseView }) {
 
   const ask = (variant: "primary" | "tertiary") => (
     <NextLink href={`/chat?space=${sid}`} className={buttonVariants({ variant })}>
-      <Sparkles aria-hidden />
+      <AskIcon aria-hidden />
       {t.spacePage.askAi}
     </NextLink>
   );
-  const gear = manage ? <IconButton icon={Settings} tip={t.common.spaceSettings} onPress={() => router.push(`/space/${sid}?tab=settings`)} /> : null;
+  const gear = manage ? <IconButton icon={SettingsIcon} tip={t.common.spaceSettings} onPress={() => router.push(`/space/${sid}?tab=settings`)} /> : null;
   // Copy link (a share of the space, `/s/{share}`): a quiet icon for everyone who can open the space.
-  const copy = <IconButton icon={Link} tip={t.spacePage.copyLink} onPress={() => void copyShareLink(`workspaces/${ws}/spaces/${sid}`)} />;
+  const copy = <IconButton icon={LinkIcon} tip={t.spacePage.copyLink} onPress={() => void copyShareLink(`workspaces/${ws}/spaces/${sid}`)} />;
 
   let actions: ReactNode;
   if (visitor)
@@ -307,7 +307,7 @@ function SpaceBody({ base }: { base: BaseView }) {
         {ask("tertiary")}
         {catalogCount ? (
           <NextLink href={`/requests/new?space=${sid}`} className={buttonVariants({ variant: "primary" })}>
-            <Plus aria-hidden />
+            <PlusIcon aria-hidden />
             {t.spacePage.newRequest}
           </NextLink>
         ) : null}
@@ -334,7 +334,7 @@ function SpaceBody({ base }: { base: BaseView }) {
         {copy}
         {hasModule("requests") ? (
           <Button variant="tertiary" onPress={() => setDialog({ kind: "ask" })}>
-            <Users aria-hidden />
+            <UsersIcon aria-hidden />
             {team}
           </Button>
         ) : null}

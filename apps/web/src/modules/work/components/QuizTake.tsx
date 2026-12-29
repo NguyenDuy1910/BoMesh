@@ -1,10 +1,10 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { List } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui";
+import { ListIcon } from "@/components/ui/icons";
 import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { workText } from "@/i18n/messages/work";
 import { ApiError, resourceId } from "@/lib/api/client";
@@ -187,7 +187,7 @@ export function QuizTake(
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, [running, attempt, act, say, t]);
 
-  if (!paper.length) return <EmptyState icon={List} title={t.noQuestions} boxed />;
+  if (!paper.length) return <EmptyState icon={ListIcon} title={t.noQuestions} boxed />;
 
   /** This tab is being used: its clock runs (it was paused when another tab's save was taken over). */
   const wake = () => {

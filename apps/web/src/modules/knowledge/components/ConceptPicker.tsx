@@ -2,9 +2,9 @@
 
 import { ListBox, Select } from "@heroui/react";
 import clsx from "clsx";
-import { X } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { XIcon } from "@/components/ui/icons";
 import { useLazyOptions } from "@/components/ui/useLazyOptions";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { useMessages } from "@/lib/i18n";
@@ -97,7 +97,7 @@ export function ConceptPicker({ value, onChange, taxonomy, scheme, label, empty 
               </span>
               {sug ? <span className="concept-pick__state">{t.suggested}</span> : null}
               <button type="button" className="concept-pick__x" aria-label={common.remove({ name })} disabled={isDisabled} onClick={() => onChange(value.filter((x) => x !== c))}>
-                <X className="i i-xs" aria-hidden />
+                <XIcon className="i i-xs" aria-hidden />
               </button>
             </span>
           );

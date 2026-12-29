@@ -75,7 +75,7 @@ function hydrate() {
   if (['vi', 'en'].includes(c.lang)) S.lang = c.lang;
   if (['light', 'dark', 'system'].includes(c.theme)) S.theme = c.theme;
   // A named theme is its bundle: a stored BoMesh look always follows the current default definition.
-  if (validLook(c.look)) S.look = c.look.theme === 'bomesh' ? { ...DEFAULT_LOOK } : { ...DEFAULT_LOOK, ...c.look };
+  if (validLook(c.look)) S.look = ['bomesh', DEFAULT_LOOK.theme].includes(c.look.theme) ? { ...DEFAULT_LOOK } : { ...DEFAULT_LOOK, ...c.look };
   S.collapsed = !!c.collapsed; S.protoMin = !!c.protoMin;
   S.inbox.read = new Set(c.read || []); S.inbox.dismissed = new Set(c.dismissed || []);
 }

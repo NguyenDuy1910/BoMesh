@@ -1,10 +1,10 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { CircleCheck, Pencil } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ClearFilters, DataTable, EmptyState, ErrorState, FilterButton, IconButton, NoMatches, Pager, SearchInput, SkeletonRows, StatusChip, type DataTableSort } from "@/components/ui";
+import { CheckCircleIcon, PencilIcon } from "@/components/ui/icons";
 import { reviewText } from "@/i18n/messages/review";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { fmtDateTime, fmtNum, rel } from "@/lib/format";
@@ -69,7 +69,7 @@ export function DetailsQueue() {
     </div>
   );
   if (!q && !gap && !kb && !rows.length && list.page === 1) {
-    return wrap(<EmptyState icon={CircleCheck} tone="success" title={t.details.emptyTitle} description={t.details.emptyDesc} boxed />);
+    return wrap(<EmptyState icon={CheckCircleIcon} tone="success" title={t.details.emptyTitle} description={t.details.emptyDesc} boxed />);
   }
 
   const gapOpts = GAP_KEYS.flatMap((g, i) => {
@@ -97,7 +97,7 @@ export function DetailsQueue() {
     return wrap(
       <>
         {toolbar}
-        {q || kb ? <NoMatches what={t.common.documents} onClear={clear} /> : <EmptyState icon={CircleCheck} tone="success" title={t.details.allHave[gap || "any"]} boxed compact />}
+        {q || kb ? <NoMatches what={t.common.documents} onClear={clear} /> : <EmptyState icon={CheckCircleIcon} tone="success" title={t.details.allHave[gap || "any"]} boxed compact />}
       </>,
     );
   }
@@ -142,11 +142,11 @@ export function DetailsQueue() {
           x.gaps.includes("concept") ? (
             <>
               <ConceptMenu label={t.details.addConcept} docs={[x.r]} variant="secondary" chevron onPick={(c) => void applyConcept([x.r], c)} />
-              <IconButton icon={Pencil} tip={t.common.editDetails} size="sm" onPress={() => openEditDetails(x.r.name)} />
+              <IconButton icon={PencilIcon} tip={t.common.editDetails} size="sm" onPress={() => openEditDetails(x.r.name)} />
             </>
           ) : (
             <Button size="sm" variant="secondary" onPress={() => openEditDetails(x.r.name)}>
-              <Pencil className="i" aria-hidden />
+              <PencilIcon className="i" aria-hidden />
               {t.common.editDetails}
             </Button>
           )

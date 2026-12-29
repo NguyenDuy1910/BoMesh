@@ -1,9 +1,9 @@
 "use client";
 
-import { Eye, Layers } from "lucide-react";
 import { useEffect } from "react";
 
 import { LinkButton } from "@/components/ui";
+import { EyeIcon, LayersIcon } from "@/components/ui/icons";
 import { sharesText } from "@/i18n/messages/shares";
 import { fmtDateTime } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -31,7 +31,7 @@ export function SharedContentPage({ token, viewer, content }: { token: string; v
     <div className={quiz ? "sh-view sh-view--quiz" : "sh-view"} id="work-scroll">
       <header className="sh-head">
         <span className="brand__mark" role="img" aria-label="BoMesh">
-          <Layers className="i i-sm" aria-hidden />
+          <LayersIcon className="i i-sm" aria-hidden />
         </span>
         <div className="sh-head__text">
           <h1 className="sh-head__title" translate="no">
@@ -44,7 +44,7 @@ export function SharedContentPage({ token, viewer, content }: { token: string; v
       <main className="sh-main">
         {content.own ? (
           <p className="sh-note">
-            <Eye className="i i-sm" aria-hidden />
+            <EyeIcon className="i i-sm" aria-hidden />
             <span>{t.own}</span>
           </p>
         ) : null}

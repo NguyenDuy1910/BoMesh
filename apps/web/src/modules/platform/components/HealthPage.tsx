@@ -1,11 +1,24 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { AlertCircle, ArrowUpRight, CheckCircle2, ChevronDown, ChevronUp, Cpu, FileText, Layers, RefreshCw, Search, Server, Sparkles } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AdminHeader } from "@/components/admin";
 import { Callout, DataTable, Disclosure, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Page, Section, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ArrowUpRightIcon,
+  BotIcon,
+  CheckCircleIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CpuIcon,
+  FileTextIcon,
+  LayersIcon,
+  RefreshIcon,
+  SearchIcon,
+  ServerIcon,
+} from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { platformOpsText } from "@/i18n/messages/platform-ops";
 import { fmtDate, rel, relInline } from "@/lib/format";
@@ -18,12 +31,12 @@ import { useComponents, useIncidents } from "../queries";
 type ModelCopy = keyof (typeof platformOpsText)["vi"]["health"]["models"];
 
 /** Preview `D.pModels` (words: `platformOpsText.health.models`), keyed by the deployment setting that configures each model. */
-const MODEL_COPY: Record<string, { copy: ModelCopy; icon: typeof Sparkles }> = {
-  OPENROUTER_MODEL: { copy: "answers", icon: Sparkles },
-  OPENAI_MODEL: { copy: "answers", icon: Sparkles },
-  EMBEDDING_MODEL: { copy: "search", icon: Search },
-  BOMESH_DOCLING_MODEL: { copy: "reading", icon: FileText },
-  BOMESH_CONTEXTUALIZATION_MODEL: { copy: "context", icon: Layers },
+const MODEL_COPY: Record<string, { copy: ModelCopy; icon: typeof BotIcon }> = {
+  OPENROUTER_MODEL: { copy: "answers", icon: BotIcon },
+  OPENAI_MODEL: { copy: "answers", icon: BotIcon },
+  EMBEDDING_MODEL: { copy: "search", icon: SearchIcon },
+  BOMESH_DOCLING_MODEL: { copy: "reading", icon: FileTextIcon },
+  BOMESH_CONTEXTUALIZATION_MODEL: { copy: "context", icon: LayersIcon },
 };
 
 /** Components whose trouble slows document processing: the banner then points to Indexing by workspace. */
@@ -83,7 +96,7 @@ export function HealthPage() {
     if (!bad.length) return <Callout tone="success" title={t.allOperational} />;
     const tone = bad.some((c) => c.state === "DOWN") ? "danger" : "warning";
     const action = bad.some((c) => PROCESSING.includes(c.name ?? "")) ? (
-      <LinkButton href="/p/indexing" icon={ArrowUpRight}>
+      <LinkButton href="/p/indexing" icon={ArrowUpRightIcon}>
         {t.indexingByWorkspace}
       </LinkButton>
     ) : undefined;
@@ -109,7 +122,7 @@ export function HealthPage() {
         meta={updated}
         actions={
           <Button variant="tertiary" isPending={refreshing} onPress={() => void refresh()}>
-            <RefreshCw className="i" aria-hidden />
+            <RefreshIcon className="i" aria-hidden />
             {t.refresh}
           </Button>
         }
@@ -119,7 +132,7 @@ export function HealthPage() {
       ) : components.isPending ? (
         <SkeletonRows rows={7} />
       ) : !all.length ? (
-        <EmptyState icon={Server} title={t.emptyTitle} description={t.emptyDescription} boxed />
+        <EmptyState icon={ServerIcon} title={t.emptyTitle} description={t.emptyDescription} boxed />
       ) : (
         <>
           <div className="pf-banner">{banner()}</div>
@@ -145,7 +158,7 @@ export function HealthPage() {
                       <div className="stack">
                         <span className="cell-title pf-svc" aria-expanded={note ? expanded : undefined}>
                           {nameOf(c)}
-                          {note ? expanded ? <ChevronUp className="i i-sm muted" aria-hidden /> : <ChevronDown className="i i-sm muted" aria-hidden /> : null}
+                          {note ? expanded ? <ChevronUpIcon className="i i-sm muted" aria-hidden /> : <ChevronDownIcon className="i i-sm muted" aria-hidden /> : null}
                         </span>
                         {expanded ? <span className="pf-note">{note}</span> : null}
                       </div>
@@ -172,7 +185,7 @@ export function HealthPage() {
                 return (
                   <ListItem
                     key={m.name}
-                    lead={<ItemIcon icon={known?.icon ?? Cpu} tone={m.state === "HEALTHY" ? undefined : "warning"} size="sm" />}
+                    lead={<ItemIcon icon={known?.icon ?? CpuIcon} tone={m.state === "HEALTHY" ? undefined : "warning"} size="sm" />}
                     title={copy?.name ?? nameOf(m)}
                     description={
                       <>
@@ -201,7 +214,7 @@ export function HealthPage() {
           </Section>
           <section className="section" aria-label={t.recentIncidents}>
             <Disclosure
-              icon={ongoing.length ? AlertCircle : CheckCircle2}
+              icon={ongoing.length ? AlertCircleIcon : CheckCircleIcon}
               title={t.recentIncidents}
               summary={ongoing.length ? t.incidentsOngoing({ ongoing: ongoing.length, resolved: resolved.length }) : t.incidentsResolved(resolved.length)}
             >
@@ -216,7 +229,7 @@ export function HealthPage() {
                     return (
                       <ListItem
                         key={i.name}
-                        lead={<ItemIcon icon={i.state === "RESOLVED" ? CheckCircle2 : AlertCircle} tone={i.state === "RESOLVED" ? "success" : "warning"} size="sm" />}
+                        lead={<ItemIcon icon={i.state === "RESOLVED" ? CheckCircleIcon : AlertCircleIcon} tone={i.state === "RESOLVED" ? "success" : "warning"} size="sm" />}
                         title={`${incidentName(i.component)}: ${errorCategoryLabel(i.errorCategory).toLowerCase()}`}
                         description={i.state === "RESOLVED" ? t.resolved : t.ongoing}
                         meta={`${fmtDate(i.startTime)} · ${Number.isFinite(dur) ? fmtIncidentDuration(dur) : "—"}`}

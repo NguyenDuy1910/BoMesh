@@ -9,7 +9,6 @@ import { useMessages } from "@/lib/i18n";
 
 import { clip, conceptOrder, type Resource } from "../model";
 import { openDocumentPreview } from "../preview/store";
-import { useKnowledgeModel } from "../queries";
 import { readerHref } from "../reader/links";
 import { conceptLabel, conceptPathText } from "../taxonomy";
 import { coverView } from "./DocCover";
@@ -40,7 +39,7 @@ export interface ResourceCardProps {
  */
 export function ResourceCard({ resource: r, q = "", match, hideConcept = false, onOpen, from }: ResourceCardProps) {
   const t = useMessages(knowledgeText);
-  const { taxonomy } = useKnowledgeModel();
+  const { taxonomy } = r;
   const open = () => (onOpen ? onOpen(r) : openDocumentPreview({ item: r.name, listed: r.item, q: q || undefined, from }));
   /** A plain click opens the preview; modified and middle clicks keep the link's own behaviour (the Reader in a new tab). */
   const onClick = (e: MouseEvent<HTMLAnchorElement>) => {
@@ -120,7 +119,7 @@ function cardPreview(r: Resource, q: string, match: ResourceCardProps["match"], 
 }
 
 /** No cover (not made yet, or nothing to show): the format's tile, centred on its tone — the card's title is right below. */
-function TypeTile({ resource: r }: { resource: Resource }) {
+export function TypeTile({ resource: r }: { resource: Resource }) {
   const tone = r.typeMeta.tone ?? "default";
   return (
     <div className={`doc-thumb doc-thumb--blank doc-thumb--${tone}`} aria-hidden>

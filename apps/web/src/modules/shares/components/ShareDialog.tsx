@@ -2,10 +2,21 @@
 
 import { Button, InputGroup, Label, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Check, Copy, ExternalLink, Globe, Link as LinkIcon, Mail, RefreshCw, Share, X } from "lucide-react";
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type RefObject } from "react";
 
 import { ChoiceGroup, IconButton, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  CheckIcon,
+  CopyIcon,
+  ExternalIcon,
+  GlobeIcon,
+  LinkIcon,
+  MailIcon,
+  RefreshIcon,
+  ShareIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { sharesText } from "@/i18n/messages/shares";
 import { errorMessage } from "@/lib/api/client";
 import { fmtDateTime } from "@/lib/format";
@@ -128,7 +139,7 @@ export function ShareDialog({ target, title, isOpen, onClose }: ShareDialogProps
     <KnowledgeModal
       isOpen={isOpen}
       onClose={onClose}
-      icon={Share}
+      icon={ShareIcon}
       title={t.title}
       description={<span translate="no">{title}</span>}
       guard={!!busy}
@@ -145,7 +156,7 @@ export function ShareDialog({ target, title, isOpen, onClose }: ShareDialogProps
             {current && !changed ? t.close : t.cancel}
           </Button>
           <Button variant="primary" isPending={busy === "save"} isDisabled={mine.isPending || !!busy} onPress={() => void save()}>
-            {!current ? <LinkIcon className="i" aria-hidden /> : changed ? <Check className="i" aria-hidden /> : <Copy className="i" aria-hidden />}
+            {!current ? <LinkIcon className="i" aria-hidden /> : changed ? <CheckIcon className="i" aria-hidden /> : <CopyIcon className="i" aria-hidden />}
             {!current ? t.create : changed ? t.save : t.copyLink}
           </Button>
         </>
@@ -165,8 +176,8 @@ export function ShareDialog({ target, title, isOpen, onClose }: ShareDialogProps
             }}
             isDisabled={!!busy}
             options={[
-              { value: "PUBLIC", title: t.anyone, description: t.anyoneText, icon: Globe },
-              { value: "INVITED", title: t.invited, description: t.invitedText, icon: Mail },
+              { value: "PUBLIC", title: t.anyone, description: t.anyoneText, icon: GlobeIcon },
+              { value: "INVITED", title: t.invited, description: t.invitedText, icon: MailIcon },
             ]}
           />
         </div>
@@ -178,18 +189,18 @@ export function ShareDialog({ target, title, isOpen, onClose }: ShareDialogProps
               <InputGroup fullWidth className="sh-url">
                 <InputGroup.Input className="mono" />
                 <InputGroup.Suffix>
-                  <IconButton icon={Copy} tip={t.copyLink} size="sm" onPress={() => void copyText(url, t.linkCopied)} />
+                  <IconButton icon={CopyIcon} tip={t.copyLink} size="sm" onPress={() => void copyText(url, t.linkCopied)} />
                 </InputGroup.Suffix>
               </InputGroup>
             </TextField>
             <div className="description">{t.upTo({ time: fmtDateTime(current.contentTime) })}</div>
             <div className="sh-link__acts">
               <Button variant="ghost" size="sm" isPending={busy === "refresh"} isDisabled={!!busy} onPress={() => void refresh(current.name!)}>
-                <RefreshCw className="i" aria-hidden />
+                <RefreshIcon className="i" aria-hidden />
                 {t.update}
               </Button>
               <a className="button button--ghost button--sm" href={url} target="_blank" rel="noopener">
-                <ExternalLink className="i" aria-hidden />
+                <ExternalIcon className="i" aria-hidden />
                 {t.view}
               </a>
             </div>
@@ -198,7 +209,7 @@ export function ShareDialog({ target, title, isOpen, onClose }: ShareDialogProps
         <p className="description">{t.note}</p>
         {problem ? (
           <div className="field-error" role="alert">
-            <AlertCircle className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{problem}</span>
           </div>
         ) : null}
@@ -271,7 +282,7 @@ function InvitedEmails({
       <div className={invalid ? "ppl-chipin is-invalid" : "ppl-chipin"} onClick={() => input.current?.focus()}>
         {emails.map((e) => (
           <span key={e} className={bad.includes(e) ? "ppl-chip is-invalid" : "ppl-chip sh-chip"}>
-            {bad.includes(e) ? <AlertCircle className="i i-xs" aria-hidden /> : null}
+            {bad.includes(e) ? <AlertCircleIcon className="i i-xs" aria-hidden /> : null}
             <span className="truncate" translate="no">
               {e}
             </span>
@@ -285,7 +296,7 @@ function InvitedEmails({
                 input.current?.focus();
               }}
             >
-              <X className="i i-xs" aria-hidden />
+              <XIcon className="i i-xs" aria-hidden />
             </button>
           </span>
         ))}
@@ -311,13 +322,13 @@ function InvitedEmails({
           <div className="stack gap-4" role="alert">
             {errors.map((error) => (
               <div key={error} className="field-error">
-                <AlertCircle className="i" aria-hidden />
+                <AlertCircleIcon className="i" aria-hidden />
                 <span>{error}</span>
               </div>
             ))}
             {bad.map((e) => (
               <div key={e} className="field-error">
-                <AlertCircle className="i" aria-hidden />
+                <AlertCircleIcon className="i" aria-hidden />
                 <span>
                   <span className="medium" translate="no">
                     {e}

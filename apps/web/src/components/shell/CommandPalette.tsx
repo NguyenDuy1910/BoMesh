@@ -2,29 +2,30 @@
 
 import { Autocomplete, Button, Header, Input, Kbd, ListBox, Modal, TextField, type Key } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  BookOpen,
-  Building,
-  Globe,
-  Inbox,
-  List,
-  Lock,
-  MessageSquare,
-  Moon,
-  Palette,
-  Plug,
-  Search,
-  Sparkles,
-  Sun,
-  Upload,
-  User,
-  UserPlus,
-  type LucideIcon,
-} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
+import {
+  AskIcon,
+  BookIcon,
+  BuildingIcon,
+  GlobeIcon,
+  type IconComponent,
+  InboxIcon,
+  ListIcon,
+  LockIcon,
+  MessageIcon,
+  MoonIcon,
+  PaletteIcon,
+  PlugIcon,
+  SearchIcon,
+  SunIcon,
+  UploadIcon,
+  UserIcon,
+  UserPlusIcon,
+  WorkIcon,
+} from "@/components/ui/icons";
 import { LANG_NAMES, LANGS, type Messages } from "@/i18n/messages";
 import { shellText } from "@/i18n/messages/shell";
 import { api, call, resourceId, type Schema } from "@/lib/api/client";
@@ -59,14 +60,14 @@ import { useUnreadNotificationCount } from "@/modules/inbox/queries";
 import { spaceType } from "@/modules/spaces";
 import { spacesListQuery } from "@/modules/spaces/queries";
 
-import { useNavBadges, useStudioSections } from "./badges";
+import { useStudioSections } from "./badges";
 import { startNewChat } from "./newChat";
 import { closeOverlay, openAppearance, useShellOverlays } from "./overlays";
 
 interface PaletteItem {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   meta?: string;
   /** The label is workspace content (titles, names): never translated. */
   content?: boolean;
@@ -168,7 +169,7 @@ const languageActions = (msg: Messages): PaletteItem[] =>
   LANGS.filter((lang) => lang !== activeLang()).map((lang) => ({
     id: `lang:${lang}`,
     label: msg.language.switchTo({ name: LANG_NAMES[lang] }),
-    icon: Globe,
+    icon: GlobeIcon,
     run: () => setLanguage(lang),
   }));
 
@@ -199,7 +200,7 @@ const fold = (s: string) =>
 interface PageRow {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   meta?: string;
   run: () => void;
 }
@@ -217,7 +218,6 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
   const t = useMessages(shellText);
   const debounced = useDebounced(q.trim(), 200);
   const src = useWorkspaceSources(ws, enabled, debounced);
-  const badges = useNavBadges();
   const studio = useStudioSections();
   const unread = useUnreadNotificationCount().data ?? 0;
   const query = q.trim();
@@ -256,8 +256,8 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
         : []),
     ];
     const pages: PageRow[] = [
-      { id: "page:inbox", label: msg.nav.inbox, icon: Inbox, meta: unread ? msg.nav.unread({ count: unread }) : undefined, run: openInbox },
-      ...[...memberNav(ws), ...yourWorkNav(ws, badges.hasContributions, projectsAvailable), ...manageNav(ws, studio.length > 0)].flatMap(withKids),
+      { id: "page:inbox", label: msg.nav.inbox, icon: InboxIcon, meta: unread ? msg.nav.unread({ count: unread }) : undefined, run: openInbox },
+      ...[...memberNav(ws), ...yourWorkNav(ws, projectsAvailable), ...manageNav(ws, studio.length > 0)].flatMap(withKids),
       ...(isPlatformOperator(session)
         ? [{ id: "page:platform", label: PLATFORM_CONSOLE.label(msg), icon: PLATFORM_CONSOLE.icon, run: () => go(PLATFORM_CONSOLE.href) }]
         : []),
@@ -270,12 +270,12 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
     const dark = resolvedMode() === "dark";
     const actions = (
       [
-        ws.can("contributions.create") && { id: "contribute", label: t.palette.contribute, icon: Upload, run: () => openContribute() },
-        ws.can("items.create") && { id: "kb-create", label: t.palette.newCollection, icon: BookOpen, run: () => go("/studio?tab=collections&new=1") },
-        ws.can("sources.create") && { id: "src-add", label: t.palette.addSource, icon: Plug, run: () => go("/studio?tab=sources&connect=1") },
-        ws.can("members.create") && { id: "member-add", label: t.palette.addPeople, icon: UserPlus, run: () => go("/people?tab=members&add=1") },
-        { id: "mode", label: dark ? t.palette.lightMode : t.palette.darkMode, icon: dark ? Sun : Moon, run: () => setMode(dark ? "light" : "dark") },
-        { id: "appearance", label: t.appearance, icon: Palette, meta: themeLabel(getAppearance().look), run: openAppearance },
+        ws.can("contributions.create") && { id: "contribute", label: t.palette.contribute, icon: UploadIcon, run: () => openContribute() },
+        ws.can("items.create") && { id: "kb-create", label: t.palette.newCollection, icon: BookIcon, run: () => go("/studio?tab=collections&new=1") },
+        ws.can("sources.create") && { id: "src-add", label: t.palette.addSource, icon: PlugIcon, run: () => go("/studio?tab=sources&connect=1") },
+        ws.can("members.create") && { id: "member-add", label: t.palette.addPeople, icon: UserPlusIcon, run: () => go("/people?tab=members&add=1") },
+        { id: "mode", label: dark ? t.palette.lightMode : t.palette.darkMode, icon: dark ? SunIcon : MoonIcon, run: () => setMode(dark ? "light" : "dark") },
+        { id: "appearance", label: t.appearance, icon: PaletteIcon, meta: themeLabel(getAppearance().look), run: openAppearance },
         ...languageActions(msg),
       ] as (PaletteItem | false)[]
     ).filter((a): a is PaletteItem => Boolean(a) && mt(a as PaletteItem));
@@ -283,7 +283,7 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
     const conversations = src.conversations.map((c) => ({
       id: `conv:${c.name}`,
       label: c.displayName || msg.nav.newChat,
-      icon: MessageSquare,
+      icon: MessageIcon,
       meta: c.lastMessageTime ? rel(c.lastMessageTime) : undefined,
       content: Boolean(c.displayName),
       run: () => go(`/chat/${resourceId(c.name)}`),
@@ -299,15 +299,15 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
     const question = isQuestion(query);
     const hits = question ? [] : [...goTo, ...actions].filter(strong).slice(0, 3);
     add(t.palette.group.bestMatch, hits);
-    const search: PaletteItem = { id: "search-docs", label: t.palette.searchDocuments({ query }), icon: Search, meta: msg.nav.documents, run: () => go(catalogHref({ q: query })) };
-    const ask: PaletteItem = { id: "ask", label: t.palette.askAi({ query }), icon: Sparkles, meta: t.palette.withSources, run: () => go(`/chat?q=${enc}`) };
+    const search: PaletteItem = { id: "search-docs", label: t.palette.searchDocuments({ query }), icon: SearchIcon, meta: msg.nav.documents, run: () => go(catalogHref({ q: query })) };
+    const ask: PaletteItem = { id: "ask", label: t.palette.askAi({ query }), icon: AskIcon, meta: t.palette.withSources, run: () => go(`/chat?q=${enc}`) };
     add(t.palette.group.searchOrAsk, question ? [ask, search] : [search, ask]);
     add(
       msg.nav.documents,
       src.documents.slice(0, 5).map((d) => ({
         id: `doc:${d.name}`,
         label: d.displayName ?? "",
-        icon: BookOpen,
+        icon: BookIcon,
         meta: d.ancestors?.[0]?.displayName,
         content: true,
         run: () => go(`/doc/${resourceId(d.name)}?q=${enc}`),
@@ -326,7 +326,7 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
           return {
             id: `kb:${k.name}`,
             label: personal ? msg.nav.myFiles : (k.displayName ?? ""),
-            icon: personal ? User : locked ? Lock : BookOpen,
+            icon: personal ? UserIcon : locked ? LockIcon : BookIcon,
             meta: locked ? t.palette.requestAccess : plural(k.collection?.documentCount ?? 0, "document"),
             content: !personal,
             run: () => go(personal ? "/knowledge/library?tab=files" : catalogHref({ filters: { kb: [resourceId(k.name)] } })),
@@ -350,7 +350,7 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
         src.work
           .filter((w) => m(w.displayName))
           .slice(0, 4)
-          .map((w) => ({ id: `work:${w.name}`, label: w.displayName ?? "", icon: Sparkles, content: true, run: () => go(`/work/${resourceId(w.name)}`) })),
+          .map((w) => ({ id: `work:${w.name}`, label: w.displayName ?? "", icon: WorkIcon, content: true, run: () => go(`/work/${resourceId(w.name)}`) })),
       );
     if (ws.can("members.create"))
       add(
@@ -361,7 +361,7 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
           .map((p) => ({
             id: `member:${p.name}`,
             label: p.displayName || p.email || "",
-            icon: User,
+            icon: UserIcon,
             meta: roleLabel(p.roles),
             content: true,
             run: () => go(`/people?tab=members&member=${resourceId(p.name)}`),
@@ -369,9 +369,9 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
       );
     add(t.palette.group.goTo, goTo.filter((x) => !hits.includes(x)));
     add(t.palette.group.actions, actions.filter((x) => !hits.includes(x)));
-    add(t.palette.group.more, [{ id: "search", label: t.palette.allResults({ query }), icon: List, run: () => go(`/search?q=${enc}`) }]);
+    add(t.palette.group.more, [{ id: "search", label: t.palette.allResults({ query }), icon: ListIcon, run: () => go(`/search?q=${enc}`) }]);
     return out;
-  }, [query, src, ws, session, router, msg, t, badges.hasContributions, studio, unread]);
+  }, [query, src, ws, session, router, msg, t, studio, unread]);
 }
 
 /**
@@ -400,7 +400,7 @@ function useVisitorGroups(ws: WorkspaceContextValue, q: string): PaletteGroup[] 
         ? librarySections.map((k) => ({ id: `page:${n.id}:${k.id}`, label: k.label(msg), icon: n.icon, meta: n.label(msg), run: () => go(k.href) }))
         : []),
     ];
-    const goTo = [...memberNav(ws), ...yourWorkNav(ws, true, projectsAvailable)]
+    const goTo = [...memberNav(ws), ...yourWorkNav(ws, projectsAvailable)]
       .flatMap(withKids)
       .filter(mt)
       .sort((x, y) => Number(strong(y)) - Number(strong(x)))
@@ -408,9 +408,9 @@ function useVisitorGroups(ws: WorkspaceContextValue, q: string): PaletteGroup[] 
     const dark = resolvedMode() === "dark";
     const actions = (
       [
-        ws.can("contributions.create") && { id: "contribute", label: t.palette.contribute, icon: Upload, run: () => requireMember("contribute", () => openContribute()) },
-        { id: "mode", label: dark ? t.palette.lightMode : t.palette.darkMode, icon: dark ? Sun : Moon, run: () => setMode(dark ? "light" : "dark") },
-        { id: "appearance", label: t.appearance, icon: Palette, meta: themeLabel(getAppearance().look), run: openAppearance },
+        ws.can("contributions.create") && { id: "contribute", label: t.palette.contribute, icon: UploadIcon, run: () => requireMember("contribute", () => openContribute()) },
+        { id: "mode", label: dark ? t.palette.lightMode : t.palette.darkMode, icon: dark ? SunIcon : MoonIcon, run: () => setMode(dark ? "light" : "dark") },
+        { id: "appearance", label: t.appearance, icon: PaletteIcon, meta: themeLabel(getAppearance().look), run: openAppearance },
         ...languageActions(msg),
       ] as (PaletteItem | false)[]
     ).filter((a): a is PaletteItem => Boolean(a) && mt(a as PaletteItem));
@@ -426,14 +426,14 @@ function useVisitorGroups(ws: WorkspaceContextValue, q: string): PaletteGroup[] 
     const search: PaletteItem = {
       id: "search-docs",
       label: t.palette.searchDocuments({ query }),
-      icon: Search,
+      icon: SearchIcon,
       meta: msg.nav.documents,
       run: () => requireMember("search", () => go(catalogHref({ q: query }))),
     };
     const ask: PaletteItem = {
       id: "ask",
       label: t.palette.askAi({ query }),
-      icon: Sparkles,
+      icon: AskIcon,
       meta: t.palette.withSources,
       run: () => requireMember("ask", () => go(`/chat?q=${encodeURIComponent(query)}`)),
     };
@@ -464,7 +464,7 @@ function usePlatformGroups(q: string, enabled: boolean): PaletteGroup[] {
         .map((w) => ({
           id: `pws:${w.name}`,
           label: w.displayName,
-          icon: Building,
+          icon: BuildingIcon,
           meta: plural(w.memberCount ?? 0, "member"),
           content: true,
           run: () => go(`/p/workspaces?open=${resourceId(w.name)}`),
@@ -479,7 +479,7 @@ function usePlatformGroups(q: string, enabled: boolean): PaletteGroup[] {
           .map((u) => ({
             id: `pu:${u.name}`,
             label: u.displayName || u.email,
-            icon: User,
+            icon: UserIcon,
             meta: u.email,
             content: true,
             run: () => go(`/p/users?open=${resourceId(u.name)}`),
@@ -527,7 +527,7 @@ function PaletteDialog({ isOpen, q, setQ, groups, placeholder }: { isOpen: boole
         <Modal.Dialog className={touch ? "palette palette--touch" : "palette"} aria-label={m.nav.search}>
           <Autocomplete.Filter inputValue={q} onInputChange={setQ}>
             <TextField aria-label={m.nav.search} className="palette__input" autoFocus>
-              <Search className="i i-lg" aria-hidden />
+              <SearchIcon className="i i-lg" aria-hidden />
               <Input ref={input} placeholder={placeholder} autoComplete="off" />
               {touch ? (
                 <Button size="sm" variant="ghost" onPress={closeOverlay}>
@@ -543,7 +543,7 @@ function PaletteDialog({ isOpen, q, setQ, groups, placeholder }: { isOpen: boole
               aria-label={t.palette.results}
               className="palette__list"
               onAction={run}
-              renderEmptyState={() => <EmptyState icon={Search} title={t.palette.noResults} description={t.palette.tryAnother} compact />}
+              renderEmptyState={() => <EmptyState icon={SearchIcon} title={t.palette.noResults} description={t.palette.tryAnother} compact />}
             >
               {groups.map((g) => (
                 <ListBox.Section key={g.group}>

@@ -2,11 +2,12 @@
 
 import { Dropdown, Label } from "@heroui/react";
 import type { Selection } from "@heroui/react";
-import { ChevronDown, Filter } from "lucide-react";
 import clsx from "clsx";
 import { uiText } from "@/i18n/messages/ui";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+
+import { ChevronDownIcon, FilterIcon } from "./icons";
 
 export interface FilterOption {
   value: string;
@@ -62,10 +63,10 @@ export function FilterButton(props: FilterButtonProps) {
   return (
     <Dropdown>
       <Dropdown.Trigger className={clsx("filter-button", isSet && "is-set", className)} aria-label={isSet ? undefined : t.filter.by({ label })}>
-        {isSet ? null : <Filter className="i" aria-hidden />}
+        {isSet ? null : <FilterIcon className="i" aria-hidden />}
         {label}
         {summary}
-        <ChevronDown className="i" aria-hidden />
+        <ChevronDownIcon className="i" aria-hidden />
       </Dropdown.Trigger>
       <Dropdown.Popover placement="bottom start">
         <Dropdown.Menu

@@ -2,10 +2,10 @@
 
 import { Button } from "@heroui/react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
-import { ClearFilters, DataTable, ErrorState, FileIcon, FilterButton, NoMatches, Pager, SearchInput, SectionTabs, SkeletonRows, Tip, toast, type DataTableSort } from "@/components/ui";
+import { Arriving, ClearFilters, DataTable, ErrorState, FileIcon, FilterButton, NoMatches, Pager, SearchInput, SectionTabs, SkeletonRows, Tip, toast, type DataTableSort } from "@/components/ui";
+import { PlayIcon, UploadIcon } from "@/components/ui/icons";
 import { reviewText } from "@/i18n/messages/review";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -229,7 +229,7 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
   const ops = useDocOps(onDecide);
 
   const pagePending = runPill ? runTasks.isLoading || (runPage.length > 0 && runList.isPending) : list.isPending;
-  if (docScope.isPending || counts.isPending || pagePending) return <SkeletonRows rows={6} />;
+  if (docScope.isPending || counts.isPending || pagePending) return <Arriving pending placeholder={<SkeletonRows rows={6} />} />;
   const failed = docScope.isError ? docScope : runPill ? (runTasks.isError ? runTasks : runList) : list;
   if (failed.isError) return <ErrorState error={failed.error} onRetry={() => void failed.refetch()} />;
   // Done: nothing left to process and no run in flight showing its documents.
@@ -335,112 +335,114 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
   };
 
   return (
-    <div className="kh gov">
-      <p className="gov-summary">{t.processing.hint}</p>
-      <div className="toolbar">
-        <SearchInput value={q} onChange={reset(setQ)} placeholder={t.common.searchDocuments} />
-        {kbOpts.length > 1 || kb ? <FilterButton label={t.common.collection} options={kbOpts} value={kb} onChange={reset(setKb)} /> : null}
-        <ClearFilters isActive={!!kb} onClear={() => reset(setKb)("")} />
-      </div>
-      {pills.length > 2 || state ? (
-        <div className="cur-pills">
-          <SectionTabs items={pills} active={state || "all"} variant="primary" label={t.processing.stateLabel} onChange={(id) => reset(setState)(id === "all" ? "" : id)} />
+    <Arriving pending={false} placeholder={<SkeletonRows rows={6} />}>
+      <div className="kh gov">
+        <p className="gov-summary">{t.processing.hint}</p>
+        <div className="toolbar">
+          <SearchInput value={q} onChange={reset(setQ)} placeholder={t.common.searchDocuments} />
+          {kbOpts.length > 1 || kb ? <FilterButton label={t.common.collection} options={kbOpts} value={kb} onChange={reset(setKb)} /> : null}
+          <ClearFilters isActive={!!kb} onClear={() => reset(setKb)("")} />
         </div>
-      ) : null}
-      {rows.length ? (
-        <div className="cur-proc">
-          <DataTable
-            label={m.state.processing.pending.label}
-            rows={rows}
-            getRowId={(r) => r.id}
-            sort={sort}
-            onSortChange={setSort}
-            selectedIds={new Set(selected.keys())}
-            onSelectionChange={(ids) => {
-              // The page's checkboxes change only this page; rows checked on other pages stay.
-              const next = new Map([...selected].filter(([id]) => !rows.some((r) => r.id === id)));
-              for (const r of rows) if (ids.has(r.id)) next.set(r.id, r);
-              setSelected(next);
-            }}
-            rowLabel={(r) => r.title}
-            onRowAction={(r) => setOpen(r.id)}
-            columns={[
-              {
-                id: "name",
-                header: t.processing.name,
-                primary: true,
-                sortValue: (r) => r.title,
-                cell: (r) => (
-                  <div className="row gap-12">
-                    <FileIcon name={r.fileName} mime={r.mime} />
-                    <div className="grow min-w-0">
-                      <div className="cell-title truncate" title={r.title} translate="no">
-                        {r.title}
-                      </div>
-                      <div className="cell-sub truncate">
-                        {isCandidate(r.contribution) ? (
-                          <>
-                            <span className="cur-subm">
-                              <Upload className="i i-xs" aria-hidden />
-                              <span>{t.processing.submission}</span>
-                            </span>
-                            <span aria-hidden="true"> · </span>
-                            <span translate="no">{r.source ? <SourceName source={r.source} /> : contributorName(r)}</span> <span aria-hidden="true">→</span>
-                            <span className="sr-only">{t.processing.into}</span> <span translate="no">{baseLabel(r)}</span>
-                          </>
-                        ) : (
-                          <>
-                            <span translate="no">{(r.item?.ancestors?.map((a) => a.displayName ?? "").filter(Boolean) ?? [baseLabel(r)]).join(" › ")}</span>
-                            {r.source ? (
-                              <>
-                                <span aria-hidden="true"> · </span>
-                                <span translate="no">
-                                  <SourceName source={r.source} />
-                                </span>
-                              </>
-                            ) : null}
-                          </>
-                        )}
+        {pills.length > 2 || state ? (
+          <div className="cur-pills">
+            <SectionTabs items={pills} active={state || "all"} variant="primary" label={t.processing.stateLabel} onChange={(id) => reset(setState)(id === "all" ? "" : id)} />
+          </div>
+        ) : null}
+        {rows.length ? (
+          <div className="cur-proc">
+            <DataTable
+              label={m.state.processing.pending.label}
+              rows={rows}
+              getRowId={(r) => r.id}
+              sort={sort}
+              onSortChange={setSort}
+              selectedIds={new Set(selected.keys())}
+              onSelectionChange={(ids) => {
+                // The page's checkboxes change only this page; rows checked on other pages stay.
+                const next = new Map([...selected].filter(([id]) => !rows.some((r) => r.id === id)));
+                for (const r of rows) if (ids.has(r.id)) next.set(r.id, r);
+                setSelected(next);
+              }}
+              rowLabel={(r) => r.title}
+              onRowAction={(r) => setOpen(r.id)}
+              columns={[
+                {
+                  id: "name",
+                  header: t.processing.name,
+                  primary: true,
+                  sortValue: (r) => r.title,
+                  cell: (r) => (
+                    <div className="row gap-12">
+                      <FileIcon name={r.fileName} mime={r.mime} />
+                      <div className="grow min-w-0">
+                        <div className="cell-title truncate" title={r.title} translate="no">
+                          {r.title}
+                        </div>
+                        <div className="cell-sub truncate">
+                          {isCandidate(r.contribution) ? (
+                            <>
+                              <span className="cur-subm">
+                                <UploadIcon className="i i-xs" aria-hidden />
+                                <span>{t.processing.submission}</span>
+                              </span>
+                              <span aria-hidden="true"> · </span>
+                              <span translate="no">{r.source ? <SourceName source={r.source} /> : contributorName(r)}</span> <span aria-hidden="true">→</span>
+                              <span className="sr-only">{t.processing.into}</span> <span translate="no">{baseLabel(r)}</span>
+                            </>
+                          ) : (
+                            <>
+                              <span translate="no">{(r.item?.ancestors?.map((a) => a.displayName ?? "").filter(Boolean) ?? [baseLabel(r)]).join(" › ")}</span>
+                              {r.source ? (
+                                <>
+                                  <span aria-hidden="true"> · </span>
+                                  <span translate="no">
+                                    <SourceName source={r.source} />
+                                  </span>
+                                </>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ),
-              },
-              {
-                id: "state",
-                header: t.processing.state,
-                cell: (r) => <ProcessingState row={r} live={tasks?.get(r.id)} fix={fixButton(r)} />,
-              },
-              {
-                id: "updated",
-                header: t.common.updated,
-                hideOnMobile: true,
-                sortValue: (r) => r.updated,
-                cell: (r) => (
-                  <Tip content={fmtDateTime(r.updated)}>
-                    <span className="muted cur-nowrap">{rel(r.updated)}</span>
-                  </Tip>
-                ),
-              },
-            ]}
-            // In flight (waiting or running), the row has nothing to do yet: its steps are the news.
-            rowActionLead={(r) => (inFlight(r) ? null : fixButton(r))}
-            rowActions={(r) => ops.menu(r, "row")}
-            bulkActions={() => (
-              <Button variant="primary" size="sm" onPress={() => process([...selected.values()])}>
-                <Play className="i" aria-hidden />
-                {t.processing.process}
-              </Button>
-            )}
-            footer={runPill ? <Pager page={runTasks.page} pageSize={PER} total={total} pageCount={rows.length} hasNext={runTasks.hasNext} onPageChange={toPage} /> : <Pager page={page} pageSize={PER} total={total} onPageChange={toPage} />}
-          />
-        </div>
-      ) : (
-        <NoMatches what={t.common.documents} onClear={clear} />
-      )}
-      <ProcessDialog request={processing} onClose={() => setProcessing(null)} onStarted={started} />
-      <DecideDialog request={decide} onClose={() => setDecide(null)} onSubmit={(m) => void submitDecide(m)} />
-      <DocumentDrawer row={current} onClose={() => setOpen("")} contributorName={current && !current.source ? contributorName(current) : ""} />
-    </div>
+                  ),
+                },
+                {
+                  id: "state",
+                  header: t.processing.state,
+                  cell: (r) => <ProcessingState row={r} live={tasks?.get(r.id)} fix={fixButton(r)} />,
+                },
+                {
+                  id: "updated",
+                  header: t.common.updated,
+                  hideOnMobile: true,
+                  sortValue: (r) => r.updated,
+                  cell: (r) => (
+                    <Tip content={fmtDateTime(r.updated)}>
+                      <span className="muted cur-nowrap">{rel(r.updated)}</span>
+                    </Tip>
+                  ),
+                },
+              ]}
+              // In flight (waiting or running), the row has nothing to do yet: its steps are the news.
+              rowActionLead={(r) => (inFlight(r) ? null : fixButton(r))}
+              rowActions={(r) => ops.menu(r, "row")}
+              bulkActions={() => (
+                <Button variant="primary" size="sm" onPress={() => process([...selected.values()])}>
+                  <PlayIcon className="i" aria-hidden />
+                  {t.processing.process}
+                </Button>
+              )}
+              footer={runPill ? <Pager page={runTasks.page} pageSize={PER} total={total} pageCount={rows.length} hasNext={runTasks.hasNext} onPageChange={toPage} /> : <Pager page={page} pageSize={PER} total={total} onPageChange={toPage} />}
+            />
+          </div>
+        ) : (
+          <NoMatches what={t.common.documents} onClear={clear} />
+        )}
+        <ProcessDialog request={processing} onClose={() => setProcessing(null)} onStarted={started} />
+        <DecideDialog request={decide} onClose={() => setDecide(null)} onSubmit={(m) => void submitDecide(m)} />
+        <DocumentDrawer row={current} onClose={() => setOpen("")} contributorName={current && !current.source ? contributorName(current) : ""} />
+      </div>
+    </Arriving>
   );
 }

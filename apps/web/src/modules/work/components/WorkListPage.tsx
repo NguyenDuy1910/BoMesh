@@ -2,12 +2,12 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { Plus, Sparkles } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { startNewChat } from "@/components/shell/newChat";
 import { ErrorState, NoMatches, Page, PageHeader, Pager, SearchInput, Section } from "@/components/ui";
+import { PlusIcon, WorkIcon } from "@/components/ui/icons";
 import { samplesText } from "@/i18n/messages/samples";
 import { workText } from "@/i18n/messages/work";
 import { useAppear } from "@/lib/appear";
@@ -92,7 +92,7 @@ export function WorkListPage() {
     <>
       {hasWork ? <SearchInput value={q} onChange={search} placeholder={t.search} label={t.search} className="work-search" /> : null}
       <Button variant={hasWork ? "primary" : "secondary"} onPress={() => startNewChat((href) => router.push(href))}>
-        <Plus className="i" aria-hidden />
+        <PlusIcon className="i" aria-hidden />
         {t.create}
       </Button>
     </>
@@ -103,7 +103,7 @@ export function WorkListPage() {
   let body: React.ReactNode;
   const first = visitor || (!list.isPending && !total.isPending && !list.isError && !total.data && !rows.length);
   if (first)
-    body = <SampleEmpty className={appear} icon={Sparkles} title={empty.work.title} description={empty.work.desc} kinds={["QUIZ", "REPORT"]} action={<MyFileButton label={empty.work.action} />} />;
+    body = <SampleEmpty className={appear} icon={WorkIcon} title={empty.work.title} description={empty.work.desc} kinds={["QUIZ", "REPORT"]} action={<MyFileButton label={empty.work.action} />} />;
   else if (list.isPending || total.isPending) body = <WorkGridSkeleton />;
   else if (list.isError) body = <ErrorState error={list.error} onRetry={() => void list.refetch()} />;
   else if (!rows.length) body = <NoMatches what={t.noMatchesWhat} onClear={() => search("")} />;

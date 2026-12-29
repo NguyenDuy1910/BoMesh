@@ -1,11 +1,11 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowLeft, ChevronRight, Menu, Search } from "lucide-react";
 import Link from "next/link";
 import { Fragment } from "react";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { ArrowLeftIcon, ChevronRightIcon, MenuIcon, SearchIcon } from "@/components/ui/icons";
 import { useMessages } from "@/lib/i18n";
 import type { RouteInfo, ShellMode } from "@/lib/navigation";
 import { useOptionalWorkspace } from "@/lib/workspace";
@@ -46,7 +46,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
     <header className="topbar">
       <div className={clsx("topbar__inner", own && chrome.center && "has-center")}>
         <IconButton
-          icon={Menu}
+          icon={MenuIcon}
           tip={m.nav.topbar.openSidebar}
           showTip={false}
           size="sm"
@@ -59,7 +59,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
         <div className="topbar__context">
           {near?.href ? (
             <Link className="button button--ghost button--icon-only button--sm button--muted topbar__back" href={near.href} aria-label={m.nav.backTo({ name: near.label })}>
-              <ArrowLeft className="i" aria-hidden />
+              <ArrowLeftIcon className="i" aria-hidden />
             </Link>
           ) : null}
           {parents.length ? (
@@ -73,7 +73,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
                   ) : (
                     <span className="topbar__crumb">{c.label}</span>
                   )}
-                  <ChevronRight className="i i-xs topbar__chev" aria-hidden />
+                  <ChevronRightIcon className="i i-xs topbar__chev" aria-hidden />
                 </Fragment>
               ))}
             </nav>
@@ -95,7 +95,7 @@ export function CompactHeader({ mode, route, navOpen, onToggleNav }: CompactHead
           {chrome.actions ? <div className="topbar__actions">{chrome.actions}</div> : null}
           <div className="topbar__global">
             <IconButton
-              icon={Search}
+              icon={SearchIcon}
               tip={m.nav.topbar.search}
               size="sm"
               className="topbar-search"

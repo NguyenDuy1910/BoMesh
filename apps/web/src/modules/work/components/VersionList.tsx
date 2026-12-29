@@ -2,10 +2,10 @@
 
 import { Button, Chip } from "@heroui/react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ChevronDown, Undo2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { EmptyState, SkeletonRows, toast } from "@/components/ui";
+import { ChevronDownIcon, UndoIcon } from "@/components/ui/icons";
 import { artifactsText } from "@/i18n/messages/artifacts";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
@@ -104,7 +104,7 @@ export function VersionList({
       setRestoring(0);
     }
   };
-  if (!rows.length) return newest.isPending ? <SkeletonRows rows={3} /> : <EmptyState icon={Undo2} title={t.noVersionsTitle} description={t.noVersionsText} compact />;
+  if (!rows.length) return newest.isPending ? <SkeletonRows rows={3} /> : <EmptyState icon={UndoIcon} title={t.noVersionsTitle} description={t.noVersionsText} compact />;
   return (
     <>
       {[...rows].reverse().map((v) => (
@@ -130,7 +130,7 @@ export function VersionList({
       {next ? (
         <div className="dr-ver">
           <Button size="sm" variant="ghost" onPress={() => void showOlder()} isPending={reading}>
-            <ChevronDown className="i" aria-hidden />
+            <ChevronDownIcon className="i" aria-hidden />
             {reading ? t.readingOlder : t.showOlder}
           </Button>
         </div>

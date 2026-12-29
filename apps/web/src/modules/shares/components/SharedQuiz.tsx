@@ -1,8 +1,8 @@
 "use client";
 
-import { Lock } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { LockIcon } from "@/components/ui/icons";
 import { sharesText } from "@/i18n/messages/shares";
 import { workText } from "@/i18n/messages/work";
 import { announce } from "@/lib/announce";
@@ -73,7 +73,7 @@ export function SharedQuiz({ quiz, first, onShow, onSource, onScore }: SharedQui
     <>
       {withheld ? (
         <p className="sh-note">
-          <Lock className="i i-sm" aria-hidden />
+          <LockIcon className="i i-sm" aria-hidden />
           <span>{t.questionsWithheld(withheld)}</span>
         </p>
       ) : null}

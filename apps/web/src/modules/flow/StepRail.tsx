@@ -1,10 +1,10 @@
 "use client";
 
 import clsx from "clsx";
-import { Check, FileText, ListTree, Pencil, Search, ShieldCheck, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
+import { CheckIcon, FileTextIcon, type IconComponent, ListTreeIcon, PencilIcon, SearchIcon, ShieldCheckIcon } from "@/components/ui/icons";
 import { flowText } from "@/i18n/messages/flow";
 import { announce } from "@/lib/announce";
 import { clipPassage, fmtNum, rel } from "@/lib/format";
@@ -22,7 +22,7 @@ import type { FlowDoc, FlowKind, FlowStep } from "./types";
  * classes everywhere (chat.css .chat-step, .chat-tiles).
  */
 
-const ICON: Record<FlowKind, LucideIcon> = { search: Search, read: FileText, outline: ListTree, write: Pencil, check: ShieldCheck, save: Check, export: Check };
+const ICON: Record<FlowKind, IconComponent> = { search: SearchIcon, read: FileTextIcon, outline: ListTreeIcon, write: PencilIcon, check: ShieldCheckIcon, save: CheckIcon, export: CheckIcon };
 
 /** Two orbiting dots: the assistant is working (no spinner). */
 export function Thinking() {
@@ -124,7 +124,7 @@ export function ReadsRow({ step: s, fresh, folded = false, foldKey, inline = fal
       data-fold={foldKey}
       role={inline && s.live ? "status" : undefined}
     >
-      {s.live ? <Thinking /> : <FileText className="i i-sm" aria-hidden />}
+      {s.live ? <Thinking /> : <FileTextIcon className="i i-sm" aria-hidden />}
       <div className="grow">
         <div className={s.live ? "chat-steps__label truncate" : undefined}>{s.label}</div>
         {s.docs?.length ? <DocTiles docs={s.docs} label={t.read} limit={inline ? FOUND_SHOWN : undefined} onOpen={onOpenDoc} /> : null}

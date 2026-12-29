@@ -2,7 +2,6 @@
 
 import { Button, buttonVariants } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, Link, UserPlus, Users, X } from "lucide-react";
 import NextLink from "next/link";
 import { useState } from "react";
 
@@ -11,6 +10,7 @@ import { confirm } from "@/components/ui/Confirm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Gate } from "@/components/ui/Gate";
 import { IconButton } from "@/components/ui/IconButton";
+import { AlertCircleIcon, LinkIcon, UserPlusIcon, UsersIcon, XIcon } from "@/components/ui/icons";
 import { ItemIcon } from "@/components/ui/ItemIcon";
 import { List, ListItem } from "@/components/ui/List";
 import { Section } from "@/components/ui/Section";
@@ -164,7 +164,7 @@ export function AccessTab({ base }: { base: Item }) {
               <div className="mb-16">
                 <Callout
                   tone="warning"
-                  icon={UserPlus}
+                  icon={UserPlusIcon}
                   title={a.asked(requests.total)}
                   description={a.decideInPeople}
                   actions={
@@ -239,11 +239,11 @@ export function AccessTab({ base }: { base: Item }) {
               actions={
                 <>
                   <Button variant="ghost" size="sm" onPress={() => setInviting(true)}>
-                    <Link className="i" aria-hidden />
+                    <LinkIcon className="i" aria-hidden />
                     {a.inviteLinks}
                   </Button>
                   <Button variant="secondary" size="sm" onPress={() => setSharing(true)}>
-                    <UserPlus className="i" aria-hidden />
+                    <UserPlusIcon className="i" aria-hidden />
                     {a.share}
                   </Button>
                 </>
@@ -276,7 +276,7 @@ export function AccessTab({ base }: { base: Item }) {
                             {who?.sub}
                             {err ? (
                               <span className="field-error mt-4" role="alert">
-                                <AlertCircle className="i" aria-hidden />
+                                <AlertCircleIcon className="i" aria-hidden />
                                 <span>{err}</span>
                               </span>
                             ) : null}
@@ -291,7 +291,7 @@ export function AccessTab({ base }: { base: Item }) {
                               options={ROLES.map((r) => [r, t.roles[r].label] as const)}
                               onChange={(role) => void setRole(s, role, shares)}
                             />
-                            <IconButton icon={X} tip={t.common.remove({ name })} size="sm" isDisabled={busy} onPress={() => void remove(s, shares)} />
+                            <IconButton icon={XIcon} tip={t.common.remove({ name })} size="sm" isDisabled={busy} onPress={() => void remove(s, shares)} />
                           </>
                         }
                       />
@@ -299,7 +299,7 @@ export function AccessTab({ base }: { base: Item }) {
                   })}
                 </List>
               ) : (
-                <EmptyState icon={Users} boxed compact title={a.noSharesTitle} description={a.noSharesDescription} />
+                <EmptyState icon={UsersIcon} boxed compact title={a.noSharesTitle} description={a.noSharesDescription} />
               )}
             </Section>
             <ShareDialog

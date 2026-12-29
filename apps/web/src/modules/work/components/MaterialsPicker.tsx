@@ -1,10 +1,10 @@
 "use client";
 
 import { Checkbox } from "@heroui/react";
-import { Files } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { EmptyState, ErrorState, FileIcon, Pager, SearchInput, SkeletonRows, StatusChip } from "@/components/ui";
+import { FilesIcon } from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { fmtSize } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -65,7 +65,7 @@ export function MaterialsPicker({ groups, isPending, error, onRetry, selected, o
   if (!groups?.length && !q)
     return (
       <EmptyState
-        icon={Files}
+        icon={FilesIcon}
         title={t.emptyTitle}
         description={spaceName ? t.emptySpace({ space: spaceName }) : t.emptyAny}
         boxed

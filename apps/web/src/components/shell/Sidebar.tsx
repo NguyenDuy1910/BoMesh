@@ -2,13 +2,23 @@
 
 import { Avatar, Dropdown, Header, Label, Separator } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowLeft, ArrowRight, ChevronDown, PanelLeft, Pin, RefreshCw, Search, User, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Fragment, lazy, memo, Suspense, useCallback, useEffect, useState, type FocusEvent, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  PanelLeftIcon,
+  PinIcon,
+  RefreshIcon,
+  SearchIcon,
+  UserIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { Kbd } from "@/components/ui/Kbd";
 import type { Messages } from "@/i18n/messages";
 import { shellText } from "@/i18n/messages/shell";
@@ -249,7 +259,7 @@ function NavGroup({ groupKey, label, items, route, rail, counts, subs, groups = 
             aria-label={danger ? m.nav.sidebar.needsFixing : m.nav.sidebar.needsYou}
           />
         ) : null}
-        {here ? null : <ChevronDown className="i i-xs sidebar__group-chev" aria-hidden />}
+        {here ? null : <ChevronDownIcon className="i i-xs sidebar__group-chev" aria-hidden />}
       </button>
       {open ? rows : null}
     </div>
@@ -282,12 +292,12 @@ function RecentRow({ conversation, current, answering }: { conversation: Convers
     <span className="conv-nav__live" role="img" aria-label={m.nav.sidebar.answering} />
   ) : why ? (
     <span className="conv-nav__stale" role="img" data-tip={why} aria-label={why}>
-      <RefreshCw className="i i-xs" aria-hidden />
+      <RefreshIcon className="i i-xs" aria-hidden />
     </span>
   ) : null;
   const pin = conversation.pinned ? (
     <span className="conv-nav__pin" role="img" aria-label={m.nav.sidebar.pinned}>
-      <Pin className="i i-xs" aria-hidden />
+      <PinIcon className="i i-xs" aria-hidden />
     </span>
   ) : null;
   return (
@@ -330,7 +340,7 @@ function RecentGroup({ groups, onToggle }: { groups: Record<string, boolean>; on
     <div className="sidebar__group sidebar__group--recent" role="group" aria-label={m.nav.group.recent}>
       <button type="button" className="sidebar__group-label sidebar__group-toggle" aria-expanded={open} onClick={() => onToggle("recent")}>
         <span className="sidebar__group-text">{m.nav.group.recent}</span>
-        <ChevronDown className="i i-xs sidebar__group-chev" aria-hidden />
+        <ChevronDownIcon className="i i-xs sidebar__group-chev" aria-hidden />
       </button>
       {open ? (
         <>
@@ -351,7 +361,7 @@ function RecentGroup({ groups, onToggle }: { groups: Record<string, boolean>; on
 
 /**
  * A visitor's navigation (preview `sidebar()` for a visitor): the groups a new member gets — Knowledge (Saved · My files),
- * New chat, Work, Requests, Projects, My contributions — without Manage, Recent, counts or any query of their own.
+ * New chat, Work, Requests, Projects, Spaces — without Manage, Recent, counts or any query of their own.
  */
 function VisitorNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
   const access = useWorkspace();
@@ -367,7 +377,7 @@ function VisitorNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
       <NavGroup
         groupKey="work"
         label={m.nav.group.yourWork}
-        items={yourWorkNav(access, true, projectsAvailable)}
+        items={yourWorkNav(access, projectsAvailable)}
         route={route}
         rail={rail}
         counts={none}
@@ -393,14 +403,14 @@ function SignInRow({ rail }: { rail: boolean }) {
     >
       <Avatar variant="soft" className="user-avatar sidebar__signin-mark" aria-hidden>
         <Avatar.Fallback>
-          <User className="i i-sm" />
+          <UserIcon className="i i-sm" />
         </Avatar.Fallback>
       </Avatar>
       <span className="grow stack user-button__text">
         <span className="user-button__name truncate">{m.nav.sidebar.signIn}</span>
         <span className="user-button__meta truncate">{m.nav.sidebar.signInHint}</span>
       </span>
-      <ArrowRight className="i i-sm sidebar__signin-go" aria-hidden />
+      <ArrowRightIcon className="i i-sm sidebar__signin-go" aria-hidden />
     </button>
   );
 }
@@ -443,7 +453,7 @@ function MemberNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
       <NavGroup
         groupKey="work"
         label={m.nav.group.yourWork}
-        items={yourWorkNav(access, badges.hasContributions, projectsAvailable)}
+        items={yourWorkNav(access, projectsAvailable)}
         route={route}
         rail={rail}
         counts={counts}
@@ -508,7 +518,7 @@ function PlatformNav({ route, rail, badges = {} }: { route: RouteInfo; rail: boo
         }))
       : [];
   const back: NavItem | null = current
-    ? { id: "back", label: (mm) => mm.nav.backTo({ name: current.displayName }), icon: ArrowLeft, href: LANDING_PATH }
+    ? { id: "back", label: (mm) => mm.nav.backTo({ name: current.displayName }), icon: ArrowLeftIcon, href: LANDING_PATH }
     : null;
   return (
     <>
@@ -573,7 +583,7 @@ export const Sidebar = memo(function Sidebar({ mode, route, rail, narrow, hidden
         <WorkspaceMenu mode={mode} />
         <span className="sidebar__toggle" data-tip={rail ? toggleLabel : undefined}>
           <IconButton
-            icon={narrow ? X : PanelLeft}
+            icon={narrow ? XIcon : PanelLeftIcon}
             tip={toggleLabel}
             showTip={!rail}
             size="sm"
@@ -597,7 +607,7 @@ export const Sidebar = memo(function Sidebar({ mode, route, rail, narrow, hidden
           data-tip={rail ? m.nav.sidebar.searchTip : undefined}
           onClick={() => openCommandPalette()}
         >
-          <Search className="i" aria-hidden />
+          <SearchIcon className="i" aria-hidden />
           <span className="side-search__label">{m.nav.sidebar.search}</span>
           <Kbd>⌘K</Kbd>
         </button>

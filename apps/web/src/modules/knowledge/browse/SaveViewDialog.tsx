@@ -1,9 +1,9 @@
 "use client";
 
 import { Button, Description, FieldError, Input, Label, TextField } from "@heroui/react";
-import { Check, Layers, Pencil, type LucideIcon } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { CheckIcon, type IconComponent, PencilIcon, ViewsIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { browseText } from "@/i18n/messages/browse";
 import { errorMessage } from "@/lib/api/client";
@@ -28,7 +28,7 @@ function NameForm({
   onSubmit,
 }: {
   title: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   description?: string;
   hint?: string;
   initial: string;
@@ -60,7 +60,7 @@ function NameForm({
             {t.cancel}
           </Button>
           <Button variant="primary" isPending={pending} onPress={() => submit()}>
-            <Check aria-hidden />
+            <CheckIcon aria-hidden />
             {confirm}
           </Button>
         </>
@@ -106,7 +106,7 @@ export function SaveViewDialog({ onClose, params, suggestion, summary }: SaveVie
   return (
     <NameForm
       title={t.saveTitle}
-      icon={Layers}
+      icon={ViewsIcon}
       description={t.saveDescription}
       hint={lost.length ? t.savesLosing({ summary, lost: lost.join(", ") }) : t.saves({ summary })}
       initial={suggestion}
@@ -133,5 +133,5 @@ export function RenameViewDialog({ view, onClose }: { view: SavedSearch; onClose
       toast(errorMessage(err), { tone: "danger" });
     }
   };
-  return <NameForm title={t.renameTitle} icon={Pencil} initial={view.displayName} confirm={t.rename} pending={update.isPending} onClose={onClose} onSubmit={(name) => void rename(name)} />;
+  return <NameForm title={t.renameTitle} icon={PencilIcon} initial={view.displayName} confirm={t.rename} pending={update.isPending} onClose={onClose} onSubmit={(name) => void rename(name)} />;
 }

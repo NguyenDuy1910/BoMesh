@@ -1,11 +1,11 @@
 "use client";
 
 import { Button, Description, FieldError, Label, TextArea, TextField } from "@heroui/react";
-import { MessageSquare, Send, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { toast, UserAvatar } from "@/components/ui";
+import { BotIcon, MessageIcon, SendIcon } from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -74,7 +74,7 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
       onClose={onClose}
       guard={create.isPending}
       size="md"
-      icon={MessageSquare}
+      icon={MessageIcon}
       title={course ? t.ask.titleCourse({ space: space.displayName ?? "" }) : t.ask.title({ space: space.displayName ?? "" })}
       description={note}
       footerStart={
@@ -97,7 +97,7 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
             {t.cancel}
           </Button>
           <Button variant="primary" onPress={send} isPending={create.isPending}>
-            <Send className="i" aria-hidden />
+            <SendIcon className="i" aria-hidden />
             {t.ask.send}
           </Button>
         </>
@@ -110,7 +110,7 @@ function AskSpaceForm({ space, onClose, initialQuestion, about, sourceMessage, a
       </TextField>
       {assistantAnswer ? (
         <div className="rq-ai mt-16">
-          <Sparkles className="i i-sm" aria-hidden />
+          <BotIcon className="i i-sm" aria-hidden />
           <div className="grow">
             <div className="rq-ai__label">{t.ask.sentAlong}</div>
             <p translate="no">{clip(assistantAnswer, 280)}</p>

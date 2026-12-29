@@ -70,7 +70,6 @@ Columns: **Tiếng Việt** is canonical; **English** is the English UI string; 
 | Gần đây | Recent | Sidebar list of your conversations | |
 | Cá nhân | Your work | Sidebar group: Dự án · Cộng đồng · Tài liệu tôi đã gửi | Mới |
 | Dự án | Projects | Your folders of related conversations | |
-| Tài liệu tôi đã gửi | My contributions | What you sent for approval and where it stands | Mới |
 | Công việc | Work | Assistant-made outputs (drafts, reviews, quizzes) | |
 | Yêu cầu | Requests | Service requests to a space's staff | |
 | Thông báo | Inbox | Notifications addressed to you | Mới |
@@ -131,7 +130,7 @@ Pick the verb by what happens to the object, then keep it in the button, menu, c
 | Xóa vĩnh viễn | Delete permanently | Cannot be restored | **No** | Confirmation | |
 | Khôi phục | Restore | Bring back an archived, deleted or earlier version | Yes | Undo toast | |
 | Tải lên | Upload | Transfer a file (to Tệp của tôi, or as a replacement) | — | Progress → result | |
-| Gửi tài liệu | Contribute | Send a document for approval (entry action) | Rút lại | Toast with Mở | Mới |
+| Gửi tài liệu | Contribute | Send a document for approval (entry action; its button is **Gửi** / Send) | Rút lại | Toast "Đã gửi. Cảm ơn bạn đã chia sẻ." with Hoàn tác | Mới |
 | Gửi duyệt | Submit for review | The confirm button that sends it | — | — | Mới |
 | Thêm tài liệu | Add documents | An **editor** adds documents directly (no approval) | Xóa | Progress → result | |
 | Xử lý / Xử lý lại / Xử lý bản cập nhật | Process / Process again / Process the update | Explicit processing (read, classify, make searchable) | Dừng | Persistent progress | |
@@ -254,7 +253,7 @@ Feature-level names, moved here from DESIGN_SYSTEM.md (this file is now their on
 | Ask about one document | **Ask about this document** → New chat (`/chat`) with the document attached in the composer; the Reader's own button is **Ask** (same destination) |
 | Ask about several | **Ask about these** · **Ask AI** → new conversation |
 | Chat | Place **New chat** (`/chat`: the composer; the sidebar row is named for what it does); list **Recent** (the sidebar's conversations, pinned first, then **Show more** · *Xem thêm*; never "All conversations" or a Recent page); object **Conversation**; menu **Pin** · **Unpin** (*Ghim* · *Bỏ ghim*: keeps it atop Recent), **Delete conversation**; action **Update answer** (an answer whose sources changed) |
-| Personal work | Sidebar group **Your work**: **Projects** · **Spaces** · **My contributions** (what you submitted; never a Knowledge section); conversations are the sidebar's **Recent** group |
+| Personal work | Sidebar group **Your work**: **Projects** · **Spaces**; conversations are the sidebar's **Recent** group |
 | Personal sections | Knowledge sub-rows **Saved** · **My files** (never "My library" as a place) |
 | Adding knowledge | **Contribute** (shared, goes to review) · **Upload** (My files only) · **Add documents** (a collection editor, published directly) |
 | Adding sources | **Add source** everywhere (Studio Sources, empty states "No sources yet", a collection's Sources, ⌘K, setup step **Add sources**); **Connect account** only for accounts; an account's ⋯ **Add source with this account** |

@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
-import { BookOpen, Check, ChevronDown, Download, File, FileText, GitCompare, History, MessageSquare, MoreHorizontal, Pencil, Table } from "lucide-react";
 
 import { artifactsText } from "@/i18n/messages/artifacts";
 import { errorMessage } from "@/lib/api/client";
@@ -9,11 +8,25 @@ import { relInline } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { toast } from "@/components/ui";
+import {
+  BookIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  DownloadIcon,
+  FileBlankIcon,
+  FileTextIcon,
+  GitCompareIcon,
+  HistoryIcon,
+  MessageIcon,
+  MoreIcon,
+  PencilIcon,
+  TableIcon,
+} from "@/components/ui/icons";
 
 import { downloadArtifactMedia, exportArtifact, getRevision, saveFile, type Artifact } from "../api";
 import { baseName, downloadOptions, fileNameOf, fileViewOf, type DownloadOption, type Version } from "../model";
 
-const OPTION_ICON = { table: Table, file: File, "file-text": FileText } as const;
+const OPTION_ICON = { table: TableIcon, file: FileBlankIcon, "file-text": FileTextIcon } as const;
 
 /** Downloads one version in one format (export, or the stored original). */
 async function downloadVersion(workspace: string, artifact: Artifact, version: Version, latest: number, option: DownloadOption) {
@@ -47,7 +60,7 @@ export function DownloadMenu({ artifact, version, latest }: { artifact: Artifact
   return (
     <Dropdown>
       <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={t.download.download} isDisabled={!version}>
-        <Download aria-hidden />
+        <DownloadIcon aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.download.download} onAction={(key) => {
@@ -96,7 +109,7 @@ export function VersionMenu({
           v{current.n}
           {current.n === latest ? t.versions.latestSuffix : ""}
         </span>
-        <ChevronDown aria-hidden />
+        <ChevronDownIcon aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end" className="min-w-[260px]">
         <Dropdown.Menu
@@ -117,17 +130,17 @@ export function VersionMenu({
                   <Label>{t.versions.item({ n: v.n, latest: v.n === latest })}</Label>
                   <span className="t-xs muted truncate">{`${v.summary} · ${relInline(v.createTime)}`}</span>
                 </span>
-                {v.n === current.n ? <Check className="i i-sm" aria-label={t.versions.current} /> : null}
+                {v.n === current.n ? <CheckIcon className="i i-sm" aria-label={t.versions.current} /> : null}
               </Dropdown.Item>
             ))}
           </Dropdown.Section>
           <Separator />
           <Dropdown.Item id="compare" textValue={t.versions.compare}>
-            <GitCompare className="i" aria-hidden />
+            <GitCompareIcon className="i" aria-hidden />
             <Label>{t.versions.compare}</Label>
           </Dropdown.Item>
           <Dropdown.Item id="all" textValue={t.versions.all}>
-            <History className="i" aria-hidden />
+            <HistoryIcon className="i" aria-hidden />
             <Label>{t.versions.all}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
@@ -161,7 +174,7 @@ export function FileMoreMenu({
   return (
     <Dropdown>
       <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={t.more}>
-        <MoreHorizontal aria-hidden />
+        <MoreIcon aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu
@@ -175,20 +188,20 @@ export function FileMoreMenu({
         >
           {isOwner && canSave ? (
             <Dropdown.Item id="publish" textValue={t.saveToKnowledge}>
-              <BookOpen className="i" aria-hidden />
+              <BookIcon className="i" aria-hidden />
               <Label>{t.saveToKnowledge}</Label>
             </Dropdown.Item>
           ) : null}
           {isOwner ? (
             <Dropdown.Item id="rename" textValue={t.rename}>
-              <Pencil className="i" aria-hidden />
+              <PencilIcon className="i" aria-hidden />
               <Label>{t.rename}</Label>
             </Dropdown.Item>
           ) : null}
           {isOwner && inConversation ? <Separator /> : null}
           {inConversation ? (
             <Dropdown.Item id="show" textValue={t.showInConversation}>
-              <MessageSquare className="i" aria-hidden />
+              <MessageIcon className="i" aria-hidden />
               <Label>{t.showInConversation}</Label>
             </Dropdown.Item>
           ) : null}

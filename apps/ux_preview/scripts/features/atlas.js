@@ -457,13 +457,9 @@
   P.atlas = () => {
     const ws = curWs(), u = st(), lens = lensOf(u), state = S.navLoading ? 'loading' : S.pageState;
     const map = state === 'live' ? buildMap(lens) : { pool: [], docs: [], scheme: null, branches: [], locked: [] };
-    const total = map.docs.length, fresh = map.pool.filter(d => NOW - d.updated < 30 * DAY).length;
-    const none = map.branches.find(b => b.kind === 'unclassified')?.count || 0;
-    const facts = !total ? [] : map.scheme
-      ? [`${plural(total, 'document')} you can read`, plural(map.branches.length - (none ? 1 : 0), 'top concept'), none && `${fmtNum(none)} not classified`]
-      : [`${plural(total, 'document')} you can read`, plural(map.branches.length + map.locked.length, 'collection'), plural(Math.max(...map.branches.map(deepest)) + 1, 'level')];
-    if (total && fresh) facts.push(`${fresh} updated in the last 30 days`);
-    const meta = facts.filter(Boolean).map(f => `<span>${esc(f)}</span>`).join('<span class="res-dot" aria-hidden="true">·</span>');
+    // One fact: how much the map draws. What isn't classified has its own branch; how fresh or deep it is, nobody asks here.
+    const total = map.docs.length;
+    const meta = total ? `<span>${esc(`${plural(total, 'document')} you can read`)}</span>` : '';
     // Editing what the map draws: the scheme in Studio › Classification, or the collections.
     const edit = map.scheme ? canManageTaxonomy() && taxonomyHref(map.scheme.id) : can('knowledge.manage') && studioHref('collections');
     const head = pageHeader({

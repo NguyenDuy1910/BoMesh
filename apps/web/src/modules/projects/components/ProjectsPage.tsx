@@ -1,12 +1,12 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Folder, FolderPlus } from "lucide-react";
 import dynamic from "next/dynamic";
 import { redirect } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState, Gate, ItemIcon, List, ListItem, NoMatches, Page, PageHeader, PreviewChip, SearchInput, SkeletonRows } from "@/components/ui";
+import { FolderIcon, FolderPlusIcon } from "@/components/ui/icons";
 import { projectsText } from "@/i18n/messages/projects";
 import { plural, rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -29,7 +29,7 @@ function NewProjectButton() {
   const requireMember = useRequireMember();
   return (
     <Button variant="primary" onPress={() => requireMember("project", () => openProjectDialog({ kind: "new-project" }))}>
-      <FolderPlus className="i" aria-hidden />
+      <FolderPlusIcon className="i" aria-hidden />
       {t.list.newProject}
     </Button>
   );
@@ -63,7 +63,7 @@ function ProjectsList() {
         isEmpty={(list) => list.length === 0}
         empty={
           <EmptyState
-            icon={Folder}
+            icon={FolderIcon}
             title={t.list.emptyTitle}
             description={t.list.emptyDescription}
             actions={<NewProjectButton />}
@@ -81,7 +81,7 @@ function ProjectsList() {
             {rows.map(({ project, conversations, lastAt }) => (
               <ListItem
                 key={project.id}
-                lead={<ItemIcon icon={Folder} size="sm" />}
+                lead={<ItemIcon icon={FolderIcon} size="sm" />}
                 title={project.displayName}
                 contentTitle
                 description={`${plural(conversations.length, "conversation")} · ${plural(project.references.length, "document")}`}

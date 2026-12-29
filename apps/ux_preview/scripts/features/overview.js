@@ -144,9 +144,9 @@
   P.overview = () => {
     const live = S.pageState === 'live' && !S.navLoading, health = live ? healthMetrics() : [];
     const n = live ? attention().length + healthDue(health) : 0;
-    const head = X.adm.header({ title: 'Overview', meta: !live ? '' : n ? esc(n === 1 ? '1 thing needs you' : `${fmtNum(n)} things need you`) : 'Nothing needs you right now' });
+    const head = X.adm.header({ title: 'Overview', meta: !live ? ' ' : n ? esc(n === 1 ? '1 thing needs you' : `${fmtNum(n)} things need you`) : 'Nothing needs you right now' });
     const body = gate({
-      loading: () => `${skelRows(3)}<div class="mt-32">${skelCards(3)}</div>`,
+      loading: X.adm.skeleton,
       error: () => errorState({ title: 'The overview didn’t load' }),
       // A new workspace: the setup guide is the whole page (bases → taxonomy → sources → first sync).
       empty: () => `${X.setupGuide?.({ force: true }) || ''}<div class="mt-16">${btn('Add people', { icon: 'user-plus', act: 'ov-add-people' })}</div>`,

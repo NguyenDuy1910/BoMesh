@@ -1,7 +1,6 @@
 "use client";
 
-import type { LucideIcon } from "lucide-react";
-
+import type { IconComponent } from "@/components/ui/icons";
 import { useWorkspace } from "@/lib/workspace";
 import { isDefaultMode, modeHref } from "@/modules/chat/newChat";
 import { useModes } from "@/modules/chat/queries";
@@ -14,7 +13,7 @@ export interface SpaceMode {
   key: string;
   kind: WorkKind;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   href: (docs: readonly string[]) => string;
 }
 

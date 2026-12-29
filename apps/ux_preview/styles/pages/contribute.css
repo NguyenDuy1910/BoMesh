@@ -1,48 +1,33 @@
-/* Contribute (features/contribute.js): the contribute dialog (pick files → Analyzing → Check the details), the contribution
-   panel (progress stepper, assistant suggestions, revise form, history timeline). Tokens only. */
+/* Contribute (features/contribute.js): the contribute dialog (the files, then Send), a contribution opened from a notification
+   (the reviewer's answer, the revise form) and the history timeline the Reader shows reviewers. Tokens only. */
 
 /* ───── Dialog ───── */
 .ctb-current { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px; margin-bottom: 16px; border-radius: var(--radius-xl); background: var(--surface-secondary); }
-.ctb-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 28px 16px; border-radius: var(--radius-2xl); border: 1.5px dashed var(--border-secondary); background: var(--surface-secondary); text-align: center; transition: background-color var(--dur-fast), border-color var(--dur-fast); }
-.ctb-drop:hover, .ctb-drop.is-drag { background: var(--accent-soft); border-color: var(--accent); }
-.ctb-drop:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* One quiet target, two lines: what to do, what it takes. The whole dialog accepts a drop. */
+.ctb-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 24px 16px; border-radius: var(--radius-2xl); border: 0; background: var(--surface-secondary); text-align: center; transition: background-color var(--dur-fast), box-shadow var(--dur-fast); }
+.ctb-drop > .medium { display: inline-flex; align-items: center; gap: 8px; }
+.ctb-drop:hover { background: color-mix(in oklab, var(--foreground) 6%, var(--surface-secondary)); }
+.ctb-drop.is-drag, .is-drag .ctb-drop { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.ctb-drop:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); }
+/* CSV imports keep their icon tile. */
 .ctb-drop__icon { display: grid; place-items: center; width: 40px; height: 40px; margin-bottom: 4px; border-radius: var(--radius-xl); background: var(--surface); color: var(--muted); box-shadow: var(--surface-shadow); }
-/* The folder picker: a quiet second way in under the drop zone (a picker opens files or a folder, never both). */
-.ctb-drop-alt { display: flex; justify-content: center; margin-top: var(--space-2); min-height: 24px; align-items: center; }
-.ctb-drop-alt .spinner { width: 14px; height: 14px; vertical-align: -2px; }
+.ctb-files { max-height: 40vh; overflow-y: auto; }
+.ctb-warn { display: inline-flex; align-items: center; gap: 4px; color: var(--warning-soft-foreground); }
+.ctb-more { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; min-height: 24px; margin-top: var(--space-3); }
+.ctb-more .spinner { width: 14px; height: 14px; vertical-align: -2px; }
 /* What a folder or ZIP held that can't be sent: one line per source. */
 .ctb-left { display: flex; flex-direction: column; gap: var(--space-1); margin: var(--space-3) 0 0; padding: 0; list-style: none; font-size: var(--text-xs); line-height: var(--leading-xs); color: var(--muted); }
 .ctb-left li { display: flex; align-items: flex-start; gap: var(--space-2); }
 .ctb-left .i { flex: none; margin-top: 1px; }
-.ctb-pct { width: 36px; text-align: right; }
 .ctb-samples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 12px; }
 .ctb-samples .button { max-width: 100%; }
 .ctb-samples .button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* The destination comes first: everything below follows the choice. */
-.ctb-dest { margin: 0 0 20px; }
 .ctb-fields { display: grid; gap: 16px; margin-top: 16px; }
 .ctb-fields > :is(.field, .disclosure) { margin-top: 0; }
 
-/* Analyzing: one live line above the files being read */
-.ctb-analyzing { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); background: var(--accent-soft); color: var(--accent-soft-foreground); font-size: var(--text-sm); line-height: var(--leading-sm); }
-
-/* Check the details: one form per file, set apart by a hairline (no card in a dialog) */
-.ctb-checks { display: flex; flex-direction: column; }
-.ctb-check { display: flex; flex-direction: column; gap: var(--space-4); }
-.ctb-check + .ctb-check { margin-top: var(--space-6); padding-top: var(--space-6); border-top: 1px solid var(--separator); }
-.ctb-check > .field { margin-top: 0; }
-.ctb-check__file { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.ctb-check .cur-why { margin-top: var(--space-2); }
-/* Classification: one row per scheme — its name, then its concept picker (stacked on phones). */
-.ctb-schemes { display: flex; flex-direction: column; gap: var(--space-3); }
-.ctb-scheme { display: grid; grid-template-columns: minmax(96px, 140px) minmax(0, 1fr); align-items: start; gap: var(--space-1) var(--space-4); }
-.ctb-scheme__label { padding-top: 5px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); overflow-wrap: anywhere; }
-
 /* ───── Contribution panel ───── */
 .ctb-panel { display: flex; flex-direction: column; gap: 24px; }
-.ctb-panel .flow-steps { margin-top: var(--space-1); }
 .ctb-sec__title { margin: 0 0 10px; font-size: 13px; line-height: 18px; font-weight: 600; }
-.ctb-panel .kv { font-size: 13px; }
 .ctb-quote { margin: 6px 0 0; padding: 8px 12px; border-left: 2px solid var(--border-secondary); border-radius: 0 var(--radius-lg) var(--radius-lg) 0; background: var(--surface-secondary); color: var(--foreground); font-size: 13px; line-height: 18px; white-space: pre-line; }
 .alert .ctb-quote { background: color-mix(in oklab, var(--surface) 60%, transparent); }
 
@@ -68,12 +53,6 @@
 .ctb-tl--compact .ctb-tl__step:not(:last-child)::before { left: 11px; top: 26px; }
 .ctb-tl--compact .ctb-tl__body { padding-top: 3px; }
 
-/* What the assistant suggested */
-.ctb-reading { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-.ctb-flags { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 12px 0 0; padding: 0; }
-.ctb-flags li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--muted); }
-.ctb-flags .i { flex: none; margin-top: 2px; }
-
 /* Revise and resubmit */
 /* A plain section (no card-in-a-drawer): the form sits on the panel like the rest, set off by a soft tint only. */
 .ctb-revise { display: flex; flex-direction: column; gap: 16px; padding: 16px; border-radius: var(--radius-2xl); background: var(--surface-secondary); }
@@ -84,9 +63,5 @@
   .ctb-drop { padding: 20px 12px; }
 }
 @container app (max-width: 679px) {
-  /* choiceGroup sets its columns inline; stack the destination choices on phones. */
-  .ctb-dest .choice-group { grid-template-columns: minmax(0, 1fr) !important; }
-  .ctb-scheme { grid-template-columns: minmax(0, 1fr); }
-  .ctb-scheme__label { padding-top: 0; }
   .ctb-revise { padding: 12px; }
 }

@@ -3,15 +3,31 @@
 import { Button, Dropdown, Header, Label, SearchField, Tooltip } from "@heroui/react";
 import { usePrefetchQuery } from "@tanstack/react-query";
 import clsx from "clsx";
-import { AlertCircle, ArrowRight, ArrowUpDown, BookOpen, ChevronDown, ChevronRight, LayoutGrid, List, Network, Plus, RotateCw, Search, Sparkles, X } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { startNewChat } from "@/components/shell/newChat";
+import { Arriving } from "@/components/ui/Arriving";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  AlertCircleIcon,
+  ArrowRightIcon,
+  AskIcon,
+  BookIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  GridIcon,
+  ListIcon,
+  NetworkIcon,
+  PlusIcon,
+  RetryIcon,
+  SearchIcon,
+  SortIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { Page } from "@/components/ui/Page";
 import { Pager } from "@/components/ui/Pager";
@@ -112,8 +128,8 @@ const withDocs = (t: Taxonomy, name: string, count: Counts) =>
 
 /**
  * A top concept as one row of a topic index (preview `tile`; GOV.UK's browse lists — rows, not boxes): its icon in its
- * family's tone, its name, what it means (one line), then its busiest narrower concepts as a quiet line ("A · B · C · +n
- * more"), and a chevron. The whole row is the link; no count. The narrower names only say what's inside.
+ * family's tone, its name and one quiet line — its busiest narrower concepts ("A · B · C · +n more"), or what it means when
+ * it has none — and a chevron. The whole row is the link; no count. The narrower names only say what's inside.
  */
 function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; count: Counts; taxonomy: Taxonomy; href: string }) {
   const bt = useMessages(browseText);
@@ -136,7 +152,7 @@ function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; cou
         <span className="cat-topic__name" translate="no">
           {conceptLabel(t, name)}
         </span>
-        {c.definition ? (
+        {c.definition && !named.length ? (
           <span className="cat-topic__def" translate="no">
             {c.definition}
           </span>
@@ -161,7 +177,7 @@ function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; cou
         ) : null}
       </span>
       <span className="cat-topic__chev" aria-hidden>
-        <ChevronRight className="i i-sm" />
+        <ChevronRightIcon className="i i-sm" />
       </span>
     </NextLink>
   );
@@ -455,7 +471,7 @@ function Interpretation({
           {names}
         </span>
         {via ? <span className="cat-chip__via" translate="no">{`“${via}”`}</span> : null}
-        <X className="i i-xs" aria-hidden />
+        <XIcon className="i i-xs" aria-hidden />
       </button>
     );
   };
@@ -550,7 +566,7 @@ function EmptyKnowledge() {
   return (
     <>
       <SampleEmpty
-        icon={BookOpen}
+        icon={BookIcon}
         title={t.browse.title}
         description={t.browse.desc}
         kinds={["ANSWER", "ANSWER"]}
@@ -559,7 +575,7 @@ function EmptyKnowledge() {
             <MyFileButton />
             {canCreate ? (
               <Button variant="tertiary" onPress={() => setCreating(true)}>
-                <Plus aria-hidden />
+                <PlusIcon aria-hidden />
                 {bt.newCollection}
               </Button>
             ) : null}
@@ -662,14 +678,14 @@ function BrowseTools({
       >
         <SearchField.Group>
           <SearchField.SearchIcon>
-            <Search className="i" aria-hidden />
+            <SearchIcon className="i" aria-hidden />
           </SearchField.SearchIcon>
           <SearchField.Input ref={inputRef} placeholder={bt.placeholder} autoComplete="off" enterKeyHint="search" />
           {text ? <SearchField.ClearButton aria-label={bt.clearSearch} /> : null}
         </SearchField.Group>
       </SearchField>
       <IconButton
-        icon={Search}
+        icon={SearchIcon}
         tip={bt.search}
         size="sm"
         className="cat-searchbtn"
@@ -680,7 +696,7 @@ function BrowseTools({
       />
       <Tooltip>
         <Button variant="tertiary" size="sm" className="cat-askbtn" aria-label={bt.askAi} onPress={onAsk}>
-          <Sparkles className="i" aria-hidden />
+          <AskIcon className="i" aria-hidden />
           <span>{bt.askAi}</span>
         </Button>
         <Tooltip.Content>{askTip}</Tooltip.Content>
@@ -851,7 +867,7 @@ export function BrowsePage() {
           <span className="truncate" translate={(cat.facets[f.id]?.find((o) => o.value === v)?.ui ?? label.ui(f.id, v)) ? undefined : "no"}>
             {optLabel(f.id, v)}
           </span>
-          <X className="i i-xs" aria-hidden />
+          <XIcon className="i i-xs" aria-hidden />
         </button>
       )),
   );
@@ -875,7 +891,7 @@ export function BrowsePage() {
                 <span className="cat-count">{fmtNum(set.length)}</span>
                 <span className="grow" />
                 {option ? (
-                  <LinkButton icon={ArrowRight} onPress={() => apply(pickOption(p, option))}>
+                  <LinkButton icon={ArrowRightIcon} onPress={() => apply(pickOption(p, option))}>
                     {rt.seeAll}
                   </LinkButton>
                 ) : null}
@@ -889,7 +905,7 @@ export function BrowsePage() {
             <div className="cat-qgroup__head">
               <h3 className="cat-qgroup__title">{rt.otherMatches}</h3>
               <span className="grow" />
-              <LinkButton icon={ArrowRight} href={`${browseHref(p)}${browseHref(p).includes("?") ? "&" : "?"}pick=all`}>
+              <LinkButton icon={ArrowRightIcon} href={`${browseHref(p)}${browseHref(p).includes("?") ? "&" : "?"}pick=all`}>
                 {rt.seeAllCount(cat.total)}
               </LinkButton>
             </div>
@@ -903,7 +919,7 @@ export function BrowsePage() {
   const results = cat.isError && !cat.rows.length ? (
     p.q ? (
       <EmptyState
-        icon={AlertCircle}
+        icon={AlertCircleIcon}
         tone="danger"
         boxed
         compact
@@ -912,7 +928,7 @@ export function BrowsePage() {
         actions={
           <>
             <Button variant="tertiary" onPress={() => void cat.refetch()}>
-              <RotateCw aria-hidden />
+              <RetryIcon aria-hidden />
               {rt.retry}
             </Button>
             <Button variant="tertiary" onPress={clearQ}>
@@ -924,8 +940,6 @@ export function BrowsePage() {
     ) : (
       <ErrorState error={cat.error} onRetry={cat.refetch} compact />
     )
-  ) : cat.isPending && !cat.rows.length ? (
-    <CardSkeletons />
   ) : cat.total && groups.length && cat.page === 1 ? (
     grouped()
   ) : cat.total ? (
@@ -948,7 +962,7 @@ export function BrowsePage() {
     <LockedCollection base={lockedFilter} />
   ) : (
     <EmptyState
-      icon={Search}
+      icon={SearchIcon}
       boxed
       compact
       title={p.q ? rt.noMatchQuery({ q: p.q }) : rt.noMatchFilters}
@@ -966,7 +980,7 @@ export function BrowsePage() {
                 {rt.clearSearch}
               </Button>
               <Button variant="primary" onPress={ask}>
-                <Sparkles aria-hidden />
+                <AskIcon aria-hidden />
                 {rt.askAi}
               </Button>
             </>
@@ -999,9 +1013,9 @@ export function BrowsePage() {
         <ViewsMenu p={p} views={views.data ?? []} onApply={apply} suggestion={suggestion} summary={describeParams(p, optLabel, allFacets)} />
         <Dropdown>
           <Button variant="ghost" size="sm" className="cat-sort" aria-label={rt.sortedBy({ sort: SORTS_CATALOG[sort] })}>
-            <ArrowUpDown aria-hidden className="i" />
+            <SortIcon aria-hidden className="i" />
             <span>{SORTS_CATALOG[sort]}</span>
-            <ChevronDown aria-hidden className="i" />
+            <ChevronDownIcon aria-hidden className="i" />
           </Button>
           <Dropdown.Popover placement="bottom end">
             <Dropdown.Menu aria-label={rt.sortBy} selectionMode="single" selectedKeys={[sort]} onAction={(k) => apply({ ...p, sort: String(k) === def ? "" : (String(k) as CatalogSort) })}>
@@ -1025,8 +1039,8 @@ export function BrowsePage() {
             value={p.view}
             onChange={(v) => apply({ ...p, view: v })}
             options={[
-              { value: "grid", label: rt.grid, icon: LayoutGrid, iconOnly: true },
-              { value: "list", label: rt.list, icon: List, iconOnly: true },
+              { value: "grid", label: rt.grid, icon: GridIcon, iconOnly: true },
+              { value: "list", label: rt.list, icon: ListIcon, iconOnly: true },
             ]}
           />
         </span>
@@ -1048,7 +1062,7 @@ export function BrowsePage() {
         }
         actions={
           <>
-            <IconButton icon={Network} tip={m.nav.knowledgeMap} href="/knowledge/map" size="sm" className="cat-mapbtn" />
+            <IconButton icon={NetworkIcon} tip={m.nav.knowledgeMap} href="/knowledge/map" size="sm" className="cat-mapbtn" />
             <ContributeButton />
           </>
         }
@@ -1090,7 +1104,9 @@ export function BrowsePage() {
               </>
             )}
             {resultsHead}
-            {results}
+            <Arriving pending={cat.isPending && !cat.isError && !cat.rows.length} placeholder={<CardSkeletons />}>
+              {results}
+            </Arriving>
           </section>
           {lockedBases.length && !lockedFilter ? <LockedNote bases={lockedBases} /> : null}
         </>

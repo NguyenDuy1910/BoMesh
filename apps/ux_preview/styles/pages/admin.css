@@ -10,14 +10,15 @@
 .adm-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-6); flex-wrap: wrap; min-width: 0; padding: 0 0 var(--space-6); }
 .adm-head__text { min-width: 0; flex: 1 1 320px; }
 .adm-head__title { font-size: 24px; line-height: 32px; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-tight); text-wrap: balance; }
-.adm-head__meta { margin-top: 4px; font-size: var(--text-md); line-height: var(--leading-md); color: var(--muted); }
+.adm-head__meta { min-height: var(--leading-md); margin-top: 4px; font-size: var(--text-md); line-height: var(--leading-md); color: var(--muted); }
 .adm-head__actions { display: flex; align-items: center; gap: 8px; flex: none; flex-wrap: wrap; }
 
 .adm-head + .section, .adm-head + .adm-block { margin-top: 0; }
 
 /* Panel: one surface for a chart, a list or a set of figures; panels in a row share their height. */
 .adm-panel { display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
-.adm-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 0; min-width: 0; }
+.adm-panel__head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 12px; padding: 18px 20px 0; min-width: 0; }
+.adm-panel__head > .grow { flex: 1 0 auto; max-width: 100%; }
 .adm-panel__title { font-size: 15px; line-height: 22px; font-weight: var(--weight-semibold); letter-spacing: var(--tracking-snug); }
 .adm-panel__note { margin-top: 2px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 .adm-panel__body { display: flex; flex-direction: column; flex: 1 1 auto; padding: 16px 20px 20px; min-width: 0; }
@@ -44,6 +45,11 @@
 .adm-stat .adm-meter { margin: 8px 0 4px; }
 @media (hover: hover) { a.adm-stat:hover, button.adm-stat:hover { background: var(--surface-hover); } }
 .adm-stat:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--focus); border-radius: var(--radius-2xl); }
+/* While the figures load: the same panels at the size they come in, so nothing moves when they do. */
+.adm-skel .adm-stat > * { display: flex; align-items: center; }
+.adm-skel .adm-panel { height: 316px; }
+.adm-skel--cards .adm-panel { height: 261px; }
+.adm-skel .adm-panel__body { justify-content: space-between; }
 
 /* Meter: how much of a limit is used. Quiet until it matters: amber from 80 %, red when reached. */
 .adm-meter { height: 6px; border-radius: var(--radius-full); background: var(--default); overflow: hidden; }
@@ -126,7 +132,10 @@
 @container app (max-width: 1100px) {
   .adm-row--main, .adm-row--half { grid-template-columns: minmax(0, 1fr); }
 }
-@container app (max-width: 860px) {
+/* By the page's own width: beside the sidebar at 1024 it is ~780 px. */
+.page--admin { container: admin / inline-size; }
+.page--admin.page--studio { container: admin studio / inline-size; }
+@container admin (max-width: 1000px) {
   .adm-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .adm-stat { padding: 14px 16px; }
   .adm-stat:nth-child(odd)::before { display: none; }
@@ -136,6 +145,10 @@
   .adm-head { padding-bottom: var(--space-5); }
   .adm-head__title { font-size: 22px; line-height: 30px; }
   .adm-head__actions { width: 100%; }
+  /* Only ⋯: it sits beside the title, not on a row of its own. */
+  .adm-head:has(.act-export-menu) .adm-head__text { flex-basis: 0; }
+  .adm-head:has(.act-export-menu) .adm-head__actions { width: auto; }
+  .adm-prov__facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .adm-stat__value { font-size: 24px; line-height: 32px; white-space: normal; }
   .adm-stat__unit { display: block; font-size: var(--text-sm); line-height: 18px; }
   .adm-panel__head { padding: 16px 16px 0; }

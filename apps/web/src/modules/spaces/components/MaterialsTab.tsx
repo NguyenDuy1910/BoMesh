@@ -3,12 +3,24 @@
 import { Button, Checkbox } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { BookOpen, ChevronDown, CircleAlert, Files, Library, Link2, MessageSquare, Plus, Sparkles, Upload, X } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { BulkBar, EmptyState, ErrorState, FileIcon, IconButton, ItemIcon, NoMatches, Pager, SearchInput, SkeletonRows, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  AskIcon,
+  BookIcon,
+  ChevronDownIcon,
+  FilesIcon,
+  LibraryIcon,
+  Link2Icon,
+  MessageIcon,
+  PlusIcon,
+  UploadIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -71,24 +83,24 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
     if (!manage)
       return editable.length === 1 ? (
         <Button variant={variant} onPress={() => openContribute({ collection: editable[0].name })}>
-          <Upload aria-hidden />
+          <UploadIcon aria-hidden />
           {t.common.contribute}
         </Button>
       ) : null;
     const nodes: MenuNode[] = editable.map((b) => ({
       id: `contribute-${b.name}`,
       label: editable.length === 1 ? t.common.contribute : t.materials.contributeTo({ name: b.displayName ?? "" }),
-      icon: Upload,
+      icon: UploadIcon,
       run: () => openContribute({ collection: b.name }),
     }));
-    nodes.push({ id: "link-collection", label: t.materials.linkCollection, icon: Library, run: () => router.push(`/space/${sid}?tab=settings`) });
-    if (can("materials.create")) nodes.push({ id: "link-docs", label: t.materials.linkDocuments, icon: Link2, run: () => setLinking(true) });
+    nodes.push({ id: "link-collection", label: t.materials.linkCollection, icon: LibraryIcon, run: () => router.push(`/space/${sid}?tab=settings`) });
+    if (can("materials.create")) nodes.push({ id: "link-docs", label: t.materials.linkDocuments, icon: Link2Icon, run: () => setLinking(true) });
     return (
       <Menu label={t.materials.add} nodes={nodes}>
         <Button variant={variant}>
-          <Plus aria-hidden />
+          <PlusIcon aria-hidden />
           {t.materials.add}
-          <ChevronDown aria-hidden />
+          <ChevronDownIcon aria-hidden />
         </Button>
       </Menu>
     );
@@ -103,7 +115,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
     return (
       <>
         <EmptyState
-          icon={BookOpen}
+          icon={BookIcon}
           boxed
           title={t.materials.emptyTitle}
           description={manage ? t.materials.emptyManage : t.materials.emptyRead}
@@ -152,7 +164,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
         {linked.length ? (
           <section className="sp-mat">
             <div className="sp-mat__head">
-              <ItemIcon icon={Link2} size="sm" />
+              <ItemIcon icon={Link2Icon} size="sm" />
               <span className="sp-mat__name truncate">{t.materials.linkedFromOther}</span>
               <span className="t-sm muted none">{materials.total !== undefined || !materials.hasNext ? plural(linkedTotal, "document") : null}</span>
             </div>
@@ -170,7 +182,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
                     trail={
                       can("materials.delete") ? (
                         <span className="reveal-on-hover">
-                          <IconButton icon={X} tip={t.materials.removeFromSpace} size="sm" onPress={() => void unlink(m.material, m.item)} />
+                          <IconButton icon={XIcon} tip={t.materials.removeFromSpace} size="sm" onPress={() => void unlink(m.material, m.item)} />
                         </span>
                       ) : undefined
                     }
@@ -194,7 +206,7 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
               {
                 section: t.materials.startWithSelected,
                 items: [
-                  { id: "ask", label: t.materials.askAboutThese, icon: MessageSquare, href: (docs: string[]) => askDocsHref(docs, { space: sid }) },
+                  { id: "ask", label: t.materials.askAboutThese, icon: MessageIcon, href: (docs: string[]) => askDocsHref(docs, { space: sid }) },
                   ...spaceModes.map((m) => ({ id: m.key, label: m.label, icon: m.icon, href: m.href })),
                 ].map(({ href, ...item }) => ({
                   ...item,
@@ -208,9 +220,9 @@ export function MaterialsTab({ view }: { view: SpaceView }) {
             ]}
           >
             <Button variant="primary" size="sm">
-              <Sparkles aria-hidden />
+              <AskIcon aria-hidden />
               {t.materials.useInNewChat}
-              <ChevronDown aria-hidden />
+              <ChevronDownIcon aria-hidden />
             </Button>
           </Menu>
         </BulkBar>
@@ -256,7 +268,7 @@ function CollectionGroup({ base, q, pick, selected, onToggle, onOpen }: Collecti
   else if (!rows.length && docs.page === 1)
     body = (
       <EmptyState
-        icon={Files}
+        icon={FilesIcon}
         compact
         boxed
         title={t.materials.noDocuments}
@@ -264,7 +276,7 @@ function CollectionGroup({ base, q, pick, selected, onToggle, onOpen }: Collecti
         actions={
           edit ? (
             <Button variant="tertiary" onPress={() => openContribute({ collection: base.name })}>
-              <Upload aria-hidden />
+              <UploadIcon aria-hidden />
               {t.common.contribute}
             </Button>
           ) : null
@@ -362,7 +374,7 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
       onClose={onClose}
       guard={busy}
       size="lg"
-      icon={Link2}
+      icon={Link2Icon}
       title={t.materials.linkDocuments}
       description={t.materials.linkDesc}
       footerStart={<span>{n ? t.common.selected(plural(n, "document")) : t.materials.stayInCollection}</span>}
@@ -372,7 +384,7 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void link()} isPending={busy}>
-            <Link2 aria-hidden />
+            <Link2Icon aria-hidden />
             {n ? t.materials.linkCount(plural(n, "document")) : t.materials.linkDocuments}
           </Button>
         </>
@@ -424,7 +436,7 @@ function LinkDocumentsDialog({ view, ownBases, onClose }: LinkDocumentsDialogPro
       )}
       {err ? (
         <div className="field-error mt-8" role="alert">
-          <CircleAlert className="i" aria-hidden />
+          <AlertCircleIcon className="i" aria-hidden />
           <span>{err}</span>
         </div>
       ) : null}

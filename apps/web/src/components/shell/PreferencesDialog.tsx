@@ -2,9 +2,9 @@
 
 import { Button, Description, FieldError, Input, Label, Modal, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Palette, Settings } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
+import { PaletteIcon, SettingsIcon } from "@/components/ui/icons";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { SwitchRow } from "@/components/ui/SwitchRow";
 import { toast } from "@/components/ui/Toast";
@@ -39,7 +39,7 @@ function AppearanceRow() {
           </span>
         </span>
         <Button size="sm" variant="tertiary" onPress={openAppearance}>
-          <Palette className="i" aria-hidden />
+          <PaletteIcon className="i" aria-hidden />
           {t.preferences.change}
         </Button>
       </div>
@@ -222,7 +222,7 @@ export function PreferencesDialog() {
           <Modal.CloseTrigger aria-label={ui.close} />
           <Modal.Header>
             <Modal.Icon aria-hidden>
-              <Settings className="i" />
+              <SettingsIcon className="i" />
             </Modal.Icon>
             <div className="grow min-w-0">
               <Modal.Heading>{t.title}</Modal.Heading>

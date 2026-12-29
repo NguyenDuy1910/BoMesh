@@ -39,7 +39,7 @@ import {
 } from "./api";
 import { keepTaxonomy, keptTaxonomy } from "./kept-taxonomy";
 import { toResource, type ModelContext, type Resource } from "./model";
-import { buildTaxonomy, EMPTY_TAXONOMY, isClassification, resourceKey } from "./taxonomy";
+import { EMPTY_TAXONOMY, isClassification, resourceKey, sharedTaxonomy } from "./taxonomy";
 import type { Concept, ConceptScheme, Contribution } from "./api";
 
 /** Query keys. Every key starts with the workspace ID; mutations invalidate by prefix. */
@@ -130,7 +130,7 @@ export function useTaxonomy(scope: TaxonomyScope) {
   // Rebuild only when the scheme list or a loaded concept list changes (a refetch or a remembered concept).
   const stamp = lists.map((l) => l.dataUpdatedAt).join(",");
   const data = useMemo(
-    () => (schemes.data ? buildTaxonomy(schemes.data, lists.flatMap((l) => (l.data as Concept[] | undefined) ?? [])) : EMPTY_TAXONOMY),
+    () => (schemes.data ? sharedTaxonomy(schemes.data, lists.map((l) => l.data as Concept[] | undefined)) : EMPTY_TAXONOMY),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `stamp` captures the concept lists
     [schemes.data, stamp],
   );

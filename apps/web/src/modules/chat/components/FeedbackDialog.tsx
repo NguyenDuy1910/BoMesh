@@ -1,9 +1,9 @@
 "use client";
 
 import { Button, Description, FieldError, Label, TextArea, TextField } from "@heroui/react";
-import { MessageSquare, Send, ThumbsDown } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { MessageIcon, SendIcon, ThumbsDownIcon } from "@/components/ui/icons";
 import { ItemIcon } from "@/components/ui/ItemIcon";
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
@@ -42,7 +42,7 @@ export function FeedbackDialog({ isOpen, question, onClose, onSubmit }: { isOpen
       isOpen={isOpen}
       onClose={onClose}
       size="sm"
-      icon={ThumbsDown}
+      icon={ThumbsDownIcon}
       title={t.feedback.title}
       description={t.feedback.description}
       guard={busy}
@@ -52,7 +52,7 @@ export function FeedbackDialog({ isOpen, question, onClose, onSubmit }: { isOpen
             {t.common.cancel}
           </Button>
           <Button variant="primary" isPending={busy} onPress={() => void send()}>
-            <Send className="i" aria-hidden />
+            <SendIcon className="i" aria-hidden />
             {t.feedback.title}
           </Button>
         </>
@@ -60,7 +60,7 @@ export function FeedbackDialog({ isOpen, question, onClose, onSubmit }: { isOpen
     >
       {question ? (
         <div className="chat-ctx">
-          <ItemIcon icon={MessageSquare} size="sm" />
+          <ItemIcon icon={MessageIcon} size="sm" />
           <div className="grow">
             <div className="chat-ctx__title truncate" translate="no">{`“${question}”`}</div>
             <div className="t-xs muted truncate">{t.feedback.question}</div>

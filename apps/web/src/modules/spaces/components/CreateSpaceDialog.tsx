@@ -2,11 +2,11 @@
 
 import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link as LinkIcon, Plus, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ChoiceGroup, Disclosure, SkeletonRows, SwitchRow, toast } from "@/components/ui";
+import { LinkIcon, PlusIcon, UsersIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
@@ -106,7 +106,7 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
       onClose={onClose}
       guard={busy}
       size="lg"
-      icon={Users}
+      icon={UsersIcon}
       title={t.spacesPage.create}
       description={t.createSpace.desc}
       footerStart={<span>{t.createSpace.youllBe({ role: lead })}</span>}
@@ -116,7 +116,7 @@ function CreateSpaceForm({ onClose, type }: Omit<CreateSpaceDialogProps, "isOpen
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void submit()} isPending={busy}>
-            <Plus aria-hidden />
+            <PlusIcon aria-hidden />
             {t.spacesPage.create}
           </Button>
         </>

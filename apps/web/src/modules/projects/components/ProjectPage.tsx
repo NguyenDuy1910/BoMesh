@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, buttonVariants } from "@heroui/react";
-import { BookOpen, Folder, MessageSquarePlus, Plus, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -9,6 +8,7 @@ import { useState } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { EmptyState, ErrorState, FileIcon, IconButton, Page, PreviewChip, SkeletonRows, Tip } from "@/components/ui";
+import { BookIcon, FolderIcon, MessagePlusIcon, PlusIcon, XIcon } from "@/components/ui/icons";
 import { projectsText } from "@/i18n/messages/projects";
 import { resourceId } from "@/lib/api/client";
 import { fmtNum, rel } from "@/lib/format";
@@ -70,7 +70,7 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
         <span className="grow" />
         {docs.length && room > 0 ? (
           <Button variant="ghost" size="sm" onPress={() => setPicking(true)}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.page.add}
           </Button>
         ) : docs.length ? (
@@ -94,7 +94,7 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
                   </Link>
                 </Tip>
                 <span className="reveal-on-hover">
-                  <IconButton icon={X} tip={t.page.removeDocument({ name })} size="sm" className="proj-doc__x" onPress={() => void actions.removeReference(project, item.name ?? "")} />
+                  <IconButton icon={XIcon} tip={t.page.removeDocument({ name })} size="sm" className="proj-doc__x" onPress={() => void actions.removeReference(project, item.name ?? "")} />
                 </span>
               </span>
             );
@@ -104,13 +104,13 @@ function ProjectDocuments({ view }: { view: ProjectView }) {
         // Empty: one clear, clickable invitation instead of a hint plus a separate button.
         <button type="button" className="proj-add" onClick={() => setPicking(true)}>
           <span className="proj-add__icon" aria-hidden>
-            <BookOpen className="i" />
+            <BookIcon className="i" />
           </span>
           <span className="proj-add__body">
             <span className="proj-add__title">{t.page.addFromKnowledge}</span>
             <span className="proj-add__desc">{t.page.addDescription}</span>
           </span>
-          <Plus className="i proj-add__go" aria-hidden />
+          <PlusIcon className="i proj-add__go" aria-hidden />
         </button>
       )}
       {picking ? (
@@ -157,7 +157,7 @@ function ProjectBody({ id }: { id: string }) {
       <Page>
         <PageChrome title={t.page.notFound} crumbs={[projectsCrumb]} />
         <EmptyState
-          icon={Folder}
+          icon={FolderIcon}
           title={t.page.missingTitle}
           description={t.page.missingDescription}
           actions={
@@ -166,7 +166,7 @@ function ProjectBody({ id }: { id: string }) {
                 {msg.nav.projects}
               </Link>
               <Link href="/chat" className={buttonVariants({ variant: "secondary" })}>
-                <MessageSquarePlus className="i" aria-hidden />
+                <MessagePlusIcon className="i" aria-hidden />
                 {msg.nav.newChat}
               </Link>
             </>
@@ -182,7 +182,7 @@ function ProjectBody({ id }: { id: string }) {
       <PageChrome title={project.displayName} crumbs={[projectsCrumb]} hero />
       <header className="proj-head">
         <span className="proj-head__icon" aria-hidden>
-          <Folder className="i" />
+          <FolderIcon className="i" />
         </span>
         <h1 className="proj-head__title" translate="no">
           {project.displayName}

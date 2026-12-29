@@ -1,12 +1,13 @@
 "use client";
 
 import { Button, buttonVariants, Focusable, Tooltip } from "@heroui/react";
-import type { LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import NextLink from "next/link";
 
+import type { IconComponent } from "./icons";
+
 export interface IconButtonProps {
-  icon: LucideIcon;
+  icon: IconComponent;
   /** Tooltip and accessible name ("Close", "More actions"). */
   tip: string;
   onPress?: () => void;

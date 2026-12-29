@@ -2,12 +2,12 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
+import { RetryIcon } from "@/components/ui/icons";
 import { chatText } from "@/i18n/messages/chat";
 import { resourceId } from "@/lib/api/client";
 import { useAppear } from "@/lib/appear";
@@ -211,7 +211,7 @@ function ToReview({ settled }: { settled: boolean }) {
   return (
     <section className={clsx("chat-review", appear)} aria-labelledby="chat-review-h">
       <h2 className="chat-review__title" id="chat-review-h">
-        <RotateCcw className="i i-sm" aria-hidden />
+        <RetryIcon className="i i-sm" aria-hidden />
         <span>{t.home.toReview(stale.length)}</span>
       </h2>
       {stale.slice(0, 3).map((c) => (
@@ -236,7 +236,7 @@ function StaleLine({ conversation }: { conversation: Conversation }) {
   const when = first.updateTime ? ` · ${rel(first.updateTime)}` : "";
   return (
     <span className="conv-stale">
-      <RotateCcw className="i i-xs" aria-hidden />
+      <RetryIcon className="i i-xs" aria-hidden />
       <span className="truncate">
         {sources.length > 1 ? (
           t.home.sourcesChanged({ count: sources.length, when })

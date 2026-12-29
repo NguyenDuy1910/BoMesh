@@ -1,9 +1,9 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { History } from "lucide-react";
 
 import { EmptyState, ErrorState, ItemIcon, SkeletonRows, StatusChip } from "@/components/ui";
+import { HistoryIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { resourceId } from "@/lib/api/client";
 import { fmtDate, plural } from "@/lib/format";
@@ -60,7 +60,7 @@ export function VersionsDrawer({
   let body;
   if (versions.isError) body = <ErrorState title={tx.versions.loadFailed} error={versions.error} onRetry={() => void versions.refetch()} />;
   else if (!versions.data) body = <SkeletonRows rows={4} />;
-  else if (!list.length && !pending.length) body = <EmptyState icon={History} title={tx.common.notPublished} compact />;
+  else if (!list.length && !pending.length) body = <EmptyState icon={HistoryIcon} title={tx.common.notPublished} compact />;
   else {
     body = (
       <ul className="tx-vers">
@@ -118,7 +118,7 @@ export function VersionsDrawer({
       isOpen={isOpen}
       onClose={onClose}
       size="md"
-      lead={<ItemIcon icon={History} tone="accent" />}
+      lead={<ItemIcon icon={HistoryIcon} tone="accent" />}
       title={tx.versions.title}
       description={schemeLabel(scheme)}
       footer={

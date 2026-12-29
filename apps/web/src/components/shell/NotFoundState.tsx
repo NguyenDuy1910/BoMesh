@@ -1,10 +1,10 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { Search } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/EmptyState";
+import { SearchIcon } from "@/components/ui/icons";
 import { Page } from "@/components/ui/Page";
 import { shellText } from "@/i18n/messages/shell";
 import { useMessages } from "@/lib/i18n";
@@ -16,7 +16,7 @@ export function NotFoundState() {
   return (
     <Page>
       <EmptyState
-        icon={Search}
+        icon={SearchIcon}
         title={t.notFound.title}
         description={t.notFound.description}
         actions={

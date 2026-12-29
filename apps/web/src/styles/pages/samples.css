@@ -137,7 +137,7 @@
 .smp-head__title { display: flex; align-items: center; gap: 10px; flex: 1 1 280px; min-width: 0; }
 .smp-head__title h1 { margin: 0; min-width: 0; font-size: 20px; line-height: 28px; font-weight: var(--weight-semibold); letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .smp-head__title .chip { flex: none; }
-.smp-head__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.smp-head__acts { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 36px; }
 .smp-panes { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 16px; flex: 1 1 auto; min-height: 0; padding: 0 var(--space-6) var(--space-6); }
 .smp-result { position: relative; min-width: 0; min-height: 0; overflow-y: auto; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--card-border); }
 .smp-result__in { min-height: 100%; padding: 20px 26px 24px; --page-px: 26px; }
@@ -209,3 +209,8 @@ button.quiz-src:focus-visible, button.chat-source:focus-visible, .cite--go:focus
   .smp-result .quiz-mbar { margin: 16px -16px -16px; border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .smp-opt, .smp-slip, .smp-leaf { transition: none; } .smp-tile:hover :is(.smp-slip, .smp-leaf--cover) { transform: none; } }
+
+@container app (max-width: 374px) {
+  .smp-head__acts > .button:not(.button--icon-only) { padding-inline: 10px; font-size: var(--text-sm); }
+  .smp-head__acts > .smp-show-source > svg { display: none; }
+}

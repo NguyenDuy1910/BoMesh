@@ -2,18 +2,18 @@
 
 import { buttonVariants } from "@heroui/react";
 import clsx from "clsx";
-import { Calendar, Inbox, MessageSquare, type LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState, ItemIcon, List, ListItem } from "@/components/ui";
+import { CalendarIcon, type IconComponent, InboxIcon, MessageIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { fmtDate, fmtDateTime, fmtTime } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
 
 import type { UpNextItem, UpNextKind } from "../queries";
 
-const KIND_ICON: Readonly<Record<UpNextKind, LucideIcon>> = { event: Calendar, reply: MessageSquare, queue: Inbox };
+const KIND_ICON: Readonly<Record<UpNextKind, IconComponent>> = { event: CalendarIcon, reply: MessageIcon, queue: InboxIcon };
 const DAY = 86_400_000;
 
 function dayDiff(at: number): number {
@@ -49,7 +49,7 @@ export function UpNextList({ items, space, empty, renderActions }: UpNextListPro
   if (!items.length)
     return (
       <>
-        {empty ?? <EmptyState icon={Calendar} title={t.upNext.caughtUp} description={t.upNext.caughtUpDesc} compact boxed />}
+        {empty ?? <EmptyState icon={CalendarIcon} title={t.upNext.caughtUp} description={t.upNext.caughtUpDesc} compact boxed />}
       </>
     );
   return (

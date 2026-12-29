@@ -1,9 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import { Clock } from "lucide-react";
 
 import { StatusChip, Tip } from "@/components/ui";
+import { ClockIcon } from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { useMessages } from "@/lib/i18n";
 
@@ -35,7 +35,7 @@ export function SlaText({ request }: { request: Request }) {
   const s = slaOf(request);
   const el = (
     <span className={clsx("rq-sla", s.tone && `rq-sla--${s.tone}`)}>
-      {s.tone === "danger" ? <Clock className="i i-sm" aria-hidden /> : null}
+      {s.tone === "danger" ? <ClockIcon className="i i-sm" aria-hidden /> : null}
       {s.text}
     </span>
   );

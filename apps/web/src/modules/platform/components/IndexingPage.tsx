@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Checkbox, Description, FieldError, Input, Label, ListBox, Select, TextField } from "@heroui/react";
-import { AlertCircle, CheckCircle2, Database, FileText, List as ListIcon, Pause, Play, RotateCw } from "lucide-react";
 import { useState } from "react";
 
 import { AdminHeader } from "@/components/admin";
@@ -30,6 +29,16 @@ import {
   toast,
   WorkspaceMark,
 } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  CheckCircleIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  ListIcon,
+  PauseIcon,
+  PlayIcon,
+  RetryIcon,
+} from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { platformOpsText } from "@/i18n/messages/platform-ops";
 import { errorMessage } from "@/lib/api/client";
@@ -108,7 +117,7 @@ function IndexChip({ status }: { status: IndexStatus }) {
   const t = useMessages(platformOpsText).indexing;
   const c = WS_CHIP[status];
   return status === "paused" ? (
-    <StatusChip label={t.status[status]} tone={c.tone} variant={c.variant} icon={Pause} dot={false} size="sm" />
+    <StatusChip label={t.status[status]} tone={c.tone} variant={c.variant} icon={PauseIcon} dot={false} size="sm" />
   ) : (
     <StatusChip label={t.status[status]} tone={c.tone} variant={c.variant} size="sm" />
   );
@@ -120,7 +129,7 @@ function JobChip({ task, paused }: { task: IngestionTask; paused: boolean }) {
   const st = jobStatus(task, paused);
   if (st === "failed") {
     const e = p.errorClasses[errorClassOf(task.errorClass)];
-    return <StatusChip label={e.label} tone="danger" icon={AlertCircle} tooltip={e.hint} size="sm" />;
+    return <StatusChip label={e.label} tone="danger" icon={AlertCircleIcon} tooltip={e.hint} size="sm" />;
   }
   return (
     <StatusChip
@@ -234,7 +243,7 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
           const w = byId.get(r.workspaceId);
           return w && r.paused && isAdmin ? (
             <Button size="sm" variant="tertiary" onPress={() => void actions.togglePause(w)}>
-              <Play className="i" aria-hidden />
+              <PlayIcon className="i" aria-hidden />
               {t.resume}
             </Button>
           ) : null;
@@ -244,10 +253,10 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
           if (!w) return [];
           return [
             ...(isAdmin
-              ? [{ id: "retry", label: r.retryable ? t.retryCount(r.retryable) : t.retryFailed, icon: RotateCw, isDisabled: !r.retryable, onAction: () => void actions.retry(w, r) }]
+              ? [{ id: "retry", label: r.retryable ? t.retryCount(r.retryable) : t.retryFailed, icon: RetryIcon, isDisabled: !r.retryable, onAction: () => void actions.retry(w, r) }]
               : []),
             { id: "jobs", label: t.showJobs, icon: ListIcon, onAction: () => showJobs(url, { ws: r.workspaceId }) },
-            ...(isAdmin ? [{ id: "pause", label: r.paused ? t.resumeIndexing : t.pauseIndexing, icon: r.paused ? Play : Pause, onAction: () => void actions.togglePause(w) }] : []),
+            ...(isAdmin ? [{ id: "pause", label: r.paused ? t.resumeIndexing : t.pauseIndexing, icon: r.paused ? PlayIcon : PauseIcon, onAction: () => void actions.togglePause(w) }] : []),
           ];
         }}
       />
@@ -260,7 +269,7 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
               return (
                 <ListItem
                   key={k}
-                  lead={<ItemIcon icon={AlertCircle} tone={ERROR_CLASSES[k].retry ? "warning" : "danger"} size="sm" />}
+                  lead={<ItemIcon icon={AlertCircleIcon} tone={ERROR_CLASSES[k].retry ? "warning" : "danger"} size="sm" />}
                   title={e.label}
                   titleExtra={<span className="num muted"> · {fmtNum(agg.count)}</span>}
                   description={
@@ -278,7 +287,7 @@ function WorkspacesSection({ rows, byId, url }: { rows: readonly WorkspaceIndexi
             })}
           </List>
         ) : (
-          <EmptyState icon={CheckCircle2} tone="success" title={t.noFailedTitle} compact boxed />
+          <EmptyState icon={CheckCircleIcon} tone="success" title={t.noFailedTitle} compact boxed />
         )}
       </Section>
     </>
@@ -357,7 +366,7 @@ function JobsSection({ byId, url }: { byId: Map<string, Workspace>; url: UrlStat
                 const sub = [task.phase ? p.phases[task.phase] : "", ms === null ? "" : fmtDuration(ms)].filter(Boolean).join(" · ");
                 return (
                   <div className="row gap-12">
-                    <ItemIcon icon={FileText} size="sm" />
+                    <ItemIcon icon={FileTextIcon} size="sm" />
                     <div className="stack">
                       <span className="mono pix-job" title={lastSegment(task.name)}>
                         {jobId(task)}
@@ -467,7 +476,7 @@ function PolicySection({ policy, isAdmin }: { policy: IngestionPolicy; isAdmin: 
         </div>
         {errors.types ? (
           <div className="field-error" role="alert">
-            <AlertCircle className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{errors.types}</span>
           </div>
         ) : null}
@@ -537,7 +546,7 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
   if (!workspace || !row) {
     return (
       <PlatformDrawer isOpen onClose={close} title={t.workspaceNotFound} footer={<Button onPress={close}>{p.shared.close}</Button>}>
-        <EmptyState icon={Database} title={t.workspaceGone} compact />
+        <EmptyState icon={DatabaseIcon} title={t.workspaceGone} compact />
       </PlatformDrawer>
     );
   }
@@ -553,7 +562,7 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
         isAdmin ? (
           <>
             <Button variant="tertiary" onPress={() => void actions.togglePause(workspace)}>
-              {row.paused ? <Play className="i" aria-hidden /> : <Pause className="i" aria-hidden />}
+              {row.paused ? <PlayIcon className="i" aria-hidden /> : <PauseIcon className="i" aria-hidden />}
               {row.paused ? t.resumeIndexing : t.pauseIndexing}
             </Button>
             {/* Retry shows only when something failed; disabled (with the reason) when none of the failures can be retried. */}
@@ -561,7 +570,7 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
               <Tip content={row.retryable ? "" : t.needsReplace}>
                 <span>
                   <Button variant="primary" isDisabled={!row.retryable} onPress={() => void actions.retry(workspace, row)}>
-                    <RotateCw className="i" aria-hidden />
+                    <RetryIcon className="i" aria-hidden />
                     {row.retryable ? t.retryCount(row.retryable) : t.retryFailed}
                   </Button>
                 </span>
@@ -574,7 +583,7 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
       <section className="drawer__section">
         {row.paused ? (
           <div className="mb-16">
-            <Callout icon={Pause} title={t.pausedTitle} description={t.pausedDescription} />
+            <Callout icon={PauseIcon} title={t.pausedTitle} description={t.pausedDescription} />
           </div>
         ) : null}
         <KeyValue
@@ -594,7 +603,7 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
             {row.errors.map((e) => (
               <ListItem
                 key={e.errorClass}
-                lead={<ItemIcon icon={AlertCircle} tone={ERROR_CLASSES[e.errorClass].retry ? "warning" : "danger"} size="sm" />}
+                lead={<ItemIcon icon={AlertCircleIcon} tone={ERROR_CLASSES[e.errorClass].retry ? "warning" : "danger"} size="sm" />}
                 title={p.errorClasses[e.errorClass].label}
                 description={p.errorClasses[e.errorClass].hint}
                 meta={<span className="num medium">{fmtNum(e.count)}</span>}
@@ -617,7 +626,7 @@ function WorkspaceIndexDrawer({ workspace, row, url }: { workspace: Workspace | 
             {recent.map((task) => (
               <ListItem
                 key={task.name}
-                lead={<ItemIcon icon={FileText} size="sm" />}
+                lead={<ItemIcon icon={FileTextIcon} size="sm" />}
                 title={<span className="mono">{jobId(task)}</span>}
                 label={t.jobLabel(lastSegment(task.name))}
                 description={`${task.phase ? p.phases[task.phase] : "—"} · ${rel(task.createTime)}`}
@@ -642,7 +651,7 @@ function JobDrawer({ task, workspace, url }: { task: IngestionTask | undefined; 
   if (!task) {
     return (
       <PlatformDrawer isOpen onClose={close} title={t.jobNotFound}>
-        <EmptyState icon={Database} title={t.jobGone} compact />
+        <EmptyState icon={DatabaseIcon} title={t.jobGone} compact />
       </PlatformDrawer>
     );
   }
@@ -652,14 +661,14 @@ function JobDrawer({ task, workspace, url }: { task: IngestionTask | undefined; 
   const e = p.errorClasses[errorClass];
   const ms = jobDuration(task);
   return (
-    <PlatformDrawer isOpen onClose={close} lead={<ItemIcon icon={FileText} />} title={<span className="mono">{jobId(task)}</span>} description={t.metadataOnly}>
+    <PlatformDrawer isOpen onClose={close} lead={<ItemIcon icon={FileTextIcon} />} title={<span className="mono">{jobId(task)}</span>} description={t.metadataOnly}>
       {st === "failed" ? (
         <section className="drawer__section">
-          <Callout tone={ERROR_CLASSES[errorClass].retry ? "warning" : "danger"} icon={AlertCircle} title={e.label} description={e.hint} />
+          <Callout tone={ERROR_CLASSES[errorClass].retry ? "warning" : "danger"} icon={AlertCircleIcon} title={e.label} description={e.hint} />
         </section>
       ) : st === "held" ? (
         <section className="drawer__section">
-          <Callout icon={Pause} title={t.heldTitle} description={t.heldDescription} />
+          <Callout icon={PauseIcon} title={t.heldTitle} description={t.heldDescription} />
         </section>
       ) : null}
       <section className="drawer__section">
@@ -727,7 +736,7 @@ export function IndexingPage() {
     const error = workspaces.error ?? summaries.error;
     if (error && !rows) return <ErrorState title={t.loadFailed} error={error} onRetry={() => void Promise.all([workspaces.refetch(), summaries.refetch()])} />;
     if (!rows) return <SkeletonRows rows={8} />;
-    if (!rows.length) return <EmptyState icon={Database} title={t.emptyTitle} description={t.emptyDescription} boxed />;
+    if (!rows.length) return <EmptyState icon={DatabaseIcon} title={t.emptyTitle} description={t.emptyDescription} boxed />;
     return tab === "jobs" ? <JobsSection byId={byId} url={url} /> : <WorkspacesSection rows={rows} byId={byId} url={url} />;
   };
 

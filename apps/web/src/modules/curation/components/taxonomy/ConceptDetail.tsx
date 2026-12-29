@@ -1,11 +1,11 @@
 "use client";
 
 import { Button, Input, TextArea, TextField } from "@heroui/react";
-import { Archive, ArrowLeft, GitCompare, ListTree, Plus, Tag, Trash2, X } from "lucide-react";
 import NextLink from "next/link";
 import { useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { Callout, EditableTitle, EmptyState, IconButton, StatusChip, toast } from "@/components/ui";
+import { ArchiveIcon, ArrowLeftIcon, GitCompareIcon, ListTreeIcon, PlusIcon, TagIcon, TrashIcon, XIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -63,7 +63,7 @@ function Back({ onBack }: { onBack: () => void }) {
   return (
     <div className="tx-back">
       <Button variant="ghost" size="sm" onPress={onBack}>
-        <ArrowLeft className="i" aria-hidden />
+        <ArrowLeftIcon className="i" aria-hidden />
         {tx.detail.allConcepts}
       </Button>
     </div>
@@ -85,14 +85,14 @@ export function ConceptDetail({ taxonomy: t, scheme, concept: c, access, actions
       <div className="tx-detail">
         {back}
         <EmptyState
-          icon={Tag}
+          icon={TagIcon}
           title={tx.common.chooseConcept}
           description={access.create ? tx.detail.pickDesc : tx.detail.pickDescReadOnly}
           compact
           actions={
             access.create && empty ? (
               <Button variant="secondary" onPress={() => actions.onNew("")}>
-                <Plus className="i" aria-hidden />
+                <PlusIcon className="i" aria-hidden />
                 {tx.scheme.newConcept}
               </Button>
             ) : undefined
@@ -143,15 +143,15 @@ function Head({ taxonomy: t, scheme, concept: c, ro, access, actions }: { taxono
   const menu =
     access.update && st !== "DEPRECATED"
       ? [
-          ...(canAddUnder ? [{ id: "under", label: tx.detail.addUnder, icon: Plus, onAction: () => actions.onNew(name) }] : []),
+          ...(canAddUnder ? [{ id: "under", label: tx.detail.addUnder, icon: PlusIcon, onAction: () => actions.onNew(name) }] : []),
           ...(st === "DRAFT"
             ? access.remove
-              ? [{ id: "delete", label: tx.detail.deleteDraft, icon: Trash2, danger: true, separated: true, onAction: () => actions.onDeleteDraft(c) }]
+              ? [{ id: "delete", label: tx.detail.deleteDraft, icon: TrashIcon, danger: true, separated: true, onAction: () => actions.onDeleteDraft(c) }]
               : []
             : [
-                { id: "merge", label: tx.detail.mergeInto, icon: GitCompare, onAction: () => actions.onReplace(c, "merge") },
-                { id: "split", label: tx.detail.split, icon: ListTree, onAction: () => actions.onReplace(c, "split") },
-                { id: "retire", label: tx.detail.retire, icon: Archive, danger: true, separated: true, onAction: () => actions.onRetire(c) },
+                { id: "merge", label: tx.detail.mergeInto, icon: GitCompareIcon, onAction: () => actions.onReplace(c, "merge") },
+                { id: "split", label: tx.detail.split, icon: ListTreeIcon, onAction: () => actions.onReplace(c, "split") },
+                { id: "retire", label: tx.detail.retire, icon: ArchiveIcon, danger: true, separated: true, onAction: () => actions.onRetire(c) },
               ]),
         ]
       : [];
@@ -213,7 +213,7 @@ function RetiredNote({ taxonomy: t, concept: c }: { taxonomy: Taxonomy; concept:
   const by = (c.replacedBy ?? []).filter((r) => t.byName.has(r));
   return (
     <Callout
-      icon={Archive}
+      icon={ArchiveIcon}
       description={
         <>
           {by.length ? (
@@ -280,7 +280,7 @@ function Chip({ lang, text, code = false, onRemove }: { lang?: string; text: Rea
       {code ? <code className="tx-chip__text">{text}</code> : <span className="tx-chip__text" translate="no">{text}</span>}
       {onRemove ? (
         <button type="button" className="tx-chip__x" aria-label={tx.detail.removeChip({ text: typeof text === "string" ? text : "" })} onClick={onRemove}>
-          <X className="i i-xs" aria-hidden />
+          <XIcon className="i i-xs" aria-hidden />
         </button>
       ) : null}
     </span>
@@ -308,7 +308,7 @@ function Adder({ placeholder, withLang, onAdd, code = false }: { placeholder: st
         <Input className={`tx-add__input${code ? " tx-add__input--code" : ""}`} placeholder={placeholder} spellCheck={false} maxLength={255} onKeyDown={onKeyDown} />
       </TextField>
       {withLang ? <PlainSelect label={m.language.label} className="tx-add__lang" value={lang} options={LANGS} onChange={setLang} /> : null}
-      <IconButton icon={Plus} tip={tx.common.add} size="sm" onPress={add} />
+      <IconButton icon={PlusIcon} tip={tx.common.add} size="sm" onPress={add} />
     </span>
   );
 }
@@ -478,7 +478,7 @@ function MappingsSec({ concept: c, ro }: { concept: Concept; ro: boolean }) {
                 {m.label ?? ""}
               </span>
               <StatusChip label={(tx.detail.matchKind as Partial<Record<string, string>>)[m.match] ?? m.match} size="sm" dot={false} />
-              {ro ? null : <IconButton icon={X} tip={tx.detail.removeMapping} size="sm" onPress={() => void edit(c, { mappings: maps.filter((_, j) => j !== i) }, tx.detail.mappingRemoved)} />}
+              {ro ? null : <IconButton icon={XIcon} tip={tx.detail.removeMapping} size="sm" onPress={() => void edit(c, { mappings: maps.filter((_, j) => j !== i) }, tx.detail.mappingRemoved)} />}
             </li>
           ))}
         </ul>
@@ -511,7 +511,7 @@ function MappingsSec({ concept: c, ro }: { concept: Concept; ro: boolean }) {
       ) : null}
       {!ro && !open ? (
         <Button variant="ghost" size="sm" onPress={() => setOpen(true)}>
-          <Plus className="i" aria-hidden />
+          <PlusIcon className="i" aria-hidden />
           {tx.detail.addMapping}
         </Button>
       ) : null}

@@ -1,10 +1,10 @@
-/* Contribute — the contributor side of the document lifecycle: share a file for
-   review (or keep it private in My files), submit a new version, follow what
-   happens to it and act on reviewer feedback.
-   A['contribute']({dataset:{kb?, versionOf?, private?}}) opens the dialog (M['contribute']).
-   DR['ctb'] is one contribution: state, history, what the assistant suggested, revise.
-   M['ctb-share'] moves a private file into review. Inbox: X.contribNotices().
-   Shared with library.js and reader.js: X.ctb = { eventLine, timeline, href }.
+/* Contribute — the contributor side of the document lifecycle: pick files, Send; that is all. A reviewer files them
+   (collection, concepts, summary) in Knowledge Studio and the contributor has nothing to follow: they hear back in the
+   Inbox only when a reviewer answers.
+   A['contribute']({dataset:{kb?, folder?, versionOf?, private?}}) opens the file picker, then the dialog (M['contribute']).
+   DR['ctb'] is one contribution opened from a notification: the reviewer's answer, and Revise when they asked for changes.
+   M['ctb-share'] sends a private file to review; A['lib-upload'] adds files to My files without a dialog. Inbox:
+   X.contribNotices(). Shared with library.js and reader.js: X.ctb = { eventLine, timeline, href }.
    Lifecycle model and mutations: core/lifecycle.js. Prefix: ctb-. */
 (() => {
   'use strict';
@@ -42,7 +42,8 @@
   }
   const personalKb = () => visibleKbs().find(k => k.personal);
   const canShare = () => canContribute() && contributionTargets().length > 0;
-  const href = id => '/contributions' + (id ? '?open=' + id : '');
+  /** Where a contribution opens: over My files (Inbox, the Reader). */
+  const href = id => '/knowledge/library?tab=files' + (id ? '&open=' + id : '');
   const relLow = ts => rel(ts).replace(/^(Just now|Yesterday)$/, m => m.toLowerCase());
   const extOf = name => (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
   const stemOf = name => name.replace(/\.[^.]+$/, '');
@@ -87,66 +88,71 @@
   }
 
   /* ═══════════════ Contribute dialog ═══════════════
-     Contribute to a collection: pick files → Analyzing (the assistant reads them against the workspace's taxonomy) →
-     Check the details (title, concepts per classification scheme with their evidence, collection and who will see it, summary, flags) →
-     Submit for review; what the contributor confirmed travels with the submission (submission.confirmed, read by aiOf).
-     Upload to My files and Submit a new version stay one step. */
+     One step: the files, then Send. No destination, title, concepts, summary or note to fill in: the assistant suggests them
+     and the reviewer decides. Only people who review collections can also choose the collection. A new version of a document
+     adds the one thing a reviewer can't see from the file: what changed. */
+  const MAX_PICK = 'PDF, Word, Excel, PowerPoint, text or ZIP · up to 100 MB';
+  /** The system file picker. Browsers open it only while a click is being handled. */
+  function pickFiles({ multiple = true, folder = false, zip = true }, done) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.hidden = true; inp.multiple = multiple; inp.webkitdirectory = folder;
+    if (!folder) inp.accept = OK_TYPES.filter(x => zip || x !== 'zip').map(x => '.' + x).join(',');
+    inp.addEventListener('change', () => { const files = fromFiles(inp.files || []); inp.remove(); if (files.length) done(files); });
+    inp.addEventListener('cancel', () => inp.remove());
+    document.body.appendChild(inp); inp.click();
+  }
   /** A['contribute']({dataset:{kb?, folder?, versionOf?, private?}}). kb preselects a base (a personal base means My files);
       folder (a collection's Contents) is where its files land when they stay in that collection. A visitor signs in first. */
   A['contribute'] = el => requireMember(el?.dataset?.private === '1' ? null : 'contribute', () => contribute(el));
   function contribute(el) {
     const ds = el?.dataset || {}, kb = kbById(ds.kb), base = ds.versionOf ? docById(ds.versionOf) : null;
     if (base && (!canShare() || !canSeeDoc(base))) { toast('You can’t submit a new version of this document', { tone: 'danger' }); return; }
-    const share = !!base || (canShare() && ds.private !== '1' && !kb?.personal);
-    if (!share && !personalKb()) { toast('You can’t add files to any collection', { tone: 'danger' }); return; }
-    S.ui.ctb = { mode: share ? 'share' : 'private', step: 'pick', meta: {}, kb: kb && contributionTargets().includes(kb) ? kb.id : '', folder: kb && folderById(ds.folder)?.kb === kb.id ? ds.folder : '', note: '', files: [], notes: [], capped: false, reading: false, busy: false, versionOf: base?.id || '', touched: false, showNote: false };
-    openModal('contribute', {});
+    if (!base && (!canShare() || ds.private === '1' || kb?.personal)) { A['lib-upload'](); return; }
+    const open = files => {
+      S.ui.ctb = { kb: kb && contributionTargets().includes(kb) ? kb.id : '', folder: kb && folderById(ds.folder)?.kb === kb.id ? ds.folder : '', note: '', files: [], notes: [], capped: false, reading: false, busy: false, versionOf: base?.id || '', touched: false };
+      openModal('contribute', {});
+      if (files) addInputs(files);
+    };
+    // From a click the picker comes first and the dialog opens with the files in it; without one (after signing in, a
+    // journey) the dialog opens with its drop zone.
+    if (!base && navigator.userActivation?.isActive) pickFiles({}, open); else open();
   }
   M['contribute'] = () => {
-    const f = ui('ctb');
-    if (f.step === 'analyzing') return analyzingDialog(f);
-    if (f.step === 'details') return detailsDialog(f);
-    const base = f.versionOf ? docById(f.versionOf) : null, priv = f.mode === 'private', twoStep = !base && !priv;
-    const valid = f.files.filter(x => !x.err), skipped = f.files.length - valid.length;
-    const full = !!base && valid.length > 0;
+    const f = ui('ctb'), base = f.versionOf ? docById(f.versionOf) : null, kb = kbById(f.kb);
+    const curator = !base && can('knowledge.manage') && reviewableKbs().length > 0;
+    const valid = f.files.filter(x => !x.err), n = valid.length;
     const have = new Set(f.files.flatMap(x => [x.name, x.where.split('/')[0]]));
     const current = base ? `<div class="ctb-current">${fileIcon(base.type)}<div class="grow"><div class="medium truncate">${esc(docTitle(base))}</div><div class="t-xs muted">Current version v${res(base).version} · ${esc(kbById(base.kb)?.name || '')}</div></div></div>` : '';
-    const drop = f.busy || full ? '' : `<button type="button" class="ctb-drop" id="ctb-drop" data-act="ctb-browse" aria-describedby="ctb-drop-hint"><span class="ctb-drop__icon">${ic('upload', 'i-lg')}</span><span class="medium">${base ? 'Drop the new file here or' : 'Drop files or a folder here, or'} <span class="text-accent">browse</span></span><span class="description" id="ctb-drop-hint">${base ? 'PDF, Word, Excel, PowerPoint, text, Markdown or HTML · up to 100 MB' : 'PDF, Word, Excel, PowerPoint, text, Markdown, HTML or a ZIP · up to 100 MB each'}</span></button>`;
-    // A file picker opens files or a folder, never both: the folder picker is the quiet second way in.
-    const folderPick = base || f.busy || full ? '' : `<div class="ctb-drop-alt">${f.reading ? `<span class="t-sm muted" role="status">${spinner()} Reading files…</span>` : linkBtn('Choose a folder', { icon: 'folder', act: 'ctb-folder' })}</div>`;
+    const drop = f.busy || f.files.length ? '' : `<button type="button" class="ctb-drop" id="ctb-drop" data-act="ctb-browse" aria-describedby="ctb-drop-hint"><span class="medium">${ic('upload')}${base ? 'Choose the new file' : 'Choose files or drop them here'}</span><span class="description" id="ctb-drop-hint">${MAX_PICK}</span></button>`;
     const row = x => item({
       lead: fileIcon(x.type), title: esc(x.name),
-      desc: x.err ? `<span class="field-error">${ic('alert-circle')}<span>${esc(x.err)}</span></span>` : f.busy ? `<span class="row gap-8"><span class="grow">${progress(x.pct, x.pct >= 100 ? 'success' : '', 'Upload progress')}</span><span class="num t-xs muted ctb-pct">${Math.round(x.pct)}%</span></span>` : x.where ? `<span class="truncate" translate="no">${esc(x.where)}</span> · ${fmtSize(x.size)}` : fmtSize(x.size),
-      trail: f.busy ? (x.err ? '<span class="t-xs muted">Skipped</span>' : x.pct >= 100 ? ic('check-circle', 'text-success') : '') : iconBtn('x', 'Remove ' + x.name, { size: 'sm', act: 'ctb-remove', data: { id: x.id } }),
+      desc: x.err ? `<span class="field-error">${ic('alert-circle')}<span>${esc(x.err)}</span></span>`
+        : f.busy ? progress(x.pct, x.pct >= 100 ? 'success' : '', 'Upload progress')
+          : PERSONAL_RE.test(x.name) ? `<span class="ctb-warn">${ic('alert', 'i-sm')}<span>May contain personal data</span></span>`
+            : `${x.where ? `<span class="truncate" translate="no">${esc(x.where)}</span> · ` : ''}${fmtSize(x.size)}`,
+      trail: f.busy ? '' : iconBtn('x', 'Remove ' + x.name, { size: 'sm', act: 'ctb-remove', data: { id: x.id } }),
     });
-    const files = f.files.length ? `<div class="${f.busy && !base ? '' : 'mt-12'}">${list(f.files.map(row))}</div>` : '';
+    const files = f.files.length ? `<div class="ctb-files">${list(f.files.map(row))}</div>` : '';
+    // More files, and for curators a whole folder (a picker opens files or a folder, never both).
+    const more = base || f.busy ? '' : f.reading ? `<div class="ctb-more"><span class="t-sm muted" role="status">${spinner()} Reading files…</span></div>`
+      : f.files.length || curator ? `<div class="ctb-more">${f.files.length ? linkBtn('Add files', { icon: 'plus', act: 'ctb-browse' }) : ''}${curator ? linkBtn('Choose a folder', { icon: 'folder', act: 'ctb-folder' }) : ''}</div>` : '';
     // What a folder or ZIP held that can't be sent: one line per source, never one error row per file.
     const leftOut = f.busy ? [] : [
-      ...f.notes.map(n => `Left out ${plural(n.left, 'file')} from “${n.source}”: types this can’t read, empty files or files over 100 MB.`),
+      ...f.notes.map(x => `Left out ${plural(x.left, 'file')} from “${x.source}”: types this can’t read, empty files or files over 100 MB.`),
       ...(f.capped ? [`Only the first ${MAX_FILES} files were added. Send the rest in another batch.`] : []),
     ];
     const notes = leftOut.length ? `<ul class="ctb-left" role="status">${leftOut.map(t => `<li>${ic('info', 'i-sm')}<span>${esc(t)}</span></li>`).join('')}</ul>` : '';
-    const fileErr = f.touched && !f.busy && !valid.length ? `<div class="field-error mt-8" role="alert">${ic('alert-circle')}<span>${f.files.length ? 'None of these files can be added. Add a supported file.' : 'Add at least one file.'}</span></div>` : '';
     const pool = base ? [{ name: `${stemOf(base.name)} (v${res(base).version + 1}).${base.type}`, size: Math.max(base.size || 0, 180e3) }] : samples();
     const sampleList = pool.filter(s => !have.has(s.name));
-    const sampleHtml = f.busy || full || !sampleList.length ? '' : `<div class="ctb-samples"><span class="t-xs muted">Or try a sample:</span>${sampleList.map(s => btn(s.name, { v: 'outline', size: 'sm', icon: 'plus', act: 'ctb-sample', data: { name: s.name, size: Math.round(s.size) } })).join('')}</div>`;
-    // Destination first, as a choice the rest of the dialog follows (title, description, fields, button).
-    const choose = !base && !f.busy && canShare() && personalKb() ? `<div class="field ctb-dest"><span class="label">Where should it go?</span>${choiceGroup({ name: 'ctb-dest', value: f.mode, act: 'ctb-dest', cols: 2, options: [['share', 'Contribute to a collection', 'Your team can find it once a reviewer publishes it.', 'share'], ['private', 'Upload to My files', 'Only you can see it. Ask about it in chat.', 'lock']] })}</div>` : '';
-    const note = f.note.trim();
-    const noteErr = base && f.touched && !note ? 'Say what changed.' : '';
-    const versionFields = base && !f.busy ? `<div class="ctb-fields">${field({ id: 'ctb-note', label: 'What changed?', required: true, error: noteErr, desc: 'Reviewers see this next to the current version.', control: textarea({ id: 'ctb-note', bind: 'ctb.note', value: f.note, rows: 3, placeholder: 'e.g. Corrected section 2 and updated the dates', invalid: !!noteErr, attrs: 'maxlength="400" data-input="kn-revalidate" data-form="ctb"' }) })}</div>` : '';
-    const busyNote = f.busy ? `<p class="t-sm muted mb-12">${priv ? 'Adding to My files…' : `Uploading the new version of ${esc(docTitle(base))}…`}</p>` : '';
-    const n = valid.length;
-    // Contributing takes two steps: Continue reads the files, then the contributor checks what the assistant suggests.
-    const label = base ? 'Submit new version' : priv ? (n > 1 ? `Add ${n} files` : 'Add to My files') : 'Continue';
-    const hint = skipped ? `${plural(skipped, 'file')} will be skipped` : priv ? 'Only you can see them.' : twoStep ? 'You check the details before anything is sent.' : 'You can withdraw it while it’s in review.';
+    const sampleHtml = f.busy || f.files.length || !sampleList.length ? '' : `<div class="ctb-samples"><span class="t-xs muted">Or try a sample:</span>${sampleList.map(s => btn(s.name, { v: 'outline', size: 'sm', icon: 'plus', act: 'ctb-sample', data: { name: s.name, size: Math.round(s.size) } })).join('')}</div>`;
+    const where = curator ? `<div class="ctb-fields">${field({ id: 'ctb-kb', label: 'Collection', control: select({ id: 'ctb-kb', bind: 'ctb.kb', value: f.kb, options: [['', 'Let the assistant suggest'], ...contributionTargets().map(k => [k.id, k.name])], attrs: f.busy ? 'disabled' : '' }) })}</div>` : '';
+    const noteErr = base && f.touched && !f.note.trim() ? 'Say what changed.' : '';
+    const versionFields = base && !f.busy ? `<div class="ctb-fields">${field({ id: 'ctb-note', label: 'What changed?', required: true, error: noteErr, control: textarea({ id: 'ctb-note', bind: 'ctb.note', value: f.note, rows: 2, placeholder: 'e.g. Corrected section 2 and updated the dates', invalid: !!noteErr, attrs: 'maxlength="400" data-input="kn-revalidate" data-form="ctb"' }) })}</div>` : '';
     return {
-      size: 'lg', guard: f.busy, icon: priv ? 'lock' : 'upload',
-      title: base ? 'Submit a new version' : priv ? 'Upload to My files' : 'Contribute documents',
-      desc: base ? 'A reviewer checks it before it replaces the current version.' : priv ? 'Only you can see these files. Ask about them in chat.' : 'Share what your team should know. A reviewer checks it before it’s published.',
-      body: current + choose + busyNote + drop + folderPick + fileErr + files + notes + sampleHtml + versionFields,
-      footStart: f.busy ? '' : hint,
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: f.busy }) + btn(label, twoStep ? { v: 'primary', iconRight: 'arrow-right', act: 'ctb-go', disabled: f.reading } : { v: 'primary', icon: priv ? 'upload' : 'send', act: 'ctb-go', loading: f.busy, disabled: f.reading }),
+      size: 'md', guard: f.busy,
+      title: base ? 'Submit a new version' : 'Contribute documents',
+      desc: base ? 'A reviewer checks it before it replaces the current version.' : kb && !curator ? `For ${esc(kb.name)}. A reviewer checks it first.` : 'A reviewer checks them, then everyone can find them.',
+      body: current + drop + files + more + notes + sampleHtml + where + versionFields,
+      foot: btn(!base && n > 1 ? `Send ${n} files` : 'Send', { v: 'primary', icon: 'send', act: 'ctb-go', loading: f.busy, disabled: !n || f.reading }),
     };
   };
   /** Add picked or dropped files. Loose files are listed as they are (an unsupported one shows its error); a folder or
@@ -190,24 +196,16 @@
     refreshLayer();
   }
   const fromFiles = files => [...files].map(file => ({ name: file.name, size: file.size, path: file.webkitRelativePath || '', file }));
-  A['ctb-dest'] = el => { ui('ctb').mode = el.dataset.value; refreshLayer(); };
-  A['ctb-browse'] = () => {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.hidden = true; inp.multiple = !ui('ctb').versionOf;
-    inp.accept = OK_TYPES.filter(x => !ui('ctb').versionOf || x !== 'zip').map(x => '.' + x).join(',');
-    inp.addEventListener('change', () => { addInputs(fromFiles(inp.files || [])); inp.remove(); });
-    document.body.appendChild(inp); inp.click();
-  };
-  A['ctb-folder'] = () => {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.hidden = true; inp.webkitdirectory = true;
-    inp.addEventListener('change', () => { addInputs(fromFiles(inp.files || [])); inp.remove(); });
-    document.body.appendChild(inp); inp.click();
-  };
+  A['ctb-browse'] = () => { const one = !!ui('ctb').versionOf; pickFiles({ multiple: !one, zip: !one }, addInputs); };
+  A['ctb-folder'] = () => pickFiles({ folder: true }, addInputs);
   A['ctb-sample'] = el => addInputs([samples().find(s => s.name === el.dataset.name) || { name: el.dataset.name, size: +el.dataset.size }]);
   A['ctb-remove'] = el => { const f = ui('ctb'); f.files = f.files.filter(x => x.id !== el.dataset.id); refreshLayer(); $('#ctb-drop')?.focus(); };
-  document.addEventListener('dragover', e => { const z = e.target.closest?.('#ctb-drop'); if (!z) return; e.preventDefault(); z.classList.add('is-drag'); });
-  document.addEventListener('dragleave', e => { const z = e.target.closest?.('#ctb-drop'); if (z && !z.contains(e.relatedTarget)) z.classList.remove('is-drag'); });
+  /** The whole dialog takes dropped files; the drop zone shows it. */
+  const ctbZone = e => (S.modal?.name === 'contribute' && !ui('ctb').busy ? e.target.closest?.('.modal__dialog') : null);
+  document.addEventListener('dragover', e => { const z = ctbZone(e); if (!z) return; e.preventDefault(); z.classList.add('is-drag'); });
+  document.addEventListener('dragleave', e => { const z = ctbZone(e); if (z && !z.contains(e.relatedTarget)) z.classList.remove('is-drag'); });
   document.addEventListener('drop', e => {
-    const z = e.target.closest?.('#ctb-drop'); if (!z) return; e.preventDefault(); z.classList.remove('is-drag');
+    const z = ctbZone(e); if (!z) return; e.preventDefault(); z.classList.remove('is-drag');
     // Entries are only readable during the event: take them now, walk the folders after.
     const entries = [...(e.dataTransfer?.items || [])].map(i => i.webkitGetAsEntry?.()).filter(Boolean);
     if (!ui('ctb').versionOf && entries.some(x => x.isDirectory)) walkEntries(entries).then(addInputs);
@@ -216,165 +214,34 @@
   A['ctb-go'] = () => {
     const f = ui('ctb'); if (f.busy) return;
     const valid = f.files.filter(x => !x.err);
-    if (!valid.length) { f.touched = true; refreshLayer(); $('#ctb-drop')?.focus(); return; }
+    if (!valid.length) return;
     if (f.versionOf && !f.note.trim()) { f.touched = true; refreshLayer(); $('#ctb-note')?.focus(); return; }
-    if (f.mode === 'share' && !f.versionOf) return analyzeAll(f, valid);
     f.busy = true; refreshLayer();
     const timer = setInterval(() => {
       if (S.modal?.name !== 'contribute') { clearInterval(timer); return; }
       valid.forEach(x => { x.pct = Math.min(100, x.pct + 8 + Math.random() * (x.size > 2e7 ? 8 : 26)); });
       refreshLayer();
-      if (valid.every(x => x.pct >= 100)) { clearInterval(timer); setTimeout(() => uploaded(f, valid), 300); }
+      if (valid.every(x => x.pct >= 100)) { clearInterval(timer); setTimeout(() => sent(f, valid), 300); }
     }, 140);
   };
-  /** Private uploads and new versions: one step, straight from the file list. */
-  function uploaded(f, valid) {
+  function sent(f, valid) {
     closeModal();
-    if (f.mode === 'private') return addPrivate(valid);
-    const docs = submitFiles(valid.map(x => ({ name: x.name, size: x.size, type: x.type })), { note: f.note, versionOf: f.versionOf || undefined });
+    const docs = submitFiles(valid.map(x => ({ name: x.name, size: x.size, type: x.type, kb: f.kb || undefined, folder: f.folder || undefined })), { note: f.note, versionOf: f.versionOf || undefined });
     refresh();
-    submittedToast(docs, 'Submitted the new version for review');
+    sentToast(docs);
   }
-  /** Open opens the contribution in My contributions; reviewers who can decide it themselves go on to it: Process (a new
-      document is processed before it's reviewed), or Review now (a new version). */
-  function submittedToast(docs, msg) {
+  /** Contributing ends here: a thank-you with Undo, nothing to follow. People who can decide it themselves go on to it
+      instead: Process (a new document is processed before it's reviewed), or Review now (a new version). */
+  function sentToast(docs) {
     const review = can('knowledge.manage') && docs.every(d => canReviewKb(kbById(d.kb)));
     const next = docs.every(readyToReview) ? { label: 'Review now', run: () => go(docsHref('review', { sel: docs[0].id })) } : { label: 'Process', run: () => go(docsHref('processing')) };
-    toast(msg || (docs.length === 1 ? 'Submitted for review' : `Submitted ${plural(docs.length, 'document')} for review`), {
-      action: review ? next : { label: 'Open', run: () => go(href(docs.length === 1 ? docs[0].id : '')) },
-    });
+    toast('Sent. Thank you for contributing.', { action: review ? next : { label: 'Undo', run: () => { docs.forEach(withdraw); refresh(); } } });
   }
-
-  /* ── Analyzing → Check the details (Contribute to a collection) ── */
-  const ANALYZE_MS = 1200;
-  const andList = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
-  /** What the assistant reads from one file before the contributor confirms it: title, concepts per classification scheme with
-      their evidence (classifyDoc; collection and folder rules count), the best-fitting collection (unless one was chosen), a
-      summary and flags. The type is the file's own class: nobody picks it. */
-  function suggest(x, preset, folder) {
-    const title = stemOf(x.name).replace(/_+/g, ' ').replace(/\s+/g, ' ').trim();
-    const hint = suggestKb(x.name);
-    const kb = (preset && contributionTargets().some(k => k.id === preset) ? preset : hint?.id) || contributionTargets()[0]?.id || '';
-    const probe = { id: x.id, name: x.name, type: x.type, source: 'upload', kb, ...(folder && kb === preset ? { folder } : {}) };
-    const similar = similarDocs(probe);
-    const { assignments, uncertain } = classifyDoc(probe, null, x.name);
-    const concepts = assignments.map(a => a.id), about = assignments.filter(a => a.primary).map(a => conceptName(a.id));
-    const dup = similar.find(s => s.sim >= 0.55 && canSeeDoc(s.doc));
-    return {
-      title, concepts, suggested: assignments.filter(a => a.state === 'suggested').map(a => a.id), uncertain,
-      why: Object.fromEntries(assignments.map(a => [a.id, a.why])), kb, kbHint: preset ? '' : hint?.id || '',
-      summary: `${title}.${about.length ? ` Covers ${andList(about)}.` : ''}`,
-      personal: PERSONAL_RE.test(x.name), dup: dup ? { id: dup.doc.id, sim: dup.sim } : null,
-    };
-  }
-  /** Continue: a visible Analyzing step, then Check the details. Edits survive Back; only new files are read. */
-  async function analyzeAll(f, valid) {
-    f.step = 'analyzing'; f.touched = false; refreshLayer();
-    await sleep(ANALYZE_MS);
-    if (S.modal?.name !== 'contribute' || ui('ctb') !== f || f.step !== 'analyzing') return;
-    const keep = new Set(valid.map(x => x.id));
-    Object.keys(f.meta).forEach(id => { if (!keep.has(id)) delete f.meta[id]; });
-    valid.forEach(x => { f.meta[x.id] ??= suggest(x, f.kb, f.folder); });
-    f.step = 'details'; refreshLayer();
-  }
-  /** One progress indicator (the status line); the files it's reading are listed plainly, and the next step waits, disabled. */
-  function analyzingDialog(f) {
-    const valid = f.files.filter(x => !x.err), ws = curWs().name;
-    const rows = valid.map(x => item({ lead: fileIcon(x.type), title: esc(x.name), desc: fmtSize(x.size) }));
-    return {
-      size: 'lg', icon: 'bot', title: 'Analyzing',
-      desc: 'The assistant suggests a title, concepts and a collection. You check them next.',
-      body: `<div class="ctb-analyzing" role="status" aria-live="polite">${spinner()}<span>${valid.length > 1 ? `Reading the files and matching them against ${esc(ws)}’s taxonomy…` : `Reading the file and matching it against ${esc(ws)}’s taxonomy…`}</span></div>${list(rows)}`,
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal' }) + btn('Check the details', { v: 'primary', iconRight: 'arrow-right', disabled: true }),
-    };
-  }
-  /** One file's suggestions as an editable form. */
-  function checkFile(f, x, many) {
-    const m = f.meta[x.id], key = `ctb.meta.${x.id}`, kb = kbById(m.kb), who = kb ? X.whoCanSee(kb) : null;
-    const titleErr = f.touched && !m.title.trim() ? 'Give it a title.' : '';
-    const flags = [
-      m.personal && alertBox('warning', 'May contain personal data', 'Remove personal details before you submit, or say in the note why they’re needed.'),
-      m.dup && docById(m.dup.id) && alertBox('default', 'Possible duplicate', `Looks like “${esc(docTitle(docById(m.dup.id)))}” (${Math.round(m.dup.sim * 100)}% similar title). If it replaces that document, submit a new version of it instead.`, btn('Preview', { act: 'doc-preview', data: { id: m.dup.id } })),
-    ].filter(Boolean).join('');
-    // One picker per classification scheme; what the assistant isn't sure of stays marked until the contributor keeps it.
-    const schemes = classSchemes().map(s => {
-      const ids = m.concepts.filter(id => conceptById(id)?.scheme === s.id);
-      return `<div class="ctb-scheme"><span class="ctb-scheme__label" translate="no">${esc(s.name)}</span>${conceptPicker({ id: `ctb-add-${x.id}-${s.id}`, ids, act: 'ctb-concept', data: { file: x.id, scheme: s.id }, scheme: s.id, label: s.name, suggested: m.suggested, empty: m.uncertain.includes(s.id) && !ids.length ? 'Not classified' : '' })}</div>`;
-    }).join('');
-    const why = m.concepts.map(id => { const ev = m.why[id] ? conceptEvidence(m.why[id]).join(' · ') : 'added by you'; return ev ? `<li><span class="medium" translate="no">${esc(conceptName(id))}</span><span class="muted" aria-hidden="true"> — </span><span class="muted">${esc(ev)}</span></li>` : ''; }).join('');
-    const concepts = schemes ? `<div class="field"><span class="label">Classification</span><div class="ctb-schemes">${schemes}</div>${why ? `<ul class="cur-why" aria-label="Why these concepts">${why}</ul>` : ''}</div>` : '';
-    const kbDesc = who ? `<span class="row gap-4">${ic(who.icon, 'i-xs')}<span>${esc(`${who.label} will see it once published.`)}${m.kb === m.kbHint ? ' Suggested by the assistant.' : ''}</span></span>` : '';
-    return `<section class="ctb-check" aria-label="${esc(`Details for ${x.name}`)}">
-      ${many ? `<div class="ctb-check__file">${fileIcon(x.type, 'sm')}<span class="medium truncate">${esc(x.name)}</span><span class="t-xs muted none">${fmtSize(x.size)}</span></div>` : ''}
-      ${flags ? `<div class="stack gap-8">${flags}</div>` : ''}
-      ${field({ id: 'ctb-title-' + x.id, label: 'Title', required: true, error: titleErr, control: input({ id: 'ctb-title-' + x.id, bind: key + '.title', value: m.title, invalid: !!titleErr, attrs: `maxlength="120"${titleErr ? ' data-live' : ''}` }) })}
-      ${concepts}
-      ${field({ id: 'ctb-kb-' + x.id, label: 'Collection', desc: kbDesc, control: select({ id: 'ctb-kb-' + x.id, bind: key + '.kb', value: m.kb, options: contributionTargets().map(k => [k.id, k.name]), change: 'ctb-meta-kb' }) })}
-      ${field({ id: 'ctb-sum-' + x.id, label: 'Summary', desc: 'Shown in search results and to reviewers.', control: textarea({ id: 'ctb-sum-' + x.id, bind: key + '.summary', value: m.summary, rows: 2, attrs: 'maxlength="280"' }) })}
-    </section>`;
-  }
-  function detailsDialog(f) {
-    const valid = f.files.filter(x => !x.err && f.meta[x.id]), n = valid.length, note = f.note.trim();
-    const lone = n === 1 ? valid[0] : null;
-    const head = lone ? `<div class="ctb-current">${fileIcon(lone.type)}<div class="grow"><div class="medium truncate">${esc(lone.name)}</div><div class="t-xs muted">${fmtSize(lone.size)}</div></div></div>` : '';
-    const noteHtml = disclosure({ path: 'ctb.showNote', icon: 'note', title: 'Note for reviewers', summary: note ? esc(note.length > 40 ? note.slice(0, 40) + '…' : note) : 'Optional', body: textarea({ id: 'ctb-note', bind: 'ctb.note', value: f.note, rows: 2, placeholder: 'What it covers and who it helps', attrs: 'maxlength="400" aria-label="Note for reviewers"' }) });
-    return {
-      size: 'lg', guard: f.busy, icon: 'check-check', title: 'Check the details',
-      desc: 'The assistant suggested these from your file. Change anything that’s off — reviewers see what you confirmed.',
-      body: `${head}<div class="ctb-checks">${valid.map(x => checkFile(f, x, n > 1)).join('')}</div><div class="ctb-fields">${noteHtml}</div>`,
-      footStart: f.busy ? '' : btn('Back', { v: 'ghost', icon: 'arrow-left', act: 'ctb-back' }),
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: f.busy }) + btn(n > 1 ? `Submit ${n} for review` : 'Submit for review', { v: 'primary', icon: 'send', act: 'ctb-submit', loading: f.busy }),
-    };
-  }
-  A['ctb-back'] = () => { const f = ui('ctb'); f.step = 'pick'; f.touched = false; refreshLayer(); };
-  A['ctb-meta-kb'] = () => refreshLayer();
-  const refocusPicker = el => requestAnimationFrame(() => $(`#ctb-add-${el.dataset.file}-${el.dataset.scheme}`)?.focus());
-  A['ctb-concept-remove'] = el => {
-    const m = ui('ctb').meta[el.dataset.file]; if (!m) return;
-    m.concepts = m.concepts.filter(id => id !== el.dataset.concept); refreshLayer();
-    refocusPicker(el);
-  };
-  /** A scheme that holds one concept (maxLabels 1) swaps it; a full one swaps its last. */
-  A['ctb-concept-add'] = el => {
-    const m = ui('ctb').meta[el.dataset.file], s = schemeById(el.dataset.scheme), id = el.value;
-    if (!m || !s || !conceptById(id) || m.concepts.includes(id)) return;
-    const mine = m.concepts.filter(c => conceptById(c)?.scheme === s.id);
-    const drop = s.maxLabels && mine.length >= s.maxLabels ? mine.slice(s.maxLabels - 1) : [];
-    m.concepts = [...m.concepts.filter(c => !drop.includes(c)), id]; m.suggested = m.suggested.filter(c => c !== id); refreshLayer();
-    refocusPicker(el);
-  };
-  /** Submit for review with what the contributor confirmed; the title becomes the document's name (its extension kept). */
-  A['ctb-submit'] = async () => {
-    const f = ui('ctb'); if (f.busy) return;
-    const valid = f.files.filter(x => !x.err && f.meta[x.id]);
-    const missing = valid.find(x => !f.meta[x.id].title.trim());
-    if (missing) { f.touched = true; refreshLayer(); $('#ctb-title-' + missing.id)?.focus(); return; }
-    f.busy = true; refreshLayer(); await sleep(500);
-    if (S.modal?.name !== 'contribute' || ui('ctb') !== f) return;
-    const files = valid.map(x => {
-      const m = f.meta[x.id], ext = extOf(x.name);
-      return { name: m.title.trim() + (ext ? '.' + ext : ''), size: x.size, type: x.type, kb: m.kb || undefined, folder: f.folder && m.kb === f.kb ? f.folder : undefined, confirmed: { kind: docType(x), concepts: [...m.concepts], summary: m.summary.trim() } };
-    });
-    closeModal();
-    const docs = submitFiles(files, { note: f.note });
-    refresh();
-    submittedToast(docs);
-  };
   /** A file in My files, as the upload creates it: waiting for the system to prepare it. */
   const privateDoc = (x, kb) => ({
     id: uid('d'), kb: kb.id, name: x.name, type: x.type, size: Math.round(x.size), status: 'pending', source: 'upload', updated: Date.now(),
     addedBy: me().name, pages: Math.max(1, Math.round(x.size / 9e4) % 60 || 4), passages: Math.round(18 + (x.size % 240)), error: '',
   });
-  /** My files never need review: add to the personal base; the system prepares them on its own. */
-  function addPrivate(valid) {
-    const kb = personalKb(); if (!kb) return;
-    const docs = valid.map(x => privateDoc(x, kb));
-    D.docs.push(...docs); kb.updated = Date.now();
-    audit(docs.length === 1 ? 'Uploaded a document' : `Uploaded ${plural(docs.length, 'document')}`, kb.name);
-    X.processDocs?.(docs, { quiet: true, notify: false });
-    refresh();
-    toast('Added to My files', { action: { label: 'Open', run: () => go('/knowledge/library?tab=files') } });
-  }
 
   /* ── Upload straight into My files (its Upload button, or files dropped anywhere on the page): no dialog, no Process.
      Each file shows on the page at once with its upload progress; once it's in, the system prepares it on its own (the
@@ -416,12 +283,7 @@
     }, 160);
   }
   /** My files → Upload: the file picker straight away (a visitor signs in first). */
-  A['lib-upload'] = () => requireMember(null, () => {
-    const inp = document.createElement('input'); inp.type = 'file'; inp.hidden = true; inp.multiple = true;
-    inp.accept = OK_TYPES.map(x => '.' + x).join(',');
-    inp.addEventListener('change', () => { uploadToMyFiles(fromFiles(inp.files || [])); inp.remove(); });
-    document.body.appendChild(inp); inp.click();
-  });
+  A['lib-upload'] = () => requireMember(null, () => pickFiles({}, uploadToMyFiles));
   /** Files dragged over My files: the whole page takes them (its veil says so); folders add the files inside them. */
   const dropZone = e => e.target.closest?.('[data-drop="my-files"]');
   const carriesFiles = e => [...(e.dataTransfer?.types || [])].includes('Files');
@@ -485,72 +347,6 @@
   }
   X.ctb = { eventLine, timeline, href };
 
-  /* ── Progress: Submitted → Analyzed → In review → Approved → Published — the Studio's document stepper (.flow-steps), told from
-     the contributor's side. Each step: { label, state: done | current | issue | skipped | todo, busy?, text, at? }. ── */
-  const PROG_ICON = { done: ['check', 'success'], current: ['clock', 'accent'], issue: ['alert', 'warning'], skipped: ['minus', ''], todo: ['circle-dashed', ''] };
-  const PROG_SR = { done: 'Done', current: 'In progress', issue: 'Needs attention', skipped: 'Skipped', todo: 'Not yet' };
-  function progressSteps(d) {
-    const k = lifecycleOf(d).key, sub = d.submission || {}, kb = kbById(d.kb), base = kb?.name || 'the collection', mine = isMine(d);
-    const by = e => (e?.by && e.by !== me().id ? ` by ${actorName(e.by)}` : '');
-    const sent = [...(sub.events || [])].reverse().find(e => e.kind === 'submitted' || e.kind === 'resubmitted');
-    const ok = lastBy(d, 'approved'), who = kb ? X.whoCanSee(kb).label : '';
-    const open = ['analyzing', 'review', 'changes'].includes(k);
-    const confirmed = !!sub.confirmed;
-    const submitted = { state: 'done', at: sent?.at || sub.at, text: `${sent?.kind === 'resubmitted' ? 'Resubmitted' : 'Sent'} to ${base}` };
-    const analyzed = k === 'analyzing' ? { state: 'current', busy: true, text: 'Reading the file and matching it against the taxonomy…' }
-      : { state: 'done', text: confirmed ? `Concepts and collection confirmed by ${mine ? 'you' : contributorName(d)}` : 'Concepts and collection suggested' };
-    const review = k === 'analyzing' ? { state: 'todo', text: `The reviewers of ${base} check it` }
-      : k === 'review' ? { state: 'current', text: `Waiting for a reviewer of ${base}` }
-        : k === 'changes' ? { state: 'issue', text: `Changes requested${by(lastBy(d, 'changes'))}`, at: lastBy(d, 'changes')?.at }
-          : k === 'rejected' ? { state: 'issue', text: `Declined${by(lastBy(d, 'rejected'))}`, at: lastBy(d, 'rejected')?.at }
-            : { state: 'done', text: `Checked by the reviewers of ${base}` };
-    const approved = open ? { state: 'todo', text: 'A reviewer approves it, or asks for changes' }
-      : k === 'rejected' ? { state: 'skipped', text: 'Won’t be published' }
-        : { state: 'done', text: `Approved${by(ok)}`, at: ok?.at };
-    const PUB = {
-      queued: { state: 'current', text: 'Published · waiting to be processed' }, publishing: { state: 'current', busy: true, text: 'Processing, so search can find it…' },
-      published: { state: 'done', text: `Searchable · ${who}`, at: d.updated }, update: { state: 'done', text: `Searchable · ${who}`, at: d.updated },
-      stored: { state: 'done', text: 'Stored · people can download it; this file type can’t be searched' },
-      versioned: { state: 'done', text: 'Published as a new version', at: versionTarget(d)?.updated },
-      failed: { state: 'issue', text: 'Processing failed · the reviewers have been told' },
-      unpublished: { state: 'issue', text: `Unpublished${by(lastBy(d, 'unpublished'))}`, at: lastBy(d, 'unpublished')?.at },
-      rejected: { state: 'skipped', text: 'Won’t be published' },
-    };
-    const published = PUB[k] || { state: 'todo', text: who ? `${who} will see it once it’s published` : 'Searchable once it’s published' };
-    return [['Submitted', submitted], ['Analyzed', analyzed], ['In review', review], ['Approved', approved], ['Published', published]].map(([label, s]) => ({ label, ...s }));
-  }
-  function stepper(d) {
-    return `<ol class="flow-steps" aria-label="Progress">${progressSteps(d).map(s => {
-      const [icon, tone] = s.busy ? ['loader', 'accent'] : PROG_ICON[s.state];
-      return `<li class="${cx('flow-steps__item', 'is-' + s.state, s.busy && 'is-busy')}"><span class="${cx('flow-steps__dot', tone && 'flow-steps__dot--' + tone)}" aria-hidden="true">${ic(icon, 'i-xs')}</span>
-        <div class="grow"><div class="t-sm"><span class="medium">${esc(s.label)}</span><span class="sr-only">${esc(PROG_SR[s.state])}</span></div><div class="flow-steps__text">${esc(s.text)}${s.at ? `<span class="muted" data-tip="${esc(fmtDateTime(s.at))}"> · ${esc(rel(s.at))}</span>` : ''}</div></div></li>`;
-    }).join('')}</ol>`;
-  }
-
-  /* ═══════════════ Contribution panel ═══════════════ */
-  /** Read-only and transparent: what the assistant suggested (or, once published, how it's classified) — concepts by scheme. */
-  function suggestion(d) {
-    const st = stageOf(d), kb = kbById(d.kb);
-    if (st === 'published' || st === 'versioned') {
-      const x = versionTarget(d) || d, r = res(x);
-      return `<section><h3 class="ctb-sec__title">How it’s classified</h3>${kv([
-        ['Type', esc(typeMeta(x).label)],
-        ...X.res.schemeRows(x, { compact: true }),
-        ['Collection', esc(r.kb?.name || '—')],
-      ])}</section>`;
-    }
-    if (!['review', 'changes'].includes(st) && !d.ai) return '';
-    const ai = aiOf(d);
-    // Confirmed before submitting: the contributor's own choices, not the assistant's guesses.
-    const head = `<h3 class="ctb-sec__title">${ai.confirmed ? (isMine(d) ? 'What you confirmed' : 'Confirmed by the contributor') : 'What the assistant suggested'}</h3>`;
-    if (ai.status === 'analyzing') return `<section>${head}<div class="ctb-reading">${spinner('sm')}<span>Reading the file…</span></div></section>`;
-    const kbBy = ai.kb.by === 'ai' ? 'Suggested by the assistant' : `Chosen by ${isMine(d) ? 'you' : contributorName(d)}`;
-    const flags = (ai.flags || []).length ? `<ul class="ctb-flags">${ai.flags.map(f => `<li>${ic(f.type === 'personal' ? 'shield' : f.type === 'format' ? 'file' : 'git-compare', 'i-sm')}<span>${esc(f.text)}</span></li>`).join('')}</ul>` : '';
-    return `<section>${head}${kv([
-      ...X.res.schemeRows({ concepts: ai.concepts, uncertain: ai.uncertain }, { compact: true }),
-      ['Collection', `<span class="stack gap-2"><span>${esc(kb?.name || '—')}</span><span class="t-xs muted">${esc(kbBy)}</span></span>`],
-    ])}${flags}<p class="t-xs muted mt-8">Reviewers can change these before publishing.</p></section>`;
-  }
   const revKey = id => 'ctbRev-' + id;
   function reviseForm(d) {
     const r = ui(revKey(d.id), { note: '', file: null, touched: false });
@@ -562,53 +358,39 @@
       <div class="field"><span class="label">Replacement file<span class="label__opt">(optional)</span></span>${file}${r.file ? '' : '<div class="description">Keep the current file if you only need to explain something.</div>'}</div>
       ${field({ id: 'ctb-rev-note', label: 'What did you change?', required: true, error: err, control: textarea({ id: 'ctb-rev-note', bind: revKey(d.id) + '.note', value: r.note, rows: 3, placeholder: 'e.g. Removed the full answers and kept my approach', invalid: !!err, attrs: 'maxlength="400"' }) })}</section>`;
   }
-  /** Where it stands when someone decided something: an alert with their message (the history doesn't repeat it). Every other state
-      is the progress stepper's current step. Returns the event the alert quotes. */
+  /** What the panel says: the reviewer's answer with their message, else where it stands in one sentence. */
   function stateBlock(d) {
     const l = lifecycleOf(d), st = stageOf(d);
     const quote = e => (e?.text ? `<blockquote class="ctb-quote">${esc(e.text)}</blockquote>` : '');
-    if (st === 'changes') { const e = lastBy(d, 'changes'); return { html: alertBox('warning', `${who(e?.by, d)} asked for changes`, quote(e)), quoted: e }; }
-    if (st === 'rejected') { const e = lastBy(d, 'rejected'); return { html: alertBox('danger', `${who(e?.by, d)} declined it`, quote(e) || 'It won’t be published.'), quoted: e }; }
-    if (st === 'unpublished') { const e = lastBy(d, 'unpublished'); return { html: alertBox('default', `${who(e?.by, d)} unpublished it`, quote(e)), quoted: e }; }
-    if (l.key === 'failed') return { html: alertBox('danger', 'Processing failed — the reviewers have been told', 'It was approved, but the file couldn’t be processed for search. You don’t need to do anything.') };
-    return { html: '' };
+    if (st === 'changes') { const e = lastBy(d, 'changes'); return alertBox('warning', `${who(e?.by, d)} asked for changes`, quote(e)); }
+    if (st === 'rejected') { const e = lastBy(d, 'rejected'); return alertBox('danger', `${who(e?.by, d)} declined it`, quote(e) || 'It won’t be published.'); }
+    if (st === 'unpublished') { const e = lastBy(d, 'unpublished'); return alertBox('default', `${who(e?.by, d)} unpublished it`, quote(e)); }
+    if (['published', 'publishing', 'queued', 'update', 'stored', 'versioned', 'failed'].includes(l.key)) return alertBox('success', 'Approved', 'Thank you for contributing.');
+    return alertBox('default', 'With the reviewers', 'You hear back only if they need something from you.');
   }
-  /** One contribution. Each fact appears once: the file and (when no section names it) the collection in the subtitle, where it
-      stands in Progress (plus an alert with the reviewer's message), the details in their section, every event in History (collapsed). */
+  /** One contribution, opened from a notification: the reviewer's answer, and the revise form when they asked for changes.
+      How it is processed, classified or indexed is the reviewers' business and isn't told here. */
   DR['ctb'] = ({ id }) => {
     const d = docById(id);
     if (!d || !canSeeDoc(d)) return { title: 'Contribution not available', body: emptyState({ icon: 'file', title: 'This contribution isn’t available', desc: 'It may have been withdrawn.', compact: true }) };
-    const l = lifecycleOf(d), kb = kbById(d.kb), sub = d.submission || {}, mine = isMine(d);
-    const orig = sub.versionOf ? docById(sub.versionOf) : null;
-    const state = stateBlock(d), sugg = suggestion(d);
+    const l = lifecycleOf(d), mine = isMine(d), orig = d.submission?.versionOf ? docById(d.submission.versionOf) : null;
     const desc = [
-      !sugg && kb && esc(kb.name),
       `${esc((d.type || 'file').toUpperCase())} · ${fmtSize(d.size || 0)}`,
       !mine && `Contributed by ${esc(contributorName(d))}`,
       orig && `New version of <a class="link" href="#/doc/${orig.id}">${esc(docTitle(orig))}</a>`,
     ].filter(Boolean).join(' · ');
-    ui('ctbHist', { open: false });
-    const body = `<div class="ctb-panel">${state.html}${l.key === 'changes' && mine ? reviseForm(d) : ''}
-      <section><h3 class="ctb-sec__title">Progress</h3>${stepper(d)}</section>${sugg}
-      ${disclosure({ path: 'ctbHist.open', icon: 'history', title: 'History', summary: esc(`Last update ${relLow(lastEvent(d).at)}`), body: timeline(d, { quoted: state.quoted }) })}</div>`;
+    const body = `<div class="ctb-panel">${stateBlock(d)}${l.key === 'changes' && mine ? reviseForm(d) : ''}</div>`;
     const did = { id: d.id }, openId = versionTarget(d)?.id || d.id;
     const withdrawBtn = btn('Withdraw', { v: 'ghost', icon: 'undo', act: 'ctb-withdraw', data: did });
-    let foot = '', footStart = '';
-    if (mine) switch (l.key) {
-      case 'analyzing': case 'review': footStart = withdrawBtn; foot = btn('Open preview', { v: 'secondary', icon: 'eye', act: 'ctb-doc', data: did }); break;
-      case 'changes': footStart = withdrawBtn; foot = btn('Resubmit', { v: 'primary', icon: 'send', act: 'ctb-resubmit', data: did }); break;
-      case 'published': case 'publishing': case 'queued': case 'update': case 'stored': case 'versioned':
-        foot = (canShare() ? btn('Submit a new version', { icon: 'upload', act: 'ctb-new-version', data: { id: openId } }) : '') + btn('Open', { v: 'primary', icon: 'file-text', act: 'ctb-doc', data: { id: openId } }); break;
-      case 'rejected': foot = btn('Withdraw', { v: 'danger-soft', icon: 'trash', act: 'ctb-withdraw', data: did }); break;
-    }
-    return { size: 'lg', title: docTitle(d), lead: fileIcon(d.type), desc, body, foot, footStart };
+    let foot = btn('Open', { v: 'primary', icon: 'file-text', act: 'ctb-doc', data: { id: openId } }), footStart = '';
+    if (mine && l.key === 'changes') { footStart = withdrawBtn; foot = btn('Resubmit', { v: 'primary', icon: 'send', act: 'ctb-resubmit', data: did }); }
+    else if (mine && ['analyzing', 'review'].includes(l.key)) { footStart = withdrawBtn; foot = btn('Open', { v: 'secondary', icon: 'file-text', act: 'ctb-doc', data: did }); }
+    return { size: 'md', title: docTitle(d), lead: fileIcon(d.type), desc, body, foot, footStart };
   };
 
   /* ═══════════════ Actions ═══════════════ */
   A['ctb-open'] = el => openDrawer('ctb', { id: el.dataset.id });
-  A['ctb-revise'] = el => { openDrawer('ctb', { id: el.dataset.id }); requestAnimationFrame(() => $('#ctb-rev-note')?.focus()); };
   A['ctb-doc'] = el => go('/doc/' + el.dataset.id);
-  A['ctb-new-version'] = el => { if (S.drawer) closeDrawer(); A['contribute']({ dataset: { versionOf: el.dataset.id } }); };
   /** Withdraw (in review / changes requested) or remove (not approved). Cheap to reverse: a tombstone with Undo, no confirmation. */
   A['ctb-withdraw'] = el => {
     const d = docById(el.dataset.id); if (!d || !isMine(d) || d.archived) return;
@@ -642,33 +424,30 @@
     toast('Resubmitted for review', { action: { label: 'Undo', run: () => { restoreDoc(d, snap); refresh(); } } });
   };
 
-  /* ── Share a private file as knowledge (My files → review) ── */
+  /* ── Contribute a file from My files: the same document goes to review, no copy ── */
   A['ctb-share'] = el => {
     const d = docById(el.dataset.id); if (!d || !kbById(d.kb)?.personal || !canShare()) return;
-    const hint = suggestKb(d.name);
-    S.ui.ctbShare = { id: d.id, kb: (hint || contributionTargets()[0]).id, suggested: hint?.id || '', note: '', busy: false };
+    S.ui.ctbShare = { id: d.id, busy: false };
     openModal('ctb-share', {});
   };
   M['ctb-share'] = () => {
-    const f = ui('ctbShare'), d = docById(f.id), dis = f.busy ? 'disabled' : '';
-    if (!d) return { title: 'Share as knowledge', body: '', foot: btn('Close', { act: 'close-modal' }) };
+    const f = ui('ctbShare'), d = docById(f.id);
+    if (!d) return { title: 'Contribute this file?', body: '', foot: btn('Close', { act: 'close-modal' }) };
     return {
-      size: 'md', title: 'Share as knowledge', icon: 'share',
-      desc: `Send “${esc(docTitle(d))}” for review. It leaves My files; once published, your team can find it.`,
-      body: `<div class="kn-form">${field({ id: 'ctbs-kb', label: 'Collection', desc: f.suggested && f.kb === f.suggested ? 'Suggested by the assistant. A reviewer confirms it.' : `Reviewed by the owners of ${esc(kbById(f.kb)?.name || '')}.`, control: select({ id: 'ctbs-kb', bind: 'ctbShare.kb', value: f.kb, change: 'ctb-share-kb', options: contributionTargets().map(k => [k.id, k.name]), attrs: dis }) })}
-        ${field({ id: 'ctbs-note', label: 'Note for reviewers', optional: true, control: textarea({ id: 'ctbs-note', bind: 'ctbShare.note', value: f.note, rows: 2, placeholder: 'What it covers and who it helps', attrs: `maxlength="400" ${dis}` }) })}</div>`,
-      footStart: 'Until it’s published, only you and the reviewers can see it.',
-      foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: f.busy }) + btn('Send for review', { v: 'primary', icon: 'send', act: 'ctb-share-go', loading: f.busy }),
+      size: 'sm', title: 'Contribute this file?',
+      desc: 'A reviewer checks it, then everyone can find it. It leaves My files once it’s published.',
+      body: `<div class="ctb-current">${fileIcon(d.type)}<div class="grow medium truncate" translate="no">${esc(docTitle(d))}</div></div>`,
+      foot: btn('Cancel', { v: 'ghost', act: 'close-modal', disabled: f.busy }) + btn('Send', { v: 'primary', icon: 'send', act: 'ctb-share-go', loading: f.busy }),
     };
   };
-  A['ctb-share-kb'] = () => refreshLayer();
   A['ctb-share-go'] = async () => {
-    const f = ui('ctbShare'), d = docById(f.id), kb = kbById(f.kb);
-    if (f.busy || !d || !kb || !contributionTargets().includes(kb)) return;
+    const f = ui('ctbShare'), d = docById(f.id), kb = d && (suggestKb(d.name) || contributionTargets()[0]);
+    if (f.busy || !kb) return;
     f.busy = true; S.modal.props.guard = true; refreshLayer(); await sleep(500);
-    submitPrivate(d, kb.id, (f.note || '').trim());
+    const snap = snapDoc(d);
+    submitPrivate(d, kb.id);
     closeModal(); refresh();
-    toast(`Sent “${docTitle(d)}” for review`, { action: { label: 'Open', run: () => go(href(d.id)) } });
+    toast('Sent. Thank you for contributing.', { action: { label: 'Undo', run: () => { restoreDoc(d, snap); refresh(); } } });
   };
 
   /* ═══════════════ Inbox ═══════════════ */

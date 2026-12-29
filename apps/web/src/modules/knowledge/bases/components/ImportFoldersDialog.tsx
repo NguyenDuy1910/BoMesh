@@ -2,10 +2,19 @@
 
 import { Button } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, CircleAlert, CircleCheck, Download, Folder, FolderOpen, ListTree, Upload } from "lucide-react";
 import { Fragment, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 
 import { Callout, EmptyState, ErrorState, FileIcon, LinkButton, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ArrowLeftIcon,
+  CheckCircleIcon,
+  DownloadIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  ListTreeIcon,
+  UploadIcon,
+} from "@/components/ui/icons";
 import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum, fmtSize, plural } from "@/lib/format";
@@ -115,7 +124,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
         isOpen
         onClose={onClose}
         size="md"
-        icon={ListTree}
+        icon={ListTreeIcon}
         title={t.title}
         description={t.description({ where: dest.join(" › ") })}
         footerStart={<span className="t-xs muted">{t.nothingUntilImport}</span>}
@@ -138,7 +147,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
           onDrop={onDrop}
         >
           <span className="ctb-drop__icon">
-            <ListTree className="i i-lg" aria-hidden />
+            <ListTreeIcon className="i i-lg" aria-hidden />
           </span>
           <span className="medium">
             {t.drop} <span className="text-accent">{t.browse}</span>
@@ -160,13 +169,13 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
         />
         {err ? (
           <div className="field-error mt-8" role="alert">
-            <CircleAlert className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{err}</span>
           </div>
         ) : null}
         <div className="ctb-samples">
           <span className="grow" />
-          <LinkButton icon={Download} onPress={() => saveJson("folders-template.json", templateJson())}>
+          <LinkButton icon={DownloadIcon} onPress={() => saveJson("folders-template.json", templateJson())}>
             {t.downloadTemplate}
           </LinkButton>
         </div>
@@ -230,7 +239,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
       return (
         <Fragment key={pathKey(c.path ?? [])}>
           <li style={{ "--depth": depth } as CSSProperties}>
-            <Folder className="i i-sm" aria-hidden />
+            <FolderIcon className="i i-sm" aria-hidden />
             <span className="medium" translate="no">
               {c.path?.at(-1)}
             </span>
@@ -247,7 +256,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
     return [...groups].map(([k, g]) => (
       <Fragment key={k || "here"}>
         <li style={{ "--depth": 0 } as CSSProperties}>
-          <FolderOpen className="i i-sm" aria-hidden />
+          <FolderOpenIcon className="i i-sm" aria-hidden />
           <span className="muted" translate="no">
             {g.label.join(" › ")}
           </span>
@@ -291,7 +300,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
         ) : null}
         {!n ? (
           <EmptyState
-            icon={CircleCheck}
+            icon={CheckCircleIcon}
             tone="success"
             title={t.nothingToChange}
             description={skipped.length ? t.restAlreadyHere : t.allAlreadyHere}
@@ -331,12 +340,12 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
       onClose={onClose}
       guard={applying}
       size="lg"
-      icon={ListTree}
+      icon={ListTreeIcon}
       title={t.checkTitle}
       description={description || undefined}
       footerStart={
         <Button variant="ghost" onPress={back} isDisabled={applying}>
-          <ArrowLeft className="i" aria-hidden />
+          <ArrowLeftIcon className="i" aria-hidden />
           {t.back}
         </Button>
       }
@@ -351,7 +360,7 @@ export function ImportFoldersDialog({ collection, index, parent, onClose, onOpen
             </Button>
           ) : (
             <Button variant="primary" onPress={() => void apply()} isPending={applying} isDisabled={!x || check.isFetching}>
-              <Upload className="i" aria-hidden />
+              <UploadIcon className="i" aria-hidden />
               {x ? t.importN(n) : t.import}
             </Button>
           )}

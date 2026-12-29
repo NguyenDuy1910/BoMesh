@@ -753,8 +753,12 @@ class ItemSearchService:
         batch = facets[0][0]
         pairs = (
             select(ItemConcept.item_id, ConceptClosure.ancestor_id)
+            # Joined, not ``IN``: a matching document is one row, and from an underestimated
+            # match (computed states) PostgreSQL then probes each document's labels; the
+            # semi-join it chose instead compared every label with every document.
+            .join(matching, matching.c.id == ItemConcept.item_id)
             .join(ConceptClosure, ConceptClosure.descendant_id == ItemConcept.concept_id)
-            .where(ItemConcept.item_id.in_(select(matching.c.id)), ItemConcept.state == state)
+            .where(ItemConcept.state == state)
             .distinct()
             .subquery(f"facet_concepts_{batch}")
         )
@@ -800,8 +804,8 @@ class ItemSearchService:
         return (
             select(*_ranked(position, ConceptScheme.code, ConceptScheme.scheme_name, documents, order))
             .join(ItemClassification, ItemClassification.scheme_id == ConceptScheme.id)
+            .join(matching, matching.c.id == ItemClassification.item_id)
             .where(
-                ItemClassification.item_id.in_(select(matching.c.id)),
                 ItemClassification.outcome == "uncertain",
                 ConceptScheme.tenant_id == workspace_id,
                 ConceptScheme.deleted_at.is_(None),

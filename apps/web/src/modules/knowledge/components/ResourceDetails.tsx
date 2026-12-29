@@ -1,9 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Building2, Lock, User, type LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 
+import { BuildingIcon, type IconComponent, LockIcon, UserIcon } from "@/components/ui/icons";
 import { KeyValue } from "@/components/ui/KeyValue";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { api, call, resourceId } from "@/lib/api/client";
@@ -22,7 +22,7 @@ import { TrustChip, useTrust } from "./TrustChip";
  * Who can read the documents of a collection (preview `X.whoCanSee`): from its IAM policy when the caller
  * may read it (owners), else a plain "People with access to …". `personal` = the caller's My files.
  */
-export function useWhoCanSeeCollection(collection: { id: string; displayName?: string; personal?: boolean } | null | undefined): { icon: LucideIcon; label: string } {
+export function useWhoCanSeeCollection(collection: { id: string; displayName?: string; personal?: boolean } | null | undefined): { icon: IconComponent; label: string } {
   const { id, workspace } = useWorkspace();
   const t = useMessages(knowledgeText).who;
   const baseId = collection && !collection.personal ? collection.id : "";
@@ -35,23 +35,23 @@ export function useWhoCanSeeCollection(collection: { id: string; displayName?: s
     retry: false,
     staleTime: 60_000,
   });
-  if (collection?.personal) return { icon: User, label: t.onlyYou };
-  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: t.allMembers({ workspace: workspace.displayName }) };
-  if (policy.data) return { icon: Lock, label: t.onlyWithAccess };
+  if (collection?.personal) return { icon: UserIcon, label: t.onlyYou };
+  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: BuildingIcon, label: t.allMembers({ workspace: workspace.displayName }) };
+  if (policy.data) return { icon: LockIcon, label: t.onlyWithAccess };
   const name = collection?.displayName || base.data?.displayName;
-  return { icon: Lock, label: name ? t.withAccessTo({ name }) : t.withAccess };
+  return { icon: LockIcon, label: name ? t.withAccessTo({ name }) : t.withAccess };
 }
 
 /** Who reads what's in a collection or one of its folders (preview `whoCanSee(kb, folder)`): the nearest folder with its own access decides, else the collection. */
-export function useWhoCanSeeAt(collection: Item | undefined, index: FolderIndex | undefined, folder: string | null | undefined): { icon: LucideIcon; label: string } {
+export function useWhoCanSeeAt(collection: Item | undefined, index: FolderIndex | undefined, folder: string | null | undefined): { icon: IconComponent; label: string } {
   const t = useMessages(knowledgeText).who;
   const base = useWhoCanSeeCollection(collection ? { id: resourceId(collection.name), displayName: collection.displayName } : null);
   const own = index && folder ? accessFolder(index, folder) : null;
-  return own ? { icon: Lock, label: t.onlyAdded({ folder: own.displayName ?? "" }) } : base;
+  return own ? { icon: LockIcon, label: t.onlyAdded({ folder: own.displayName ?? "" }) } : base;
 }
 
 /** Who can read a document: the audience of its collection. */
-export function useWhoCanSee(resource: Resource): { icon: LucideIcon; label: string } {
+export function useWhoCanSee(resource: Resource): { icon: IconComponent; label: string } {
   return useWhoCanSeeCollection(resource.base ? { id: resource.base.id, displayName: resource.base.displayName, personal: resource.isPersonal } : null);
 }
 

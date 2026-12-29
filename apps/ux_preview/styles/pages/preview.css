@@ -22,6 +22,7 @@
 /* What's marked, and stepping through it. */
 .pv-bar { display: flex; align-items: center; gap: 4px; min-height: 40px; padding: 4px 12px 4px 24px; border-bottom: 1px solid var(--separator); background: var(--surface); font-size: 13px; color: var(--muted); }
 .pv-bar__label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; color: var(--foreground); font-weight: 500; }
+.pv-bar__label > span:not(.pv-bar__where), .pv-bar__count { flex: none; white-space: nowrap; }
 .pv-bar__label .i { color: var(--warning); flex: none; }
 .pv-bar__count { margin-right: 4px; font-variant-numeric: tabular-nums; }
 

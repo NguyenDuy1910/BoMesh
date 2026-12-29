@@ -816,6 +816,21 @@ Use domain-native types for non-entity values: `BIGINT` for message sequence,
 `INT` for revisions/positions, `INTERVAL` for durations, and bounded strings
 for permission, role, connector, and status codes.
 
+### Statement shape
+
+A statement's text depends only on its shape, never on its values: SQLAlchemy,
+asyncpg and PostgreSQL each reuse what they prepared for a text they have seen,
+and a permission check runs on every request. CTE and alias names are fixed or
+anonymous (a random name makes every statement new). Walks over the item tree
+alias `items` with `item_node` (`bomesh/iam/authorizer.py`), which carries only
+the columns a walk reads. Counts over a filtered set join the matching
+documents instead of testing `IN`: computed states make their estimate too low,
+and the semi-join PostgreSQL then picks compares every row with every document.
+
+A scheme's `unpublishedChanges` compares all of its concepts with the published
+version, so a process keeps the count until the scheme's `updated_at` moves;
+every write to its concepts, labels, relations and groups moves it.
+
 ## Index review
 
 Indexes follow known access paths, not every foreign key:

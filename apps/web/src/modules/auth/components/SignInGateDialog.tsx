@@ -2,11 +2,11 @@
 
 import { Button, Modal } from "@heroui/react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { LogIn, UserPlus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Callout } from "@/components/ui/Callout";
+import { LogInIcon, UserPlusIcon } from "@/components/ui/icons";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { toast } from "@/components/ui/Toast";
 import type { Messages } from "@/i18n/messages";
@@ -228,7 +228,7 @@ export function SignInGateDialog() {
               <Modal.Header>
                 <div className="row gap-12">
                   <Modal.Icon className="au-reauth__icon">
-                    <UserPlus className="i" aria-hidden />
+                    <UserPlusIcon className="i" aria-hidden />
                   </Modal.Icon>
                   <div className="grow">
                     <Modal.Heading>{m.auth.gate.joinTitle({ workspace })}</Modal.Heading>
@@ -252,7 +252,7 @@ export function SignInGateDialog() {
               <Modal.Header>
                 <div className="row gap-12">
                   <Modal.Icon className="au-reauth__icon">
-                    <LogIn className="i" aria-hidden />
+                    <LogInIcon className="i" aria-hidden />
                   </Modal.Icon>
                   <div className="grow">
                     <Modal.Heading>{p?.mode === "plain" ? m.auth.signIn : m.auth.gate.title}</Modal.Heading>

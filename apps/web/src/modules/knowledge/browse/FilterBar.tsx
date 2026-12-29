@@ -2,9 +2,9 @@
 
 import { Button, Checkbox, Drawer, Popover, Pressable, Radio, RadioGroup } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, SlidersHorizontal, X, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { ChevronDownIcon, type IconComponent, SlidersIcon, XIcon } from "@/components/ui/icons";
 import { browseText } from "@/i18n/messages/browse";
 import { fmtNum, plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -124,7 +124,7 @@ const LiveCount = ({ total }: { total: number }) => (
 );
 
 /** A filter button (preview `popBtn`) opening its light popover of choices; the popover stays open while ticking. */
-function FilterPopover({ label, title, set, className, icon: Icon, footer, children }: { label: ReactNode; title: string; set: boolean; className?: string; icon?: LucideIcon; footer: ReactNode; children: ReactNode }) {
+function FilterPopover({ label, title, set, className, icon: Icon, footer, children }: { label: ReactNode; title: string; set: boolean; className?: string; icon?: IconComponent; footer: ReactNode; children: ReactNode }) {
   const close = useMessages(browseText).close;
   return (
     <Popover>
@@ -132,7 +132,7 @@ function FilterPopover({ label, title, set, className, icon: Icon, footer, child
         <button type="button" className={clsx("filter-button", set && "is-set", className)}>
           {Icon ? <Icon className="i" aria-hidden /> : null}
           <span className="truncate">{label}</span>
-          <ChevronDown className="i" aria-hidden />
+          <ChevronDownIcon className="i" aria-hidden />
         </button>
       </Pressable>
       <Popover.Content placement="bottom start" className="cat-popover">
@@ -140,7 +140,7 @@ function FilterPopover({ label, title, set, className, icon: Icon, footer, child
           <div className="popover__header">
             <Popover.Heading className="popover__title">{title}</Popover.Heading>
             <Button slot="close" isIconOnly size="sm" variant="ghost" aria-label={close} className="popover__close">
-              <X aria-hidden />
+              <XIcon aria-hidden />
             </Button>
           </div>
           <div className="popover__body">{children}</div>
@@ -244,9 +244,9 @@ export function FilterBar({ p, options, onApply, facets, total, own }: FilterBar
         ) : null}
       </div>
       <button type="button" className={clsx("filter-button cat-fb-all", nAll > 0 && "is-set")} aria-haspopup="dialog" onClick={() => setSheet(true)}>
-        <SlidersHorizontal className="i" aria-hidden />
+        <SlidersIcon className="i" aria-hidden />
         <span className="truncate">{nAll ? t.allCount(nAll) : t.all}</span>
-        <ChevronDown className="i" aria-hidden />
+        <ChevronDownIcon className="i" aria-hidden />
       </button>
 
       <Drawer.Backdrop isOpen={sheet} onOpenChange={setSheet}>

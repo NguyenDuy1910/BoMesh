@@ -1,9 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import { List as ListIcon, Tag } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { ListIcon, TagIcon } from "@/components/ui/icons";
 import { overviewText } from "@/i18n/messages/overview";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -74,7 +74,7 @@ export function useSetupSteps(overview: WorkspaceOverview | undefined): SetupSte
       // Named by what's actually missing (preview `X.setupNext`): concepts without a definition can't be told apart.
       next: bare.length
         ? {
-            icon: Tag,
+            icon: TagIcon,
             title: t.taxonomy.bare(bare.length),
             desc: t.taxonomy.bareDesc,
             href: taxonomyHref(resourceKey(schemeOfConcept(firstBare)), { node: resourceKey(firstBare) }),

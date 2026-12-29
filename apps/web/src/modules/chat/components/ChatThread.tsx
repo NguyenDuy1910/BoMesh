@@ -3,7 +3,6 @@
 import { Button, Skeleton, Tooltip } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { MessageSquare, RotateCcw, Share, Users, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +13,7 @@ import { confirm } from "@/components/ui/Confirm";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { FileIcon } from "@/components/ui/FileIcon";
+import { MessageIcon, RetryIcon, ShareIcon, UsersIcon, XIcon } from "@/components/ui/icons";
 import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { Tip } from "@/components/ui/Tip";
 import { toast } from "@/components/ui/Toast";
@@ -407,7 +407,7 @@ export function ChatThread({ id }: { id: string }) {
             </span>
             <Tooltip>
               <button type="button" className="wk-chip__x" aria-label={t.thread.stopEditing({ name: targetName })} onClick={() => setPanel((p) => (p ? { ...p, ctxOff: true } : p))}>
-                <X className="i i-xs" aria-hidden />
+                <XIcon className="i i-xs" aria-hidden />
               </button>
               <Tooltip.Content>{t.thread.askOther}</Tooltip.Content>
             </Tooltip>
@@ -423,12 +423,12 @@ export function ChatThread({ id }: { id: string }) {
       <div className="page">
         <PageChrome title={msg.nav.notFound} />
         <EmptyState
-          icon={MessageSquare}
+          icon={MessageIcon}
           title={t.thread.unavailableTitle}
           description={t.thread.unavailableDescription}
           actions={
             <Button variant="primary" onPress={() => router.push("/chat")}>
-              <MessageSquare className="i" aria-hidden />
+              <MessageIcon className="i" aria-hidden />
               {msg.nav.newChat}
             </Button>
           }
@@ -439,7 +439,7 @@ export function ChatThread({ id }: { id: string }) {
 
   const shareButton = (
     <Button variant="ghost" size="sm" onPress={() => setSharing(true)}>
-      {share ? <Users className="i" aria-hidden /> : <Share className="i" aria-hidden />}
+      {share ? <UsersIcon className="i" aria-hidden /> : <ShareIcon className="i" aria-hidden />}
       {share ? t.thread.shared : t.thread.share}
     </Button>
   );
@@ -469,7 +469,7 @@ export function ChatThread({ id }: { id: string }) {
         <div key={row.key} className="chat-stopped">
           <span>{t.thread.unanswered}</span>
           <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => send({ message: row.text, replaceFromMessage: row.question })}>
-            <RotateCcw className="i" aria-hidden />
+            <RetryIcon className="i" aria-hidden />
             {t.thread.answerNow}
           </Button>
         </div>

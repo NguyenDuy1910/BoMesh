@@ -2,10 +2,10 @@
 
 import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
 import clsx from "clsx";
-import { Plus, Shield } from "lucide-react";
 import { Fragment, useState, type KeyboardEvent } from "react";
 
 import { ChoiceGroup, EmptyState, Gate, ItemIcon, SkeletonRows, Tick, toast } from "@/components/ui";
+import { PlusIcon, ShieldIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
@@ -52,7 +52,7 @@ export function RolesTab({
   const [focus, setFocus] = useState<string | null>(null);
 
   return (
-    <Gate query={query} skeleton={<SkeletonRows rows={5} />} isEmpty={(d) => !d.roles.length} empty={<EmptyState icon={Shield} boxed title={t.roles.emptyTitle} description={t.roles.emptyDescription} />}>
+    <Gate query={query} skeleton={<SkeletonRows rows={5} />} isEmpty={(d) => !d.roles.length} empty={<EmptyState icon={ShieldIcon} boxed title={t.roles.emptyTitle} description={t.roles.emptyDescription} />}>
       {(dir) => {
         if (!ready) return <SkeletonRows rows={5} />;
         const roles = dir.roles;
@@ -83,7 +83,7 @@ export function RolesTab({
                       {roles.map((r) => (
                         <th key={r.name} scope="col" className={clsx("table__column ppl-mx__role", r === shown && "is-focus")}>
                           <div className="ppl-mx__head">
-                            <ItemIcon icon={Shield} tone={roleTone(roles, r.name)} size="sm" />
+                            <ItemIcon icon={ShieldIcon} tone={roleTone(roles, r.name)} size="sm" />
                             <button type="button" className="ppl-mx__name" onClick={() => open(r.name)}>
                               <span className="truncate" translate={r.builtIn ? undefined : "no"}>
                                 {r.label}
@@ -188,7 +188,7 @@ function CreateRoleDialog({ dir, switches, onClose, onCreated }: { dir: Director
       onClose={onClose}
       guard={busy}
       size="lg"
-      icon={Shield}
+      icon={ShieldIcon}
       title={t.createRole.title}
       description={t.createRole.description}
       footerStart={t.createRole.footer}
@@ -198,7 +198,7 @@ function CreateRoleDialog({ dir, switches, onClose, onCreated }: { dir: Director
             {t.common.cancel}
           </Button>
           <Button variant="primary" isPending={busy} onPress={() => void save()}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.createRole.create}
           </Button>
         </>

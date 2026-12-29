@@ -2,10 +2,10 @@
 
 import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { LogIn, Pause, Play, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { Callout, Disclosure, EmptyState, KeyValue, List, ListItem, StatusChip, UserAvatar, toast } from "@/components/ui";
+import { LogInIcon, PauseIcon, PlayIcon, TrashIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { fmtDate, rel, relInline } from "@/lib/format";
@@ -39,10 +39,10 @@ export function MemberDrawer({ dir, memberId, onClose }: { dir: Directory | unde
   const menu: MenuAction[] = [];
   if (person && dir && can("members.delete")) {
     if (person.state !== "SUSPENDED" && !accountGuard(person, dir.admins, dir.self, "suspend")) {
-      menu.push({ id: "suspend", label: t.memberDrawer.suspend, icon: Pause, onAction: () => void actions.suspend([person]) });
+      menu.push({ id: "suspend", label: t.memberDrawer.suspend, icon: PauseIcon, onAction: () => void actions.suspend([person]) });
     }
     if (!accountGuard(person, dir.admins, dir.self, "remove")) {
-      menu.push({ id: "remove", label: t.memberDrawer.removeFromWorkspace, icon: Trash2, danger: true, sep: menu.length > 0, onAction: () => void actions.remove(person, onClose) });
+      menu.push({ id: "remove", label: t.memberDrawer.removeFromWorkspace, icon: TrashIcon, danger: true, sep: menu.length > 0, onAction: () => void actions.remove(person, onClose) });
     }
   }
   const lastActive = person?.member.lastActiveTime;
@@ -178,7 +178,7 @@ function MemberBody({ person, dir, onReactivate, onRole }: { person: Person; dir
             actions={
               can("members.delete") ? (
                 <Button variant="secondary" size="sm" onPress={onReactivate}>
-                  <Play className="i" aria-hidden />
+                  <PlayIcon className="i" aria-hidden />
                   {t.memberDrawer.reactivate}
                 </Button>
               ) : undefined
@@ -211,7 +211,7 @@ function MemberBody({ person, dir, onReactivate, onRole }: { person: Person; dir
         </DrawerSection>
       ) : null}
       <section className="drawer__section">
-        <Disclosure icon={LogIn} title={t.memberDrawer.signInDetails} summary={t.memberDrawer.joined({ date: fmtDate(person.member.joinTime) })}>
+        <Disclosure icon={LogInIcon} title={t.memberDrawer.signInDetails} summary={t.memberDrawer.joined({ date: fmtDate(person.member.joinTime) })}>
           <KeyValue
             pairs={[
               [

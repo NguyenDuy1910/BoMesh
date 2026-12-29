@@ -1,12 +1,21 @@
 "use client";
 
 import { Button, Modal } from "@heroui/react";
-import { ArrowUpRight, ChevronDown, ChevronUp, Download, Lock, Quote, Search, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  ArrowUpRightIcon,
+  AskIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  DownloadIcon,
+  LockIcon,
+  QuoteIcon,
+  SearchIcon,
+} from "@/components/ui/icons";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { ApiError, resourceId } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
@@ -125,7 +134,7 @@ function ReadingBar({
     return (
       <div className="pv-bar">
         <span className="pv-bar__label">
-          <Quote className="i i-sm" aria-hidden />
+          <QuoteIcon className="i i-sm" aria-hidden />
           <span>{t.cited}</span>
           {where ? (
             <span className="pv-bar__where truncate" translate="no">
@@ -138,8 +147,8 @@ function ReadingBar({
         {citations.length > 1 ? (
           <>
             <span className="pv-bar__count num">{t.passage({ at: index + 1, total: citations.length })}</span>
-            <IconButton icon={ChevronUp} tip={t.previousPassage} size="sm" isDisabled={index === 0} onPress={() => onStep(-1)} />
-            <IconButton icon={ChevronDown} tip={t.nextPassage} size="sm" isDisabled={index >= citations.length - 1} onPress={() => onStep(1)} />
+            <IconButton icon={ChevronUpIcon} tip={t.previousPassage} size="sm" isDisabled={index === 0} onPress={() => onStep(-1)} />
+            <IconButton icon={ChevronDownIcon} tip={t.nextPassage} size="sm" isDisabled={index >= citations.length - 1} onPress={() => onStep(1)} />
           </>
         ) : null}
       </div>
@@ -150,15 +159,15 @@ function ReadingBar({
   return (
     <div className="pv-bar">
       <span className="pv-bar__label">
-        <Search className="i i-sm" aria-hidden />
+        <SearchIcon className="i i-sm" aria-hidden />
         <span className="truncate">{t.matches({ q: show.q })}</span>
       </span>
       <span className="grow" />
       <span className="pv-bar__count num" aria-live="polite">
         {total ? `${at + 1}/${total}` : t.noMatches}
       </span>
-      <IconButton icon={ChevronUp} tip={t.previousMatch} size="sm" isDisabled={total < 2} onPress={() => onHit(-1)} />
-      <IconButton icon={ChevronDown} tip={t.nextMatch} size="sm" isDisabled={total < 2} onPress={() => onHit(1)} />
+      <IconButton icon={ChevronUpIcon} tip={t.previousMatch} size="sm" isDisabled={total < 2} onPress={() => onHit(-1)} />
+      <IconButton icon={ChevronDownIcon} tip={t.nextMatch} size="sm" isDisabled={total < 2} onPress={() => onHit(1)} />
     </div>
   );
 }
@@ -192,7 +201,7 @@ function LockedPreview({ show, onClose }: { show: Showing; onClose: () => void }
           <Modal.CloseTrigger aria-label={t.common.close} />
           <Modal.Header>
             <span className="modal__icon">
-              <Lock className="i" aria-hidden />
+              <LockIcon className="i" aria-hidden />
             </span>
             <Modal.Heading>{t.common.unavailable}</Modal.Heading>
             <p className="modal__description">{t.common.unavailableDescription}</p>
@@ -328,18 +337,18 @@ export function DocumentPreview({ request, onClose }: { request: PreviewRequest;
           <Modal.Footer>
             {r ? (
               <Button variant="ghost" className="pv-act" aria-label={t.common.download} onPress={() => void ops.download(r)}>
-                <Download className="i" aria-hidden />
+                <DownloadIcon className="i" aria-hidden />
                 <span>{t.common.download}</span>
               </Button>
             ) : null}
             {r?.readable ? (
               <Button variant="secondary" className="pv-act" aria-label={t.common.askAboutDocument} onPress={() => open(askHref(show.item))}>
-                <Sparkles className="i" aria-hidden />
+                <AskIcon className="i" aria-hidden />
                 <span>{t.common.askAboutDocument}</span>
               </Button>
             ) : null}
             <Button variant="primary" onPress={() => open(href)}>
-              <ArrowUpRight className="i" aria-hidden />
+              <ArrowUpRightIcon className="i" aria-hidden />
               {t.preview.openFull}
             </Button>
           </Modal.Footer>

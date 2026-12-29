@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, buttonVariants, Dropdown, Label } from "@heroui/react";
-import { AlertTriangle, BookOpen, Building2, Clock, Ellipsis, Files, Link, Plug, Upload } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -11,6 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { Page } from "@/components/ui/Page";
 import { ContextBar } from "@/components/ui/ContextBar";
+import { AlertIcon, BookIcon, BuildingIcon, ClockIcon, FilesIcon, LinkIcon, MoreIcon, PlugIcon, UploadIcon } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionTabs, type SectionTab } from "@/components/ui/SectionTabs";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
@@ -83,7 +83,7 @@ function Unavailable() {
     <Page>
       <PageChrome crumbs={[studio, { label: t.unavailable }]} />
       <EmptyState
-        icon={BookOpen}
+        icon={BookIcon}
         boxed
         title={t.unavailableTitle}
         description={t.unavailableDescription}
@@ -136,7 +136,7 @@ function CollectionDetail({ collection }: { collection: Item }) {
       <div className="mb-12">
         <Callout
           tone={m ? "warning" : "accent"}
-          icon={m ? AlertTriangle : Clock}
+          icon={m ? AlertIcon : ClockIcon}
           title={[n && t.inReview(n), m && t.failed(m)].filter(Boolean).join(" · ")}
           actions={
             <>
@@ -158,23 +158,23 @@ function CollectionDetail({ collection }: { collection: Item }) {
 
   // Rare actions only: contents, access and archiving live in their own tabs, so they aren't repeated here.
   const menu = [
-    ...(reviewer ? [{ id: "docs", label: t.openInDocuments, icon: Files, run: () => router.push(docsHref) }] : []),
-    { id: "browse", label: t.openInKnowledge, icon: BookOpen, run: () => router.push(browseHref) },
-    ...(can("sources.create") && tab !== "sources" ? [{ id: "source", label: t.addSource, icon: Plug, run: () => router.push(collectionHref(collection.name, "sources")) }] : []),
-    { id: "link", label: t.copyLink, icon: Link, run: () => void copyShareLink(collection.name ?? "") },
+    ...(reviewer ? [{ id: "docs", label: t.openInDocuments, icon: FilesIcon, run: () => router.push(docsHref) }] : []),
+    { id: "browse", label: t.openInKnowledge, icon: BookIcon, run: () => router.push(browseHref) },
+    ...(can("sources.create") && tab !== "sources" ? [{ id: "source", label: t.addSource, icon: PlugIcon, run: () => router.push(collectionHref(collection.name, "sources")) }] : []),
+    { id: "link", label: t.copyLink, icon: LinkIcon, run: () => void copyShareLink(collection.name ?? "") },
   ];
 
   const actions = (
     <>
       {targets.data.some((t) => t.name === collection.name) ? (
         <Button variant="primary" onPress={() => openContribute({ collection: collection.name, folder: folder ? folder : undefined })}>
-          <Upload className="i" aria-hidden />
+          <UploadIcon className="i" aria-hidden />
           {t.addDocuments}
         </Button>
       ) : null}
       <Dropdown>
         <Button isIconOnly variant="ghost" aria-label={t.more} className="button--muted">
-          <Ellipsis aria-hidden />
+          <MoreIcon aria-hidden />
         </Button>
         <Dropdown.Popover placement="bottom end">
           <Dropdown.Menu aria-label={t.actionsFor({ name })} onAction={(key) => menu.find((x) => x.id === key)?.run()}>
@@ -200,7 +200,7 @@ function CollectionDetail({ collection }: { collection: Item }) {
         {ownerUnit && ownerUnit !== name ? (
           <span className="kb-head__meta">
             <span className="row gap-4 t-sm muted">
-              <Building2 className="i i-sm" aria-hidden />
+              <BuildingIcon className="i i-sm" aria-hidden />
               {ownerUnit}
             </span>
           </span>

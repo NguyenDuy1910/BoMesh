@@ -1,13 +1,13 @@
 "use client";
 
 import { Button, Tooltip } from "@heroui/react";
-import { Bell, CheckCheck, CheckCircle2, Settings, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { openPreferences } from "@/components/shell/overlays";
 import { EmptyState, IconButton, ItemIcon, LinkButton, List, ListItem, SkeletonRows, toast } from "@/components/ui";
+import { BellIcon, CheckCheckIcon, CheckCircleIcon, SettingsIcon, XIcon } from "@/components/ui/icons";
 import { inboxText } from "@/i18n/messages/inbox";
 import { errorMessage } from "@/lib/api/client";
 import { fmtDateTime, rel } from "@/lib/format";
@@ -50,7 +50,7 @@ export function InboxBell() {
           data-tour="inbox"
           onPress={toggleInbox}
         >
-          <Bell className="i" aria-hidden />
+          <BellIcon className="i" aria-hidden />
           {unread ? (
             <span className="topbar-bell__badge" aria-hidden>
               {unread > 9 ? "9+" : unread}
@@ -174,7 +174,7 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
     <>
       <div className="popover__header">
         <h2 className="popover__title">{t.title}</h2>
-        {sheet ? null : <IconButton icon={X} tip={t.close} size="sm" onPress={() => onClose(true)} />}
+        {sheet ? null : <IconButton icon={XIcon} tip={t.close} size="sm" onPress={() => onClose(true)} />}
       </div>
       <div className="popover__body">
         <div className="inbox-pop">
@@ -183,7 +183,7 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
           ) : query.isError ? (
             <EmptyState compact tone="danger" title={t.loadFailed} description={errorMessage(query.error)} actions={<Button size="sm" onPress={() => void query.refetch()}>{t.retry}</Button>} />
           ) : !all.length ? (
-            <EmptyState compact icon={CheckCircle2} tone="success" title={t.caughtUpTitle} description={caughtUp} />
+            <EmptyState compact icon={CheckCircleIcon} tone="success" title={t.caughtUpTitle} description={caughtUp} />
           ) : !needs.length ? (
             list(updates)
           ) : (
@@ -206,7 +206,7 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
       <div className="popover__footer">
         <span className="grow">
           <LinkButton
-            icon={Settings}
+            icon={SettingsIcon}
             onPress={() => {
               onClose(false);
               openPreferences("notifications");
@@ -217,7 +217,7 @@ function InboxPanel({ sheet, onClose }: { sheet: boolean; onClose: (refocus: boo
         </span>
         {unread ? (
           <Button size="sm" variant="ghost" onPress={markAll} isPending={m.markAllRead.isPending}>
-            <CheckCheck className="i" aria-hidden />
+            <CheckCheckIcon className="i" aria-hidden />
             {t.markAll}
           </Button>
         ) : null}
@@ -306,7 +306,7 @@ function InboxRow({ notification: n, view, onClose }: { notification: Notificati
       }
       actions={
         <span className="reveal-on-hover">
-          <IconButton icon={X} tip={t.dismiss} size="sm" onPress={dismiss} />
+          <IconButton icon={XIcon} tip={t.dismiss} size="sm" onPress={dismiss} />
         </span>
       }
     />

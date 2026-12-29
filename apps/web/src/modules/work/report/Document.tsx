@@ -1,10 +1,20 @@
 "use client";
 
 import { Button, Dropdown, Label, Separator, Spinner } from "@heroui/react";
-import { ArrowDown, ArrowUp, CornerDownRight, Hash, MoreHorizontal, Pencil, Plus, RefreshCw, Sparkles, Trash2 } from "lucide-react";
 import { Fragment, memo, useEffect, useRef, useState, type CSSProperties, type Key, type ReactNode } from "react";
 
 import { EmptyState, IconButton, LinkButton } from "@/components/ui";
+import {
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CornerDownRightIcon,
+  HashIcon,
+  MoreIcon,
+  PencilIcon,
+  PlusIcon,
+  RefreshIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 
 import { AddRow, BlockView } from "./Blocks";
 import { anchors, useLayout, useMarks, useNumbers, useReview, useTools } from "./context";
@@ -147,7 +157,7 @@ function CoverSheet() {
       {canEdit ? (
         <div className="rp-sheet__act">
           <Button size="sm" variant="secondary" onPress={() => setUi({ tab: "cover", drawer: "panel" })}>
-            <Pencil className="i" aria-hidden />
+            <PencilIcon className="i" aria-hidden />
             {t.doc.editCover}
           </Button>
         </div>
@@ -229,7 +239,7 @@ function Abbreviations() {
                   <td>{canEdit ? <CellField value={a.meaning} label={`${meaning} ${i + 1}`} onCommit={(text) => store(list.map((x, j) => (j === i ? { ...x, meaning: text } : x)))} /> : a.meaning}</td>
                   {canEdit ? (
                     <td className="rp-grid__act">
-                      <IconButton icon={Trash2} tip={t.doc.removeAbbreviation(a.short)} size="sm" onPress={() => store(list.filter((_, j) => j !== i))} />
+                      <IconButton icon={TrashIcon} tip={t.doc.removeAbbreviation(a.short)} size="sm" onPress={() => store(list.filter((_, j) => j !== i))} />
                     </td>
                   ) : null}
                 </tr>
@@ -267,7 +277,7 @@ function NewAbbreviation({ onAdd, taken }: { onAdd: (entry: { short: string; mea
       <input className="input" value={short} aria-label={shortLabel} placeholder={shortLabel} translate="no" onChange={(e) => setShort(e.target.value)} />
       <input className="input grow" value={meaning} aria-label={meaningLabel} placeholder={meaningLabel} translate="no" onChange={(e) => setMeaning(e.target.value)} />
       <Button size="sm" variant="secondary" type="submit" isDisabled={!clean || taken.includes(clean)}>
-        <Plus className="i" aria-hidden />
+        <PlusIcon className="i" aria-hidden />
         {t.doc.addAbbreviation}
       </Button>
     </form>
@@ -421,42 +431,42 @@ function SectionMenu({ section: s, canUp, canDown, busy }: Pick<HeadProps, "sect
   const hasText = s.blocks.length > 0;
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.heading.more} size="sm" showTip={false} className="rp-head__more" />
+      <IconButton icon={MoreIcon} tip={t.heading.more} size="sm" showTip={false} className="rp-head__more" />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.heading.more} onAction={onAction} disabledKeys={disabled}>
           <Dropdown.Item id="write" textValue={hasText ? t.heading.writeAgain : t.heading.write}>
-            {hasText ? <RefreshCw className="i" aria-hidden /> : <Sparkles className="i" aria-hidden />}
+            {hasText ? <RefreshIcon className="i" aria-hidden /> : <PencilIcon className="i" aria-hidden />}
             <Label>{hasText ? t.heading.writeAgain : t.heading.write}</Label>
           </Dropdown.Item>
           <Separator />
           <Dropdown.Item id="up" textValue={t.heading.moveUp}>
-            <ArrowUp className="i" aria-hidden />
+            <ArrowUpIcon className="i" aria-hidden />
             <Label>{t.heading.moveUp}</Label>
           </Dropdown.Item>
           <Dropdown.Item id="down" textValue={t.heading.moveDown}>
-            <ArrowDown className="i" aria-hidden />
+            <ArrowDownIcon className="i" aria-hidden />
             <Label>{t.heading.moveDown}</Label>
           </Dropdown.Item>
           <Separator />
           <Dropdown.Item id="below" textValue={s.level === 1 ? t.heading.addChapter : t.heading.addBelow}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             <Label>{s.level === 1 ? t.heading.addChapter : t.heading.addBelow}</Label>
           </Dropdown.Item>
           {s.level < 3 ? (
             <Dropdown.Item id="child" textValue={t.heading.addChild}>
-              <CornerDownRight className="i" aria-hidden />
+              <CornerDownRightIcon className="i" aria-hidden />
               <Label>{t.heading.addChild}</Label>
             </Dropdown.Item>
           ) : null}
           {s.heading.appendix ? null : (
             <Dropdown.Item id="number" textValue={s.numbered ? t.heading.numberOff : t.heading.numberOn}>
-              <Hash className="i" aria-hidden />
+              <HashIcon className="i" aria-hidden />
               <Label>{s.numbered ? t.heading.numberOff : t.heading.numberOn}</Label>
             </Dropdown.Item>
           )}
           <Separator />
           <Dropdown.Item id="delete" textValue={t.heading.delete} variant="danger">
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             <Label>{t.heading.delete}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
@@ -551,7 +561,7 @@ function SectionSheet({ writing, ...head }: HeadProps & { writing: boolean }) {
                     if (now) void run(`Write: ${sectionIndexAt(now, map(s.heading.start))}`);
                   }}
                 >
-                  <Sparkles className="i" aria-hidden />
+                  <PencilIcon className="i" aria-hidden />
                   {t.heading.write}
                 </Button>
               ) : null}
@@ -685,14 +695,14 @@ export const ReportDocument = memo(function ReportDocument({ writingIndex }: { w
       {sections.length ? null : (
         <article className="rp-sheet">
           <EmptyState
-            icon={Pencil}
+            icon={PencilIcon}
             title={t.doc.noSections}
             description={canEdit ? t.doc.noSectionsText : undefined}
             compact
             actions={
               canEdit ? (
                 <Button variant="primary" onPress={addFirst}>
-                  <Plus className="i" aria-hidden />
+                  <PlusIcon className="i" aria-hidden />
                   {t.contents.addChapter}
                 </Button>
               ) : undefined
@@ -717,7 +727,7 @@ export const ReportDocument = memo(function ReportDocument({ writingIndex }: { w
       {canEdit && sections.length ? (
         <div className="rp-doc__foot">
           <Button variant="ghost" size="sm" onPress={addFirst}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.contents.addChapter}
           </Button>
         </div>

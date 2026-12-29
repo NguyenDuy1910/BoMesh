@@ -1,10 +1,10 @@
 "use client";
 
 import { Modal } from "@heroui/react";
-import { Clock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { ClockIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { shellText } from "@/i18n/messages/shell";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -40,7 +40,7 @@ export function SessionExpiredDialog({ session }: { session: StoredSession | nul
           <Modal.Header>
             <div className="row gap-12">
               <Modal.Icon className="au-reauth__icon">
-                <Clock className="i" aria-hidden />
+                <ClockIcon className="i" aria-hidden />
               </Modal.Icon>
               <div className="grow">
                 <Modal.Heading>{t.sessionExpired.title}</Modal.Heading>

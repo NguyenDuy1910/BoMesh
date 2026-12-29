@@ -3,7 +3,6 @@
 import { Button, Spinner } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ChevronRight, GitCompare, History, Maximize2, Pencil, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { artifactsText } from "@/i18n/messages/artifacts";
@@ -12,6 +11,7 @@ import { fmtSize, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { Callout, confirm, EmptyState, ErrorState, FileIcon, IconButton, SectionTabs, SkeletonRows, toast } from "@/components/ui";
+import { ChevronRightIcon, ExpandIcon, GitCompareIcon, HistoryIcon, PencilIcon, XIcon } from "@/components/ui/icons";
 import { ContentView } from "@/modules/knowledge/content/ContentView";
 
 import { commitArtifact, deleteRevision, rollbackRevision, type Artifact } from "../api";
@@ -53,7 +53,7 @@ export function FilePanel({ artifact: artifactRef, onClose }: FilePanelProps) {
       <aside className="split__panel split__panel--wide wk-panel" aria-label={t.file.file}>
         <div className="panel__header wk-head">
           <h2 className="panel__title">{artifactQ.isError ? t.file.file : t.file.loading}</h2>
-          <IconButton icon={X} tip={t.file.close} size="sm" onPress={onClose} />
+          <IconButton icon={XIcon} tip={t.file.close} size="sm" onPress={onClose} />
         </div>
         <div className="panel__body wk-body">
           {artifactQ.isError ? (
@@ -219,18 +219,18 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
   else if (!current) {
     body =
       artifact.state === "GENERATING" ? (
-        <EmptyState icon={History} title={t.panel.generating.title} description={t.panel.generating.description} compact />
+        <EmptyState icon={HistoryIcon} title={t.panel.generating.title} description={t.panel.generating.description} compact />
       ) : versionsQ.isPending ? (
         <SkeletonRows rows={6} />
       ) : (
-        <EmptyState icon={History} title={t.panel.empty.title} description={artifact.state === "FAILED" ? t.panel.empty.failed : t.panel.empty.nothing} compact />
+        <EmptyState icon={HistoryIcon} title={t.panel.empty.title} description={artifact.state === "FAILED" ? t.panel.empty.failed : t.panel.empty.nothing} compact />
       );
   } else if (tab === "history") {
     body = <FileHistory artifact={artifact} versions={versions} current={current.n} canRestore={isOwner && !busy} onView={(n) => void go({ rev: n, tab: "preview" })} onRestore={(n) => void restore(n)} />;
   } else if (tab === "changes") {
     body = !previous ? (
       <EmptyState
-        icon={GitCompare}
+        icon={GitCompareIcon}
         title={t.panel.firstVersion.title}
         description={sheet ? t.panel.firstVersion.sheet : t.panel.firstVersion.doc}
         compact
@@ -303,7 +303,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
           />
         ) : null}
         <IconButton
-          icon={full ? ChevronRight : Maximize2}
+          icon={full ? ChevronRightIcon : ExpandIcon}
           tip={full ? t.panel.narrower : t.panel.wider}
           size="sm"
           className="hide-md"
@@ -322,7 +322,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
           onRename={() => setDialog("rename")}
           onShowInConversation={showInConversation}
         />
-        <IconButton icon={X} tip={t.file.close} size="sm" onPress={() => void leaveEdit().then((ok) => ok && onClose())} />
+        <IconButton icon={XIcon} tip={t.file.close} size="sm" onPress={() => void leaveEdit().then((ok) => ok && onClose())} />
       </div>
 
       <div className="wk-tabs">
@@ -338,7 +338,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
         />
         {canEdit ? (
           <Button size="sm" variant="ghost" isDisabled={busy} onPress={() => setEditing(true)}>
-            <Pencil aria-hidden />
+            <PencilIcon aria-hidden />
             {t.panel.edit}
           </Button>
         ) : null}
@@ -348,7 +348,7 @@ function LoadedPanel({ ws, artifact, isOwner, onClose }: { ws: string; artifact:
         {oldVersion ? (
           <div className="mb-12">
             <Callout
-              icon={History}
+              icon={HistoryIcon}
               title={t.panel.viewingOld({ n: current.n, total: versions.length })}
               actions={
                 <>
@@ -405,7 +405,7 @@ function Withheld() {
 
 function NoPreview() {
   const t = useMessages(artifactsText);
-  return <EmptyState icon={History} title={t.panel.noPreview.title} description={t.panel.noPreview.description} compact />;
+  return <EmptyState icon={HistoryIcon} title={t.panel.noPreview.title} description={t.panel.noPreview.description} compact />;
 }
 
 function PreviewBody({
@@ -464,7 +464,7 @@ function ChangesBody({ item, after, before }: { item: string; after: VersionCont
         }
         if (after.structure && before.structure) return <StructureDiff item={item} before={before.structure} after={after.structure} />;
         if ((after.view === "markdown" || after.view === "text" || after.view === "csv") && !bothText) return <Withheld />;
-        return <EmptyState icon={GitCompare} title={t.panel.cantCompare.title} description={t.panel.cantCompare.description} compact />;
+        return <EmptyState icon={GitCompareIcon} title={t.panel.cantCompare.title} description={t.panel.cantCompare.description} compact />;
       }}
     </ContentState>
   );

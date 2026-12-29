@@ -1,19 +1,18 @@
 "use client";
 
-import { AlertTriangle, CheckCircle2, CircleDashed, Info, XCircle, type LucideIcon } from "lucide-react";
-
+import { AlertIcon, CheckCircleIcon, CircleDashedIcon, type IconComponent, InfoIcon, XCircleIcon } from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { useMessages } from "@/lib/i18n";
 import { openDocumentPreview } from "@/modules/knowledge/preview/store";
 
 import type { CheckLine, CheckState } from "../model";
 
-const CHECK_ICON: Record<CheckState, LucideIcon> = {
-  pass: CheckCircle2,
-  warn: AlertTriangle,
-  fail: XCircle,
-  info: Info,
-  wait: CircleDashed,
+const CHECK_ICON: Record<CheckState, IconComponent> = {
+  pass: CheckCircleIcon,
+  warn: AlertIcon,
+  fail: XCircleIcon,
+  info: InfoIcon,
+  wait: CircleDashedIcon,
 };
 
 /** Eligibility lines with numbered policy citations (preview `checkLines`); a number opens the source in the document preview. */

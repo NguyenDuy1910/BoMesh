@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Building2, ChevronRight, Pause, Play, Shield, User as UserIcon, Users } from "lucide-react";
 
 import { AdminHeader } from "@/components/admin";
 import {
@@ -25,6 +24,7 @@ import {
   UserAvatar,
   WorkspaceMark,
 } from "@/components/ui";
+import { BuildingIcon, ChevronRightIcon, PauseIcon, PlayIcon, ShieldIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { errorMessage } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -43,8 +43,8 @@ const PAGE = 50;
 
 function RoleChip({ role }: { role: User["platformRole"] }) {
   const t = useMessages(platformText);
-  if (role === "ADMIN") return <StatusChip label={t.roles.ADMIN} tone="accent" icon={Shield} size="sm" />;
-  if (role === "OPERATOR") return <StatusChip label={t.roles.OPERATOR} tone="default" icon={Shield} size="sm" />;
+  if (role === "ADMIN") return <StatusChip label={t.roles.ADMIN} tone="accent" icon={ShieldIcon} size="sm" />;
+  if (role === "OPERATOR") return <StatusChip label={t.roles.OPERATOR} tone="default" icon={ShieldIcon} size="sm" />;
   return null;
 }
 
@@ -141,12 +141,12 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
       title={self ? t.users.you(name) : name}
       description={u.email}
       headActions={
-        manage && !suspended ? <MoreMenu items={[{ id: "suspend", label: t.users.suspend, icon: Pause, danger: true, onAction: () => void actions.toggleSuspend(u) }]} /> : null
+        manage && !suspended ? <MoreMenu items={[{ id: "suspend", label: t.users.suspend, icon: PauseIcon, danger: true, onAction: () => void actions.toggleSuspend(u) }]} /> : null
       }
       footer={
         manage && suspended ? (
           <Button variant="primary" onPress={() => void actions.toggleSuspend(u)}>
-            <Play className="i" aria-hidden />
+            <PlayIcon className="i" aria-hidden />
             {t.users.reactivate}
           </Button>
         ) : null
@@ -180,7 +180,7 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
                 label={w.displayName}
                 description={<span className="mono">{workspaceUrl(w)}</span>}
                 meta={off ? t.users.membershipSuspended : roles.includes("roles/workspaceAdmin") ? t.users.membershipAdmin : t.users.membershipMember}
-                actions={<ChevronRight className="i i-sm muted" aria-hidden />}
+                actions={<ChevronRightIcon className="i i-sm muted" aria-hidden />}
                 href={`/p/workspaces?open=${lastSegment(w.name)}`}
               />
             ))}
@@ -188,7 +188,7 @@ function UserDrawer({ userId, onClose }: { userId: string | null; onClose: () =>
         ) : memberships.data?.hidden ? (
           <p className="t-sm muted">{t.users.notInYours}</p>
         ) : (
-          <EmptyState icon={Building2} title={t.users.noWorkspacesTitle} description={t.users.noWorkspacesDescription} compact boxed />
+          <EmptyState icon={BuildingIcon} title={t.users.noWorkspacesTitle} description={t.users.noWorkspacesDescription} compact boxed />
         )}
         {memberships.data?.hidden ? <p className="t-xs muted mt-8">{t.users.hiddenNote}</p> : null}
       </div>
@@ -234,7 +234,7 @@ export function UsersPage() {
         query={users}
         skeleton={<SkeletonRows rows={8} />}
         isEmpty={(data) => !filtered && !data.users?.length}
-        empty={<EmptyState icon={Users} title={t.users.emptyTitle} description={t.users.emptyDescription} boxed />}
+        empty={<EmptyState icon={UsersIcon} title={t.users.emptyTitle} description={t.users.emptyDescription} boxed />}
       >
         {(data) => {
           const rows = data.users ?? [];

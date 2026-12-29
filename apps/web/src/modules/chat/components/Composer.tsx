@@ -2,9 +2,9 @@
 
 import { Button, TextArea, Tooltip } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowUp, Square } from "lucide-react";
 import { memo, useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
+import { ArrowUpIcon, StopIcon } from "@/components/ui/icons";
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
 import { AttachMenu, AttachmentCard, type ComposerAttachments } from "@/modules/artifacts";
@@ -114,14 +114,14 @@ export const Composer = memo(function Composer({ draftKey, attachments, scope, o
           {stop ? (
             <Tooltip>
               <Button isIconOnly variant="tertiary" aria-label={stop.label} className="chat-composer__send" onPress={stop.run}>
-                <Square className="i" aria-hidden />
+                <StopIcon className="i" aria-hidden />
               </Button>
               <Tooltip.Content>{stop.label}</Tooltip.Content>
             </Tooltip>
           ) : (
             <Tooltip>
               <Button isIconOnly variant="primary" aria-label={t.common.send} id="chat-send" className="chat-composer__send" isDisabled={!canSend} onPress={send}>
-                <ArrowUp className="i" aria-hidden />
+                <ArrowUpIcon className="i" aria-hidden />
               </Button>
               <Tooltip.Content>{t.common.send}</Tooltip.Content>
             </Tooltip>

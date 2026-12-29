@@ -1,10 +1,22 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Activity, ArrowRight, BookOpen, Building2, Copy, Database, Lock, Shield, Trash2, Users, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 
 import { EditableTitle, EmptyState, IconButton, ItemIcon, LinkButton, List, ListItem, SwitchRow, Tick, UserAvatar, toast } from "@/components/ui";
+import {
+  ActivityIcon,
+  ArrowRightIcon,
+  BookIcon,
+  BuildingIcon,
+  CopyIcon,
+  DatabaseIcon,
+  type IconComponent,
+  LockIcon,
+  ShieldIcon,
+  TrashIcon,
+  UsersIcon,
+} from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -20,17 +32,17 @@ import { SideDrawer } from "./SideDrawer";
 const fail = (error: unknown) => toast(errorMessage(error), { tone: "danger" });
 
 /** Permission group marks (preview `PERM_GROUP_MARK`); a group without one gets a shield in its hashed tone. */
-const GROUP_MARKS: Readonly<Record<string, readonly [LucideIcon, CategoryTone]>> = {
-  Workspace: [Building2, "blue"],
-  People: [Users, "violet"],
-  Knowledge: [BookOpen, "teal"],
-  Sources: [Database, "amber"],
-  Activity: [Activity, "pink"],
+const GROUP_MARKS: Readonly<Record<string, readonly [IconComponent, CategoryTone]>> = {
+  Workspace: [BuildingIcon, "blue"],
+  People: [UsersIcon, "violet"],
+  Knowledge: [BookIcon, "teal"],
+  Sources: [DatabaseIcon, "amber"],
+  Activity: [ActivityIcon, "pink"],
 };
 
 /** A permission group's tinted icon tile, the same in the matrix bands and the role drawer. */
 export function PermissionGroupMark({ group }: { group: string }) {
-  const [icon, tone] = GROUP_MARKS[group] ?? [Shield, categoryTone(group)];
+  const [icon, tone] = GROUP_MARKS[group] ?? [ShieldIcon, categoryTone(group)];
   return <ItemIcon icon={icon} tone={tone} size="sm" />;
 }
 
@@ -96,7 +108,7 @@ export function RoleDrawer({
   if (!role) {
     return (
       <SideDrawer isOpen={isOpen} onClose={onClose} title={t.roleDrawer.deletedTitle}>
-        <EmptyState icon={Shield} compact title={t.roleDrawer.gone} />
+        <EmptyState icon={ShieldIcon} compact title={t.roleDrawer.gone} />
       </SideDrawer>
     );
   }
@@ -199,7 +211,7 @@ export function RoleDrawer({
     <SideDrawer
       isOpen={isOpen}
       onClose={onClose}
-      lead={<ItemIcon icon={Shield} tone={roleTone(dir.roles, role.name)} />}
+      lead={<ItemIcon icon={ShieldIcon} tone={roleTone(dir.roles, role.name)} />}
       title={edit ? <EditableTitle as="span" value={role.label} onCommit={rename} label={t.roleDrawer.rename} maxLength={40} /> : role.label}
       // An editable name marks its own text as content, so its "Rename role" label still localizes.
       contentTitle={!role.builtIn && !edit}
@@ -219,22 +231,22 @@ export function RoleDrawer({
           <span translate={role.builtIn ? undefined : "no"}>{role.description}</span>
         ) : undefined
       }
-      headActions={edit ? <IconButton icon={Trash2} tip={t.roleDrawer.delete} onPress={() => void remove()} /> : null}
+      headActions={edit ? <IconButton icon={TrashIcon} tip={t.roleDrawer.delete} onPress={() => void remove()} /> : null}
     >
       {role.builtIn ? (
         <div className="ppl-rd-note mb-16">
-          <Lock className="i i-sm" aria-hidden />
+          <LockIcon className="i i-sm" aria-hidden />
           <span className="grow">{t.roleDrawer.builtIn}</span>
           {manage ? (
             <Button size="sm" variant="secondary" onPress={() => void duplicate()}>
-              <Copy className="i" aria-hidden />
+              <CopyIcon className="i" aria-hidden />
               {t.roleDrawer.duplicate}
             </Button>
           ) : null}
         </div>
       ) : null}
       {n ? (
-        <LinkButton icon={ArrowRight} onPress={() => onShowMembers(role.name)}>
+        <LinkButton icon={ArrowRightIcon} onPress={() => onShowMembers(role.name)}>
           {t.roleDrawer.holders(n)}
         </LinkButton>
       ) : (
@@ -282,7 +294,7 @@ function BlockedDialog({ role, dir, onClose, onShowMembers }: { role: WorkspaceR
     <Dialog
       isOpen={Boolean(role)}
       onClose={onClose}
-      icon={Shield}
+      icon={ShieldIcon}
       tone="warning"
       title={t.roleDrawer.blockedTitle({ name: role?.label ?? "" })}
       description={t.roleDrawer.blockedDescription}
@@ -299,7 +311,7 @@ function BlockedDialog({ role, dir, onClose, onShowMembers }: { role: WorkspaceR
             }}
           >
             {t.roleDrawer.showMembers}
-            <ArrowRight className="i" aria-hidden />
+            <ArrowRightIcon className="i" aria-hidden />
           </Button>
         </>
       }

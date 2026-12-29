@@ -15,7 +15,7 @@ The knowledge map (`/knowledge/map`, opened from the map button in Knowledge's h
 ```text
 Knowledge map (page--canvas)
 ├── [W] Knowledge map                            [🖼 Map background] (tenant.manage) [✎ Edit structure] (editors of what the lens draws, top row)
-│       117 documents you can read · 12 top concepts · 9 not classified · 13 updated in the last 30 days
+│       117 documents you can read
 └── Atlas (fills the rest of the page)
     ┌ [⌕ Find in the map] 117 documents  Lĩnh vực ▾ │ ☰ Hide documents · ⇕ Expand all · ⇳ Collapse all · Go to ▾ ┐            ┌ Inspector ┐
     │                                                                                                                         │ (selected)│
@@ -103,7 +103,7 @@ Each workspace can show its own image behind the atlas, e.g. a campus illustrati
 - **Order inside a group**: overview-style titles first (Overview, Introduction, Giới thiệu, Tổng quan…), then the most opened (popular), then by title. No admin pick changes this order. Folders: curated order, then name.
 - **Levels** (Collections lens): each workspace names its levels once (Settings › Workspace setup › *Knowledge map levels*; Campus = Faculty, Academic department, Program group, Major, Administrative office, Forms; Enterprise = Area, Section, Subsection, Folder). The first four name depths 1–4; a collection or folder may carry any other label of the list. The legend shows the levels in use as a path, and *Also:* the other labels.
 - **Legend** (classification lens): the scheme icon and *Each coloured territory is a top concept of {scheme}.*, then — only when the scheme allows more than one label (`maxLabels` unset or > 1) — *A document filed under several concepts appears under each.*, then the marks.
-- **Meta line**: Collections — *N documents you can read · N collections · N levels · N updated in the last 30 days*; classification lens — *N documents you can read · N top concepts · N not classified* (when > 0) *· N updated in the last 30 days*.
+- **Meta line**: *N documents you can read*, nothing else: what isn't classified has its own branch, and how deep or fresh the map is answers no reader's question.
 
 ### Semantic zoom
 Box sizes never change, so nothing moves when the level changes.

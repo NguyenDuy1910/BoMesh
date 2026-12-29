@@ -2,11 +2,11 @@
 
 import { Button } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Pencil, SlidersHorizontal, Users } from "lucide-react";
 import { useState } from "react";
 
-import { AdminHeader, Block, MeterCell, Stats } from "@/components/admin";
-import { DataTable, EmptyState, ErrorState, Gate, IconButton, NoMatches, Page, Pager, SearchInput, SkeletonCards, SkeletonRows, UserAvatar } from "@/components/ui";
+import { AdminHeader, AdminSkeleton, Block, MeterCell, Stats } from "@/components/admin";
+import { DataTable, EmptyState, ErrorState, Gate, IconButton, NoMatches, Page, Pager, SearchInput, SkeletonRows, UserAvatar } from "@/components/ui";
+import { PencilIcon, SlidersIcon, UsersIcon } from "@/components/ui/icons";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { useDebounced } from "@/lib/debounce";
 import { fmtCompact, fmtDate, fmtNum } from "@/lib/format";
@@ -43,7 +43,7 @@ export function AiUsagePage() {
         actions={
           editable && q ? (
             <Button variant="primary" onPress={() => setOpen(true)}>
-              <SlidersHorizontal className="i" aria-hidden />
+              <SlidersIcon className="i" aria-hidden />
               {t.limits.set}
             </Button>
           ) : undefined
@@ -61,12 +61,7 @@ export function AiUsagePage() {
           <Members quota={q} onChanged={refresh} />
         </>
       ) : (
-        <>
-          <SkeletonCards cards={4} />
-          <div className="mt-16">
-            <SkeletonRows rows={6} />
-          </div>
-        </>
+        <AdminSkeleton />
       )}
       {open && q ? (
         <LimitDialog
@@ -135,7 +130,7 @@ function Members({ quota, onChanged }: { quota: WorkspaceAiQuota; onChanged: () 
           <SearchInput value={search} onChange={setSearch} placeholder={t.search} />
         </div>
       ) : null}
-      <Gate query={members} skeleton={<SkeletonRows rows={6} />} isEmpty={(d) => !q && !(d.memberAiQuotas ?? []).length} empty={<EmptyState icon={Users} title={t.emptyTitle} boxed />}>
+      <Gate query={members} skeleton={<SkeletonRows rows={6} />} isEmpty={(d) => !q && !(d.memberAiQuotas ?? []).length} empty={<EmptyState icon={UsersIcon} title={t.emptyTitle} boxed />}>
         {(data) => {
           const rows = data.memberAiQuotas ?? [];
           if (!rows.length) return <NoMatches what={t.what} onClear={() => setSearch("")} />;
@@ -197,7 +192,7 @@ function Members({ quota, onChanged }: { quota: WorkspaceAiQuota; onChanged: () 
                         header: <span className="sr-only">{t.change}</span>,
                         align: "end" as const,
                         width: 64,
-                        cell: (m: MemberAiQuota) => <IconButton icon={Pencil} tip={t.change} size="sm" onPress={() => setEditing(m)} />,
+                        cell: (m: MemberAiQuota) => <IconButton icon={PencilIcon} tip={t.change} size="sm" onPress={() => setEditing(m)} />,
                       },
                     ]
                   : []),

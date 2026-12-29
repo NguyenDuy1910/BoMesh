@@ -1,8 +1,8 @@
 "use client";
 
-import { LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { LoaderIcon } from "@/components/ui/icons";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { useMessages } from "@/lib/i18n";
 
@@ -31,7 +31,7 @@ export function SearchProgress({ active }: { active: boolean }) {
   if (!active || !phase) return null;
   return (
     <p className="search-progress" role="status">
-      <LoaderCircle className="i spin" aria-hidden />
+      <LoaderIcon className="i spin" aria-hidden />
       <span>{phase === 1 ? t.searching : t.slow}</span>
     </p>
   );

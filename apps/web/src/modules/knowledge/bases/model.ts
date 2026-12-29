@@ -1,5 +1,5 @@
-import { Building2, Lock, User, Users, type LucideIcon } from "lucide-react";
 
+import { BuildingIcon, type IconComponent, LockIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
 import { collectionsText } from "@/i18n/messages/collections";
 import { resourceId, type Schema } from "@/lib/api/client";
 import { hashOf } from "@/lib/format";
@@ -90,7 +90,7 @@ export function generalAccessOf(item: Item, policy?: Policy | null): AccessKey |
 }
 
 export interface AccessInfo {
-  icon: LucideIcon;
+  icon: IconComponent;
   label: string;
   long: string;
 }
@@ -104,14 +104,14 @@ export const GENERAL_ACCESS: readonly GeneralAccess[] = ["workspace", "restricte
  */
 export function accessInfo(key: AccessKey, workspace: Pick<Schema<"Workspace">, "displayName" | "visibility">): AccessInfo {
   const t = textOf(collectionsText).access;
-  if (key === "personal") return { icon: User, ...t.personal };
+  if (key === "personal") return { icon: UserIcon, ...t.personal };
   if (key === "workspace") {
     const name = workspace.displayName || t.workspace.unnamed;
     const long = workspace.visibility === "PUBLIC" ? t.workspace.longPublic({ name }) : t.workspace.long({ name });
-    return { icon: Building2, label: t.workspace.label, long };
+    return { icon: BuildingIcon, label: t.workspace.label, long };
   }
-  if (key === "private") return { icon: Lock, ...t.private };
-  return { icon: Users, ...t.restricted };
+  if (key === "private") return { icon: LockIcon, ...t.private };
+  return { icon: UsersIcon, ...t.restricted };
 }
 
 /** Policy with `workspaceMembers` granted (viewer) or removed for the chosen general access. */

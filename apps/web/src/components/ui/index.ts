@@ -4,6 +4,7 @@
  * status chips, states, tables, marks, toasts or confirmations.
  */
 export { AppIcon, APPS, appOf, type AppIconProps, type AppKey } from "./AppIcon";
+export { Arriving, type ArrivingProps } from "./Arriving";
 export { BarsChart, type BarsChartProps } from "./BarsChart";
 export { BulkBar, type BulkBarProps } from "./BulkBar";
 export { Callout, type CalloutProps } from "./Callout";

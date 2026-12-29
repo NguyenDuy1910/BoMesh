@@ -1,10 +1,10 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { Sparkles } from "lucide-react";
 import NextLink from "next/link";
 
 import { EmptyState, Gate, Pager } from "@/components/ui";
+import { WorkIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { useMessages } from "@/lib/i18n";
 import { WorkGrid, WorkGridSkeleton } from "@/modules/work";
@@ -31,7 +31,7 @@ export function WorkTab({ view }: { view: SpaceView }) {
     ) : null;
   const empty = (
     <EmptyState
-      icon={Sparkles}
+      icon={WorkIcon}
       boxed
       title={t.work.emptyTitle}
       description={view.staff ? t.work.emptyStaff : t.work.emptyMember}

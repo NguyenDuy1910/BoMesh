@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { AlertCircle, RotateCw } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
@@ -9,6 +8,7 @@ import { describeError } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 
 import { EmptyState } from "./EmptyState";
+import { AlertCircleIcon, RetryIcon } from "./icons";
 
 export interface ErrorStateProps {
   /** The failure: its sentence and whether trying again can help come from the error catalog (`lib/errors.ts`). */
@@ -42,7 +42,7 @@ export function ErrorState({ error, onRetry, title, description, actions, boxed 
   };
   return (
     <EmptyState
-      icon={AlertCircle}
+      icon={AlertCircleIcon}
       tone="danger"
       title={title === undefined ? t.error.title : title}
       description={detail}
@@ -53,7 +53,7 @@ export function ErrorState({ error, onRetry, title, description, actions, boxed 
           <>
             {onRetry && retryable ? (
               <Button variant="tertiary" isPending={retrying} onPress={retry}>
-                <RotateCw aria-hidden />
+                <RetryIcon aria-hidden />
                 {described?.action === "reload" ? t.error.reload : t.error.retry}
               </Button>
             ) : null}

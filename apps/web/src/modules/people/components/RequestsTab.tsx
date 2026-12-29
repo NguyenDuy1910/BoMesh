@@ -1,11 +1,11 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { CheckCheck, History } from "lucide-react";
 import Link from "next/link";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { Disclosure, EmptyState, Gate, List, ListItem, Pager, SkeletonRows, UserAvatar, toast } from "@/components/ui";
+import { CheckCheckIcon, HistoryIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { fmtNum, rel } from "@/lib/format";
@@ -85,7 +85,7 @@ export function RequestsTab() {
     }
   }
 
-  const none = <EmptyState icon={CheckCheck} boxed title={t.requests.emptyTitle} description={t.requests.emptyDescription} />;
+  const none = <EmptyState icon={CheckCheckIcon} boxed title={t.requests.emptyTitle} description={t.requests.emptyDescription} />;
 
   return (
     <Gate query={query} skeleton={<SkeletonRows rows={3} />}>
@@ -138,7 +138,7 @@ export function RequestsTab() {
             )}
             {decided.length ? (
               <div className="mt-24">
-                <Disclosure icon={History} title={t.requests.recent} summary={fmtNum(decidedQuery.total ?? decided.length)}>
+                <Disclosure icon={HistoryIcon} title={t.requests.recent} summary={fmtNum(decidedQuery.total ?? decided.length)}>
                   <List>
                     {decided.map((r) => (
                       <ListItem

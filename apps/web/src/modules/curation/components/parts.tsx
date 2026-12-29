@@ -1,11 +1,11 @@
 "use client";
 
 import { buttonVariants, Label, ListBox, Select } from "@heroui/react";
-import type { LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
 
 import { PreviewChip } from "@/components/ui";
+import type { IconComponent } from "@/components/ui/icons";
 import { useLazyOptions } from "@/components/ui/useLazyOptions";
 import { curationText } from "@/i18n/messages/curation";
 import { useMessages } from "@/lib/i18n";
@@ -51,7 +51,7 @@ export function LinkButton({
 }: {
   href: string;
   children: ReactNode;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   variant?: "primary" | "secondary" | "tertiary" | "ghost";
   size?: "sm" | "md";
 }) {

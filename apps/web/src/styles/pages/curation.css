@@ -8,6 +8,8 @@
    so the decision footer is on screen without scrolling however the chooser wraps. */
 .page--studio:has(> .cur-split) { display: flex; flex-direction: column; height: calc(var(--frame-h, 100dvh) - var(--header-h)); }
 .page--studio:has(> .cur-split) > * { flex: none; }
+/* The view tabs' place in Documents while the view to open isn't known. */
+.cur-tabs-wait { height: 61px; }
 /* --wb-head: the one height of the three panes' top bars, so their bottom rules line up. */
 .cur-split { --wb-head: 56px; display: grid; grid-template-columns: 300px minmax(0, 1fr) 380px; gap: 12px; }
 .page--studio > .cur-split { flex: 1 1 0; min-height: 480px; }
@@ -304,6 +306,8 @@
 }
 @container app (max-width: 1023px) {
   .cur-split { grid-template-columns: 260px minmax(0, 1fr); }
+}
+@container studio (max-width: 999px) {
   /* All: Publication and Classification give way (Name, Processing and the row's fix stay). */
   .cur-all .table__column:nth-child(4), .cur-all .table__cell:nth-child(4), .cur-all .table__column:nth-child(5), .cur-all .table__cell:nth-child(5) { display: none; }
   .cur-all .table__column:nth-child(7) { width: 144px; }

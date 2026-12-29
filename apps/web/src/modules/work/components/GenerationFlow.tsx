@@ -2,11 +2,11 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, CircleAlert, MessageSquare, RotateCcw, SlidersHorizontal, Square } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { toast } from "@/components/ui";
+import { AlertCircleIcon, ChevronDownIcon, ChevronRightIcon, MessageIcon, RetryIcon, SlidersIcon, StopIcon } from "@/components/ui/icons";
 import { flowText } from "@/i18n/messages/flow";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId, statusError } from "@/lib/api/client";
@@ -139,7 +139,7 @@ export function FinishedRun({ artifact: a, took }: { artifact: Artifact; took: n
         <div className="chat-flow__item chat-steps">
           {steps.length ? (
             <button type="button" className="chat-steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-              {open ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
+              {open ? <ChevronDownIcon className="i i-sm" aria-hidden /> : <ChevronRightIcon className="i i-sm" aria-hidden />}
               <span className="truncate">{duration}</span>
             </button>
           ) : (
@@ -185,7 +185,7 @@ export function FailedRun({ artifact: a, isOwner, actions }: { artifact: Artifac
       <Request artifact={a} recipe={recipe} items={items} />
       <div className="chat-flow">
         <div className={clsx("chat-flow__item is-work chat-step", !stopped && "is-bad")} role={stopped ? "status" : "alert"}>
-          {stopped ? <Square className="i i-sm" aria-hidden /> : <CircleAlert className="i i-sm" aria-hidden />}
+          {stopped ? <StopIcon className="i i-sm" aria-hidden /> : <AlertCircleIcon className="i i-sm" aria-hidden />}
           <div className="grow">
             <span className="medium">{stopped ? t.stopped : t.title}</span>
             {/* A precondition or a refused request (no readable text, a scan that cannot be read now) says what to
@@ -198,12 +198,12 @@ export function FailedRun({ artifact: a, isOwner, actions }: { artifact: Artifac
       {isOwner ? (
         <div className="work-run__acts">
           <Button size="sm" variant="primary" onPress={() => void retry()} isPending={busy}>
-            <RotateCcw className="i" aria-hidden />
+            <RetryIcon className="i" aria-hidden />
             {t.retry}
           </Button>
           {setupHref ? (
             <Button size="sm" variant="secondary" onPress={() => router.push(setupHref)}>
-              {conversation ? <MessageSquare className="i" aria-hidden /> : <SlidersHorizontal className="i" aria-hidden />}
+              {conversation ? <MessageIcon className="i" aria-hidden /> : <SlidersIcon className="i" aria-hidden />}
               {conversation ? t.backToConversation : t.changeSetup}
             </Button>
           ) : null}

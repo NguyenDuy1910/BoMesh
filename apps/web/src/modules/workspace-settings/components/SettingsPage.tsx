@@ -2,12 +2,21 @@
 
 import { Button, Checkbox, Description, FieldError, Input, InputGroup, Label, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive, Building2, Copy, Globe, GraduationCap, Lock, Settings, type LucideIcon } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { AdminHeader } from "@/components/admin";
 import { Callout, ChoiceGroup, Disclosure, ErrorState, FormSection, IconButton, Page, SaveBar, SwitchRow, Tip, confirm, dismissConfirm, toast } from "@/components/ui";
+import {
+  ArchiveIcon,
+  BuildingIcon,
+  CopyIcon,
+  GlobeIcon,
+  GraduationIcon,
+  type IconComponent,
+  LockIcon,
+  SettingsIcon,
+} from "@/components/ui/icons";
 import { LOCALES } from "@/i18n/messages";
 import { workspaceSettingsText } from "@/i18n/messages/workspace-settings";
 import { errorMessage } from "@/lib/api/client";
@@ -61,7 +70,7 @@ const SPACE_TYPE_ICONS: Readonly<Record<string, string>> = {
 };
 
 /** Template marks: the icons the domain uses elsewhere (office building, course cap). */
-const TEMPLATE_ICON: Readonly<Record<TemplateKey, typeof Building2>> = { ENTERPRISE: Building2, CAMPUS: GraduationCap };
+const TEMPLATE_ICON: Readonly<Record<TemplateKey, typeof BuildingIcon>> = { ENTERPRISE: BuildingIcon, CAMPUS: GraduationIcon };
 
 /**
  * Settings (preview `P.settings`): sections General · Workspace setup are sidebar sub-rows (`?tab=`), each titled by
@@ -149,7 +158,7 @@ function GeneralTab({ advancedOpen }: { advancedOpen: boolean }) {
               <InputGroup.Input id="set-address" spellCheck={false} />
               <InputGroup.Suffix>
                 <IconButton
-                  icon={Copy}
+                  icon={CopyIcon}
                   tip={t.general.copyAddress}
                   size="sm"
                   onPress={() =>
@@ -317,8 +326,8 @@ function WhoCanJoin() {
           isDisabled={busy}
           onChange={(next) => void choose(next)}
           options={[
-            { value: "PRIVATE", title: t.join.invited, description: t.join.invitedDescription, icon: Lock },
-            { value: "PUBLIC", title: t.join.anyone, description: t.join.anyoneDescription, icon: Globe },
+            { value: "PRIVATE", title: t.join.invited, description: t.join.invitedDescription, icon: LockIcon },
+            { value: "PUBLIC", title: t.join.anyone, description: t.join.anyoneDescription, icon: GlobeIcon },
           ]}
         />
         {current === "PUBLIC" ? (
@@ -328,7 +337,7 @@ function WhoCanJoin() {
               <InputGroup.Input className="mono" />
               <InputGroup.Suffix>
                 <IconButton
-                  icon={Copy}
+                  icon={CopyIcon}
                   tip={t.join.copyLink}
                   size="sm"
                   onPress={() =>
@@ -378,14 +387,14 @@ function Advanced({ defaultOpen }: { defaultOpen: boolean }) {
 
   return (
     <div className="set-advanced">
-      <Disclosure icon={Settings} title={t.advanced.title} summary={canArchive ? t.advanced.summaryWithArchive : t.advanced.summary} defaultOpen={defaultOpen}>
+      <Disclosure icon={SettingsIcon} title={t.advanced.title} summary={canArchive ? t.advanced.summaryWithArchive : t.advanced.summary} defaultOpen={defaultOpen}>
         <TextField value={id} isReadOnly aria-label={t.advanced.id}>
           <Label>{t.advanced.id}</Label>
           <InputGroup fullWidth className="set-id">
             <InputGroup.Input className="mono" />
             <InputGroup.Suffix>
               <IconButton
-                icon={Copy}
+                icon={CopyIcon}
                 tip={t.advanced.copyId}
                 size="sm"
                 onPress={() =>
@@ -403,7 +412,7 @@ function Advanced({ defaultOpen }: { defaultOpen: boolean }) {
           <div className="set-archive">
             <p className="grow t-sm muted">{t.advanced.archiveText({ name: workspace.displayName })}</p>
             <Button variant="danger-soft" size="sm" isPending={busy} onPress={() => void archive()}>
-              <Archive className="i" aria-hidden />
+              <ArchiveIcon className="i" aria-hidden />
               {t.advanced.archive}
             </Button>
           </div>
@@ -417,7 +426,7 @@ function Advanced({ defaultOpen }: { defaultOpen: boolean }) {
 
 const spaceTypeLabel = (key: string) => ({ displayName: spaceType(key).label, icon: SPACE_TYPE_ICONS[key] ?? "layers" });
 
-function OptionLabel({ title, desc, meta, icon: Icon }: { title: string; desc: string; meta?: string; icon?: LucideIcon }) {
+function OptionLabel({ title, desc, meta, icon: Icon }: { title: string; desc: string; meta?: string; icon?: IconComponent }) {
   return (
     <span className="set-opt">
       <span className="set-opt__title">

@@ -1,12 +1,12 @@
-import type { LucideIcon } from "lucide-react";
 import clsx from "clsx";
 
 import { CATEGORY_TONES, type CategoryTone } from "@/lib/tones";
 
+import type { IconComponent } from "./icons";
 import type { Tone } from "./StatusChip";
 
 export interface ItemIconProps {
-  icon: LucideIcon;
+  icon: IconComponent;
   /** A status tone, or a category tone (`blue`, `violet`, …) for kinds such as roles and permission groups. */
   tone?: Tone | CategoryTone;
   /** `sm` = 28 px tile, `md` = 36 px (default). */

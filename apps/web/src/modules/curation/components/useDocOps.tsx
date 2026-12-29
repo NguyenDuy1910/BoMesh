@@ -1,10 +1,27 @@
 "use client";
 
-import { Archive, Check, CircleX, Download, Eye, EyeOff, FileText, Folder, Pencil, Play, Plug, RefreshCw, RotateCcw, ShieldCheck, Upload, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { toast, type RowAction } from "@/components/ui";
+import {
+  ArchiveIcon,
+  CheckIcon,
+  DownloadIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FileTextIcon,
+  FolderIcon,
+  type IconComponent,
+  PencilIcon,
+  PlayIcon,
+  PlugIcon,
+  RefreshIcon,
+  RetryIcon,
+  ShieldCheckIcon,
+  UploadIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -20,26 +37,26 @@ import { canArchiveRow, canPublishRow, canUnpublishRow, docsHref, isRowFix, opsF
 import { openAcknowledge } from "./Assessment";
 import { useInvalidateCuration } from "../queries";
 
-const OP_LOOK: Readonly<Record<DocOp, { icon: LucideIcon; danger?: boolean }>> = {
-  review: { icon: Check },
-  process: { icon: Play },
-  retry: { icon: RotateCcw },
-  replace: { icon: Upload },
-  update: { icon: RefreshCw },
-  source: { icon: Plug },
-  republish: { icon: Eye },
-  confirm: { icon: ShieldCheck },
-  unpublish: { icon: EyeOff },
-  edit: { icon: Pencil },
-  move: { icon: Folder },
-  open: { icon: FileText },
-  download: { icon: Download },
-  changes: { icon: Pencil },
-  decline: { icon: CircleX },
-  archive: { icon: Archive, danger: true },
+const OP_LOOK: Readonly<Record<DocOp, { icon: IconComponent; danger?: boolean }>> = {
+  review: { icon: CheckIcon },
+  process: { icon: PlayIcon },
+  retry: { icon: RetryIcon },
+  replace: { icon: UploadIcon },
+  update: { icon: RefreshIcon },
+  source: { icon: PlugIcon },
+  republish: { icon: EyeIcon },
+  confirm: { icon: ShieldCheckIcon },
+  unpublish: { icon: EyeOffIcon },
+  edit: { icon: PencilIcon },
+  move: { icon: FolderIcon },
+  open: { icon: FileTextIcon },
+  download: { icon: DownloadIcon },
+  changes: { icon: PencilIcon },
+  decline: { icon: XCircleIcon },
+  archive: { icon: ArchiveIcon, danger: true },
 };
 
-type OpMeta = { readonly label: string; icon: LucideIcon; danger?: boolean };
+type OpMeta = { readonly label: string; icon: IconComponent; danger?: boolean };
 
 /** Each operation's icon, and its label in the active language at each access. */
 export const OP_META = Object.fromEntries(

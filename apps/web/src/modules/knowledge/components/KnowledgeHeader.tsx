@@ -1,9 +1,10 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Upload } from "lucide-react";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { UploadIcon } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { knowledgeText } from "@/i18n/messages/knowledge";
@@ -12,6 +13,7 @@ import { librarySections, sectionTitle } from "@/lib/navigation";
 import { useWorkspace } from "@/lib/workspace";
 import { useRequireMember } from "@/modules/auth/gate";
 
+import { useAddToMyFiles } from "../library/my-files";
 import { openContribute } from "./contribute-store";
 
 /** A Knowledge personal section id (Foundation's `librarySections`): saved · files. */
@@ -32,18 +34,20 @@ export function ContributeButton({ variant = "secondary" }: { variant?: "primary
   const { can, member, visitor } = useWorkspace();
   const t = useMessages(knowledgeText).header;
   const requireMember = useRequireMember();
+  const { pick } = useAddToMyFiles();
+  const router = useRouter();
   if (can("contributions.create")) {
     return (
       <Button variant={variant} onPress={() => requireMember("contribute", () => openContribute())}>
-        <Upload className="i" aria-hidden />
+        <UploadIcon className="i" aria-hidden />
         {t.contribute}
       </Button>
     );
   }
   if (!visitor && !member?.personalCollection) return null;
   return (
-    <Button variant={variant} onPress={() => requireMember(null, () => openContribute({ mode: "private" }))}>
-      <Upload className="i" aria-hidden />
+    <Button variant={variant} onPress={() => pick(() => router.push("/knowledge/library?tab=files"))}>
+      <UploadIcon className="i" aria-hidden />
       {t.upload}
     </Button>
   );

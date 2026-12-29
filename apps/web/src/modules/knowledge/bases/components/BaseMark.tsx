@@ -1,7 +1,8 @@
 "use client";
 
-import { Lock, User } from "lucide-react";
 import type { CSSProperties } from "react";
+
+import { LockIcon, UserIcon } from "@/components/ui/icons";
 
 import { baseColor, isLocked, isPersonal, type Item } from "../model";
 
@@ -19,7 +20,7 @@ export function BaseMark({ base, size = 36, locked = isLocked(base as Item) }: B
   const iconClass = size < 28 ? "i i-xs" : size < 36 ? "i i-sm" : "i";
   const style = { "--kb-mark": `${size}px`, ...(!locked && !personal ? { background: baseColor(base.name ?? "") } : {}) } as CSSProperties;
   if (locked || personal) {
-    const Icon = locked ? Lock : User;
+    const Icon = locked ? LockIcon : UserIcon;
     return (
       <span className="kb-mark kb-mark--muted" style={style} aria-hidden>
         <Icon className={iconClass} />

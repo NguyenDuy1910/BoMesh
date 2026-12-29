@@ -2,12 +2,25 @@
 
 import { Button, Checkbox, Description, Dropdown, FieldError, Header, Input, Label, Modal, Radio, RadioGroup, Spinner, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, BookOpen, Check, ChevronDown, ChevronRight, CircleAlert, Clock, ExternalLink, FileText, Folder, Plug, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import clsx from "clsx";
 
 import { AppIcon, Callout, ChoiceGroup, Disclosure, EmptyState, ErrorState, LinkButton, SearchInput, SkeletonRows, Tip, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ArrowLeftIcon,
+  BookIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  ExternalIcon,
+  FileTextIcon,
+  FolderIcon,
+  PlugIcon,
+  SearchIcon,
+} from "@/components/ui/icons";
 import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -330,7 +343,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
         const state = n < step ? "done" : n === step ? "current" : "todo";
         const inner = (
           <>
-            <span className="src-stepper__dot">{n < step ? <Check className="i i-xs" aria-hidden /> : n}</span>
+            <span className="src-stepper__dot">{n < step ? <CheckIcon className="i i-xs" aria-hidden /> : n}</span>
             <span className="src-stepper__label">{label}</span>
           </>
         );
@@ -528,7 +541,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
           />
           {errors.collection ? (
             <div className="field-error" role="alert">
-              <CircleAlert className="i" aria-hidden />
+              <AlertCircleIcon className="i" aria-hidden />
               <span>{errors.collection}</span>
             </div>
           ) : (
@@ -571,7 +584,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
           />
           <p className="description">{then}</p>
         </div>
-        <Disclosure icon={Clock} title={t.schedule.title} summary={draftText(draft) + (draft.freq !== "manual" ? ` · ${tzShort(draft.tz)}` : "")}>
+        <Disclosure icon={ClockIcon} title={t.schedule.title} summary={draftText(draft) + (draft.freq !== "manual" ? ` · ${tzShort(draft.tz)}` : "")}>
           <div className="stack gap-12">
             <ScheduleFields label={t.schedule.frequency} draft={draft} onChange={setDraft} />
             {draft.freq === "manual" ? <p className="description">{t.schedule.manualHint}</p> : null}
@@ -604,7 +617,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
   else {
     const back = (
       <Button variant="ghost" isDisabled={busy} onPress={() => goto(step === 3 && skipAccount ? 1 : step - 1)}>
-        <ArrowLeft className="i" aria-hidden />
+        <ArrowLeftIcon className="i" aria-hidden />
         {t.wizard.back}
       </Button>
     );
@@ -628,7 +641,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
           {account === NEW_ACCOUNT && app !== CONFLUENCE ? (
             <Button key="next-2-oauth" variant="primary" onPress={next}>
               {t.common.continueWith({ provider })}
-              <ExternalLink className="i" aria-hidden />
+              <ExternalIcon className="i" aria-hidden />
             </Button>
           ) : account === NEW_ACCOUNT ? (
             <Button key="next-2-verify" variant="primary" isPending={busy} onPress={next}>
@@ -656,7 +669,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
         <>
           {back}
           <Button key="next-4" variant="primary" isPending={busy} onPress={next}>
-            <Plug className="i" aria-hidden />
+            <PlugIcon className="i" aria-hidden />
             {t.wizard.connectSync}
           </Button>
         </>
@@ -674,7 +687,7 @@ export function ConnectWizard({ options }: { options: WizardOptions }) {
                 <AppIcon app={appKey(app)} size="lg" className="modal__icon" />
               ) : (
                 <span className="modal__icon" aria-hidden>
-                  <Plug />
+                  <PlugIcon />
                 </span>
               )}
               <div className="grow src-min">
@@ -726,7 +739,7 @@ function AppStep({
   const all = connectors ?? [];
   const on = all.filter((c) => c.state === "ACTIVE");
   const off = all.filter((c) => c.state !== "ACTIVE");
-  if (!all.length) return <EmptyState icon={Search} title={t.wizard.noApps} description={t.wizard.noAppsDesc} compact />;
+  if (!all.length) return <EmptyState icon={SearchIcon} title={t.wizard.noApps} description={t.wizard.noAppsDesc} compact />;
 
   const request = async (c: Connector) => {
     try {
@@ -748,7 +761,7 @@ function AppStep({
             <span className="src-app__desc">{c.description}</span>
             {value === c.name ? (
               <span className="src-app__check" aria-hidden>
-                <Check className="i i-xs" />
+                <CheckIcon className="i i-xs" />
               </span>
             ) : null}
           </button>
@@ -760,7 +773,7 @@ function AppStep({
           <Dropdown>
             <Button variant="ghost" size="sm" className="src-more-apps__btn">
               {t.wizard.request}
-              <ChevronDown className="i" aria-hidden />
+              <ChevronDownIcon className="i" aria-hidden />
             </Button>
             <Dropdown.Popover placement="bottom start">
               <Dropdown.Menu
@@ -837,7 +850,7 @@ function ContentStep({
       const node = tree.nodes[nodeId]!;
       const hit = !!needle && node.name.toLowerCase().includes(needle);
       if (needle && !force && !matches(tree, nodeId, needle)) return [];
-      const Icon = app === GOOGLE_DRIVE ? Folder : node.type === "page" ? FileText : BookOpen;
+      const Icon = app === GOOGLE_DRIVE ? FolderIcon : node.type === "page" ? FileTextIcon : BookIcon;
       const label = (
         <span className="row gap-8 src-min checkbox__label">
           <Icon className="i i-sm muted" aria-hidden />
@@ -873,7 +886,7 @@ function ContentStep({
         <div key={nodeId} className={clsx("src-tree__row", state !== "none" && "is-on")} style={style}>
           {node.hasChildren ? (
             <Button isIconOnly variant="ghost" size="sm" className="src-tree__tog button--muted" aria-expanded={isOpen} aria-label={isOpen ? t.wizard.collapse({ name: node.name }) : t.wizard.expand({ name: node.name })} onPress={() => onToggleOpen(nodeId)}>
-              {loading.has(nodeId) ? <Spinner size="sm" /> : isOpen ? <ChevronDown aria-hidden /> : <ChevronRight aria-hidden />}
+              {loading.has(nodeId) ? <Spinner size="sm" /> : isOpen ? <ChevronDownIcon aria-hidden /> : <ChevronRightIcon aria-hidden />}
             </Button>
           ) : (
             <span className="src-tree__tog" aria-hidden />
@@ -910,7 +923,7 @@ function ContentStep({
   else if (!tree.children[ROOT]) content = <SkeletonRows rows={4} />;
   else {
     const list = rows(ROOT, 0, false);
-    content = list.length ? list : <EmptyState icon={Search} title={needle ? t.wizard.noMatches : kind.none} description={needle ? t.wizard.otherName : t.wizard.nothingToSync} compact />;
+    content = list.length ? list : <EmptyState icon={SearchIcon} title={needle ? t.wizard.noMatches : kind.none} description={needle ? t.wizard.otherName : t.wizard.nothingToSync} compact />;
   }
 
   return (
@@ -930,7 +943,7 @@ function ContentStep({
       </div>
       {selErr ? (
         <div className="field-error mt-8" id="src-sel-err" role="alert">
-          <CircleAlert className="i" aria-hidden />
+          <AlertCircleIcon className="i" aria-hidden />
           <span>{selErr}</span>
         </div>
       ) : null}

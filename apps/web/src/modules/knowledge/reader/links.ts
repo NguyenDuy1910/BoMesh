@@ -17,19 +17,18 @@ const idOf = (name: string) => name.slice(name.lastIndexOf("/") + 1);
 
 /**
  * Where the Reader was opened from, so its trail leads back there (preview `backBtn`). Encoded in
- * `from=`: a bare conversation ID (chat citations), `map`, `search`, `contributions`,
+ * `from=`: a bare conversation ID (chat citations), `map`, `search`,
  * `library:<saved|files>` or `space:<spaceId>`.
  */
 export type ReaderOrigin =
   | { kind: "conversation"; id: string }
-  | { kind: "map" | "search" | "contributions" }
+  | { kind: "map" | "search" }
   | { kind: "library"; tab: string }
   | { kind: "space"; id: string };
 
 const PLACES: Readonly<Record<string, ReaderOrigin>> = {
   map: { kind: "map" },
   search: { kind: "search" },
-  contributions: { kind: "contributions" },
 };
 
 /** `from=` value for an origin. */

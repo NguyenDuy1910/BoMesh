@@ -1,12 +1,21 @@
 "use client";
 
 import { Button, Card, Checkbox, FieldError, Input, Label, ListBox, Select, Spinner, TextArea, TextField } from "@heroui/react";
-import { ArrowUpRight, ChevronRight, CircleAlert, ClipboardList, Clock, MessageCircle, Send, ShieldCheck } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, Disclosure, EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, NoMatches, Page, PageHeader, SearchInput, SkeletonRows, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ArrowUpRightIcon,
+  AskIcon,
+  ChevronRightIcon,
+  ClipboardIcon,
+  ClockIcon,
+  SendIcon,
+  ShieldCheckIcon,
+} from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { ApiError, errorMessage, fieldMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -128,7 +137,7 @@ function Catalog({ spaceId }: { spaceId: string }) {
               {types.map((t) => (
                 <ListItem
                   key={t.name}
-                  lead={<ItemIcon icon={ClipboardList} />}
+                  lead={<ItemIcon icon={ClipboardIcon} />}
                   title={t.displayName}
                   contentTitle
                   description={
@@ -138,13 +147,13 @@ function Catalog({ spaceId }: { spaceId: string }) {
                       </span>
                       {slaUsual(t) ? (
                         <span className="rq-cat-meta">
-                          <Clock className="i i-sm" aria-hidden />
+                          <ClockIcon className="i i-sm" aria-hidden />
                           {slaUsual(t)}
                         </span>
                       ) : null}
                     </>
                   }
-                  actions={<ChevronRight className="i muted" aria-hidden />}
+                  actions={<ChevronRightIcon className="i muted" aria-hidden />}
                   href={`/requests/new?space=${resourceId(space.name)}&type=${resourceId(t.name)}`}
                 />
               ))}
@@ -176,7 +185,7 @@ function NewRequestForm({ spaceId, typeId }: { spaceId: string; typeId: string }
       <Page>
         <PageChrome crumbs={[{ label: m.nav.requests, href: "/requests" }, { label: m.nav.newRequest }]} />
         <EmptyState
-          icon={ClipboardList}
+          icon={ClipboardIcon}
           boxed
           title={tx.create.goneTitle}
           description={tx.create.goneDesc}
@@ -214,7 +223,7 @@ function MetLine({ lines }: { lines: readonly CheckLine[] }) {
   const know = lines.length - met;
   const summary = [met ? tx.check.metRules(met) : "", know ? tx.check.toKnow(know) : ""].filter(Boolean).join(" · ");
   return (
-    <Disclosure icon={ShieldCheck} title={tx.check.title} summary={summary}>
+    <Disclosure icon={ShieldCheckIcon} title={tx.check.title} summary={summary}>
       <RuleChecks lines={lines} />
     </Disclosure>
   );
@@ -319,7 +328,7 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
   else if (failing.length)
     // One red box: what blocks the request, then what to do about it.
     checkCard = (
-      <RqCard className="rq-checkcard" title={tx.create.before} icon={<ItemIcon icon={ShieldCheck} tone="accent" size="sm" />}>
+      <RqCard className="rq-checkcard" title={tx.create.before} icon={<ItemIcon icon={ShieldCheckIcon} tone="accent" size="sm" />}>
         <Callout
           tone="danger"
           title={tx.create.cantSend}
@@ -327,11 +336,11 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
           actions={
             <>
               <Button variant="secondary" size="sm" onPress={() => setAsking(true)}>
-                <MessageCircle className="i" aria-hidden />
+                <AskIcon className="i" aria-hidden />
                 {tx.create.ask({ team })}
               </Button>
               {fixCite && policy.data && policy.data.state !== "DELETED" ? (
-                <LinkButton href={`/doc/${resourceId(fixCite)}`} icon={ArrowUpRight} size="sm">
+                <LinkButton href={`/doc/${resourceId(fixCite)}`} icon={ArrowUpRightIcon} size="sm">
                   {tx.create.readPolicy}
                 </LinkButton>
               ) : null}
@@ -388,7 +397,7 @@ function FormBody({ type: t, space: sp }: { type: RequestType; space: Space }) {
                 {tx.cancel}
               </ButtonLink>
               <Button variant="primary" onPress={send} isDisabled={failing.length > 0} isPending={create.isPending}>
-                <Send className="i" aria-hidden />
+                <SendIcon className="i" aria-hidden />
                 {tx.create.send}
               </Button>
             </div>
@@ -439,7 +448,7 @@ function FieldControl({ field: f, value, error, onChange }: { field: RequestType
         </Checkbox>
         {error ? (
           <div className="field-error" role="alert">
-            <CircleAlert className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{error}</span>
           </div>
         ) : null}

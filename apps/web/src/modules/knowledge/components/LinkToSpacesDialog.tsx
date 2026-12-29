@@ -2,10 +2,10 @@
 
 import { Button, Checkbox } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Link2 } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
+import { CheckIcon, Link2Icon } from "@/components/ui/icons";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import { toast } from "@/components/ui/Toast";
 import { knowledgeText } from "@/i18n/messages/knowledge";
@@ -75,7 +75,7 @@ export function LinkToSpacesDialog({ item, isOpen, onClose }: LinkToSpacesDialog
       size="sm"
       guard={busy}
       title={t.linkSpaces.title}
-      icon={Link2}
+      icon={Link2Icon}
       description={t.linkSpaces.description({ title })}
       footerStart={spaces.data ? (shown ? t.linkSpaces.shownIn({ spaces: plural(shown, "space") }) : t.linkSpaces.notShown) : null}
       footer={
@@ -84,7 +84,7 @@ export function LinkToSpacesDialog({ item, isOpen, onClose }: LinkToSpacesDialog
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy} isDisabled={!spaces.data || !options.length}>
-            <Check className="i" aria-hidden />
+            <CheckIcon className="i" aria-hidden />
             {t.linkSpaces.save}
           </Button>
         </>

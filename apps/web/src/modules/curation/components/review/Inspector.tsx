@@ -1,29 +1,29 @@
 "use client";
 
 import { Button, FieldError, Spinner, TextArea, TextField } from "@heroui/react";
-import {
-  ArrowLeft,
-  Check,
-  ChevronDown,
-  ChevronUp,
-  CircleAlert,
-  Clock,
-  Copy,
-  ExternalLink,
-  Eye,
-  File as FileGlyph,
-  Globe,
-  History,
-  Pencil,
-  Shield,
-  Sparkles,
-  type LucideIcon,
-} from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState, FileIcon, IconButton, LinkButton as TextLink } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ArrowLeftIcon,
+  BotIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ClockIcon,
+  CopyIcon,
+  ExternalIcon,
+  EyeIcon,
+  FileBlankIcon,
+  GlobeIcon,
+  HistoryIcon,
+  type IconComponent,
+  PencilIcon,
+  ShieldIcon,
+} from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { reviewText } from "@/i18n/messages/review";
@@ -66,7 +66,7 @@ export function DocPane({ view: v }: { view: SubView }) {
         {item ? (
           <>
             {pages ? <span className="cur-pane__meta num">{plural(pages, "page")}</span> : null}
-            <TextLink href={`/doc/${resourceId(item.name)}`} icon={ExternalLink}>
+            <TextLink href={`/doc/${resourceId(item.name)}`} icon={ExternalIcon}>
               {t.openFullPreview}
             </TextLink>
           </>
@@ -84,7 +84,7 @@ export function DocPane({ view: v }: { view: SubView }) {
             }
           />
         ) : (
-          <EmptyState icon={FileGlyph} compact title={t.noPreview} />
+          <EmptyState icon={FileBlankIcon} compact title={t.noPreview} />
         )}
       </div>
     </section>
@@ -128,7 +128,7 @@ export function Inspector(p: InspectorProps) {
   return (
     <aside className="cur-detail cur-insp" id="cur-detail" aria-label={v.title}>
       <header className="cur-detail__head">
-        <IconButton icon={ArrowLeft} tip={t.backToQueue} onPress={p.onBack} className="cur-back" />
+        <IconButton icon={ArrowLeftIcon} tip={t.backToQueue} onPress={p.onBack} className="cur-back" />
         <div className="grow">
           <h2 className="cur-detail__title cur-detail__title--doc" translate="no">
             {v.title}
@@ -142,11 +142,11 @@ export function Inspector(p: InspectorProps) {
             {v.analyzing ? <LifecycleChip lifecycle="analyzing" size="sm" /> : null}
           </div>
         </div>
-        {item?.name ? <IconButton icon={Eye} tip={t.openFullPreview} size="sm" className="cur-peek" onPress={() => router.push(`/doc/${resourceId(item.name)}`)} /> : null}
+        {item?.name ? <IconButton icon={EyeIcon} tip={t.openFullPreview} size="sm" className="cur-peek" onPress={() => router.push(`/doc/${resourceId(item.name)}`)} /> : null}
         <div className="cur-detail__nav">
           <span className="t-xs muted num">{`${p.pos + 1}/${p.total}`}</span>
-          <IconButton icon={ChevronUp} tip={t.previous} size="sm" onPress={() => p.onStep(-1)} isDisabled={p.pos <= 0} />
-          <IconButton icon={ChevronDown} tip={t.next} size="sm" onPress={() => p.onStep(1)} isDisabled={p.pos >= p.total - 1} />
+          <IconButton icon={ChevronUpIcon} tip={t.previous} size="sm" onPress={() => p.onStep(-1)} isDisabled={p.pos <= 0} />
+          <IconButton icon={ChevronDownIcon} tip={t.next} size="sm" onPress={() => p.onStep(1)} isDisabled={p.pos >= p.total - 1} />
         </div>
       </header>
       <div className="cur-insp__body">
@@ -191,7 +191,7 @@ function Context({ view: v, memberNames, onCompare }: { view: SubView; memberNam
       ) : null}
       {last.kind === "RESUBMITTED" && asked ? (
         <div className="cur-asked">
-          <Pencil className="i i-xs" aria-hidden />
+          <PencilIcon className="i i-xs" aria-hidden />
           <span>
             {fill(t.resubmittedAfter(memberNames.get(asked.actor ?? "") || t.aReviewer), <span translate="no">{asked.message}</span>)}
           </span>
@@ -212,10 +212,10 @@ function Context({ view: v, memberNames, onCompare }: { view: SubView; memberNam
 function LinkChip({ link }: { link: NoteLink }) {
   return (
     <a className="cur-link" href={link.href} target="_blank" rel="noopener noreferrer" title={link.full} translate="no">
-      <Globe className="i i-xs" aria-hidden />
+      <GlobeIcon className="i i-xs" aria-hidden />
       <span className="cur-link__host">{link.host}</span>
       {link.tail ? <span className="cur-link__tail">{link.tail}</span> : null}
-      <ExternalLink className="i i-xs" aria-hidden />
+      <ExternalIcon className="i i-xs" aria-hidden />
     </a>
   );
 }
@@ -246,7 +246,7 @@ function fill(text: string, node: ReactNode): ReactNode {
   );
 }
 
-function Risk({ tone, icon: Icon, title, text, action }: { tone: string; icon: LucideIcon; title: ReactNode; text?: ReactNode; action?: ReactNode }) {
+function Risk({ tone, icon: Icon, title, text, action }: { tone: string; icon: IconComponent; title: ReactNode; text?: ReactNode; action?: ReactNode }) {
   return (
     <li className={`cur-risk cur-risk--${tone}`}>
       <Icon className="i i-sm" aria-hidden />
@@ -266,11 +266,11 @@ function RiskRow({ flag, onCompare }: { flag: Flag; onCompare: (related: string)
   const related = useItem(flag.type === "duplicate" || flag.type === "version" ? flag.related : null);
   const o = related.data;
   if (flag.type === "duplicate") {
-    if (!flag.related || related.isError) return <Risk tone="warning" icon={Copy} title={flagText.duplicate} text={t.duplicateHidden} />;
+    if (!flag.related || related.isError) return <Risk tone="warning" icon={CopyIcon} title={flagText.duplicate} text={t.duplicateHidden} />;
     return (
       <Risk
         tone="warning"
-        icon={Copy}
+        icon={CopyIcon}
         title={flagText.duplicate}
         text={fill(t.looksLike, <span translate="no">{o?.displayName ?? "…"}</span>)}
         action={<TextLink onPress={() => onCompare(flag.related!)}>{t.compare}</TextLink>}
@@ -283,15 +283,15 @@ function RiskRow({ flag, onCompare }: { flag: Flag; onCompare: (related: string)
     return (
       <Risk
         tone="accent"
-        icon={History}
+        icon={HistoryIcon}
         title={fill(ver ? t.replacesVersion(ver) : t.replaces, <span translate="no">{o.displayName}</span>)}
         text={t.stillPublished}
         action={<TextLink href={`/doc/${resourceId(flag.related)}`}>{t.openCurrent}</TextLink>}
       />
     );
   }
-  if (flag.type === "personal") return <Risk tone="danger" icon={Shield} title={t.personalTitle} text={t.personalText} />;
-  return <Risk tone="default" icon={FileGlyph} title={flagText.format} text={t.formatText} />;
+  if (flag.type === "personal") return <Risk tone="danger" icon={ShieldIcon} title={t.personalTitle} text={t.personalText} />;
+  return <Risk tone="default" icon={FileBlankIcon} title={flagText.format} text={t.formatText} />;
 }
 
 /* ── The form ── */
@@ -326,7 +326,7 @@ function Classification(p: InspectorProps) {
     <section className="cur-insp__sec cur-sugs" aria-label={say.classification}>
       {processed && draft ? (
         <p className="cur-insp__sub">
-          <Sparkles className="i i-xs" aria-hidden />
+          <BotIcon className="i i-xs" aria-hidden />
           <span>{say.prefilled}</span>
         </p>
       ) : null}
@@ -377,7 +377,7 @@ function Classification(p: InspectorProps) {
   const kbHelp =
     !version && !draft.kb ? (
       <div className="cur-field__help cur-field__help--warning">
-        <CircleAlert className="i i-xs" aria-hidden />
+        <AlertCircleIcon className="i i-xs" aria-hidden />
         <span>{say.chooseToPublish}</span>
       </div>
     ) : audience ? (
@@ -413,7 +413,7 @@ function Classification(p: InspectorProps) {
   const classNote =
     changed || waiting ? (
       <p className="cur-concept-note">
-        {changed ? <Sparkles className="i i-xs" aria-hidden /> : <Clock className="i i-xs" aria-hidden />}
+        {changed ? <BotIcon className="i i-xs" aria-hidden /> : <ClockIcon className="i i-xs" aria-hidden />}
         <span>
           <span>{changed ? say.changedNote : say.waitingNote}</span>
           {decideIn}
@@ -521,7 +521,7 @@ function DecisionBar({ view: v, draft, onApprove, onChanges, onDecline }: Inspec
   return (
     <footer className="cur-decide cur-decide--stack" role="group" aria-label={t.decision}>
       <Button variant="primary" fullWidth onPress={onApprove} isDisabled={!draft || (!version && (!draft.kb || !cleanName(draft.title)))} isPending={!draft}>
-        {draft ? <Check className="i" aria-hidden /> : null}
+        {draft ? <CheckIcon className="i" aria-hidden /> : null}
         {draft ? t.approve : t.processing}
       </Button>
       <div className="cur-decide__alt">

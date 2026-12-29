@@ -400,7 +400,7 @@ flowchart TB
 | Sandbox | Docker SDK, image `python:3.12-slim` (pandas, numpy, openpyxl, xlsxwriter, matplotlib, python-docx, python-pptx, pypdf, reportlab, pillow, tabulate) | Chạy code xử lý tệp |
 | Bảo mật | `cryptography` (mã hoá credential), scrypt, JWT, HKDF | |
 | Quan sát | Langfuse (tuỳ chọn), structured logs, Server-Timing | |
-| Web client | Next.js 16, React 19, TypeScript, **HeroUI v3**, TanStack Query, `openapi-fetch` (type sinh từ `openapi.yaml`), pdf.js, react-markdown + KaTeX, lucide-react | Giao diện sản phẩm |
+| Web client | Next.js 16, React 19, TypeScript, **HeroUI v3**, TanStack Query, `openapi-fetch` (type sinh từ `openapi.yaml`), pdf.js, react-markdown + KaTeX, icon Hugeicons | Giao diện sản phẩm |
 | Terminal client | Textual | TUI gọi API |
 | Mobile | Flutter / Dart | Đang chuyển sang `/api/v1` (không nằm trong thư mục `apps/` hiện tại) |
 | UX prototype | HTML/CSS/JS thuần (`apps/ux_preview`) | Nguồn sự thật UX |

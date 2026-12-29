@@ -1,9 +1,9 @@
 "use client";
 
 import { Button, Dropdown, Header, Label } from "@heroui/react";
-import { BookOpen, Paperclip, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 
+import { BookIcon, PaperclipIcon, UploadIcon } from "@/components/ui/icons";
 import { artifactsText } from "@/i18n/messages/artifacts";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -24,7 +24,7 @@ export function AttachMenu({ composer }: { composer: ComposerAttachments }) {
     <>
       <Dropdown isOpen={open} onOpenChange={(next) => (next ? requireMember(null, () => setOpen(true)) : setOpen(false))}>
         <Button isIconOnly size="sm" variant="ghost" className="button--muted" aria-label={t.attach}>
-          <Paperclip aria-hidden />
+          <PaperclipIcon aria-hidden />
         </Button>
         <Dropdown.Popover placement="bottom start">
           <Dropdown.Menu
@@ -37,12 +37,12 @@ export function AttachMenu({ composer }: { composer: ComposerAttachments }) {
             <Dropdown.Section>
               <Header>{t.addToMessage}</Header>
               <Dropdown.Item id="upload" textValue={t.upload}>
-                <Upload className="i" aria-hidden />
+                <UploadIcon className="i" aria-hidden />
                 <Label>{t.upload}</Label>
                 <span className="t-xs muted ms-auto">{t.toMyFiles}</span>
               </Dropdown.Item>
               <Dropdown.Item id="knowledge" textValue={t.fromKnowledge}>
-                <BookOpen className="i" aria-hidden />
+                <BookIcon className="i" aria-hidden />
                 <Label>{t.fromKnowledge}</Label>
                 <span className="t-xs muted ms-auto">{t.readInPlace}</span>
               </Dropdown.Item>
@@ -111,7 +111,7 @@ export function useFileDrop(composer: ComposerAttachments): {
     },
     overlay: over ? (
       <div className="wk-drop" aria-hidden="true">
-        <Upload className="i i-lg" />
+        <UploadIcon className="i i-lg" />
         <span className="medium">{t.drop}</span>
         <span className="t-xs muted">{t.dropHint}</span>
       </div>

@@ -2,10 +2,10 @@
 
 import { Button, Card, FieldError, Input, Label, TextArea, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { FormSection } from "@/components/ui/FormSection";
+import { ArchiveIcon } from "@/components/ui/icons";
 import { SaveBar } from "@/components/ui/SaveBar";
 import { toast } from "@/components/ui/Toast";
 import { collectionsText } from "@/i18n/messages/collections";
@@ -109,7 +109,7 @@ export function SettingsTab({ base }: { base: Item }) {
         <FormSection title={t.archive} description={t.archiveDescription(n)}>
           <div>
             <Button variant="danger-soft" onPress={() => void ops.archive(base)}>
-              <Archive className="i" aria-hidden />
+              <ArchiveIcon className="i" aria-hidden />
               {t.archive}
             </Button>
           </div>

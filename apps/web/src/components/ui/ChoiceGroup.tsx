@@ -2,8 +2,9 @@
 
 import { Radio, RadioGroup } from "@heroui/react";
 import clsx from "clsx";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+
+import type { IconComponent } from "./icons";
 
 export interface Choice<V extends string = string> {
   value: V;
@@ -11,7 +12,7 @@ export interface Choice<V extends string = string> {
   description?: ReactNode;
   isDisabled?: boolean;
   /** An icon tile in place of the radio dot (preview `choice--icon`); three or more icon choices in a row read as tiles. */
-  icon?: LucideIcon;
+  icon?: IconComponent;
 }
 
 export interface ChoiceGroupProps<V extends string = string> {

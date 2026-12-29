@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, FieldError, Input, Label, TextField } from "@heroui/react";
-import { Check, Pencil, Plus, Users } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
 import { EmptyState, Gate, NoMatches, SearchInput, SkeletonCards, UserAvatar, toast } from "@/components/ui";
+import { CheckIcon, PencilIcon, PlusIcon, UsersIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { errorMessage } from "@/lib/api/client";
 import { plural } from "@/lib/format";
@@ -71,7 +71,7 @@ export function GroupsTab({ query, fresh, onOpen }: { query: DirQuery; fresh: Re
       query={query}
       skeleton={<SkeletonCards cards={6} />}
       isEmpty={(d) => d.groups.length === 0}
-      empty={<EmptyState icon={Users} boxed title={t.groups.emptyTitle} description={t.groups.emptyDescription} />}
+      empty={<EmptyState icon={UsersIcon} boxed title={t.groups.emptyTitle} description={t.groups.emptyDescription} />}
     >
       {(dir) => {
         const needle = q.trim().toLowerCase();
@@ -163,7 +163,7 @@ function GroupForm({ group, dir, onClose, onCreated }: { group: Group | null; di
       isOpen
       onClose={onClose}
       guard={busy}
-      icon={group ? Pencil : Users}
+      icon={group ? PencilIcon : UsersIcon}
       title={group ? t.groups.editTitle : t.groups.createTitle}
       description={group ? t.groups.editDescription : t.groups.createDescription}
       footerStart={group ? undefined : t.groups.next}
@@ -173,7 +173,7 @@ function GroupForm({ group, dir, onClose, onCreated }: { group: Group | null; di
             {t.common.cancel}
           </Button>
           <Button variant="primary" isPending={busy} onPress={() => void save()}>
-            {group ? <Check className="i" aria-hidden /> : <Plus className="i" aria-hidden />}
+            {group ? <CheckIcon className="i" aria-hidden /> : <PlusIcon className="i" aria-hidden />}
             {group ? t.groups.saveChanges : t.groups.create}
           </Button>
         </>

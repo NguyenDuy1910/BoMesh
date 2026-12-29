@@ -2,11 +2,11 @@
 
 import { Button } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
-import { AdminHeader, Block } from "@/components/admin";
-import { ErrorState, Page, SkeletonCards, SkeletonRows, toast } from "@/components/ui";
+import { AdminHeader, AdminSkeleton, Block } from "@/components/admin";
+import { ErrorState, Page, toast } from "@/components/ui";
+import { DownloadIcon, RefreshIcon } from "@/components/ui/icons";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { platformText } from "@/i18n/messages/platform";
 import { errorMessage } from "@/lib/api/client";
@@ -65,11 +65,11 @@ export function UsagePage() {
         actions={
           <>
             <Button variant="tertiary" isPending={busy === "export"} isDisabled={Boolean(busy) || !summary.data} onPress={() => void exportCsv()}>
-              <Download className="i" aria-hidden />
+              <DownloadIcon className="i" aria-hidden />
               {p.shared.exportCsv}
             </Button>
             <Button variant="tertiary" isPending={busy === "refresh"} isDisabled={Boolean(busy) || !providers.data} onPress={() => void refresh()}>
-              <RefreshCw className="i" aria-hidden />
+              <RefreshIcon className="i" aria-hidden />
               {t.platform.refresh}
             </Button>
           </>
@@ -84,9 +84,10 @@ export function UsagePage() {
           ))}
         </div>
       ) : (
-        <SkeletonCards cards={2} />
+        <AdminSkeleton stats={false} row="adm-row--third adm-row--first adm-skel--cards" />
       )}
-      {summary.isError ? (
+      {/* The cards above are as tall as what they say: what follows waits for them, so it never moves. */}
+      {providers.isPending ? null : summary.isError ? (
         <div className="mt-16">
           <ErrorState title={t.loadFailed} error={summary.error} onRetry={() => void summary.refetch()} />
         </div>
@@ -101,9 +102,7 @@ export function UsagePage() {
           </Block>
         </>
       ) : (
-        <div className="mt-16">
-          <SkeletonRows rows={6} />
-        </div>
+        <AdminSkeleton stats={false} />
       )}
       <WorkspaceDrawer workspaceId={url.get("open") || null} onClose={() => url.set({ open: null })} />
     </Page>

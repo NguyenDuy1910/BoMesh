@@ -1,9 +1,9 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { GitCompare } from "lucide-react";
 
 import { EmptyState, FileIcon, ItemIcon, KeyValue } from "@/components/ui";
+import { GitCompareIcon } from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { fmtDateTime, fmtSize } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -42,7 +42,7 @@ export function CompareDrawer({
       isOpen={!!submission}
       onClose={onClose}
       size="xl"
-      lead={<ItemIcon icon={GitCompare} tone="warning" />}
+      lead={<ItemIcon icon={GitCompareIcon} tone="warning" />}
       title={unavailable ? t.compare.unavailableTitle : t.compare.title}
       description={unavailable ? undefined : t.compare.description}
       footer={
@@ -52,7 +52,7 @@ export function CompareDrawer({
       }
     >
       {unavailable ? (
-        <EmptyState icon={GitCompare} title={t.compare.unavailable.title} description={t.compare.unavailable.description} />
+        <EmptyState icon={GitCompareIcon} title={t.compare.unavailable.title} description={t.compare.unavailable.description} />
       ) : submission && d ? (
         <div className="cur-cmp">
           <SubmissionColumn submission={submission} item={d} contributor={contributor} baseName={baseName} />

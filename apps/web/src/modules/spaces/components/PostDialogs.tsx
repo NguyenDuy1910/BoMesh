@@ -2,10 +2,10 @@
 
 import { Button, FieldError, Input, Label, TextArea, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarPlus, Check, Megaphone, Pencil, Plus, Send } from "lucide-react";
 import { useState } from "react";
 
 import { SwitchRow, toast } from "@/components/ui";
+import { CalendarPlusIcon, CheckIcon, MegaphoneIcon, PencilIcon, PlusIcon, SendIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -50,7 +50,7 @@ export function AnnouncementDialog({ space, announcement, onClose }: { space: Sp
       isOpen
       onClose={onClose}
       guard={busy}
-      icon={announcement ? Pencil : Megaphone}
+      icon={announcement ? PencilIcon : MegaphoneIcon}
       title={announcement ? t.posts.editAnnouncement : t.common.postAnnouncement}
       description={announcement ? t.posts.editAnnouncementDesc : t.posts.newAnnouncementDesc({ name: space.displayName ?? "" })}
       footer={
@@ -59,7 +59,7 @@ export function AnnouncementDialog({ space, announcement, onClose }: { space: Sp
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
-            {announcement ? <Check aria-hidden /> : <Send aria-hidden />}
+            {announcement ? <CheckIcon aria-hidden /> : <SendIcon aria-hidden />}
             {announcement ? t.common.saveChanges : t.common.postAnnouncement}
           </Button>
         </>
@@ -141,7 +141,7 @@ export function EventDialog({ space, event, onClose }: { space: Space; event?: S
       isOpen
       onClose={onClose}
       guard={busy}
-      icon={event ? Pencil : CalendarPlus}
+      icon={event ? PencilIcon : CalendarPlusIcon}
       title={event ? t.posts.editEvent : t.common.addEvent}
       description={event ? undefined : t.posts.newEventDesc({ name: space.displayName ?? "" })}
       footer={
@@ -150,7 +150,7 @@ export function EventDialog({ space, event, onClose }: { space: Space; event?: S
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
-            {event ? <Check aria-hidden /> : <Plus aria-hidden />}
+            {event ? <CheckIcon aria-hidden /> : <PlusIcon aria-hidden />}
             {event ? t.common.saveChanges : t.common.addEvent}
           </Button>
         </>

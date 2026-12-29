@@ -1,9 +1,9 @@
 "use client";
 
 import { Button, Description, FieldError, Input, Label, TextField } from "@heroui/react";
-import { FolderPlus, Pencil, Plus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
+import { FolderPlusIcon, PencilIcon, PlusIcon } from "@/components/ui/icons";
 import { projectsText } from "@/i18n/messages/projects";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -78,7 +78,7 @@ function NameDialog({ dialog }: { dialog: ProjectDialog }) {
       isOpen
       onClose={closeProjectDialog}
       size="sm"
-      icon={creating ? FolderPlus : Pencil}
+      icon={creating ? FolderPlusIcon : PencilIcon}
       title={title}
       description={creating ? t.dialog.createDescription : undefined}
       guard={busy}
@@ -88,7 +88,7 @@ function NameDialog({ dialog }: { dialog: ProjectDialog }) {
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
-            {creating ? <Plus className="i" aria-hidden /> : null}
+            {creating ? <PlusIcon className="i" aria-hidden /> : null}
             {creating ? t.dialog.create : t.common.rename}
           </Button>
         </>

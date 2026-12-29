@@ -1,15 +1,16 @@
 "use client";
 
 import clsx from "clsx";
-import { ChevronDown, type LucideIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
+
+import { ChevronDownIcon, type IconComponent } from "./icons";
 
 export interface DisclosureProps {
   /** The quiet header row's text (may carry an "(optional)" mark). */
   title: ReactNode;
   /** A short summary of the current choice, shown at the end of the header row. */
   summary?: ReactNode;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Uncontrolled initial state. */
   defaultOpen?: boolean;
   /** Controlled state (with `onOpenChange`). */
@@ -37,7 +38,7 @@ export function Disclosure({ title, summary, icon: Icon, defaultOpen = false, is
         {Icon ? <Icon className="i" aria-hidden /> : null}
         <span className="grow">{title}</span>
         {summary ? <span className="disclosure__summary">{summary}</span> : null}
-        <ChevronDown className="i disclosure__chevron" aria-hidden />
+        <ChevronDownIcon className="i disclosure__chevron" aria-hidden />
       </button>
       {open ? (
         <div className="disclosure__body" id={id}>

@@ -2,12 +2,12 @@
 
 import { Button, Chip, SearchField } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building, ChevronRight, Layers, LogOut, RefreshCw } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 
 import { SessionExpiredDialog } from "@/components/shell/SessionExpiredDialog";
 import { EmptyState, ErrorState, List, ListItem, NoMatches, SkeletonRows, StatusChip, toast, WorkspaceMark } from "@/components/ui";
+import { BuildingIcon, ChevronRightIcon, LayersIcon, LogoutIcon, RefreshIcon } from "@/components/ui/icons";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { api, call, errorMessage, resourceId, type Schema } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
@@ -65,7 +65,7 @@ function Welcome() {
   const openSignIn = useOpenSignIn();
   return (
     <AuthLayout innerClassName="au-narrow">
-      <AuthMark icon={Layers} />
+      <AuthMark icon={LayersIcon} />
       <h1 className="t-title au-title">{m.auth.welcome.title}</h1>
       <p className="muted au-sub">{m.auth.welcome.description}</p>
       <div className="sh-actions">
@@ -216,7 +216,7 @@ function Chooser() {
         <div className="au-wait">
           <span>{t.chooser.waiting}</span>
           <Button variant="ghost" size="sm" isPending={query.isFetching} onPress={() => void checkAgain()}>
-            <RefreshCw className="i" aria-hidden />
+            <RefreshIcon className="i" aria-hidden />
             {t.chooser.checkAgain}
           </Button>
         </div>
@@ -225,12 +225,12 @@ function Chooser() {
   } else if (fresh) {
     body = (
       <EmptyState
-        icon={Building}
+        icon={BuildingIcon}
         title={t.chooser.emptyTitle}
         description={t.chooser.emptyDescription}
         actions={
           <Button variant="primary" isPending={query.isFetching} onPress={() => void checkAgain()}>
-            <RefreshCw className="i" aria-hidden />
+            <RefreshIcon className="i" aria-hidden />
             {t.chooser.checkAgain}
           </Button>
         }
@@ -273,7 +273,7 @@ function Chooser() {
                   titleExtra={mixed && c.workspace.template ? <Chip size="sm">{t.chooser.template[c.workspace.template]}</Chip> : undefined}
                   description={`${c.role} · ${plural(c.workspace.memberCount ?? 0, "member")}`}
                   meta={c.opened ? t.chooser.lastOpened({ when: relInline(c.opened) }) : undefined}
-                  actions={<ChevronRight className="i au-chev" aria-hidden />}
+                  actions={<ChevronRightIcon className="i au-chev" aria-hidden />}
                   onPress={() => void open(c.id)}
                 />
               ),
@@ -297,7 +297,7 @@ function Chooser() {
           </span>
         </p>
         <Button variant="tertiary" size="sm" onPress={() => void leave()}>
-          <LogOut className="i" aria-hidden />
+          <LogoutIcon className="i" aria-hidden />
           {t.chooser.signOut}
         </Button>
       </div>
@@ -309,12 +309,12 @@ function Chooser() {
             <ListItem
               lead={
                 <span className="ws-mark au-console-mark" style={{ width: 36, height: 36 }}>
-                  <Layers className="i i-sm" aria-hidden />
+                  <LayersIcon className="i i-sm" aria-hidden />
                 </span>
               }
               title={m.nav.platformConsole}
               description={t.chooser.consoleDescription}
-              actions={<ChevronRight className="i au-chev" aria-hidden />}
+              actions={<ChevronRightIcon className="i au-chev" aria-hidden />}
               href="/p/overview"
             />
           </List>

@@ -29,8 +29,6 @@ export interface NavCounts {
   rows: Partial<Record<NavBadge, Count>>;
   /** Sub-row counts by section id, per sections list. */
   sections: { studio: Partial<Record<string, Count>>; people: Partial<Record<string, Count>> };
-  /** My contributions shows to contributors and to anyone with submissions to follow. */
-  hasContributions: boolean;
 }
 
 const count = (n: number | undefined, tone: Count["tone"] = "accent"): Count | undefined => (n ? { n, tone } : undefined);
@@ -121,22 +119,6 @@ export function useNavBadges(): NavCounts {
   const access = useCount("access", hasModule("requests") && (admin || has("collections")), () =>
     countRequests(id, `kind = "COLLECTION_ACCESS" AND state = "OPEN" AND requester != "${me}"`),
   );
-  // Changes requested waits on contributors; anyone else sees My contributions only once they have some, so they
-  // count those first and ask about changes only when there are any.
-  const contributionFilter = `contributor = "workspaces/${id}/members/me"`;
-  const contributor = can("contributions.create");
-  const mine = useCount("my-contributions", !contributor, async () =>
-    (await call(api.GET("/api/v1/workspaces/{workspace}/contributions", { params: { path, query: { pageSize: 1, filter: contributionFilter } } }))).totalSize ?? 0,
-  );
-  const changes = useCount("contributions", contributor || Boolean(mine), async () =>
-    (
-      await call(
-        api.GET("/api/v1/workspaces/{workspace}/contributions", {
-          params: { path, query: { pageSize: 1, filter: `${contributionFilter} AND state = "CHANGES_REQUESTED"` } },
-        }),
-      )
-    ).totalSize ?? 0,
-  );
 
   const sourceProblems = (sources ?? 0) + (accounts ?? 0);
   const ownerRequests = admin ? 0 : (access ?? 0);
@@ -152,11 +134,9 @@ export function useNavBadges(): NavCounts {
   return {
     rows: {
       requests: count(requests),
-      contributions: count(changes),
       studio: studioRow,
       people: count(admin ? access : 0),
     },
     sections: { studio, people: { requests: count(admin ? access : 0) } },
-    hasContributions: contributor || Boolean(mine),
   };
 }

@@ -42,7 +42,14 @@
     return `<div class="adm-chart" role="group" aria-label="${esc(label)}"><div class="adm-chart__y" aria-hidden="true"><i>${fmt(max / 2).length > fmt(max).length ? fmt(max / 2) : fmt(max)}</i>${at.map(a => `<span style="bottom:${a * 100}%">${fmt(max * a)}</span>`).join('')}</div><div class="adm-chart__plot">${at.map(a => `<div class="adm-chart__line" style="bottom:${a * 100}%"></div>`).join('')}${days.map(col).join('')}${any ? '' : '<div class="adm-chart__empty">Nothing yet this month</div>'}</div><div class="adm-chart__x" aria-hidden="true">${ticks.map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
   }
   const legend = keys => `<div class="adm-key">${keys.map(k => `<span><i class="adm-dot ${k.cls}"></i>${esc(k.label)}</span>`).join('')}</div>`;
-  X.adm = { header: adminHeader, stats, meter, panel, block, lines, chart, legend, compact, usd, levelOf };
+  /** The figures and the row under them while they load, built from their own boxes (web `AdminSkeleton`). */
+  const skeleton = () => {
+    const line = (w, h = 12) => `<span class="skeleton skeleton--line" style="width:${w}%;height:${h}px"></span>`;
+    const stat = `<div class="adm-stat"><span class="adm-stat__label">${line(48)}</span><span class="adm-stat__value">${line(34, 22)}</span><span class="adm-stat__note">${line(60, 10)}</span></div>`;
+    const pan = `<section class="adm-panel"><div class="adm-panel__body">${[52, 88, 74, 92, 66, 80].map(w => line(w)).join('')}</div></section>`;
+    return `<div class="adm-skel" aria-busy="true" aria-label="Loading"><div class="adm-stats">${stat.repeat(4)}</div><div class="adm-row adm-row--main">${pan}${pan}</div></div>`;
+  };
+  X.adm = { skeleton, header: adminHeader, stats, meter, panel, block, lines, chart, legend, compact, usd, levelOf };
 
   /* ═══════════════ Sample data: what the APIs answer ═══════════════ */
   const M1 = 1e6;
@@ -89,7 +96,7 @@
           <td class="table__cell table__cell--num num" data-label="Limit">${compact(l)}${m.own != null ? '<br><span class="cell-sub">own limit</span>' : ''}</td>
           <td class="table__cell table__cell--actions">${iconBtn('pencil', 'Change limit', { size: 'sm', act: 'aiu-member', data: { id: m.id } })}</td></tr>`; }),
       }) : noMatches('aiu', [], 'members')}`)}`;
-    return `<div class="page page--admin">${head}${gate({ ok, loading: () => skelCards(4) + skelRows(6), empty: ok, error: () => errorState({ title: 'AI usage didn’t load' }) })}</div>`;
+    return `<div class="page page--admin">${head}${gate({ ok, loading: skeleton, empty: ok, error: () => errorState({ title: 'AI usage didn’t load' }) })}</div>`;
   };
   A['aiu-limits'] = () => { S.ui.aiLim = { member: String(AI().memberLimit / M1) }; openModal('aiu-limits', {}); };
   M['aiu-limits'] = () => ({

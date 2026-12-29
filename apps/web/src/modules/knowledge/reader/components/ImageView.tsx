@@ -1,9 +1,9 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Download } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { DownloadIcon } from "@/components/ui/icons";
 import { readerText } from "@/i18n/messages/reader";
 import { useMessages } from "@/lib/i18n";
 
@@ -26,7 +26,7 @@ export function ImageView({ representation, refresh, onMarks, onDownload }: View
         description={t.viewer.openInApp}
         actions={
           <Button variant="tertiary" onPress={onDownload}>
-            <Download className="i" aria-hidden />
+            <DownloadIcon className="i" aria-hidden />
             {t.download}
           </Button>
         }

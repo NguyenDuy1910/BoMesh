@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, ColorSwatchPicker, Pressable, Tooltip } from "@heroui/react";
-import { Undo2 } from "lucide-react";
 import { useCallback, type CSSProperties, type ReactNode } from "react";
 
 import { PopoverSheet, toast } from "@/components/ui";
+import { UndoIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -155,7 +155,7 @@ export function IconPicker({ shown, color, value, onPick, onReset }: { shown?: s
       footer={
         onReset ? (
           <Button slot="close" variant="ghost" size="sm" onPress={onReset}>
-            <Undo2 className="i" aria-hidden />
+            <UndoIcon className="i" aria-hidden />
             {tx.icon.useBroader}
           </Button>
         ) : undefined

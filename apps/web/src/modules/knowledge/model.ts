@@ -1,30 +1,30 @@
-import {
-  Archive,
-  CircleAlert,
-  CircleCheck,
-  Shield,
-  CircleDashed,
-  CircleX,
-  Clock,
-  Database,
-  EyeOff,
-  File,
-  FileText,
-  Globe,
-  ImageIcon,
-  LoaderCircle,
-  Monitor,
-  Music,
-  Pencil,
-  RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  Table,
-  User,
-  Video,
-  type LucideIcon,
-} from "lucide-react";
 
+import {
+  AlertCircleIcon,
+  ArchiveIcon,
+  BotIcon,
+  CheckCircleIcon,
+  CircleDashedIcon,
+  ClockIcon,
+  DatabaseIcon,
+  EyeOffIcon,
+  FileBlankIcon,
+  FileTextIcon,
+  GlobeIcon,
+  type IconComponent,
+  ImageIcon,
+  LoaderIcon,
+  MonitorIcon,
+  MusicIcon,
+  PencilIcon,
+  RefreshIcon,
+  ShieldCheckIcon,
+  ShieldIcon,
+  TableIcon,
+  UserIcon,
+  VideoIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
 import { knowledgeCoreText } from "@/i18n/messages/knowledge-core";
 import { fmtDate } from "@/lib/format";
 import { textOf } from "@/lib/i18n";
@@ -42,7 +42,7 @@ import type {
 } from "./api";
 import { locationLabel, referenceOf, type Reference } from "./content/reference";
 import { DOC_TYPE_IDS, docTypeOf, fileClassOf, itemTypeOf, type DocTypeId } from "./fileClass";
-import { acceptedConcepts, classSchemes, conceptNameOf, conceptsOf, resourceKey as lastSegment, schemeOfConcept, type Taxonomy } from "./taxonomy";
+import { acceptedConcepts, classSchemes, conceptNameOf, conceptsOf, EMPTY_TAXONOMY, resourceKey as lastSegment, schemeOfConcept, type Taxonomy } from "./taxonomy";
 import { readableTitle } from "./title";
 
 export { docTypeOf, fileClassOf, itemTypeOf, readableTitle, type DocTypeId };
@@ -58,25 +58,25 @@ export { docTypeOf, fileClassOf, itemTypeOf, readableTitle, type DocTypeId };
 
 export interface DocTypeMeta {
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   /** Tone of the blank preview tile (`doc-thumb--<tone>`). */
   tone?: "danger" | "accent" | "success" | "warning";
 }
 
-const DOC_TYPE_ICONS: Readonly<Record<DocTypeId, LucideIcon>> = {
-  pdf: FileText,
-  word: FileText,
-  presentation: Monitor,
-  spreadsheet: Table,
-  markdown: FileText,
-  html: Globe,
-  plain_text: File,
-  data: Database,
+const DOC_TYPE_ICONS: Readonly<Record<DocTypeId, IconComponent>> = {
+  pdf: FileTextIcon,
+  word: FileTextIcon,
+  presentation: MonitorIcon,
+  spreadsheet: TableIcon,
+  markdown: FileTextIcon,
+  html: GlobeIcon,
+  plain_text: FileBlankIcon,
+  data: DatabaseIcon,
   image: ImageIcon,
-  audio: Music,
-  video: Video,
-  archive: Archive,
-  other: File,
+  audio: MusicIcon,
+  video: VideoIcon,
+  archive: ArchiveIcon,
+  other: FileBlankIcon,
 };
 
 const DOC_TYPE_TONES: Readonly<Partial<Record<DocTypeId, DocTypeMeta["tone"]>>> = { pdf: "danger", word: "accent", spreadsheet: "success", presentation: "warning" };
@@ -115,11 +115,11 @@ export const languageName = (code: string) => LANGS[code.split("-")[0]] ?? code;
 export type TrustState = "verified" | "review" | "unverified" | "personal";
 
 /** How a trust state looks; its label and description are the catalog's (`m.state.verification[state]`). */
-export const TRUST: Readonly<Record<TrustState, { tone: "success" | "warning" | "default"; icon: LucideIcon }>> = {
-  verified: { tone: "success", icon: ShieldCheck },
-  review: { tone: "warning", icon: Clock },
-  unverified: { tone: "default", icon: CircleDashed },
-  personal: { tone: "default", icon: User },
+export const TRUST: Readonly<Record<TrustState, { tone: "success" | "warning" | "default"; icon: IconComponent }>> = {
+  verified: { tone: "success", icon: ShieldCheckIcon },
+  review: { tone: "warning", icon: ClockIcon },
+  unverified: { tone: "default", icon: CircleDashedIcon },
+  personal: { tone: "default", icon: UserIcon },
 };
 
 export interface Trust {
@@ -185,27 +185,27 @@ export type LifecycleKey =
 /** How a lifecycle state looks; its label and description are the catalog's (`m.state.lifecycle[key]`). */
 export interface LifecycleMeta {
   tone: "default" | "accent" | "success" | "warning" | "danger";
-  icon: LucideIcon;
+  icon: IconComponent;
   live?: boolean;
   quiet?: boolean;
 }
 
 export const LIFECYCLE: Readonly<Record<LifecycleKey, LifecycleMeta>> = {
-  analyzing: { tone: "accent", icon: Sparkles, live: true },
-  review: { tone: "accent", icon: Clock },
-  changes: { tone: "warning", icon: Pencil },
-  rejected: { tone: "danger", icon: CircleX },
-  withdrawn: { tone: "default", icon: Archive },
-  queued: { tone: "default", icon: CircleDashed },
-  publishing: { tone: "accent", icon: LoaderCircle, live: true },
-  published: { tone: "success", icon: CircleCheck, quiet: true },
-  held: { tone: "warning", icon: Shield },
-  update: { tone: "warning", icon: RefreshCw },
-  failed: { tone: "danger", icon: CircleAlert },
-  merged: { tone: "success", icon: CircleCheck, quiet: true },
-  stored: { tone: "default", icon: File },
-  unpublished: { tone: "default", icon: EyeOff },
-  archived: { tone: "default", icon: Archive },
+  analyzing: { tone: "accent", icon: BotIcon, live: true },
+  review: { tone: "accent", icon: ClockIcon },
+  changes: { tone: "warning", icon: PencilIcon },
+  rejected: { tone: "danger", icon: XCircleIcon },
+  withdrawn: { tone: "default", icon: ArchiveIcon },
+  queued: { tone: "default", icon: CircleDashedIcon },
+  publishing: { tone: "accent", icon: LoaderIcon, live: true },
+  published: { tone: "success", icon: CheckCircleIcon, quiet: true },
+  held: { tone: "warning", icon: ShieldIcon },
+  update: { tone: "warning", icon: RefreshIcon },
+  failed: { tone: "danger", icon: AlertCircleIcon },
+  merged: { tone: "success", icon: CheckCircleIcon, quiet: true },
+  stored: { tone: "default", icon: FileBlankIcon },
+  unpublished: { tone: "default", icon: EyeOffIcon },
+  archived: { tone: "default", icon: ArchiveIcon },
 };
 
 const INDEXING_TO_LIFE: Readonly<Record<string, LifecycleKey>> = {
@@ -265,6 +265,8 @@ export interface ResourceSource {
 
 export interface Resource {
   item: Item;
+  /** What its concepts are named by (the context's): a card or row reads it here and subscribes to nothing. */
+  taxonomy: Taxonomy;
   /** Full item name. */
   name: string;
   /** Bare item ID (routes: `/doc/{id}`). */
@@ -331,6 +333,7 @@ export function toResource(item: Item, ctx: ModelContext, extra: { contribution?
   const index = doc?.indexingState;
   return {
     item,
+    taxonomy: ctx.taxonomy ?? EMPTY_TAXONOMY,
     name: item.name ?? "",
     id: lastSegment(item.name),
     title,
@@ -732,8 +735,16 @@ export function snippetOf(result: SearchItemsResult): string | null {
   return result.snippets?.[0] || null;
 }
 
-/** A snippet without its match marks, for plain-text surfaces that highlight locally. */
-export const plainSnippet = (s: string | null) => (s ? s.replace(/<\/?(?:b|mark|em|strong)>/gi, "") : null);
+/** A snippet as plain text, for surfaces that highlight locally: without its match marks and the parser's Markdown (`**`, `__`,
+ *  headings, table pipes). */
+export const plainSnippet = (s: string | null) =>
+  s
+    ? s
+        .replace(/<\/?(?:b|mark|em|strong)>/gi, "")
+        .replace(/\*\*|__|(^|\s)#{1,6}\s/g, "$1")
+        .replace(/\s*\|(?:\s*:?-{2,}:?\s*\|)*\s*/g, " ")
+        .trim()
+    : null;
 
 /** The best content reference of a search hit, with its location label (heading and page). */
 export function referenceOfResult(result: SearchItemsResult): { reference: Reference; where: string } | null {

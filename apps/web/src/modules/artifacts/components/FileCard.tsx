@@ -2,11 +2,11 @@
 
 import { Spinner } from "@heroui/react";
 import clsx from "clsx";
-import { AlertCircle, AlertTriangle, Lock, X } from "lucide-react";
 import NextLink from "next/link";
 import type { MouseEvent, ReactNode } from "react";
 
 import { FileIcon, fileExt, fileLabel } from "@/components/ui";
+import { AlertCircleIcon, AlertIcon, LockIcon, XIcon } from "@/components/ui/icons";
 import { artifactsText } from "@/i18n/messages/artifacts";
 import { resourceId } from "@/lib/api/client";
 import { fmtSize } from "@/lib/format";
@@ -75,8 +75,8 @@ export function FileCard({ name, mime, item, meta, state, busy, progress, tone, 
     </div>
   );
   let media: ReactNode;
-  if (tone === "danger") media = tile("doc-thumb--danger", <AlertCircle className="i file-card__warn" aria-hidden />);
-  else if (locked) media = tile("", <Lock className="i" aria-hidden />);
+  if (tone === "danger") media = tile("doc-thumb--danger", <AlertCircleIcon className="i file-card__warn" aria-hidden />);
+  else if (locked) media = tile("", <LockIcon className="i" aria-hidden />);
   else media = <DocCover cover={shownCover} fallback={tile("", <FileIcon size="lg" mime={mime} name={name} />)} />;
   const line = state || [fileLabel({ mime, name }), meta].filter(Boolean).join(" · ");
   return (
@@ -92,7 +92,7 @@ export function FileCard({ name, mime, item, meta, state, busy, progress, tone, 
           {shown}
         </span>
         <span className="file-card__meta num">
-          {busy === "prep" ? <Spinner size="sm" /> : tone === "warn" ? <AlertTriangle className="i i-xs file-card__warn" aria-hidden /> : null}
+          {busy === "prep" ? <Spinner size="sm" /> : tone === "warn" ? <AlertIcon className="i i-xs file-card__warn" aria-hidden /> : null}
           <span className="truncate" translate={state ? undefined : "no"}>
             {line}
           </span>
@@ -101,7 +101,7 @@ export function FileCard({ name, mime, item, meta, state, busy, progress, tone, 
       {openable ? <NextLink className="file-card__open" href={`/doc/${resourceId(item)}`} prefetch={false} aria-label={t.open(name)} onClick={onOpen} /> : null}
       {onRemove ? (
         <button type="button" className="file-card__x" aria-label={t.removeName(name)} title={t.remove} onClick={onRemove}>
-          <X className="i i-xs" aria-hidden />
+          <XIcon className="i i-xs" aria-hidden />
         </button>
       ) : null}
       {busy === "upload" ? <span className="file-card__bar" style={{ width: `${progress ?? 0}%` }} /> : null}

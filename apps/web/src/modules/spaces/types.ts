@@ -1,5 +1,14 @@
-import { Building2, FlaskConical, GraduationCap, Layers, Route, Users, type LucideIcon } from "lucide-react";
 
+import {
+  BuildingIcon,
+  FlaskIcon,
+  GraduationIcon,
+  type IconComponent,
+  LayersIcon,
+  RouteIcon,
+  SpacesIcon,
+  UsersIcon,
+} from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import type { Schema } from "@/lib/api/client";
 import { textOf } from "@/lib/i18n";
@@ -23,7 +32,7 @@ export interface SpaceTypeDef {
   key: string;
   label: string;
   plural: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   desc: string;
   /** Role labels, most senior first (preview `roles`); the last one is the default for new people. */
   roles: readonly (readonly [SpaceRole, string])[];
@@ -39,25 +48,25 @@ type KnownType = "course" | "research" | "office" | "team" | "project";
 
 /** Known types: icon, roles (most senior first) and join rule; their wording is in the catalog (`spacesText.types`). */
 const REGISTRY: Readonly<Record<KnownType, Pick<SpaceTypeDef, "icon" | "join" | "defaultPolicy"> & { roles: readonly SpaceRole[] }>> = {
-  course: { icon: GraduationCap, roles: [LEAD, STAFF, MEMBER], join: "enrolled", defaultPolicy: "INVITE" },
-  research: { icon: FlaskConical, roles: [LEAD, STAFF, MEMBER], join: "request", defaultPolicy: "REQUEST" },
-  office: { icon: Building2, roles: [LEAD, STAFF], join: "open", defaultPolicy: "OPEN" },
-  team: { icon: Users, roles: [LEAD, MEMBER], join: "request", defaultPolicy: "REQUEST" },
-  project: { icon: Route, roles: [LEAD, MEMBER], join: "request", defaultPolicy: "INVITE" },
+  course: { icon: GraduationIcon, roles: [LEAD, STAFF, MEMBER], join: "enrolled", defaultPolicy: "INVITE" },
+  research: { icon: FlaskIcon, roles: [LEAD, STAFF, MEMBER], join: "request", defaultPolicy: "REQUEST" },
+  office: { icon: BuildingIcon, roles: [LEAD, STAFF], join: "open", defaultPolicy: "OPEN" },
+  team: { icon: UsersIcon, roles: [LEAD, MEMBER], join: "request", defaultPolicy: "REQUEST" },
+  project: { icon: RouteIcon, roles: [LEAD, MEMBER], join: "request", defaultPolicy: "INVITE" },
 };
 const isKnown = (key: string | undefined | null): key is KnownType => Boolean(key && Object.hasOwn(REGISTRY, key));
 
 /** Lucide names an admin may store in `spaceTypes[].icon`. */
-const ICONS: Readonly<Record<string, LucideIcon>> = {
-  users: Users,
-  route: Route,
-  building: Building2,
-  "building-2": Building2,
-  graduation: GraduationCap,
-  "graduation-cap": GraduationCap,
-  flask: FlaskConical,
-  "flask-conical": FlaskConical,
-  layers: Layers,
+const ICONS: Readonly<Record<string, IconComponent>> = {
+  users: UsersIcon,
+  route: RouteIcon,
+  building: BuildingIcon,
+  "building-2": BuildingIcon,
+  graduation: GraduationIcon,
+  "graduation-cap": GraduationIcon,
+  flask: FlaskIcon,
+  "flask-conical": FlaskIcon,
+  layers: LayersIcon,
 };
 
 type Settings = Schema<"WorkspaceSettings"> | null | undefined;
@@ -76,7 +85,7 @@ export function spaceType(key: string | undefined | null, settings?: Settings): 
     key: key ?? "",
     label,
     plural: known ? copy.plural : label,
-    icon: (configured?.icon && ICONS[configured.icon]) || (known ? base.icon : Layers),
+    icon: (configured?.icon && ICONS[configured.icon]) || (known ? base.icon : SpacesIcon),
     desc: known ? copy.desc : t.fallback.desc,
     // The API's three roles all exist on an untyped space, so none of its members shows a role the picker can't set.
     roles: (known ? base.roles : SPACE_ROLES).map((r) => [r, (known ? roleNames[ROLE_WORD[r]] : undefined) ?? t.roles[ROLE_WORD[r]]] as const),

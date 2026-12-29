@@ -61,7 +61,7 @@ flowchart TD
 | Trivial | — | Instant | No | None / state change | Filter, sort, open a document, expand a group, switch tab |
 | Low | Yes, in place | Instant | No | State change | Save/unsave a document, pin a conversation, mark read, toggle a switch in Preferences |
 | Low | Yes | Instant | No, but the effect leaves the screen | Toast + Undo | Archive a collection, remove a document from a space, move documents, delete a conversation, decide a contribution |
-| Low | — | Instant | Result is elsewhere | Toast + Open | Contribute a document ("Open" its contribution), create a work item |
+| Low | — | Instant | Result is elsewhere | Toast + Open | Create a work item |
 | Medium | — | 1–10 s | Yes, while waiting | Progress on the control → state change (a toast only with an action) | Save a settings form (save bar "Saving…" → "Saved"), upload one file, share a conversation |
 | Medium | Stop | > 10 s or batch | Glanceable | Persistent progress (strip/row) + one completion toast with Open if the person is elsewhere | Process 1,000 documents, sync a source, first sync |
 | High | No | Instant | Yes, before | Confirmation dialog → state change | Delete permanently, remove your own access, archive a workspace |
@@ -300,8 +300,8 @@ The reference for reviews: if an implementation produces more feedback than this
 | Edit document details (dialog) | Dialog Save pending → dialog closes → updated details visible. No toast |
 | Archive a collection | Toast "Archived “Policies”" + Undo |
 | Delete a conversation | Row leaves Recent; toast "Conversation deleted" + Undo |
-| Contribute a document | Dialog closes; toast "Submitted for review" + Open |
-| Upload to My files | Per-file progress in the dialog → row appears in My files. Toast only if the dialog was closed during upload |
+| Contribute a document | Per-file progress in the dialog → it closes; toast "Sent. Thank you for contributing." + Undo (withdraws it) |
+| Upload to My files | No dialog: a tile per file with its progress, then *Preparing…*, then nothing. A toast only for what couldn't be added or uploaded |
 | Process 1,000 documents | Process dialog closes; Processing strip shows progress; rows update; no completion toast if still on the page |
 | Approve & publish a submission | Next submission opens; toast "Published “X”" + Undo |
 | Add people | Dialog closes; toast "Added 3 people" + Open |

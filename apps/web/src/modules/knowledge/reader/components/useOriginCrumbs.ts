@@ -12,7 +12,7 @@ import { parseOrigin } from "../links";
 
 /**
  * The Reader's trail (preview `crumbs` + `backBtn`): back to where it was opened from when `from=`
- * names it — a conversation, the knowledge map, search, My contributions, a library section or a space —
+ * names it — a conversation, the knowledge map, search, a library section or a space —
  * else Knowledge › the document's collection (a Browse filter; My files for
  * personal files). The trail leads to the origin, so the Reader needs no separate Back button.
  */
@@ -31,8 +31,6 @@ export function useOriginCrumbs(from: string, r: Resource): Crumb[] {
       return [knowledge, { label: m.nav.knowledgeMap, href: "/knowledge/map" }, current];
     case "search":
       return [{ label: m.nav.search, href: "/search" }, current];
-    case "contributions":
-      return [{ label: m.nav.myContributions, href: "/contributions" }, current];
     case "library": {
       const label = sectionTitle(librarySections, origin.tab, m);
       if (label) return [knowledge, { label, href: `/knowledge/library?tab=${origin.tab}` }, current];

@@ -1,73 +1,73 @@
-import {
-  Banknote,
-  BookOpen,
-  Briefcase,
-  Building2,
-  Calendar,
-  ChartColumn,
-  Code,
-  Compass,
-  Cpu,
-  Database,
-  FileText,
-  FlaskConical,
-  Globe,
-  GraduationCap,
-  Heart,
-  Landmark,
-  Layers,
-  Leaf,
-  Lightbulb,
-  Megaphone,
-  Network,
-  Palette,
-  Scale,
-  Settings,
-  Shield,
-  Tag,
-  Target,
-  Truck,
-  Users,
-  Wallet,
-  type LucideIcon,
-} from "lucide-react";
 
+import {
+  BanknoteIcon,
+  BookIcon,
+  BriefcaseIcon,
+  BuildingIcon,
+  CalendarIcon,
+  ChartIcon,
+  CodeIcon,
+  CompassIcon,
+  CpuIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  FlaskIcon,
+  GlobeIcon,
+  GraduationIcon,
+  HeartIcon,
+  type IconComponent,
+  LandmarkIcon,
+  LayersIcon,
+  LeafIcon,
+  LightbulbIcon,
+  MegaphoneIcon,
+  NetworkIcon,
+  PaletteIcon,
+  ScaleIcon,
+  SettingsIcon,
+  ShieldIcon,
+  TagIcon,
+  TargetIcon,
+  TruckIcon,
+  UsersIcon,
+  WalletIcon,
+} from "@/components/ui/icons";
 import { knowledgeCoreText } from "@/i18n/messages/knowledge-core";
 import { textOf } from "@/lib/i18n";
 
 type IconName = keyof (typeof knowledgeCoreText)["vi"]["conceptIcons"];
 
-const ICON_LIST: readonly (readonly [IconName, LucideIcon])[] = [
-  ["layers", Layers],
-  ["book", BookOpen],
-  ["file-text", FileText],
-  ["graduation", GraduationCap],
-  ["lightbulb", Lightbulb],
-  ["flask", FlaskConical],
-  ["cpu", Cpu],
-  ["code", Code],
-  ["network", Network],
-  ["database", Database],
-  ["shield", Shield],
-  ["scale", Scale],
-  ["landmark", Landmark],
-  ["briefcase", Briefcase],
-  ["banknote", Banknote],
-  ["wallet", Wallet],
-  ["chart", ChartColumn],
-  ["target", Target],
-  ["users", Users],
-  ["heart", Heart],
-  ["leaf", Leaf],
-  ["globe", Globe],
-  ["building", Building2],
-  ["palette", Palette],
-  ["megaphone", Megaphone],
-  ["calendar", Calendar],
-  ["settings", Settings],
-  ["compass", Compass],
-  ["truck", Truck],
-  ["tag", Tag],
+const ICON_LIST: readonly (readonly [IconName, IconComponent])[] = [
+  ["layers", LayersIcon],
+  ["book", BookIcon],
+  ["file-text", FileTextIcon],
+  ["graduation", GraduationIcon],
+  ["lightbulb", LightbulbIcon],
+  ["flask", FlaskIcon],
+  ["cpu", CpuIcon],
+  ["code", CodeIcon],
+  ["network", NetworkIcon],
+  ["database", DatabaseIcon],
+  ["shield", ShieldIcon],
+  ["scale", ScaleIcon],
+  ["landmark", LandmarkIcon],
+  ["briefcase", BriefcaseIcon],
+  ["banknote", BanknoteIcon],
+  ["wallet", WalletIcon],
+  ["chart", ChartIcon],
+  ["target", TargetIcon],
+  ["users", UsersIcon],
+  ["heart", HeartIcon],
+  ["leaf", LeafIcon],
+  ["globe", GlobeIcon],
+  ["building", BuildingIcon],
+  ["palette", PaletteIcon],
+  ["megaphone", MegaphoneIcon],
+  ["calendar", CalendarIcon],
+  ["settings", SettingsIcon],
+  ["compass", CompassIcon],
+  ["truck", TruckIcon],
+  ["tag", TagIcon],
 ];
 
 /**
@@ -75,7 +75,7 @@ const ICON_LIST: readonly (readonly [IconName, LucideIcon])[] = [
  * language). The names are the preview's (`CONCEPT_ICONS` in `core/catalog.js`, drawn from its sprite), so either client
  * draws what the other stored.
  */
-export const CONCEPT_ICONS: readonly { name: string; label: string; icon: LucideIcon }[] = ICON_LIST.map(([name, icon]) => ({
+export const CONCEPT_ICONS: readonly { name: string; label: string; icon: IconComponent }[] = ICON_LIST.map(([name, icon]) => ({
   name,
   icon,
   get label() {
@@ -83,8 +83,8 @@ export const CONCEPT_ICONS: readonly { name: string; label: string; icon: Lucide
   },
 }));
 
-const ICONS: ReadonlyMap<string, LucideIcon> = new Map<string, LucideIcon>(ICON_LIST);
+const ICONS: ReadonlyMap<string, IconComponent> = new Map<string, IconComponent>(ICON_LIST);
 
 /** The icon for a stored icon name (a concept's, or a scheme's from `schemeIconName`); `fallback` (a tag by default) when
  *  there is none or it names one we don't draw. */
-export const conceptIcon = (name: string | undefined, fallback: LucideIcon = Tag): LucideIcon => (name && ICONS.get(name)) || fallback;
+export const conceptIcon = (name: string | undefined, fallback: IconComponent = TagIcon): IconComponent => (name && ICONS.get(name)) || fallback;

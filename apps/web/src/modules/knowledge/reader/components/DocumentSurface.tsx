@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, buttonVariants } from "@heroui/react";
-import { Download } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 
 import { ErrorState } from "@/components/ui/ErrorState";
+import { DownloadIcon } from "@/components/ui/icons";
 import { readerText } from "@/i18n/messages/reader";
 import { ApiError } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -177,7 +177,7 @@ export function DocumentSurface({ document: d, revision, variant = "reader", scr
   );
   const downloadButton = (
     <Button variant="tertiary" onPress={onDownload}>
-      <Download className="i" aria-hidden />
+      <DownloadIcon className="i" aria-hidden />
       {t.download}
     </Button>
   );
@@ -207,7 +207,7 @@ export function DocumentSurface({ document: d, revision, variant = "reader", scr
       copy.description,
       original ? (
         <a className={buttonVariants({ variant: "tertiary" })} href={original} download rel="noopener noreferrer">
-          <Download className="i" aria-hidden />
+          <DownloadIcon className="i" aria-hidden />
           {t.download}
         </a>
       ) : (

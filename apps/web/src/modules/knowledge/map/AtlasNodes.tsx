@@ -1,10 +1,20 @@
 "use client";
 
 import clsx from "clsx";
-import { CircleDashed, Clock, Files, Folder, Library, Lock, Minus, ShieldCheck, type LucideIcon } from "lucide-react";
 import { createContext, memo, useContext, useEffect, useState, type CSSProperties } from "react";
 
 import { FileIcon, WorkspaceMark } from "@/components/ui";
+import {
+  CircleDashedIcon,
+  ClockIcon,
+  FilesIcon,
+  FolderIcon,
+  type IconComponent,
+  LibraryIcon,
+  LockIcon,
+  MinusIcon,
+  ShieldCheckIcon,
+} from "@/components/ui/icons";
 import { mapText } from "@/i18n/messages/map";
 import { fmtNum, plural, rel } from "@/lib/format";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -22,12 +32,12 @@ import { useContainerDocs } from "./queries";
  * for a root, Folder below (the contract has no level vocabulary). Concepts: their own icon (else the nearest broader
  * one's); the scheme's name (`scheme`) on top concepts only, never a guessed level word.
  */
-export function containerLook(c: AtlasCollection, scheme: string): { Icon: LucideIcon; type: string } {
+export function containerLook(c: AtlasCollection, scheme: string): { Icon: IconComponent; type: string } {
   if (c.kind === "collection") {
     const kinds = textOf(mapText).kinds;
-    return c.depth === 1 ? { Icon: Library, type: kinds.collection } : { Icon: Folder, type: kinds.folder };
+    return c.depth === 1 ? { Icon: LibraryIcon, type: kinds.collection } : { Icon: FolderIcon, type: kinds.folder };
   }
-  if (c.kind === "unclassified") return { Icon: CircleDashed, type: "" };
+  if (c.kind === "unclassified") return { Icon: CircleDashedIcon, type: "" };
   return { Icon: conceptIcon(c.icon), type: c.depth === 1 ? scheme : "" };
 }
 
@@ -67,12 +77,12 @@ export function DocMarks({ r }: { r: Resource }) {
     <>
       {r.trust.state === "verified" ? (
         <span className="an-mark" title={m.state.verification.verified.label}>
-          <ShieldCheck className="i i-xs an-ok" aria-hidden />
+          <ShieldCheckIcon className="i i-xs an-ok" aria-hidden />
           <span className="sr-only">{m.state.verification.verified.label}</span>
         </span>
       ) : r.trust.state === "review" ? (
         <span className="an-mark" title={m.state.verification.review.label}>
-          <Clock className="i i-xs an-due" aria-hidden />
+          <ClockIcon className="i i-xs an-due" aria-hidden />
           <span className="sr-only">{m.state.verification.review.label}</span>
         </span>
       ) : null}
@@ -137,7 +147,7 @@ export const OrgNode = memo(function OrgNode({ node, dim, scheme, selected, word
   const c = node.coll!;
   const locked = node.kind === "locked";
   const look = containerLook(c, scheme);
-  const Icon = locked ? Lock : look.Icon;
+  const Icon = locked ? LockIcon : look.Icon;
   const type = locked ? t.kinds.restricted : look.type;
   return (
     <div
@@ -182,7 +192,7 @@ export const OrgNode = memo(function OrgNode({ node, dim, scheme, selected, word
           title={node.open ? t.nodes.collapse : t.nodes.expand}
           onClick={() => onToggle(node.id)}
         >
-          {node.open ? <Minus className="i i-xs" aria-hidden /> : <span className="num">{node.hidden}</span>}
+          {node.open ? <MinusIcon className="i i-xs" aria-hidden /> : <span className="num">{node.hidden}</span>}
         </button>
       ) : null}
     </div>
@@ -251,7 +261,7 @@ export const DocGroup = memo(function DocGroup({ nodes, container, root, tone, d
       >
         <div ref={ref} className="an-sentinel" aria-hidden />
         <div className="an-cluster__head">
-          <Files className="i i-sm" aria-hidden />
+          <FilesIcon className="i i-sm" aria-hidden />
           <span className="an__title">{plural(cluster.total ?? 0, "document")}</span>
         </div>
         <div className="an-cluster__rows">

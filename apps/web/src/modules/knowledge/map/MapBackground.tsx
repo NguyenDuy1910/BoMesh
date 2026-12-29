@@ -3,10 +3,10 @@
 import { Button, Label, Slider, Spinner } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { AlertCircle, AlertTriangle, Building2, ImageIcon, Pencil, Trash2, Upload } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent } from "react";
 
 import { toast } from "@/components/ui";
+import { AlertCircleIcon, AlertIcon, BuildingIcon, ImageIcon, PencilIcon, TrashIcon, UploadIcon } from "@/components/ui/icons";
 import { mapText } from "@/i18n/messages/map";
 import { errorMessage } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
@@ -175,7 +175,7 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
       footerStart={
         draft ? (
           <Button variant="ghost" size="sm" isDisabled={saving} onPress={() => (setDraft(null), setErr(""))}>
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             {t.remove}
           </Button>
         ) : null
@@ -205,7 +205,7 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
             // The workspace and its first collections over the image, so the admin sees what people will read.
             <div className="mapbg-preview__map" aria-hidden>
               <span className="mapbg-node mapbg-node--ws">
-                <Building2 className="i-sm" />
+                <BuildingIcon className="i-sm" />
                 <span className="truncate" translate="no">
                   {name}
                 </span>
@@ -224,7 +224,7 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
               <ImageIcon className="i" aria-hidden />
               <span>{t.dropHere}</span>
               <Button size="sm" variant="tertiary" onPress={() => picker.current?.click()}>
-                <Upload className="i" aria-hidden />
+                <UploadIcon className="i" aria-hidden />
                 {t.choose}
               </Button>
             </div>
@@ -237,7 +237,7 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
         </div>
         {err ? (
           <div className="field-error" role="alert">
-            <AlertCircle className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{err}</span>
           </div>
         ) : null}
@@ -250,14 +250,14 @@ function MapBackgroundForm({ onClose }: { onClose: () => void }) {
             {draft.w ? <span className="muted num none">{`${draft.w} × ${draft.h}`}</span> : null}
             <span className="grow" />
             <Button variant="ghost" size="sm" isDisabled={reading || saving} onPress={() => picker.current?.click()}>
-              <Upload className="i" aria-hidden />
+              <UploadIcon className="i" aria-hidden />
               {t.replace}
             </Button>
           </div>
         ) : null}
         {small ? (
           <p className="mapbg-warn">
-            <AlertTriangle className="i-sm" aria-hidden />
+            <AlertIcon className="i-sm" aria-hidden />
             <span>{t.tooSmall({ width: draft.w })}</span>
           </p>
         ) : null}
@@ -317,7 +317,7 @@ export function MapBackgroundSetting() {
         </div>
       </div>
       <Button size="sm" variant="tertiary" onPress={() => setOpen(true)}>
-        {bg ? <Pencil className="i" aria-hidden /> : <ImageIcon className="i" aria-hidden />}
+        {bg ? <PencilIcon className="i" aria-hidden /> : <ImageIcon className="i" aria-hidden />}
         {bg ? t.change : t.add}
       </Button>
       <MapBackgroundDialog isOpen={open} onClose={() => setOpen(false)} />

@@ -1,10 +1,10 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Pencil, ShieldCheck } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ClearFilters, DataTable, EmptyState, ErrorState, FilterButton, NoMatches, Pager, SearchInput, SkeletonRows, StatusChip, toast, type DataTableSort } from "@/components/ui";
+import { PencilIcon, ShieldCheckIcon } from "@/components/ui/icons";
 import { reviewText } from "@/i18n/messages/review";
 import { errorMessage } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -87,7 +87,7 @@ export function ReverifyQueue() {
   );
   const filtering = !!(kb || reason);
   if (!q && !filtering && !rows.length && list.page === 1) {
-    return wrap(<EmptyState icon={ShieldCheck} tone="success" title={t.reverify.emptyTitle} description={t.reverify.emptyDesc} boxed />);
+    return wrap(<EmptyState icon={ShieldCheckIcon} tone="success" title={t.reverify.emptyTitle} description={t.reverify.emptyDesc} boxed />);
   }
 
   const ownerName = (x: ReviewEntry) => (x.r.owner ? owners.get(x.r.owner) : "") ?? "";
@@ -166,14 +166,14 @@ export function ReverifyQueue() {
           ]}
           rowActionLead={(x) => (
             <Button size="sm" variant="secondary" isDisabled={!x.r.editable} onPress={() => void verify([x])}>
-              <ShieldCheck className="i" aria-hidden />
+              <ShieldCheckIcon className="i" aria-hidden />
               {t.reverify.verify}
             </Button>
           )}
-          rowActions={(x) => [{ id: "edit", label: t.reverify.editDetailsMenu, icon: Pencil, onAction: () => openEditDetails(x.r.name) }]}
+          rowActions={(x) => [{ id: "edit", label: t.reverify.editDetailsMenu, icon: PencilIcon, onAction: () => openEditDetails(x.r.name) }]}
           bulkActions={(ids, done) => (
             <Button size="sm" variant="ghost" onPress={() => void verify(rows.filter((x) => ids.includes(x.r.id)), done)}>
-              <ShieldCheck className="i" aria-hidden />
+              <ShieldCheckIcon className="i" aria-hidden />
               {t.reverify.verifySelected}
             </Button>
           )}

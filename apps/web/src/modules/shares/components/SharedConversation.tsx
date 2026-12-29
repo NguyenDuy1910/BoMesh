@@ -1,10 +1,10 @@
 "use client";
 
 import { Focusable, Tooltip } from "@heroui/react";
-import { File, Lock } from "lucide-react";
 import { useMemo, type ReactNode } from "react";
 
 import { Callout } from "@/components/ui/Callout";
+import { FileBlankIcon, LockIcon } from "@/components/ui/icons";
 import { sharesText } from "@/i18n/messages/shares";
 import type { Schema } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -53,7 +53,7 @@ export function SharedConversation({ messages, onCite }: { messages: readonly Sh
               {m.files?.length ? (
                 <ul className="chat-user__files">
                   {m.files.map((name, k) => (
-                    <Named key={k} lead={<File className="i i-sm" aria-hidden />} name={name} />
+                    <Named key={k} lead={<FileBlankIcon className="i i-sm" aria-hidden />} name={name} />
                   ))}
                 </ul>
               ) : null}
@@ -64,7 +64,7 @@ export function SharedConversation({ messages, onCite }: { messages: readonly Sh
           </div>
         ) : m.available === false ? (
           <div key={i} className="chat-msg chat-msg--ai">
-            <Callout icon={Lock} title={t.answerWithheld} />
+            <Callout icon={LockIcon} title={t.answerWithheld} />
           </div>
         ) : (
           <SharedAnswer key={i} message={m} onCite={onCite} />

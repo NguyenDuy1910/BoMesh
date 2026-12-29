@@ -1,14 +1,14 @@
 "use client";
 
 import { Card } from "@heroui/react";
-import type { LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import clsx from "clsx";
 import type { ReactNode } from "react";
+import type { IconComponent } from "./icons";
 import type { Tone } from "./StatusChip";
 
 export interface StatCardProps {
-  icon: LucideIcon;
+  icon: IconComponent;
   /** Short metric label ("Questions this week"). */
   label: ReactNode;
   /** Formatted value (use `fmtNum`). */

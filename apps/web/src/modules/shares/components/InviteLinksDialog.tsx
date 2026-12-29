@@ -2,10 +2,10 @@
 
 import { Button, Description, InputGroup, Label, ListBox, Select, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Copy, Ellipsis, Link, Plus, RefreshCw, XCircle } from "lucide-react";
 import { useState } from "react";
 
 import { IconButton, ItemIcon, List, ListItem, SkeletonRows, toast } from "@/components/ui";
+import { CopyIcon, LinkIcon, MoreIcon, PlusIcon, RefreshIcon, XCircleIcon } from "@/components/ui/icons";
 import { useLazyOptions } from "@/components/ui/useLazyOptions";
 import { sharesText } from "@/i18n/messages/shares";
 import { errorMessage } from "@/lib/api/client";
@@ -132,7 +132,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
       <KnowledgeModal
         isOpen={isOpen}
         onClose={onClose}
-        icon={Link}
+        icon={LinkIcon}
         tone="success"
         title={t.invite.madeTitle}
         description={t.invite.madeDesc}
@@ -142,7 +142,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
               {t.invite.done}
             </Button>
             <Button variant="primary" onPress={() => void copyMade()}>
-              <Copy aria-hidden />
+              <CopyIcon aria-hidden />
               {t.invite.copyLink}
             </Button>
           </>
@@ -152,7 +152,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
           <InputGroup fullWidth className="sh-url">
             <InputGroup.Input className="mono" />
             <InputGroup.Suffix>
-              <IconButton icon={Copy} tip={t.invite.copyLink} size="sm" onPress={() => void copyMade()} />
+              <IconButton icon={CopyIcon} tip={t.invite.copyLink} size="sm" onPress={() => void copyMade()} />
             </InputGroup.Suffix>
           </InputGroup>
           <Description>{`${roleLabel(s.role)} · ${s.maxUses ? t.invite.upTo(s.maxUses) : t.invite.noLimit} · ${expiresLine(s)}`}</Description>
@@ -167,7 +167,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
         isOpen={isOpen}
         onClose={onClose}
         guard={busy}
-        icon={Link}
+        icon={LinkIcon}
         title={t.invite.title}
         description={desc}
         footer={
@@ -176,7 +176,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
               {t.invite.close}
             </Button>
             <Button variant="primary" onPress={() => setStep("new")} isDisabled={busy || current === null}>
-              <Plus aria-hidden />
+              <PlusIcon aria-hidden />
               {t.invite.create}
             </Button>
           </>
@@ -191,7 +191,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
               {live.map((s) => (
                 <ListItem
                   key={s.name}
-                  lead={<ItemIcon icon={Link} size="sm" />}
+                  lead={<ItemIcon icon={LinkIcon} size="sm" />}
                   title={roleLabel(s.role)}
                   description={
                     <>
@@ -203,13 +203,13 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
                     <Menu
                       label={t.invite.actions}
                       nodes={[
-                        { id: "reset", label: t.invite.reset, icon: RefreshCw, run: () => void reset(s) },
+                        { id: "reset", label: t.invite.reset, icon: RefreshIcon, run: () => void reset(s) },
                         { sep: "revoke" },
-                        { id: "revoke", label: t.invite.revoke, icon: XCircle, danger: true, run: () => void revoke(s) },
+                        { id: "revoke", label: t.invite.revoke, icon: XCircleIcon, danger: true, run: () => void revoke(s) },
                       ]}
                     >
                       <Button isIconOnly size="sm" variant="ghost" aria-label={t.invite.actions} isDisabled={busy}>
-                        <Ellipsis aria-hidden />
+                        <MoreIcon aria-hidden />
                       </Button>
                     </Menu>
                   }
@@ -228,7 +228,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
       isOpen={isOpen}
       onClose={onClose}
       guard={busy}
-      icon={Link}
+      icon={LinkIcon}
       title={t.invite.newTitle}
       description={desc}
       footer={
@@ -243,7 +243,7 @@ export function InviteLinksDialog({ target, scopeName, roles, defaultRole, isOpe
             </Button>
           )}
           <Button variant="primary" isPending={busy} isDisabled={!role} onPress={() => void createNew()}>
-            <Link aria-hidden />
+            <LinkIcon aria-hidden />
             {t.invite.create}
           </Button>
         </>

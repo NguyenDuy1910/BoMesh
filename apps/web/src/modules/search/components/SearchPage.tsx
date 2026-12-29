@@ -1,11 +1,11 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ArrowLeft, ArrowRight, Lock, MessageSquare, Search, Sparkles } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState, ErrorState, ItemIcon, LinkButton, List, ListItem, Page, PageHeader, Pager, SearchInput, Section, SkeletonRows, StatusChip, UserAvatar } from "@/components/ui";
+import { ArrowLeftIcon, ArrowRightIcon, AskIcon, LockIcon, MessageIcon, SearchIcon } from "@/components/ui/icons";
 import { samplesText } from "@/i18n/messages/samples";
 import { searchText } from "@/i18n/messages/search";
 import { resourceId } from "@/lib/api/client";
@@ -124,7 +124,7 @@ export function SearchPage() {
         <>
           {/* Same wording as Browse and ⌘K: "Ask AI", answered with sources. */}
           <button type="button" className="card card--action srch-ask" onClick={ask}>
-            <ItemIcon icon={Sparkles} tone="accent" />
+            <ItemIcon icon={AskIcon} tone="accent" />
             <span className="grow stack">
               <span className="medium">{t.askAi}</span>
               <span className="t-sm muted truncate">
@@ -133,7 +133,7 @@ export function SearchPage() {
                 {t.withSources}
               </span>
             </span>
-            <ArrowRight className="i muted" aria-hidden />
+            <ArrowRightIcon className="i muted" aria-hidden />
           </button>
           <Results
             key={q}
@@ -160,8 +160,8 @@ export function SearchPage() {
 function SearchStart() {
   const t = useMessages(searchText);
   const empty = useMessages(samplesText).empty.search;
-  if (useHasDocuments() === false) return <SampleEmpty icon={Search} title={empty.title} description={empty.desc} kinds={["ANSWER"]} />;
-  return <EmptyState icon={Search} title={t.emptyTitle} description={t.emptyDesc} />;
+  if (useHasDocuments() === false) return <SampleEmpty icon={SearchIcon} title={empty.title} description={empty.desc} kinds={["ANSWER"]} />;
+  return <EmptyState icon={SearchIcon} title={t.emptyTitle} description={t.emptyDesc} />;
 }
 
 function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: string; page: number; setPage: (n: number) => void; setTab: (id: string) => void; onClear: () => void }) {
@@ -290,7 +290,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
             label={k.displayName}
             contentTitle
             description={k.collection?.description ? <span translate="no"><HighlightText text={k.collection.description} q={q} /></span> : undefined}
-            meta={locked ? <StatusChip label={t.locked} icon={Lock} size="sm" /> : plural(k.collection?.documentCount ?? 0, "document")}
+            meta={locked ? <StatusChip label={t.locked} icon={LockIcon} size="sm" /> : plural(k.collection?.documentCount ?? 0, "document")}
             href={k.itemType === "PERSONAL" ? "/knowledge/library?tab=files" : catalogHref({ filters: { kb: [resourceId(k.name)] } })}
           />
         );
@@ -306,7 +306,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
       item: (c: Conversation) => (
         <ListItem
           key={c.name}
-          lead={<ItemIcon icon={MessageSquare} size="sm" />}
+          lead={<ItemIcon icon={MessageIcon} size="sm" />}
           title={<HighlightText text={c.displayName || t.newConversation} q={q} />}
           label={c.displayName}
           contentTitle
@@ -328,13 +328,12 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
       {body}
     </>
   );
-  if (groups.every(loading)) return withProgress(<SkeletonRows rows={6} />);
 
   const total = groups.reduce((n, g) => n + (g.count ?? 0), 0);
   if (!total && !groups.some((g) => g.error || loading(g))) {
     return withProgress(
       <EmptyState
-        icon={Search}
+        icon={SearchIcon}
         title={t.noResults({ q })}
         description={t.noResultsDesc}
         actions={
@@ -352,7 +351,7 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
       <>
         <div className="srch-back">
           <Button variant="ghost" size="sm" onPress={() => setTab("all")}>
-            <ArrowLeft aria-hidden />
+            <ArrowLeftIcon aria-hidden />
             {t.allResults}
           </Button>
         </div>
@@ -374,21 +373,22 @@ function Results({ q, tab, page, setPage, setTab, onClear }: { q: string; tab: s
 
   const more = (g: Group) =>
     g.id === "docs" ? (
-      <LinkButton href={catalogHref({ q })} icon={ArrowRight}>
+      <LinkButton href={catalogHref({ q })} icon={ArrowRightIcon}>
         {(g.count ?? 0) > PER_GROUP ? t.seeAllInKnowledge({ count: fmtNum(g.count ?? 0) }) : t.openInKnowledge}
       </LinkButton>
     ) : (g.count ?? 0) > PER_GROUP || g.atLeast ? (
-      <LinkButton onPress={() => setTab(g.id)} icon={ArrowRight}>
+      <LinkButton onPress={() => setTab(g.id)} icon={ArrowRightIcon}>
         {t.seeAll({ count: `${fmtNum(g.count ?? 0)}${g.atLeast ? "+" : ""}` })}
       </LinkButton>
     ) : null;
 
   return withProgress(
     groups
-      .filter((g) => g.error || g.count || loading(g))
+      // Documents come first and are the slowest: their section holds its size, the others appear once they have results.
+      .filter((g) => g.error || g.count || (g.id === "docs" && loading(g)))
       .map((g) => (
         <Section key={g.id} title={g.label} actions={g.error ? null : more(g)}>
-          {g.error ? <ErrorState error={g.error} onRetry={g.retry} compact /> : loading(g) ? <SkeletonRows rows={3} /> : g.render(0, PER_GROUP)}
+          {g.error ? <ErrorState error={g.error} onRetry={g.retry} compact /> : loading(g) ? <SkeletonRows rows={10} /> : g.render(0, PER_GROUP)}
         </Section>
       )),
   );

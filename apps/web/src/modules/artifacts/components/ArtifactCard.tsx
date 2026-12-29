@@ -2,7 +2,6 @@
 
 import { Skeleton, Spinner } from "@heroui/react";
 import clsx from "clsx";
-import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { KeyboardEvent } from "react";
 
@@ -12,6 +11,7 @@ import { resourceId } from "@/lib/api/client";
 import { fmtSize, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { FileIcon, ItemIcon } from "@/components/ui";
+import { ArrowRightIcon } from "@/components/ui/icons";
 import { flowSteps } from "@/modules/flow";
 import { useOperationRun } from "@/modules/operations";
 import { useMySpaces } from "@/modules/spaces";
@@ -146,7 +146,7 @@ function WorkCard({ artifact, kind, revised }: { artifact: Artifact; kind: "QUIZ
         ) : null}
       </div>
       {busy ? null : <WorkStatusChip artifact={artifact} staffQuiz={isSpaceStaff(space)} />}
-      <ArrowRight className="i i-sm wk-card__go" aria-hidden />
+      <ArrowRightIcon className="i i-sm wk-card__go" aria-hidden />
     </Link>
   );
 }

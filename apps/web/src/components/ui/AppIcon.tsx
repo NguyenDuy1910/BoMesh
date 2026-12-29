@@ -1,9 +1,10 @@
-import { Globe, Upload } from "lucide-react";
 import clsx from "clsx";
 import type { ReactNode } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { textOf } from "@/lib/i18n";
+
+import { GlobeIcon, UploadIcon } from "./icons";
 
 interface AppMeta {
   /** Product name shown to people ("Google Drive"). */
@@ -42,7 +43,7 @@ export const APPS = {
     get name() {
       return textOf(uiText).apps.upload;
     },
-    glyph: (s) => <Upload className="app-icon__lucide" style={{ width: Math.round(s * 0.8), height: Math.round(s * 0.8) }} aria-hidden />,
+    glyph: (s) => <UploadIcon className="app-icon__glyph" style={{ width: Math.round(s * 0.8), height: Math.round(s * 0.8) }} aria-hidden />,
   },
   sharepoint: {
     name: "SharePoint",
@@ -105,7 +106,7 @@ export const APPS = {
     get provider() {
       return textOf(uiText).apps.websiteProvider;
     },
-    glyph: (s) => <Globe className="app-icon__lucide" style={{ width: Math.round(s * 0.8), height: Math.round(s * 0.8) }} aria-hidden />,
+    glyph: (s) => <GlobeIcon className="app-icon__glyph" style={{ width: Math.round(s * 0.8), height: Math.round(s * 0.8) }} aria-hidden />,
   },
 } as const satisfies Record<string, AppMeta>;
 

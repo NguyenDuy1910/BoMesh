@@ -1,9 +1,9 @@
 "use client";
 
 import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Building2, Lock, type LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useRef } from "react";
 
+import { BuildingIcon, type IconComponent, LockIcon } from "@/components/ui/icons";
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { api, call, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -14,7 +14,7 @@ import { invalidateKnowledge, knowledgeKeys, useItem, useKnowledgeBases, useTaxo
 import { classSchemes, schemeOfConcept } from "@/modules/knowledge/taxonomy";
 
 import {
-  batchGetRunTasks,
+  batchGetItemTasks,
   countContributions,
   countItems,
   getRunTask,
@@ -48,8 +48,8 @@ export const curationKeys = {
   documents: (ws: string, filter: string, orderBy: string, pageToken: string) => [ws, "items", "documents-page", filter, orderBy, pageToken] as const,
   /** The workspace's runs in flight (the processing strip). */
   activeRuns: (ws: string) => [ws, "ingestionRuns", "active"] as const,
-  /** The tasks of the documents on screen in a run in flight (under the active runs, so invalidating them reads them again). */
-  runTasks: (ws: string, run: string) => [ws, "ingestionRuns", "active", "tasks", run] as const,
+  /** The tasks of the documents on screen in the runs in flight (under the active runs, so invalidating them reads them again). */
+  runTasks: (ws: string) => [ws, "ingestionRuns", "active", "tasks"] as const,
   /** Classification › Suggestions: the suggested-label facet and card lists (under items, so any document change refreshes them). */
   suggested: (ws: string) => [ws, "items", "suggested-concepts"] as const,
   /** Classification's side reads, under the taxonomy prefix so a taxonomy edit refreshes them. */
@@ -87,36 +87,34 @@ export function useActiveRuns() {
   });
 }
 
-/** Each run's tasks for the documents on screen, as one structurally shared list: unchanged runs keep their arrays. */
-const taskData = (results: readonly { data?: IngestionTask[] }[]) => results.map((r) => r.data);
-
 /**
  * Where each of `items` (the documents on screen, by ID) is in the runs in flight: its task by item ID (the newest
- * run's when a document is in two), polled every 3 s while a run is in flight — one batch read per run of just these
- * tasks. Undefined while no run is in flight, so a finished run's tasks never linger on rows.
+ * run's when a document is in two), polled every 3 s while a run is in flight — one read of just these documents' tasks,
+ * however many runs there are. Undefined while no run is in flight, so a finished run's tasks never linger on rows.
  */
 export function useActiveTasks(items: readonly string[]): ReadonlyMap<string, IngestionTask> | undefined {
   const { id } = useWorkspace();
   const runs = useActiveRuns();
-  const names = (runs.data ?? []).flatMap((r) => (r.name ? [r.name] : []));
+  const names = (runs.data ?? []).flatMap((r) => (r.name ? [r.name] : [])).join(" ");
+  const active = names !== "";
   const wanted = [...new Set(items.filter(Boolean))].sort();
-  const data = useQueries({
-    queries: names.map((name) => ({
-      queryKey: [...curationKeys.runTasks(id, name), wanted],
-      queryFn: () => batchGetRunTasks(name, wanted),
-      enabled: wanted.length > 0,
-      placeholderData: keepPreviousData,
-      refetchInterval: 3000,
-    })),
-    combine: taskData,
+  const { data } = useQuery({
+    queryKey: [...curationKeys.runTasks(id), names, wanted],
+    queryFn: () => batchGetItemTasks(id, wanted),
+    enabled: active && wanted.length > 0,
+    placeholderData: keepPreviousData,
+    refetchInterval: 3000,
   });
-  const active = names.length > 0;
   return useMemo(() => {
     if (!active) return undefined;
+    const inFlight = new Set(names.split(" "));
     const byItem = new Map<string, IngestionTask>();
-    for (const tasks of data) for (const task of tasks ?? []) if (!byItem.has(taskKey(task))) byItem.set(taskKey(task), task);
+    for (const task of data ?? []) {
+      const run = (task.name ?? "").split("/tasks/")[0];
+      if (inFlight.has(run) && !byItem.has(taskKey(task))) byItem.set(taskKey(task), task);
+    }
     return byItem;
-  }, [active, data]);
+  }, [active, names, data]);
 }
 
 /**
@@ -190,7 +188,7 @@ export function useReviewableBases() {
  * decides its access — a folder's root, or the folder itself when it doesn't inherit access — which its owners may
  * read. Named by its path ("Root › Folder").
  */
-export function useCollectionAudience(collection: string | undefined | null): { icon: LucideIcon; label: string } | null {
+export function useCollectionAudience(collection: string | undefined | null): { icon: IconComponent; label: string } | null {
   const { id, workspace } = useWorkspace();
   const t = useMessages(curationCoreText).audience;
   const baseId = resourceId(collection);
@@ -206,9 +204,9 @@ export function useCollectionAudience(collection: string | undefined | null): { 
   });
   // Nothing until it's known: a placeholder audience would flash before the real one.
   if (!baseId || base.isPending || (policy.isPending && policy.fetchStatus !== "idle")) return null;
-  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: t.everyone(workspace.displayName ?? "") };
+  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: BuildingIcon, label: t.everyone(workspace.displayName ?? "") };
   const name = [...(base.data?.ancestors ?? []).map((a) => a.displayName), base.data?.displayName].filter(Boolean).join(" › ");
-  return { icon: Lock, label: name ? t.withAccessTo(name) : t.withAccess };
+  return { icon: LockIcon, label: name ? t.withAccessTo(name) : t.withAccess };
 }
 
 export interface DocCountsData extends DocCounts {

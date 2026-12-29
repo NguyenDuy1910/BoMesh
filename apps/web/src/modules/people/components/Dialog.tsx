@@ -2,9 +2,9 @@
 
 import { Modal } from "@heroui/react";
 import clsx from "clsx";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { IconComponent } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { useMessages } from "@/lib/i18n";
 
@@ -15,7 +15,7 @@ export interface DialogProps {
   /** One sentence under the title (preview modal `desc`). */
   description?: ReactNode;
   /** Icon tile left of the title (preview modal `icon`): names the action at a glance. */
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Icon tile tone (preview modal `tone`); accent by default. */
   tone?: "success" | "warning" | "danger" | "default";
   size?: "sm" | "md" | "lg";

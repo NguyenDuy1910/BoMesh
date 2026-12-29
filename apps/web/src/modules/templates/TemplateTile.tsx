@@ -1,9 +1,9 @@
 "use client";
 
 import clsx from "clsx";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { IconComponent } from "@/components/ui/icons";
 import type { ArtifactTemplate } from "@/modules/artifacts/api";
 
 import { templateIcon } from "./icons";
@@ -13,12 +13,12 @@ import { templateTone, toneClass, type TemplateTone } from "./tones";
 /** What a template looks like: its tone, its icon and the scene drawn from its data. */
 export interface TemplateLook {
   tone: TemplateTone;
-  icon: LucideIcon;
+  icon: IconComponent;
   sketch: ReactNode;
 }
 
 /** A template's look (contract §G, §H): the profile's `tone` and `icon`, else the palette by `index` and the kind's icon; the art by its data and `index`. */
-export function templateLook(template: ArtifactTemplate, index: number, kindIcon: LucideIcon): TemplateLook {
+export function templateLook(template: ArtifactTemplate, index: number, kindIcon: IconComponent): TemplateLook {
   return { tone: templateTone(template.tone, index), icon: templateIcon(template.icon, kindIcon), sketch: templateArt(template, index) };
 }
 

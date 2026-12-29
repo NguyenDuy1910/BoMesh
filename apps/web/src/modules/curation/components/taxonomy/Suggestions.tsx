@@ -2,12 +2,27 @@
 
 import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check, ChevronDown, ChevronUp, CircleCheck, EyeOff, Layers, Library, Lightbulb, Pencil, Plus, Sparkles, User, X } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState, ErrorState, FileIcon, IconButton, ItemIcon, Section, Segmented, SkeletonRows } from "@/components/ui";
+import {
+  ArrowRightIcon,
+  BotIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  EyeOffIcon,
+  LayersIcon,
+  LibraryIcon,
+  LightbulbIcon,
+  PencilIcon,
+  PlusIcon,
+  UserIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
@@ -44,10 +59,10 @@ import { DOT, Sample, type TaxonomyAccess } from "./parts";
 const OPEN_PAGE = 20;
 
 const ORIGIN_ICON = {
-  CLUSTER: Layers,
-  CORRECTION: Pencil,
-  MEMBER: User,
-  SOURCE: Library,
+  CLUSTER: LayersIcon,
+  CORRECTION: PencilIcon,
+  MEMBER: UserIcon,
+  SOURCE: LibraryIcon,
 } as const;
 
 /** A held per-document decision on a card's concept. */
@@ -103,7 +118,7 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
             ))}
           </ul>
         ) : (
-          <EmptyState icon={CircleCheck} tone="success" title={tx.suggestions.awaitingNone} description={tx.suggestions.awaitingNoneDesc} compact />
+          <EmptyState icon={CheckCircleIcon} tone="success" title={tx.suggestions.awaitingNone} description={tx.suggestions.awaitingNoneDesc} compact />
         )}
       </Section>
       <Section title={tx.suggestions.proposals} description={tx.suggestions.proposalsDesc}>
@@ -112,7 +127,7 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
             {drafts.map(([p, c]) => (
               <li key={p} className="tx-card tx-card--done">
                 <div className="tx-card__head">
-                  <CircleCheck className="i i-sm tx-card__ok" aria-hidden />
+                  <CheckCircleIcon className="i i-sm tx-card__ok" aria-hidden />
                   <div className="tx-card__main">
                     <div className="tx-card__title">
                       <span className="medium" translate="no">
@@ -134,7 +149,7 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
           </ul>
         ) : (
           <EmptyState
-            icon={Lightbulb}
+            icon={LightbulbIcon}
             title={tx.suggestions.proposalsNone}
             description={tx.suggestions.proposalsNoneDesc}
             compact
@@ -149,7 +164,7 @@ export function Suggestions({ taxonomy: t, access, data }: { taxonomy: Taxonomy;
             ))}
           </ul>
         ) : (
-          <EmptyState icon={Sparkles} title={tx.suggestions.learnedNone} description={tx.suggestions.learnedNoneDesc} compact />
+          <EmptyState icon={BotIcon} title={tx.suggestions.learnedNone} description={tx.suggestions.learnedNoneDesc} compact />
         )}
       </Section>
     </div>
@@ -162,7 +177,7 @@ function OpenDraft({ concept }: { concept: string }) {
   return (
     <Button variant="ghost" size="sm" onPress={() => router.push(taxonomyHref(resourceKey(schemeOfConcept(concept)), { node: resourceKey(concept) }))}>
       {tx.suggestions.openDraft}
-      <ArrowRight className="i" aria-hidden />
+      <ArrowRightIcon className="i" aria-hidden />
     </Button>
   );
 }
@@ -250,13 +265,13 @@ function GroupCard({ taxonomy: t, group: g, scope, access, note }: { taxonomy: T
         <div className="tx-card__acts">
           {access.decide ? (
             <Button variant="secondary" size="sm" onPress={() => decide(true)}>
-              <Check className="i" aria-hidden />
+              <CheckIcon className="i" aria-hidden />
               {tx.suggestions.acceptAll}
             </Button>
           ) : null}
           <Button variant="ghost" size="sm" onPress={() => setOpen((o) => !o)} aria-expanded={open}>
             {open ? tx.suggestions.hide : tx.suggestions.view}
-            {open ? <ChevronUp className="i" aria-hidden /> : <ChevronDown className="i" aria-hidden />}
+            {open ? <ChevronUpIcon className="i" aria-hidden /> : <ChevronDownIcon className="i" aria-hidden />}
           </Button>
         </div>
       </div>
@@ -280,8 +295,8 @@ function GroupCard({ taxonomy: t, group: g, scope, access, note }: { taxonomy: T
                     ) : null}
                     {access.decide ? (
                       <span className="tx-sug-doc__ops">
-                        <IconButton icon={Check} tip={tx.common.accept} size="sm" onPress={() => decide(true, it)} />
-                        <IconButton icon={X} tip={tx.common.reject} size="sm" onPress={() => decide(false, it)} />
+                        <IconButton icon={CheckIcon} tip={tx.common.accept} size="sm" onPress={() => decide(true, it)} />
+                        <IconButton icon={XIcon} tip={tx.common.reject} size="sm" onPress={() => decide(false, it)} />
                       </span>
                     ) : null}
                   </li>
@@ -455,7 +470,7 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
           {access.decide && access.create ? (
             <>
               <Button variant="secondary" size="sm" onPress={() => setAccepting(true)}>
-                <Check className="i" aria-hidden />
+                <CheckIcon className="i" aria-hidden />
                 {tx.common.accept}
               </Button>
               <Button variant="ghost" size="sm" onPress={reject}>
@@ -475,7 +490,7 @@ function ProposalCard({ taxonomy: t, proposal: p, access, note, onAccepted }: { 
           title={tx.suggestions.acceptTitle}
           description={tx.suggestions.acceptDesc({ scheme: schemeLabel(scheme) })}
           submitLabel={tx.suggestions.addDraft}
-          icon={Plus}
+          icon={PlusIcon}
           onSubmit={accept}
           onClose={() => setAccepting(false)}
         />
@@ -504,7 +519,7 @@ function LabelCard({ taxonomy: t, proposal: p, access, note }: { taxonomy: Taxon
   return (
     <li className="tx-card">
       <div className="tx-card__head">
-        <ItemIcon icon={Sparkles} tone="accent" size="sm" />
+        <ItemIcon icon={BotIcon} tone="accent" size="sm" />
         <div className="tx-card__main">
           <div className="tx-card__title">
             <span>{tx.suggestions.addLabel({ text, name: target })}</span>
@@ -519,13 +534,13 @@ function LabelCard({ taxonomy: t, proposal: p, access, note }: { taxonomy: Taxon
           {access.decide && access.update ? (
             <>
               <Button variant="secondary" size="sm" onPress={() => decide(true)}>
-                <Plus className="i" aria-hidden />
+                <PlusIcon className="i" aria-hidden />
                 {tx.common.accept}
               </Button>
               <Button variant="ghost" size="sm" onPress={() => decide(false)}>
                 {tx.suggestions.dismiss}
               </Button>
-              <ActionsMenu label={tx.suggestions.moreActions} actions={[{ id: "hidden", label: tx.suggestions.addHidden, icon: EyeOff, onAction: () => decide(true, "HIDDEN") }]} />
+              <ActionsMenu label={tx.suggestions.moreActions} actions={[{ id: "hidden", label: tx.suggestions.addHidden, icon: EyeOffIcon, onAction: () => decide(true, "HIDDEN") }]} />
             </>
           ) : (
             <Decides />

@@ -1,12 +1,12 @@
 "use client";
 
 import { Button, buttonVariants } from "@heroui/react";
-import { Clock, Layers, Plus, Send, Users } from "lucide-react";
 import NextLink from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { EmptyState, Gate, NoMatches, Page, PageHeader, SearchInput, Section, SectionTabs, SkeletonCards, StatusChip } from "@/components/ui";
+import { ClockIcon, PlusIcon, SendIcon, SpacesIcon, UsersIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
@@ -83,7 +83,7 @@ export function SpacesPage() {
     if (!visible.length && !canCreate)
       return (
         <EmptyState
-          icon={Layers}
+          icon={SpacesIcon}
           boxed
           title={t.spacesPage.noneTitle}
           description={t.spacesPage.noneDesc}
@@ -101,7 +101,7 @@ export function SpacesPage() {
       );
       return (
         <EmptyState
-          icon={Layers}
+          icon={SpacesIcon}
           boxed
           title={t.spacesPage.emptyMineTitle}
           description={list ? t.spacesPage.emptyMineByTypes({ types: list }) : t.spacesPage.emptyMineDesc}
@@ -109,7 +109,7 @@ export function SpacesPage() {
             <>
               {canCreate ? (
                 <Button variant="primary" onPress={() => openCreate()}>
-                  <Plus aria-hidden />
+                  <PlusIcon aria-hidden />
                   {t.spacesPage.create}
                 </Button>
               ) : null}
@@ -133,7 +133,7 @@ export function SpacesPage() {
         actions={
           canCreate ? (
             <Button variant="primary" onPress={() => openCreate(tab)}>
-              <Plus aria-hidden />
+              <PlusIcon aria-hidden />
               {t.spacesPage.createType({ type: inSentence(def.label) })}
             </Button>
           ) : null
@@ -175,7 +175,7 @@ export function SpacesPage() {
         actions={
           canCreate ? (
             <Button variant="primary" onPress={() => openCreate(tab === "mine" || tab === OTHER ? undefined : tab)}>
-              <Plus aria-hidden />
+              <PlusIcon aria-hidden />
               {t.spacesPage.create}
             </Button>
           ) : null
@@ -218,7 +218,7 @@ function SpaceCard({ space, type, inMine, manager, requested, onJoin }: SpaceCar
   else if (manager) cta = <StatusChip label={t.spacesPage.manager} tone="accent" size="sm" dot={false} tooltip={t.spacesPage.managerTip} />;
   else if (mode === "enrolled") cta = <span className="sp-card__note">{t.spacesPage.enrolled}</span>;
   else if (mode === "open") cta = <SendRequestCta space={space} />;
-  else if (requested) cta = <StatusChip label={t.spacesPage.requested} tone="warning" icon={Clock} size="sm" />;
+  else if (requested) cta = <StatusChip label={t.spacesPage.requested} tone="warning" icon={ClockIcon} size="sm" />;
   else
     cta = (
       <Button size="sm" variant="tertiary" onPress={onJoin}>
@@ -242,7 +242,7 @@ function SpaceCard({ space, type, inMine, manager, requested, onJoin }: SpaceCar
       </div>
       <div className="sp-card__foot">
         <span className="row gap-4">
-          <Users className="i i-sm" aria-hidden />
+          <UsersIcon className="i i-sm" aria-hidden />
           {plural(space.memberCount ?? 0, "member")}
         </span>
         {cta ? <span className="sp-card__cta">{cta}</span> : null}
@@ -258,7 +258,7 @@ function SendRequestCta({ space }: { space: Space }) {
   if (!types.data?.length) return null;
   return (
     <NextLink href={`/requests/new?space=${resourceId(space.name)}`} className={buttonVariants({ size: "sm", variant: "tertiary" })}>
-      <Send aria-hidden />
+      <SendIcon aria-hidden />
       {t.common.sendRequest}
     </NextLink>
   );

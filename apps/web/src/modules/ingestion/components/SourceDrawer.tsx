@@ -1,11 +1,23 @@
 "use client";
 
 import { Button, Card, Dropdown, Separator } from "@heroui/react";
-import { ArrowUpRight, BookOpen, Clock, Folder, History, MoreHorizontal, Pause, Play, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import { Callout, ChoiceGroup, Disclosure, EmptyState, IconButton, KeyValue, LinkButton, List, ListItem, SkeletonRows, StatusChip } from "@/components/ui";
+import {
+  ArrowUpRightIcon,
+  BookIcon,
+  ClockIcon,
+  FolderIcon,
+  HistoryIcon,
+  MoreIcon,
+  PauseIcon,
+  PlayIcon,
+  PlugIcon,
+  RefreshIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 import { ingestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
 import { fmtDateTime, plural, rel, relFuture } from "@/lib/format";
@@ -51,7 +63,7 @@ export function SourceDrawer({
   if (!source) {
     return (
       <Sheet isOpen onClose={close} title={query.isError ? t.common.sourceDisconnected : t.common.source}>
-        {query.isError ? <EmptyState icon={Plug} title={t.source.gone} description={t.source.goneDesc} /> : <SkeletonRows rows={5} />}
+        {query.isError ? <EmptyState icon={PlugIcon} title={t.source.gone} description={t.source.goneDesc} /> : <SkeletonRows rows={5} />}
       </Sheet>
     );
   }
@@ -97,7 +109,7 @@ function SourceSheet({
 
   const menu = manage ? (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.source.more} showTip={false} />
+      <IconButton icon={MoreIcon} tip={t.source.more} showTip={false} />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu
           aria-label={t.source.menu}
@@ -107,12 +119,12 @@ function SourceSheet({
           }}
         >
           <Dropdown.Item id="history" textValue={t.common.viewHistory}>
-            <History className="i" aria-hidden />
+            <HistoryIcon className="i" aria-hidden />
             {t.common.viewHistory}
           </Dropdown.Item>
           <Separator />
           <Dropdown.Item id="disconnect" textValue={t.common.disconnect} variant="danger">
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             {t.common.disconnect}
           </Dropdown.Item>
         </Dropdown.Menu>
@@ -125,7 +137,7 @@ function SourceSheet({
   if (manage) {
     const syncNow = (primary: boolean) => (
       <Button variant={primary ? "primary" : "secondary"} isDisabled={!connection || paused} isPending={syncing} onPress={() => void actions.syncNow(source)}>
-        <RefreshCw className="i" aria-hidden />
+        <RefreshIcon className="i" aria-hidden />
         {syncing ? t.common.syncingNow : t.common.syncNow}
       </Button>
     );
@@ -140,7 +152,7 @@ function SourceSheet({
         <>
           {syncNow(false)}
           <Button variant="primary" onPress={() => void actions.process(source)}>
-            <Play className="i" aria-hidden />
+            <PlayIcon className="i" aria-hidden />
             {t.common.process(waiting)}
           </Button>
         </>
@@ -149,7 +161,7 @@ function SourceSheet({
       footer = (
         <>
           <Button variant="secondary" isDisabled={syncing || !canTogglePause(source)} onPress={() => void actions.togglePause(source)}>
-            {paused ? <Play className="i" aria-hidden /> : <Pause className="i" aria-hidden />}
+            {paused ? <PlayIcon className="i" aria-hidden /> : <PauseIcon className="i" aria-hidden />}
             {paused ? t.common.resume : t.common.pause}
           </Button>
           {syncNow(true)}
@@ -172,7 +184,7 @@ function SourceSheet({
       <Summary source={source} connection={connection} collectionName={collectionName} syncs={syncs.data} onOpenSync={onOpenSync} documents={collection.data?.collection?.documentCount} />
       <SheetSection title={t.source.content}>
         <List>
-          <ListItem lead={app === "connectors/google_drive" ? <Folder className="i muted" aria-hidden /> : <BookOpen className="i muted" aria-hidden />} title={scopeText(source)} contentTitle />
+          <ListItem lead={app === "connectors/google_drive" ? <FolderIcon className="i muted" aria-hidden /> : <BookIcon className="i muted" aria-hidden />} title={scopeText(source)} contentTitle />
         </List>
       </SheetSection>
       {manage ? (
@@ -181,7 +193,7 @@ function SourceSheet({
             <Disclosure icon={policy.icon} title={t.policy.label} summary={t.policy[policy.css].label} isOpen={policyOpen} onOpenChange={setPolicyOpen}>
               <PolicyForm source={source} manage actions={actions} />
             </Disclosure>
-            <Disclosure icon={Clock} title={t.schedule.title} summary={scheduleText(source.schedule)} isOpen={scheduleOpen} onOpenChange={setScheduleOpen}>
+            <Disclosure icon={ClockIcon} title={t.schedule.title} summary={scheduleText(source.schedule)} isOpen={scheduleOpen} onOpenChange={setScheduleOpen}>
               <ScheduleForm key={`${source.name}-${source.etag}`} source={source} actions={actions} />
             </Disclosure>
           </div>
@@ -334,7 +346,7 @@ function ReviewLine({ source }: { source: Source }) {
     <div className="row gap-8 wrap mt-12">
       <span className="t-sm muted">{t.source.inReview(inReview)}</span>
       {can("contributions.review") ? (
-        <LinkButton href="/studio?tab=documents&view=review" icon={ArrowUpRight}>
+        <LinkButton href="/studio?tab=documents&view=review" icon={ArrowUpRightIcon}>
           {t.source.openReview}
         </LinkButton>
       ) : null}

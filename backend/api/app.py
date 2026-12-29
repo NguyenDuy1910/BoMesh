@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -124,7 +125,7 @@ async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     recording = asyncio.create_task(
         HealthRecorder(runtime.health_service(), runtime.sessions()).run()
     )
-    warming = asyncio.create_task(_warm_search(runtime))
+    warming = asyncio.create_task(_warm_up(runtime))
     # What the model calls of this process use (its last counts are written by ``aclose``).
     metering = asyncio.create_task(runtime.ai_usage_ledger().run())
     try:
@@ -149,6 +150,15 @@ async def _start_sandbox(runtime: AppRuntime) -> None:
         await runtime.start()
     except Exception:  # noqa: BLE001 - chat works without the sandbox
         log.warning("the sandbox could not be started", exc_info=True)
+
+
+async def _warm_up(runtime: AppRuntime) -> None:
+    await _warm_search(runtime)
+    # What startup built (modules, models, mappers: over a million objects) lives as long as the
+    # process. Left to the collector, each full collection walks all of it and stops every request
+    # for a fifth of a second, about once in twenty requests; set aside, it takes milliseconds.
+    gc.collect()
+    gc.freeze()
 
 
 async def _warm_search(runtime: AppRuntime) -> None:

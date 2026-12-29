@@ -2,14 +2,15 @@
 
 import { ToggleButton, ToggleButtonGroup } from "@heroui/react";
 import type { Selection } from "@heroui/react";
-import type { LucideIcon } from "lucide-react";
 import clsx from "clsx";
+
+import type { IconComponent } from "./icons";
 
 export interface SegmentedOption<V extends string = string> {
   value: V;
   /** Visible label; with `iconOnly` it becomes the accessible name. */
   label: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Show only the icon (the label stays as the accessible name). */
   iconOnly?: boolean;
   isDisabled?: boolean;

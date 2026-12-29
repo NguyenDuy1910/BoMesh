@@ -1,11 +1,21 @@
 "use client";
 
 import { Button, Dropdown, Label, Skeleton } from "@heroui/react";
-import { BookOpen, ChevronDown, Download, FileText, Lightbulb, RefreshCw, SlidersHorizontal, Target, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type Key } from "react";
 
 import { Callout, EmptyState, ErrorState, IconButton, SkeletonRows, toast } from "@/components/ui";
+import {
+  AlertIcon,
+  BookIcon,
+  ChevronDownIcon,
+  DownloadIcon,
+  FileTextIcon,
+  LightbulbIcon,
+  RefreshIcon,
+  SlidersIcon,
+  TargetIcon,
+} from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -32,20 +42,20 @@ export function GuideActions({ artifact: a, space, actions }: WorkViewProps) {
     <>
       {quizHref ? (
         <Button variant="tertiary" onPress={() => router.push(quizHref)}>
-          <Target className="i" aria-hidden />
+          <TargetIcon className="i" aria-hidden />
           {label}
         </Button>
       ) : null}
       <Dropdown>
-        <IconButton icon={Download} tip={g.download} showTip={false} />
+        <IconButton icon={DownloadIcon} tip={g.download} showTip={false} />
         <Dropdown.Popover placement="bottom end">
           <Dropdown.Menu aria-label={g.download} onAction={onDownload}>
             <Dropdown.Item id="word" textValue={g.word}>
-              <FileText className="i" aria-hidden />
+              <FileTextIcon className="i" aria-hidden />
               <Label>{g.word}</Label>
             </Dropdown.Item>
             <Dropdown.Item id="pdf" textValue="PDF">
-              <Download className="i" aria-hidden />
+              <DownloadIcon className="i" aria-hidden />
               <Label>PDF</Label>
             </Dropdown.Item>
           </Dropdown.Menu>
@@ -74,12 +84,12 @@ export function GuideView({ artifact: a, canEdit, actions }: WorkViewProps) {
   if (text.isPending && a.revision) return <SkeletonRows rows={8} />;
   if (text.isError)
     return (a.hiddenSourceCount ?? 0) > 0 ? (
-      <Callout tone="warning" icon={TriangleAlert} title={g.hiddenTitle} description={t.hiddenText} />
+      <Callout tone="warning" icon={AlertIcon} title={g.hiddenTitle} description={t.hiddenText} />
     ) : (
       <ErrorState error={text.error} onRetry={() => void text.refetch()} />
     );
   const sections = guideSections(text.data ?? "");
-  if (!sections.length) return <EmptyState icon={BookOpen} title={g.emptyTitle} boxed />;
+  if (!sections.length) return <EmptyState icon={BookIcon} title={g.emptyTitle} boxed />;
 
   const rewrite = async (id: string, title: string, mode: keyof typeof REWRITE) => {
     setBusy(id);
@@ -100,20 +110,20 @@ export function GuideView({ artifact: a, canEdit, actions }: WorkViewProps) {
               <span className="grow" />
               {canEdit ? (
                 <div className="guide-sec__acts" translate="yes">
-                  <IconButton icon={RefreshCw} tip={g.regenerate} size="sm" onPress={() => void rewrite(s.id, s.title, "regen")} isDisabled={!!busy || generating} />
+                  <IconButton icon={RefreshIcon} tip={g.regenerate} size="sm" onPress={() => void rewrite(s.id, s.title, "regen")} isDisabled={!!busy || generating} />
                   <Dropdown>
                     <Button variant="ghost" size="sm" isDisabled={!!busy || generating}>
                       {g.rewrite}
-                      <ChevronDown className="i" aria-hidden />
+                      <ChevronDownIcon className="i" aria-hidden />
                     </Button>
                     <Dropdown.Popover placement="bottom end">
                       <Dropdown.Menu aria-label={g.rewriteSection({ title: s.title })} onAction={(k: Key) => void rewrite(s.id, s.title, k === "short" ? "short" : "simple")}>
                         <Dropdown.Item id="short" textValue={g.shorter}>
-                          <SlidersHorizontal className="i" aria-hidden />
+                          <SlidersIcon className="i" aria-hidden />
                           <Label>{g.shorter}</Label>
                         </Dropdown.Item>
                         <Dropdown.Item id="simple" textValue={g.simpler}>
-                          <Lightbulb className="i" aria-hidden />
+                          <LightbulbIcon className="i" aria-hidden />
                           <Label>{g.simpler}</Label>
                         </Dropdown.Item>
                       </Dropdown.Menu>

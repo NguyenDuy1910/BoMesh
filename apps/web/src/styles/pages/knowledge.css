@@ -15,6 +15,7 @@
 .kb-card__name { font-size: 15px; line-height: 22px; font-weight: 600; }
 .kb-card__desc { font-size: 13px; line-height: 18px; color: var(--muted); }
 .kb-card__foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 32px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.kb-card__foot > .row { flex: none; white-space: nowrap; }
 
 /* ───── Detail ───── */
 .kb-narrow { max-width: 760px; }

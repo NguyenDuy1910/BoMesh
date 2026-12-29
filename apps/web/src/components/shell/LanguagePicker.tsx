@@ -1,8 +1,9 @@
 "use client";
 
 import { Button, Dropdown, Header, Label } from "@heroui/react";
-import { Globe } from "lucide-react";
 
+import { GlobeIcon } from "@/components/ui/icons";
+import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { Segmented } from "@/components/ui/Segmented";
 import { LANG_NAMES, LANGS } from "@/i18n/messages";
 import { setLanguage, useLang, useMessages } from "@/lib/i18n";
@@ -47,21 +48,21 @@ export function LanguageSubmenu() {
   return (
     <Dropdown.SubmenuTrigger>
       <Dropdown.Item id="language" textValue={m.language.label}>
-        <Globe className="i" aria-hidden />
+        <GlobeIcon className="i" aria-hidden />
         <Label className="grow">{m.language.label}</Label>
         <span className="menu-item__meta" translate="no">
           {LANG_NAMES[lang]}
         </span>
         <Dropdown.SubmenuIndicator />
       </Dropdown.Item>
-      <Dropdown.Popover>
+      <SubmenuPopover>
         <Dropdown.Menu aria-label={m.language.label}>
           <Dropdown.Section selectionMode="single" selectedKeys={[lang]}>
             <Header>{m.language.label}</Header>
             {languageItems()}
           </Dropdown.Section>
         </Dropdown.Menu>
-      </Dropdown.Popover>
+      </SubmenuPopover>
     </Dropdown.SubmenuTrigger>
   );
 }
@@ -73,7 +74,7 @@ export function LanguageMenuButton() {
   return (
     <Dropdown>
       <Button size="sm" variant="tertiary" aria-label={`${m.language.label}: ${LANG_NAMES[lang]}`}>
-        <Globe className="i i-sm" aria-hidden />
+        <GlobeIcon className="i i-sm" aria-hidden />
         <span translate="no">{LANG_NAMES[lang]}</span>
       </Button>
       <Dropdown.Popover placement="bottom end" offset={4}>

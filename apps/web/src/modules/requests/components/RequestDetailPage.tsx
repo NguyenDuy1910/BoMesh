@@ -1,13 +1,30 @@
 "use client";
 
 import { Button, Checkbox, Description, Dropdown, FieldError, Label, TextArea, TextField } from "@heroui/react";
-import { ArrowRight, BookOpen, Check, CheckCircle2, ClipboardList, Clock, Eye, Lock, MessageCircle, MoreHorizontal, Send, Sparkles, Undo2, Users, X, XCircle } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { confirm, EmptyState, ErrorState, ItemIcon, KeyValue, Page, PageHeader, SkeletonRows, SwitchRow, toast, UserAvatar } from "@/components/ui";
+import {
+  ArrowRightIcon,
+  AskIcon,
+  BookIcon,
+  BotIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  ClipboardIcon,
+  ClockIcon,
+  EyeIcon,
+  LockIcon,
+  MoreIcon,
+  SendIcon,
+  UndoIcon,
+  UsersIcon,
+  XCircleIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { ApiError, errorMessage, resourceId } from "@/lib/api/client";
 import { fmtDateTime, plural, rel, relInline } from "@/lib/format";
@@ -59,7 +76,7 @@ export function RequestDetailPage({ requestId }: { requestId: string }) {
         <Page>
           <PageChrome crumbs={[{ label: msg.nav.requests, href: "/requests" }, { label: denied ? shortIdOf(requestId) : tx.detail.notFound }]} />
           <EmptyState
-            icon={denied ? Lock : ClipboardList}
+            icon={denied ? LockIcon : ClipboardIcon}
             boxed
             title={denied ? tx.detail.deniedTitle : tx.detail.goneTitle}
             description={denied ? tx.detail.deniedDesc : tx.detail.goneDesc}
@@ -140,7 +157,7 @@ function RequestView({ request: r }: { request: Request }) {
       <PageHeader
         title={title}
         heading={<span translate={isQuestion(r) || r.title ? "no" : undefined}>{title}</span>}
-        lead={sp ? <SpaceMark space={sp} size={40} /> : <ItemIcon icon={isQuestion(r) ? MessageCircle : ClipboardList} />}
+        lead={sp ? <SpaceMark space={sp} size={40} /> : <ItemIcon icon={isQuestion(r) ? AskIcon : ClipboardIcon} />}
         chips={<RequestStatusChip request={r} mine={isReq} space={sp} />}
         meta={
           sub.length ? (
@@ -159,12 +176,12 @@ function RequestView({ request: r }: { request: Request }) {
           isReq && isActive(r) ? (
             <Dropdown>
               <Dropdown.Trigger aria-label={tx.detail.more} className="button button--ghost button--icon-only button--muted">
-                <MoreHorizontal className="i" aria-hidden />
+                <MoreIcon className="i" aria-hidden />
               </Dropdown.Trigger>
               <Dropdown.Popover placement="bottom end">
                 <Dropdown.Menu aria-label={tx.detail.more} onAction={(key) => key === "withdraw" && void withdraw()}>
                   <Dropdown.Item id="withdraw" textValue={tx.detail.withdraw} variant="danger">
-                    <Undo2 className="i" aria-hidden />
+                    <UndoIcon className="i" aria-hidden />
                     <Label>{tx.detail.withdraw}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
@@ -238,7 +255,7 @@ function Thread({
     at: r.createTime ?? "",
     node: (
       <>
-        <Event icon={Send} who={you(r.requester)} text={isQuestion(r) ? tx.thread.askedTeam({ team: teamWord(sp) }) : tx.thread.submittedThis} at={r.createTime} />
+        <Event icon={SendIcon} who={you(r.requester)} text={isQuestion(r) ? tx.thread.askedTeam({ team: teamWord(sp) }) : tx.thread.submittedThis} at={r.createTime} />
         {answers.length ? (
           <dl className="rq-answers rq-answers--thread">
             {answers.map(([k, v]) => (
@@ -251,7 +268,7 @@ function Thread({
         ) : null}
         {r.assistantContext?.answer ? (
           <div className="rq-ai rq-ai--thread">
-            <Sparkles className="i i-sm" aria-hidden />
+            <BotIcon className="i i-sm" aria-hidden />
             <div className="grow">
               <div className="rq-ai__label">{tx.thread.assistantFound}</div>
               <p translate="no">{clip(r.assistantContext.answer, 280)}</p>
@@ -284,7 +301,7 @@ function Thread({
             </header>
             {step ? (
               <div className="rq-msg__status">
-                <ArrowRight className="i i-sm" aria-hidden />
+                <ArrowRightIcon className="i i-sm" aria-hidden />
                 <StepChip request={r} status={step} />
               </div>
             ) : null}
@@ -316,7 +333,7 @@ function Thread({
     entries.push({
       key: "closed",
       at: r.closeTime,
-      node: <Event icon={st === "withdrawn" ? Undo2 : Clock} who={st === "withdrawn" ? you(r.requester) : ""} text={text} at={r.closeTime} />,
+      node: <Event icon={st === "withdrawn" ? UndoIcon : ClockIcon} who={st === "withdrawn" ? you(r.requester) : ""} text={text} at={r.closeTime} />,
     });
     if (st === "completed" && r.faqItem) entries.push({ key: "faq", at: r.closeTime, node: <FaqLink item={r.faqItem} course={sp?.spaceType === "course"} /> });
   }
@@ -332,7 +349,7 @@ function Thread({
   );
 }
 
-function Event({ icon: Icon, who, text, at }: { icon: typeof Send; who: string; text: string; at?: string }) {
+function Event({ icon: Icon, who, text, at }: { icon: typeof SendIcon; who: string; text: string; at?: string }) {
   return (
     <div className="rq-event">
       <span className="rq-event__icon">
@@ -363,7 +380,7 @@ function FaqLink({ item, answer, course }: { item: string; answer?: string; cour
   if (doc.isError || doc.data?.state === "DELETED") return null;
   return (
     <NextLink className="rq-faq-link" href={faqHref(item, answer)} title={doc.data?.displayName}>
-      <BookOpen className="i i-sm" aria-hidden />
+      <BookIcon className="i i-sm" aria-hidden />
       <span className="truncate">{course ? tx.thread.faqAddedCourse : tx.thread.faqAdded}</span>
     </NextLink>
   );
@@ -412,7 +429,7 @@ function Composer({
   if (!isReq && !staff)
     return (
       <div className="rq-closed">
-        <Eye className="i i-sm" aria-hidden />
+        <EyeIcon className="i i-sm" aria-hidden />
         <span>{tx.composer.readOnly({ space: sp?.displayName || tx.composer.staffFallback })}</span>
       </div>
     );
@@ -420,7 +437,7 @@ function Composer({
   if (r.state === "APPROVED")
     return isReq ? (
       <div className="rq-closed">
-        <CheckCircle2 className="i i-sm" aria-hidden />
+        <CheckCircleIcon className="i i-sm" aria-hidden />
         <span className="grow">{tx.composer.approvedNote({ when: relInline(r.closeTime ?? r.updateTime), space: sp?.displayName || tx.officeFallback })}</span>
       </div>
     ) : can("requests.close") ? (
@@ -428,7 +445,7 @@ function Composer({
         <div className="rq-composer__actions">
           <div className="rq-composer__btns">
             <Button variant="primary" onPress={() => void action.mutateAsync({ type: "close" }).then(() => toast(tx.composer.markedCompleted), (e: unknown) => toast(errorMessage(e), { tone: "danger" }))} isPending={action.isPending}>
-              <Check className="i" aria-hidden />
+              <CheckIcon className="i" aria-hidden />
               {tx.composer.markCompleted}
             </Button>
           </div>
@@ -484,7 +501,7 @@ function Composer({
   const send = (variant: "primary" | "secondary") => (
     // Staff Send: a plain message, or — with "Ask … for information" ticked — a request for information that pauses the SLA.
     <Button variant={variant} onPress={asking ? askInfo : reply} isPending={busy}>
-      <Send className="i" aria-hidden />
+      <SendIcon className="i" aria-hidden />
       {tx.composer.send}
     </Button>
   );
@@ -497,7 +514,7 @@ function Composer({
     // Prominent only when the office is waiting on the requester; otherwise there's nothing to do but wait.
     decide = (
       <Button variant={needsInfo ? "primary" : "secondary"} onPress={reply} isPending={busy}>
-        <Send className="i" aria-hidden />
+        <SendIcon className="i" aria-hidden />
         {needsInfo ? tx.composer.sendReply : tx.composer.send}
       </Button>
     );
@@ -509,7 +526,7 @@ function Composer({
         send("primary")
       ) : (
         <Button variant="primary" onPress={answer} isPending={busy}>
-          <Send className="i" aria-hidden />
+          <SendIcon className="i" aria-hidden />
           {tx.composer.answer}
         </Button>
       );
@@ -530,7 +547,7 @@ function Composer({
         ) : null}
         {can("requests.approve") ? (
           <Button variant="primary" onPress={approve} isPending={busy}>
-            <Check className="i" aria-hidden />
+            <CheckIcon className="i" aria-hidden />
             {tx.composer.approve}
           </Button>
         ) : null}
@@ -613,7 +630,7 @@ function DeclineForm({ requester, initial, onClose, onDecline, isPending }: { re
       onClose={onClose}
       guard={isPending}
       size="md"
-      icon={XCircle}
+      icon={XCircleIcon}
       tone="danger"
       title={tx.decline.title}
       description={tx.decline.desc({ name: requester })}
@@ -623,7 +640,7 @@ function DeclineForm({ requester, initial, onClose, onDecline, isPending }: { re
             {tx.cancel}
           </Button>
           <Button variant="danger" onPress={submit} isPending={isPending}>
-            <XCircle className="i" aria-hidden />
+            <XCircleIcon className="i" aria-hidden />
             {tx.decline.confirm}
           </Button>
         </>
@@ -653,11 +670,11 @@ function ClosedNote({ request: r, space: sp, isReq, onAsk }: { request: Request;
         : st === "withdrawn"
           ? tx.closedNote.withdrawn({ when })
           : tx.closedNote.closed({ when });
-  const Icon = st === "declined" ? XCircle : st === "withdrawn" ? Undo2 : CheckCircle2;
+  const Icon = st === "declined" ? XCircleIcon : st === "withdrawn" ? UndoIcon : CheckCircleIcon;
   const action = !isReq ? null : isQuestion(r) && st === "completed" ? (
     sp ? (
       <Button size="sm" variant="secondary" onPress={onAsk}>
-        <MessageCircle className="i" aria-hidden />
+        <AskIcon className="i" aria-hidden />
         {tx.closedNote.askFollowUp}
       </Button>
     ) : null
@@ -740,7 +757,7 @@ function SideCards({
         ) : null}
         <Dropdown>
           <Dropdown.Trigger aria-label={tx.side.assignOther} className="button button--ghost button--sm button--icon-only button--muted">
-            <Users className="i" aria-hidden />
+            <UsersIcon className="i" aria-hidden />
           </Dropdown.Trigger>
           <Dropdown.Popover placement="bottom end">
             <Dropdown.Menu aria-label={tx.side.assignTo} selectionMode="single" selectedKeys={r.assignee ? [r.assignee] : []} onAction={(key) => assign(key === "__none__" ? null : String(key))}>
@@ -759,7 +776,7 @@ function SideCards({
               {r.assignee ? (
                 <Dropdown.Section>
                   <Dropdown.Item id="__none__" textValue={tx.side.unassign}>
-                    <X className="i" aria-hidden />
+                    <XIcon className="i" aria-hidden />
                     <Label>{tx.side.unassign}</Label>
                   </Dropdown.Item>
                 </Dropdown.Section>

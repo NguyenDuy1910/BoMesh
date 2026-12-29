@@ -69,7 +69,6 @@ export const en: Messages = {
     project: "Project",
     spaces: "Spaces",
     space: "Space",
-    myContributions: "My contributions",
     work: "Work",
     requests: "Requests",
     newRequest: "New request",
@@ -241,13 +240,6 @@ export const en: Messages = {
         "30d": "Past month",
         "365d": "Past year",
       },
-    },
-    contributionGroups: {
-      all: ALL,
-      changes: "Needs your action",
-      review: IN_REVIEW,
-      published: PUBLISHED,
-      rejected: DECLINED,
     },
   },
 

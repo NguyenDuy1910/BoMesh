@@ -1,10 +1,10 @@
 "use client";
 
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
+import { ChevronDownIcon, ChevronRightIcon, InfoIcon } from "@/components/ui/icons";
 import { chatText, type ChatText } from "@/i18n/messages/chat";
 import { flowText } from "@/i18n/messages/flow";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -105,7 +105,7 @@ function LimitNote({ limit, fresh, folded, foldKey }: { limit: RuntimeLimit; fre
   const [entering] = useState(fresh);
   return (
     <div className={clsx("chat-flow__item is-work chat-step", entering && "is-fresh", folded && "is-folded")} data-fold={foldKey}>
-      <Info className="i i-sm" aria-hidden />
+      <InfoIcon className="i i-sm" aria-hidden />
       <div className="grow">
         <span className="muted">{t.steps.limits[limit]}</span>
       </div>
@@ -270,7 +270,7 @@ export function AnswerFlow({ flow, text, sources, markers, state, show, files = 
     items.push(
       <div key="summary" className="chat-flow__item chat-steps">
         <button type="button" className="chat-steps__toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          {open ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
+          {open ? <ChevronDownIcon className="i i-sm" aria-hidden /> : <ChevronRightIcon className="i i-sm" aria-hidden />}
           <span className="truncate">{summary(t, steps, files) || t.flow.howFound}</span>
         </button>
       </div>,

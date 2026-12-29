@@ -2,9 +2,9 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { Download, RotateCcw } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 
+import { DownloadIcon, RetryIcon } from "@/components/ui/icons";
 import { readerText } from "@/i18n/messages/reader";
 import { useMessages } from "@/lib/i18n";
 
@@ -66,11 +66,11 @@ export function PdfViewer({ bar, scrollRef, onDownload, onPages, ...props }: Pdf
                 void props.refresh();
               }}
             >
-              <RotateCcw className="i" aria-hidden />
+              <RetryIcon className="i" aria-hidden />
               {t.retry}
             </Button>
             <Button variant="tertiary" onPress={onDownload}>
-              <Download className="i" aria-hidden />
+              <DownloadIcon className="i" aria-hidden />
               {t.download}
             </Button>
           </>

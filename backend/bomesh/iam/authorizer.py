@@ -30,7 +30,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, Row, and_, literal, or_, select, true
+from sqlalchemy import Alias, ColumnElement, Row, and_, column, literal, or_, select, table, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from bomesh.db.engine import SessionFactory, release_before_waiting
@@ -901,7 +901,7 @@ async def item_ancestries(
         .where(Item.id.in_(ids))
         .cte("item_path", recursive=True)
     )
-    parent = Item.__table__.alias("parent_item")
+    parent = item_node("parent_item")
     path = path.union_all(
         select(
             path.c.origin_id,
@@ -1099,6 +1099,29 @@ async def _scoped_grants(
     return grants
 
 
+#: The columns of ``items`` a walk over the tree reads.
+_NODE_COLUMNS = (
+    "id",
+    "tenant_id",
+    "parent_item_id",
+    "item_kind",
+    "item_type",
+    "inherit_access",
+    "is_published",
+    "deleted_at",
+)
+_ITEM_NODES = table("items", *(column(name, Item.__table__.c[name].type) for name in _NODE_COLUMNS))
+
+
+def item_node(name: str) -> Alias:
+    """An alias of ``items`` for a step of a tree walk (``name.c.…``).
+
+    Every permission check builds several: with only the columns a walk reads
+    it costs a fraction of ``aliased(Item)``, which copies the whole table each time.
+    """
+    return _ITEM_NODES.alias(name)
+
+
 async def _reachable_collections(
     session: AsyncSession, workspace_id: UUID, *, seeds, include_deleted: bool
 ) -> frozenset[UUID]:
@@ -1123,7 +1146,7 @@ async def _reachable_collections(
         )
         .cte("collection_tree", recursive=True)
     )
-    child = Item.__table__.alias("child_collection")
+    child = item_node("child_collection")
     child_seeded = literal(True) if seeds is None else child.c.id.in_(seeds)
     tree = tree.union_all(
         select(
@@ -1155,6 +1178,7 @@ __all__ = [
     "governing_chain",
     "item_ancestry",
     "item_ancestries",
+    "item_node",
     "not_found",
     "permission_denied",
 ]

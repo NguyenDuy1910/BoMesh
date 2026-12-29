@@ -1,7 +1,6 @@
 "use client";
 
-import { Clock } from "lucide-react";
-
+import { ClockIcon } from "@/components/ui/icons";
 import { chatText } from "@/i18n/messages/chat";
 import { fmtDayMonth } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -16,7 +15,7 @@ export function QuotaNotice({ quota: q }: { quota: AiQuota }) {
   const date = q.resetTime ? fmtDayMonth(q.resetTime) : "";
   return (
     <p className="quota quota--stop" role="status">
-      <Clock className="i i-sm" aria-hidden />
+      <ClockIcon className="i i-sm" aria-hidden />
       <span>{[q.shared ? t.outShared : t.out, date && t.resets(date), q.shared && t.askAdmin, t.stays].filter(Boolean).join(" ")}</span>
     </p>
   );

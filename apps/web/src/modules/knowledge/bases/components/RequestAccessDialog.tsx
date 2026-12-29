@@ -2,10 +2,10 @@
 
 import { Button, Description, FieldError, Label, TextArea, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Clock, Eye, Lock, Pencil, Send, Users } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
+import { ClockIcon, EyeIcon, LockIcon, PencilIcon, SendIcon, UsersIcon } from "@/components/ui/icons";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { Tip } from "@/components/ui/Tip";
 import { toast } from "@/components/ui/Toast";
@@ -74,13 +74,13 @@ export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAcces
       onClose={close}
       guard={busy}
       size="md"
-      icon={Lock}
+      icon={LockIcon}
       title={t.title}
       description={t.description({ name: base.displayName ?? "" })}
       footerStart={
         owners ? (
           <span className="row gap-6 t-xs muted">
-            <Users className="i i-sm" aria-hidden />
+            <UsersIcon className="i i-sm" aria-hidden />
             <span>{owners}</span>
           </span>
         ) : undefined
@@ -91,7 +91,7 @@ export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAcces
             {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void send()} isPending={busy}>
-            {busy ? null : <Send className="i" aria-hidden />}
+            {busy ? null : <SendIcon className="i" aria-hidden />}
             {t.send}
           </Button>
         </>
@@ -107,8 +107,8 @@ export function RequestAccessDialog({ base, isOpen, onOpenChange }: RequestAcces
             onChange={setRole}
             isDisabled={busy}
             options={[
-              { value: "viewer", title: tt.roles.viewer.label, description: tt.roles.viewer.desc, icon: Eye },
-              { value: "editor", title: tt.roles.editor.label, description: tt.roles.editor.desc, icon: Pencil },
+              { value: "viewer", title: tt.roles.viewer.label, description: tt.roles.viewer.desc, icon: EyeIcon },
+              { value: "editor", title: tt.roles.editor.label, description: tt.roles.editor.desc, icon: PencilIcon },
             ]}
           />
         </div>
@@ -131,12 +131,12 @@ export function RequestAccessCta({ base, variant = "secondary", size = "sm" }: {
   const t = useMessages(collectionsText).request;
   const mine = useMyAccessRequest(base.name);
   const [open, setOpen] = useState(false);
-  if (mine.data) return <StatusChip label={t.pending} tone="warning" icon={Clock} size={size === "sm" ? "sm" : "md"} />;
+  if (mine.data) return <StatusChip label={t.pending} tone="warning" icon={ClockIcon} size={size === "sm" ? "sm" : "md"} />;
   if (!hasModule("requests")) {
     return (
       <Tip content={t.off}>
         <Button size={size} variant={variant} isDisabled>
-          <Lock className="i" aria-hidden />
+          <LockIcon className="i" aria-hidden />
           {t.title}
         </Button>
       </Tip>
@@ -145,7 +145,7 @@ export function RequestAccessCta({ base, variant = "secondary", size = "sm" }: {
   return (
     <>
       <Button size={size} variant={variant} onPress={() => setOpen(true)} isDisabled={mine.isPending}>
-        <Lock className="i" aria-hidden />
+        <LockIcon className="i" aria-hidden />
         {t.title}
       </Button>
       <RequestAccessDialog base={base} isOpen={open} onOpenChange={setOpen} />

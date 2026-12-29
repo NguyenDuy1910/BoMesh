@@ -2,7 +2,6 @@
 
 import { Button, Checkbox } from "@heroui/react";
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
-import { BookOpen, CheckCircle2, ChevronDown, CircleAlert, Plus, Search } from "lucide-react";
 import { Fragment, useState, type ReactNode } from "react";
 
 import { artifactsText } from "@/i18n/messages/artifacts";
@@ -12,6 +11,7 @@ import { rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { EmptyState, ErrorState, FileIcon, SearchInput, SkeletonRows } from "@/components/ui";
+import { AlertCircleIcon, BookIcon, CheckCircleIcon, ChevronDownIcon, PlusIcon, SearchIcon } from "@/components/ui/icons";
 import { nameSearch } from "@/modules/curation/docFilter";
 import { listItems, quote, type Item } from "@/modules/knowledge/api";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
@@ -106,7 +106,7 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
   const footerStart =
     tried && !n ? (
       <span className="field-error" role="alert">
-        <CircleAlert className="i" aria-hidden />
+        <AlertCircleIcon className="i" aria-hidden />
         <span>{t.picker.pickOne}</span>
       </span>
     ) : room <= 0 ? (
@@ -120,7 +120,7 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
       isOpen
       onClose={close}
       size="lg"
-      icon={BookOpen}
+      icon={BookIcon}
       title={title}
       description={description}
       footerStart={footerStart}
@@ -130,7 +130,7 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
             {t.file.cancel}
           </Button>
           <Button variant="primary" onPress={add}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {n ? t.picker.addCount(n) : t.picker.addDocuments}
           </Button>
         </>
@@ -145,7 +145,7 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
         ) : !groups.length ? (
           searching ? (
             <EmptyState
-              icon={Search}
+              icon={SearchIcon}
               title={t.picker.noMatch.title}
               description={t.picker.noMatch.description}
               actions={
@@ -156,9 +156,9 @@ function PickerDialog({ onOpenChange, title, description, exclude, room, roomFul
               compact
             />
           ) : sharedOnly ? (
-            <EmptyState icon={BookOpen} title={t.picker.noPublished.title} description={t.picker.noPublished.description} compact />
+            <EmptyState icon={BookIcon} title={t.picker.noPublished.title} description={t.picker.noPublished.description} compact />
           ) : (
-            <EmptyState icon={CheckCircle2} title={t.picker.nothingLeft.title} description={t.picker.nothingLeft.description} compact />
+            <EmptyState icon={CheckCircleIcon} title={t.picker.nothingLeft.title} description={t.picker.nothingLeft.description} compact />
           )
         ) : (
           <div className="option-list wk-pick__list" role="group" aria-label={t.picker.documents}>
@@ -235,7 +235,7 @@ function PickerGroup({ name, personal, filter, page, total, searching, skip, chi
       ))}
       {left > 0 && !rest.isFetching ? (
         <button type="button" className="wk-pick__more" onClick={more}>
-          <ChevronDown className="i i-sm" aria-hidden />
+          <ChevronDownIcon className="i i-sm" aria-hidden />
           <span>{t.picker.showMore(left)}</span>
         </button>
       ) : null}

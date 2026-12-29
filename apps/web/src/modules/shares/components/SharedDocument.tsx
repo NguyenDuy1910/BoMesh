@@ -1,9 +1,9 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Lock } from "lucide-react";
 
 import { EmptyState, ErrorState } from "@/components/ui";
+import { LockIcon } from "@/components/ui/icons";
 import { sharesText } from "@/i18n/messages/shares";
 import { useMessages } from "@/lib/i18n";
 import { PdfPages, PdfWait } from "@/modules/work/components/PdfPages";
@@ -24,7 +24,7 @@ export function SharedDocument({ token, viewer, content }: { token: string; view
     staleTime: Infinity,
     retry: false,
   });
-  if (!available) return <EmptyState icon={Lock} title={t.documentTitle} description={t.documentText} />;
+  if (!available) return <EmptyState icon={LockIcon} title={t.documentTitle} description={t.documentText} />;
   if (file.isError) return <ErrorState error={file.error} onRetry={() => void file.refetch()} />;
   if (!file.data) return <PdfWait text={t.openingDocument} />;
   return <PdfPages blob={file.data} fileKey={`${token}:${content.contentTime ?? ""}`} name={content.displayName || t.document} label={t.document} preparing={t.openingDocument} />;

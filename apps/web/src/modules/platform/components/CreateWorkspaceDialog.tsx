@@ -2,10 +2,10 @@
 
 import { Button, Description, FieldError, Input, Label, Modal, TextField } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, GraduationCap, Plus, type LucideIcon } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { ChoiceGroup, toast, UserAvatar } from "@/components/ui";
+import { BuildingIcon, GraduationIcon, type IconComponent, PlusIcon } from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { useDebounced } from "@/lib/debounce";
@@ -18,7 +18,7 @@ import { pk, useInvalidatePlatform, usePlatformWorkspaces } from "../queries";
 const FIELDS = ["name", "code", "email"] as const;
 
 /** Preview `TPL_ICON`: the template choice tiles and the dialog's icon. */
-const TEMPLATE_ICON: Record<TemplateId, LucideIcon> = { ENTERPRISE: Building2, CAMPUS: GraduationCap };
+const TEMPLATE_ICON: Record<TemplateId, IconComponent> = { ENTERPRISE: BuildingIcon, CAMPUS: GraduationIcon };
 
 /** Preview `M['pf-ws-new']`: template → name → web address (auto, editable, unique) → first admin. */
 function CreateWorkspaceForm({
@@ -201,7 +201,7 @@ function CreateWorkspaceForm({
           {t.createWorkspace.cancel}
         </Button>
         <Button variant="primary" isPending={busy} onPress={() => void submit()}>
-          <Plus className="i" aria-hidden />
+          <PlusIcon className="i" aria-hidden />
           {t.createWorkspace.create}
         </Button>
       </Modal.Footer>
