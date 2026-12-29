@@ -570,8 +570,8 @@ const LIMIT_NOTE = {
 };
 const THINK = '<span class="chat-think" aria-hidden="true"><i></i><i></i></span>';
 const CARET = '<span class="chat-caret" aria-hidden="true"></span>';
-/** Documents a search shows before "Show more" while the answer is still being found. */
-const FOUND_SHOWN = 3;
+/** Documents a search shows (one row) before the last place says how many more there are. */
+const FOUND_SHOWN = 5;
 function liveLabel(s) {
   if (!stepShown(s)) return 'Working on it';
   if (s.k === 'search' && /^Searched /.test(s.label)) return s.label.replace(/^Searched /, 'Searching ');
@@ -595,48 +595,40 @@ function appear(at) {
   const age = Date.now() - (at || 0);
   return at && age < 900 ? { cls: ' is-fresh', style: ` style="animation-delay:${-age}ms"` } : { cls: '', style: '' };
 }
-/** One found document: what it is, where it lives, how fresh, and the passage that matched. Once the answer cites it,
-    its source number. Opens the preview at that passage. */
-function docCard(m, s, id, i) {
-  const d = docById(id); if (!d || !canDoc(d)) return '';
-  const hit = s.hits?.[id], ns = visCites(m).filter(c => c.item === id).map(c => c.n), at = hit && X.cite.where(hit);
-  const where = folderById(docFolder(d))?.name || kbById(d.kb)?.name;
-  const meta = [where, rel(d.updated)].filter(Boolean).join(' · ');
-  const f = appear(s.at && s.at + i * 70);
-  const badges = ns.length ? `<span class="chat-doc__ns" aria-label="${ns.length > 1 ? 'Sources' : 'Source'} ${ns.join(', ')}">${ns.map(n => `<span class="chat-doc__n">${n}</span>`).join('')}</span>` : '';
-  return `<button type="button" role="listitem" class="chat-doc${f.cls}"${f.style} data-act="doc-preview" data-id="${d.id}"${hit?.item ? ` data-cite="${esc(X.cite.data(hit))}"` : ''}>${fileIcon(d.type, 'sm')}<span class="chat-doc__head"><span class="chat-doc__title truncate" translate="no">${esc(stemName(d.name))}</span><span class="chat-doc__meta truncate">${esc(meta)}</span>${badges}</span>${hit?.quote ? `<span class="chat-doc__quote">${at ? `<b>${X.cite.whereHtml(hit)}</b> · ` : ''}<span translate="no">${esc(hit.quote)}</span></span>` : ''}</button>`;
-}
-/** While the answer is found (or when it stopped short): the search's documents, three then "Show more". Once it is
-    written: only the documents it cites; the others it found but did not use stay one quiet link away, since a near
-    match is not a source. */
+/** What a search found, as thumbnails (features/flow.js), each opening the preview at the passage that matched. While the
+    answer is found (or when it stopped short): one row, then "+n". Once it is written: only the documents it cites, with
+    their source numbers; the others it found but did not use stay one quiet link away, since a near match is not a source. */
 function foundHtml(m, s, si) {
-  const ids = (s.docs || []).filter(id => canDoc(docById(id))); if (!ids.length) return '';
-  const key = `${m.id}:found:${si}`, all = !!cui().open[key];
-  const list = shown => shown.length ? `<div class="chat-docs" role="list" aria-label="Found documents">${shown.map((id, i) => docCard(m, s, id, i)).join('')}</div>` : '';
-  const toggle = label => `<div class="chat-docs__more">${linkBtn(label, { act: 'chat-docs-more', data: { k: key, msg: m.id } })}</div>`;
-  // Until it folds out of view (new display), a search keeps the cards on screen: narrowing them would move what is below.
+  const docs = (s.docs || []).map(docById).filter(d => d && canDoc(d)); if (!docs.length) return '';
+  const key = `${m.id}:found:${si}`, all = !!cui().open[key], f = appear(s.at);
+  const hit = d => { const h = s.hits?.[d.id]; return h?.item ? { data: X.cite.data(h), text: [X.cite.where(h), h.quote].filter(Boolean).join(' · ') } : null; };
+  const list = (shown, limit) => X.flow.tiles(shown, { key, label: 'Found documents', limit, hit, ns: d => visCites(m).filter(c => c.item === d.id).map(c => c.n), cls: f.cls.trim(), style: f.style });
+  // Until it folds out of view (new display), a search keeps its documents on screen: narrowing them would move what is below.
   const waiting = revealNew() && folding.get(m.id) && !folding.get(m.id).has(si);
-  if ((m.state || 'done') !== 'done' || waiting) {
-    return list(all ? ids : ids.slice(0, FOUND_SHOWN)) + (ids.length > FOUND_SHOWN ? toggle(all ? 'Show less' : 'Show more') : '');
-  }
+  if ((m.state || 'done') !== 'done' || waiting) return list(docs, FOUND_SHOWN);
   const citedIds = new Set(visCites(m).map(c => c.item));
-  const used = ids.filter(id => citedIds.has(id)), unused = ids.filter(id => !citedIds.has(id));
-  if (!unused.length) return list(used);
+  const used = docs.filter(d => citedIds.has(d.id)), unused = docs.filter(d => !citedIds.has(d.id));
+  if (!unused.length) return list(used, FOUND_SHOWN);
   const label = used.length
     ? (all ? 'Hide the other documents found' : 'Show the other documents found')
     : (all ? 'Hide the documents found' : 'Show the documents found');
-  return list(all ? [...used, ...unused] : used) + toggle(label);
+  const shown = all ? [...used, ...unused] : used;
+  return list(shown, all ? shown.length : FOUND_SHOWN) + `<div class="chat-docs__more">${linkBtn(label, { act: 'chat-docs-more', data: { k: key, msg: m.id } })}</div>`;
 }
 /** One action of the flow, on the rail where it happened (features/flow.js draws the row): while it runs, what it does
     now (and what it looks for); once done, what it did, then what it found below it. */
 function actionRow(m, s, si) {
   if (s.live) return X.flow.row({ live: true, label: esc(clean(liveLabel(s))), extra: s.k === 'search' && s.q ? `<span class="chat-steps__q truncate" translate="no">“${esc(s.q)}”</span>` : '' });
-  const read = s.k === 'read' && s.doc ? docById(s.doc) : null;
-  const label = read && canDoc(read)
-    ? `Read <button type="button" class="chat-doc-link" data-act="doc-preview" data-id="${read.id}" translate="no">${esc(stemName(read.name))}</button>`
-    : esc(clean(s.label));
+  const label = esc(clean(s.label));
   const detail = s.k === 'search' && s.q ? `“${esc(s.q)}”` : s.d ? esc(s.d) : '';
   return X.flow.row({ icon: STEPS[s.k].icon, label, detail, bad: s.bad, body: s.k === 'search' ? foundHtml(m, s, si) : '' });
+}
+/** Documents read one after another, in one row: what is read now, then how many were, with their first pages. */
+function readsRow(m, list) {
+  const docs = [...new Set(list.map(s => s.doc))].map(docById).filter(d => d && canDoc(d)), now = list.find(s => s.live), f = appear(list[0].at);
+  const thumbs = X.flow.tiles(docs, { key: `${m.id}:read:${list[0].doc}`, label: 'Documents read', reading: now?.doc, limit: FOUND_SHOWN, ns: d => visCites(m).filter(c => c.item === d.id).map(c => c.n), cls: f.cls.trim(), style: f.style });
+  const label = now ? esc(clean(liveLabel(now))) : esc(`Read ${plural(docs.length || 1, 'document')}`);
+  return `<div class="${cx('chat-flow__item is-work chat-step chat-step--tiles', now && 'is-live')}"${now ? ' role="status" aria-live="polite"' : ''}>${now ? THINK : ic(STEPS.read.icon, 'i-sm')}<div class="grow"><div class="${now ? 'chat-steps__label truncate' : ''}">${label}</div>${thumbs}</div></div>`;
 }
 /** A limit the turn ran into: a quiet row on the rail, at the point it happened. */
 const limitRow = s => X.flow.row({ icon: 'info', label: `<span class="muted">${esc(LIMIT_NOTE[s.limit])}</span>` });
@@ -699,6 +691,13 @@ function flowHtml(m, ctx) {
     const hide = done && (isFolded(si) || (!show && (!pending || pending.has(si))));
     if (s.k === 'note') { if (inFlow(s, si)) items.push(tag(textItem(`<div class="chat-answer chat-answer--note">${X.reveal.html(s.text, inlineOf({ cite: () => '' }))}</div>`, { note: true, folded: hide }), si)); }
     else if (s.k === 'limit') { if (show && !hide && LIMIT_NOTE[s.limit]) items.push(tag(limitRow(s), si)); }
+    else if (show && !hide && stepShown(s) && s.k === 'read' && s.doc && !s.bad) {
+      // Reads that follow one another are one row, where the first one is.
+      const isRead = x => x?.k === 'read' && x.doc && !x.bad;
+      if (isRead(work[si - 1])) return;
+      const list = []; for (let i = si; isRead(work[i]); i++) list.push(work[i]);
+      items.push(tag(readsRow(m, list), si));
+    }
     else if (show && !hide && stepShown(s)) items.push(tag(actionRow(m, s, si), si));
     else if (s.live && streaming) items.push(liveRow(liveLabel(s)));
   });

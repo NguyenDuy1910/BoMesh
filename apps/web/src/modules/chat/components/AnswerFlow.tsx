@@ -6,13 +6,17 @@ import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 
 import { chatText, type ChatText } from "@/i18n/messages/chat";
+import { flowText } from "@/i18n/messages/flow";
 import { textOf, useMessages } from "@/lib/i18n";
-import { StepRow, Thinking, type FlowDoc, type FlowKind, type FlowStep } from "@/modules/flow";
+import { useWorkspace } from "@/lib/workspace";
+import { itemDoc, ReadsRow, StepRow, Thinking, type FlowDoc, type FlowKind, type FlowStep } from "@/modules/flow";
+import { itemName } from "@/modules/knowledge/api";
 import { locationLabel } from "@/modules/knowledge/content/reference";
+import { useItemsByName } from "@/modules/knowledge/queries";
 
 import { announce } from "@/lib/announce";
 import type { AnswerState } from "../thread";
-import { notePlacement, stepLabel, type AnswerMarker, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
+import { flowRows, notePlacement, stepLabel, type AnswerMarker, type AnswerSource, type FlowEntry, type FoundSource, type RuntimeLimit, type StepKind, type WorkStep } from "../turn";
 import { AnswerMarkdown } from "./AnswerMarkdown";
 
 /** The rail's kind of a turn step: only searches and reads are shown (`WorkStep.shown`); the rest is work behind the answer. */
@@ -35,8 +39,9 @@ function summary(t: ChatText, steps: readonly WorkStep[], files: boolean): strin
   return parts.join(" · ");
 }
 
-/** A found document as its card: what it is, where it lives, how fresh, its best match and its source numbers. */
-function flowDoc(source: FoundSource, cited?: readonly number[]): FlowDoc {
+/** A found document as its thumbnail: what it is, its first page once read (`cover`), where it lives, how fresh, its best
+ *  match and its source numbers. */
+function flowDoc(source: FoundSource, cited?: readonly number[], cover?: FlowDoc["cover"]): FlowDoc {
   const doc: FlowDoc = { item: source.item, title: source.title ?? "" };
   if (source.collection) doc.collection = source.collection;
   if (source.update_time) doc.updateTime = source.update_time;
@@ -46,12 +51,13 @@ function flowDoc(source: FoundSource, cited?: readonly number[]): FlowDoc {
   const where = locationLabel(source);
   if (where) doc.location = where;
   if (cited?.length) doc.cited = [...cited];
+  if (cover) doc.cover = cover;
   return doc;
 }
 
 /** One action, on the rail where it happened: while it runs, what it does now (and the query it looks for, as it is
  *  written); once done, the same row says what it did, and what it found appears below it. Until it folds out of view
- *  a search keeps its cards on screen (`answered`): narrowing them to the cited ones would move everything below. */
+ *  a search keeps its documents on screen (`answered`): narrowing them to the cited ones would move everything below. */
 function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: { step: WorkStep; folded: boolean; foldKey?: string; cited: ReadonlyMap<string, number[]>; answered: boolean; onOpenSource?: (source: FoundSource) => void }) {
   const t = useMessages(chatText);
   const [fresh] = useState(s.live);
@@ -59,12 +65,38 @@ function ActionRow({ step: s, folded, foldKey, cited, answered, onOpenSource }: 
   const step: FlowStep = { name: s.id, kind: FLOW_KIND[s.kind] ?? "export", label: stepLabel(t, s), live: s.live };
   if (detail) step.detail = detail;
   if (s.bad) step.bad = true;
-  if (s.sources?.length) step.docs = s.sources.map((source) => flowDoc(source, cited.get(source.item)));
+  // The stream names what was found; its first pages are read once, together. A type icon holds each place meanwhile.
+  const { items } = useItemsByName((s.sources ?? []).map((source) => source.item));
+  if (s.sources?.length) step.docs = s.sources.map((source) => flowDoc(source, cited.get(source.item), items.get(source.item)?.document?.cover));
   const open = (doc: FlowDoc) => {
     const source = s.sources?.find((x) => x.item === doc.item);
     if (source) onOpenSource?.(source);
   };
   return <StepRow step={step} fresh={fresh} folded={folded} foldKey={foldKey} answered={answered} onOpenDoc={open} />;
+}
+
+/** Reads that follow one another (`flowRows`): what is read now, then how many documents were, with their first pages. A
+ *  collection or folder that was only listed is not a document read. */
+function ReadsActionRow({ reads, folded, foldKey, cited, onOpenDoc }: { reads: readonly WorkStep[]; folded: boolean; foldKey?: string; cited: ReadonlyMap<string, number[]>; onOpenDoc: (doc: FlowDoc) => void }) {
+  const t = useMessages(chatText);
+  const f = useMessages(flowText);
+  const { id: ws } = useWorkspace();
+  const live = reads.find((s) => s.live);
+  const [fresh] = useState(!!live);
+  const names = [...new Set(reads.flatMap((s) => (s.item ? [itemName(ws, s.item)] : [])))];
+  // What is already shown stays while the next one read is looked up.
+  const { items } = useItemsByName(names, { keepPrevious: true });
+  const now = live?.item ? itemName(ws, live.item) : undefined;
+  const docs = names.flatMap((name) => {
+    const item = items.get(name);
+    if (item?.itemKind !== "DOCUMENT") return [];
+    const ns = cited.get(name);
+    return [{ ...itemDoc(item), ...(ns?.length ? { cited: ns } : {}), ...(name === now ? { reading: true } : {}) }];
+  });
+  const title = now ? docs.find((d) => d.item === now)?.title : undefined;
+  const listed = names.length > 0 && names.every((name) => items.get(name)?.itemKind === "COLLECTION");
+  const label = live ? (title ? f.step.reading(title) : t.steps.read.live) : docs.length ? f.step.read(docs.length) : listed ? t.steps.listed : t.steps.read.done;
+  return <ReadsRow step={{ name: reads[0].id, kind: "read", label, live: !!live, docs }} fresh={fresh} folded={folded} foldKey={foldKey} inline onOpenDoc={onOpenDoc} />;
 }
 
 /** A limit the turn ran into (preview `limitRow`): a quiet row on the rail, where it happened. */
@@ -176,7 +208,8 @@ export function AnswerFlow({ flow, text, sources, markers, state, show, files = 
   const inFlow = (e: FlowEntry) => (e.kind === "text" ? (placed.get(e.id) ?? "flow") === "flow" : e.kind !== "step" || e.step.shown);
   const writing = streaming && entries.some((e) => e.kind === "text" && e.live && inFlow(e));
   // What the reader sees before the answer: notes, limits and the steps shown (the work behind them never shows).
-  const shown = entries.filter((e) => e.id !== answerId && inFlow(e) && (e.kind === "text" || show));
+  const rows = flowRows(entries.filter(inFlow));
+  const shown = rows.filter((e) => e.id !== answerId && (e.kind === "text" || show));
   const folds = answered && (!open || !show);
   const isFolded = (id: string) => folds && (!pending || pending.has(id));
   const waiting = folds && pending ? shown.filter((e) => !pending.has(e.id)).map((e) => e.id) : [];
@@ -229,6 +262,8 @@ export function AnswerFlow({ flow, text, sources, markers, state, show, files = 
     };
   }, [pending, waitingKey]);
 
+  // A document read opens as itself; one a search found, at its best match.
+  const openDoc = (doc: FlowDoc) => onOpenSource?.({ item: doc.item });
   const items: ReactNode[] = [];
   const first = shown[0];
   if (answered && show && first && (open || isFolded(first.id))) {
@@ -241,15 +276,16 @@ export function AnswerFlow({ flow, text, sources, markers, state, show, files = 
       </div>,
     );
   }
-  for (const e of entries) {
-    if (!inFlow(e)) continue;
+  for (const e of rows) {
     const isAnswer = e.id === answerId;
     const folded = !isAnswer && isFolded(e.id);
     const foldKey = !isAnswer && folds && pending && !pending.has(e.id) ? e.id : undefined;
     if (e.kind === "text") {
       items.push(<FlowText key={e.id} text={isAnswer ? text : e.text} note={!isAnswer} live={streaming && e.live} appear={streaming} folded={folded} foldKey={foldKey} sources={sources} markers={isAnswer ? markers : undefined} activeN={activeCite} onCite={onCite} />);
+    } else if (show && e.reads) {
+      items.push(<ReadsActionRow key={e.id} reads={e.reads} folded={folded} foldKey={foldKey} cited={cited} onOpenDoc={openDoc} />);
     } else if (show && e.kind === "step") {
-      // Until it folds out of view a search keeps the cards on screen: narrowing them to the cited ones would move
+      // Until it folds out of view a search keeps its documents on screen: narrowing them to the cited ones would move
       // everything below.
       items.push(<ActionRow key={e.id} step={e.step} folded={folded} foldKey={foldKey} cited={cited} answered={answered && !foldKey} onOpenSource={onOpenSource} />);
     } else if (show && e.kind === "limit") {

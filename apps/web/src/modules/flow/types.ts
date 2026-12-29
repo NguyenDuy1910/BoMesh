@@ -8,18 +8,18 @@ import type { Schema } from "@/lib/api/client";
 
 export type FlowKind = "search" | "read" | "outline" | "write" | "check" | "save" | "export";
 
-/** A document a step read or found, as its card shows it. */
+/** A document a step read or found, as its thumbnail shows it. */
 export interface FlowDoc {
-  /** Item resource name (`workspaces/{w}/items/{item}`): the card's key and what opening it needs. */
+  /** Item resource name (`workspaces/{w}/items/{item}`): its key and what opening it needs. */
   item: string;
   title: string;
   collection?: string;
   updateTime?: string;
-  /** Where in the document the best match is (`locationLabel`), shown before the quote. */
+  /** Where in the document the best match is (`locationLabel`), said before the quote. */
   location?: string;
   /** Source numbers once the answer cites it. */
   cited?: number[];
-  /** The document's type and file name, for its icon. */
+  /** The document's type and file name, for the icon that stands in for its first page. */
   mime?: string;
   fileName?: string;
   /** The matching passage. */
@@ -37,7 +37,7 @@ export interface FlowStep {
   /** What the row says, already in the active language. */
   label: string;
   live: boolean;
-  /** Documents read or found, as cards under the row. */
+  /** Documents read or found, as thumbnails under the row. */
   docs?: FlowDoc[];
   /** Progress inside the step (questions written over asked, cells done over all). */
   count?: { done: number; total: number };

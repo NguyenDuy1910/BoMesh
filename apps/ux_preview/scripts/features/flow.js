@@ -36,11 +36,16 @@
   /** The documents a step read or found (those the viewer can open) as thumbnails: the first page, the name under it.
       The one being read has a light passing down it; after ten, the last place says how many more. */
   function docsHtml(step) {
-    const docs = (step.items || []).map(docById).filter(d => d && X.chat?.canDoc(d));
+    return tiles((step.items || []).map(docById).filter(d => d && X.chat?.canDoc(d)), { key: step.name, label: step.kind === 'SEARCH' ? 'Found documents' : 'Documents read', reading: step.reading });
+  }
+  /** Documents as thumbnails. key: what "+n" opens; limit: how many show before it; hit(d): the passage that matched ({ data,
+      text }: its citation and its words, in the tooltip); ns(d): its source numbers once the answer cites it. */
+  function tiles(docs, { key, label, reading, limit = SHOWN, hit, ns, act = 'flow-more', cls = '', style = '' }) {
     if (!docs.length) return '';
-    const shown = st().open[step.name] || docs.length <= SHOWN ? docs : docs.slice(0, SHOWN - 1), more = docs.length - shown.length;
-    const tile = d => `<li><button type="button" class="${cx('chat-tile', step.reading === d.id && 'is-reading')}" data-act="doc-preview" data-id="${d.id}" title="${esc([docTitle(d), kbById(d.kb)?.name].filter(Boolean).join(' · '))}"><span class="chat-tile__media">${X.res.media(d)}</span><span class="chat-tile__name" translate="no">${esc(docTitle(d))}</span></button></li>`;
-    return `<ul class="chat-tiles" aria-label="${esc(step.kind === 'SEARCH' ? 'Found documents' : 'Documents read')}">${shown.map(tile).join('')}${more ? `<li><button type="button" class="chat-tile" data-act="flow-more" data-k="${esc(step.name)}" aria-label="${esc(`Show all ${plural(docs.length, 'document')}`)}"><span class="chat-tile__media chat-tile__more num">+${fmtNum(more)}</span></button></li>` : ''}</ul>`;
+    const shown = st().open[key] || docs.length <= limit ? docs : docs.slice(0, limit - 1), more = docs.length - shown.length;
+    const badges = list => (list?.length ? `<span class="chat-tile__ns" role="img" aria-label="${list.length > 1 ? 'Sources' : 'Source'} ${list.join(', ')}">${list.map(n => `<span class="chat-tile__n">${n}</span>`).join('')}</span>` : '');
+    const tile = d => `<li><button type="button" class="${cx('chat-tile', reading === d.id && 'is-reading', cls)}"${style} data-act="doc-preview" data-id="${d.id}"${hit?.(d) ? ` data-cite="${esc(hit(d).data)}"` : ''} title="${esc([[docTitle(d), kbById(d.kb)?.name].filter(Boolean).join(' · '), hit?.(d)?.text].filter(Boolean).join('\n'))}"><span class="chat-tile__media">${X.res.media(d)}${badges(ns?.(d))}</span><span class="chat-tile__name" translate="no">${esc(docTitle(d))}</span></button></li>`;
+    return `<ul class="chat-tiles" aria-label="${esc(label)}">${shown.map(tile).join('')}${more ? `<li><button type="button" class="chat-tile" data-act="${act}" data-k="${esc(key)}" aria-label="${esc(`Show all ${plural(docs.length, 'document')}`)}"><span class="chat-tile__media chat-tile__more num">+${fmtNum(more)}</span></button></li>` : ''}</ul>`;
   }
   /** Reads that follow one another as one step (web `groupReads`): the first's name, every document, the one being read
       marked. A failed read stands on its own. */
@@ -78,5 +83,5 @@
   const rows = steps => grouped(steps || []).map(s => stepRow(s)).join('');
   /** The live step now, if any. */
   const current = steps => (steps || []).find(s => s.state === 'RUNNING') || null;
-  X.flow = { ICON, THINK, stepLabel, labelHtml, countHtml, row, rows, rail, current };
+  X.flow = { ICON, THINK, stepLabel, labelHtml, countHtml, row, rows, rail, tiles, current };
 })();

@@ -20,6 +20,8 @@ const vi = {
   steps: {
     search: { live: "Đang tìm trong tài liệu", done: "Đã tìm trong tài liệu" },
     read: { live: "Đang đọc tài liệu", done: "Đã đọc tài liệu" },
+    /** A read that only listed what a collection or folder holds. */
+    listed: "Đã xem danh sách tài liệu",
     /** A step the flow doesn't show, while it runs. */
     working: "Đang xử lý",
     timedOut: "Hết thời gian chờ",
@@ -238,6 +240,7 @@ export const chatText = defineMessages(vi, {
   steps: {
     search: { live: "Searching documents", done: "Searched documents" },
     read: { live: "Reading a document", done: "Read a document" },
+    listed: "Looked through the documents",
     working: "Working",
     timedOut: "Timed out",
     failed: "Error",

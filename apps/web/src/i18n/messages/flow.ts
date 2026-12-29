@@ -21,7 +21,7 @@ const vi = {
     checkingPlain: "Đang kiểm tra từng đáp án",
     saving: "Đang lưu",
   },
-  /** The cards of the documents a step read or found. */
+  /** The thumbnails of the documents a step read or found. */
   docs: {
     untitled: "Tài liệu chưa đặt tên",
     found: "Tài liệu tìm thấy",
@@ -29,8 +29,6 @@ const vi = {
     showAll: (n: number) => `Hiện tất cả ${plural(n, "document")}`,
     /** A found document's source numbers once the answer cites it. */
     sourceNumbers: (ns: readonly number[]) => `Nguồn ${ns.join(", ")}`,
-    showMore: "Xem thêm",
-    showLess: "Thu gọn",
     showOthers: "Xem các tài liệu khác đã tìm thấy",
     hideOthers: "Ẩn các tài liệu khác",
     showFound: "Xem tài liệu đã tìm thấy",
@@ -59,8 +57,6 @@ export const flowText = defineMessages(vi, {
     read: "Documents read",
     showAll: (n) => `Show all ${plural(n, "document")}`,
     sourceNumbers: (ns) => `${ns.length === 1 ? "Source" : "Sources"} ${ns.join(", ")}`,
-    showMore: "Show more",
-    showLess: "Show less",
     showOthers: "Show the other documents found",
     hideOthers: "Hide the other documents",
     showFound: "Show the documents found",

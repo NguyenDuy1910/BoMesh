@@ -235,33 +235,10 @@
 .chat-step.is-bad { color: var(--danger-soft-foreground); }
 .chat-step.is-live { flex-wrap: wrap; column-gap: 8px; }
 .chat-steps__q { min-width: 0; max-width: 100%; color: var(--muted); }
-.chat-doc-link { padding: 0; border: 0; background: none; font: inherit; font-weight: 500; color: var(--foreground); cursor: pointer; text-decoration: underline; text-decoration-color: var(--separator); text-underline-offset: 3px; }
-.chat-doc-link:hover { text-decoration-color: currentColor; }
-/* What a search found: one slim row per document in a quiet list — type, title, where it lives and how fresh on one
-   line (its source numbers at the end once the answer cites it), the matching passage on the next. */
-.chat-docs { display: flex; flex-direction: column; max-width: 640px; margin-top: 8px; overflow: hidden; border: 1px solid var(--separator); border-radius: var(--radius-lg); background: var(--surface); }
-.chat-doc { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; align-items: center; min-width: 0; padding: 8px 12px; border: 0; border-top: 1px solid var(--separator); background: none; color: var(--foreground); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--dur-fast); }
-.chat-doc:first-child { border-top: 0; }
-.chat-doc:hover { background: var(--default-soft); }
-.chat-doc:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.chat-doc > .file-icon { grid-row: span 2; align-self: start; }
-.chat-doc__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.chat-doc__title { flex: 1 1 auto; min-width: 0; font-size: 13px; font-weight: 500; line-height: 20px; }
-.chat-doc__meta { flex: 0 1 auto; max-width: 45%; font-size: 12px; line-height: 20px; color: var(--muted); }
-.chat-doc__quote { overflow: hidden; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; text-overflow: ellipsis; }
-.chat-doc__quote b { font-weight: 500; color: var(--foreground); }
-.chat-doc__n { display: inline-grid; flex: none; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--evidence); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
-/* Narrow: the title keeps its line; where and when move under it. */
-.chat-docs { container-type: inline-size; }
-@container (max-width: 440px) {
-  .chat-doc__head { flex-wrap: wrap; row-gap: 0; }
-  .chat-doc__ns { order: 2; }
-  .chat-doc__meta { order: 3; flex-basis: 100%; max-width: none; line-height: 16px; }
-}
-.chat-doc__ns { display: inline-flex; flex: none; gap: 3px; }
 .chat-docs__more { margin-top: 6px; font-size: 12px; }
-/* The documents a run read or found: thumbnails of their first pages, the name under each, as many to a row as fit. The
-   one being read has a light passing down it. After ten, the last place says how many more there are. */
+/* The documents a step read or found: thumbnails of their first pages, the name under each, as many to a row as fit. The
+   one being read has a light passing down it; one the answer cites carries its source numbers. The last place says how
+   many more there are. */
 .chat-step--tiles.is-live { flex-wrap: nowrap; }
 .chat-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 12px 10px; max-width: 640px; margin: 8px 0 4px; padding: 0; list-style: none; }
 .chat-tiles > li { min-width: 0; }
@@ -271,6 +248,8 @@
 .chat-tile:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
 .chat-tile__name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
 .chat-tile__more { display: grid; place-items: center; color: var(--muted); font-size: 14px; font-weight: 500; }
+.chat-tile__ns { position: absolute; right: 5px; bottom: 5px; display: inline-flex; gap: 3px; }
+.chat-tile__n { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 6px; background: var(--evidence); color: var(--foreground); box-shadow: 0 0 0 1.5px var(--surface); font-size: 11px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
 .chat-tile__media .doc-thumb { display: block; }
 .chat-tile__media .doc-thumb--blank { display: grid; }
 .chat-tile.is-reading .chat-tile__media { box-shadow: 0 0 0 1.5px var(--accent); }
