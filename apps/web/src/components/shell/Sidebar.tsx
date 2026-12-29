@@ -351,7 +351,7 @@ function RecentGroup({ groups, onToggle }: { groups: Record<string, boolean>; on
 
 /**
  * A visitor's navigation (preview `sidebar()` for a visitor): the groups a new member gets — Knowledge (Saved · My files),
- * New chat, Work, Requests, Projects, My contributions — without Manage, Recent, counts or any query of their own.
+ * New chat, Work, Requests, Projects, Spaces — without Manage, Recent, counts or any query of their own.
  */
 function VisitorNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
   const access = useWorkspace();
@@ -367,7 +367,7 @@ function VisitorNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
       <NavGroup
         groupKey="work"
         label={m.nav.group.yourWork}
-        items={yourWorkNav(access, true, projectsAvailable)}
+        items={yourWorkNav(access, projectsAvailable)}
         route={route}
         rail={rail}
         counts={none}
@@ -443,7 +443,7 @@ function MemberNav({ route, rail }: { route: RouteInfo; rail: boolean }) {
       <NavGroup
         groupKey="work"
         label={m.nav.group.yourWork}
-        items={yourWorkNav(access, badges.hasContributions, projectsAvailable)}
+        items={yourWorkNav(access, projectsAvailable)}
         route={route}
         rail={rail}
         counts={counts}

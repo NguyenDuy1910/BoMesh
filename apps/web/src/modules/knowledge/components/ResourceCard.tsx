@@ -119,7 +119,7 @@ function cardPreview(r: Resource, q: string, match: ResourceCardProps["match"], 
 }
 
 /** No cover (not made yet, or nothing to show): the format's tile, centred on its tone — the card's title is right below. */
-function TypeTile({ resource: r }: { resource: Resource }) {
+export function TypeTile({ resource: r }: { resource: Resource }) {
   const tone = r.typeMeta.tone ?? "default";
   return (
     <div className={`doc-thumb doc-thumb--blank doc-thumb--${tone}`} aria-hidden>

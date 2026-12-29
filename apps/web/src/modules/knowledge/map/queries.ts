@@ -47,26 +47,6 @@ export const COLLECTIONS_LENS = "collections";
 
 /** The map's pool: published documents of shared collections (personal ones are never drawn, KNOWLEDGE_MAP.md › Trust). */
 const PUBLISHED_DOCS = "itemKind = DOCUMENT AND document.collectionKind = STANDARD AND document.publicationState = PUBLISHED";
-const DAY = 86_400_000;
-
-/** How many readable documents changed in the last 30 days (the Knowledge map's meta line): one `pageSize: 1` search read for its `totalSize`. */
-export function useFreshCount({ enabled = true }: { enabled?: boolean } = {}) {
-  const { id } = useWorkspace();
-  // Rounded to the hour so the query key is stable.
-  const since = useMemo(() => new Date(Math.floor((Date.now() - 30 * DAY) / 3_600_000) * 3_600_000).toISOString(), []);
-  const query = useQuery({
-    queryKey: [id, "atlas", "fresh", since],
-    enabled,
-    staleTime: 5 * 60_000,
-    retry: false,
-    queryFn: () =>
-      searchItems(id, {
-        filter: `${PUBLISHED_DOCS} AND updateTime >= "${since}"`,
-        pageSize: 1,
-      }),
-  });
-  return query.data?.totalSize ?? 0;
-}
 
 /** Every shared collection the caller can see (locked roots included; personal ones are never drawn), as roots with their nested collections. */
 export function useAtlasTree({ enabled = true }: { enabled?: boolean } = {}) {

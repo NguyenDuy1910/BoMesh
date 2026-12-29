@@ -10,8 +10,6 @@ const vi = {
   /** The header's line about what the map holds. */
   page: {
     readable: (n: number) => `${plural(n, "document")} bạn có thể đọc`,
-    notClassified: (n: number) => `${fmtNum(n)} chưa phân loại`,
-    updatedRecently: (n: number) => `${n} được cập nhật trong 30 ngày qua`,
     background: "Ảnh nền bản đồ",
     editStructure: "Sửa cấu trúc",
   },
@@ -121,8 +119,6 @@ const vi = {
 export const mapText = defineMessages(vi, {
   page: {
     readable: (n) => `${plural(n, "document")} you can read`,
-    notClassified: (n) => `${fmtNum(n)} not classified`,
-    updatedRecently: (n) => `${n} updated in the last 30 days`,
     background: "Map background",
     editStructure: "Edit structure",
   },

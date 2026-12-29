@@ -85,7 +85,7 @@
 .an { position: absolute; box-sizing: border-box; display: flex; align-items: center; min-width: 0; border-radius: 14px; background: var(--surface); color: var(--foreground); box-shadow: 0 0 0 1px var(--card-border), 0 1px 2px rgb(0 0 0 / 0.04); transition: box-shadow var(--dur-fast), opacity var(--dur); }
 .an.is-dim { opacity: 0.35; }
 .an__text { display: flex; flex-direction: column; flex: 1 1 auto; min-width: 0; }
-.an__type { font-size: 10px; line-height: 13px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.an__type { font-size: 10px; line-height: 13px; font-weight: 600; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .an__title { font-size: 13px; line-height: 18px; font-weight: 600; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .an__meta { display: none; font-size: 11px; line-height: 14px; color: var(--muted); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .an__icon { flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: color-mix(in oklab, var(--tone, var(--accent)) 12%, var(--surface)); color: color-mix(in oklab, var(--tone, var(--accent)) 72%, var(--foreground)); }
@@ -187,7 +187,7 @@
 .atlas-inspector__stats { font-size: 13px; line-height: 18px; font-weight: 500; }
 .atlas-inspector__desc { font-size: 13px; line-height: 19px; color: var(--muted); }
 .atlas-inspector__sec { display: flex; flex-direction: column; margin: 0 -6px; }
-.atlas-inspector__label { padding: 0 6px 4px; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.atlas-inspector__label { padding: 0 6px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .atlas-inspector__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 4px; }
 
 .atlas-nomatch { position: absolute; z-index: 1; inset: 0; display: grid; place-items: center; pointer-events: none; }

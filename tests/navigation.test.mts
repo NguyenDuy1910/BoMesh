@@ -70,11 +70,11 @@ test("everyone gets New chat then Knowledge; Work and Requests follow their modu
   assert.deepEqual(MEMBER_NAV.filter(isComingSoon).map((i) => i.id), []);
 });
 
-test("Your work: Projects only while projects are available, Spaces with its module, My contributions for contributors", () => {
-  assert.deepEqual(ids(yourWorkNav(member, false, true)), ["projects"]);
-  assert.deepEqual(ids(yourWorkNav(member, false, false)), []);
-  assert.deepEqual(ids(yourWorkNav(admin, true, true)), ids(YOUR_WORK_NAV));
-  assert.deepEqual(ids(yourWorkNav(admin, true, false)), ids(YOUR_WORK_NAV).filter((id) => id !== "projects"));
+test("Your work: Projects only while projects are available, Spaces with its module; contributions have no row", () => {
+  assert.deepEqual(ids(yourWorkNav(member, true)), ["projects"]);
+  assert.deepEqual(ids(yourWorkNav(member, false)), []);
+  assert.deepEqual(ids(yourWorkNav(admin, true)), ids(YOUR_WORK_NAV));
+  assert.deepEqual(ids(yourWorkNav(admin, false)), ids(YOUR_WORK_NAV).filter((id) => id !== "projects"));
 });
 
 test("Manage lists only what the caller may open; Knowledge Studio follows its sections", () => {
@@ -129,7 +129,6 @@ test("routes carry the preview's titles, modes and nav items", () => {
 test("route titles are catalog names", () => {
   assert.equal(matchRoute("/studio").title(vi), "Quản trị tài liệu");
   assert.equal(matchRoute("/chat").title(vi), "Trò chuyện mới");
-  assert.equal(matchRoute("/contributions").title(vi), "Tài liệu tôi đã gửi");
   assert.equal(matchRoute("/people").title(vi), "Người dùng & phân quyền");
   assert.equal(matchRoute("/activity").title(vi), "Nhật ký hoạt động");
   assert.equal(matchRoute("/nope").title(vi), "Không tìm thấy");
@@ -138,7 +137,7 @@ test("route titles are catalog names", () => {
 test("sidebar rows and sections are named from the catalog (product language §2.1)", () => {
   const names = (items: readonly { label: (m: typeof vi) => string }[]) => items.map((item) => item.label(vi));
   assert.deepEqual(names(MEMBER_NAV), ["Trò chuyện mới", "Tài liệu", "Công việc", "Yêu cầu"]);
-  assert.deepEqual(names(YOUR_WORK_NAV), ["Dự án", "Cộng đồng", "Tài liệu tôi đã gửi"]);
+  assert.deepEqual(names(YOUR_WORK_NAV), ["Dự án", "Cộng đồng"]);
   assert.deepEqual(names(manageNav(access(["workspaces.getOverview", "members.create", "auditEvents.list"]), true)), [
     "Tổng quan",
     "Quản trị tài liệu",
@@ -169,7 +168,6 @@ test("exactly one sidebar item is current per screen", () => {
     ["/chat", "chat"],
     ["/requests/new", "requests"],
     ["/knowledge/map", "knowledge"],
-    ["/contributions", "contributions"],
     ["/people", "people"],
     ["/p/audit", "p-audit"],
   ] as const) {
@@ -198,7 +196,7 @@ test("permission is checked before the module, and gated routes render a state i
 
 test("a visitor opens the member sidebar's pages and documents as they are; any other workspace page is gated", () => {
   const visitor: NavAccess = { ...access([], ["requests"]), visitor: true };
-  for (const path of ["/knowledge", "/knowledge/library", "/knowledge/map", "/chat", "/requests", "/projects", "/contributions", "/doc/d1", "/nope"])
+  for (const path of ["/knowledge", "/knowledge/library", "/knowledge/map", "/chat", "/requests", "/projects", "/doc/d1", "/nope"])
     assert.equal(routeGate(matchRoute(path), visitor), null, path);
   for (const path of ["/chat/c1", "/search", "/project/p1", "/requests/new", "/requests/r1", "/work/w1", "/spaces", "/space/s1", "/studio", "/people", "/settings"])
     assert.equal(routeGate(matchRoute(path), visitor), "visitor", path);

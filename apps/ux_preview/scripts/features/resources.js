@@ -331,7 +331,9 @@
       { label: 'Download', icon: 'download', run: () => X.downloadDocument?.(d) },
       ...(reader ? X.rdr?.panels?.(d, el) || [] : []),
       // A private file reaches the team only through review (My files has no other way to share).
-      personal && isMine(d) && canContribute() && contributionTargets().length && { label: 'Share as knowledge…', icon: 'share', run: () => A['ctb-share']?.({ dataset: { id: d.id } }) },
+      // A copy the assistant made (or a file changed since) waits until its owner wants answers from it.
+      personal && ['pending', 'outdated'].includes(d.status) && { label: 'Use in answers', icon: 'bot', run: () => X.processDocs?.([d], { quiet: true, notify: false }) },
+      personal && isMine(d) && canContribute() && contributionTargets().length && { label: 'Contribute…', icon: 'send', run: () => A['ctb-share']?.({ dataset: { id: d.id } }) },
     ].filter(Boolean);
     const manage = [
       edit && { label: 'Edit details…', icon: 'pencil', run: () => A['res-edit']({ dataset: { id: d.id } }) },

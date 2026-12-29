@@ -162,7 +162,7 @@ function conceptTag(id, { href = '', suggested = false } = {}) {
 /** Concepts a document may be filed under in a scheme: published, and not a top concept when the scheme rolls documents
     up instead (assignTop false). */
 const assignableConcepts = schemeId => { const s = schemeById(schemeId); return conceptsOf(schemeId).filter(c => conceptState(c) === 'published' && (s?.assignTop !== false || (c.broader || []).length || !narrowerOf(c.id).length)); };
-/** Concepts as removable chips beside an “Add…” select (Contribute's Check the details, Edit details, the Process
+/** Concepts as removable chips beside an “Add…” select (Edit details, the Process
     dialog). `scheme` limits it to one scheme (else every classification scheme, options prefixed with the scheme).
     Fires A[`${act}-remove`] (data-concept) and A[`${act}-add`] (the select's value: a concept id, or `top:<id>` when
     `broad` offers a whole branch). `data` goes on both. `limit` shows that many chips and a “+N more” toggle

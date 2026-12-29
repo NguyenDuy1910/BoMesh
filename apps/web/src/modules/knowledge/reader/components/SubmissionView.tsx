@@ -177,7 +177,7 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
 
   const crumbs =
     mine || !reviewer
-      ? [{ label: m.nav.knowledge, href: "/knowledge" }, { label: m.nav.myContributions, href: "/contributions" }, { label: r.title }]
+      ? [{ label: m.nav.knowledge, href: "/knowledge" }, { label: m.nav.myFiles, href: contributionHref() }, { label: r.title }]
       : [{ label: m.nav.documents, href: "/studio?tab=documents&view=review" }, { label: r.title }];
 
   return (

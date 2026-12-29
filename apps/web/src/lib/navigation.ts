@@ -205,7 +205,7 @@ export const sectionPath = (s: Section): string => s.href.split("?")[0];
 /* ── Sidebar destinations ── */
 
 /** Which attention count a nav item (or section) shows. */
-export type NavBadge = "requests" | "contributions" | "studio" | "people" | "indexing" | "health" | "platformWorkspaces";
+export type NavBadge = "requests" | "studio" | "people" | "indexing" | "health" | "platformWorkspaces";
 
 /** Which section list a row opens as sub-rows while you're in its area. */
 export type NavSections = "library" | "studio" | "people" | "activity" | "settings" | "indexing";
@@ -252,13 +252,12 @@ export const MEMBER_NAV: readonly NavItem[] = [
 ];
 
 /**
- * YOUR WORK: your project folders, your spaces, your submissions. My contributions shows to contributors and to anyone
- * who still has submissions to follow (the sidebar decides the latter).
+ * YOUR WORK: your project folders and your spaces. Documents you contributed have no row: you send them and you're done; a
+ * reviewer who needs something answers through the bell.
  */
 export const YOUR_WORK_NAV: readonly NavItem[] = [
   { id: "projects", label: place("projects"), icon: Folder, href: "/projects" },
   { id: "spaces", label: place("spaces"), icon: Layers, href: "/spaces", module: "spaces", offer: "spaces" },
-  { id: "contributions", label: place("myContributions"), icon: Upload, href: "/contributions", badge: "contributions" },
 ];
 
 /** Knowledge Studio: shown when the caller has at least one Studio section (`studioSections`). */
@@ -305,12 +304,10 @@ export function memberNav(access: NavAccess): NavItem[] {
   return MEMBER_NAV.filter((item) => canSeeNavItem(item, access));
 }
 
-/** Your work rows; `contributions` decides whether My contributions shows, `projects` whether Projects does (the API has
- *  no projects: only the development adapter supplies them, `projectsAvailable` in `modules/projects/adapter`). */
-export function yourWorkNav(access: NavAccess, contributions: boolean, projects: boolean): NavItem[] {
-  return YOUR_WORK_NAV.filter(
-    (item) => canSeeNavItem(item, access) && (item.id !== "contributions" || contributions) && (item.id !== "projects" || projects),
-  );
+/** Your work rows; `projects` decides whether Projects shows (the API has no projects: only the development adapter supplies
+ *  them, `projectsAvailable` in `modules/projects/adapter`). */
+export function yourWorkNav(access: NavAccess, projects: boolean): NavItem[] {
+  return YOUR_WORK_NAV.filter((item) => canSeeNavItem(item, access) && (item.id !== "projects" || projects));
 }
 
 /** Manage rows the caller may use; Knowledge Studio second when `studio` (an editor who owns a collection sees only it). */
@@ -350,7 +347,6 @@ export const ROUTES: readonly RouteDef[] = [
   { pattern: "/w/:code", title: place("workspaceLink"), mode: "auth" },
   { pattern: "/projects", title: place("projects"), mode: "workspace", nav: "projects", visitor: true },
   { pattern: "/project/:id", title: place("project"), mode: "workspace", nav: "projects" },
-  { pattern: "/contributions", title: place("myContributions"), mode: "workspace", nav: "contributions", visitor: true },
   { pattern: "/spaces", title: place("spaces"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/space/:id", title: place("space"), mode: "workspace", nav: "spaces", module: "spaces" },
   { pattern: "/work", title: place("work"), mode: "workspace", nav: "work", module: "work", visitor: true },

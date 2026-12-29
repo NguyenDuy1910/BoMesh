@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 
 import { toast } from "@/components/ui/Toast";
 import { libraryText } from "@/i18n/messages/library";
@@ -11,30 +11,9 @@ import { useWorkspace } from "@/lib/workspace";
 
 import { createContribution, deleteContribution, resubmitContribution, uploadDocument, withdrawContribution } from "../api";
 import { invalidateKnowledge } from "../queries";
-import { UNDO_WINDOW_MS } from "./components/parts";
 import type { ContributionView } from "./useContributionViews";
 
-/* Removing a declined contribution is permanent in the API, so it is hidden first and deleted once the Undo window closes. */
-let removing: ReadonlySet<string> = new Set();
-const listeners = new Set<() => void>();
-const setRemoving = (next: ReadonlySet<string>) => {
-  removing = next;
-  listeners.forEach((l) => l());
-};
-
-/** Contribution names being removed (hidden until the delete runs or is undone). */
-export function useRemovingContributions(): ReadonlySet<string> {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      return () => void listeners.delete(l);
-    },
-    () => removing,
-    () => removing,
-  );
-}
-
-/** Withdraw (Undo re-submits), remove (Undo), resubmit (optional new file) — preview `ctb-withdraw` / `ctb-resubmit`. */
+/** Withdraw (Undo re-submits) and resubmit (optional new file) — preview `ctb-withdraw` / `ctb-resubmit`. */
 export function useContributionActions() {
   const { id: ws, member } = useWorkspace();
   const qc = useQueryClient();
@@ -75,29 +54,6 @@ export function useContributionActions() {
           fail(e);
           return false;
         }
-      },
-
-      /** Removes a declined (or withdrawn) contribution after the Undo window. */
-      remove(v: ContributionView) {
-        const name = v.contribution.name ?? "";
-        setRemoving(new Set(removing).add(name));
-        const timer = setTimeout(() => {
-          void deleteContribution(ws, name)
-            .then(refresh, fail)
-            .finally(() => {
-              const next = new Set(removing);
-              next.delete(name);
-              setRemoving(next);
-            });
-        }, UNDO_WINDOW_MS);
-        toast(textOf(libraryText).actions.removed({ title: v.title }), {
-          undo: () => {
-            clearTimeout(timer);
-            const next = new Set(removing);
-            next.delete(name);
-            setRemoving(next);
-          },
-        });
       },
 
       /** Resubmits with what changed and an optional replacement file (uploaded to My files first). */

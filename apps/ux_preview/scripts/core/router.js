@@ -40,7 +40,6 @@ route('/s/:token', { page: 'share', mode: 'auth', title: 'Shared link' });
 // Your work: your project folders, your submissions (your conversations are the sidebar's Recent list).
 route('/projects', { page: 'projects', mode: 'workspace', nav: 'projects', title: 'Projects', simLoad: true });
 route('/project/:id', { page: 'project', mode: 'workspace', nav: 'projects', title: 'Project' });
-route('/contributions', { page: 'contributions', mode: 'workspace', nav: 'contributions', title: 'My contributions', simLoad: true });
 route('/search', { page: 'search', mode: 'workspace', nav: 'search', title: 'Search' });
 // Knowledge: Browse (the organization's knowledge: search, concepts by scheme, filters) → Reader; the Map draws the same knowledge as a tree; My library is personal.
 route('/knowledge', { page: 'catalog', mode: 'workspace', nav: 'knowledge', title: 'Knowledge', simLoad: true });
@@ -77,11 +76,13 @@ route('/design', { page: 'design', mode: 'proto', title: 'Design system' });
 /** Old addresses keep working. Each entry: [pattern, (match, query) → new address]. */
 const REDIRECTS = [
   [/^\/access$/, () => '/people'], [/^\/p\/models$/, () => '/p/health'], [/^\/review$/, () => '/chat'], [/^\/knowledge\/browse$/, () => '/knowledge'],
-  // All conversations and the Recent page became the sidebar's Recent list; My library's Contributions became My contributions.
+  // All conversations and the Recent page became the sidebar's Recent list; My contributions was retired: what you sent is among
+  // My files, and a contribution opens over it.
   [/^\/(chats|recent)$/, () => '/chat'],
   // Home was retired: its old address opens the landing (New chat).
   [/^\/home$/, () => '/chat'],
-  [/^\/knowledge\/library$/, (m, q) => (q.tab === 'contributions' ? `/contributions?${q.open ? 'open=' + encodeURIComponent(q.open) : ''}` : q.tab === 'recent' ? '/chat' : null)],
+  [/^\/contributions$/, (m, q) => `/knowledge/library?tab=files${q.open ? '&open=' + encodeURIComponent(q.open) : ''}`],
+  [/^\/knowledge\/library$/, (m, q) => (q.tab === 'contributions' ? `/knowledge/library?tab=files${q.open ? '&open=' + encodeURIComponent(q.open) : ''}` : q.tab === 'recent' ? '/chat' : null)],
   [/^\/(documents|knowledge-health)$/, () => '/studio'],
   // Old Studio sections (Review, Taxonomy, Library, Master data, Quality, Knowledge flow) and Documents views (Issues →
   // Processing; Quality → All with ?quality=) land in Documents or Classification: P.studio (features/curation.js legacyOf) renders

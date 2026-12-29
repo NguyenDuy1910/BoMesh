@@ -113,8 +113,8 @@ const withDocs = (t: Taxonomy, name: string, count: Counts) =>
 
 /**
  * A top concept as one row of a topic index (preview `tile`; GOV.UK's browse lists — rows, not boxes): its icon in its
- * family's tone, its name, what it means (one line), then its busiest narrower concepts as a quiet line ("A · B · C · +n
- * more"), and a chevron. The whole row is the link; no count. The narrower names only say what's inside.
+ * family's tone, its name and one quiet line — its busiest narrower concepts ("A · B · C · +n more"), or what it means when
+ * it has none — and a chevron. The whole row is the link; no count. The narrower names only say what's inside.
  */
 function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; count: Counts; taxonomy: Taxonomy; href: string }) {
   const bt = useMessages(browseText);
@@ -137,7 +137,7 @@ function Topic({ concept: c, count, taxonomy: t, href }: { concept: Concept; cou
         <span className="cat-topic__name" translate="no">
           {conceptLabel(t, name)}
         </span>
-        {c.definition ? (
+        {c.definition && !named.length ? (
           <span className="cat-topic__def" translate="no">
             {c.definition}
           </span>

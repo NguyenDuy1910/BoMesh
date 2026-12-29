@@ -22,13 +22,12 @@ function memberNav() {
     takesRequests() && { id: 'requests', label: 'Requests', icon: 'clipboard', to: '/requests', count: () => X.requestsBadge?.() || 0 },
   ].filter(Boolean);
 }
-/** YOUR WORK: your project folders, your spaces, your submissions. My contributions counts only what waits on you (changes
-    requested); it shows to contributors and to anyone who still has submissions to follow. */
+/** YOUR WORK: your project folders and your spaces. Documents you contributed have no row: you send them and you're done; a
+    reviewer who needs something answers through the Inbox. */
 function yourWorkNav() {
   return [
     { id: 'projects', label: 'Projects', icon: 'folder', to: '/projects' },
     showsSpaces() && { id: 'spaces', label: 'Spaces', icon: 'spaces', to: '/spaces' },
-    (canContribute() || myContributions().length > 0) && { id: 'contributions', label: 'My contributions', icon: 'contributions', to: '/contributions', count: () => myContributions().filter(d => stageOf(d) === 'changes').length, tone: 'accent' },
   ].filter(Boolean);
 }
 /** Manage = run the workspace. Everything about knowledge — where it comes from (sources and their accounts), where it

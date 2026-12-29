@@ -42,6 +42,3 @@ export const TOOLS_MIN = 7;
 
 /** A list's tools show when it is long enough to need them, or while one is in use (preview `longOr`). */
 export const needsTools = (count: number, inUse: unknown) => count >= TOOLS_MIN || !!inUse;
-
-/** How long an Undo toast stays (Kit toast default with an action). */
-export const UNDO_WINDOW_MS = 6500;

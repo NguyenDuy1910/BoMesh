@@ -59,7 +59,7 @@ import { useUnreadNotificationCount } from "@/modules/inbox/queries";
 import { spaceType } from "@/modules/spaces";
 import { spacesListQuery } from "@/modules/spaces/queries";
 
-import { useNavBadges, useStudioSections } from "./badges";
+import { useStudioSections } from "./badges";
 import { startNewChat } from "./newChat";
 import { closeOverlay, openAppearance, useShellOverlays } from "./overlays";
 
@@ -217,7 +217,6 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
   const t = useMessages(shellText);
   const debounced = useDebounced(q.trim(), 200);
   const src = useWorkspaceSources(ws, enabled, debounced);
-  const badges = useNavBadges();
   const studio = useStudioSections();
   const unread = useUnreadNotificationCount().data ?? 0;
   const query = q.trim();
@@ -257,7 +256,7 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
     ];
     const pages: PageRow[] = [
       { id: "page:inbox", label: msg.nav.inbox, icon: Inbox, meta: unread ? msg.nav.unread({ count: unread }) : undefined, run: openInbox },
-      ...[...memberNav(ws), ...yourWorkNav(ws, badges.hasContributions, projectsAvailable), ...manageNav(ws, studio.length > 0)].flatMap(withKids),
+      ...[...memberNav(ws), ...yourWorkNav(ws, projectsAvailable), ...manageNav(ws, studio.length > 0)].flatMap(withKids),
       ...(isPlatformOperator(session)
         ? [{ id: "page:platform", label: PLATFORM_CONSOLE.label(msg), icon: PLATFORM_CONSOLE.icon, run: () => go(PLATFORM_CONSOLE.href) }]
         : []),
@@ -371,7 +370,7 @@ function useWorkspaceGroups(ws: WorkspaceContextValue, q: string, enabled: boole
     add(t.palette.group.actions, actions.filter((x) => !hits.includes(x)));
     add(t.palette.group.more, [{ id: "search", label: t.palette.allResults({ query }), icon: List, run: () => go(`/search?q=${enc}`) }]);
     return out;
-  }, [query, src, ws, session, router, msg, t, badges.hasContributions, studio, unread]);
+  }, [query, src, ws, session, router, msg, t, studio, unread]);
 }
 
 /**
@@ -400,7 +399,7 @@ function useVisitorGroups(ws: WorkspaceContextValue, q: string): PaletteGroup[] 
         ? librarySections.map((k) => ({ id: `page:${n.id}:${k.id}`, label: k.label(msg), icon: n.icon, meta: n.label(msg), run: () => go(k.href) }))
         : []),
     ];
-    const goTo = [...memberNav(ws), ...yourWorkNav(ws, true, projectsAvailable)]
+    const goTo = [...memberNav(ws), ...yourWorkNav(ws, projectsAvailable)]
       .flatMap(withKids)
       .filter(mt)
       .sort((x, y) => Number(strong(y)) - Number(strong(x)))

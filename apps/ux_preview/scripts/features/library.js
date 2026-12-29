@@ -1,7 +1,7 @@
-/* My library sections (/knowledge/library?tab=saved|files) and My contributions (/contributions): the personal side of
-   Knowledge — Saved and My files, each listed in the sidebar under Knowledge; and, under Your work, what you contributed and
-   where it stands. Recent conversations are the sidebar's Recent list; saved views are in Browse's Views. Each section's one
-   action sits in its header, like My contributions' Contribute (My files → Upload). Uses X.res (resources.js), X.ctb +
+/* My library sections (/knowledge/library?tab=saved|files): the personal side of Knowledge — Saved and My files, each listed in
+   the sidebar under Knowledge. Recent conversations are the sidebar's Recent list; saved views are in Browse's Views. My files'
+   one action, Upload, sits in its header. What you contributed has no page of its own: a file with the reviewers shows in My
+   files, and a reviewer's answer comes through the Inbox and opens over My files (?open=, DR['ctb']). Uses X.res (resources.js),
    DR['ctb'] and the direct upload (contribute.js), core/catalog.js and core/lifecycle.js. Prefix: lib-. */
 (() => {
   'use strict';
@@ -53,12 +53,15 @@
   };
   /** What files dragged over My files see: the whole page takes them. */
   const dropVeil = () => `<div class="lib-veil" aria-hidden="true"><div class="lib-veil__box">${ic('upload', 'i-lg')}<span class="lib-veil__title">Drop to add to My files</span><span class="t-sm muted">Only you can see them</span></div></div>`;
-  /** The system prepares what's uploaded on its own (the page only shows how far it is): files waiting from before are picked
-      up as soon as My files opens, as the ingestion worker would have. */
+  /** The system prepares uploads on its own (the page only shows how far it is). ?open=<id> (Inbox, the Reader) opens that
+      contribution once, then leaves the address clean. */
   AFTER.library = ({ query }) => {
-    const kb = personalKb(); if (!kb || X.res.libraryTab(query) !== 'files') return;
-    const waiting = docsIn(kb.id).filter(d => ['pending', 'outdated'].includes(d.status));
-    if (waiting.length) X.processDocs?.(waiting, { quiet: true, notify: false });
+    if (!query.open) return;
+    const id = query.open, q = { ...query }; delete q.open;
+    history.replaceState(null, '', '#' + S.cur.path + '?' + new URLSearchParams(q).toString());
+    S.cur.query = q;
+    const d = docById(id);
+    if (d && canSeeDoc(d)) openDrawer('ctb', { id }); else toast('This contribution isn’t available', { tone: 'danger' });
   };
 
   /* ═══════════════ What the assistant made for you ═══════════════
@@ -94,50 +97,8 @@
   function syncMade() { Object.values(D.artifacts || {}).forEach(copyArt); (D.works || []).forEach(copyWork); }
   X.myFiles = { art: copyArt, work: copyWork };
 
-  /* ═══════════════ My contributions: what you shared, where it stands, what to do next ═══════════════ */
-  const CTB_GROUPS = [['all', 'All', null], ['changes', 'Needs your action', ['changes']], ['review', 'In review', ['analyzing', 'review']],
-    ['published', 'Published', ['published', 'publishing', 'queued', 'versioned', 'failed', 'update', 'stored']], ['rejected', LIFECYCLE.rejected.label, ['rejected']]];
-  /** The one row action, only when the contribution waits on you. Everything else (Withdraw, Remove, Open) is in its panel. */
-  const ctbAction = d => (lifecycleOf(d).key === 'changes' ? btn('Revise', { v: 'secondary', size: 'sm', icon: 'pencil', act: 'ctb-revise', data: { id: d.id } }) : '');
-  P.contributions = () => {
-    const uk = 'libCtb', u = ui(uk, { seg: 'all' });
-    const all = myContributions();
-    const group = CTB_GROUPS.find(g => g[0] === u.seg) || CTB_GROUPS[0];
-    const inGroup = (d, g) => !g[2] || g[2].includes(lifecycleOf(d).key);
-    const rows = all.filter(d => inGroup(d, group) && matchesQ(uk, d.name, kbById(d.kb)?.name));
-    const contribute = canContribute() && all.length && S.pageState !== 'empty' ? btn('Contribute', { v: 'primary', icon: 'upload', act: 'contribute' }) : '';
-    const empty = () => emptyState({ icon: 'upload', title: inLang('Share a document with everyone here', 'Chia sẻ tài liệu với mọi người'), desc: canContribute() ? inLang('Send lecture notes, forms or guides. A reviewer checks them, then everyone can find and ask about them. You follow each step here.', 'Gửi bài giảng, biểu mẫu hoặc hướng dẫn. Người duyệt kiểm tra, sau đó mọi người tìm và hỏi được. Bạn theo dõi từng bước ở đây.') : 'Documents you share with your team show up here, with where they stand.', actions: canContribute() ? btn(inLang('Send a document', 'Gửi tài liệu'), { v: 'primary', icon: 'upload', act: 'contribute' }) : btn('Browse knowledge', { v: 'primary', href: '/knowledge' }), boxed: true });
-    const head = pageHeader({ title: 'My contributions', actions: contribute });
-    const body = gate({
-      loading: () => skelRows(4), empty,
-      ok: () => {
-        if (!all.length) return empty();
-        // One view per state a contribution can be in; only what waits on you is counted. Search earns its place on a long list.
-        const n = g => all.filter(d => inGroup(d, g)).length;
-        const views = CTB_GROUPS.map(g => ({ id: g[0], label: g[1], count: g[0] === 'changes' ? n(g) : 0 }));
-        const search = longOr(all.length, u.q) ? searchField({ uiKey: uk, placeholder: 'Search contributions' }) : '';
-        const toolbar = contextBar(tabs(views, group[0], '', { act: 'lib-ctb-view', label: 'Show' }), search);
-        if (!rows.length) return toolbar + noMatches(uk, ['seg'], 'contributions');
-        return toolbar + list(rows.map(d => item({
-          lead: fileIcon(d.type), title: esc(docTitle(d)), titleExtra: lifeChip(d, 'sm'),
-          desc: `<span class="lib-ctb__desc"><span class="lib-ctb__kb">${esc(kbById(d.kb)?.name || '—')}</span>${dot}<span class="truncate">${esc(X.ctb.eventLine(d))}</span></span>`,
-          trail: ctbAction(d), act: 'ctb-open', data: { id: d.id }, cls: 'lib-ctb',
-        })), 'lib-list');
-      },
-    });
-    return `<div class="page page--wide lib">${head}${body}</div>`;
-  };
-  /** ?open=<id> (Inbox, the Reader's Track, the submit toast) opens that contribution once, then leaves the address clean. */
-  AFTER.contributions = ({ query }) => {
-    if (!query.open) return;
-    const id = query.open, q = { ...query }; delete q.open;
-    const qs = new URLSearchParams(q).toString();
-    history.replaceState(null, '', '#' + S.cur.path + (qs ? '?' + qs : ''));
-    S.cur.query = q;
-    const d = docById(id);
-    if (d && canSeeDoc(d)) openDrawer('ctb', { id }); else toast('This contribution isn’t available', { tone: 'danger' });
-  };
-  A['lib-ctb-view'] = el => { ui('libCtb').seg = el.dataset.value; refresh(); };
+  /** Your files still with the reviewers, or waiting on you: listed among My files until they're answered. */
+  const withReviewers = () => myContributions().filter(d => ['review', 'changes'].includes(stageOf(d)));
 
   /* ── Saved ── */
   function savedTab() {
@@ -170,7 +131,7 @@
   /* ── My files ── */
   function filesTab(kb) {
     const uk = 'libFiles', u = ui(uk);
-    const all = kb ? docsIn(kb.id).sort((a, b) => b.updated - a.updated) : [];
+    const all = kb ? [...docsIn(kb.id), ...withReviewers()].sort((a, b) => b.updated - a.updated) : [];
     const ups = (S.uploads || []).filter(x => x.kb === kb?.id);
     // Empty: what one's own files are for, over two finished results; the whole page still takes dropped files.
     const empty = () => X.samples.empty({
@@ -184,8 +145,9 @@
         if (!all.length && !ups.length) return empty();
         const shown = all.filter(d => matchesQ(uk, d.name) && inKind(uk, d));
         const tools = longOr(all.length, u.q) ? searchField({ uiKey: uk, placeholder: 'Search my files' }) : '';
-        // Files still uploading come first, then every file newest first. The line under a title: when, and the kind of file.
-        const tiles = [...ups.map(upTile), ...shown.map(d => X.libTile(d, { meta: [relLow(d.updated), typeMeta(d)?.label] }))].join('');
+        // Files still uploading come first, then every file newest first. The line under a title: when, and the kind of file —
+        // or that it's with the reviewers.
+        const tiles = [...ups.map(upTile), ...shown.map(d => X.libTile(d, { meta: [relLow(d.updated), stageOf(d) === 'review' && isMine(d) ? 'Sent for review' : typeMeta(d)?.label] }))].join('');
         return viewBar(uk, all, tools) + (tiles ? gallery(tiles) : noMatches(uk, ['kind'], 'files'));
       },
     });
@@ -195,14 +157,16 @@
     <div class="lib-tile__media"><div class="doc-thumb doc-thumb--blank">${fileIcon(x.type, 'lg')}</div>${tileState('up', x.pct)}</div>
     <div class="lib-tile__text"><h3 class="lib-tile__title" translate="no">${esc(x.name)}</h3><p class="lib-tile__meta">${esc(fmtSize(x.size))}</p></div>
   </article>`;
-  /** How far a file is, over its picture: uploading (with %), being prepared (how far its run is), couldn't be prepared
-      (Try again), or a kind the assistant can't read (it still opens). A ready file shows nothing. */
+  /** What a file needs you to know, over its picture: uploading (with %), being prepared (how far its run is), couldn't be
+      prepared (Try again), a kind the assistant can't read (it still opens), or a reviewer asking for changes. Any other file
+      shows nothing. */
   function tileState(kind, pct = 0, d = null) {
     const bar = `<span class="lib-tile__bar" style="--p:${Math.round(pct)}%"></span>`;
     if (kind === 'up') return `<span class="lib-tile__state">${spinner()}<span>Uploading ${Math.round(pct)}%</span></span>${bar}`;
     if (kind === 'prep') return `<span class="lib-tile__state">${spinner()}<span>Preparing…</span></span>${bar}`;
     if (kind === 'failed') return `<span class="lib-tile__state lib-tile__state--danger">${ic('alert-circle', 'i-sm')}<span class="lib-tile__state-text">Couldn’t prepare</span>${btn('Try again', { v: 'ghost', size: 'sm', act: 'lib-retry', data: { id: d.id }, cls: 'lib-tile__retry' })}</span>`;
     if (kind === 'unsupported') return `<span class="lib-tile__state" data-tip="${esc('The assistant can’t read this kind of file. You can still open it.')}">${ic('eye', 'i-sm')}<span>Open only</span></span>`;
+    if (kind === 'changes') return `<span class="lib-tile__state">${ic('pencil', 'i-sm')}<span class="lib-tile__state-text">Changes requested</span>${btn('Revise', { v: 'ghost', size: 'sm', act: 'ctb-open', data: { id: d.id }, cls: 'lib-tile__retry' })}</span>`;
     return '';
   }
   /** How far a running preparation is: the share of its steps done. */
@@ -214,11 +178,9 @@
   /** One tile (Saved, My files): the frame with the file's first page, its title (the link; the whole tile opens the quick
       preview), one quiet line, and — on hover or keyboard focus — Save (Saved) and ⋯. My files' tiles carry the file's state. */
   X.libTile = (d, { meta = [], save = false, q = '' } = {}) => {
-    const personal = !!kbById(d.kb)?.personal;
-    const waiting = ['processing', 'pending', 'outdated'].includes(d.status);
-    const state = !personal ? '' : d.status === 'processing' ? tileState('prep', runPct(d)) : waiting ? tileState('prep', 4)
+    const personal = !!kbById(d.kb)?.personal, busy = personal && d.status === 'processing';
+    const state = isMine(d) && stageOf(d) === 'changes' ? tileState('changes', 0, d) : !personal ? '' : busy ? tileState('prep', runPct(d))
       : d.status === 'failed' ? tileState('failed', 0, d) : d.status === 'unsupported' ? tileState('unsupported') : '';
-    const busy = personal && waiting;
     // Each part of the line in its own span: the last one (a collection name, a kind) gives way first, with an ellipsis.
     const line = meta.filter(Boolean).map(m => `<span>${esc(m)}</span>`).join(dot);
     return `<article class="${cx('lib-tile', busy && 'is-busy', personal && d.status === 'failed' && 'is-failed')}" ${busy ? 'aria-busy="true"' : ''}>

@@ -70,7 +70,9 @@ const nextConfig: NextConfig = {
       { source: "/sources", destination: "/studio?tab=sources", permanent: true },
       { source: "/connections", destination: "/studio?tab=sources&view=accounts", permanent: true },
       { source: "/knowledge/browse", destination: "/knowledge", permanent: true },
-      libraryTab("contributions", "/contributions"),
+      // My contributions was retired: what you sent is among My files, and a contribution (`?open=`) opens over it.
+      { source: "/contributions", destination: "/knowledge/library?tab=files", permanent: true },
+      libraryTab("contributions", "/knowledge/library?tab=files"),
       libraryTab("recent", "/chat"),
       { source: "/access", destination: "/people", permanent: true },
       { source: "/p/models", destination: "/p/health", permanent: true },

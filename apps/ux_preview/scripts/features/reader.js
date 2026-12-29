@@ -332,9 +332,9 @@
     const reviewer = canReviewKb(kb) && can('knowledge.manage');
     // A new document's submission is processed before it's reviewed: until then the reviewer's task is Process.
     const p = processingOf(doc), toProcess = isCandidate(doc) && TO_PROCESS.includes(p);
-    const track = X.ctb?.href(doc.id) || '/contributions';
+    const track = X.ctb.href(doc.id);
     crumbs(mine || !reviewer
-      ? [{ label: 'Knowledge', to: '/knowledge' }, { label: 'My contributions', to: '/contributions' }, { label: docTitle(doc) }]
+      ? [{ label: 'Knowledge', to: '/knowledge' }, { label: 'My files', to: X.ctb.href() }, { label: docTitle(doc) }]
       : [{ label: 'Documents', to: docsHref(toProcess ? 'processing' : 'review') }, { label: docTitle(doc) }]);
     const open = railOpen(u);
     const back = backBtn(null);

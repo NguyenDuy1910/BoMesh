@@ -735,8 +735,16 @@ export function snippetOf(result: SearchItemsResult): string | null {
   return result.snippets?.[0] || null;
 }
 
-/** A snippet without its match marks, for plain-text surfaces that highlight locally. */
-export const plainSnippet = (s: string | null) => (s ? s.replace(/<\/?(?:b|mark|em|strong)>/gi, "") : null);
+/** A snippet as plain text, for surfaces that highlight locally: without its match marks and the parser's Markdown (`**`, `__`,
+ *  headings, table pipes). */
+export const plainSnippet = (s: string | null) =>
+  s
+    ? s
+        .replace(/<\/?(?:b|mark|em|strong)>/gi, "")
+        .replace(/\*\*|__|(^|\s)#{1,6}\s/g, "$1")
+        .replace(/\s*\|(?:\s*:?-{2,}:?\s*\|)*\s*/g, " ")
+        .trim()
+    : null;
 
 /** The best content reference of a search hit, with its location label (heading and page). */
 export function referenceOfResult(result: SearchItemsResult): { reference: Reference; where: string } | null {

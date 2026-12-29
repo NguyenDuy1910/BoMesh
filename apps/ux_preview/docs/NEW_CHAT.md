@@ -9,7 +9,7 @@ Its one job: within a few seconds a person — above all a new one — can **ask
 | **New chat** · conversations | The landing; asking, with grounded answers and citations; your conversations are the sidebar's Recent list | Ask & understand |
 | **Knowledge** (Browse) | Searching inside documents, filtering by every scheme, previewing and reading ([KNOWLEDGE_HUB.md](KNOWLEDGE_HUB.md)) | Find & explore |
 | **Knowledge map** | The full tree of collections, folders and documents ([KNOWLEDGE_MAP.md](KNOWLEDGE_MAP.md)) | Map & navigate |
-| **Your work** (Projects · My contributions) | What you organised and submitted | Organise & track |
+| **Your work** (Projects · Spaces) | What you organised | Organise |
 | **Inbox** (top-row bell) · **Search** (sidebar search row, ⌘K) | What needs you · jump to anything | — |
 
 New chat has no feeds, KPIs or admin tasks: what needs you is in the Inbox, governance is in Overview and Knowledge Studio.

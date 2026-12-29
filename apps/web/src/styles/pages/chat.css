@@ -45,9 +45,9 @@
 }
 
 /* ───── Composer (HeroUI TextArea in a surface card) ───── */
-.chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
-.chat-composer:hover { box-shadow: var(--surface-shadow), inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent); }
-.chat-composer:focus-within { box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo); }
+.chat-composer { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 8px 14px; border-radius: var(--radius-3xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--field-border); transition: box-shadow var(--dur-fast); }
+.chat-composer:hover { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent); }
+.chat-composer:focus-within { box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 24%, transparent); }
 .chat-composer__input { width: 100%; min-height: 24px; max-height: 220px; padding: 4px 2px; border: 0; background: transparent; resize: none; field-sizing: content; font-size: 15px; line-height: 22px; color: var(--field-foreground); overflow-y: auto; }
 .chat-composer__input::placeholder { color: var(--field-placeholder); }
 .chat-composer__input:focus, .chat-composer__input:focus-visible { outline: none; border-radius: 0; }
