@@ -6,6 +6,10 @@ template: internship
 displayName: "Báo cáo thực tập lập trình web"
 description: "Báo cáo hoàn chỉnh viết từ nhật ký thực tập 8 tuần, có bìa, mục lục và bảng."
 prompt: "Viết báo cáo thực tập từ nhật ký này, theo mẫu báo cáo thực tập của khoa. Chỉ dùng những gì có trong nhật ký."
+# Other templates the source fits: what a quick start sends with it.
+starts:
+  - template: project
+    prompt: "Viết đồ án về chức năng đặt lịch và quản lý lịch hẹn cho website phòng khám nha khoa, dựa trên nhật ký này. Chỉ dùng những gì có trong nhật ký."
 source: nhat-ky-thuc-tap
 # The passages the report rests on, in the order the report uses them.
 citations:

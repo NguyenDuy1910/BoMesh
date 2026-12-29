@@ -223,6 +223,8 @@ const vi = {
 
   /** An attached file's chip. */
   chip: {
+    /** A sample document, attached by a quick start. */
+    sample: "Mẫu",
     remove: "Gỡ",
     removeName: (name: string) => `Gỡ ${name}`,
     open: (name: string) => `Mở ${name}`,
@@ -466,6 +468,7 @@ export const artifactsText = defineMessages(vi, {
   },
 
   chip: {
+    sample: "Sample",
     remove: "Remove",
     removeName: (name) => `Remove ${name}`,
     open: (name) => `Open ${name}`,

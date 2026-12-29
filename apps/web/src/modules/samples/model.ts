@@ -48,6 +48,17 @@ export function otherSamples(samples: readonly Sample[], tried: Sample, count: n
   return [...samples].filter((s) => s !== tried).sort((a, b) => Number(!!b.featured) - Number(!!a.featured)).slice(0, count);
 }
 
+/** What a quick start sends for a template: the sample made with it, else one whose document fits it (`starts`). */
+export function sampleStart(samples: readonly Sample[], template: string): { sample: Sample; prompt: string } | null {
+  const made = samples.find((s) => s.template === template);
+  if (made) return { sample: made, prompt: made.prompt ?? "" };
+  for (const sample of samples) {
+    const start = sample.starts?.find((x) => x.template === template);
+    if (start) return { sample, prompt: start.prompt ?? "" };
+  }
+  return null;
+}
+
 /**
  * The sample's request for the person's own file: the same settings, none of the sample's subject. An answer's question is
  * asked as it is (another school's rules answer the same question). `template` is the report template's title.

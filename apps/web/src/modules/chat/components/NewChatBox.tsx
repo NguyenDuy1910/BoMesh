@@ -2,18 +2,23 @@
 
 import { Skeleton } from "@heroui/react";
 import { useSearchParams } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
 import { SectionTabs } from "@/components/ui/SectionTabs";
+import { toast } from "@/components/ui/Toast";
 import { chatText } from "@/i18n/messages/chat";
+import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
+import { useWorkspace } from "@/lib/workspace";
 import { useComposerFiles, useFileDrop } from "@/modules/artifacts";
 import { useRequireMember } from "@/modules/auth/gate";
+import { copySample } from "@/modules/samples/api";
 
 import { isDefaultMode, modeHref, modeKeyOf, setNewChatStart, shownMode, useNewChatStart, type AssistantMode } from "../newChat";
 import { useModes } from "../queries";
 import { sentFiles } from "../runtime";
 import { useStartConversation } from "../useStartConversation";
-import { setDraft } from "../drafts";
+import { getDraft, setDraft } from "../drafts";
 import { Composer } from "./Composer";
 
 /** The mode New chat shows (the address's while the server lists it, else the default), the list, and whether the list
@@ -51,10 +56,36 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
   const drop = useFileDrop(files);
   const { start, pending } = useStartConversation();
   const requireMember = useRequireMember();
+  const { id: ws } = useWorkspace();
+  const [copying, setCopying] = useState(false);
+
+  /* A quick start's document left (their own file took its place, or it was removed): its request, if untouched, follows. */
+  const sample = files.files.find((f) => f.sample)?.sample;
+  const had = useRef(sample);
+  useEffect(() => {
+    const before = had.current;
+    had.current = sample;
+    if (before && !sample && getDraft("new") === before.prompt) setDraft("new", files.count ? before.own : "");
+  }, [sample, files.count]);
 
   const send = async (question: string) => {
-    if (!question || !files.ready || pending) return;
-    const ok = await start({ question, mode: mode?.key, scope, attachments: files.attachments, files: sentFiles(files.files), project });
+    if (!question || !files.ready || pending || copying) return;
+    let sending = files.files;
+    if (sample) {
+      // Copied to My files only now that it is used.
+      setCopying(true);
+      try {
+        const { sourceItem } = await copySample(ws, sample.id, false);
+        sending = sending.map((f) => (f.sample ? { ...f, item: sourceItem, kind: "upload" } : f));
+      } catch (error) {
+        toast(errorMessage(error), { tone: "danger" });
+        return;
+      } finally {
+        setCopying(false);
+      }
+    }
+    const attached = sentFiles(sending);
+    const ok = await start({ question, mode: mode?.key, scope, attachments: attached.flatMap((f) => (f.item ? [f.item] : [])), files: attached, project });
     if (!ok) return;
     setDraft("new", "");
     files.clear();
@@ -74,6 +105,7 @@ export function NewChatBox({ autoFocus = false }: { autoFocus?: boolean }) {
           onChange={(key) => {
             if (key === mode.key) return;
             /* The documents, Search in and the text stay where they are (the store and the draft); only the mode moves. */
+            if (sample && getDraft("new") === sample.prompt) files.clear(); // another mode's quick start stays behind
             window.history.pushState(null, "", modeHref(isDefaultMode(modes, key) ? null : key));
             focusComposer();
           }}

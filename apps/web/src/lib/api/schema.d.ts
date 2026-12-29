@@ -6026,6 +6026,8 @@ export interface components {
             readonly template?: string;
             /** @description The request that makes it, ready to send with the source attached. */
             readonly prompt?: string;
+            /** @description Other artifact templates the source fits, each with the request that makes it from the source. */
+            readonly starts?: components["schemas"]["SampleStart"][];
             /** @description Shown on New chat before anything else. */
             readonly featured?: boolean;
             source?: components["schemas"]["SampleDocument"];
@@ -6034,6 +6036,13 @@ export interface components {
             answer?: components["schemas"]["SampleAnswer"];
             quiz?: components["schemas"]["SampleQuiz"];
             report?: components["schemas"]["SampleReport"];
+        };
+        /** @description A quick start that uses the source of a sample. */
+        SampleStart: {
+            /** @description Artifact template (`{key}` of ArtifactTemplate). */
+            readonly template?: string;
+            /** @description The request, ready to send with the source attached. */
+            readonly prompt?: string;
         };
         /** @description The document a sample is made from; ReadSampleFile returns it (PDF). */
         SampleDocument: {

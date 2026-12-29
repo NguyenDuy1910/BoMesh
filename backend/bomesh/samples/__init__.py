@@ -77,6 +77,13 @@ class SampleSource(_Frozen):
         return _read(f"sources/{self.id}.json.gz")
 
 
+class SampleStart(_Frozen):
+    """Another template the source fits, and the request that makes it from the source."""
+
+    template: str
+    prompt: str
+
+
 class SampleFile(NamedTuple):
     data: bytes
     mime_type: str
@@ -93,6 +100,7 @@ class Sample(_Frozen):
     mode: str
     template: str | None = None
     prompt: str
+    starts: tuple[SampleStart, ...] = ()
     featured: bool
     source: SampleSource
     #: ANSWER: Markdown whose ``[n]`` markers name ``citations``.

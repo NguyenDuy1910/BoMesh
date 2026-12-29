@@ -230,6 +230,7 @@ async def build_sample(
         "mode": spec["mode"],
         "template": spec.get("template"),
         "prompt": spec["prompt"],
+        "starts": spec.get("starts", ()),
         "featured": spec["featured"],
         "source": document.source,
     }

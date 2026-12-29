@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery } from "@tanstack/react-query";
 
 import { getSample, listSamples, readSampleFile, sampleKeys, type SampleFile } from "./api";
 
@@ -8,8 +8,10 @@ import { getSample, listSamples, readSampleFile, sampleKeys, type SampleFile } f
 const KEPT = { staleTime: Infinity, gcTime: Infinity } as const;
 
 /** Every sample, featured ones first. */
+export const samplesQuery = queryOptions({ queryKey: sampleKeys.list, queryFn: listSamples, ...KEPT });
+
 export function useSamples(enabled = true) {
-  return useQuery({ queryKey: sampleKeys.list, queryFn: listSamples, enabled, ...KEPT });
+  return useQuery({ ...samplesQuery, enabled });
 }
 
 /** One sample with its contents. */

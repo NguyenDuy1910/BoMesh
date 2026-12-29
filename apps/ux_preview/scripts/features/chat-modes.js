@@ -89,6 +89,7 @@
   }
   A['chat-mode'] = el => {
     const key = el.dataset.value; if (!isOn(key) || key === current()) return;
+    X.chatFiles.dropSample(box()); // a quick start of this mode, untouched, stays behind
     go(href(key, { docs: docIds(), space: X.chat.holderSpace(box())?.id || '' }));
   };
   /* Arrow keys move between the modes (Tab leaves the group). */
@@ -108,10 +109,18 @@
     const head = `${txt(t.title)}: `, example = txt(t.examples?.[0]);
     return { text: head + example, pick: [head.length, head.length + example.length] };
   }
-  /** A tile fills the composer with the template's request — it never sends; the example is selected to be replaced. */
+  /** A tile makes the composer ready to send (it never sends): a sample document that fits the template, attached, and the
+      request that goes with it. A file of the person's own stays instead, with the same request for it. Without a sample:
+      the template's title and first example, the example selected to be replaced. */
   A['cm-template'] = el => {
     const t = templateOf(current(), el.dataset.key); if (!t) return;
-    const r = request(t); box().draft = r.text; refresh();
+    const st = X.samples.startOf(t.key, txt(t.title)), c = box();
+    if (st) {
+      const mine = c.files.some(f => !f.sample);
+      if (!mine) c.files = [{ name: st.name, type: 'pdf', kind: 'ref', sample: st.sample, prompt: st.prompt, own: st.own, ready: true }];
+      c.draft = mine ? st.own : st.prompt; refresh(); X.chat.focusComposer(); return;
+    }
+    const r = request(t); c.draft = r.text; refresh();
     requestAnimationFrame(() => { const i = $('#chat-input'); if (!i) return; i.focus({ preventScroll: true }); i.setSelectionRange(...r.pick); });
   };
 

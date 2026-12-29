@@ -1102,7 +1102,8 @@ function sendComposer() {
   if (!q) return;
   if (c.files.some(f => !f.ready && !f.error)) { toast('Wait for your files to finish uploading.', { tone: 'accent' }); return; }
   if (run) { toast(run.conv === key ? 'Wait for this answer to finish, or stop it.' : 'Another answer is still being written. Wait for it or stop it.', { tone: 'accent' }); return; }
-  const files = c.files.filter(f => f.ready).map(({ name, type, kind, doc }) => ({ name, type, kind, doc }));
+  // A quick start's sample document is copied to My files only now that it is used (CopySample).
+  const files = c.files.filter(f => f.ready).map(({ name, type, kind, doc, sample }) => ({ name, type, kind, doc: sample ? X.samples.copySource(X.samples.byId(sample)).id : doc }));
   const off = c.off; c.draft = ''; c.files = []; c.off = [];
   if (key === 'new') { const scope = c.scope.filter(id => canReadKb(kbById(id))); const space = holderSpace(c)?.id || null; c.scope = []; c.space = null; start(q, { scope, space, files, mode: X.chatModes?.current() || '' }); }
   else if (key.startsWith('proj:')) {

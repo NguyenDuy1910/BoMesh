@@ -153,6 +153,13 @@
     const d = { id: uid('d'), kb: kb?.id, name: s.source.name + '.pdf', type: 'pdf', owner: me().id, sample: s.id, pages: s.doc.length, size: 180e3, updated: Date.now(), status: 'ready', stage: 'published' };
     D.docs.unshift(d); return d;
   }
+  /** What a quick start sends for a template: the sample made with it, else one whose document fits it; `own` is the same
+      request for the person's own file. */
+  function startOf(key, title) {
+    const s = all().find(x => x.template === key) || all().find(x => x.starts?.some(t => t.template === key)); if (!s) return null;
+    const own = s.kind === 'quiz' ? L(`Make a quiz from the attached file: ${setup(s)}.`, `Tạo đề ${setup(s)}, từ tệp đính kèm.`) : L(`Write a ${title.toLowerCase()} from the attached file.`, `Viết ${title.toLowerCase()} từ tệp đính kèm.`);
+    return { sample: s.id, name: s.source.name + '.pdf', own, prompt: s.template === key ? s.prompt : s.starts.find(t => t.template === key).prompt };
+  }
   A['smp-again'] = el => { const s = byId(el.dataset.id); requireMember('sample', () => { adopt(); const d = copySource(s); X.chat.start(s.prompt, { mode: X.chatModes.isDefault(s.mode) ? '' : s.mode, files: [{ name: d.name, type: 'pdf', kind: 'ref', doc: d.id }] }); }); };
   A['smp-edit'] = el => {
     const s = byId(el.dataset.id);
@@ -257,5 +264,5 @@
     const tryIt = first ? btn(L('Try a sample', 'Thử với mẫu'), { v: ownFirst ? 'secondary' : 'primary', href: href(first) }) : '';
     return `<section class="smp-empty">${emptyState({ icon, title, desc, actions: ownFirst ? action + tryIt : tryIt + action })}${list.length ? `<div class="smp-empty__samples">${list.map(s => card(s)).join('')}</div>` : ''}</section>`;
   }
-  X.samples = { all, byId, home, empty, hasOwn, hasKnowledge, adopt, show: () => { state().hidden = false; persist(); go('/samples'); }, ownFile: (label, o) => btn(label, { act: 'smp-own', ...o }) };
+  X.samples = { all, byId, startOf, copySource, home, empty, hasOwn, hasKnowledge, adopt, show: () => { state().hidden = false; persist(); go('/samples'); }, ownFile: (label, o) => btn(label, { act: 'smp-own', ...o }) };
 })();
