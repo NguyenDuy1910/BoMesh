@@ -196,6 +196,13 @@ test("a [n] no citation stands behind is not marked; a marker off its offset is 
   assert.equal(markedText(answer, markers), "Rule \uE0040\uE005. See table [2] in the form.");
 });
 
+test("a model's own marker in a stored answer is not shown, and the real markers keep their places", () => {
+  const answer = "Rule \uE200cite\uE202ref_7\uE201. Other [1]. Last \uE200cite\uE202Lesson 4.pptx\uE201";
+  const at = answer.indexOf("[1]");
+  assert.equal(markedText(answer, markersFromCitations(answer, [cited("a", "texts/1", { markers: [at] })])), "Rule. Other \uE0040\uE005. Last");
+  assert.equal(markedText(answer, []), "Rule. Other [1]. Last");
+});
+
 // --- living answers -------------------------------------------------------
 
 test("only a readable outdated source of the latest attempt asks for an update", () => {

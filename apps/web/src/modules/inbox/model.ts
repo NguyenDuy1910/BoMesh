@@ -22,7 +22,8 @@ import type { Contribution, Notification, Request } from "./api";
 /**
  * How the inbox shows one notification (preview `inbox.js` rows): icon and tone by
  * kind and subject, where opening it goes, and the one inline action it offers.
- * The text itself (title, body) is the server's, written for the recipient.
+ * The server writes the text in English; its own sentences are said in the
+ * interface language (`textIn`), a person's words (a request's title, a reviewer's note) stay as written.
  */
 export type TargetType = "items" | "contributions" | "requests" | "sources" | "connections" | "spaces" | "";
 
@@ -51,6 +52,9 @@ export interface InboxView {
   href: string;
   action: InlineAction;
 }
+
+/** A notification's title or body in the interface language. */
+export const textIn = (text: string | undefined): string => (text ? (textOf(inboxText).server[text] ?? text) : "");
 
 const OPEN_REQUEST: Readonly<Record<string, true>> = { OPEN: true, NEEDS_INFO: true };
 

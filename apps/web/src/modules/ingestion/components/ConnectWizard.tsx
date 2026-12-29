@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/icons";
 import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { ApiError, errorMessage } from "@/lib/api/client";
-import { useMessages } from "@/lib/i18n";
+import { serverText, useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { createBase, getItemIamPolicy, setItemIamPolicy } from "@/modules/knowledge/bases/api";
 import { accessInfo, withGeneralAccess } from "@/modules/knowledge/bases/model";
@@ -758,7 +758,7 @@ function AppStep({
           <button key={c.name} type="button" className="card card--action src-app" role="radio" aria-checked={value === c.name} onClick={() => onPick(c.name ?? "")}>
             <AppIcon app={appKey(c.name)} size="lg" />
             <span className="src-app__name">{appName(c.name, all)}</span>
-            <span className="src-app__desc">{c.description}</span>
+            <span className="src-app__desc">{serverText(c.description ?? "")}</span>
             {value === c.name ? (
               <span className="src-app__check" aria-hidden>
                 <CheckIcon className="i i-xs" />

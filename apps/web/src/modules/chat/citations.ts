@@ -41,6 +41,8 @@ const [OPEN, CLOSE] = CITATION_MARK;
 /** A marker as written (`[3]`), or as {@link markedText} numbers it (`CITATION_MARK` around its index). */
 const MARKER_PATTERN = new RegExp(`\\[(\\d{1,3})\\]|${OPEN}(\\d{1,4})${CLOSE}`, "g");
 const NUMBER_PATTERN = /\[(\d{1,3})\]/g;
+/** An OpenAI model's own marker, kept in the text of answers stored before the backend read it (`citation_stream.py`). */
+const NATIVE_PATTERN = / ?\uE200[^\uE201\n]*\uE201/g;
 
 /** Elements whose text is literal and must never become a citation chip. */
 const OPAQUE_ELEMENTS = new Set(["code", "pre", "a", "cite"]);
@@ -127,16 +129,15 @@ function markCitations(node: HastNode): void {
  * citations stand behind it. Same length for the first ten markers; nothing else changes.
  */
 export function markedText(text: string, markers: readonly AnswerMarker[]): string {
-  if (!markers.length) return text;
   let out = "";
   let last = 0;
   markers.forEach((marker, k) => {
     const written = `[${marker.n}]`;
     if (marker.at < last || !text.startsWith(written, marker.at)) return;
-    out += `${text.slice(last, marker.at)}${OPEN}${k}${CLOSE}`;
+    out += `${text.slice(last, marker.at).replace(NATIVE_PATTERN, "")}${OPEN}${k}${CLOSE}`;
     last = marker.at + written.length;
   });
-  return out + text.slice(last);
+  return out + text.slice(last).replace(NATIVE_PATTERN, "");
 }
 
 /** Distinct `[n]` numbers in the text, in order of first appearance. */

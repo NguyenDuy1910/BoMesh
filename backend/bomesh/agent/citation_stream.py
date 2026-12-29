@@ -25,6 +25,11 @@ _CITE = "cite:"
 #: 36-character id plus ``]]`` fits): a longer run is shown as text at once, so the
 #: projection never holds the stream back for more than a few deltas.
 _MAX_MARKER_LENGTH = 64
+#: OpenAI models' own marker, written now and then instead of the one asked for:
+#: ``cite`` and its references between private-use characters, invisible to a reader.
+_NATIVE_OPEN, _NATIVE_CLOSE, _NATIVE_SEPARATOR = "\ue200", "\ue201", "\ue202"
+#: The longest native marker held back; it may name a document by its title.
+_MAX_NATIVE_LENGTH = 512
 
 
 class CitationProjection:
@@ -71,12 +76,12 @@ class CitationProjection:
     def project(self, event: ResponseStreamEvent) -> tuple[ResponseStreamEvent, ...]:
         """Return the events to forward in place of one incoming event."""
 
-        if not self._evidence:
-            return (event,)
         if isinstance(event, ResponseOutputTextDeltaEvent):
             return self._delta(event)
         if isinstance(event, ResponseOutputTextDoneEvent):
             key = (event.output_index, event.content_index)
+            if key not in self._text:
+                return (event,)
             flushed = self._flush(event)
             return (
                 *flushed,
@@ -315,19 +320,31 @@ def _process_citation_buffer(
     the brackets is a prefix of ``cite:`` + reference characters or of an issued
     reference, at most ``_MAX_MARKER_LENGTH`` long. Anything else (``[3``,
     ``[Điều 5]``, ``[[a b]]``) is shown at once. With ``final`` (the text ended)
-    nothing is held.
+    nothing is held. A native marker (``_NATIVE_OPEN``) is read the same way: its
+    issued references are citations and the rest of it is never shown.
     """
 
     remaining = buffer
     emitted: list[tuple[str, str | None]] = []
     while remaining:
-        start = remaining.find("[")
+        start = next(
+            (i for i, character in enumerate(remaining) if character in ("[", _NATIVE_OPEN)), -1
+        )
         if start < 0:
             emitted.append((remaining, None))
             return emitted, ""
         if start:
             emitted.append((remaining[:start], None))
         candidate = remaining[start:]
+        if candidate[0] == _NATIVE_OPEN:
+            length = _native_length(candidate)
+            if length is None:
+                if not final and len(candidate) <= _MAX_NATIVE_LENGTH:
+                    return emitted, candidate
+                length = len(candidate) if final else 1
+            emitted.extend(_resolve_native(candidate[:length], evidence))
+            remaining = candidate[length:]
+            continue
         opening = 2 if candidate.startswith("[[") else 1
         end = opening
         while end < len(candidate) and _is_reference_character(candidate[end]):
@@ -352,6 +369,28 @@ def _process_citation_buffer(
         emitted.append(_resolve(candidate[:close], body, evidence))
         remaining = candidate[close:]
     return emitted, ""
+
+
+def _native_length(candidate: str) -> int | None:
+    """How much of ``candidate`` is the native marker it opens with; ``None`` while still open.
+
+    A marker never spans lines: one left unclosed ends with its line.
+    """
+
+    for index, character in enumerate(candidate):
+        if character == _NATIVE_CLOSE:
+            return index + 1
+        if character == "\n":
+            return index
+    return None
+
+
+def _resolve_native(marker: str, evidence: Mapping[str, Evidence]) -> list[tuple[str, str | None]]:
+    """The citations a native marker names; what retrieval never issued is dropped."""
+
+    names = marker.strip(_NATIVE_OPEN + _NATIVE_CLOSE).split(_NATIVE_SEPARATOR)[1:]
+    ids = (name.strip().removeprefix(_CITE) for name in names)
+    return [("", name) for name in ids if name in evidence and _is_reference(name)]
 
 
 def _may_be_marker(body: str, evidence: Mapping[str, Evidence]) -> bool:
