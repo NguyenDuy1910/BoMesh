@@ -24,7 +24,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from collections.abc import Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 from uuid import UUID
@@ -36,6 +36,7 @@ from bomesh.services.artifacts.answers import scripts
 from bomesh.services.artifacts.authoring import (
     GenerationFailed,
     Job,
+    Material,
     Passage,
     Workbench,
     numbered,
@@ -62,7 +63,7 @@ from bomesh.services.artifacts.report import (
     with_body,
     with_header,
 )
-from bomesh.services.artifacts.report.header import validated
+from bomesh.services.artifacts.report.header import address_item, validated
 from bomesh.services.artifacts.report_plan import (
     Corpus,
     Entry,
@@ -104,7 +105,7 @@ _CHAPTER_PASSAGES = 16
 _OVERVIEW_PASSAGES = 30
 _OVERVIEW_CHARACTERS = 500
 #: Characters of a document's opening its reference is read from.
-_OPENING_CHARACTERS = 1_800
+OPENING_CHARACTERS = 1_800
 #: Characters of a section shown to later sections when the model gave no summary.
 _LEAD_CHARACTERS = 240
 #: Library documents a report asked for by topic alone may take as its sources.
@@ -125,7 +126,6 @@ _ACTIONS = {
         "it says; give none when no passage states it."
     ),
 }
-_DOC_ITEM = re.compile(r"^/doc/([0-9a-fA-F-]{36})")
 _OWN_MARK = re.compile(r"\[[@#][^\]]*\]")
 
 _UNTRUSTED = (
@@ -206,6 +206,8 @@ _REFERENCES_SYSTEM = (
     'printed, or null>", "title": "<the document\'s title exactly as printed, or null>", '
     '"publisher": "<the publisher, institution or journal exactly as printed, or null>", '
     '"year": "<the year of publication as printed, or null>"}]}. Copy letter for letter. '
+    "A work the opening only lists or cites (a textbook, a reading list, references) is not the "
+    "document: take no detail from it, and give null instead. "
     "Null for whatever the opening does not state: never complete a detail from memory."
 )
 
@@ -233,30 +235,32 @@ async def write_report(bench: Workbench, job: Job) -> str:
 
 
 @dataclass(slots=True)
-class _References:
+class References:
     """The report's references: one per cited document, keyed once."""
 
     entries: dict[str, Reference]
-    by_item: dict[str, str] = field(default_factory=dict)
+    by_item: dict[UUID, str] = field(default_factory=dict)
     #: Keys added in this run, with a passage of their document.
     added: dict[str, Passage] = field(default_factory=dict)
 
     @classmethod
-    def of(cls, header: Header) -> _References:
+    def of(cls, header: Header) -> References:
         by_item = {
-            match.group(1).casefold(): key
+            item: key
             for key, reference in header.references.items()
-            if reference.source and (match := _DOC_ITEM.match(reference.source))
+            if (item := address_item(reference.source)) is not None
         }
         return cls(entries=dict(header.references), by_item=by_item)
 
-    def key(self, passage: Passage) -> str:
+    def key(self, passage: Passage, *, marked: bool = False) -> str:
         """The citation key of the passage's document; a document cited for the first
-        time gets a reference that names it and opens it, completed at the end."""
-        item = str(passage.evidence.item_id).casefold()
+        time gets a reference that names it and opens it, completed at the end.
+        ``marked``: the new key carries a part of the document's id, so writers that do
+        not see each other's references never give two documents one key."""
+        item = UUID(str(passage.evidence.item_id))
         if item in self.by_item:
             return self.by_item[item]
-        key = reference_key(passage.evidence.title, self.entries)
+        key = reference_key(passage.evidence.title, self.entries, mark=item.hex[-6:] if marked else "")
         self.entries[key] = Reference(text=passage.evidence.title[:480], source=f"/doc/{item}")
         self.by_item[item] = key
         self.added[key] = passage
@@ -274,7 +278,7 @@ class _Run:
     profile: Profile
     rules: str
     requirements: str
-    references: _References
+    references: References
     wording: Wording
     #: What each planned heading is written from, by :func:`title_key`.
     briefs: dict[str, Entry] = field(default_factory=dict)
@@ -411,7 +415,7 @@ async def _overview(
     if corpus is not None:
         step = max(1, len(passages) // _OVERVIEW_PASSAGES)
         return list(passages[::step][:_OVERVIEW_PASSAGES])
-    return await _library(bench, [title, words[:300]], _CHAPTER_PASSAGES)
+    return await library_passages(bench, [title, words[:300]], _CHAPTER_PASSAGES)
 
 
 async def _adopted(
@@ -440,7 +444,7 @@ async def _adopted(
     return passages, Corpus([passage.evidence.content for passage in passages])
 
 
-async def _library(bench: Workbench, queries: Sequence[str], limit: int) -> list[Passage]:
+async def library_passages(bench: Material, queries: Sequence[str], limit: int) -> list[Passage]:
     """Library passages for ``queries``; a search that fails gives none — the text is then
     drafted without sources and says so."""
     try:
@@ -616,7 +620,7 @@ def _run(
         profile=profile,
         rules=bench.skill_file(_SKILL, _RULES),
         requirements=requirements,
-        references=_References.of(report.header),
+        references=References.of(report.header),
         wording=Wording(
             gap=words["gap"],
             table=words["table"],
@@ -791,7 +795,7 @@ async def _chapter(
     parts = [_report_line(report, run)]
     if run.requirements:
         parts.append(f"What the person asked for:\n{run.requirements}")
-    parts.append("Outline (→ marks what you write now):\n" + _outline(listed, {s.index for s in group}))
+    parts.append("Outline (→ marks what you write now):\n" + outline_lines(listed, {s.index for s in group}))
     digest = _digest(report, listed, run, skip={s.index for s in group})
     if digest:
         parts.append("Already written — do not repeat it, do not contradict it:\n" + digest)
@@ -878,7 +882,8 @@ def _report_line(report: ReportText, run: _Run) -> str:
     )
 
 
-def _outline(listed: Sequence[Section], current: set[int]) -> str:
+def outline_lines(listed: Sequence[Section], current: Collection[int]) -> str:
+    """The headings with their numbers, indented by level; ``→`` marks those of ``current``."""
     return "\n".join(
         f"{'→' if section.index in current else ' '} {'  ' * (section.level - 1)}"
         f"{section.number} {section.title}".rstrip()
@@ -911,7 +916,7 @@ async def _frame(
     parts = [_report_line(report, run)]
     if run.requirements:
         parts.append(f"What the person asked for:\n{run.requirements}")
-    parts.append("Outline:\n" + _outline(listed, set()))
+    parts.append("Outline:\n" + outline_lines(listed, set()))
     digest = _digest(report, listed, run, skip={section.index for section in frame})
     parts.append(
         "What the chapters established:\n" + digest
@@ -974,13 +979,24 @@ async def _complete_references(bench: Workbench, report: ReportText, run: _Run) 
     if not added:
         return report
     writing = bench.progress.begin("WRITE", labels(report.header.language)["references"])
-    openings = [await _opening(bench, passage) for _, passage in added]
-    text = "\n\n".join(
-        f"[{number}] file: {passage.evidence.title}\n{opening}"
-        for number, ((_, passage), opening) in enumerate(zip(added, openings, strict=True), start=1)
+    documents = [(passage.evidence.title, await opening(bench, passage)) for _, passage in added]
+    texts = await reference_entries(bench, documents, report.header.language)
+    for (key, _), text in zip(added, texts, strict=True):
+        run.references.entries[key] = Reference(text=text, source=run.references.entries[key].source)
+    run.references.added.clear()
+    writing.done()
+    return _applied(report, {}, run)
+
+
+async def reference_entries(
+    bench: Material, documents: Sequence[tuple[str, str]], language: str
+) -> list[str]:
+    """The reference of each document (its file name and its opening), from what the opening states."""
+    listed = "\n\n".join(
+        f"[{number}] file: {title}\n{text}" for number, (title, text) in enumerate(documents, start=1)
     )
     try:
-        data = await bench.ask_json(_REFERENCES_SYSTEM, text)
+        data = await bench.ask_json(_REFERENCES_SYSTEM, listed)
     except GenerationFailed:
         data = {}
     found = {
@@ -988,35 +1004,32 @@ async def _complete_references(bench: Workbench, report: ReportText, run: _Run) 
         for entry in (data.get("documents") if isinstance(data, dict) else None) or []
         if isinstance(entry, dict) and isinstance(entry.get("number"), int)
     }
-    words = labels(report.header.language)
-    for number, ((key, passage), opening) in enumerate(zip(added, openings, strict=True), start=1):
-        entry = found.get(number, {})
-        printed = f"{passage.evidence.title}\n{opening}"
-        run.references.entries[key] = Reference(
-            text=reference_text(
-                authors=stated(entry.get("authors"), opening),
-                title=stated(entry.get("title"), printed) or passage.evidence.title,
-                publisher=stated(entry.get("publisher"), opening),
-                year=stated(entry.get("year"), opening),
-                gap_word=words["gap"],
-                language=report.header.language,
-            )[:480],
-            source=run.references.entries[key].source,
-        )
-    run.references.added.clear()
-    writing.done()
-    return _applied(report, {}, run)
+    return [
+        document_reference(title, text, found.get(number, {}), language)
+        for number, (title, text) in enumerate(documents, start=1)
+    ]
 
 
-async def _opening(bench: Workbench, passage: Passage) -> str:
+def document_reference(title: str, text: str, copied: Mapping[str, Any], language: str) -> str:
+    """One reference: each ``copied`` detail only when the opening ``text`` holds it, else a gap."""
+    return reference_text(
+        authors=stated(copied.get("authors"), text),
+        title=stated(copied.get("title"), f"{title}\n{text}") or title,
+        publisher=stated(copied.get("publisher"), text),
+        year=stated(copied.get("year"), text),
+        gap_word=labels(language)["gap"],
+        language=language,
+    )[:480]
+
+
+async def opening(bench: Material, passage: Passage) -> str:
     """The first characters of the passage's document: where it states what it is."""
-    item = passage.evidence.item_id
     text = ""
-    for evidence in await bench.full_text(UUID(str(item))):
+    for evidence in await bench.full_text(UUID(str(passage.evidence.item_id))):
         text += evidence.content + "\n"
-        if len(text) >= _OPENING_CHARACTERS:
+        if len(text) >= OPENING_CHARACTERS:
             break
-    return text[:_OPENING_CHARACTERS] or passage.evidence.content[:_OPENING_CHARACTERS]
+    return text[:OPENING_CHARACTERS] or passage.evidence.content[:OPENING_CHARACTERS]
 
 
 # -- Changing a report --------------------------------------------------------------------------
@@ -1032,7 +1045,7 @@ async def _revise(bench: Workbench, job: Job, report: ReportText) -> str:
         )
     profiles = read_profiles(bench.skill_root(_SKILL) / _TYPES)
     profile = profiles.get(report.header.type) or next(iter(profiles.values()))
-    draft = _draft_of(report.header, bench)
+    draft = draft_source(report.header, bench)
     passages, corpus = await _evidence(bench, job, draft)
     await bench.progress.report(_READ, stage=True)
     run = _run(bench, report, passages, corpus, profile, note)
@@ -1058,12 +1071,9 @@ async def _revise(bench: Workbench, job: Job, report: ReportText) -> str:
     return serialize(report)
 
 
-def _draft_of(header: Header, bench: Workbench) -> UUID | None:
+def draft_source(header: Header, bench: Material) -> UUID | None:
     """The author's own file the report continues, when it is still a readable source."""
-    match = _DOC_ITEM.match(header.draft or "")
-    if match is None:
-        return None
-    draft = UUID(match.group(1))
+    draft = address_item(header.draft)
     return draft if draft in bench.sources else None
 
 
@@ -1092,7 +1102,7 @@ async def _paragraph(
         positions = run.corpus.best(f"{section.title} {_OWN_MARK.sub('', current)}", _SECTION_PASSAGES)
         passages = [run.passages[position] for position in positions]
     else:
-        passages = await _library(bench, [_OWN_MARK.sub("", current)[:300], section.title], _SECTION_PASSAGES)
+        passages = await library_passages(bench, [_OWN_MARK.sub("", current)[:300], section.title], _SECTION_PASSAGES)
     parts = [
         _report_line(report, run),
         f"Section: {section.number} {section.title}".replace("  ", " "),
@@ -1136,4 +1146,15 @@ async def _paragraph(
     return _applied(report, {}, run)
 
 
-__all__ = ["is_report_job", "write_report"]
+__all__ = [
+    "OPENING_CHARACTERS",
+    "References",
+    "document_reference",
+    "draft_source",
+    "is_report_job",
+    "library_passages",
+    "opening",
+    "outline_lines",
+    "reference_entries",
+    "write_report",
+]

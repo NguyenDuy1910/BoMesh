@@ -13,17 +13,11 @@ import { artifactKeys } from "@/modules/artifacts/queries";
 
 import type { Artifact } from "../model";
 import { useArtifactText } from "../queries";
-import { deleteBlockAt, insertAfter, parseBlocks, parseReport, replaceBlockAt, ReportError, serializeReport, type ReportText } from "./model";
-import { bodyStart, emptyDoc, layoutText, reduceDoc, type DocEvent, type DocState } from "./save";
+import { parseReport, ReportError, serializeReport, type ReportText } from "./model";
+import { bodyStart, emptyDoc, reduceDoc, type DocEvent, type DocState } from "./save";
 
 /** One commit per pause in typing this long. */
 const PAUSE_MS = 900;
-/** Stands for the open editor's text in the layout, so the page around it does not move while the person types. */
-export const SLOT = "\uE000";
-
-/** Maps an offset of the layout (the body with the open editor as one slot) to the body after the editor closed. */
-type OffsetMap = (offset: number) => number;
-const SAME: OffsetMap = (offset) => offset;
 
 /**
  * What the page does to the report's working copy. Every function keeps its identity for the life of the page and
@@ -37,17 +31,14 @@ export interface ReportDoc {
   revision: () => string;
   /** Why the last save failed, read at call time. */
   error: () => string | null;
-  /** Applies a change to the report; the open editor is closed first. `at` is an offset of the layout, mapped for the change. */
-  edit: (change: (report: ReportText, at: number) => ReportText, at?: number) => boolean;
-  /** Opens the editor on the block that starts at `start` (an offset of the layout). */
-  open: (start: number) => void;
-  /** Adds an empty block after the block (or heading) at `after` and opens the editor in it. */
-  openNew: (after: number | null, initial?: string) => void;
-  type: (draft: string) => void;
-  /** Closes the editor; returns how layout offsets map to the body now. */
-  close: () => OffsetMap;
-  /** Replaces the whole text (the raw editor of an unreadable header). */
+  /** Applies a change to the report (a panel's form, a reference); false when the report refuses it. */
+  edit: (change: (report: ReportText) => ReportText) => boolean;
+  /** The document's body as it is typed; the header stays. */
+  setBody: (body: string) => void;
+  /** Replaces the whole text (an unreadable header, an undo). */
   setText: (text: string) => void;
+  /** The document editor's own flush: what is typed reaches the working copy before anything reads or saves it. */
+  attach: (flush: (() => void) | null) => void;
   /** Saves what is pending now; resolves true when nothing is left unsaved. */
   flush: () => Promise<boolean>;
   /** Takes the server's newer version, re-applying what was typed. */
@@ -55,16 +46,14 @@ export interface ReportDoc {
   dismissKept: () => void;
 }
 
-/** The working copy as one render sees it: what changes with every key typed (`state`, `draft`) beside what never does (`doc`). */
+/** The working copy as one render sees it (`state`) beside what the page does with it (`doc`, which never changes). */
 export interface ReportWorkingCopy {
   doc: ReportDoc;
   state: DocState;
-  /** The working copy as the page lays it out: the open editor's span is one `SLOT` paragraph. Null when the header can't be read. */
+  /** The report read from the text. Null when the header can't be read. */
   view: ReportText | null;
   /** Why the header can't be read (the page offers the raw text). */
   unreadable: ReportError | null;
-  /** The open editor's text. */
-  draft: string;
 }
 
 /**
@@ -153,7 +142,10 @@ export function useReportDoc(a: Artifact, canEdit: boolean): ReportWorkingCopy {
     return () => clearTimeout(timer);
   }, [state.status, state.text, canEdit, commit]);
 
+  const typing = useRef<(() => void) | null>(null);
+  const attach = useCallback((own: (() => void) | null) => void (typing.current = own), []);
   const flush = useCallback(async () => {
+    typing.current?.();
     for (let round = 0; round < 3; round++) {
       await commit();
       const s = latest.current;
@@ -167,20 +159,19 @@ export function useReportDoc(a: Artifact, canEdit: boolean): ReportWorkingCopy {
   commitRef.current = commit;
   useEffect(() => () => void commitRef.current(), []);
 
-  // While typing only the session's length changes: the layout text stays the same string, so nothing around the editor is laid out again.
-  const { text: shown, session } = state;
-  const outer = useMemo(() => layoutText({ text: shown, session }, SLOT), [shown, session]);
+  const { text: shown } = state;
   const parsed = useMemo((): { view: ReportText | null; unreadable: ReportError | null } => {
     if (!state.revision) return { view: null, unreadable: null };
     try {
-      return { view: parseReport(outer), unreadable: null };
+      return { view: parseReport(shown), unreadable: null };
     } catch (error) {
       if (error instanceof ReportError) return { view: null, unreadable: error };
       throw error;
     }
-  }, [outer, state.revision]);
+  }, [shown, state.revision]);
 
   const current = useCallback((): ReportText | null => {
+    typing.current?.();
     try {
       return parseReport(latest.current.text);
     } catch {
@@ -188,33 +179,13 @@ export function useReportDoc(a: Artifact, canEdit: boolean): ReportWorkingCopy {
     }
   }, []);
 
-  const close = useCallback((): OffsetMap => {
-    const s = latest.current;
-    const session = s.session;
-    if (!session) return SAME;
-    const from = bodyStart(s.text);
-    const draft = s.text.slice(from + session.at, from + session.at + session.length);
-    apply({ type: "close" });
-    try {
-      // Tidy what was typed (blank lines around it; nothing typed removes the block) through the layout's slot.
-      const layout = parseReport(s.text.slice(0, from + session.at) + SLOT + s.text.slice(from + session.at + session.length));
-      const closed = draft.trim() ? replaceBlockAt(layout, session.at, draft) : deleteBlockAt(layout, session.at);
-      const shift = closed.body.length - layout.body.length;
-      apply({ type: "edit", text: serializeReport(closed) });
-      return (offset) => (offset > session.at ? offset + shift : offset);
-    } catch {
-      return SAME;
-    }
-  }, [apply]);
-
   const edit = useCallback(
-    (change: (report: ReportText, at: number) => ReportText, at = 0) => {
+    (change: (report: ReportText) => ReportText) => {
       if (!editable.current) return false;
-      const map = close();
       const report = current();
       if (!report) return false;
       try {
-        apply({ type: "edit", text: serializeReport(change(report, map(at))) });
+        apply({ type: "edit", text: serializeReport(change(report)) });
         return true;
       } catch (error) {
         if (!(error instanceof ReportError)) throw error;
@@ -222,42 +193,9 @@ export function useReportDoc(a: Artifact, canEdit: boolean): ReportWorkingCopy {
         return false;
       }
     },
-    [apply, close, current],
+    [apply, current],
   );
-
-  const open = useCallback(
-    (start: number) => {
-      if (!editable.current) return;
-      const at = close()(start);
-      const report = current();
-      const block = report && parseBlocks(report.body).find((b) => b.start === at);
-      if (block) apply({ type: "open", at: block.start, length: block.end - block.start });
-    },
-    [apply, close, current],
-  );
-
-  const openNew = useCallback(
-    (after: number | null, initial = "") => {
-      if (!editable.current) return;
-      const at = after === null ? null : close()(after);
-      if (after === null) close();
-      const report = current();
-      if (!report) return;
-      try {
-        // The slot holds the new block's place; the editor then opens on it with the starting text.
-        const placed = insertAfter(report, at, SLOT);
-        apply({ type: "edit", text: serializeReport(placed.report) });
-        apply({ type: "open", at: placed.start, length: SLOT.length });
-        apply({ type: "type", draft: initial });
-      } catch (error) {
-        if (!(error instanceof ReportError)) throw error;
-        toast(errorMessage(error), { tone: "danger" });
-      }
-    },
-    [apply, close, current],
-  );
-
-  const type = useCallback((draft: string) => apply({ type: "type", draft }), [apply]);
+  const setBody = useCallback((body: string) => apply({ type: "edit", text: latest.current.text.slice(0, bodyStart(latest.current.text)) + body }), [apply]);
   const setText = useCallback((next: string) => apply({ type: "edit", text: next }), [apply]);
 
   /** Set when the person asked to reload before the server's newer revision was read here. */
@@ -273,15 +211,16 @@ export function useReportDoc(a: Artifact, canEdit: boolean): ReportWorkingCopy {
     apply({ type: "reload" });
   }, [state.theirs, apply]);
   const dismissKept = useCallback(() => apply({ type: "dismissKept" }), [apply]);
-  const textNow = useCallback(() => latest.current.text, []);
+  const textNow = useCallback(() => {
+    typing.current?.();
+    return latest.current.text;
+  }, []);
   const revisionNow = useCallback(() => latest.current.revision, []);
   const errorNow = useCallback(() => latest.current.error, []);
 
   const doc = useMemo(
-    (): ReportDoc => ({ current, text: textNow, revision: revisionNow, error: errorNow, edit, open, openNew, type, close, setText, flush, reload, dismissKept }),
-    [current, textNow, revisionNow, errorNow, edit, open, openNew, type, close, setText, flush, reload, dismissKept],
+    (): ReportDoc => ({ current, text: textNow, revision: revisionNow, error: errorNow, edit, setBody, setText, attach, flush, reload, dismissKept }),
+    [current, textNow, revisionNow, errorNow, edit, setBody, setText, attach, flush, reload, dismissKept],
   );
-  const from = bodyStart(state.text);
-  const draft = state.session ? state.text.slice(from + state.session.at, from + state.session.at + state.session.length) : "";
-  return { doc, state, view: parsed.view, unreadable: parsed.unreadable, draft };
+  return { doc, state, view: parsed.view, unreadable: parsed.unreadable };
 }

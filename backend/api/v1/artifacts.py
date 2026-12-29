@@ -31,6 +31,7 @@ from api.dto.artifacts import (
     ReviseArtifactRequest,
     RewriteQuizQuestionRequest,
     RollbackArtifactRequest,
+    SuggestArtifactEditRequest,
     UndeleteArtifactRequest,
     View,
     artifact_filters,
@@ -43,11 +44,13 @@ from api.dto.artifacts import (
     quiz_answers,
     quiz_paper_message,
     revision_message,
+    suggestion_event_frame,
     template_kind_filter,
 )
 from api.dto.operations import OperationMessage, operation_message
 from api.v1.deps import Context, OptionalContext, service
 from api.v1.listing import ListParams, list_query
+from api.v1.streaming import EventStream
 from bomesh.services.artifacts.artifact_store import artifact_name
 from bomesh.services.artifacts.artifacts import ArtifactResourceService
 from bomesh.services.artifacts.records import Download
@@ -186,6 +189,15 @@ async def revise_artifact(
         ctx, workspace, artifact, body.revise(), etag=body.etag, request_id=request_id
     )
     return operation_message(await operations.describe(operation))
+
+
+@router.post(f"{_ARTIFACT}:suggestEdit", name="SuggestArtifactEdit")
+async def suggest_artifact_edit(
+    workspace: UUID, artifact: UUID, body: SuggestArtifactEditRequest, ctx: Context, artifacts: Artifacts
+) -> EventStream:
+    # Every check runs before the stream starts: its refusal is the response.
+    events = await artifacts.suggest_edit(ctx, workspace, artifact, body.request())
+    return EventStream(events, suggestion_event_frame)
 
 
 @router.post(f"{_ARTIFACT}:commit", name="CommitArtifact")

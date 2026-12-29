@@ -4,9 +4,10 @@ A generation is one pipeline whatever it writes — read the request, read the
 material the owner can read now, ask the configured agent model, check the
 answer, store it. The steps that do not depend on what is written live here,
 once: the request lines of ``generationInstructions`` (:func:`request_lines`),
-the :class:`Workbench` a writer works at (passages of the sources or of the
-library, the full text of a source, one model call, progress, a save while the
-work goes on) and the reading of a model's JSON answer. A writer (the quiz's,
+the :class:`Material` it is written from (passages of the sources or of the
+library, the full text of a source, one model call), the :class:`Workbench` a
+generation adds to it (progress, a save while the work goes on) and the reading
+of a model's JSON answer. A writer (the quiz's,
 the report's, the plain text's) only adds what is its own: its prompt, its
 validation and its canonical text.
 """
@@ -16,7 +17,8 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Awaitable, Callable, Collection, Iterable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Collection, Iterable, Sequence
+from contextlib import aclosing
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from types import TracebackType
@@ -25,7 +27,14 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from bomesh.agent.protocol import InputText, MessageItem, Prompt, ResponseOutputTextDeltaEvent
+from bomesh.agent.protocol import (
+    InputText,
+    MessageItem,
+    Prompt,
+    Reasoning,
+    ReasoningEffort,
+    ResponseOutputTextDeltaEvent,
+)
 from bomesh.agent.reducer import ResponseReducer
 from bomesh.agent.transports import response_stream
 from bomesh.db.engine import SessionFactory, transaction_scope
@@ -57,9 +66,10 @@ from bomesh.services.knowledge_items.structure_store import StructureUnavailable
 
 log = logging.getLogger(__name__)
 
-#: Passages a prompt may carry, and how many candidates are retrieved for them.
+#: Passages a prompt may carry.
 MAX_PASSAGES = 8
-_CANDIDATES = 32
+#: Passages of a document's beginning read from the search index.
+_OPENING_CHUNKS = 6
 #: Characters of one passage a prompt carries unless the writer sends it whole.
 PASSAGE_CHARACTERS = 1_500
 #: The least time between two progress writes of one generation (stage boundaries excepted).
@@ -105,10 +115,13 @@ class Passage:
         return self.evidence.target
 
 
-def numbered(passages: Sequence[Passage], *, limit: int | None = PASSAGE_CHARACTERS) -> str:
-    """The passages as the model reads them, each cut at ``limit`` characters (``None``: whole)."""
+def numbered(
+    passages: Sequence[Passage], *, limit: int | None = PASSAGE_CHARACTERS, mark: str = ""
+) -> str:
+    """The passages as the model reads them, each cut at ``limit`` characters (``None``: whole)
+    and numbered ``[1]``, or ``[p1]`` with ``mark`` ``p``."""
     return "\n\n".join(
-        f"[{number}] {passage.evidence.title}"
+        f"[{mark}{number}] {passage.evidence.title}"
         + "".join(f" ({part})" for part in _whereabouts(passage.evidence.target))
         + f"\n{passage.evidence.content[:limit]}"
         for number, passage in enumerate(passages, start=1)
@@ -270,62 +283,52 @@ class Job:
         return self.source_count > 0
 
 
-class Workbench:
-    """Where a writer works: the owner's access, the readable sources, the model, progress and saves.
+class Material:
+    """What the assistant writes from: the owner's access, the readable sources and the model.
 
     Everything is read with the owner's permissions as they are now; ``sources``
-    holds only the documents the owner can still read.
+    holds only the documents the owner can still read. Nothing is stored here.
+    ``effort`` is the ``reasoning.effort`` of its model calls (``None`` omits it).
     """
 
     def __init__(
         self,
         deps: ArtifactDeps,
         *,
-        operation_id: UUID,
         workspace_id: UUID,
-        artifact_id: UUID,
         access: WorkspaceAccess,
         sources: Sequence[UUID],
-        mime_type: str,
+        effort: ReasoningEffort | None = None,
     ) -> None:
         self._deps = deps
-        self._operation_id = operation_id
-        self._artifact_id = artifact_id
-        self._mime_type = mime_type
+        self._effort = effort
         self.workspace_id = workspace_id
         self.access = access
         self.sources = tuple(sources)
-        self.progress = Progress(deps.sessions, operation_id)
-        #: The text of the last :meth:`save`; the generator does not store it twice.
-        self.saved: str | None = None
 
     # -- Material ---------------------------------------------------------------------------
 
     async def passages(
         self,
-        query: str,
+        query: str | Sequence[str],
         *,
         sources: Sequence[UUID] | None = None,
         limit: int = MAX_PASSAGES,
     ) -> list[Passage]:
-        """Passages of ``sources`` (default: the artifact's readable ones) for ``query``, best first."""
-        wanted_sources = self.sources if sources is None else tuple(sources)
-        if not wanted_sources:
+        """Passages of ``sources`` (default: the artifact's readable ones) for ``query``
+        (one, or several searched together), best first."""
+        wanted = self.sources if sources is None else tuple(sources)
+        if not wanted:
             return []
-        collections = {
-            collection
-            for value in wanted_sources
-            if (collection := await self.access.authorizer.governing_collection(value)) is not None
-        }
-        wanted = {str(value) for value in wanted_sources}
         found = await retrieve_passages(
             self._deps.runtime.knowledge_retriever(),
             self.access,
-            [query],
-            tuple(collections),
-            limit=_CANDIDATES,
+            [query] if isinstance(query, str) else query,
+            (),
+            limit=limit,
+            documents=wanted,
         )
-        return [Passage(evidence) for evidence in found if evidence.item_id in wanted][:limit]
+        return [Passage(evidence) for evidence in found]
 
     async def library(self, queries: Sequence[str], *, limit: int = MAX_PASSAGES) -> list[Passage]:
         """Passages for ``queries`` from every collection the owner can read: the material
@@ -369,6 +372,14 @@ class Workbench:
             )
             for chunk in read.chunks
         ]
+
+    async def indexed_opening(self, source: UUID) -> str:
+        """The beginning of a document as the search index holds it, ``""`` when it is not
+        indexed: for a document a search just found, without reading it whole."""
+        chunks = await self._deps.runtime.item_index().get_item_chunks(
+            tenant_id=str(self.workspace_id), chunks={str(source): range(_OPENING_CHUNKS)}
+        )
+        return "\n".join(chunk.chunk_text for chunk in chunks)
 
     async def reading_flow(self, source: UUID) -> tuple[str, tuple[ContentNode, ...]]:
         """A readable source's name and its blocks in reading order (headings, paragraphs,
@@ -466,23 +477,37 @@ class Workbench:
 
         ``on_text`` is awaited with the output text so far after each streamed
         delta, so the caller can report how far the answer has got."""
+        written = ""
+        async with aclosing(self.stream(instructions, text)) as deltas:
+            async for delta in deltas:
+                written += delta
+                if on_text is not None:
+                    await on_text(written)
+        if not written.strip():
+            raise GenerationFailed("the model returned no answer")
+        return written.strip()
+
+    async def stream(self, instructions: str, text: str) -> AsyncGenerator[str, None]:
+        """One request to the configured agent model: its output text as it is written.
+
+        An answer the provider does not complete raises :class:`GenerationFailed`
+        after its last delta. Closing the generator, or cancelling the task that
+        reads it, ends the request."""
         stream = response_stream(self._deps.runtime.agent_transport())
         prompt = Prompt(
             input=(MessageItem(role="user", content=(InputText(text=text),)),),
             model=stream.model,
             instructions=instructions,
+            reasoning=Reasoning(effort=self._effort) if self._effort is not None else None,
         )
         reducer = ResponseReducer()
-        written = ""
         async for event in stream.stream(prompt):
             reducer.apply(event)
-            if on_text is not None and isinstance(event, ResponseOutputTextDeltaEvent):
-                written += event.delta
-                await on_text(written)
+            if isinstance(event, ResponseOutputTextDeltaEvent) and event.delta:
+                yield event.delta
         response = reducer.response
-        if response is None or response.status != "completed" or not response.output_text.strip():
+        if response is None or response.status != "completed":
             raise GenerationFailed("the model returned no answer")
-        return response.output_text.strip()
 
     async def ask_json(self, instructions: str, text: str, *, attempts: int = 2) -> Any:
         """:meth:`ask` for an answer that must be JSON; asked again when it is not."""
@@ -494,6 +519,28 @@ class Workbench:
             if value is not None:
                 return value
         raise GenerationFailed("the model's answer is not JSON")
+
+
+class Workbench(Material):
+    """Where a generation works: its material, its operation's progress and its saves."""
+
+    def __init__(
+        self,
+        deps: ArtifactDeps,
+        *,
+        operation_id: UUID,
+        workspace_id: UUID,
+        artifact_id: UUID,
+        access: WorkspaceAccess,
+        sources: Sequence[UUID],
+        mime_type: str,
+    ) -> None:
+        super().__init__(deps, workspace_id=workspace_id, access=access, sources=sources)
+        self._artifact_id = artifact_id
+        self._mime_type = mime_type
+        self.progress = Progress(deps.sessions, operation_id)
+        #: The text of the last :meth:`save`; the generator does not store it twice.
+        self.saved: str | None = None
 
     # -- Saves ------------------------------------------------------------------------------
 
@@ -575,6 +622,7 @@ __all__ = [
     "PROGRESS_INTERVAL",
     "GenerationFailed",
     "Job",
+    "Material",
     "Passage",
     "Progress",
     "Step",

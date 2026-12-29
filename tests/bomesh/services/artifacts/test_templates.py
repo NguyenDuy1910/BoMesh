@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from bomesh.agent.skills import BUILTIN_SKILLS_DIR
+from bomesh.services.artifacts.report_plan import read_profiles
 from bomesh.services.artifacts.templates import TONES, read_templates
 
 REPORT = BUILTIN_SKILLS_DIR / "student-report"
@@ -131,3 +132,23 @@ def test_unordered_templates_follow_the_ordered_ones_by_key(tmp_path: Path) -> N
     quizzes = [template.key for template in read_templates(roots.__getitem__) if template.kind == "QUIZ"]
 
     assert quizzes == ["first", "last", "alpha", "beta"]
+
+
+@pytest.mark.parametrize(
+    ("assist", "reason"),
+    [
+        ("{scope: PAGE, label: {vi: A, en: A}, instruction: {vi: B, en: B}}", "scope"),
+        ("{scope: SECTION, label: {vi: A}, instruction: {vi: B, en: B}}", "needs a text in vi and en"),
+        ("{scope: SECTION, label: {vi: A, en: A}}", "instruction"),
+        ("{scope: SECTION, label: {vi: A, en: A}, instruction: {vi: B, en: B}, icon: zap}", "icon"),
+    ],
+)
+def test_a_quick_request_that_is_not_valid_is_an_error(tmp_path: Path, assist: str, reason: str) -> None:
+    profile = (REPORT / "references" / "types" / "course.md").read_text(encoding="utf-8")
+    header, _, rest = profile.partition("assists:\n")
+    (tmp_path / "course.md").write_text(
+        f"{header}assists: [{assist}]\n---\n{rest.partition(chr(10) + '---' + chr(10))[2]}", encoding="utf-8"
+    )
+
+    with pytest.raises(ValueError, match=f"(?s)course.md is not a valid profile.*{reason}"):
+        read_profiles(tmp_path)

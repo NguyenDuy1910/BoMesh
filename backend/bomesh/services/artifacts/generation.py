@@ -185,7 +185,7 @@ class ArtifactGenerator:
                 "" if expected else "\n" + "".join(traceback.format_tb(exc.__traceback__)),
             )
             await self._settle_failure(
-                operation_id, workspace_id, artifact_id, _failure(exc)
+                operation_id, workspace_id, artifact_id, failure(exc)
             )
         finally:
             AI_USAGE.flush_soon()
@@ -493,7 +493,7 @@ async def restore_unfinished(session: AsyncSession, workspace_id: UUID, artifact
         await touch(session, item)
 
 
-def _failure(exc: Exception) -> ServiceError:
+def failure(exc: Exception) -> ServiceError:
     """What the operation says about ``exc``."""
     if isinstance(exc, ServiceError):
         return exc
@@ -525,4 +525,4 @@ def _cell_answer(text: str) -> tuple[str, str | None, list[int]]:
     return state, summary if isinstance(summary, str) and summary.strip() else None, numbers
 
 
-__all__ = ["MAX_PASSAGES", "ArtifactGenerator", "GenerationFailed", "restore_unfinished"]
+__all__ = ["MAX_PASSAGES", "ArtifactGenerator", "GenerationFailed", "failure", "restore_unfinished"]

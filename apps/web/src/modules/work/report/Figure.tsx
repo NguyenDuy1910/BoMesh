@@ -2,10 +2,12 @@
 
 import { Button, Modal, Spinner } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui";
 import { CheckIcon, ImageIcon, ImageOffIcon, UploadIcon } from "@/components/ui/icons";
+import { editorText } from "@/i18n/messages/editor";
+import { reportText } from "@/i18n/messages/report";
 import { uiText } from "@/i18n/messages/ui";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -13,9 +15,8 @@ import { useWorkspace } from "@/lib/workspace";
 import { listItems, quote, uploadDocument, type Item } from "@/modules/knowledge/api";
 import { useItemPreview } from "@/modules/knowledge/reader/queries";
 
-import { BlockMenu, useStoreCaptioned } from "./Blocks";
-import { anchors, useLayout, useTools } from "./context";
-import { captionName, cleanName, figureMarkdown, isDocAddress, type Block } from "./model";
+import { useTools } from "./context";
+import { isDocAddress } from "./model";
 
 /** Pictures a figure takes, and the largest one. */
 const PICTURE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
@@ -83,6 +84,30 @@ function usePictures(enabled: boolean) {
   });
 }
 
+/** Stores a picture among the person's files and answers the address a figure keeps. Refusals say why, in words. */
+export function useUploadPicture(): (file: File) => Promise<string> {
+  const { id, member } = useWorkspace();
+  const t = useMessages(reportText).figure;
+  const qc = useQueryClient();
+  const personal = member?.personalCollection;
+  return useCallback(
+    async (file) => {
+      if (!PICTURE_TYPES.includes(file.type)) throw new Error(t.notPicture);
+      if (file.size > MAX_PICTURE_BYTES) throw new Error(t.tooLarge);
+      if (!personal) throw new Error(t.unreadable);
+      try {
+        // The server takes a picture only as an attachment in the person's own files, like the composer's upload.
+        const item = await uploadDocument(id, { parentItem: personal, file, purpose: "CONVERSATION_ATTACHMENT" });
+        void qc.invalidateQueries({ queryKey: [id, "items"] });
+        return `/doc/${resourceId(item.name)}`;
+      } catch (error) {
+        throw new Error(errorMessage(error));
+      }
+    },
+    [id, personal, qc, t],
+  );
+}
+
 /** A picture small in the chooser: its cover when the library made one, else the picture itself (an upload has no
  *  cover), read the way the figure reads it. */
 function PictureThumb({ item }: { item: Item }) {
@@ -98,8 +123,7 @@ function PictureThumb({ item }: { item: Item }) {
 function PictureDialog({ isOpen, current, onClose, onPick }: { isOpen: boolean; current: string; onClose: () => void; onPick: (src: string) => void }) {
   const t = useTools().t.figure;
   const ui = useMessages(uiText);
-  const { id, member } = useWorkspace();
-  const qc = useQueryClient();
+  const store = useUploadPicture();
   const pictures = usePictures(isOpen);
   const [uploading, setUploading] = useState(false);
   const [problem, setProblem] = useState("");
@@ -109,17 +133,11 @@ function PictureDialog({ isOpen, current, onClose, onPick }: { isOpen: boolean; 
   }, [isOpen]);
 
   const upload = async (picked: File | undefined) => {
-    const personal = member?.personalCollection;
-    if (!picked || !personal) return;
-    if (!PICTURE_TYPES.includes(picked.type)) return setProblem(t.notPicture);
-    if (picked.size > MAX_PICTURE_BYTES) return setProblem(t.tooLarge);
+    if (!picked) return;
     setProblem("");
     setUploading(true);
     try {
-      // The server takes a picture only as an attachment in the person's own files, like the composer's upload.
-      const item = await uploadDocument(id, { parentItem: personal, file: picked, purpose: "CONVERSATION_ATTACHMENT" });
-      void qc.invalidateQueries({ queryKey: [id, "items"] });
-      onPick(`/doc/${resourceId(item.name)}`);
+      onPick(await store(picked));
     } catch (error) {
       setProblem(errorMessage(error));
     } finally {
@@ -197,76 +215,30 @@ function PictureDialog({ isOpen, current, onClose, onPick }: { isOpen: boolean; 
   );
 }
 
-/** A figure opened for editing: its caption, the name sentences point to it by, and its picture. */
-export function FigureEditor({ block }: { block: Block }) {
-  const { t, setEditing } = useTools();
-  const { blocks } = useLayout();
-  const ui = useMessages(uiText);
-  const save = useStoreCaptioned(block);
-  // The fields keep what is being typed; the block's text is written from them on every change.
-  const [figure, setFigure] = useState({ caption: block.caption ?? "", name: block.name ?? null, src: block.src ?? "" });
-  const [name, setName] = useState(figure.name ?? "");
+/** A figure of the text: its picture, and the button that gives it one (or another one). Its caption is typed in the text. */
+export function ReportFigure({ src, caption, editable, selected, onChange }: { src: string; caption: string; editable: boolean; selected: boolean; onChange: (src: string) => void }) {
+  const e = useMessages(editorText).figure;
   const [picking, setPicking] = useState(false);
-  const first = useRef<HTMLInputElement>(null);
-  useEffect(() => first.current?.focus({ preventScroll: true }), []);
-
-  const store = (next: typeof figure, rename?: { from: string | null; to: string | null }) => {
-    setFigure(next);
-    save(figureMarkdown(next), rename);
-  };
-  const commitName = (typed: string) => {
-    const clean = cleanName(typed) || null;
-    setName(clean ?? "");
-    if (clean !== figure.name) store({ ...figure, name: clean }, { from: figure.name, to: clean });
-  };
-  const close = () => {
-    // A captioned figure gets a name, so a sentence can point to it.
-    if (figure.caption.trim() && !figure.name) commitName(captionName(figure.caption, blocks.flatMap((b) => (b.name ? [b.name] : []))));
-    setEditing(null);
-  };
-
   return (
-    <div className="rp-edit rp-edit--figure" id={anchors.block(block.start)} onKeyDown={(e) => e.key === "Escape" && !picking && close()}>
-      <div className="rp-edit__bar" role="toolbar" aria-label={t.block.figure}>
-        <Button size="sm" variant="ghost" className="rp-tool" onPress={() => setPicking(true)}>
-          <ImageIcon className="i" aria-hidden />
-          {figure.src ? t.figure.change : t.figure.choose}
-        </Button>
-        {figure.src ? (
-          <Button size="sm" variant="ghost" className="rp-tool" onPress={() => store({ ...figure, src: "" })}>
-            {t.figure.remove}
+    <>
+      <FigureBox src={src} alt={caption} />
+      {editable ? (
+        <div className={selected || !src ? "rp-figure__act is-shown" : "rp-figure__act"}>
+          <Button size="sm" variant="secondary" onPress={() => setPicking(true)}>
+            <ImageIcon className="i" aria-hidden />
+            {src ? e.change : e.choose}
           </Button>
-        ) : null}
-        <span className="grow" />
-        <BlockMenu start={block.start} />
-        <Button size="sm" variant="primary" onPress={close}>
-          <CheckIcon className="i" aria-hidden />
-          {ui.done}
-        </Button>
-      </div>
-      <FigureBox src={figure.src} alt={figure.caption} />
-      <div className="rp-edit__fields">
-        <label className="field grow">
-          <span className="label">{t.figure.caption}</span>
-          <input ref={first} className="input" value={figure.caption} translate="no" onChange={(e) => store({ ...figure, caption: e.target.value.replace(/[\n\r]/g, " ") })} />
-        </label>
-        <label className="field rp-edit__name">
-          <span className="label">{t.figure.name}</span>
-          <input className="input" value={name} translate="no" spellCheck={false} aria-describedby={`rp-name-${block.start}`} onChange={(e) => setName(e.target.value)} onBlur={(e) => commitName(e.target.value)} />
-        </label>
-      </div>
-      <p className="description" id={`rp-name-${block.start}`}>
-        {t.figure.nameHint}
-      </p>
+        </div>
+      ) : null}
       <PictureDialog
         isOpen={picking}
-        current={figure.src}
+        current={src}
         onClose={() => setPicking(false)}
-        onPick={(src) => {
+        onPick={(next) => {
           setPicking(false);
-          store({ ...figure, src });
+          onChange(next);
         }}
       />
-    </div>
+    </>
   );
 }

@@ -1,3 +1,4 @@
+import { APPENDIX_WORDS, CAPTION_WORDS, GAP, blockMarks, captionCounter, marksOf, parseBlocks, sectionsFrom, unaccented, type Block, type Section } from "../../editor/grammar.ts";
 import type { PageNumber, ReportFont, ReportHeader, ReportLayout } from "../docx-layout.ts";
 import { YamlError, readYaml, scalar, type YamlMap, type YamlReason, type YamlValue } from "./yaml.ts";
 
@@ -93,49 +94,6 @@ export interface ReportText {
   header: Header;
   headerSource: string;
   body: string;
-}
-
-export type BlockKind = "heading" | "paragraph" | "list" | "code" | "table" | "figure";
-
-export interface Block {
-  kind: BlockKind;
-  start: number;
-  /** Exclusive, before the line feed: `body.slice(start, end)` is the block as written. */
-  end: number;
-  text: string;
-  /** Heading: 1 to 3 (deeper levels read as 3). */
-  level?: 1 | 2 | 3;
-  /** Heading: the title without its `#` marks and `{-}`. */
-  title?: string;
-  /** Heading: carries a number when its place allows one (no `{-}`, not an appendix chapter). */
-  numbered?: boolean;
-  /** Heading: a level-1 heading that opens an appendix. */
-  appendix?: boolean;
-  /** Figure: its caption. Table: its caption, null when it has no caption line. */
-  caption?: string | null;
-  /** Figure or table: the name `[#name]` points to. */
-  name?: string | null;
-  /** Figure: the picture's address; empty when the picture is still to add. */
-  src?: string;
-}
-
-export interface Section {
-  /** 1-based position of the heading among all headings of the body. */
-  index: number;
-  level: 1 | 2 | 3;
-  title: string;
-  numbered: boolean;
-  /** The section is an appendix chapter or lies in one. */
-  appendix: boolean;
-  /** "", "1", "1.2" or "1.2.3"; empty when unnumbered or under an unnumbered heading. */
-  number: string;
-  heading: Block;
-  /** Its own text: the blocks up to the next heading of any level. */
-  blocks: readonly Block[];
-  /** No own block and no deeper heading directly under it. */
-  empty: boolean;
-  /** A gap marker in the heading or in the own text. */
-  hasGap: boolean;
 }
 
 export interface Numbering {
@@ -244,106 +202,9 @@ export function refusalWords(refusal: Refusal, words: RefusalWords): string {
   return where ? `${where}: ${why}` : why;
 }
 
-/* ═══════════════ Marks in prose (inline.py) ═══════════════ */
-
-const KEY = "[^ \\t\\r\\n\\[\\]{}]{1,80}";
-/** A place the author still has to fill in. */
-export const GAP = /\[(?:CẦN BỔ SUNG|TO ADD)(?:[ \t]*:[^\]\n]*)?\]/;
-const GAP_ALL = new RegExp(GAP.source, "g");
-const CITE = new RegExp(`\\[@(${KEY})\\]`, "g");
-const CROSS = new RegExp(`\\[#(${KEY})\\]`, "g");
-/** `{#name}` closing a caption. */
-const NAMED = new RegExp(`[ \\t]*\\{#(${KEY})\\}[ \\t\\r]*$`);
-/** A name as `[#name]` and `{#name}` take it. */
-export const NAME = new RegExp(`^${KEY}$`);
-const BLANKS = " \t\r\n";
-
-export interface Mark {
-  kind: "gap" | "citation" | "crossref";
-  start: number;
-  /** The gap marker as written, the cited key or the name pointed to. */
-  value: string;
-}
-
-const runLength = (text: string, at: number) => {
-  let end = at;
-  while (text[end] === "`") end++;
-  return end - at;
-};
-
-/** Start of the next run of exactly `run` backticks, or −1: a code span closes with what opened it. */
-function closingBackticks(text: string, from: number, run: number): number {
-  for (let at = text.indexOf("`", from); at >= 0; at = text.indexOf("`", at)) {
-    const length = runLength(text, at);
-    if (length === run) return at;
-    at += length;
-  }
-  return -1;
-}
-
-/** The end of the formula opening at `at` (exclusive), or −1 when the `$` is a plain dollar sign. */
-function formulaEnd(text: string, at: number): number {
-  if (text.startsWith("$$", at)) {
-    const closing = text.indexOf("$$", at + 2);
-    return closing >= 0 ? closing + 2 : -1;
-  }
-  if (at + 1 >= text.length || BLANKS.includes(text[at + 1]!)) return -1;
-  for (let i = at + 1; i < text.length && text[i] !== "\n"; i++) {
-    if (text[i] === "\\") {
-      i++;
-      continue;
-    }
-    // "$5 and $6" is money: a closing "$" follows the formula directly and no digit follows it.
-    if (text[i] === "$" && !BLANKS.includes(text[i - 1]!) && !/[0-9]/.test(text[i + 1] ?? "")) return i + 1;
-  }
-  return -1;
-}
-
-/** `text` with inline code and formulas blanked, character for character: a mark is only a mark in prose. */
-export function prose(text: string): string {
-  const out = text.split("");
-  const blank = (start: number, end: number) => {
-    for (let i = start; i < end; i++) if (out[i] !== "\n") out[i] = " ";
-  };
-  for (let at = 0; at < text.length; ) {
-    const char = text[at];
-    let end = at + 1;
-    if (char === "\\") end = at + 2;
-    else if (char === "`") {
-      const run = runLength(text, at);
-      const closing = closingBackticks(text, at + run, run);
-      end = closing < 0 ? at + run : closing + run;
-      if (closing >= 0) blank(at, end);
-    } else if (char === "$") {
-      const closing = formulaEnd(text, at);
-      if (closing >= 0) {
-        end = closing;
-        blank(at, end);
-      }
-    }
-    at = end;
-  }
-  return out.join("");
-}
-
-/** Every mark in `text`, in the order written. Nothing inside a gap marker is a citation. */
-export function marksOf(text: string): Mark[] {
-  let readable = prose(text);
-  const found: Mark[] = [...readable.matchAll(GAP_ALL)].map((m) => ({ kind: "gap", start: m.index, value: m[0] }));
-  readable = readable.replace(GAP_ALL, (m) => " ".repeat(m.length));
-  for (const m of readable.matchAll(CITE)) found.push({ kind: "citation", start: m.index, value: m[1]! });
-  for (const m of readable.matchAll(CROSS)) found.push({ kind: "crossref", start: m.index, value: m[1]! });
-  return found.sort((a, b) => a.start - b.start);
-}
-
 /** The first gap marker of a header text (plain text: nothing is blanked). */
 const firstGap = (text: string) => GAP.exec(text)?.[0] ?? null;
 const incomplete = (text: string) => !text.trim() || firstGap(text) !== null;
-
-/** How many gap markers a text holds. */
-export function gapCount(text: string): number {
-  return text.match(GAP_ALL)?.length ?? 0;
-}
 
 /* ═══════════════ Header (header.py) ═══════════════ */
 
@@ -643,252 +504,11 @@ export function withBody(report: ReportText, body: string): ReportText {
   return { ...report, body };
 }
 
-/* ═══════════════ Blocks (body.py) ═══════════════ */
-
-const MAX_LEVEL = 3;
-const APPENDIX_WORDS = ["phụ lục", "appendix"] as const;
-const CAPTION_WORDS = ["Bảng", "Table"] as const;
-const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+([^\n]*))?$/;
-const UNNUMBERED = /[ \t]*\{-\}$/;
-const FENCE = /^ {0,3}(`{3,}|~{3,})([^\n]*)$/;
-const LIST_ITEM = /^ {0,3}(?:[-*+]|[0-9]{1,9}[.)])[ \t]+[^ \t\r]/;
-const FIGURE = /^!\[([^\n]*)\]\(([^() \t\r\n]*)\)$/;
-const CAPTION = new RegExp(`^[ \\t]*(?:${CAPTION_WORDS.join("|")}):[ \\t]*([^\\n]*)$`);
-const DELIMITER_CELL = /^[ \t]*:?-+:?[ \t]*$/;
-const CELL_BREAK = /(?<!\\)\|/;
-
-const strip = (text: string) => text.replace(/^[ \t\r]+|[ \t\r]+$/g, "");
-const rstrip = (text: string) => text.replace(/[ \t\r]+$/, "");
-
-interface Row {
-  start: number;
-  end: number;
-  text: string;
-}
-
-function rowsOf(body: string): Row[] {
-  const rows: Row[] = [];
-  for (let start = 0; start <= body.length; ) {
-    let end = body.indexOf("\n", start);
-    if (end < 0) end = body.length;
-    rows.push({ start, end, text: body.slice(start, end) });
-    start = end + 1;
-  }
-  return rows;
-}
-
-/** The fence a line opens, or null. ``` `x` ``` on one line is inline code, not a fence. */
-function fenceOf(text: string): string | null {
-  const m = FENCE.exec(text);
-  return !m || (m[1]![0] === "`" && m[2]!.includes("`")) ? null : m[1]!;
-}
-
-function isAppendixTitle(title: string): boolean {
-  // A title typed with combining marks is the same title.
-  const lower = title.normalize("NFC").toLowerCase();
-  return APPENDIX_WORDS.some((word) => lower.startsWith(word));
-}
-
-function headingOf(row: Row): Block | null {
-  const m = HEADING.exec(rstrip(row.text));
-  if (!m) return null;
-  const level = Math.min(m[1]!.length, MAX_LEVEL) as 1 | 2 | 3;
-  const written = strip(m[2] ?? "");
-  const title = written.replace(UNNUMBERED, "");
-  const appendix = level === 1 && isAppendixTitle(title);
-  return { kind: "heading", start: row.start, end: row.end, text: row.text, level, title, numbered: title === written && !appendix, appendix };
-}
-
-/** A caption's text and the name written at its end. */
-function named(caption: string): { caption: string; name: string | null } {
-  const m = NAMED.exec(caption);
-  return { caption: strip(m ? caption.slice(0, m.index) : caption), name: m ? m[1]! : null };
-}
-
-function cellsOf(row: string): string[] {
-  let inner = strip(row);
-  if (inner.startsWith("|")) inner = inner.slice(1);
-  if (inner.endsWith("|") && !inner.endsWith("\\|")) inner = inner.slice(0, -1);
-  return inner.split(CELL_BREAK);
-}
-
-/** A GFM table starts where a row is followed by a delimiter row with as many cells; both hold a `|`. */
-function opensTable(header: string, delimiter: string): boolean {
-  if (!header.includes("|") || !delimiter.includes("|")) return false;
-  const cells = cellsOf(delimiter);
-  return cells.every((cell) => DELIMITER_CELL.test(cell)) && cellsOf(header).length === cells.length;
-}
-
-/** What follows `Bảng:` / `Table:` on a caption line; null for any other line. */
-const captionLine = (text: string) => CAPTION.exec(text)?.[1] ?? null;
-
-/**
- * The bodies read last with their blocks. A page asks for the same body many times in a row (the layout, the numbers,
- * the reference list, the checks), and a change to the header leaves the body as it was: the blocks are read once.
- */
-const READ_KEPT = 4;
-const read: { body: string; blocks: readonly Block[] }[] = [];
-
-/** Every block of a body, in order. The result is shared between callers and never changed in place. */
-export function parseBlocks(body: string): readonly Block[] {
-  const at = read.findIndex((entry) => entry.body === body);
-  const entry = at < 0 ? { body, blocks: readBlocks(body) } : read.splice(at, 1)[0]!;
-  read.unshift(entry);
-  if (read.length > READ_KEPT) read.length = READ_KEPT;
-  return entry.blocks;
-}
-
-function readBlocks(body: string): Block[] {
-  const rows = rowsOf(body);
-  const found: Block[] = [];
-  const isBlank = (row: Row) => !strip(row.text);
-  const block = (kind: BlockKind, first: Row, last: Row, extra: Partial<Block> = {}): Block => ({ kind, start: first.start, end: last.end, text: body.slice(first.start, last.end), ...extra });
-  /** Adds the block or blocks of a run of lines that holds no blank line, heading or fence. */
-  const readRun = (run: readonly Row[]) => {
-    const first = run[0]!;
-    const last = run[run.length - 1]!;
-    const figure = run.length === 1 ? FIGURE.exec(strip(first.text)) : null;
-    if (figure) {
-      found.push(block("figure", first, last, { ...named(figure[1]!), src: figure[2]! }));
-      return;
-    }
-    if (LIST_ITEM.test(first.text)) {
-      found.push(block("list", first, last));
-      return;
-    }
-    const header = run.findIndex((row, i) => i < run.length - 1 && opensTable(row.text, run[i + 1]!.text));
-    if (header < 0) {
-      found.push(block("paragraph", first, last));
-      return;
-    }
-    let written = header ? captionLine(run[header - 1]!.text) : null;
-    const top = written === null ? header : header - 1;
-    if (top) found.push(block("paragraph", first, run[top - 1]!));
-    let start = run[top]!;
-    const above = found[found.length - 1];
-    if (written === null && !top && above?.kind === "paragraph" && !above.text.includes("\n")) {
-      // A caption set apart by blank lines: only blank lines lie between two blocks that follow each other.
-      written = captionLine(above.text);
-      if (written !== null) {
-        found.pop();
-        start = above;
-      }
-    }
-    found.push(block("table", start, last, written === null ? { caption: null, name: null } : named(written)));
-  };
-  for (let at = 0; at < rows.length; ) {
-    const row = rows[at]!;
-    const fence = isBlank(row) ? null : fenceOf(row.text);
-    if (isBlank(row)) at++;
-    else if (fence) {
-      const closing = new RegExp(`^ {0,3}${fence[0] === "`" ? "`" : "~"}{${fence.length},}[ \\t\\r]*$`);
-      let end = rows.findIndex((r, i) => i > at && closing.test(r.text)) + 1;
-      if (!end) {
-        // An unclosed block takes the rest, without its trailing blank lines.
-        end = rows.length;
-        while (isBlank(rows[end - 1]!)) end--;
-      }
-      found.push(block("code", row, rows[end - 1]!));
-      at = end;
-    } else {
-      const heading = headingOf(row);
-      if (heading) {
-        found.push(heading);
-        at++;
-        continue;
-      }
-      let end = at + 1;
-      while (end < rows.length && !isBlank(rows[end]!) && !fenceOf(rows[end]!.text) && !HEADING.test(rstrip(rows[end]!.text))) end++;
-      readRun(rows.slice(at, end));
-      at = end;
-    }
-  }
-  return found;
-}
-
 export function blocksOf(report: ReportText): readonly Block[] {
   return parseBlocks(report.body);
 }
 
-/** Whether two blocks are the same text at the same place (what a block is shown from; everything else is read from it). */
-export function sameBlock(a: Block, b: Block): boolean {
-  return a === b || (a.kind === b.kind && a.start === b.start && a.end === b.end && a.text === b.text);
-}
-
-/** Whether two sections show the same: the same heading with the same number, the same own text at the same place. */
-export function sameSection(a: Section, b: Section): boolean {
-  if (a === b) return true;
-  if (a.index !== b.index || a.number !== b.number || a.appendix !== b.appendix || a.empty !== b.empty || a.blocks.length !== b.blocks.length) return false;
-  return sameBlock(a.heading, b.heading) && a.blocks.every((block, i) => sameBlock(block, b.blocks[i]!));
-}
-
-/** The line a heading is written as. */
-const headingLine = (level: number, title: string, numbered: boolean) => `${"#".repeat(level)} ${title}${numbered ? "" : " {-}"}`;
-
 /* ═══════════════ Sections and numbers (outline.py) ═══════════════ */
-
-/** The marks of a block, read once per block (sections, numbers and checks all ask). */
-const marksRead = new WeakMap<Block, readonly Mark[]>();
-function blockMarks(block: Block): readonly Mark[] {
-  let found = marksRead.get(block);
-  if (!found) marksRead.set(block, (found = block.kind === "code" ? [] : marksOf(block.text)));
-  return found;
-}
-
-const hasGapMark = (block: Block) => blockMarks(block).some((m) => m.kind === "gap");
-
-const sectionsRead = new WeakMap<readonly Block[], readonly Section[]>();
-function sectionsFrom(blocks: readonly Block[]): readonly Section[] {
-  let found = sectionsRead.get(blocks);
-  if (!found) sectionsRead.set(blocks, (found = readSections(blocks)));
-  return found;
-}
-
-function readSections(blocks: readonly Block[]): Section[] {
-  const found: Section[] = [];
-  let chapter = 0;
-  /** Counters of the numbered level-2 and level-3 headings under the current parents; null: no numbered parent. */
-  let below: [number | null, number | null] = [null, null];
-  let inAppendix = false;
-  /** Moves to `heading` and gives its number. */
-  const enter = (heading: Block): string => {
-    const level = heading.level!;
-    if (level === 1) {
-      inAppendix = !!heading.appendix;
-      if (heading.numbered) chapter++;
-      below = [heading.numbered ? 0 : null, null];
-      return heading.numbered ? String(chapter) : "";
-    }
-    const count = below[level - 2]!;
-    if (level === 2) below[1] = null;
-    if (!heading.numbered || count === null) return "";
-    below[level - 2] = count + 1;
-    if (level === 2) below[1] = 0;
-    return [chapter, ...below.slice(0, level - 1)].join(".");
-  };
-  blocks.forEach((heading, at) => {
-    if (heading.kind !== "heading") return;
-    let following = at + 1;
-    while (following < blocks.length && blocks[following]!.kind !== "heading") following++;
-    const own = blocks.slice(at + 1, following);
-    const next = blocks[following];
-    const number = enter(heading);
-    found.push({
-      index: found.length + 1,
-      level: heading.level!,
-      title: heading.title ?? "",
-      numbered: !!heading.numbered,
-      appendix: inAppendix,
-      number,
-      heading,
-      blocks: own,
-      empty: !own.length && !(next && next.level! > heading.level!),
-      hasGap: [heading, ...own].some(hasGapMark),
-    });
-  });
-  return found;
-}
-
 /** The report's sections, one per heading, in order. */
 export function sectionsOf(report: ReportText): readonly Section[] {
   return sectionsFrom(parseBlocks(report.body));
@@ -972,12 +592,6 @@ export function labelsOf(language: Language): Labels {
   return { ...LABELS[language], captionWords: CAPTION_WORDS, appendixWords: APPENDIX_WORDS };
 }
 
-/** What a heading added in the editor is called until it is renamed, in the report's language. */
-export function newHeadingTitle(language: Language, level: number): string {
-  if (language === "vi") return level === 1 ? "Chương mới" : "Mục mới";
-  return level === 1 ? "New chapter" : "New section";
-}
-
 /**
  * The statement on AI use a report starts from when its author turns it on, in the report's language. It says only what
  * the product does (drafting from the chosen documents); the author edits it to what they actually did.
@@ -986,12 +600,6 @@ export function defaultAiStatement(language: Language): string {
   return language === "vi"
     ? "Báo cáo này có sử dụng công cụ AI (BoMesh) để hỗ trợ lập dàn ý và soạn bản nháp từ các tài liệu đã chọn. Tác giả đã đọc, kiểm tra, chỉnh sửa và chịu trách nhiệm về toàn bộ nội dung."
     : "An AI tool (BoMesh) was used to help outline and draft this report from the selected documents. The authors have read, checked and edited the text and are responsible for all of its content.";
-}
-
-/** A gap marker in the report's language, with what is missing. */
-export function gapText(language: Language, what = ""): string {
-  const word = LABELS[language].gap;
-  return what ? `[${word}: ${what}]` : `[${word}]`;
 }
 
 /** The numbers of a body under a header, read once (the reference list and the checks ask for them again). */
@@ -1010,16 +618,11 @@ function readNumbering(blocks: readonly Block[], header: Header): Numbering {
   const captions = new Map<string, string>();
   const captionLabels: [number, string][] = [];
   const citations: string[] = [];
-  let chapter = 0;
-  let counts = { figure: 0, table: 0 };
+  const count = captionCounter();
   for (const b of blocks) {
-    if (b.kind === "heading" && b.level === 1 && b.numbered) {
-      chapter++;
-      counts = { figure: 0, table: 0 };
-    } else if (b.kind === "figure" || (b.kind === "table" && b.caption !== null)) {
-      const n = ++counts[b.kind];
-      // Before the first numbered chapter they count on their own ("Hình 1").
-      const label = `${words[b.kind]} ${chapter ? `${chapter}.${n}` : n}`;
+    if (b.kind === "heading") count.heading(b);
+    else if (b.kind === "figure" || (b.kind === "table" && b.caption !== null)) {
+      const label = `${words[b.kind]} ${count.next(b.kind)}`;
       captionLabels.push([b.start, label]);
       if (b.name != null && !captions.has(b.name)) captions.set(b.name, label);
     }
@@ -1114,91 +717,7 @@ export interface OutlineEntry {
   numbered: boolean;
 }
 
-/** The heading line of an outline entry; refused when the title would come back as something else (a line break, a trailing `{-}`). */
-function outlineLine(entry: OutlineEntry, where: string): string {
-  const title = entry.title.replace(/^[ \t]+|[ \t]+$/g, "");
-  if (!title) throw new ReportError(`${where}: a title is required`);
-  const written = headingLine(entry.level, title, entry.numbered);
-  const read = parseBlocks(written);
-  const heading = read.length === 1 && read[0]!.kind === "heading" ? read[0]! : null;
-  if (!heading || heading.title !== title || heading.numbered !== (entry.numbered && !heading.appendix)) throw new ReportError(`${where}: the title cannot be written as a heading`);
-  return written;
-}
-
-/** A report of empty sections: one heading per entry of `outline`. */
-export function newReport(header: Header, outline: readonly OutlineEntry[]): ReportText {
-  const body = outline.map((entry, i) => `\n${outlineLine(entry, `outline[${i}]`)}\n`).join("");
-  return withHeader({ header, headerSource: "", body }, header);
-}
-
 /* ═══════════════ Changes that keep every other byte (edit.py) ═══════════════ */
-
-function sectionAt(blocks: readonly Block[], index: number): Section {
-  const found = sectionsFrom(blocks);
-  const s = found[index - 1];
-  if (!s) throw new ReportError(`the report has ${found.length} sections: there is no section ${index}`);
-  return s;
-}
-
-/** New text without the blank lines around it, with line feeds only. */
-function trimmed(markdown: string): string {
-  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
-  while (lines.length && !strip(lines[0]!)) lines.shift();
-  return lines.join("\n").replace(/[ \t\r\n]+$/, "");
-}
-
-/** New text never changes the outline: a heading in it, or a code block left open that would swallow the headings below, is refused. */
-function withSameOutline(report: ReportText, before: readonly Block[], body: string): ReportText {
-  const headings = (blocks: readonly Block[]) => blocks.filter((b) => b.kind === "heading").map((b) => b.text);
-  const now = headings(parseBlocks(body));
-  const then = headings(before);
-  if (now.length !== then.length || now.some((text, i) => text !== then[i])) throw new ReportError("the text would change the outline: it holds a heading or a code block left open");
-  return withBody(report, body);
-}
-
-/** The own text of section `index` as written, without its heading; empty for an empty section. */
-export function sectionMarkdown(report: ReportText, index: number): string {
-  const own = sectionAt(parseBlocks(report.body), index).blocks;
-  return own.length ? report.body.slice(own[0]!.start, own[own.length - 1]!.end) : "";
-}
-
-/** `report` with the own text of section `index` replaced; its heading and deeper sections stay. */
-export function replaceSectionText(report: ReportText, index: number, markdown: string): ReportText {
-  const body = report.body;
-  const blocks = parseBlocks(body);
-  const s = sectionAt(blocks, index);
-  const text = trimmed(markdown);
-  let changed: string;
-  if (s.blocks.length) {
-    const first = s.blocks[0]!;
-    const last = s.blocks[s.blocks.length - 1]!;
-    // Emptied, the section keeps only the blank lines that set it apart from what follows.
-    changed = body.slice(0, text ? first.start : s.heading.end) + text + body.slice(last.end);
-  } else if (text) {
-    const following = blocks.find((b) => b.start > s.heading.end);
-    changed = `${body.slice(0, s.heading.end)}\n\n${text}${following ? `\n\n${body.slice(following.start)}` : "\n"}`;
-  } else return report;
-  return withSameOutline(report, blocks, changed);
-}
-
-/** The body without the block at [start, end): it goes with the blank lines after it; the last block of the body with those before it. */
-function without(body: string, blocks: readonly Block[], target: Block): string {
-  const following = blocks.find((b) => b.start > target.start);
-  if (following) return body.slice(0, target.start) + body.slice(following.start);
-  const before = Math.max(0, ...blocks.filter((b) => b.end <= target.start).map((b) => b.end));
-  return body.slice(0, before) + body.slice(target.end);
-}
-
-/** `report` with block `block` (1-based) of section `index` replaced; empty text removes the block. */
-export function replaceBlock(report: ReportText, index: number, block: number, markdown: string): ReportText {
-  const body = report.body;
-  const blocks = parseBlocks(body);
-  const own = sectionAt(blocks, index).blocks;
-  const target = own[block - 1];
-  if (!target) throw new ReportError(`section ${index} has ${own.length} blocks: there is no block ${block}`);
-  const text = trimmed(markdown);
-  return withSameOutline(report, blocks, text ? body.slice(0, target.start) + text + body.slice(target.end) : without(body, blocks, target));
-}
 
 /* ═══════════════ The editor's edits (web only) ═══════════════
    Blocks and headings are addressed by where they start in the body, so an action resolved at press time still names
@@ -1206,135 +725,10 @@ export function replaceBlock(report: ReportText, index: number, block: number, m
 
 const splice = (report: ReportText, start: number, end: number, text: string): ReportText => withBody(report, report.body.slice(0, start) + text + report.body.slice(end));
 
-function blockAt(blocks: readonly Block[], start: number): Block {
-  const b = blocks.find((x) => x.start === start);
-  if (!b) throw new ReportError("that block is no longer there");
-  return b;
-}
-
-/** The index (1-based) of the section whose heading starts at `start`. */
-export function sectionIndexAt(report: ReportText, start: number): number {
-  const found = sectionsOf(report).find((s) => s.heading.start === start);
-  if (!found) throw new ReportError("that section is no longer there");
-  return found.index;
-}
-
-/** Where a block is for the server (`Paragraph: N.B`): its section and its 1-based place in the section's own text. */
-export function locateBlock(report: ReportText, start: number): { section: number; block: number } | null {
-  for (const s of sectionsOf(report)) {
-    const at = s.blocks.findIndex((b) => b.start === start);
-    if (at >= 0) return { section: s.index, block: at + 1 };
-  }
-  return null;
-}
-
-/** The block at `start` becomes `markdown` (any blocks, but no heading goes through here unnoticed: the caller parses again). */
-export function replaceBlockAt(report: ReportText, start: number, markdown: string): ReportText {
-  const blocks = parseBlocks(report.body);
-  const target = blockAt(blocks, start);
-  const text = trimmed(markdown);
-  return text ? splice(report, target.start, target.end, text) : withBody(report, without(report.body, blocks, target));
-}
-
-export function deleteBlockAt(report: ReportText, start: number): ReportText {
-  const blocks = parseBlocks(report.body);
-  return withBody(report, without(report.body, blocks, blockAt(blocks, start)));
-}
-
-/**
- * New text after the block that starts at `after` (a heading puts it right under the heading; null puts it at the
- * top of the body). Returns the report and where the new text starts.
- */
-export function insertAfter(report: ReportText, after: number | null, markdown: string): { report: ReportText; start: number } {
-  const body = report.body;
-  const text = trimmed(markdown);
-  if (after === null) {
-    const first = parseBlocks(body)[0];
-    const at = first ? first.start : body.length;
-    const lead = !first && body && !body.endsWith("\n") ? "\n" : "";
-    return { report: splice(report, at, at, `${lead}${text}${first ? "\n\n" : "\n"}`), start: at + lead.length };
-  }
-  const anchor = blockAt(parseBlocks(body), after);
-  // The last block of a body without a final line feed gets one, so the new text is never glued to what follows.
-  const tail = body.slice(anchor.end).trim() ? "" : "\n";
-  const kept = tail ? body.slice(0, anchor.end) : body;
-  return { report: withBody(report, `${kept.slice(0, anchor.end)}\n\n${text}${tail || kept.slice(anchor.end)}`), start: anchor.end + 2 };
-}
-
-/** Swaps a block with the one before (−1) or after (+1) it inside its section's own text. */
-export function moveBlockAt(report: ReportText, start: number, by: -1 | 1): { report: ReportText; start: number } {
-  const blocks = parseBlocks(report.body);
-  const at = blocks.findIndex((b) => b.start === start);
-  const a = blocks[by === 1 ? at : at - 1];
-  const b = blocks[by === 1 ? at + 1 : at];
-  if (at < 0 || !a || !b || a.kind === "heading" || b.kind === "heading") return { report, start };
-  const between = report.body.slice(a.end, b.start);
-  return { report: splice(report, a.start, b.end, b.text + between + a.text), start: by === 1 ? a.start + b.text.length + between.length : a.start };
-}
-
-/** Whether a block has a neighbour to swap with in its section's own text. */
-export function canMoveBlock(blocks: readonly Block[], start: number, by: -1 | 1): boolean {
-  const at = blocks.findIndex((b) => b.start === start);
-  const other = blocks[at + by];
-  return at >= 0 && !!other && other.kind !== "heading" && blocks[at]!.kind !== "heading";
-}
-
-/** A title as one heading line carries it: one line, no leading `#`, no trailing `{-}`. */
-function cleanTitle(title: string): string {
-  let clean = title.replace(/\s+/g, " ").trim();
-  while (UNNUMBERED.test(clean)) clean = clean.replace(UNNUMBERED, "").trim();
-  return clean;
-}
-
-function sectionOf(report: ReportText, index: number): Section {
-  return sectionAt(parseBlocks(report.body), index);
-}
-
-/** The `#` marks a heading is written with, kept as written (a level deeper than 3 stays as deep). */
-const marksOfHeading = (heading: Block) => /^ {0,3}#{1,6}/.exec(heading.text)![0];
-
-/** Another title for section `index`; its numbering mark stays. An empty title changes nothing. */
-export function renameHeading(report: ReportText, index: number, title: string): ReportText {
-  const s = sectionOf(report, index);
-  const clean = cleanTitle(title);
-  if (!clean) return report;
-  const unnumbered = strip(HEADING.exec(rstrip(s.heading.text))?.[2] ?? "") !== s.title;
-  return splice(report, s.heading.start, s.heading.end, `${marksOfHeading(s.heading)} ${clean}${unnumbered ? " {-}" : ""}`);
-}
-
-/** Numbered on or off: the ` {-}` mark after the title (an appendix chapter is never numbered, whatever the mark). */
-export function setNumbered(report: ReportText, index: number, numbered: boolean): ReportText {
-  const s = sectionOf(report, index);
-  return splice(report, s.heading.start, s.heading.end, `${marksOfHeading(s.heading)} ${s.title}${numbered ? "" : " {-}"}`);
-}
-
 /** Where a section ends with everything under it: the next heading of its level or above, or the end of the body. */
 function subtreeEnd(sections: readonly Section[], index: number, body: string, level = sections[index - 1]!.level): number {
   const next = sections.slice(index).find((s) => s.level <= level);
   return next ? next.heading.start : body.length;
-}
-
-/**
- * A new empty section after section `after` (0: before the first heading). It goes where a heading of its level
- * belongs: one of the same level after everything under `after`, a deeper one as its last child, a shallower one
- * after the part `after` sits in. Returns the report and the new section's index.
- */
-export function insertSection(report: ReportText, after: number, entry: OutlineEntry): { report: ReportText; index: number } {
-  const sections = sectionsOf(report);
-  const written = outlineLine({ ...entry, title: cleanTitle(entry.title) }, "heading");
-  const body = report.body;
-  let at = sections[0]?.heading.start ?? body.length;
-  let index = 1;
-  if (after > 0) {
-    const anchor = sections[after - 1];
-    if (!anchor) throw new ReportError(`the report has ${sections.length} sections: there is no section ${after}`);
-    const stop = sections.slice(after).find((s) => s.level <= Math.min(entry.level, anchor.level));
-    at = stop ? stop.heading.start : body.length;
-    index = stop ? stop.index : sections.length + 1;
-  }
-  if (at < body.length) return { report: splice(report, at, at, `${written}\n\n`), index };
-  const kept = body.replace(/[ \t\r\n]+$/, "");
-  return { report: withBody(report, `${kept}${kept ? "\n\n" : "\n"}${written}\n`), index };
 }
 
 /** Removes section `index` with everything under it. */
@@ -1348,40 +742,6 @@ export function deleteSection(report: ReportText, index: number): ReportText {
   // The last part of the body: the blank lines before it go, one final line feed stays.
   const kept = body.slice(0, s.heading.start).replace(/[ \t\r\n]+$/, "");
   return withBody(report, kept ? `${kept}\n` : body.slice(0, s.heading.start));
-}
-
-/** The sibling a section would swap with (−1 the one before, +1 the one after), or null at the edge of its parent. */
-export function siblingOf(sections: readonly Section[], index: number, by: -1 | 1): Section | null {
-  const s = sections[index - 1];
-  if (!s) return null;
-  if (by === 1) {
-    const next = sections.slice(index).find((x) => x.level <= s.level);
-    return next && next.level === s.level ? next : null;
-  }
-  for (let i = index - 2; i >= 0; i--) {
-    const prev = sections[i]!;
-    if (prev.level <= s.level) return prev.level === s.level ? prev : null;
-  }
-  return null;
-}
-
-/** Swaps section `index`, with everything under it, with the sibling before (−1) or after (+1). Returns its new index. */
-export function moveSection(report: ReportText, index: number, by: -1 | 1): { report: ReportText; index: number } {
-  const sections = sectionsOf(report);
-  const other = siblingOf(sections, index, by);
-  if (!other) return { report, index };
-  const [a, b] = by === 1 ? [sections[index - 1]!, other] : [other, sections[index - 1]!];
-  const body = report.body;
-  const end = subtreeEnd(sections, b.index, body);
-  const first = body.slice(a.heading.start, b.heading.start);
-  const second = body.slice(b.heading.start, end);
-  // The blank lines after each part stay where they were: between the two, and after the pair.
-  const between = /[ \t\r\n]*$/.exec(first)![0];
-  const tail = /[ \t\r\n]*$/.exec(second)![0];
-  const moved = second.slice(0, second.length - tail.length) + (between || "\n\n") + first.slice(0, first.length - between.length) + tail;
-  const size = (from: Section) => sections.slice(from.index - 1).findIndex((s, i) => i > 0 && s.level <= from.level);
-  const width = (from: Section) => (size(from) < 0 ? sections.length - from.index + 1 : size(from));
-  return { report: splice(report, a.heading.start, end, moved), index: by === 1 ? index + width(b) : index - width(a) };
 }
 
 /* ═══════════════ The editor's edits to the header ═══════════════ */
@@ -1442,13 +802,6 @@ export function setHeaderText(report: ReportText, key: FrontText | "ai_statement
   return withHeader(report, { ...report.header, [key]: longText(text) });
 }
 
-const unaccented = (text: string) =>
-  text
-    .normalize("NFKD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "D");
-
 /** A key for a new reference: the first word and the year of its text ("codd1970"), unique among `taken`. */
 export function referenceKey(text: string, taken: readonly string[]): string {
   const plain = unaccented(text);
@@ -1468,6 +821,21 @@ export function addReference(report: ReportText, text: string, source?: string):
   const clean = oneLine(text);
   const key = referenceKey(clean, all.map((r) => r.key));
   return { report: withHeader(report, { ...report.header, references: [...all, source ? { key, text: clean, source } : { key, text: clean }] }), key };
+}
+
+/** Adds the references a text brought with it, under the keys it cites them by; one already listed stays as it is. */
+export function withReferences(report: ReportText, added: readonly Reference[]): ReportText {
+  const fresh = added.filter((r) => !report.header.references.some((known) => known.key === r.key));
+  return fresh.length ? withHeader(report, { ...report.header, references: [...report.header.references, ...fresh.map(({ key, text, source }) => ({ key, text, ...(source ? { source } : {}) }))] }) : report;
+}
+
+/** Keeps `brought` in the list exactly while the text cites them; every other reference is left as it is. */
+export function followCitations(report: ReportText, brought: readonly Reference[]): ReportText {
+  const cited = (r: Reference) => new RegExp(`@${r.key.replaceAll(".", "\\.")}(?![\\w-])`).test(report.body);
+  const gone = brought.filter((r) => !cited(r)).map((r) => r.key);
+  const kept = report.header.references.filter((r) => !gone.includes(r.key));
+  const next = kept.length < report.header.references.length ? withHeader(report, { ...report.header, references: kept }) : report;
+  return withReferences(next, brought.filter(cited));
 }
 
 export function editReference(report: ReportText, key: string, text: string): ReportText {
@@ -1494,81 +862,6 @@ export function citationCount(report: ReportText, key: string): number {
   return blocksOf(report)
     .filter((b) => b.kind !== "code")
     .reduce((n, b) => n + marksOf(b.text).filter((m) => m.kind === "citation" && m.value === key).length, 0);
-}
-
-/* ═══════════════ Tables and figures as blocks ═══════════════ */
-
-export interface TableData {
-  /** Null: the table has no caption line. */
-  caption: string | null;
-  name: string | null;
-  /** The header row first; every row as wide as the header. */
-  rows: string[][];
-}
-
-/** A table block as a grid. */
-export function tableOf(block: Block): TableData {
-  const rows = block.text.split("\n").filter((row) => strip(row));
-  const from = rows.findIndex((row, i) => i < rows.length - 1 && opensTable(row, rows[i + 1]!));
-  const grid = rows.slice(Math.max(0, from)).filter((_, i) => i !== 1);
-  const cells = grid.map((row) => cellsOf(row).map((c) => strip(c).replace(/\\\|/g, "|")));
-  const width = Math.max(1, ...cells.map((r) => r.length));
-  return { caption: block.caption ?? null, name: block.name ?? null, rows: cells.map((r) => [...r, ...Array<string>(width - r.length).fill("")]) };
-}
-
-const cellText = (text: string) => text.replace(/\s*\n\s*/g, " ").replace(/\|/g, "\\|").trim();
-/** A caption with its name: `text {#name}`. Braces and brackets in a name would end it. */
-const captionWith = (caption: string, name: string | null) => `${caption.replace(/\s+/g, " ").trim()}${name ? ` {#${name}}` : ""}`.trim();
-
-/** The Markdown of a table: its caption line (in the report's language) when it has a caption or a name, then the grid. */
-export function tableMarkdown(table: TableData, language: Language): string {
-  const [head = [""], ...rest] = table.rows;
-  const row = (cells: readonly string[]) => `| ${cells.map(cellText).join(" | ")} |`;
-  const grid = [row(head), `|${head.map(() => "---").join("|")}|`, ...rest.map(row)].join("\n");
-  if (table.caption === null && !table.name) return grid;
-  return `${LABELS[language].table}: ${captionWith(table.caption ?? "", table.name)}\n\n${grid}`;
-}
-
-/** The Markdown of a figure; an empty address is a figure still to add. */
-export function figureMarkdown(figure: { caption: string; name: string | null; src: string }): string {
-  return `![${captionWith(figure.caption.replace(/\n/g, " "), figure.name)}](${figure.src.replace(/[()\s]/g, "")})`;
-}
-
-/** A name for a caption from its words ("so-do-erd"), unique among `taken`. */
-export function captionName(caption: string, taken: readonly string[]): string {
-  const base =
-    unaccented(caption)
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .split("-")
-      .slice(0, 4)
-      .join("-") || "muc";
-  let name = base;
-  for (let i = 2; taken.includes(name); i++) name = `${base}-${i}`;
-  return name;
-}
-
-/** What a typed name becomes: the characters a name takes, at most 80. */
-export function cleanName(name: string): string {
-  return unaccented(name)
-    .toLowerCase()
-    .replace(/[^a-z0-9_-]+/g, "-")
-    .replace(/^-+|-+$/g, "")
-    .slice(0, 80);
-}
-
-/** Every `[#from]` in the body becomes `[#to]`: a caption renamed keeps the sentences that point to it. */
-export function renameMentions(report: ReportText, from: string, to: string): ReportText {
-  if (!from || !to || from === to) return report;
-  let body = report.body;
-  // Last block first: the offsets of the ones before stay valid.
-  for (const b of [...parseBlocks(body)].reverse()) {
-    if (b.kind === "code") continue;
-    const found = marksOf(b.text).filter((m) => m.kind === "crossref" && m.value === from);
-    for (const m of found.reverse()) body = `${body.slice(0, b.start + m.start)}[#${to}]${body.slice(b.start + m.start + from.length + 3)}`;
-  }
-  return withBody(report, body);
 }
 
 /* ═══════════════ Writing progress ═══════════════ */

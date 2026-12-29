@@ -5,13 +5,10 @@ Routes are mounted under ``/api/v1``; ``name`` is the contract ``operationId``.
 
 from __future__ import annotations
 
-import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
-from fastapi.responses import StreamingResponse
 
 from api.dto.operations import (
     OPERATION_FILTERS,
@@ -39,12 +36,12 @@ from api.dto.operations_audit import (
     ListPlatformAuditEventsResponse,
 )
 from api.dto.workspaces import AuditEventMessage, audit_event_message
-from api.v1.conversations import HEARTBEAT_SECONDS
 from api.v1.deps import Context, service
 from api.v1.listing import ListParams, list_query
+from api.v1.streaming import EventStream
 from bomesh.services.operations.audit import PlatformAuditService
 from bomesh.services.operations.health import PlatformHealthService
-from bomesh.services.operations.operations import OperationService, OperationWatchEvent
+from bomesh.services.operations.operations import OperationService
 
 router = APIRouter(tags=["Operations"])
 
@@ -76,59 +73,10 @@ async def get_operation(
 
 
 @router.get("/operations/{operation:id}:watch", name="WatchOperation")
-async def watch_operation(operation: UUID, ctx: Context, operations: Operations) -> StreamingResponse:
+async def watch_operation(operation: UUID, ctx: Context, operations: Operations) -> EventStream:
     # The own-check runs before the stream starts: its refusal is the response.
-    return _WatchStream(operation, await operations.watch(ctx, operation))
-
-
-class _WatchStream(StreamingResponse):
-    """The SSE response of WatchOperation; it ends after ``operation.done``.
-
-    Like the chat turn's stream: every event frame carries ``id:`` (its
-    sequence on this connection) and a ``: ping`` comment goes out after
-    ``HEARTBEAT_SECONDS`` of silence. The events are drained by a task of their
-    own, so a heartbeat's timeout never interrupts the service's iterator; when
-    the client goes away that task is cancelled with the response.
-    """
-
-    def __init__(self, operation_id: UUID, events: AsyncIterator[OperationWatchEvent]) -> None:
-        self._operation_id = operation_id
-        self._events = events
-        self._pump: asyncio.Task[None] | None = None
-        super().__init__(
-            self._frames(),
-            media_type="text/event-stream",
-            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-        )
-
-    async def _run(self, queue: asyncio.Queue[OperationWatchEvent | None]) -> None:
-        try:
-            async for event in self._events:
-                queue.put_nowait(event)
-        finally:
-            queue.put_nowait(None)
-
-    async def _frames(self) -> AsyncGenerator[str, None]:
-        queue: asyncio.Queue[OperationWatchEvent | None] = asyncio.Queue()
-        self._pump = asyncio.create_task(self._run(queue))
-        sequence = 0
-        try:
-            while True:
-                try:
-                    async with asyncio.timeout(HEARTBEAT_SECONDS):
-                        event = await queue.get()
-                except TimeoutError:
-                    yield ": ping\n\n"
-                    continue
-                if event is None:
-                    await self._pump  # a watch that broke fails the response
-                    return
-                sequence += 1
-                yield operation_event_frame(sequence, self._operation_id, event)
-        finally:
-            if not self._pump.done():
-                self._pump.cancel()
-                await asyncio.gather(self._pump, return_exceptions=True)
+    events = await operations.watch(ctx, operation)
+    return EventStream(events, lambda sequence, event: operation_event_frame(sequence, operation, event))
 
 
 @router.post("/operations/{operation:id}:cancel", name="CancelOperation")

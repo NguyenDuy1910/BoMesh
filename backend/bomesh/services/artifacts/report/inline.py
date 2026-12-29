@@ -47,19 +47,25 @@ def prose(text: str) -> str:
         if char == "\\":
             # An escaped "`" or "$" opens nothing.
             end = at + 2
-        elif char == "`":
-            run = _run_length(text, at)
-            closing = _closing_backticks(text, at + run, run)
-            end = at + run if closing < 0 else closing + run
-            if closing >= 0:
-                _blank(out, at, end)
-        elif char == "$":
-            closing = _formula_end(text, at)
+        elif char in "`$":
+            closing = span_end(text, at)
             if closing >= 0:
                 end = closing
                 _blank(out, at, end)
+            elif char == "`":
+                end = at + _run_length(text, at)
         at = end
     return "".join(out)
+
+
+def span_end(text: str, at: int) -> int:
+    """The end (exclusive) of the inline code or formula opening at ``at``, whose content is
+    never read for marks; -1 when nothing in ``text`` closes it."""
+    if text[at] == "$":
+        return _formula_end(text, at)
+    run = _run_length(text, at)
+    closing = _closing_backticks(text, at + run, run)
+    return closing + run if closing >= 0 else -1
 
 
 def marks(text: str) -> tuple[Mark, ...]:

@@ -17,6 +17,32 @@ examples:
 cover: [school, faculty, course, title, supervisor, class_code, students, place_date]
 front: [contents, figures, tables, abbreviations]
 chapters: [3, 5]
+assists:
+  - scope: SECTION
+    label: {vi: "Viết thành bảng yêu cầu", en: "Make a requirements table"}
+    instruction:
+      vi: "Chuyển các yêu cầu nêu trong mục này thành bảng: mã, yêu cầu, loại (chức năng hoặc phi chức năng), mức ưu tiên. Không thêm yêu cầu mới; mức ưu tiên chưa nêu thì để chỗ cần bổ sung."
+      en: "Turn the requirements of this section into a table: id, requirement, kind (functional or non-functional), priority. Add no requirement; leave a gap for a priority that is not stated."
+  - scope: PASSAGE
+    label: {vi: "Nêu lý do lựa chọn", en: "Justify the choice"}
+    instruction:
+      vi: "Bổ sung lý do chọn giải pháp hoặc công nghệ nêu trong đoạn này: đáp ứng yêu cầu nào, hơn phương án khác ở điểm nào."
+      en: "Add why the solution or technology of this passage was chosen: which requirement it meets and where it beats the alternatives."
+  - scope: PASSAGE
+    label: {vi: "So sánh các phương án", en: "Compare the options"}
+    instruction:
+      vi: "Lập bảng so sánh các phương án nêu trong đoạn này theo những tiêu chí quan trọng với đề tài, kèm một câu nhận xét sau bảng."
+      en: "Make a table comparing the options of this passage on the criteria that matter to the project, with one sentence of comment after it."
+  - scope: PASSAGE
+    label: {vi: "Thêm phản biện", en: "Add a counterargument"}
+    instruction:
+      vi: "Thêm một ý kiến trái chiều hợp lý với lập luận của đoạn này và trả lời ngắn gọn ý kiến đó."
+      en: "Add one reasonable objection to the argument of this passage and answer it briefly."
+  - scope: SECTION
+    label: {vi: "Nêu hạn chế", en: "State the limits"}
+    instruction:
+      vi: "Thêm một đoạn ngắn nêu các hạn chế của giải pháp hoặc lập luận trong mục này và hướng khắc phục, chỉ dựa trên nội dung đã có."
+      en: "Add a short paragraph on the limits of the solution or argument of this section and how to overcome them, only from what is already there."
 ---
 
 # Specialised project or essay

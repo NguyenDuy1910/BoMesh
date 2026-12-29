@@ -42,6 +42,19 @@ async def test_every_template_of_the_skills_is_listed_in_the_documented_shape(sc
     }
     assert "options" not in thesis
     assert (thesis["icon"], thesis["tone"]) == ("graduation-cap", "purple")
+    assert thesis["assists"][0] == {
+        "label": {"vi": "Nêu rõ khoảng trống nghiên cứu", "en": "State the research gap"},
+        "instruction": thesis["assists"][0]["instruction"],
+        "scope": "SECTION",
+    }
+    for key, template in templates.items():
+        if template["kind"] == "QUIZ":
+            assert "assists" not in template, key
+            continue
+        assert 3 <= len(template["assists"]) <= 5, key
+        for assist in template["assists"]:
+            assert assist["scope"] in ("SECTION", "PASSAGE"), key
+            assert all(set(assist[texts]) == {"vi", "en"} for texts in ("label", "instruction")), key
     exam = templates["quiz-exam"]
     assert (exam["kind"], exam["key"]) == ("QUIZ", "exam")
     assert exam["instructions"] == "Questions: 15\nDifficulty: balanced"

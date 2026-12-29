@@ -4,21 +4,10 @@ import { Button, Drawer, Spinner } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useRouter } from "next/navigation";
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 
 import { Callout, IconButton, LinkButton, Segmented, SkeletonRows, toast } from "@/components/ui";
-import {
-  AlertIcon,
-  CheckIcon,
-  CopyIcon,
-  DownloadIcon,
-  EyeIcon,
-  ListChecksIcon,
-  ListIcon,
-  PencilIcon,
-  StopIcon,
-  XIcon,
-} from "@/components/ui/icons";
+import { AlertIcon, CheckIcon, CopyIcon, DownloadIcon, EyeIcon, ListChecksIcon, ListIcon, PanelRightIcon, PencilIcon, StopIcon, XIcon } from "@/components/ui/icons";
 import { flowText } from "@/i18n/messages/flow";
 import { reportText } from "@/i18n/messages/report";
 import { uiText } from "@/i18n/messages/ui";
@@ -26,8 +15,11 @@ import { announce } from "@/lib/announce";
 import { errorMessage, resourceId, statusError } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { cancelOperation, reviseArtifact, rollbackRevision, waitForOperation } from "@/modules/artifacts/api";
+import { cancelOperation, reviseArtifact, waitForOperation } from "@/modules/artifacts/api";
 import { artifactKeys } from "@/modules/artifacts/queries";
+import { suggestEdit, type SuggestedReference } from "@/modules/artifacts/suggest";
+import { appendChapter, EditorToolbar, useDocumentEditor, type AssistHandlers, type AssistRequest, type AssistResult, type EditorReference } from "@/modules/editor";
+import type { Block } from "@/modules/editor/grammar";
 import { StepRail, flowSteps, itemDoc, type FlowDoc } from "@/modules/flow";
 import { useWidth } from "@/modules/knowledge/reader/components/ReaderParts";
 import { useOperationRun } from "@/modules/operations";
@@ -37,14 +29,16 @@ import type { WorkViewProps } from "../components/WorkItemPage";
 import { loadRecipe, recipeOf, saveRecipe } from "../model";
 import { useDocs, useRunOperation, workKeys } from "../queries";
 import { ReportContents } from "./Contents";
-import { anchors, ReportProvider, reportUi, type Editing, type PageLayout, type PageMarks, type PageNumbers, type PageReview, type PageSaved, type PageTools, type PlacedCheck, type ReportUi, type Suggestion } from "./context";
+import { anchors, ReportProvider, reportUi, type PageLayout, type PageReview, type PageSaved, type PageTools, type PlacedCheck, type ReportUi, type TextPlace } from "./context";
 import { ReportDocument } from "./Document";
-import { blocksOf, checksOf, labelsOf, locateBlock, numberingOf, parseReport, progressOf, referenceList, refusalWords, runTarget, sectionsOf, unsectionedOf, type ReportError, type ReportText } from "./model";
+import { ReportFigure, useUploadPicture } from "./Figure";
+import { checksOf, followCitations, labelsOf, numberingOf, progressOf, referenceList, refusalWords, runTarget, sectionsOf, unsectionedOf, withReferences, type ReportError, type ReportText } from "./model";
 import { DownloadDialog, PrintView } from "./Output";
 import { ReportPanel } from "./Panels";
-import { AutoTextArea, type MarkdownHandlers } from "./parts";
-import { onlyTyped, rebase, revisionNumber, type DocState } from "./save";
-import { SLOT, useReportDoc, type ReportDoc } from "./useReportDoc";
+import { AutoTextArea } from "./parts";
+import { rebase, type DocState } from "./save";
+import { useQuickRequests } from "./useQuickRequests";
+import { useReportDoc, type ReportDoc } from "./useReportDoc";
 
 /** Below this width of the page the contents and the panel are drawers and a bottom bar opens them. */
 const NARROW = 1080;
@@ -89,21 +83,20 @@ function SaveLine({ state, doc, canEdit }: { state: DocState; doc: ReportDoc; ca
     <span className="rp-saved" aria-live="polite">
       <span className="rp-saved__state" hidden={status !== "saved"}>
         <CheckIcon className="i i-sm" aria-hidden />
-        {t.save.saved}
+        <span className="rp-saved__word">{t.save.saved}</span>
       </span>
       <span className="rp-saved__state" hidden={failed || status === "saved"}>
         <Spinner size="sm" />
-        {t.save.saving}
+        <span className="rp-saved__word">{t.save.saving}</span>
       </span>
       {failed ? (
         <span className="rp-saved__state">
           <AlertIcon className="i i-sm is-bad" aria-hidden />
           <span title={state.error ?? undefined}>{t.save.failed}</span>
-          {status === "failed" ? (
-            <LinkButton size="sm" onPress={() => void doc.flush()}>
-              {t.save.retry}
-            </LinkButton>
-          ) : null}
+          {/* The page's own notice may be scrolled away: what helps stands here too. */}
+          <LinkButton size="sm" onPress={() => void (status === "failed" ? doc.flush() : doc.reload())}>
+            {status === "failed" ? t.save.retry : t.save.reload}
+          </LinkButton>
         </span>
       ) : null}
     </span>
@@ -176,39 +169,24 @@ function RawEditor({ text, reason, onChange, readOnly }: { text: string; reason:
   );
 }
 
+const FOCUS_KEY = "bomesh.report.focus";
+
+/** Whether this device writes with the side columns put away. */
+function useFocused(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(false);
+  useEffect(() => setOn(localStorage.getItem(FOCUS_KEY) === "1"), []);
+  const set = useCallback((next: boolean) => {
+    setOn(next);
+    localStorage.setItem(FOCUS_KEY, next ? "1" : "0");
+  }, []);
+  return [on, set];
+}
+
 /** A function that keeps one identity and always runs as last rendered: what the page's tools hand out. */
 function useLatest<A extends unknown[], R>(fn: (...args: A) => R): (...args: A) => R {
   const latest = useRef(fn);
   latest.current = fn;
   return useCallback((...args: A) => latest.current(...args), []);
-}
-
-/** `value`, the same object while `key` says it holds the same. */
-function useKept<T>(value: T, key: string): T {
-  const kept = useRef({ key, value });
-  if (kept.current.key !== key) kept.current = { key, value };
-  return kept.current.value;
-}
-
-/** How long typing rests before the numbers, the reference list and the checks are read again from the whole text. */
-const SETTLE_MS = 300;
-
-/**
- * The working copy's text as the numbers and the checks are read from: the text now, except while the only change is
- * typing in the open editor — then the text of the last pause, so a key costs the editor alone. Anything else (an
- * editor opened or closed, a structural edit, a panel, the server's text) is read at once.
- */
-function useAfterTyping(now: Pick<DocState, "text" | "session">): Pick<DocState, "text" | "session"> {
-  const [rested, setRested] = useState(now);
-  const typing = rested !== now && onlyTyped(rested, now);
-  useEffect(() => {
-    if (rested === now) return;
-    if (!typing) return setRested(now);
-    // Reading the whole text again is not urgent: a key typed meanwhile goes first.
-    const timer = setTimeout(() => startTransition(() => setRested(now)), SETTLE_MS);
-    return () => clearTimeout(timer);
-  }, [rested, now, typing]);
-  return typing ? rested : now;
 }
 
 /**
@@ -225,120 +203,123 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
   const busy = a.state === "GENERATING";
   /* The body is read-only while the report is in review (shared with its space), like any draft. */
   const canEdit = isOwner && !(a.audience === "SPACE" && space) && !busy;
-  const { doc, state, view, unreadable, draft } = useReportDoc(a, canEdit);
+  const { doc, state, view, unreadable } = useReportDoc(a, canEdit);
 
   const root = useRef<HTMLDivElement>(null);
   const width = useWidth(root);
   const narrow = width > 0 && width < NARROW;
 
   const ui = reportUi(panel);
+  const [focused, setFocused] = useFocused();
   const setUi = useLatest((patch: Partial<ReportUi>) => setPanel({ ...ui, ...patch }));
   const refresh = useLatest(actions.refresh);
 
-  const [editing, setEditing] = useState<Editing | null>(null);
-  const [renaming, setRenaming] = useState<number | null>(null);
-  const [suggestion, setSuggestion] = useState<Suggestion | null>(null);
-
   // Other actions of the page (send for review) save pending edits first.
-  const { close, flush: save } = doc;
+  const { flush: save } = doc;
   useEffect(() => {
-    flush.current = async () => {
-      close();
-      await save();
-    };
-  }, [flush, close, save]);
-  // The assistant starts writing: every editor closes (the server refuses writes while it runs).
-  useEffect(() => {
-    if (!busy) return;
-    close();
-    setEditing(null);
-    setRenaming(null);
-  }, [busy, close]);
+    flush.current = async () => void (await save());
+  }, [flush, save]);
 
-  /* ── What the page shows, computed from the text ──
-     The layout (blocks, sections) is read from the text with the open editor as one slot, so nothing around the editor
-     is laid out again while the person types. Numbers, the reference list and the checks are read from the whole
-     text, typing included — a citation being edited still counts — once typing rests, and their places are mapped
-     onto the layout. */
-  const structure = useMemo(() => (view ? { blocks: blocksOf(view), sections: sectionsOf(view), unsectioned: unsectionedOf(view) } : null), [view]);
+  /* ── What the page shows around the text, read from the whole of it once typing rests ── */
   const language = view?.header.language;
   const labels = useMemo(() => (language ? labelsOf(language) : null), [language]);
-  const slot = state.session ? state.session.at : null;
-  const layout = useMemo((): PageLayout | null => (view && structure && labels ? { report: view, ...structure, labels, canEdit, busy, narrow, slot } : null), [view, structure, labels, canEdit, busy, narrow, slot]);
-
-  const typed = useMemo(() => ({ text: state.text, session: state.session }), [state.text, state.session]);
-  const rested = useAfterTyping(typed);
-  const whole = useMemo(() => {
-    if (!view || !rested.session) return view;
-    try {
-      return parseReport(rested.text);
-    } catch {
-      return view;
-    }
-  }, [view, rested]);
-  const derived = useMemo(() => {
-    if (!structure || !whole) return null;
-    const session = rested.session;
-    /** An offset of the whole body on the layout: the open editor's span is the one slot character. */
-    const onLayout = (offset: number) => (!session || offset < session.at ? offset : offset < session.at + session.length ? session.at : offset - session.length + SLOT.length);
-    const sections = session ? sectionsOf(whole) : structure.sections;
-    const unsectioned = session ? unsectionedOf(whole) : structure.unsectioned;
-    const numbering = numberingOf(whole);
-    const references = referenceList(whole);
-    const citationNumbers = new Map(references.map((r) => [r.reference.key, r.n]));
-    const captionLabels = new Map(numbering.captionLabels.map(([start, label]) => [onLayout(start), label]));
-    const checks = checksOf(whole).map((check): PlacedCheck => {
-      const s = check.section === null ? undefined : sections[check.section - 1];
-      const block = check.block === null ? undefined : (s ? s.blocks : unsectioned)[check.block - 1];
-      return { ...check, place: block ? anchors.block(onLayout(block.start)) : s ? anchors.section(s.index) : null, where: s ?? null };
-    });
+  const layout = useMemo((): PageLayout | null => (view && labels ? { report: view, labels, canEdit, busy, narrow } : null), [view, labels, canEdit, busy, narrow]);
+  // The contents, the checks and the reference list may come a moment after the text: typing goes first.
+  const rested = useDeferredValue(view);
+  const review = useMemo((): PageReview | null => {
+    if (!rested) return null;
+    const outline = sectionsOf(rested);
+    const numbering = numberingOf(rested);
+    const references = referenceList(rested);
+    const labelAt = new Map(numbering.captionLabels);
+    const captionsIn = (section: number | null, blocks: readonly Block[]) =>
+      blocks.flatMap((block, i) => (labelAt.has(block.start) ? [{ kind: block.kind as "figure" | "table", label: labelAt.get(block.start)!, text: block.caption ?? "", section, block: i + 1 }] : []));
     return {
-      review: { outline: sections, numbering, references, citationNumbers, checks } satisfies PageReview,
-      displayCtx: { citationNumbers, captions: numbering.captions },
-      displayKey: JSON.stringify([[...citationNumbers], [...numbering.captions]]),
-      captionLabels,
-      labelsKey: JSON.stringify([...captionLabels]),
-      progress: progressOf(sections),
+      outline,
+      references,
+      citationNumbers: new Map(references.map((r) => [r.reference.key, r.n])),
+      captions: [...captionsIn(null, unsectionedOf(rested)), ...outline.flatMap((s) => captionsIn(s.index, s.blocks))],
+      checks: checksOf(rested).map((check): PlacedCheck => ({ ...check, where: check.section === null ? null : (outline[check.section - 1] ?? null) })),
     };
-  }, [structure, whole, rested]);
-  // The same numbers and labels keep the same objects, so a pause in typing redraws no block whose numbers stayed.
-  const displayCtx = useKept(derived?.displayCtx ?? null, derived?.displayKey ?? "");
-  const captionLabels = useKept(derived?.captionLabels ?? null, derived?.labelsKey ?? "");
-  const numbers = useMemo((): PageNumbers | null => (displayCtx && captionLabels ? { displayCtx, captionLabels } : null), [displayCtx, captionLabels]);
+  }, [rested]);
+
+  /* ── The text ── */
+  const refs = useMemo(() => (review?.references ?? []).map(({ reference, n }): EditorReference => ({ key: reference.key, n, text: reference.text, source: reference.source })), [review?.references]);
+  const quick = useQuickRequests(view?.header.type);
+  const offered = useRef(new Map<string, SuggestedReference>());
+  /** What the assistant's texts brought into the list: it goes when they are undone and comes back when they are redone. */
+  const taken = useRef(new Map<string, SuggestedReference>());
+  const setBody = useCallback(
+    (body: string) => {
+      doc.setBody(body);
+      if (taken.current.size) doc.edit((r) => followCitations(r, [...taken.current.values()]));
+    },
+    [doc],
+  );
+  const suggest = useLatest(async (request: AssistRequest, handlers: AssistHandlers): Promise<AssistResult> => {
+    // The assistant reads the report as it is stored: its header, its outline, its references.
+    if (!(await save())) throw new Error(t.save.saveFirst);
+    const { text, references } = await suggestEdit(id, key, request, handlers);
+    // A refined proposal may keep citations of the one before it, which the answer does not list again.
+    if (!request.draft) offered.current.clear();
+    for (const reference of references) offered.current.set(reference.key, reference);
+    const cited = [...offered.current.values()].filter((r) => text.includes(`@${r.key}`));
+    return {
+      text,
+      cites: cited.map((r) => r.key),
+      onAccept: () => {
+        for (const reference of cited) taken.current.set(reference.key, reference);
+        if (cited.length) doc.edit((r) => withReferences(r, cited));
+      },
+    };
+  });
+  const words = useMemo(() => ({ chapter: labels?.chapter ?? "", figure: labels?.figure ?? "", table: labels?.table ?? "", gap: labels?.gap ?? "" }), [labels]);
+  const uploadPicture = useUploadPicture();
+  const editor = useDocumentEditor({
+    body: view?.body ?? "",
+    onChange: setBody,
+    editable: canEdit,
+    words,
+    references: refs,
+    sectionId: anchors.section,
+    assist: isOwner ? suggest : null,
+    quick,
+    onOpenReference: isOwner ? (cited) => setUi({ tab: "references", drawer: "panel", focus: cited }) : (cited) => jump(anchors.reference(cited)),
+    uploadPicture,
+    renderFigure: (figure) => <ReportFigure {...figure} />,
+  });
+  const { controller } = editor;
+  useEffect(() => {
+    const own = () => controller.flush();
+    doc.attach(own);
+    return () => doc.attach(null);
+  }, [doc, controller]);
 
   /* ── Going to a place ── */
   const narrowRef = useRef(narrow);
   narrowRef.current = narrow;
-  const jump = useCallback(
-    (target: string) => {
+  /** Once the drawer closed and the document is back on screen. */
+  const onPage = useCallback(
+    (go: () => void) => {
       setUi({ view: "write", ...(narrowRef.current ? { drawer: null } : {}) });
-      // After the drawer closed and the document is back on screen.
-      setTimeout(() => {
+      setTimeout(go, 60);
+    },
+    [setUi],
+  );
+  const jump = useCallback(
+    (target: string) =>
+      onPage(() => {
         const el = document.getElementById(target);
         if (!el) return;
         el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
         el.focus({ preventScroll: true });
         el.classList.add("is-target");
         setTimeout(() => el.classList.remove("is-target"), 1800);
-      }, 60);
-    },
-    [setUi],
+      }),
+    [onPage],
   );
-  const blocksRef = useRef(structure?.blocks ?? []);
-  blocksRef.current = structure?.blocks ?? [];
-  const handlers = useMemo(
-    (): MarkdownHandlers => ({
-      gapLabel: t.block.gapMark,
-      unknownCitation: t.block.unknownCitation,
-      unknownCrossref: t.block.unknownCrossref,
-      onCite: (cited) => (isOwner ? setUi({ tab: "references", drawer: "panel", focus: cited }) : jump(anchors.reference(cited))),
-      onCross: (name) => {
-        const target = blocksRef.current.find((b) => b.name === name);
-        if (target) jump(anchors.block(target.start));
-      },
-    }),
-    [t, isOwner, setUi, jump],
-  );
+  const reveal = useCallback((place: TextPlace) => onPage(() => void controller.reveal(place)), [onPage, controller]);
+  const addChapter = useCallback(() => onPage(() => void controller.run(appendChapter)), [onPage, controller]);
 
   /* ── Runs of the assistant ── */
   const [started, setOperation] = useState(() => (a.name ? (loadRecipe(a.name)?.operation ?? null) : null));
@@ -365,7 +346,6 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
     if (!isOwner || running.current || !a.name) return false;
     running.current = true;
     try {
-      close();
       if (!(await save())) {
         toast(t.save.saveFirst, { tone: "danger" });
         return false;
@@ -408,66 +388,31 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
     setAsked(null);
   };
 
-  const assist = useLatest((start: number, action: "rewrite" | "shorten" | "expand" | "cite") => {
-    void (async () => {
-      const at = close()(start);
-      if (!(await save())) return void toast(t.save.saveFirst, { tone: "danger" });
-      const now = doc.current();
-      const where = now && locateBlock(now, at);
-      if (!where) return;
-      const before = revisionNumber(doc.revision());
-      if (await run(`Paragraph: ${where.section}.${where.block}\nAction: ${action}`)) setSuggestion({ start: at, before, after: null });
-    })();
-  });
-  // The assistant's paragraph is marked on the revision it wrote; any later revision takes the mark away.
-  useEffect(() => {
-    if (!suggestion || suggestion.after !== null || busy) return;
-    if (revisionNumber(state.revision) > suggestion.before) setSuggestion({ ...suggestion, after: state.revision });
-  }, [suggestion, busy, state.revision]);
-  const keepSuggestion = useCallback(() => setSuggestion(null), []);
-  const restoreMine = useLatest(() => {
-    if (!suggestion) return;
-    const back = suggestion.before;
-    setSuggestion(null);
-    rollbackRevision(id, key, back)
-      .then((next) => {
-        refresh(next);
-        announce(t.block.restored);
-      })
-      .catch((error: unknown) => toast(errorMessage(error), { tone: "danger" }));
-  });
-
   /* ── Removing with Undo ── */
-  const removeWithUndo = useLatest((message: string, change: (report: ReportText, at: number) => ReportText, at?: number) => {
-    close();
+  const removeWithUndo = useLatest((message: string, change: (report: ReportText) => ReportText) => {
     const before = doc.text();
-    if (!doc.edit(change, at)) return;
+    if (!doc.edit(change)) return;
     const after = doc.text();
     toast(message, {
       undo: () => {
         const now = doc.text();
         // What was changed elsewhere since stays: the removal alone is taken back.
         const undone = now === after ? { text: before, kept: null } : rebase(after, now, before);
-        if (undone.kept !== null) toast(t.block.undoGone, { tone: "warning" });
+        if (undone.kept !== null) toast(t.undoGone, { tone: "warning" });
         else doc.setText(undone.text);
       },
     });
   });
 
   /* ── What the parts read ── each piece changes at its own pace (see `context.tsx`). */
-  const tools = useMemo(
-    (): PageTools => ({ t, doc, refresh, handlers, setUi, jump, run, assist, keepSuggestion, restoreMine, setEditing, setRenaming, removeWithUndo }),
-    [t, doc, refresh, handlers, setUi, jump, run, assist, keepSuggestion, restoreMine, removeWithUndo],
-  );
-  const suggested = suggestion && suggestion.after !== null && suggestion.after === state.revision && state.status === "saved" ? suggestion.start : null;
-  const marks = useMemo((): PageMarks => ({ editing, renaming, suggested }), [editing, renaming, suggested]);
+  const tools = useMemo((): PageTools => ({ t, doc, refresh, setUi, jump, reveal, addChapter, run, removeWithUndo }), [t, doc, refresh, setUi, jump, reveal, addChapter, run, removeWithUndo]);
   const saved = useMemo((): PageSaved => ({ artifact: a, revision: state.revision }), [a, state.revision]);
   const closeDrawer = useCallback(() => setUi({ drawer: null }), [setUi]);
 
   /* ── Rendering ── */
   /* A header this page cannot read: the text as it is, saved like any other edit, with the same word on how the
      saving stands (a silent failure here would lose the repair). */
-  if (!derived || !layout || !numbers)
+  if (!layout || !review)
     return (
       <div className="rp" ref={root}>
         {unreadable !== null ? (
@@ -483,7 +428,7 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
         )}
       </div>
     );
-  const { progress, review } = derived;
+  const progress = progressOf(review.outline);
   /* A run this page asked for one place (`Write: 3`, a paragraph) says that place; any other run (the first writing,
      `Write: empty`, one started elsewhere) is followed through the text: the next section still empty. */
   const target = busy && operation && !watched.done ? runTarget(asked, review.outline) : null;
@@ -499,12 +444,14 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
         {t.run.continue}
       </Button>
     ) : null;
+  /** The text by itself: no room for the side columns, or the person put them away. */
+  const alone = narrow || focused;
   const drawerOpen = (which: "contents" | "panel") => narrow && ui.drawer === which;
 
   return (
     // The root element is the same one in every state: its width (the breakpoint) is measured from the first render.
     <div className={clsx("rp", narrow && "is-narrow", busy && "is-busy")} ref={root}>
-      <ReportProvider page={{ tools, layout, numbers, review, marks, ui, saved, draft }}>
+      <ReportProvider page={{ tools, layout, review, ui, saved, editor }}>
         {ui.view === "print" ? (
           <PrintView />
         ) : (
@@ -538,7 +485,12 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
                   ) : null}
                 </div>
               ) : (
-                <SaveLine state={state} doc={doc} canEdit={canEdit} />
+                <EditorToolbar editor={editor}>
+                  <SaveLine state={state} doc={doc} canEdit={canEdit} />
+                  {narrow ? null : (
+                    <IconButton icon={PanelRightIcon} tip={focused ? editor.t.showPanels : editor.t.hidePanels} size="sm" className={focused ? "ed-tool" : "ed-tool is-on"} ariaPressed={!focused} onPress={() => setFocused(!focused)} />
+                  )}
+                </EditorToolbar>
               )}
               {busy && isOwner ? <span className="rp-bar__note muted">{t.run.waitEditing}</span> : null}
             </div>
@@ -558,8 +510,8 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
             ) : unwritten > 0 && !busy ? (
               <Callout title={t.run.notWritten(unwritten)} description={isOwner ? t.run.notWrittenText : undefined} actions={continueWriting} />
             ) : null}
-            <div className="rp-cols">
-              {narrow ? null : (
+            <div className={clsx("rp-cols", focused && "is-focused")}>
+              {alone ? null : (
                 <aside className="rp-side rp-side--toc">
                   <ReportContents writingIndex={writingIndex} />
                 </aside>
@@ -570,9 +522,9 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
                     <StepRail steps={steps} onOpenDoc={openDoc} />
                   </div>
                 ) : null}
-                <ReportDocument writingIndex={writingIndex} />
+                <ReportDocument />
               </div>
-              {narrow ? null : (
+              {alone ? null : (
                 <aside className="rp-side rp-side--panel" aria-label={t.panel.label}>
                   <ReportPanel />
                 </aside>

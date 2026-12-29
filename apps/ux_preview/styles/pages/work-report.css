@@ -1,14 +1,17 @@
-/* A report's page (features/work-report.js; design/04–17). Prefix rp-.
-   Wide (≥ 1280 px): contents · the document · one panel. Narrower: the document alone, with the contents and the panel
-   as drawers opened from a bar at the foot of the page. The document follows the theme while it is edited; print view
-   shows it on paper (tokens.css --paper-*), as the file will be. */
+/* A report's page (features/work-report.js; design/04–17). Prefix rp-. Its text is the document editor's (editor.css, ed-).
+   Wide (≥ 1280 px): one row of tools over the contents and the document, one panel beside them; the columns can be hidden.
+   Narrower: the document alone, with the contents and the panel as drawers opened from a bar at the foot of the page. The
+   document follows the theme while it is edited; print view shows it on paper (tokens.css --paper-*), as the file will be. */
 
 /* A gap the student fills in: marked by its words ("[CẦN BỔ SUNG: …]"), never by colour alone. */
 .rp-gap { padding: 1px 4px; border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--warning-soft-foreground); box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 
-.rp--wide { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: 24px; align-items: start; }
-.rp-main { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 860px; min-width: 0; margin: 0 auto; }
-.rp-rail { position: sticky; top: 12px; max-height: calc(100vh - 132px); overflow-y: auto; padding: 2px; scrollbar-width: thin; }
+.rp { display: flex; flex-direction: column; gap: 12px; width: 100%; max-width: 860px; min-width: 0; margin: 0 auto; }
+.rp--cols { display: grid; grid-template-columns: 208px minmax(0, 860px); justify-content: center; gap: 12px 20px; align-items: start; max-width: none; }
+.rp--cols > .ed-bar { grid-column: 1 / -1; }
+.rp-main { min-width: 0; }
+.rp-rail { position: sticky; top: 56px; max-height: calc(var(--frame-h) - 116px); overflow-y: auto; padding: 2px; scrollbar-width: thin; }
+.rp--cols:has(.ed-bar__row + .ed-bar__note) .rp-rail { top: 100px; max-height: calc(var(--frame-h) - 160px); }
 
 /* ───── Contents: every part with its number and its state (an icon, said in words to screen readers) ───── */
 .rp-toc__list { display: flex; flex-direction: column; gap: 1px; margin: 0; padding: 0; list-style: none; }
@@ -26,24 +29,18 @@
 .rp-state--done { color: var(--success-soft-foreground); }
 .rp-state .spinner { width: 12px; height: 12px; }
 
-/* ───── The line over the document: the run (Stop), what is left (Continue writing), or how it stands; saving at its end ───── */
-.rp-bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-height: 44px; padding: 6px 8px 6px 14px; border-radius: var(--radius-xl); background: var(--overlay); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); font-size: var(--text-sm); line-height: var(--leading-sm); }
-.rp-bar__text { display: inline-flex; align-items: center; flex: 1 1 200px; gap: 8px; min-width: 0; }
-/* The run's live line carries the chat's orbiting dots (chat.css .chat-think), in the same two tints. */
-.rp-bar__text--live { flex-basis: 220px; --think-a: oklch(calc(var(--accent-l) + 14%) calc(var(--accent-c) * 0.7) calc(var(--accent-h) - 85)); --think-b: var(--accent); }
-.rp-bar__text--live > .chat-think { --d: 8px; margin: 0 2px; }
-.rp-bar__text > .i { flex: none; color: var(--muted); }
-.rp-bar__text--quiet { color: var(--muted); }
-.rp-bar__text--bad, .rp-bar__text--bad > .i { color: var(--danger-soft-foreground); }
-.rp-bar__now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.rp-bar__count { flex: none; color: var(--muted); white-space: nowrap; }
-.rp-bar > .button { flex: none; }
-.rp-saved { display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto; padding-right: 6px; font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
+.rp-toc__count { margin: 8px 0 0; padding: 0 8px; font-size: var(--text-xs); color: var(--muted); }
+
+/* ───── In the row over the document: the run's live step, how the saving stands ───── */
+.rp-live { display: inline-flex; align-items: center; flex: 1 1 220px; gap: 10px; min-width: 0; --think-a: oklch(calc(var(--accent-l) + 14%) calc(var(--accent-c) * 0.7) calc(var(--accent-h) - 85)); --think-b: var(--accent); }
+.rp-live > .chat-think { --d: 8px; }
+.rp-live__now { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-saved { display: inline-flex; align-items: center; gap: 6px; flex: none; min-width: 84px; padding: 0 6px; font-size: var(--text-xs); color: var(--muted); white-space: nowrap; }
 .rp-saved .i { color: var(--success-soft-foreground); }
 .rp-saved .spinner { width: 11px; height: 11px; }
 
 /* ───── The document ───── */
-.rp-doc { display: flex; flex-direction: column; gap: 28px; min-width: 0; padding: 40px 56px 48px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); outline: none; }
+.rp-doc { display: flex; flex-direction: column; gap: 28px; min-width: 0; padding: 40px 48px 48px; border-radius: var(--radius-2xl); background: var(--surface); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); outline: none; }
 .rp-body { display: flex; flex-direction: column; gap: 8px; min-width: 0; font-family: var(--rp-font); font-size: 16px; line-height: max(1.4, var(--rp-line)); overflow-wrap: anywhere; }
 /* The cover in short. */
 .rp-cover { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px; border-radius: var(--radius-xl); background: var(--surface-secondary); font-family: var(--rp-font); text-align: center; scroll-margin-top: 64px; }
@@ -67,40 +64,15 @@
 .rp-front__part { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 4px 16px; align-items: start; padding: 8px 0; border-bottom: 1px solid var(--separator); scroll-margin-top: 64px; }
 .rp-front__name { margin: 0; padding-top: 5px; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
 .rp-front__note { margin: 0; padding: 5px 0; font-family: var(--font-sans); font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
-.rp-front__part .rp-block { font-family: var(--rp-font); font-size: 15px; line-height: 1.5; }
-.rp-front__part .rp-p { text-indent: 0; }
-.rp-abbr { display: grid; gap: 2px; margin: 0; }
-.rp-abbr > div { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; }
-.rp-abbr dt { font-weight: var(--weight-semibold); }
-.rp-abbr dd { margin: 0; }
-/* Headings: the number is computed, the name is the control (click to rename). */
-.rp-sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; scroll-margin-top: 64px; }
-.rp-sec--l1 { margin-top: 28px; }
-.rp-sec--l2 { margin-top: 12px; }
-.rp-sec--l3 { margin-top: 6px; }
+.rp-front__part .ed-host { padding: 3px 0; font-family: var(--rp-font); font-size: 15px; line-height: 1.5; }
+/* What an empty front part says is a gap, as print and files show it. */
+.rp-front__part:is(#rp-f-declaration, #rp-f-acknowledgements, #rp-f-summary) .ed-p--start.is-empty::before { color: var(--warning-soft-foreground); }
+.rp-sec { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-top: 28px; scroll-margin-top: 72px; }
 .rp-head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
-.rp-h { flex: 1 1 auto; min-width: 0; margin: 0; font-weight: var(--weight-semibold); outline: none; }
-.rp-h--1 { font-size: 20px; line-height: 28px; text-align: center; text-transform: uppercase; }
-.rp-h--2 { font-size: 17px; line-height: 26px; }
-.rp-h--3 { font-size: 16px; line-height: 24px; font-style: italic; }
+.rp-h { flex: 1 1 auto; min-width: 0; margin: 0; font-size: 20px; line-height: 28px; font-weight: var(--weight-semibold); text-align: center; text-transform: uppercase; outline: none; }
 .rp-h:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-sm); }
-.rp-h__btn { display: inline; margin: -2px -4px; padding: 2px 4px; border-radius: var(--radius-sm); font: inherit; color: inherit; text-align: inherit; text-transform: inherit; cursor: text; transition: background-color var(--dur-fast); }
-.rp-h__btn:hover { background: var(--surface-secondary); }
-.rp-h__btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.rp-h__input { width: 100%; height: auto; min-height: 36px; font: inherit; text-transform: none; text-align: left; }
 .rp-head .button { flex: none; font-family: var(--font-sans); }
-/* Blocks: click the text to edit it; the pencil is the keyboard's way in. */
-.rp-block { position: relative; margin: 0 -8px; padding: 4px 36px 4px 8px; border-radius: var(--radius-md); scroll-margin-top: 64px; transition: background-color var(--dur-fast); }
-.rp-block[data-act] { cursor: text; }
-.rp-block[data-act]:hover { background: var(--surface-secondary); }
-.rp-block__edit { position: absolute; top: 3px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); color: var(--muted); opacity: 0; transition: opacity var(--dur-fast), background-color var(--dur-fast); }
-.rp-block:hover > .rp-block__edit, .rp-block__edit:focus-visible { opacity: 1; }
-.rp-block__edit:hover { background: var(--default); color: var(--foreground); }
-.rp-block__edit:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-@media (hover: none) { .rp-block__edit { opacity: 1; } }
-.rp-block.is-changed { background: color-mix(in oklab, var(--accent) 6%, var(--surface)); box-shadow: inset 2px 0 0 var(--accent); border-radius: var(--radius-md) var(--radius-md) 0 0; }
-.rp-block.is-busy { opacity: .6; }
-.rp-block__wait { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-family: var(--font-sans); font-size: var(--text-sm); color: var(--muted); }
+/* Blocks as print view and the reference list have them. */
 .rp-p { margin: 0; text-align: justify; text-indent: 1.5em; hyphens: manual; }
 .rp-p:has(> .rp-gap:only-child) { text-indent: 0; text-align: left; }
 .rp-list { margin: 0; padding-left: 2em; }
@@ -117,31 +89,10 @@ ol.rp-list { list-style: decimal; }
 .rp-pic--none { background: var(--warning-soft); color: var(--warning-soft-foreground); }
 .rp-refs { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .rp-ref { display: grid; grid-template-columns: 2.4em minmax(0, 1fr); gap: 6px; }
-/* The assistant's version of a paragraph waits for a decision. */
-.rp-pending { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: -6px -8px 6px; padding: 6px 8px 6px 12px; border-radius: 0 0 var(--radius-md) var(--radius-md); background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); font-family: var(--font-sans); font-size: var(--text-sm); line-height: var(--leading-sm); }
-.rp-pending__label { display: inline-flex; align-items: center; gap: 6px; font-weight: var(--weight-medium); color: var(--accent-soft-foreground); }
-/* A section with nothing yet; a section being written; the quiet Add at a section's end. */
-.rp-empty { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: var(--radius-md); box-shadow: inset 0 0 0 1px var(--separator); font-family: var(--font-sans); font-size: var(--text-sm); color: var(--muted); }
 .rp-writing { display: flex; flex-direction: column; gap: 10px; padding: 8px 0; }
-.rp-more { font-family: var(--font-sans); }
-@media (hover: hover) { .rp-more { opacity: 0; transition: opacity var(--dur-fast); } .rp-sec:hover > .rp-more, .rp-more:focus-within { opacity: 1; } }
-/* A block open for editing: its text, the assistant's actions (a paragraph), then what else can be done with it. */
-.rp-block.is-editing { display: flex; flex-direction: column; gap: 8px; margin: 4px -10px; padding: 10px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); cursor: default; font-family: var(--font-sans); font-size: var(--text-sm); line-height: var(--leading-sm); }
-.rp-block.is-editing:focus-within { box-shadow: inset 0 0 0 1px var(--focus), 0 0 0 3px var(--focus-halo); }
-.rp-block.is-editing .field { margin: 0; }
-.textarea.rp-edit { min-height: 72px; padding: 2px; border-radius: var(--radius-sm); background: transparent; box-shadow: none; font-family: var(--rp-font, inherit); font-size: 16px; line-height: 1.5; resize: none; overflow: hidden; }
-.textarea.rp-edit:focus, .textarea.rp-edit:focus-visible { outline: none; box-shadow: none; }
-.textarea.rp-edit--code { font-family: var(--font-mono); font-size: 13px; line-height: 19px; white-space: pre; overflow-x: auto; }
-.rp-edit__row { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; min-width: 0; }
-.rp-edit__hint { font-size: var(--text-xs); color: var(--muted); }
-.rp-edit__file { display: inline-flex; align-items: center; gap: 6px; min-width: 0; margin-right: 4px; color: var(--muted); }
-.rp-assist { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 4px; padding: 4px 6px; border-radius: var(--radius-lg); background: var(--surface-secondary); }
-.rp-assist__icon { flex: none; margin: 0 4px; color: var(--muted); }
-.rp-tedit { display: grid; gap: 4px; padding: 2px; overflow-x: auto; }
-.rp-tedit__head { font-weight: var(--weight-semibold); background: var(--surface-secondary); }
 
 /* ───── The panel: Check · Cover · Layout · References · Versions ───── */
-.rp-panel.split__panel { width: 392px; animation: none; }
+.rp-panel.split__panel { width: 372px; animation: none; }
 .rp-tabs { flex: none; margin: 0; padding: 0 16px; background: none; max-width: 100%; box-shadow: inset 0 -1px 0 var(--separator); }
 .rp-tabs .tabs__list { gap: 14px; }
 .rp-tabs .tabs__tab { height: 44px; font-size: var(--text-sm); }
@@ -151,20 +102,18 @@ ol.rp-list { list-style: decimal; }
 .rp-panel--drawer .rp-pane { padding: 16px 0 0; overflow: visible; }
 .rp-pane__title { margin: 0; font-size: var(--text-lg); line-height: var(--leading-lg); font-weight: var(--weight-semibold); }
 .rp-pane__lead { margin: -8px 0 0; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
-.rp-pane__sub { margin: 8px 0 -4px; font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); color: var(--muted); }
 .rp-pane__empty { margin: 0; font-size: var(--text-sm); color: var(--muted); }
-.rp-checks { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.rp-check { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 12px; border-radius: var(--radius-xl); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); text-align: left; color: var(--foreground); transition: background-color var(--dur-fast), box-shadow var(--dur-fast); }
-.rp-check:hover { background: var(--surface-secondary); box-shadow: inset 0 0 0 1px var(--border-secondary); }
-.rp-check:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
-.rp-check__icon { flex: none; margin-top: 2px; color: var(--warning-soft-foreground); }
-.rp-check__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.rp-check__title { font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
-.rp-check__detail { font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); overflow-wrap: anywhere; }
-.rp-check__go { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: var(--text-sm); font-weight: var(--weight-medium); }
-.rp-kept { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
-.rp-kept li { display: flex; align-items: flex-start; gap: 8px; }
-.rp-kept .i { flex: none; margin-top: 2px; color: var(--success-soft-foreground); }
+.rp-group { display: flex; flex-direction: column; gap: 2px; }
+.rp-group__head { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: var(--text-sm); line-height: var(--leading-sm); font-weight: var(--weight-semibold); }
+.rp-group__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rp-group__n { flex: none; font-weight: var(--weight-regular); color: var(--muted); }
+.rp-checks { display: flex; flex-direction: column; margin: 0 -8px; padding: 0; list-style: none; }
+.rp-check { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 32px; padding: 0 8px; border-radius: var(--radius-md); font-size: var(--text-sm); line-height: var(--leading-sm); text-align: left; color: var(--muted); transition: background-color var(--dur-fast), color var(--dur-fast); }
+.rp-check:hover { background: var(--surface-secondary); color: var(--foreground); }
+.rp-check:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.rp-check__icon { flex: none; color: var(--warning-soft-foreground); }
+.rp-check__line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (pointer: coarse) { .rp-check { min-height: var(--touch-min); } }
 .rp-form { display: flex; flex-direction: column; gap: 12px; }
 .rp-form .field { margin: 0; }
 .rp-stus { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
@@ -261,14 +210,15 @@ ol.rp-list { list-style: decimal; }
   .rp-cover__row { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .rp-front__part { grid-template-columns: minmax(0, 1fr); }
   .rp-front__name { padding-top: 0; }
-  .rp-h--1 { font-size: 18px; line-height: 26px; }
+  .rp-h { font-size: 18px; line-height: 26px; }
   .rp-p { text-align: left; }
-  .rp-bar { padding: 8px 10px; }
-  .rp-bar__now { white-space: normal; }
+  .rp-live__now { white-space: normal; }
+  .rp-saved#rp-saved { min-width: 0; padding: 0 4px; }
+  #rp-saved > span:not(.spinner) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .rp-print { padding: 8px; gap: 10px; }
   .rp-pages { gap: 10px; }
   .rp-set { grid-template-columns: minmax(0, 1fr) 190px; }
   .rp-table { display: block; overflow-x: auto; }
   .rp-sheet .rp-table { display: table; }
 }
-@media (prefers-reduced-motion: reduce) { .rp-block, .rp-block__edit, .rp-toc__btn, .rp-more { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .rp-toc__btn, .rp-check { transition: none; } }
