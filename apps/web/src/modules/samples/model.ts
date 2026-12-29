@@ -4,6 +4,7 @@
  */
 import { samplesText } from "@/i18n/messages/samples";
 import { textOf } from "@/lib/i18n";
+import { kindTone, type TemplateTone } from "@/modules/templates/tones";
 
 import type { Sample, SampleKind } from "./api";
 
@@ -12,6 +13,12 @@ export function quizSetup(s: Sample): string {
   const t = textOf(samplesText).setup;
   const { questionCount, difficulty, timeLimitMinutes } = s.outline ?? {};
   return [questionCount ? t.questions(questionCount) : "", difficulty ? t.level[difficulty] : "", timeLimitMinutes ? t.minutes(timeLimitMinutes) : ""].filter(Boolean).join(", ");
+}
+
+/** A sample's colour: its kind's, as Work wears it. A timed quiz is an exam. */
+export function sampleTone(s: Sample): TemplateTone {
+  if (s.kind === "QUIZ") return s.outline?.timeLimitMinutes ? "purple" : kindTone("QUIZ");
+  return s.kind === "REPORT" ? kindTone("DRAFT") : "teal";
 }
 
 /** The first part of a location ("Trang 5 · Điều 18"), inside a sentence: "trang 5". */

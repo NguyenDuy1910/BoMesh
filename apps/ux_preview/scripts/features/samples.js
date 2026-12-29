@@ -6,7 +6,7 @@
    - New chat (`home`): nothing of one's own yet → three real results, a question answered right on its card; only samples
      tried → their own file next, with the sample's settings; own work → New chat as it is, with a quiet "See samples".
    - Empty member screens (`empty`): what the feature gives, one or two results, "Try a sample" and the own-file action.
-   - `/samples` (every sample, by kind) and `/samples/:sample` (the result beside its document, the cited passage marked and
+   - `/samples` (every sample, by kind: a picture of the result in its kind's colour) and `/samples/:sample` (the result beside its document, the cited passage marked and
      following the question or citation in focus; on a small screen the document is a bottom sheet).
    - "Use my file": the file first (one press), then the sign-in gate, then New chat in the sample's mode with the file
      attached and the prompt ready to send. "Make it again": the document is copied to My files and the prompt sent.
@@ -20,6 +20,7 @@
   const KINDS = [['quiz', () => L('Practice', 'Luyện tập')], ['answer', () => L('Ask', 'Hỏi')], ['report', () => L('Report', 'Báo cáo')]];
   const kindLabel = k => KINDS.find(x => x[0] === k)[1]();
   const LEVEL = { EASY: () => L('easy', 'mức dễ'), BALANCED: () => L('balanced', 'mức vừa'), HARD: () => L('hard', 'mức khó') };
+  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
   const all = () => D.samples || [];
   const byId = id => all().find(s => s.id === id);
   const href = s => '/samples/' + s.id;
@@ -63,12 +64,27 @@
       ${done ? feedback(q, pick) : ''}
       <div class="smp-card__foot"><span>${esc(L(`Question 1 of ${s.questions.length}, from `, `Câu 1/${s.questions.length}, từ `))}${own(s.source.name)}</span>${openLink(s, L('Take it all', 'Làm cả đề'))}</div></article>`;
   }
-  const answerCard = (s, plain) => `<article class="smp-card">${plain ? '' : head(s)}<h3 class="smp-card__title" translate="no">${esc(s.preview.prompt)}</h3><p class="smp-card__text" translate="no">${esc(s.preview.text)} <span class="cite cite--static" aria-hidden="true">1</span></p><div class="smp-card__foot">${own(`${s.source.name}, ${s.preview.location}`)}${openLink(s, L('Open', 'Mở'))}</div></article>`;
+  const answerCard = s => `<article class="smp-card">${head(s)}<h3 class="smp-card__title" translate="no">${esc(s.preview.prompt)}</h3><p class="smp-card__text" translate="no">${esc(s.preview.text)} <span class="cite cite--static" aria-hidden="true">1</span></p><div class="smp-card__foot">${own(`${s.source.name}, ${s.preview.location}`)}${openLink(s, L('Open', 'Mở'))}</div></article>`;
   const sheet = s => `<span class="smp-sheet" aria-hidden="true" translate="no"><b>${esc(s.title)}</b>${s.preview.text.split('\n').map(x => `<span>${esc(x)}</span>`).join('')}</span>`;
-  const reportCard = (s, plain) => `<article class="smp-card">${plain ? '' : head(s)}<div class="smp-report">${sheet(s)}<div class="smp-report__body"><h3 class="smp-card__title" translate="no">${esc(s.title)}</h3><p class="smp-card__text smp-card__text--muted" translate="no">${esc(s.desc)}</p><div class="smp-card__foot"><span>Word, PDF</span>${openLink(s, L('Open', 'Mở'))}</div></div></div></article>`;
-  const quizCard = (s, plain) => `<article class="smp-card">${plain ? '' : head(s)}<h3 class="smp-card__title" translate="no">${esc(s.title)}</h3><p class="smp-card__text smp-card__text--muted">${esc(setup(s))}</p><div class="smp-card__foot">${own(s.source.name)}${openLink(s, L('Take it', 'Làm thử'))}</div></article>`;
-  /** `plain`: the page around it already says that it is a sample, and of which kind. */
-  const card = (s, plain = false) => (s.kind === 'answer' ? answerCard : s.kind === 'report' ? reportCard : quizCard)(s, plain);
+  const reportCard = s => `<article class="smp-card">${head(s)}<div class="smp-report">${sheet(s)}<div class="smp-report__body"><h3 class="smp-card__title" translate="no">${esc(s.title)}</h3><p class="smp-card__text smp-card__text--muted" translate="no">${esc(s.desc)}</p><div class="smp-card__foot"><span>Word, PDF</span>${openLink(s, L('Open', 'Mở'))}</div></div></div></article>`;
+  const quizCard = s => `<article class="smp-card">${head(s)}<h3 class="smp-card__title" translate="no">${esc(s.title)}</h3><p class="smp-card__text smp-card__text--muted">${esc(setup(s))}</p><div class="smp-card__foot">${own(s.source.name)}${openLink(s, L('Take it', 'Làm thử'))}</div></article>`;
+  const card = s => (s.kind === 'answer' ? answerCard : s.kind === 'report' ? reportCard : quizCard)(s);
+
+  /* ═══════════════ A sample as a picture (/samples) ═══════════════ */
+  /** One colour per kind, as Work and the quick starts wear them; a timed quiz is an exam. */
+  const toneOf = s => (s.kind === 'answer' ? 'teal' : s.kind === 'report' ? 'blue' : s.outline.minutes ? 'purple' : 'amber');
+  const lines = (widths, cited = []) => widths.map((w, i) => `<i style="width:${w}%"${cited.includes(i) ? ' class="is-cited"' : ''}></i>`).join('');
+  /** The result itself, cropped: a quiz's first question, an answer over the page it comes from, a report's first pages. */
+  function scene(s) {
+    if (s.kind === 'quiz') {
+      const q = s.questions[0], m = s.outline.minutes;
+      return `<div class="smp-slip smp-slip--quiz"><div class="smp-slip__top"><span class="smp-slip__steps">${s.questions.map(() => '<i></i>').join('')}</span>${m ? `<span class="smp-slip__time">${m}:00</span>` : ''}</div><p class="smp-slip__q">${esc(q.q)}</p>${q.options.slice(0, 2).map((o, i) => `<div class="smp-slip__opt"><b>${KEYS[i]}</b><span>${esc(o)}</span></div>`).join('')}</div>`;
+    }
+    if (s.kind === 'answer') return `<div class="smp-leaf smp-leaf--source">${esc(cap(s.preview.location))}${lines([100, 100, 100, 100, 100, 100, 100, 100], [2, 3, 4])}</div><div class="smp-slip smp-slip--answer"><p>${esc(s.preview.text)}</p></div>`;
+    return `<div class="smp-pages"><div class="smp-leaf">${s.preview.text.split('\n').map((x, i) => `<span class="smp-leaf__line"><b>${i + 1}</b><span>${esc(x)}</span></span>`).join('')}${lines([92, 100, 78])}</div><div class="smp-leaf smp-leaf--cover"><i style="width:54%"></i><b>${esc(s.title)}</b><i style="width:40%"></i><i style="width:48%"></i></div><div class="smp-leaf">${lines([60, 100, 94])}<div class="smp-leaf__table">${'<i></i>'.repeat(12)}</div>${lines([100, 82])}</div></div>`;
+  }
+  const facts = s => (s.kind === 'quiz' ? setup(s) : s.kind === 'answer' ? `${s.source.name}, ${s.preview.location}` : L(`${s.report.pages.length} pages, Word and PDF`, `${s.report.pages.length} trang, Word và PDF`));
+  const tile = s => `<article class="smp-tile" style="--tone:var(--tone-${toneOf(s) === 'purple' ? 'violet' : toneOf(s)});--tone-bg:var(--tone-${toneOf(s)}-bg);--tone-fg:var(--tone-${toneOf(s)}-fg)"><div class="smp-cover" aria-hidden="true" translate="no">${scene(s)}</div><div class="smp-tile__body"><h3 class="smp-tile__title" translate="no"><a href="#${href(s)}">${esc(s.kind === 'answer' ? s.preview.prompt : s.title)}</a></h3><p class="smp-tile__facts">${esc(facts(s))}</p></div></article>`;
   /** How a sample was set up: "5 questions, easy", "15 questions, balanced, 30 minutes". */
   const setup = s => (s.kind === 'quiz' ? [L(`${s.questions.length} questions`, `${s.questions.length} câu`), LEVEL[s.outline.difficulty](), s.outline.minutes && L(`${s.outline.minutes} minutes`, `${s.outline.minutes} phút`)].filter(Boolean).join(', ') : '');
   A['smp-pick'] = el => {
@@ -225,11 +241,11 @@
 
   /* ═══════════════ /samples ═══════════════ */
   P.samples = () => {
-    pageHeader({ title: L('Samples', 'Mẫu') });
+    pageHeader({ title: L('Samples', 'Mẫu'), actions: btn(L('Use my own document', 'Dùng tài liệu của tôi'), { v: 'primary', size: 'sm', act: 'smp-own' }) });
     return `<div class="page">${gate({
-      loading: () => skelCards(6),
+      loading: () => `<div class="smp-tiles" aria-busy="true">${'<div class="smp-tile"><span class="skeleton smp-tile__skel"></span><span class="skeleton"></span></div>'.repeat(6)}</div>`,
       empty: () => emptyState({ icon: 'file-text', title: L('No samples here', 'Chưa có mẫu nào'), desc: L('Start with your own document in New chat.', 'Bạn có thể bắt đầu với tài liệu của mình trong Trò chuyện mới.'), actions: btn('New chat', { v: 'primary', act: 'chat-new' }), boxed: true }),
-      ok: () => `<div class="smp-kinds">${KINDS.map(([k]) => { const items = all().filter(s => s.kind === k); return items.length ? `<section class="section" aria-labelledby="smp-k-${k}"><div class="section__header"><h2 class="section__title" id="smp-k-${k}">${esc(kindLabel(k))}</h2></div><div class="smp-grid">${items.map(s => card(s, true)).join('')}</div></section>` : ''; }).join('')}</div>`,
+      ok: () => `<div class="smp-kinds">${KINDS.map(([k]) => { const items = all().filter(s => s.kind === k); return items.length ? `<section class="section" aria-labelledby="smp-k-${k}"><div class="section__header"><h2 class="section__title" id="smp-k-${k}">${esc(kindLabel(k))}</h2></div><div class="${cx('smp-tiles', items.length === 2 && 'smp-tiles--wide')}">${items.map(tile).join('')}</div></section>` : ''; }).join('')}</div>`,
     })}</div>`;
   };
 

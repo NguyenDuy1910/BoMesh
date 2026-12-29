@@ -191,6 +191,10 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
 .topbar__global { display: flex; align-items: center; gap: 2px; }
 /* The separator belongs to the actions (their trailing edge), so the global controls keep their box when actions arrive. */
 .topbar__actions:has(+ .topbar__global) { padding-right: 10px; box-shadow: inset -1px 0 0 var(--separator); }
+@container app (min-width: 1024px) {
+  /* A visitor has no inbox and search is in the sidebar: nothing follows to set the actions apart from. */
+  .topbar__actions:has(+ .topbar__global > .topbar-search:only-child) { padding-right: 0; box-shadow: none; }
+}
 .topbar-bell { position: relative; }
 .topbar-bell[aria-expanded="true"] { --button-fg: var(--foreground); background: var(--default); }
 /* Unread: a dot on the bell's shoulder, never over the bell. The number is in its name and in the Inbox. */

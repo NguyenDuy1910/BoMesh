@@ -44,14 +44,13 @@ function OpenLink({ sample, label }: { sample: Sample; label: string }) {
   );
 }
 
-/** A sample as a card: what kind of result it is, a piece of the result itself, and the way in (the whole card opens it).
- *  `plain`: the page around it already says that it is a sample, and of which kind. */
-export function SampleCard({ sample: s, plain }: { sample: Sample; plain?: boolean }) {
+/** A sample as a card: what kind of result it is, a piece of the result itself, and the way in (the whole card opens it). */
+export function SampleCard({ sample: s }: { sample: Sample }) {
   const t = useMessages(samplesText).card;
   if (s.kind === "REPORT")
     return (
       <article className="smp-card">
-        {plain ? null : <CardHead sample={s} />}
+        <CardHead sample={s} />
         <div className="smp-report">
           {/* The report's first page, small: its title and the chapters named in it. */}
           <span className="smp-sheet" aria-hidden translate="no">
@@ -76,7 +75,7 @@ export function SampleCard({ sample: s, plain }: { sample: Sample; plain?: boole
   const quiz = s.kind === "QUIZ";
   return (
     <article className="smp-card">
-      {plain ? null : <CardHead sample={s} />}
+      <CardHead sample={s} />
       <h3 className="smp-card__title" translate="no">
         {quiz ? s.displayName : s.preview?.prompt || s.displayName}
       </h3>

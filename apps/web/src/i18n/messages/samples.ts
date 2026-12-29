@@ -26,6 +26,7 @@ const vi = {
     right: "Đúng rồi",
     wrong: ({ letter }: { letter: string }) => `Chưa đúng. Đáp án là ${letter}.`,
     formats: "Word, PDF",
+    report: ({ pages }: { pages: number }) => `${fmtNum(pages)} trang, Word và PDF`,
     /** An accessible name: what opens. */
     named: ({ action, title }: { action: string; title: string }) => `${action}: ${title}`,
   },
@@ -139,6 +140,7 @@ export const samplesText = defineMessages(vi, {
     right: "That’s right",
     wrong: ({ letter }) => `Not quite. The answer is ${letter}.`,
     formats: "Word, PDF",
+    report: ({ pages }) => `${fmtNum(pages)} pages, Word and PDF`,
     named: ({ action, title }) => `${action}: ${title}`,
   },
   home: {
