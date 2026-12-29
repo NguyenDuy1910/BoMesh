@@ -82,7 +82,7 @@
 /* Phones: the page's own search replaces the top row's global search button. */
 @container app (max-width: 640px) {
   .work-card { min-height: 148px; }
-  .topbar__actions .work-search { width: 150px; max-width: 40cqi; }
+  .topbar__actions .work-search { width: 150px; max-width: 36cqi; }
   .topbar__inner:has(.work-search) .topbar-search { display: none; }
 }
 

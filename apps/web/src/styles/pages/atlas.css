@@ -209,7 +209,7 @@
   /* Tools span the top; the count and Go to give way to the search. */
   .atlas-toolbar { left: 8px; right: 8px; top: 8px; }
   .atlas-toolbar__search { width: auto; flex: 1 1 auto; min-width: 0; }
-  .atlas-toolbar__count, .atlas-toolbar [data-menu="atlas-goto"] { display: none; }
+  .atlas-toolbar__count, .atlas-toolbar .atlas-goto--places { display: none; }
   .atlas-legend { display: none; }
   .atlas-zoom { right: 8px; bottom: 8px; }
   .atlas-zoom__level { min-width: 44px; }

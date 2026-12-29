@@ -182,6 +182,15 @@ How every page loads; the web follows the same contract (`apps/web`: `.appear` i
 
 Check: a PerformanceObserver `layout-shift` reading over a page's first load shows no shift on New chat (every job), Work and Practice.
 
+### Room to fit
+
+Checked at 320, 390, 768, 1024 (beside the sidebar) and 1440 px, menus and dialogs open.
+
+- An admin page responds to its own width, not the window's (`.page--admin` is the `admin` container, `.page--studio` also `studio`): beside the sidebar at 1024 it has ~780 px, so figures go two by two and Documents drops Publication and Classification.
+- In a field with a fixed part (`.set-url`, `.pf-prefix`) the host is cut, never what is typed.
+- ⋯ alone sits beside its title; a labelled action takes its own row on a phone.
+- A submenu opens in place here; on the web beside its row, or under it on a phone (`SubmenuPopover`).
+
 ## Layout — `styles/layout.css`
 
 HeroUI CRM shell (AppShell): sidebar + main. The sidebar sits on the background; main is a 48 px CompactHeader top row over pages on the same background with surface cards.

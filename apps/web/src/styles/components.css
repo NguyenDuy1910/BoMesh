@@ -210,6 +210,7 @@ input[type="radio"]:focus-visible + .radio__control { box-shadow: 0 0 0 2px var(
 /* Search field (SearchInput) — 320 px toolbar width; sm = 32 px. */
 .search-input { width: 100%; max-width: 320px; min-width: 0; }
 .search-input--full { max-width: none; }
+@container app (max-width: 679px) { .toolbar > .search-input { max-width: none; } }
 .search-input .search-field__group { width: 100%; }
 .search-input--sm .search-field__group { height: 32px; font-size: 13px; }
 .search-input--sm .search-field__input { font-size: 13px; }
@@ -360,6 +361,8 @@ input[type="radio"]:focus-visible + .radio__control { box-shadow: 0 0 0 2px var(
 .menu-item__trail, .menu-item__meta { margin-left: auto; color: var(--muted); }
 .menu-item__meta { font-size: 12px; white-space: nowrap; }
 .menu-item > svg.i { color: var(--muted); }
+/* Room for a submenu row's chevron, which sits over the row's end. */
+.menu-item:has(> .menu-item__indicator--submenu) { padding-inline-end: 28px; }
 /* Selection check trails the item in the accent (preview `.menu-item__check`), section labels and inset separators. */
 .menu-item:has(.menu-item__indicator:not(.menu-item__indicator--submenu)) { padding-inline-start: 10px; }
 .menu-item__indicator:not(.menu-item__indicator--submenu) { position: static; transform: none; translate: none; order: 99; margin-left: auto; width: 16px; height: 16px; color: var(--accent-soft-foreground); }

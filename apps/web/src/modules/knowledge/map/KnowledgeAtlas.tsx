@@ -514,7 +514,7 @@ export function KnowledgeAtlas({ onStats }: { onStats?: (s: AtlasStats) => void 
             }}
           />
           <Dropdown>
-            <Button size="sm" variant="ghost" className="atlas-goto">
+            <Button size="sm" variant="ghost" className="atlas-goto atlas-goto--places">
               {tm.atlas.goTo}
               <ChevronDown className="i i-sm" aria-hidden />
             </Button>

@@ -4,6 +4,7 @@ import { Dropdown, Label, Separator } from "@heroui/react";
 import { Folder, FolderPlus, MoreHorizontal, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
 import type { Key } from "react";
 
+import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { IconButton } from "@/components/ui/IconButton";
 import { projectsText } from "@/i18n/messages/projects";
 import { resourceId } from "@/lib/api/client";
@@ -89,7 +90,7 @@ function ConversationMenuItems({ conversation, title }: { conversation: Conversa
               <Label className="grow">{move}</Label>
               <Dropdown.SubmenuIndicator />
             </Dropdown.Item>
-            <Dropdown.Popover>
+            <SubmenuPopover>
               <Dropdown.Menu aria-label={move} onAction={onAction}>
                 {others.map(({ project }) => (
                   <Dropdown.Item key={project.id} id={`move:${project.id}`} textValue={project.displayName}>
@@ -110,7 +111,7 @@ function ConversationMenuItems({ conversation, title }: { conversation: Conversa
                   </Dropdown.Item>
                 ) : null}
               </Dropdown.Menu>
-            </Dropdown.Popover>
+            </SubmenuPopover>
           </Dropdown.SubmenuTrigger>
         ) : null}
       </Dropdown.Section>

@@ -209,3 +209,8 @@ button.quiz-src:focus-visible, button.chat-source:focus-visible, .cite--go:focus
   .smp-result .quiz-mbar { margin: 16px -16px -16px; border-radius: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .smp-opt, .smp-slip, .smp-leaf { transition: none; } .smp-tile:hover :is(.smp-slip, .smp-leaf--cover) { transform: none; } }
+
+@container app (max-width: 374px) {
+  .smp-head__acts > .button:not(.button--icon-only) { padding-inline: 10px; font-size: var(--text-sm); }
+  .smp-head__acts > .smp-show-source > svg { display: none; }
+}

@@ -225,8 +225,9 @@
 }
 /* Phones: one pane at a time — the tree, or the picked concept with Back. */
 @container app (max-width: 679px) {
-  .tx-scheme { flex-wrap: wrap; }
-  .tx-scheme__acts { width: 100%; }
+  /* Its buttons take a row of their own; ⋯ alone stays beside the name. */
+  .tx-scheme:has(> .tx-scheme__acts > .button:not(.button--icon-only)) { flex-wrap: wrap; }
+  .tx-scheme__acts:has(> .button:not(.button--icon-only)) { width: 100%; }
   .tx-scheme__acts > .button:not(.button--icon-only) { flex: 1 1 auto; }
   .tx-panes { grid-template-columns: minmax(0, 1fr); }
   .tx-side { position: static; max-height: none; }

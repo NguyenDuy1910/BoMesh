@@ -548,3 +548,6 @@
 .ask-panel .chat-dock { padding: 0 12px 12px; }
 .ask-panel .chat-actions { display: none; }
 @container app (max-width: 1023px) { .ask-panel__wide { display: none; } }
+
+/* The narrowest phones: the title keeps the room of the mode's chip. */
+@container app (max-width: 374px) { .chat-mode-chip { display: none; } }

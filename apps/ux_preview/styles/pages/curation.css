@@ -322,6 +322,8 @@
 }
 @container app (max-width: 1023px) {
   .cur-split { grid-template-columns: 260px minmax(0, 1fr); }
+}
+@container studio (max-width: 999px) {
   /* All: Publication and Classification give way (Name, Processing and the row's fix stay). */
   .cur-all .table__column:nth-child(4), .cur-all .table__cell:nth-child(4), .cur-all .table__column:nth-child(5), .cur-all .table__cell:nth-child(5) { display: none; }
   .cur-all .table__column:nth-child(7) { width: 144px; }

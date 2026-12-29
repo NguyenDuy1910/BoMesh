@@ -21,6 +21,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -196,13 +197,13 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
                   <Settings className="i" aria-hidden />
                   <Label className="grow">{t.manageMore}</Label>
                 </Dropdown.Item>
-                <Dropdown.Popover>
+                <SubmenuPopover>
                   <Dropdown.Menu aria-label={t.manage}>
                     {manageSection}
                     {manage.length && archive ? <Separator /> : null}
                     {archiveSection}
                   </Dropdown.Menu>
-                </Dropdown.Popover>
+                </SubmenuPopover>
               </Dropdown.SubmenuTrigger>
             </>
           ) : (

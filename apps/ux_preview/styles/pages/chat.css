@@ -552,3 +552,6 @@
   .wk-tabs { padding: 0 8px; }
   .wk-legend { flex-wrap: wrap; }
 }
+
+/* The narrowest phones: the title keeps the room of the mode's chip. */
+@container app (max-width: 374px) { .chat-mode-chip { display: none; } }

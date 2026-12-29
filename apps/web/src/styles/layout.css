@@ -285,6 +285,7 @@ a.topbar__crumb:focus-visible { outline: 2px solid var(--focus); outline-offset:
   .topbar__actions:has(+ .topbar__global) { padding-right: 8px; margin-right: -4px; }
   .auth__form { padding: 16px 20px; }
 }
+@container app (max-width: 374px) { .topbar__actions .button:not(.button--icon-only, :has(> svg)) { padding: 0 10px; font-size: var(--text-xs); } }
 @container app (max-width: 1023px) {
   .auth { grid-template-columns: minmax(0, 1fr); }
   .auth__aside { display: none; }

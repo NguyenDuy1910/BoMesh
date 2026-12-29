@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronsUpDown, CircleHelp, CircleX, Command, FileText, LogOut, Moon, Route, Settings, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { confirm } from "@/components/ui/Confirm";
 import { toast } from "@/components/ui/Toast";
 import { UserAvatar } from "@/components/ui/UserAvatar";
@@ -173,7 +174,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
                   <Label className="grow">{t.account.help}</Label>
                   <Dropdown.SubmenuIndicator />
                 </Dropdown.Item>
-                <Dropdown.Popover>
+                <SubmenuPopover>
                   <Dropdown.Menu aria-label={t.account.help}>
                     <Dropdown.Section>
                       <Header>{t.account.help}</Header>
@@ -197,7 +198,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
                       ) : null}
                     </Dropdown.Section>
                   </Dropdown.Menu>
-                </Dropdown.Popover>
+                </SubmenuPopover>
               </Dropdown.SubmenuTrigger>
             ) : null}
           </Dropdown.Section>
