@@ -6994,6 +6994,8 @@ const I18N_VI = {
 "The assistant writes another one in its place. Your words are lost.": "Trợ lý sẽ viết câu khác vào chỗ này. Nội dung bạn đã sửa sẽ mất.",
 "Checking": "Đang kiểm tra",
 "Open the quiz page": "Mở trang bài kiểm tra",
+"Show answers": "Hiện đáp án",
+"Hide answers": "Ẩn đáp án",
 };
 
 /** Counter nouns for plural(): singular English → Vietnamese (no plural form). */

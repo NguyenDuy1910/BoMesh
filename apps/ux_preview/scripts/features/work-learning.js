@@ -180,13 +180,51 @@
      is filled as it is written, then checked by solving it again. The owner reads, edits and asks for another question
      meanwhile: what they wrote is never written over, a question that fails costs only its place. One line under the
      title says what the assistant does, with Stop; stopped, it says how far it got, with Continue. The page never
-     scrolls by itself: *Follow* keeps the question being written in view until the person scrolls. */
+     scrolls by itself: *Follow* keeps the question being written in view until the person scrolls.
+     It reads as a sheet of paper and a pen: a question that arrives is written by the pen, word by word, at a pace a
+     person can follow (faster when more are waiting, so it never falls far behind), then its options appear. The words
+     are the finished question's, laid out from the start, so nothing moves. What was there when the page opened is
+     simply there; reduced motion and Stop show everything at once. The right answers, explanations and sources stay off
+     the page until *Show answers*. */
+  const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const PEN = `<span class="quiz-pen" aria-hidden="true"><svg viewBox="0 0 40 40"><g transform="translate(1 39) rotate(45)"><rect class="quiz-pen__barrel" x="-4" y="-46" width="8" height="32" rx="4"/><rect class="quiz-pen__shine" x="-2.2" y="-42" width="1.6" height="24" rx=".8"/><rect class="quiz-pen__band" x="-4" y="-17" width="8" height="2.4"/><path class="quiz-pen__nib" d="M-3.4-14.6h6.8L2.6-8 0 0l-2.6-8z"/><path class="quiz-pen__slit" d="M0-9v7"/></g></svg></span>`;
+  const inkWords = text => esc(text).split(/(\s+)/).map(t => (/^\s*$/.test(t) ? t : `<span class="ink__u">${t}</span>`)).join('');
+  /** One frame of the pen: inks the words it has passed, clips the one it is on, and stands at its edge. */
+  let penFrame = 0;
+  function penStep(t) {
+    penFrame = 0;
+    const page = $('.quiz-page[data-live]'), w = page && X.work.byId(page.dataset.live), queue = (w?.live?.qs || []).filter(p => p.ink === 'wait'), p = queue[0], pen = $('.quiz-pen', page || document);
+    if (!page || !pen) return;
+    const at = (el, x) => { const a = page.getBoundingClientRect(), b = el.getBoundingClientRect(); pen.style.transform = `translate(${x - a.left}px, ${b.bottom - 4 - a.top}px)`; };
+    if (!p) {
+      // Nothing to write yet: the pen waits over the line of the next question.
+      const rule = w.status === 'generating' && $('.quiz-page__rule[data-next]', page);
+      pen.classList.toggle('is-on', !!rule); pen.classList.add('is-resting');
+      if (rule) at(rule, rule.getBoundingClientRect().left);
+      return;
+    }
+    const words = $$('.is-inking .ink__u', page), total = words.reduce((n, el) => n + el.textContent.length + 1, 0);
+    if (!words.length) return;
+    const waiting = queue.reduce((n, x) => n + x.q.q.length, 0) - (p.done || 0);
+    p.done = (p.done || 0) + Math.min(64, t - (p.last || t)) / 1000 * Math.max(70, waiting / 3); p.last = t;
+    let from = 0;
+    for (const el of words) {
+      const n = el.textContent.length, part = Math.max(0, Math.min(1, (p.done - from) / n));
+      el.classList.toggle('is-in', part > 0); el.style.clipPath = part < 1 ? `inset(-.3em ${(1 - part) * 100}% -.3em -.1em)` : '';
+      if (part > 0) { const b = el.getBoundingClientRect(); at(el, b.left + b.width * part); }
+      from += n + 1;
+    }
+    pen.classList.remove('is-resting'); pen.classList.add('is-on');
+    pen.firstElementChild.style.transform = `translateY(${Math.sin(t / 45) * 1.6}px) rotate(${Math.sin(t / 90) * 5}deg)`;
+    if (p.done >= total) { p.ink = 'fresh'; pen.firstElementChild.style.transform = ''; refresh(); } else penGo();
+  }
+  const penGo = () => { penFrame ||= requestAnimationFrame(penStep); };
   const live = w => (w.live ??= { qs: generateQuiz({ workflow: w.workflow, space: w.space, sources: w.sources, options: w.options || {}, title: w.title }).questions.map((q, i) => ({ key: 'q' + (i + 1), q, state: 'waiting' })) });
   /** The places as the run's steps leave them: written ones wait for the check, the next one is being written. */
   function liveSync(w) {
-    const L = live(w);
+    const opened = !w.live, L = live(w);
     // Stopped: what is written stays; the place being written waits.
-    if (!w.gen) { for (const p of L.qs) if (p.state === 'writing') p.state = 'waiting'; return L; }
+    if (!w.gen) { for (const p of L.qs) { if (p.state === 'writing') p.state = 'waiting'; if (p.ink) p.ink = 'dry'; } return L; }
     const steps = w.gen.steps || [], write = steps.find(s => s.kind === 'WRITE'), check = steps.find(s => s.kind === 'CHECK');
     const written = write ? (write.state === 'DONE' ? L.qs.length : write.count?.done || 0) : 0, checked = check ? (check.state === 'DONE' ? L.qs.length : check.count?.done || 0) : 0;
     L.qs.forEach((p, i) => {
@@ -194,43 +232,51 @@
       // Gone on with after a stop: a question already written is not written again.
       if (p.state === 'checking' && i >= checked) return;
       p.state = i < checked ? 'done' : i < written ? 'checking' : i === written && write?.state === 'RUNNING' ? 'writing' : 'waiting';
+      if (!p.ink && ['checking', 'done'].includes(p.state)) p.ink = calm() || opened ? 'dry' : 'wait';
     });
     // A question asked for again is written after the check, as the run writes a failed one.
-    for (const p of L.qs) if (p.again && check?.state === 'DONE') { const used = new Set(L.qs.map(x => x.q.q)), next = poolOf(w.sources).find(q => !used.has(q.q)); if (next) p.q = { id: uid('q'), ...clone(next) }; p.again = false; p.state = 'done'; }
+    for (const p of L.qs) if (p.again && check?.state === 'DONE') { const used = new Set(L.qs.map(x => x.q.q)), next = poolOf(w.sources).find(q => !used.has(q.q)); if (next) p.q = { id: uid('q'), ...clone(next) }; Object.assign(p, { again: false, state: 'done', ink: calm() ? 'dry' : 'wait', done: 0, last: 0 }); }
     return L;
   }
-  const LIVE_STATE = { checking: ['Checking', 'default'], done: ['Checked', 'success'], edited: ['Edited by you', 'accent'], again: ['Another one is coming', 'accent'] };
-  function liveCard(w, p, i, stopped) {
+  /** Whether the page shows the right answers, with their explanations and sources: off until asked for. */
+  const keyShown = w => qb(w).key ?? !isPractice(w);
+  const keyToggle = w => btn(keyShown(w) ? 'Hide answers' : 'Show answers', { v: 'ghost', size: 'sm', icon: keyShown(w) ? 'eye-off' : 'eye', act: 'quiz-key', data: { id: w.id } });
+  A['quiz-key'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; qb(w).key = !keyShown(w); refresh(); };
+  /** A question's options, with the right one marked and its explanation when the answers are shown. */
+  const optionsHtml = (w, q) => { const key = keyShown(w); return `<ol class="quiz-key">${q.options.map((o, j) => `<li class="quiz-key__opt ${key && j === q.answer ? 'is-correct' : ''}"><span class="quiz-opt__key">${KEYS[j]}</span><span class="grow">${esc(o)}</span>${key && j === q.answer ? `<span class="quiz-key__tag">${ic('check', 'i-sm')}Correct</span>` : ''}</li>`).join('')}</ol>${key ? `<div class="quiz-q__explain" translate="no">${esc(q.explain || '')}</div>` : ''}`; };
+  function liveCard(w, p, i, stopped, next) {
     const u = qb(w), data = { id: w.id, q: p.key };
-    if (u.liveEdit === p.key) return editCard(w, { ...p.q, id: p.key }, i);
-    const shown = ['checking', 'done'].includes(p.state) || p.edited, head = inner => `<div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span>${inner}</div>`;
-    if (!shown) {
-      return p.state === 'writing'
-        ? `<li class="card quiz-q quiz-q--busy" id="quiz-q-${p.key}" aria-busy="true">${head(`<p class="quiz-q__wait">${spinner('sm')}<span>Writing this question…</span></p>`)}
-            <span class="skeleton skeleton--line" style="width:70%"></span><span class="skeleton skeleton--line" style="width:45%"></span></li>`
-        : `<li class="card quiz-q quiz-q--wait" id="quiz-q-${p.key}">${head(`<p class="quiz-q__wait"><span>${stopped ? 'Not written yet' : 'Waiting'}</span></p>`)}</li>`;
+    if (u.liveEdit === p.key) return `<li>${editCard(w, { ...p.q, id: p.key }, i)}</li>`;
+    const written = ['checking', 'done'].includes(p.state) || p.edited, inking = written && p.ink === 'wait' && next === p;
+    if (!written || (p.ink === 'wait' && !inking)) {
+      return `<li class="quiz-q quiz-q--wait" id="quiz-q-${p.key}"${next === p ? ' aria-busy="true"' : ''}><div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><span class="sr-only">${stopped ? 'Not written yet' : next === p ? 'Writing this question…' : 'Waiting'}</span><span class="quiz-page__rule"${next === p ? ' data-next' : ''} aria-hidden="true"></span></div></li>`;
     }
-    const st = p.state === 'checking' && stopped && !p.again && !p.edited ? ['Not checked yet', 'default'] : LIVE_STATE[p.again ? 'again' : p.edited ? 'edited' : p.state], q = p.q;
-    return `<li class="card quiz-q" id="quiz-q-${p.key}">
-      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text" translate="no">${esc(q.q)}</div></div>
-      <ol class="quiz-key">${q.options.map((o, j) => `<li class="quiz-key__opt ${j === q.answer ? 'is-correct' : ''}"><span class="quiz-opt__key">${KEYS[j]}</span><span class="grow">${esc(o)}</span>${j === q.answer ? `<span class="quiz-key__tag">${ic('check', 'i-sm')}Correct</span>` : ''}</li>`).join('')}</ol>
-      <div class="quiz-q__explain" translate="no">${esc(q.explain || '')}</div>
-      <div class="quiz-q__foot">${sourceOf(q)}${chip(st[0], { tone: st[1], size: 'sm', variant: 'tertiary' })}<span class="grow"></span>
-        <div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'quiz-live-edit', data })}${p.again ? '' : btn('New question in its place', { v: 'ghost', size: 'sm', icon: 'retry', act: 'quiz-live-again', data })}</div></div>
+    // Only what is not as usual is said: the line above says that the answers are being checked.
+    const st = p.again ? ['Another one is coming', 'accent'] : p.edited ? ['Edited by you', 'accent'] : stopped && p.state === 'checking' ? ['Not checked yet', 'default'] : null, q = p.q;
+    return `<li class="${cx('quiz-q', inking && 'is-inking', p.ink === 'fresh' && performance.now() - p.last < 200 && 'is-inked')}" id="quiz-q-${p.key}"${inking ? ' aria-busy="true"' : ''}>
+      <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text" translate="no">${inking ? inkWords(q.q) : esc(q.q)}</div>
+        <div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${iconBtn('pencil', 'Edit', { size: 'sm', act: 'quiz-live-edit', data })}${p.again ? '' : iconBtn('refresh', 'New question in its place', { size: 'sm', act: 'quiz-live-again', data })}</div></div>
+      ${optionsHtml(w, q)}
+      ${st || keyShown(w) ? `<div class="quiz-q__foot">${keyShown(w) ? sourceOf(q) : ''}${st ? chip(st[0], { tone: st[1], size: 'sm', variant: 'tertiary', dot: true }) : ''}</div>` : ''}
     </li>`;
   }
+  /** Whether the run has got past writing (then no line waits for the pen). */
+  const pastWriting = w => (w.gen?.steps || []).some(s => s.kind === 'CHECK');
   function liveView(w, ctx, stopped = false) {
-    const L = liveSync(w), total = L.qs.length, at = L.qs.findIndex(p => p.state === 'writing'), steps = w.gen?.steps || [], run = steps.find(s => s.state === 'RUNNING');
+    requestAnimationFrame(penGo);
+    const L = liveSync(w), total = L.qs.length, next = L.qs.find(p => p.ink === 'wait') || L.qs.find(p => p.state === 'writing'), at = L.qs.indexOf(next), rest = next || (stopped ? null : L.qs.find(p => p.state === 'waiting' && !pastWriting(w))), steps = w.gen?.steps || [], run = steps.find(s => s.state === 'RUNNING');
     const done = L.qs.filter(p => p.edited || ['checking', 'done'].includes(p.state)).length, parts = [...new Set(L.qs.map(p => p.q.topic).filter(Boolean))], u = qb(w);
     const now = stopped ? `Stopped. ${done} of ${total} questions written` : at >= 0 ? `Writing question ${at + 1} of ${total}` : run?.kind === 'CHECK' ? 'Checking the answers' : run ? X.flow.stepLabel(run) : 'Making your quiz';
     return `<section class="quiz-live" aria-label="Questions">
       <div class="quiz-live__bar">
         <p class="quiz-live__now">${stopped ? ic('stop', 'i-sm') : spinner('sm')}<span>${esc(now)}</span></p>
-        ${stopped || !ctx.isOwner ? '' : `<button type="button" class="button button--ghost button--sm quiz-live__follow" data-act="quiz-live-follow" data-id="${w.id}" aria-pressed="${!!u.follow}">${ic('eye', 'i')}<span>Follow the assistant</span></button>`}
+        ${stopped || !ctx.isOwner ? '' : `<button type="button" class="button button--ghost button--sm quiz-live__follow" data-act="quiz-live-follow" data-id="${w.id}" aria-pressed="${!!u.follow}">${ic('pencil', 'i')}<span>Follow the assistant</span></button>`}
         ${!ctx.isOwner ? '' : stopped ? btn('Continue writing', { v: 'primary', size: 'sm', icon: 'pencil', act: 'quiz-live-continue', data: { id: w.id } }) : btn('Stop', { v: 'secondary', size: 'sm', icon: 'stop', act: 'work-stop', data: { id: w.id } })}
       </div>
-      <p class="quiz-live__frame"><span>${plural(total, 'question')}</span>${MIX[w.options?.mix] ? `<span>${esc(MIX[w.options.mix])}</span>` : ''}<span>Scored out of 10</span>${parts.length ? `<span class="quiz-live__parts" translate="no">${esc(parts.join(' · '))}</span>` : ''}</p>
-      <ol class="quiz-list">${L.qs.map((p, i) => liveCard(w, p, i, stopped)).join('')}</ol>
+      <div class="paper quiz-page" data-live="${w.id}">
+        <div class="quiz-page__head"><p class="quiz-live__frame"><span>${plural(total, 'question')}</span>${MIX[w.options?.mix] ? `<span>${esc(MIX[w.options.mix])}</span>` : ''}<span>Scored out of 10</span>${parts.length ? `<span class="quiz-live__parts" translate="no">${esc(parts.join(' · '))}</span>` : ''}</p>${done ? keyToggle(w) : ''}</div>
+        <ol class="quiz-list">${L.qs.map((p, i) => liveCard(w, p, i, stopped, rest)).join('')}</ol>${PEN}
+      </div>
     </section>`;
   }
   /** What the finished quiz holds: the questions as they stand here, the owner's own words among them. */
@@ -255,7 +301,7 @@
   };
   A['quiz-live-follow'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; const u = qb(w); u.follow = !u.follow; refresh(); if (u.follow) followLive(w); };
   A['quiz-live-continue'] = el => { const w = X.work.byId(el.dataset.id); if (!w || w.status !== 'failed') return; A['work-retry'](el); };
-  const followLive = w => $('.quiz-q--busy')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  const followLive = w => $('.quiz-page [aria-busy="true"]')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   /* Any scroll of the person's own ends Follow: the page is theirs again. */
   for (const ev of ['wheel', 'touchmove']) document.addEventListener(ev, () => { const w = curWork(); if (w?.status === 'generating' && qb(w).follow) { qb(w).follow = false; $('.quiz-live__follow')?.setAttribute('aria-pressed', 'false'); } }, { passive: true });
 
@@ -286,7 +332,7 @@
     const qs = w.data?.questions || [], u = qb(w), s = w.data?.stats || {};
     const cards = qs.map((q, i) => (u.edit === q.id ? editCard(w, q, i) : u.busy?.id === q.id ? busyCard(q, i, u.busy.stage) : qCard(w, q, i, ctx, s.byQuestion?.[i])));
     if (!qs.length) return emptyState({ icon: 'list', title: 'No questions yet', desc: 'Add one by hand.', actions: ctx.canEdit ? btn('Add question', { v: 'primary', icon: 'plus', act: 'quiz-add', data: { id: w.id } }) : '', boxed: true });
-    return `<div class="quiz-list">${cards.join('')}</div>${ctx.canEdit && !u.edit ? `<div class="quiz-add">${btn('Add question', { icon: 'plus', act: 'quiz-add', data: { id: w.id } })}</div>` : ''}`;
+    return `<div class="paper quiz-page"><div class="quiz-page__head"><p class="quiz-live__frame"><span>${plural(qs.length, 'question')}</span></p>${keyToggle(w)}</div><div class="quiz-list">${cards.join('')}</div></div>${ctx.canEdit && !u.edit ? `<div class="quiz-add">${btn('Add question', { icon: 'plus', act: 'quiz-add', data: { id: w.id } })}</div>` : ''}`;
   }
   /** Where a question comes from: its passage, or — written without one — General knowledge (said in words). */
   const sourceOf = q => (q.cite?.item ? citeRef(q) : `<span class="quiz-src quiz-src--none">${ic('globe', 'i-xs')}<span>General knowledge</span></span>`);
@@ -296,16 +342,14 @@
     const diff = DIFF[q.difficulty], data = { id: w.id, q: q.id };
     // The three things a person does to one question, named: a paper is edited here, so they are never hover-only.
     const acts = ctx.canEdit ? `<div class="quiz-q__acts" role="group" aria-label="${esc(`Question ${i + 1}`)}">${btn('Edit', { v: 'ghost', size: 'sm', icon: 'pencil', act: 'quiz-edit', data })}${btn('New question in its place', { v: 'ghost', size: 'sm', icon: 'refresh', act: 'quiz-regen', data })}${btn('Delete', { v: 'ghost', size: 'sm', icon: 'trash', act: 'quiz-remove', data })}</div>` : '';
-    const key = `<ol class="quiz-key">${q.options.map((o, j) => `<li class="quiz-key__opt ${j === q.answer ? 'is-correct' : ''}"><span class="quiz-opt__key">${KEYS[j]}</span><span class="grow">${esc(o)}</span>${j === q.answer ? `<span class="quiz-key__tag">${ic('check', 'i-sm')}Correct</span>` : ''}</li>`).join('')}</ol>`;
-    return `<div class="card quiz-q" id="quiz-q-${q.id}">
+    return `<div class="quiz-q" id="quiz-q-${q.id}">
       <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><div class="quiz-q__text" translate="no">${esc(q.q)}</div></div>
-      ${key}
-      <div class="quiz-q__explain" translate="no">${esc(q.explain || '')}</div>
-      <div class="quiz-q__foot">${sourceOf(q)}${diff ? chip(diff[0], { tone: diff[1], size: 'sm' }) : ''}${rate != null && w.status === 'published' ? chip(`${Math.round(rate * 100)}% correct`, { size: 'sm', variant: 'outline' }) : ''}<span class="grow"></span>${acts}</div>
+      ${optionsHtml(w, q)}
+      <div class="quiz-q__foot">${keyShown(w) ? sourceOf(q) : ''}${diff ? chip(diff[0], { tone: diff[1], size: 'sm' }) : ''}${rate != null && w.status === 'published' ? chip(`${Math.round(rate * 100)}% correct`, { size: 'sm', variant: 'outline' }) : ''}<span class="grow"></span>${acts}</div>
     </div>`;
   }
   /** One question being written again: the others stay as they are. */
-  const busyCard = (q, i, stage) => `<div class="card quiz-q quiz-q--busy" id="quiz-q-${q.id}" aria-busy="true">
+  const busyCard = (q, i, stage) => `<div class="quiz-q quiz-q--busy" id="quiz-q-${q.id}" aria-busy="true">
       <div class="quiz-q__head"><span class="quiz-q__n">${i + 1}</span><p class="quiz-q__wait" role="status">${spinner('sm')}<span>${stage === 'solve' ? 'Solving it again to check the answer…' : 'Writing a new question…'}</span></p></div>
       <span class="skeleton skeleton--line" style="width:70%"></span><span class="skeleton skeleton--line" style="width:45%"></span><span class="skeleton skeleton--line" style="width:55%"></span>
     </div>`;

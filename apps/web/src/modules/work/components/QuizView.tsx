@@ -1,12 +1,13 @@
 "use client";
 
 import { Button, Dropdown, Input, Label, Skeleton, TextArea, TextField } from "@heroui/react";
-import { ArrowLeft, Check, Download, EyeOff, FileText, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert, Users, X } from "lucide-react";
+import { ArrowLeft, Check, Download, Eye, EyeOff, FileText, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert, Users, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Callout, confirm, ErrorState, IconButton, SkeletonRows, Tip, toast } from "@/components/ui";
 import { workText } from "@/i18n/messages/work";
 import { ApiError, errorMessage } from "@/lib/api/client";
+import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 
 import type { DownloadFormat } from "../actions";
@@ -115,7 +116,7 @@ export interface EditState {
 }
 
 /**
- * Every question with its answer, explanation and source (or *General knowledge*), each to edit, replace by a new one
+ * Every question on one sheet, its answer, explanation and source (or *General knowledge*) shown on request, each to edit, replace by a new one
  * written in its place, or delete; and Add question. Each change is a new revision (CommitArtifact; a replacement is
  * ReviseArtifact `Replace: N`). `onBack`: the owner came from the cover and goes back to it; without it this is the
  * teaching team's page, with the quiz's publication state.
@@ -131,6 +132,8 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
   const [replacing, setReplacing] = useState<string | null>(null);
   const published = a.audience === "SPACE";
   const generating = a.state === "GENERATING";
+  /* The teaching team checks the answers; an owner may still want to take the quiz. */
+  const [shown, setShown] = useKeyShown(isSpaceStaff(space));
   /* The key is one line per question: a line break typed into a field becomes a space. */
   const oneLine = (s: string) => s.trim().replace(/\s+/g, " ");
 
@@ -251,45 +254,53 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
           }
         />
       ) : null}
-      <div className="quiz-list" translate="no">
-        {questions.map((q, i) =>
-          edit && edit.id === q.id ? (
-            <QuestionEditor key={q.id} initial={edit} index={i} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} />
-          ) : busy === q.id ? (
-            <div key={q.id} className="card quiz-q" aria-busy="true">
-              <Skeleton className="skeleton--line" style={{ width: "70%" }} />
-              <Skeleton className="skeleton--line" style={{ width: "45%" }} />
-              <Skeleton className="skeleton--line" style={{ width: "55%" }} />
-            </div>
-          ) : (
-            <div key={q.id} className="card quiz-q">
-              <div className="quiz-q__head">
-                <span className="quiz-q__n">{i + 1}</span>
-                <div className="quiz-q__text">
-                  <MathText text={q.q} />
-                </div>
-                <div className="quiz-q__acts" translate="yes">
-                  <IconButton icon={Pencil} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
-                  <IconButton
-                    icon={RefreshCw}
-                    tip={t.regenerate}
-                    size="sm"
-                    onPress={() => setReplacing(replacing === q.id ? null : q.id)}
-                    isDisabled={!!edit || !!busy || generating}
-                  />
-                  <IconButton icon={Trash2} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
-                </div>
+      <div className="paper quiz-page">
+        <div className="quiz-page__head">
+          <p className="quiz-live__frame">{plural(questions.length, "question")}</p>
+          <KeyToggle shown={shown} onChange={setShown} />
+        </div>
+        <div className="quiz-list" translate="no">
+          {questions.map((q, i) =>
+            edit && edit.id === q.id ? (
+              <QuestionEditor key={q.id} initial={edit} index={i} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} />
+            ) : busy === q.id ? (
+              <div key={q.id} className="quiz-q" aria-busy="true">
+                <Skeleton className="skeleton--line" style={{ width: "70%" }} />
+                <Skeleton className="skeleton--line" style={{ width: "45%" }} />
+                <Skeleton className="skeleton--line" style={{ width: "55%" }} />
               </div>
-              <AnsweredQuestion question={q} />
-              <div className="quiz-q__foot" translate="yes">
-                {q.answer < 0 ? <span className="t-xs muted">{t.noAnswer}</span> : null}
-                <QuestionSource source={q.source} />
+            ) : (
+              <div key={q.id} className="quiz-q">
+                <div className="quiz-q__head">
+                  <span className="quiz-q__n">{i + 1}</span>
+                  <div className="quiz-q__text">
+                    <MathText text={q.q} />
+                  </div>
+                  <div className="quiz-q__acts" translate="yes">
+                    <IconButton icon={Pencil} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
+                    <IconButton
+                      icon={RefreshCw}
+                      tip={t.regenerate}
+                      size="sm"
+                      onPress={() => setReplacing(replacing === q.id ? null : q.id)}
+                      isDisabled={!!edit || !!busy || generating}
+                    />
+                    <IconButton icon={Trash2} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
+                  </div>
+                </div>
+                <AnsweredQuestion question={q} shown={shown} />
+                {shown || q.answer < 0 ? (
+                  <div className="quiz-q__foot" translate="yes">
+                    {q.answer < 0 ? <span className="t-xs muted">{t.noAnswer}</span> : null}
+                    {shown ? <QuestionSource source={q.source} /> : null}
+                  </div>
+                ) : null}
+                {replacing === q.id ? <ReplaceForm onSubmit={(note) => void regen(q, i, note)} onCancel={() => setReplacing(null)} /> : null}
               </div>
-              {replacing === q.id ? <ReplaceForm onSubmit={(note) => void regen(q, i, note)} onCancel={() => setReplacing(null)} /> : null}
-            </div>
-          ),
-        )}
-        {edit?.isNew ? <QuestionEditor key={edit.id} initial={edit} index={questions.length} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} /> : null}
+            ),
+          )}
+          {edit?.isNew ? <QuestionEditor key={edit.id} initial={edit} index={questions.length} onSave={(e) => void saveEdit(e)} onCancel={() => setEdit(null)} /> : null}
+        </div>
       </div>
       {edit ? null : (
         <div className="quiz-add">
@@ -303,19 +314,46 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
   );
 }
 
-/** A question's options with the right one marked, and its explanation: what whoever may change a quiz reads. */
-export function AnsweredQuestion({ question: q }: { question: Pick<QuizQuestion, "options" | "answer" | "explain"> }) {
+/** Showing or hiding the answers holds while the app is open, from a quiz being written to its finished page. */
+let keyShown: boolean | null = null;
+
+/** Whether a page shows its questions' right answers, explanations and sources; `initial` until the person says. */
+export function useKeyShown(initial: boolean): [boolean, (shown: boolean) => void] {
+  const [shown, setShown] = useState(keyShown ?? initial);
+  return [
+    shown,
+    (next) => {
+      keyShown = next;
+      setShown(next);
+    },
+  ];
+}
+
+/** Show or hide the answers of the whole page. */
+export function KeyToggle({ shown, onChange }: { shown: boolean; onChange: (shown: boolean) => void }) {
   const t = useMessages(workText).quiz;
+  return (
+    <Button size="sm" variant="ghost" onPress={() => onChange(!shown)}>
+      {shown ? <EyeOff className="i" aria-hidden /> : <Eye className="i" aria-hidden />}
+      {shown ? t.hideKey : t.showKey}
+    </Button>
+  );
+}
+
+/** A question's options; with `shown`, the right one marked and its explanation. */
+export function AnsweredQuestion({ question: q, shown }: { question: Pick<QuizQuestion, "options" | "answer" | "explain">; shown: boolean }) {
+  const t = useMessages(workText).quiz;
+  const answer = shown ? q.answer : -1;
   return (
     <>
       <ol className="quiz-key">
         {q.options.map((o, j) => (
-          <li key={j} className={`quiz-key__opt${j === q.answer ? " is-correct" : ""}`}>
+          <li key={j} className={`quiz-key__opt${j === answer ? " is-correct" : ""}`}>
             <span className="quiz-opt__key">{QUIZ_KEYS[j]}</span>
             <span className="grow">
               <MathText text={o} />
             </span>
-            {j === q.answer ? (
+            {j === answer ? (
               <span className="quiz-key__tag" translate="yes">
                 <Check className="i i-sm" aria-hidden />
                 {t.correct}
@@ -324,7 +362,7 @@ export function AnsweredQuestion({ question: q }: { question: Pick<QuizQuestion,
           </li>
         ))}
       </ol>
-      {q.explain ? (
+      {shown && q.explain ? (
         <div className="quiz-q__explain">
           <MathText text={q.explain} />
         </div>

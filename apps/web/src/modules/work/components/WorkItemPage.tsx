@@ -32,7 +32,7 @@ import { FailedRun, FinishedRun, GeneratingRun } from "./GenerationFlow";
 import { GuideActions, GuideView } from "./GuideView";
 import { MathText } from "./MathText";
 import { SpaceTag, WorkStatusChip, WorkTile } from "./parts";
-import { QuizCanvas } from "./QuizCanvas";
+import { QuizCanvas, type CanvasHold } from "./QuizCanvas";
 import { QuizActions, QuizView } from "./QuizView";
 import { EvidencePanel, ReviewActions, ReviewView } from "./ReviewView";
 
@@ -156,9 +156,9 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
   }
   const failed = a.state === "FAILED";
   /* A quiz shows its questions as they are written, and what a stopped run left (its owner alone is sent them); a
-     question open in its form keeps that view until it is saved, also when the quiz is finished meanwhile. */
-  const [held, setHeld] = useState(false);
-  const canvas = a.kind === "QUIZ" && (held || (!!a.quizDraft && (generating || failed)));
+     question open in its form, or the pen still writing, keeps that view, also when the quiz is finished meanwhile. */
+  const [held, setHeld] = useState<CanvasHold>(null);
+  const canvas = a.kind === "QUIZ" && (held !== null || (!!a.quizDraft && (generating || failed)));
   /* A draft whose text opens with the report header is a report (authoring contract §3): its own page, shown as soon
      as its first revision is there — also while the assistant still writes, and with whatever a stopped run saved. */
   const text = useArtifactText(a.kind === "DRAFT" ? a : undefined);

@@ -1,8 +1,8 @@
 "use client";
 
-import { Button, Skeleton, Spinner } from "@heroui/react";
+import { Button, Spinner } from "@heroui/react";
 import clsx from "clsx";
-import { Check, CircleAlert, Eye, Pencil, RefreshCw, Square } from "lucide-react";
+import { Check, CircleAlert, Pencil, PenLine, RefreshCw, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { confirm, IconButton, StatusChip, toast } from "@/components/ui";
@@ -16,24 +16,32 @@ import { flowSteps } from "@/modules/flow";
 
 import { canvasNow, writtenCount, type CanvasNow, type CanvasQuestion } from "../canvas";
 import type { Artifact } from "../model";
+import { useArtifactText } from "../queries";
+import { useInk } from "../useInk";
 import { useQuizCanvas } from "../useQuizCanvas";
 import { MathText } from "./MathText";
 import { QuestionSource, scrollTo } from "./paper";
-import { AnsweredQuestion, QuestionEditor, ReplaceForm, type EditState } from "./QuizView";
+import { InkText, Pen, usePenRest } from "./Pen";
+import { AnsweredQuestion, KeyToggle, QuestionEditor, ReplaceForm, useKeyShown, type EditState } from "./QuizView";
 
 /** The code of a cancelled operation (google.rpc): the person's own Stop, not a failure. */
 const CANCELLED = 1;
 /** Keys that scroll a page; pressing one takes the page back from Follow. */
 const SCROLL_KEYS = new Set(["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "]);
 
+/** Why the page must keep the canvas although the quiz is finished: a question open in its form, or the pen still at it
+ *  (writing, or waiting for the finished page to be read, so nothing blinks in between). */
+export type CanvasHold = "edit" | "pen" | null;
+
 /**
- * A quiz while it is written (preview `liveView`): the frame first — how many questions, how hard, its parts — with a
- * place per question, each filled as the server stores it. Its owner reads, edits, and asks for another question
+ * A quiz while it is written (preview `liveView`): a sheet of paper with the frame first — how many questions, how
+ * hard, its parts — and a line per question. A pen writes each question the server stores, then its options appear;
+ * the right answers, explanations and sources stay off the page until asked for. Its owner reads, edits, and asks for another question
  * meanwhile; Stop keeps what is written, Continue writing goes on from it. The page never scrolls by itself: Follow
- * keeps the question being written in view until the person scrolls. `onHold`: a question is open in its form, so the
- * page keeps this view even when the quiz has been finished under it.
+ * keeps the question being written in view until the person scrolls. `onHold`: why the page keeps this view even when
+ * the quiz has been finished under it.
  */
-export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold?: (held: boolean) => void }) {
+export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold?: (held: CanvasHold) => void }) {
   const w = useMessages(workText);
   const t = w.live;
   const f = useMessages(flowText);
@@ -45,12 +53,25 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
   const finished = !generating && !!a.revision;
   const now = canvasNow(state, run.steps, generating ? "generating" : finished ? "finished" : "stopped");
   const interrupted = now.kind === "stopped" && !!run.operation?.error && run.operation.error.code !== CANCELLED;
-  const [following, setFollowing] = useFollow(root, now.kind === "writing" || now.kind === "rewriting" ? state.questions[now.n - 1]?.key : undefined);
+  const [shown, setShown] = useKeyShown(false);
+  const pen = useRef<HTMLSpanElement>(null);
+  const { ink, done: inked } = useInk(state.questions, generating || finished);
+  /** The place under the pen, else the one the assistant is at (before its first question, the first): where the pen waits. */
+  const inking = ink.queue[0];
+  const next = inking ?? (now.kind === "writing" || now.kind === "rewriting" ? state.questions[now.n - 1] : now.kind === "preparing" ? state.questions.find((q) => !q.question) : undefined)?.key;
+  const waiting = state.questions.reduce((sum, q) => (q.question && q.key !== inking && ink.queue.includes(q.key) ? sum + q.question.q.length : sum), 0);
+  usePenRest(pen, !!inking);
+  const [following, setFollowing] = useFollow(root, next);
+  const text = useArtifactText(finished ? a : undefined);
+  const held = open ? "edit" : inking || generating || (finished && text.isPending) ? "pen" : null;
+  useEffect(() => onHold?.(held), [onHold, held]);
   useSaid(now, state.questions.length ? writtenCount(state) : 0);
 
   // Before the first question: the step the run is at (a document it reads, the search), as everywhere else.
   const step = [...flowSteps(f, run.steps, () => undefined)].reverse().find((s) => s.live)?.label;
-  const line = lineOf(t, now, interrupted, step ?? w.run.making({ noun: w.kinds.QUIZ.noun }));
+  /* While the pen writes, the line says what the pen writes: the assistant may be further already. */
+  const at = state.questions.findIndex((q) => q.key === inking) + 1;
+  const line = at ? (inking in ink.dry ? t.rewriting(at) : t.writing({ n: at, total: state.requested })) : finished && !open ? t.saving : lineOf(t, now, interrupted, step ?? w.run.making({ noun: w.kinds.QUIZ.noun }));
   const facts = [
     state.requested ? plural(state.requested, "question") : "",
     state.difficulty ? w.quiz.difficulties[state.difficulty] : "",
@@ -74,12 +95,10 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
     setAsking(null);
     setOpen({ id: q.key, isNew: false, q: now?.q ?? "", options: now?.options ?? ["", "", "", ""], answer: Math.max(0, now?.answer ?? 0), explain: now?.explain ?? "", err: "" });
     hold(q.key);
-    onHold?.(true);
   };
   const closeForm = () => {
     setOpen(null);
     hold(null);
-    onHold?.(false);
   };
   const save = async (q: CanvasQuestion, form: EditState) => {
     const line = (s: string) => s.trim().replace(/\s+/g, " ");
@@ -99,13 +118,13 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
     <section className="quiz-live" aria-label={t.label} aria-busy={generating} ref={root}>
       <div className="quiz-live__bar">
         <p className="quiz-live__now">
-          {generating ? <Spinner size="sm" aria-hidden /> : finished ? <Check className="i i-sm" aria-hidden /> : interrupted ? <CircleAlert className="i i-sm" aria-hidden /> : <Square className="i i-sm" aria-hidden />}
+          {generating || held === "pen" ? <Spinner size="sm" aria-hidden /> : finished ? <Check className="i i-sm" aria-hidden /> : interrupted ? <CircleAlert className="i i-sm" aria-hidden /> : <Square className="i i-sm" aria-hidden />}
           <span>{line}</span>
         </p>
         {generating ? (
           <>
             <Button size="sm" variant="ghost" className="quiz-live__follow" aria-pressed={following} onPress={() => setFollowing(!following)}>
-              <Eye className="i" aria-hidden />
+              <PenLine className="i" aria-hidden />
               <span>{t.follow}</span>
             </Button>
             <Button size="sm" variant="secondary" isDisabled={!canStop} isPending={busy} onPress={() => void attempt(stop)}>
@@ -120,41 +139,51 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
           </Button>
         )}
       </div>
-      <p className="quiz-live__frame">
-        {facts.map((fact) => (
-          <span key={fact}>{fact}</span>
-        ))}
-        {state.parts.length ? <span translate="no">{state.parts.join(" · ")}</span> : null}
-      </p>
-      <ol className="quiz-list" translate="no">
-        {state.questions.map((q, i) => (
-          <li key={q.key} data-place={q.key}>
-            {open?.id === q.key ? (
-              <QuestionEditor key={open.id} initial={open} index={i} onSave={(form) => void save(q, form)} onCancel={closeForm} />
-            ) : (
-              <Place
-                question={q}
-                n={i + 1}
-                generating={generating}
-                locked={!!open}
-                onEdit={() => openForm(q)}
-                onAsk={() => void ask(q)}
-                form={
-                  asking === q.key ? (
-                    <ReplaceForm
-                      onSubmit={(note) => {
-                        setAsking(null);
-                        void attempt(() => again(q, note)).then((asked) => asked && announce(t.askedAgain));
-                      }}
-                      onCancel={() => setAsking(null)}
-                    />
-                  ) : null
-                }
-              />
-            )}
-          </li>
-        ))}
-      </ol>
+      <div className="paper quiz-page">
+        <div className="quiz-page__head">
+          <p className="quiz-live__frame">
+            {facts.map((fact) => (
+              <span key={fact}>{fact}</span>
+            ))}
+            {state.parts.length ? <span translate="no">{state.parts.join(" · ")}</span> : null}
+          </p>
+          {writtenCount(state) ? <KeyToggle shown={shown} onChange={setShown} /> : null}
+        </div>
+        <ol className="quiz-list" translate="no">
+          {state.questions.map((q, i) => (
+            <li key={q.key} data-place={q.key}>
+              {open?.id === q.key ? (
+                <QuestionEditor key={open.id} initial={open} index={i} onSave={(form) => void save(q, form)} onCancel={closeForm} />
+              ) : !q.question || (ink.queue.includes(q.key) && q.key !== inking) ? (
+                <EmptyPlace question={q} n={i + 1} generating={generating} next={q.key === next} locked={!!open} onAsk={() => void ask(q)} />
+              ) : (
+                <Place
+                  question={q}
+                  n={i + 1}
+                  generating={generating}
+                  shown={shown}
+                  locked={!!open}
+                  onEdit={() => openForm(q)}
+                  onAsk={() => void ask(q)}
+                  writing={q.key === inking ? <InkText key={q.question.q} text={q.question.q} waiting={waiting} finished={finished} pen={pen} onDone={(text) => inked(q.key, text)} /> : null}
+                  form={
+                    asking === q.key ? (
+                      <ReplaceForm
+                        onSubmit={(note) => {
+                          setAsking(null);
+                          void attempt(() => again(q, note)).then((asked) => asked && announce(t.askedAgain));
+                        }}
+                        onCancel={() => setAsking(null)}
+                      />
+                    ) : null
+                  }
+                />
+              )}
+            </li>
+          ))}
+        </ol>
+        <Pen ref={pen} />
+      </div>
     </section>
   );
 }
@@ -180,61 +209,74 @@ function lineOf(t: LiveText, now: CanvasNow, interrupted: boolean, preparing: st
   }
 }
 
-/** One place of the quiz: waiting, being written, or its question with how it stands and what can be done to it. */
-function Place({ question: q, n, generating, locked, form, onEdit, onAsk }: { question: CanvasQuestion; n: number; generating: boolean; locked: boolean; form: ReactNode; onEdit: () => void; onAsk: () => void }) {
-  const { live: t, quiz } = useMessages(workText);
-  const writing = generating && q.state === "writing";
-  const number = <span className="quiz-q__n">{n}</span>;
-  if (!q.question)
-    return (
-      <div className={clsx("card quiz-q", writing ? "" : "quiz-q--wait")} aria-busy={writing || undefined}>
-        <div className="quiz-q__head">
-          {number}
-          <p className="quiz-q__wait" translate="yes">
-            {writing ? <Spinner size="sm" aria-hidden /> : null}
-            <span>{writing ? t.writingThis : q.state === "failed" ? t.failed : generating ? t.waiting : t.notWritten}</span>
-          </p>
-          {q.state === "failed" ? (
+/** A place without a question on the page yet: its number and an empty line, where the pen waits when it is the `next`. */
+function EmptyPlace({ question: q, n, generating, next, locked, onAsk }: { question: CanvasQuestion; n: number; generating: boolean; next: boolean; locked: boolean; onAsk: () => void }) {
+  const { live: t } = useMessages(workText);
+  const failed = !q.question && q.state === "failed";
+  return (
+    <div className="quiz-q quiz-q--wait" aria-busy={next || undefined}>
+      <div className="quiz-q__head">
+        <span className="quiz-q__n">{n}</span>
+        {failed ? (
+          <>
+            <p className="quiz-q__wait" translate="yes">
+              {t.failed}
+            </p>
             <Button size="sm" variant="ghost" isDisabled={locked} onPress={onAsk}>
               <RefreshCw className="i" aria-hidden />
               {t.retry}
             </Button>
-          ) : null}
-        </div>
-        {writing ? (
-          <>
-            <Skeleton className="skeleton--line" style={{ width: "70%" }} />
-            <Skeleton className="skeleton--line" style={{ width: "45%" }} />
           </>
-        ) : null}
+        ) : (
+          <>
+            <span className="sr-only" translate="yes">
+              {next ? t.writingThis : generating || q.question ? t.waiting : t.notWritten}
+            </span>
+            <span className="quiz-page__rule" data-next={next || undefined} aria-hidden />
+          </>
+        )}
       </div>
-    );
+    </div>
+  );
+}
+
+/**
+ * A question on the page, with what can be done to it. `writing`: its words under the pen; its options and its buttons
+ * keep their place, and appear once it is written. How it stands is said only when that is not as usual: the line above
+ * the page says that the answers are being checked.
+ */
+function Place({ question: q, n, generating, shown, locked, writing, form, onEdit, onAsk }: { question: CanvasQuestion; n: number; generating: boolean; shown: boolean; locked: boolean; writing: ReactNode; form: ReactNode; onEdit: () => void; onAsk: () => void }) {
+  const { live: t, quiz } = useMessages(workText);
+  /* Written on this page just now: its options come in one after the other. What was there before is simply there. */
+  const [fresh, setFresh] = useState(false);
+  if (writing && !fresh) setFresh(true);
+  if (!q.question) return null;
   const status = q.again
-    ? { label: writing ? t.writingAgain : t.again, tone: "accent" as const }
+    ? { label: generating && q.state === "writing" ? t.writingAgain : t.again, tone: "accent" as const }
     : q.edited
       ? { label: t.edited, tone: "accent" as const }
       : q.kept
         ? { label: t.kept, tone: "warning" as const }
-        : q.state === "done"
-          ? { label: t.checked, tone: "success" as const }
-          : { label: generating ? t.checkingThis : t.unchecked, tone: "default" as const };
+        : !generating && q.state === "checking"
+          ? { label: t.unchecked, tone: "default" as const }
+          : null;
   return (
-    <div className={clsx("card quiz-q", q.again && "is-replaced")} aria-busy={writing || undefined}>
+    <div className={clsx("quiz-q", q.again && "is-replaced", writing ? "is-inking" : fresh && "is-inked")} aria-busy={!!writing || undefined}>
       <div className="quiz-q__head">
-        {number}
-        <div className="quiz-q__text">
-          <MathText text={q.question.q} />
-        </div>
+        <span className="quiz-q__n">{n}</span>
+        <div className="quiz-q__text">{writing || <MathText text={q.question.q} />}</div>
         <div className="quiz-q__acts" role="group" aria-label={`${quiz.question} ${n}`} translate="yes">
           <IconButton icon={Pencil} tip={quiz.edit} size="sm" onPress={onEdit} isDisabled={locked} />
           <IconButton icon={RefreshCw} tip={quiz.regenerate} size="sm" onPress={onAsk} isDisabled={locked || q.again} />
         </div>
       </div>
-      <AnsweredQuestion question={q.question} />
-      <div className="quiz-q__foot" translate="yes">
-        <QuestionSource source={q.question.source} />
-        <StatusChip label={status.label} tone={status.tone} variant="tertiary" size="sm" dot />
-      </div>
+      <AnsweredQuestion question={q.question} shown={shown} />
+      {shown || status ? (
+        <div className="quiz-q__foot" translate="yes">
+          {shown ? <QuestionSource source={q.question.source} /> : null}
+          {status ? <StatusChip label={status.label} tone={status.tone} variant="tertiary" size="sm" dot /> : null}
+        </div>
+      ) : null}
       {form}
     </div>
   );

@@ -21,7 +21,7 @@ import type { Artifact } from "../model";
 import { useWorkItem } from "../queries";
 import { FailedRun, GeneratingRun } from "./GenerationFlow";
 import { MathText } from "./MathText";
-import { QuizCanvas } from "./QuizCanvas";
+import { QuizCanvas, type CanvasHold } from "./QuizCanvas";
 import { QuizText } from "./QuizView";
 
 /**
@@ -64,10 +64,10 @@ function PanelBody({ artifact: a }: { artifact: Artifact }) {
   const space = useSpace(a.space ? resourceId(a.space) : "").data ?? null;
   const actions = useWorkActions(a);
   const flush = useRef<() => Promise<void>>(async () => undefined);
-  const [held, setHeld] = useState(false);
+  const [held, setHeld] = useState<CanvasHold>(null);
   /* Closing the panel over a question open in its form asks first, as a file being edited does. */
   useEffect(() => {
-    setLeaveGuard(held ? () => confirm({ title: discard.title, description: discard.description, confirmLabel: discard.confirm, tone: "danger" }) : null);
+    setLeaveGuard(held === "edit" ? () => confirm({ title: discard.title, description: discard.description, confirmLabel: discard.confirm, tone: "danger" }) : null);
     return () => setLeaveGuard(null);
   }, [held, discard]);
   const isOwner = !!a.owner && a.owner === member?.name;

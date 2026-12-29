@@ -297,7 +297,10 @@ const vi = {
     keepChattingHint: "Ví dụ: thêm 10 câu, đổi câu 3 khó hơn",
     /** Back from the editing view: to the cover, or to the graded paper it was opened from. */
     backToQuiz: "Quay lại đề",
-    editLead: "Mỗi câu kèm đáp án, lời giải và nguồn. Mỗi thay đổi được lưu thành một phiên bản.",
+    editLead: "Mỗi thay đổi được lưu thành một phiên bản.",
+    /** Shows, or hides, the right answers with their explanations and sources on the page of questions. */
+    showKey: "Hiện đáp án",
+    hideKey: "Ẩn đáp án",
     download: "Tải xuống",
     /** Where a question's source would be when it was written without a document. */
     generalKnowledge: "Kiến thức chung",
@@ -810,7 +813,9 @@ export const workText = defineMessages(vi, {
     keepChatting: "Keep chatting",
     keepChattingHint: "E.g. add 10 questions, make question 3 harder",
     backToQuiz: "Back to the quiz",
-    editLead: "Every question with its answer, explanation and source. Each change is saved as a version.",
+    editLead: "Each change is saved as a version.",
+    showKey: "Show answers",
+    hideKey: "Hide answers",
     download: "Download",
     generalKnowledge: "General knowledge",
     generalKnowledgeTip: "Written from general knowledge, not from a document.",
