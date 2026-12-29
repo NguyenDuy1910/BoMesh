@@ -120,5 +120,5 @@ Desktop.ini
 /backend/script/**/downloads/
 
 # Screenshots of the running web app
-/docs/web-images/
+/docs/demo/*.png
 /screenshots/

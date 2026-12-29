@@ -1456,13 +1456,21 @@ flowchart TB
 | Manage | `/overview`, `/studio`, `/studio/collections/[id]`, `/people`, `/assistant`, `/activity`, `/settings` |
 | Platform | `/p/workspaces`, `/p/users`, `/p/connectors`, `/p/indexing`, `/p/usage`, `/p/audit`, `/p/health` |
 
-### 17.5 Màn hình tiêu biểu (gợi ý chụp ảnh cho slide)
+### 17.5 Màn hình tiêu biểu
 
-- **Home:** bản đồ tri thức (workspace › collection › folder › document trên canvas pan/zoom), "Find in the map", inspector "★ Read first".
-- **AI Chat:** nhịp *say → do → say → answer*, các dòng tài liệu tìm thấy, câu trả lời có số trích dẫn.
-- **Reader:** đọc tài liệu với ba tab Ask (câu trả lời tô sáng trên trang), About (nguồn, độ tin cậy, phiên bản, ai được xem), Related.
-- **Knowledge Studio:** Documents (All / Review / Issues / Quality), Taxonomy (các scheme / Suggestions), Sources (Sources / Sync history / Accounts).
-- **People:** thêm thành viên qua email, đổi vai trò inline hoặc hàng loạt có Undo, xem quyền hiệu lực.
+Ảnh nằm trong `docs/demo/` (83 ảnh, danh mục đầy đủ ở `docs/demo/README.md`). Các ảnh nên đưa vào báo cáo:
+
+| Chủ đề | Ảnh |
+|---|---|
+| Hỏi đáp có trích dẫn | `06-cau-tra-loi-co-trich-dan.png`, `07-mo-trich-dan-to-sang.png` |
+| AI soạn tệp Word | `11-xem-tep-word-ai-tao.png` |
+| Luyện tập | `15-de-trac-nghiem-tu-tai-lieu.png`, `17-lam-bai-co-giai-thich.png`, `18-ket-qua-bai-lam.png` |
+| Viết báo cáo | `21-soan-bao-cao-trang-bia.png`, `22-soan-bao-cao-noi-dung.png` |
+| Tài liệu | `25-tai-lieu-theo-linh-vuc.png`, `27-ban-do-tai-lieu.png`, `30-hoi-ngay-tren-tai-lieu.png` |
+| Cộng đồng và yêu cầu | `38-trang-cong-dong.png`, `43-nhan-vien-xu-ly-yeu-cau.png` |
+| Quản trị | `46-tong-quan.png`, `49-duyet-tai-lieu.png`, `52-phan-loai.png`, `59-vai-tro.png` |
+| Nền tảng | `72-nen-tang-su-dung-ai.png` |
+| Điện thoại | `76-dien-thoai-cau-tra-loi.png` |
 
 ---
 
@@ -1635,15 +1643,15 @@ Lệnh Makefile: `services`, `reset-all`, `status`, `db-init`, `db-seed`, `db-se
 | 18 | Hybrid retrieval + rerank fail-open | §13.1 | Flowchart |
 | 19 | Vòng lặp agent + giới hạn an toàn | §13.2, §15.10 | Sequence + bảng |
 | 20 | Sequence: Hỏi và trích dẫn (slide trọng tâm) | §15.9 | Sequence |
-| 21 | Trích dẫn và chống bịa đặt | §13.3–13.4 | Ảnh chụp chat |
-| 22 | Trình xem tài liệu tại trích dẫn | §14, §15.12 | Ảnh chụp reader |
+| 21 | Trích dẫn và chống bịa đặt | §13.3–13.4 | `06-cau-tra-loi-co-trich-dan.png` |
+| 22 | Trình xem tài liệu tại trích dẫn | §14, §15.12 | `07-mo-trich-dan-to-sang.png` |
 | 23 | Sandbox và artifacts | §15.11 | Sequence |
 | 24 | ERD lõi | §9.5 | ER diagram |
-| 25 | UX: quy tắc thiết kế và IA | §17 | Ảnh chụp Home / Studio |
+| 25 | UX: quy tắc thiết kế và IA | §17 | `25-tai-lieu-theo-linh-vuc.png`, `46-tong-quan.png` |
 | 26 | Đánh giá: khung và bộ dữ liệu | §18 | Bảng |
 | 27 | Kiểm thử và triển khai | §7.4, §19 | Deployment diagram |
 | 28 | Hạn chế và hướng phát triển | §20 | Bullet |
-| 29 | Demo / Q&A | | |
+| 29 | Demo / Q&A | §17.5 | Chọn theo bảng §17.5 |
 
 ---
 
@@ -1748,4 +1756,4 @@ Lệnh Makefile: `services`, `reset-all`, `status`, `db-init`, `db-seed`, `db-se
 | `backend/docs_design/evaluation.md` | Đánh giá |
 | `docs/architecture-overview.md`, `docs/connectors-and-indexing.md`, `docs/operations.md` | Tổng quan kiến trúc và vận hành |
 | `apps/ux_preview/PRODUCT_DESIGN_RULES.md`, `apps/ux_preview/docs/*` | UX, luồng sản phẩm, danh mục màn hình |
-| `ANTI_FABRICATION_FLOW.md` | Chống bịa đặt |
+| `docs/demo/README.md` | Danh mục ảnh demo |

@@ -11,8 +11,7 @@ included). A list must:
 Cases marked ``xfail(strict=True)`` fail today; the reason quotes what was
 measured on the perf dataset (``tests/perf/load_api.py``). A fix that meets the
 budget makes the case XPASS, which fails the run until the marker is removed.
-The ceiling of ``ListItems``/``SearchItems`` is the remediation plan's
-(``docs/performance-remediation-plan.md`` P2: "assert queries < 15").
+The ceiling of ``ListItems``/``SearchItems`` is under 15 queries.
 
 ``test_checkout_budget`` guards pool pressure: one read request checks the
 pool out at most three times (authentication, the request Authorizer's kept
