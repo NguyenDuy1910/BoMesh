@@ -695,7 +695,8 @@ never writes the questions itself.
   (`api_design.md` "Artifact", Quiz, *While it is written*). The chat stream
   carries none of them: its events, their order and the agent loop are the
   same as for any other tool. Leaving the conversation does not stop the
-  writing.
+  writing; the message box's Stop does (CancelOperation), together with the
+  answer when that is the one that started it.
 - **Linked to the answer.** The port remembers every artifact it started; when
   the turn is stored (`finish_turn`, also when it was interrupted or failed)
   they join the exported files in the assistant message's `artifacts[]` (the

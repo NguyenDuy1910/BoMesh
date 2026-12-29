@@ -164,17 +164,16 @@
 .quiz-tabs { margin-bottom: 16px; }
 .quiz-list { display: flex; flex-direction: column; gap: 12px; }
 .quiz-q { gap: 12px; }
-/* ───── The live quiz: a line on what the assistant does (Stop, Follow; stopped: Continue) over the places it fills ───── */
-.quiz-live { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-.quiz-live__bar { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; min-height: 44px; padding: 6px 8px 6px 14px; border-radius: var(--radius-xl); background: var(--overlay); box-shadow: var(--surface-shadow), inset 0 0 0 1px var(--card-border); font-size: 13px; line-height: 19px; }
-.quiz-live__now { display: flex; align-items: center; gap: 8px; flex: 1 1 180px; min-width: 0; margin: 0; font-weight: 500; font-variant-numeric: tabular-nums; }
+/* ───── The live quiz: the page its questions are written on, and a way back to the pen once it is out of sight ───── */
+.quiz-live { display: flex; flex-direction: column; min-width: 0; }
+.quiz-live__now { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-medium); font-variant-numeric: tabular-nums; }
 .quiz-live__now > .i { flex: none; color: var(--muted); }
 .quiz-live__now > span { min-width: 0; overflow-wrap: anywhere; }
-.quiz-live__follow[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-soft-foreground); }
-/* On a phone the line and its buttons stay on one row: Follow keeps its name for screen readers only. */
-@media (max-width: 480px) { .quiz-live__now { flex-basis: 120px; } .quiz-live__follow > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
-.quiz-live__frame { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0; font-size: 13px; line-height: 19px; color: var(--muted); }
-.quiz-live__frame > span + span::before { content: "·"; margin-right: 8px; }
+.quiz-live__frame { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 0; font-size: 13px; line-height: 19px; color: var(--muted); }
+.quiz-live__frame > span:not(:last-child)::after { content: "·"; margin-left: 8px; }
+/* Takes no room of its own: it floats at the bottom of what is in view. */
+.quiz-live__follow { position: sticky; bottom: 16px; z-index: 3; align-self: center; height: 0; display: flex; align-items: flex-end; animation: ink-dry .16s ease-out both; }
+.quiz-live__follow .button { box-shadow: var(--overlay-shadow, var(--surface-shadow)); }
 .quiz-q__wait { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; margin: 2px 0 0; font-size: 13px; color: var(--muted); }
 /* Another question was asked for: this one is on its way out. */
 .quiz-q.is-replaced > :is(.quiz-key, .quiz-q__explain) { opacity: .55; }
@@ -339,15 +338,15 @@
 /* ───── The quiz's page: one sheet the questions are written on (while the assistant writes, and to read and change after).
    The right answers, explanations and sources stay off it until asked for. ───── */
 .quiz-page { position: relative; gap: 0; padding: 14px 24px 12px; }
-.quiz-page__head { display: flex; align-items: center; gap: 8px; min-height: 32px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--separator); }
-.quiz-page__head > :first-child { flex: 1 1 auto; min-width: 0; }
-.quiz-page__head > .button { flex: none; margin-right: -8px; }
+.quiz-page__head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; padding-bottom: 12px; border-bottom: 1px solid var(--separator); }
+.quiz-page__lead { display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: 1 1 150px; min-width: 0; min-height: 40px; }
+.quiz-page__tools { display: flex; align-items: center; gap: 4px; flex: none; margin-right: -8px; }
 .quiz-page .quiz-list { gap: 0; margin: 0; padding: 0; list-style: none; }
 .quiz-page .quiz-q { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 18px 0; scroll-margin-top: 60px; }
 .quiz-page .quiz-list > * + * > .quiz-q, .quiz-page .quiz-list > .quiz-q + .quiz-q { border-top: 1px solid var(--separator); }
 .quiz-page .quiz-q--edit { margin: 12px 0; padding: 20px; }
 /* Options two by two where they fit, as a printed paper sets them. */
-.quiz-page .quiz-key { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 2px 12px; }
+.quiz-page .quiz-key { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, max(220px, 40%)), 1fr)); gap: 2px 12px; }
 .quiz-page .quiz-key__opt { align-items: flex-start; padding: 5px 8px; }
 .quiz-page .quiz-key__opt > .grow { padding-top: 3px; }
 .quiz-page .quiz-key__tag { padding-top: 5px; }

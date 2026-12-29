@@ -1,7 +1,7 @@
 "use client";
 
 import { Button, Drawer, Dropdown, Input, Label, Separator, TextField } from "@heroui/react";
-import { ChevronRight, Download, FileText, History, Link as LinkIcon, Lock, MessageSquare, MoreHorizontal, Pencil, Search, Share2, Table, Trash2, Users } from "lucide-react";
+import { ChevronRight, Download, FileText, History, Link as LinkIcon, Lock, MessageSquare, MoreHorizontal, Pencil, Search, Share2, Square, Table, Trash2, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -24,6 +24,7 @@ import { useWorkActions, type DownloadFormat, type WorkActions } from "../action
 import { isSpaceStaff, kindMeta } from "../kinds";
 import { reviewSources, sourceLine, type Artifact } from "../model";
 import { useArtifactText, useDocs, useWorkItem } from "../queries";
+import { useStopWork } from "../useStopWork";
 import { reportUi, type ReportUi } from "../report/context";
 import { isReport, parseReport, ReportError } from "../report/model";
 import { ReportActions, ReportView } from "../report/ReportView";
@@ -185,6 +186,8 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
   let kindActions: ReactNode = null;
   if (readable) kindActions = <ReportActions {...view} />;
   else if (report) kindActions = generating ? null : <DraftActions {...view} />;
+  // A quiz being written shows itself: what its page can do meanwhile is stop it.
+  else if (generating && a.kind === "QUIZ" && isOwner) kindActions = <StopWork artifact={a} />;
   else if (!generating && !failed) {
     if (a.kind === "EVIDENCE_REVIEW") kindActions = <ReviewActions {...view} />;
     else if (a.kind === "DRAFT") kindActions = <DraftActions {...view} />;
@@ -263,6 +266,18 @@ function WorkItem({ artifact: a, space, crumbs }: { artifact: Artifact; space: S
       <SourcesDrawer artifact={a} isOpen={sourcesOpen} onClose={() => setSourcesOpen(false)} />
       {shareable && a.name && sharingOpened ? <ShareDialog target={a.name} title={withoutMathMarks(a.displayName ?? t.workFallback)} isOpen={sharing} onClose={() => setSharing(false)} /> : null}
     </div>
+  );
+}
+
+/** Stops the run that makes this work; what it wrote stays. */
+function StopWork({ artifact }: { artifact: Artifact }) {
+  const t = useMessages(workText).run;
+  const { stop, stopping } = useStopWork(artifact);
+  return (
+    <Button size="sm" variant="secondary" isDisabled={!stop} isPending={stopping} onPress={() => stop?.()}>
+      <Square className="i" aria-hidden />
+      {t.stop}
+    </Button>
   );
 }
 

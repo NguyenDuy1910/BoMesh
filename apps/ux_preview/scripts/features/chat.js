@@ -476,15 +476,16 @@ function composerFiles(key) {
   const proj = key.startsWith('proj:') ? (X.projects?.refs(key.slice(5)) || []).filter(f => !c.off.includes(f.doc) && !c.files.some(x => x.doc === f.doc)) : [];
   return (target ? X.chatFiles.ctxChip(target) : '') + [...proj.map(f => chip({ ...f, proj: true }, -1)), ...c.files.map(chip)].join('');
 }
-function composerHtml({ key, holder, placeholder, streaming, lg }) {
+/** `making`: a quiz this conversation asked for is still being written. Until something is typed the button is its Stop. */
+function composerHtml({ key, holder, placeholder, streaming, making, lg }) {
   const c = composer(key);
   const target = X.chatFiles?.editTarget?.(key);
   const files = composerFiles(key);
   const send = streaming
     ? btn('', { v: 'tertiary', icon: 'stop', tip: 'Stop answering', act: 'chat-stop', cls: 'chat-composer__send' })
-    : btn('', { v: 'primary', icon: 'arrow-up', tip: 'Send', act: 'chat-send', id: 'chat-send', cls: 'chat-composer__send' });
+    : (making ? btn('', { v: 'tertiary', icon: 'stop', tip: 'Stop writing the quiz', act: 'work-stop', data: { id: making.id }, cls: 'chat-composer__send chat-composer__stop' }) : '') + btn('', { v: 'primary', icon: 'arrow-up', tip: 'Send', act: 'chat-send', id: 'chat-send', cls: 'chat-composer__send' });
   const ph = target ? `Ask for changes to ${target.title}` : placeholder || scopePlaceholder(holder);
-  return `<div class="${cx('chat-composer', lg && 'chat-composer--lg')}" id="chat-composer">
+  return `<div class="${cx('chat-composer', lg && 'chat-composer--lg', making && 'is-making')}" id="chat-composer">
     <div class="chat-composer__files" id="chat-files" ${files ? '' : 'hidden'}>${files}</div>
     <textarea class="chat-composer__input" id="chat-input" rows="${lg ? 2 : 1}" placeholder="${esc(ph)}" aria-label="${esc(ph)}" data-bind="composer.${key}.draft" data-input="chat-draft" data-enter="chat-send" data-autofocus>${esc(c.draft)}</textarea>
     <div class="chat-composer__bar">${attachBtn()}${target ? '' : scopeBtn(holder)}<span class="grow"></span>${c.files.length ? `<span class="t-xs muted num chat-composer__count">${c.files.length}/5</span>` : ''}${send}</div>
@@ -944,7 +945,7 @@ P.chatThread = ({ params }) => {
   return `<div class="split chat-split">
     <div class="split__main chat-main chat-drop" data-drop="${conv.id}">
       <div class="chat-scroll" id="chat-scroll" data-keep-scroll>${gate({ ok, loading: threadSkel, error: ok, empty: ok })}</div>
-      <div class="chat-dock"><div class="chat-dock__inner">${streaming ? '' : X.chatFiles?.quickAsks?.(conv.id) || ''}${composerHtml({ key: conv.id, holder: conv, placeholder: 'Ask a follow-up', streaming })}</div></div>
+      <div class="chat-dock"><div class="chat-dock__inner">${streaming ? '' : X.chatFiles?.quickAsks?.(conv.id) || ''}${composerHtml({ key: conv.id, holder: conv, placeholder: 'Ask a follow-up', streaming, making: X.work.makingIn(conv.id) })}</div></div>
     </div>${side}</div>`;
 };
 AFTER.chatThread = ({ params, changed }) => {

@@ -3,14 +3,13 @@
 import { Button, Spinner } from "@heroui/react";
 import clsx from "clsx";
 import { Check, CircleAlert, Pencil, PenLine, RefreshCw, Square } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { confirm, IconButton, StatusChip, toast } from "@/components/ui";
 import { flowText } from "@/i18n/messages/flow";
 import { workText } from "@/i18n/messages/work";
 import { announce } from "@/lib/announce";
 import { errorMessage } from "@/lib/api/client";
-import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
 import { flowSteps } from "@/modules/flow";
 
@@ -37,15 +36,16 @@ export type CanvasHold = "edit" | "pen" | null;
  * A quiz while it is written (preview `liveView`): a sheet of paper with the frame first — how many questions, how
  * hard, its parts — and a line per question. A pen writes each question the server stores, then its options appear;
  * the right answers, explanations and sources stay off the page until asked for. Its owner reads, edits, and asks for another question
- * meanwhile; Stop keeps what is written, Continue writing goes on from it. The page never scrolls by itself: Follow
- * keeps the question being written in view until the person scrolls. `onHold`: why the page keeps this view even when
+ * meanwhile; stopping keeps what is written, Continue writing goes on from it. Stop is not here: it is the message box's
+ * in the conversation that asked for the quiz, and the top row's on its own page. The page never scrolls by itself:
+ * once the pen is out of sight Follow floats up, and keeps it in view until the person scrolls. `onHold`: why the page keeps this view even when
  * the quiz has been finished under it.
  */
 export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold?: (held: CanvasHold) => void }) {
   const w = useMessages(workText);
   const t = w.live;
   const f = useMessages(flowText);
-  const { state, run, generating, canStop, stop, goOn, edit, again, hold } = useQuizCanvas(a);
+  const { state, run, generating, goOn, edit, again, hold } = useQuizCanvas(a);
   const [open, setOpen] = useState<EditState | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,22 +61,20 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
   const next = inking ?? (now.kind === "writing" || now.kind === "rewriting" ? state.questions[now.n - 1] : now.kind === "preparing" ? state.questions.find((q) => !q.question) : undefined)?.key;
   const waiting = state.questions.reduce((sum, q) => (q.question && q.key !== inking && ink.queue.includes(q.key) ? sum + q.question.q.length : sum), 0);
   usePenRest(pen, !!inking);
-  const [following, setFollowing] = useFollow(root, next);
+  const follow = useFollow(root, next);
   const text = useArtifactText(finished ? a : undefined);
   const held = open ? "edit" : inking || generating || (finished && text.isPending) ? "pen" : null;
   useEffect(() => onHold?.(held), [onHold, held]);
-  useSaid(now, state.questions.length ? writtenCount(state) : 0);
+  useSaid(now, writtenCount(state));
 
   // Before the first question: the step the run is at (a document it reads, the search), as everywhere else.
   const step = [...flowSteps(f, run.steps, () => undefined)].reverse().find((s) => s.live)?.label;
   /* While the pen writes, the line says what the pen writes: the assistant may be further already. */
   const at = state.questions.findIndex((q) => q.key === inking) + 1;
   const line = at ? (inking in ink.dry ? t.rewriting(at) : t.writing({ n: at, total: state.requested })) : finished && !open ? t.saving : lineOf(t, now, interrupted, step ?? w.run.making({ noun: w.kinds.QUIZ.noun }));
-  const facts = [
-    state.requested ? plural(state.requested, "question") : "",
-    state.difficulty ? w.quiz.difficulties[state.difficulty] : "",
-    t.scored,
-  ].filter(Boolean);
+  const written = writtenCount(state) > 0;
+  // How many is said by the line above it, and by the numbers on the page.
+  const facts = [state.difficulty ? w.quiz.difficulties[state.difficulty] : "", t.scored].filter(Boolean);
 
   const attempt = async (work: () => Promise<unknown>, failure?: string) => {
     setBusy(true);
@@ -116,38 +114,29 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
 
   return (
     <section className="quiz-live" aria-label={t.label} aria-busy={generating} ref={root}>
-      <div className="quiz-live__bar">
-        <p className="quiz-live__now">
-          {generating || held === "pen" ? <Spinner size="sm" aria-hidden /> : finished ? <Check className="i i-sm" aria-hidden /> : interrupted ? <CircleAlert className="i i-sm" aria-hidden /> : <Square className="i i-sm" aria-hidden />}
-          <span>{line}</span>
-        </p>
-        {generating ? (
-          <>
-            <Button size="sm" variant="ghost" className="quiz-live__follow" aria-pressed={following} onPress={() => setFollowing(!following)}>
-              <PenLine className="i" aria-hidden />
-              <span>{t.follow}</span>
-            </Button>
-            <Button size="sm" variant="secondary" isDisabled={!canStop} isPending={busy} onPress={() => void attempt(stop)}>
-              <Square className="i" aria-hidden />
-              {w.run.stop}
-            </Button>
-          </>
-        ) : finished ? null : (
-          <Button size="sm" variant="primary" isPending={busy} isDisabled={!!open} onPress={() => void attempt(goOn, t.goOnFailed)}>
-            <Pencil className="i" aria-hidden />
-            {t.goOn}
-          </Button>
-        )}
-      </div>
       <div className="paper quiz-page">
         <div className="quiz-page__head">
-          <p className="quiz-live__frame">
-            {facts.map((fact) => (
-              <span key={fact}>{fact}</span>
-            ))}
-            {state.parts.length ? <span translate="no">{state.parts.join(" · ")}</span> : null}
-          </p>
-          {writtenCount(state) ? <KeyToggle shown={shown} onChange={setShown} /> : null}
+          <div className="quiz-page__lead">
+            <p className="quiz-live__now">
+              {generating || held === "pen" ? <Spinner size="sm" aria-hidden /> : finished ? <Check className="i i-sm" aria-hidden /> : interrupted ? <CircleAlert className="i i-sm" aria-hidden /> : <Square className="i i-sm" aria-hidden />}
+              <span>{line}</span>
+            </p>
+            <p className="quiz-live__frame">
+              {facts.map((fact) => (
+                <span key={fact}>{fact}</span>
+              ))}
+              {state.parts.length ? <span translate="no">{state.parts.join(" · ")}</span> : null}
+            </p>
+          </div>
+          <div className="quiz-page__tools">
+            {written ? <KeyToggle shown={shown} onChange={setShown} /> : null}
+            {generating || finished ? null : (
+              <Button size="sm" variant="primary" isPending={busy} isDisabled={!!open} onPress={() => void attempt(goOn, t.goOnFailed)}>
+                <Pencil className="i" aria-hidden />
+                {t.goOn}
+              </Button>
+            )}
+          </div>
         </div>
         <ol className="quiz-list" translate="no">
           {state.questions.map((q, i) => (
@@ -184,6 +173,14 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
         </ol>
         <Pen ref={pen} />
       </div>
+      {follow ? (
+        <div className="quiz-live__follow">
+          <Button size="sm" variant="secondary" onPress={follow}>
+            <PenLine className="i" aria-hidden />
+            {t.follow}
+          </Button>
+        </div>
+      ) : null}
     </section>
   );
 }
@@ -283,11 +280,12 @@ function Place({ question: q, n, generating, shown, locked, writing, form, onEdi
 }
 
 /**
- * Follow the assistant: while on, the place being written (`place`) is brought into view each time it changes. Off until
- * asked for, and off again as soon as the person scrolls: the page is theirs.
+ * Follow the assistant: a way to it, offered only while the place being written (`place`) is out of sight. Taking it
+ * brings that place into view each time it changes, until the person scrolls: the page is theirs.
  */
-function useFollow(root: React.RefObject<HTMLElement | null>, place: string | undefined): [boolean, (on: boolean) => void] {
+function useFollow(root: React.RefObject<HTMLElement | null>, place: string | undefined): (() => void) | null {
   const [on, setOn] = useState(false);
+  const [away, setAway] = useState(false);
   useEffect(() => {
     if (!on) return;
     const leave = () => setOn(false);
@@ -304,11 +302,18 @@ function useFollow(root: React.RefObject<HTMLElement | null>, place: string | un
     };
   }, [on]);
   useEffect(() => {
-    if (!on || !place) return;
-    const el = root.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(place)}"]`);
-    if (el) scrollTo(el);
+    // The row stays while what it holds changes (an empty line, the pen's words, the question).
+    const el = place ? root.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(place)}"]`) : null;
+    if (!el) {
+      setAway(false);
+      return;
+    }
+    if (on) scrollTo(el);
+    const seen = new IntersectionObserver(([entry]) => setAway(!entry.isIntersecting));
+    seen.observe(el);
+    return () => seen.disconnect();
   }, [on, place, root]);
-  return [on, useCallback((next: boolean) => setOn(next), [])];
+  return away && !on ? () => setOn(true) : null;
 }
 
 /** Tells screen readers when the work changes — writing, checking, stopped — never each question's number. */

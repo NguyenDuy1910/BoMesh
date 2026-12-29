@@ -178,9 +178,10 @@
   /* ═══════════════ The live quiz: its questions while they are written ═══════════════
      The page opens on the frame (how many questions, how hard, the score, the parts), a place per question; each one
      is filled as it is written, then checked by solving it again. The owner reads, edits and asks for another question
-     meanwhile: what they wrote is never written over, a question that fails costs only its place. One line under the
-     title says what the assistant does, with Stop; stopped, it says how far it got, with Continue. The page never
-     scrolls by itself: *Follow* keeps the question being written in view until the person scrolls.
+     meanwhile: what they wrote is never written over, a question that fails costs only its place. The head of
+     the page says what the assistant does; stopped, how far it got, with Continue. Stop is the one the person knows:
+     the message box's, in the conversation (the top row's on its own page). The page never scrolls by itself: once the
+     pen is out of sight *Follow* floats up, and keeps it in view until the person scrolls.
      It reads as a sheet of paper and a pen: a question that arrives is written by the pen, word by word, at a pace a
      person can follow (faster when more are waiting, so it never falls far behind), then its options appear. The words
      are the finished question's, laid out from the start, so nothing moves. What was there when the page opened is
@@ -195,6 +196,9 @@
     penFrame = 0;
     const page = $('.quiz-page[data-live]'), w = page && X.work.byId(page.dataset.live), queue = (w?.live?.qs || []).filter(p => p.ink === 'wait'), p = queue[0], pen = $('.quiz-pen', page || document);
     if (!page || !pen) return;
+    // Follow floats up only while the line being written is out of sight.
+    const chip = $('.quiz-live__follow'), line = $('[aria-busy="true"]', page);
+    if (chip) { const box = line?.getBoundingClientRect(), view = page.closest('[data-keep-scroll]')?.getBoundingClientRect(); chip.hidden = !box || !view || (box.top + 24 > view.top && box.top + 48 < view.bottom); }
     const at = (el, x) => { const a = page.getBoundingClientRect(), b = el.getBoundingClientRect(); pen.style.transform = `translate(${x - a.left}px, ${b.bottom - 4 - a.top}px)`; };
     if (!p) {
       // Nothing to write yet: the pen waits over the line of the next question.
@@ -268,15 +272,13 @@
     const done = L.qs.filter(p => p.edited || ['checking', 'done'].includes(p.state)).length, parts = [...new Set(L.qs.map(p => p.q.topic).filter(Boolean))], u = qb(w);
     const now = stopped ? `Stopped. ${done} of ${total} questions written` : at >= 0 ? `Writing question ${at + 1} of ${total}` : run?.kind === 'CHECK' ? 'Checking the answers' : run ? X.flow.stepLabel(run) : 'Making your quiz';
     return `<section class="quiz-live" aria-label="Questions">
-      <div class="quiz-live__bar">
-        <p class="quiz-live__now">${stopped ? ic('stop', 'i-sm') : spinner('sm')}<span>${esc(now)}</span></p>
-        ${stopped || !ctx.isOwner ? '' : `<button type="button" class="button button--ghost button--sm quiz-live__follow" data-act="quiz-live-follow" data-id="${w.id}" aria-pressed="${!!u.follow}">${ic('pencil', 'i')}<span>Follow the assistant</span></button>`}
-        ${!ctx.isOwner ? '' : stopped ? btn('Continue writing', { v: 'primary', size: 'sm', icon: 'pencil', act: 'quiz-live-continue', data: { id: w.id } }) : btn('Stop', { v: 'secondary', size: 'sm', icon: 'stop', act: 'work-stop', data: { id: w.id } })}
-      </div>
       <div class="paper quiz-page" data-live="${w.id}">
-        <div class="quiz-page__head"><p class="quiz-live__frame"><span>${plural(total, 'question')}</span>${MIX[w.options?.mix] ? `<span>${esc(MIX[w.options.mix])}</span>` : ''}<span>Scored out of 10</span>${parts.length ? `<span class="quiz-live__parts" translate="no">${esc(parts.join(' · '))}</span>` : ''}</p>${done ? keyToggle(w) : ''}</div>
+        <div class="quiz-page__head"><div class="quiz-page__lead"><p class="quiz-live__now">${stopped ? ic('stop', 'i-sm') : spinner('sm')}<span>${esc(now)}</span></p>
+          <p class="quiz-live__frame">${MIX[w.options?.mix] ? `<span>${esc(MIX[w.options.mix])}</span>` : ''}<span>Scored out of 10</span>${parts.length ? `<span class="quiz-live__parts" translate="no">${esc(parts.join(' · '))}</span>` : ''}</p></div>
+          <div class="quiz-page__tools">${done ? keyToggle(w) : ''}${stopped && ctx.isOwner ? btn('Continue writing', { v: 'primary', size: 'sm', icon: 'pencil', act: 'quiz-live-continue', data: { id: w.id } }) : ''}</div></div>
         <ol class="quiz-list">${L.qs.map((p, i) => liveCard(w, p, i, stopped, rest)).join('')}</ol>${PEN}
       </div>
+      ${stopped || u.follow ? '' : `<div class="quiz-live__follow" hidden>${btn('Follow the assistant', { v: 'secondary', size: 'sm', icon: 'pencil', act: 'quiz-live-follow', data: { id: w.id } })}</div>`}
     </section>`;
   }
   /** What the finished quiz holds: the questions as they stand here, the owner's own words among them. */
@@ -299,11 +301,11 @@
     if (p.edited) confirmAction({ title: 'Replace the question you edited?', body: 'The assistant writes another one in its place. Your words are lost.', confirm: 'Write the new question', danger: true, onConfirm: ask });
     else ask();
   };
-  A['quiz-live-follow'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; const u = qb(w); u.follow = !u.follow; refresh(); if (u.follow) followLive(w); };
+  A['quiz-live-follow'] = el => { const w = X.work.byId(el.dataset.id); if (!w) return; qb(w).follow = true; refresh(); followLive(w); };
   A['quiz-live-continue'] = el => { const w = X.work.byId(el.dataset.id); if (!w || w.status !== 'failed') return; A['work-retry'](el); };
   const followLive = w => $('.quiz-page [aria-busy="true"]')?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   /* Any scroll of the person's own ends Follow: the page is theirs again. */
-  for (const ev of ['wheel', 'touchmove']) document.addEventListener(ev, () => { const w = curWork(); if (w?.status === 'generating' && qb(w).follow) { qb(w).follow = false; $('.quiz-live__follow')?.setAttribute('aria-pressed', 'false'); } }, { passive: true });
+  for (const ev of ['wheel', 'touchmove']) document.addEventListener(ev, () => { const w = X.work.byId($('.quiz-page[data-live]')?.dataset.live); if (w?.status === 'generating' && qb(w).follow) { qb(w).follow = false; refresh(); } }, { passive: true });
 
   /** A private quiz's journey: Set up · Generating · Take the quiz · Results (work.js journey). */
   function quizJourney(w, ctx) {
@@ -332,7 +334,7 @@
     const qs = w.data?.questions || [], u = qb(w), s = w.data?.stats || {};
     const cards = qs.map((q, i) => (u.edit === q.id ? editCard(w, q, i) : u.busy?.id === q.id ? busyCard(q, i, u.busy.stage) : qCard(w, q, i, ctx, s.byQuestion?.[i])));
     if (!qs.length) return emptyState({ icon: 'list', title: 'No questions yet', desc: 'Add one by hand.', actions: ctx.canEdit ? btn('Add question', { v: 'primary', icon: 'plus', act: 'quiz-add', data: { id: w.id } }) : '', boxed: true });
-    return `<div class="paper quiz-page"><div class="quiz-page__head"><p class="quiz-live__frame"><span>${plural(qs.length, 'question')}</span></p>${keyToggle(w)}</div><div class="quiz-list">${cards.join('')}</div></div>${ctx.canEdit && !u.edit ? `<div class="quiz-add">${btn('Add question', { icon: 'plus', act: 'quiz-add', data: { id: w.id } })}</div>` : ''}`;
+    return `<div class="paper quiz-page"><div class="quiz-page__head"><div class="quiz-page__lead"><p class="quiz-live__now">${plural(qs.length, 'question')}</p><p class="quiz-live__frame"><span translate="no">${esc([...new Set(qs.map(q => q.topic).filter(Boolean))].join(' · '))}</span></p></div><div class="quiz-page__tools">${keyToggle(w)}${iconBtn('download', 'Download', { size: 'sm', menu: 'work-dl', data: { id: w.id } })}</div></div><div class="quiz-list">${cards.join('')}</div></div>${ctx.canEdit && !u.edit ? `<div class="quiz-add">${btn('Add question', { icon: 'plus', act: 'quiz-add', data: { id: w.id } })}</div>` : ''}`;
   }
   /** Where a question comes from: its passage, or — written without one — General knowledge (said in words). */
   const sourceOf = q => (q.cite?.item ? citeRef(q) : `<span class="quiz-src quiz-src--none">${ic('globe', 'i-xs')}<span>General knowledge</span></span>`);
@@ -959,8 +961,8 @@
 
   /** Header actions: Download (Word · PDF) whenever the paper may be downloaded; a course quiz's team also publishes. */
   function quizActions(w, ctx) {
-    // Nothing to download or publish until the questions are all there.
-    if (w.live) return '';
+    // Nothing to download or publish until the questions are all there: only to stop.
+    if (w.live) return w.status === 'generating' && ctx.isOwner ? btn('Stop', { v: 'secondary', icon: 'stop', act: 'work-stop', data: { id: w.id } }) : '';
     const dl = WORK_KINDS.quiz.canDownload(w, ctx) ? X.work.downloadBtn(w) : '';
     if (isPractice(w) || !ctx.canEdit || w.status === 'published' || !ctx.sp) return dl;
     return dl + btn(`Publish to ${ctx.sp.code || ctx.sp.name}`, { v: 'primary', icon: 'send', act: 'quiz-publish', data: { id: w.id } });

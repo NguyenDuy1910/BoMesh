@@ -91,6 +91,8 @@
 .chat-composer--lg .chat-composer__input { min-height: 48px; font-size: 16px; line-height: 24px; }
 .chat-composer__bar { display: flex; align-items: center; gap: 4px; margin-left: -6px; min-width: 0; }
 .chat-composer__send { border-radius: var(--radius-full); }
+/* While a quiz is being written the button is its Stop, until something is typed. */
+.chat-composer.is-making:has(.chat-composer__input:placeholder-shown) #chat-send, .chat-composer.is-making:has(.chat-composer__input:not(:placeholder-shown)) .chat-composer__stop { display: none; }
 .chat-composer__count { margin-right: 4px; }
 .chat-composer__files { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .chat-scope { max-width: 260px; --button-fg: var(--muted); }

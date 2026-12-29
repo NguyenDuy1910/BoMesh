@@ -71,6 +71,8 @@ const vi = {
   /** The composer and its "Search in" scope. */
   composer: {
     stop: "Dừng trả lời",
+    /** The same button once the answer is there and the quiz it started is still being written. */
+    stopQuiz: "Dừng viết đề",
     yourWorkspace: "không gian làm việc của bạn",
     all: ({ name }: { name: string }) => `Toàn bộ ${name}`,
     askAnythingIn: ({ name }: { name: string }) => `Hỏi bất cứ điều gì trong ${name}`,
@@ -279,6 +281,7 @@ export const chatText = defineMessages(vi, {
 
   composer: {
     stop: "Stop answering",
+    stopQuiz: "Stop writing the quiz",
     yourWorkspace: "your workspace",
     all: ({ name }) => `All of ${name}`,
     askAnythingIn: ({ name }) => `Ask anything in ${name}`,

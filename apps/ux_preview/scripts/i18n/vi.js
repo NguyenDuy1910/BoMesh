@@ -6996,6 +6996,7 @@ const I18N_VI = {
 "Open the quiz page": "Mở trang bài kiểm tra",
 "Show answers": "Hiện đáp án",
 "Hide answers": "Ẩn đáp án",
+"Stop writing the quiz": "Dừng viết đề",
 };
 
 /** Counter nouns for plural(): singular English → Vietnamese (no plural form). */

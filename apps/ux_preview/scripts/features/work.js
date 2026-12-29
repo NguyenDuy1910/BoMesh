@@ -605,5 +605,5 @@
   /* ═══════════════ Exports ═══════════════ */
   X.worksVisible = worksVisible;
   X.workIcon = workIcon;
-  X.work = { create, cite, cites, sourceBtn, readable, journey, continueLine, docsForSpace, save, exportWord, exportPdf, download, downloadBtn, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, sourceLine, grid: workGrid, gridSkeleton, fail, viewing, play, kindOf, summary };
+  X.work = { makingIn: conv => works().find(w => w.conv === conv && w.kind === 'quiz' && w.status === 'generating' && isOwner(w)) || null, create, cite, cites, sourceBtn, readable, journey, continueLine, docsForSpace, save, exportWord, exportPdf, download, downloadBtn, canEdit, canSee, ctxFor, myAttempt, statusChip, tile, byId: workById, audit, sourceLine, grid: workGrid, gridSkeleton, fail, viewing, play, kindOf, summary };
 })();

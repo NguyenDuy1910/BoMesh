@@ -208,7 +208,7 @@ function cards(m) {
     chapter it saves as one, so a new report is already on its fifth or eighth. */
 function workCard(w) {
   const updating = !!X.modeAgent?.updating(w), gen = w.status === 'generating', busy = gen || updating, step = gen ? X.flow.current(w.gen?.steps) : null;
-  const now = gen ? (step ? X.flow.labelHtml(step) + X.flow.countHtml(step) : `<span>${esc(X.work.kindOf(w).making || 'Generating')}</span>`)
+  const now = gen ? (step ? X.flow.labelHtml(step) + (w.kind === 'quiz' ? '' : X.flow.countHtml(step)) : `<span>${esc(X.work.kindOf(w).making || 'Generating')}</span>`)
     : updating ? `<span>Updating</span>` : `<span>${esc(w.status === 'failed' ? 'Not created' : X.work.summary(w))}</span>${w.changed && w.status !== 'failed' ? ` · <span>${esc(`Updated ${rel(w.changed).replace(/^(Just now|Yesterday)$/, s => s.toLowerCase())}`)}</span>` : ''}`;
   const chip = busy || w.status === 'failed' ? '' : X.work.statusChip(w);
   const bar = gen ? `<span class="wk-card__bar" aria-hidden="true"><span style="width:${Math.max(4, Math.round(w.gen?.pct || 0))}%"></span></span>` : '';

@@ -119,8 +119,12 @@ function WorkCard({ artifact, kind, revised }: { artifact: Artifact; kind: "QUIZ
   const run = useOperationRun(making ? operation : null);
   const space = artifact.space ? (spaces.data ?? []).find((s) => s.name === artifact.space) : undefined;
   const step = [...flowSteps(f, run.steps, () => undefined)].reverse().find((s) => s.live);
+  /* A quiz's questions are counted on its page, as the pen writes them: a count here would run ahead of it. */
+  const quizNow = step?.kind === "write" ? t.quizWriting : step?.kind === "check" ? f.step.checkingPlain : (step?.label ?? t.quizWriting);
   const now = making
-    ? [step?.label ?? (quiz ? t.quizWriting : t.reportWriting), step?.count ? `${step.count.done}/${step.count.total}` : ""].filter(Boolean).join(" · ")
+    ? quiz
+      ? quizNow
+      : [step?.label ?? t.reportWriting, step?.count ? `${step.count.done}/${step.count.total}` : ""].filter(Boolean).join(" · ")
     : busy
       ? t.updating
       : [quiz ? t.quiz : t.report, artifact.state === "FAILED" ? t.quizFailed : "", revised && artifact.state === "ACTIVE" ? t.updated(relInline(artifact.updateTime)) : ""].filter(Boolean).join(" · ");

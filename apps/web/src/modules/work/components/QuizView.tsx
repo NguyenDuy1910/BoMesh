@@ -14,7 +14,7 @@ import type { DownloadFormat } from "../actions";
 import { isSpaceStaff } from "../kinds";
 import { WRITE_MISSING } from "../canvas";
 import { useArtifactText, useQuizPaper } from "../queries";
-import { parseQuiz, QUIZ_KEYS, replaceInstructions, serializeQuiz, type QuizQuestion } from "../quiz";
+import { parseQuiz, QUIZ_KEYS, quizParts, replaceInstructions, serializeQuiz, type QuizQuestion } from "../quiz";
 import { MathText } from "./MathText";
 import { QuestionSource, scrollToTop } from "./paper";
 import { QuizTake } from "./QuizTake";
@@ -134,6 +134,7 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
   const generating = a.state === "GENERATING";
   /* The teaching team checks the answers; an owner may still want to take the quiz. */
   const [shown, setShown] = useKeyShown(isSpaceStaff(space));
+  const parts = quizParts(questions).flatMap((part) => part.topic ?? []);
   /* The key is one line per question: a line break typed into a field becomes a space. */
   const oneLine = (s: string) => s.trim().replace(/\s+/g, " ");
 
@@ -191,57 +192,31 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
 
   return (
     <>
-      <div className="quiz-edit-bar">
-        {onBack && fresh ? (
-          <Button id="quiz-edit-back" size="sm" variant="primary" onPress={onBack}>
-            {t.take}
+      {onBack ? (
+        <div className="quiz-edit-bar">
+          <Button id="quiz-edit-back" size="sm" variant={fresh ? "primary" : "ghost"} className={fresh ? undefined : "button--muted"} onPress={onBack}>
+            {fresh ? null : <ArrowLeft className="i" aria-hidden />}
+            {fresh ? t.take : t.backToQuiz}
           </Button>
-        ) : onBack ? (
-          <Button id="quiz-edit-back" size="sm" variant="ghost" className="button--muted" onPress={onBack}>
-            <ArrowLeft className="i" aria-hidden />
-            {t.backToQuiz}
-          </Button>
-        ) : null}
-        <span className="grow" />
-        <Dropdown>
-          <Button size="sm" variant="secondary">
-            <Download className="i" aria-hidden />
-            {t.download}
-          </Button>
-          <Dropdown.Popover placement="bottom end">
-            <Dropdown.Menu aria-label={t.download} onAction={(key) => void actions.download(String(key) as DownloadFormat)}>
-              <Dropdown.Item id="word" textValue={w.item.downloadWord}>
-                <FileText className="i" aria-hidden />
-                <Label>{w.item.downloadWord}</Label>
-              </Dropdown.Item>
-              <Dropdown.Item id="pdf" textValue={w.item.downloadPdf}>
-                <Download className="i" aria-hidden />
-                <Label>{w.item.downloadPdf}</Label>
-              </Dropdown.Item>
-            </Dropdown.Menu>
-          </Dropdown.Popover>
-        </Dropdown>
-      </div>
-      <div className="quiz-status">
-        {!isSpaceStaff(space) ? (
-          <>
-            <Pencil className="i i-sm" aria-hidden />
-            <span>{t.editLead}</span>
-          </>
-        ) : published ? (
-          <>
-            <Users className="i i-sm" aria-hidden />
-            <span>
-              {t.publishedToLead} <span translate="no">{space?.displayName}</span>
-            </span>
-          </>
-        ) : (
-          <>
-            <EyeOff className="i i-sm" aria-hidden />
-            <span>{t.draftStatus}</span>
-          </>
-        )}
-      </div>
+        </div>
+      ) : null}
+      {isSpaceStaff(space) ? (
+        <div className="quiz-status">
+          {published ? (
+            <>
+              <Users className="i i-sm" aria-hidden />
+              <span>
+                {t.publishedToLead} <span translate="no">{space?.displayName}</span>
+              </span>
+            </>
+          ) : (
+            <>
+              <EyeOff className="i i-sm" aria-hidden />
+              <span>{t.draftStatus}</span>
+            </>
+          )}
+        </div>
+      ) : null}
       {missing ? (
         <Callout
           className="mb-16"
@@ -256,8 +231,32 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
       ) : null}
       <div className="paper quiz-page">
         <div className="quiz-page__head">
-          <p className="quiz-live__frame">{plural(questions.length, "question")}</p>
-          <KeyToggle shown={shown} onChange={setShown} />
+          <div className="quiz-page__lead">
+            <p className="quiz-live__now">{plural(questions.length, "question")}</p>
+            {parts.length ? (
+              <p className="quiz-live__frame" translate="no">
+                {parts.join(" · ")}
+              </p>
+            ) : null}
+          </div>
+          <div className="quiz-page__tools">
+            <KeyToggle shown={shown} onChange={setShown} />
+            <Dropdown>
+              <IconButton icon={Download} tip={t.download} size="sm" />
+              <Dropdown.Popover placement="bottom end">
+                <Dropdown.Menu aria-label={t.download} onAction={(key) => void actions.download(String(key) as DownloadFormat)}>
+                  <Dropdown.Item id="word" textValue={w.item.downloadWord}>
+                    <FileText className="i" aria-hidden />
+                    <Label>{w.item.downloadWord}</Label>
+                  </Dropdown.Item>
+                  <Dropdown.Item id="pdf" textValue={w.item.downloadPdf}>
+                    <Download className="i" aria-hidden />
+                    <Label>{w.item.downloadPdf}</Label>
+                  </Dropdown.Item>
+                </Dropdown.Menu>
+              </Dropdown.Popover>
+            </Dropdown>
+          </div>
         </div>
         <div className="quiz-list" translate="no">
           {questions.map((q, i) =>

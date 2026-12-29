@@ -29,6 +29,7 @@ import { isSheetView } from "@/modules/artifacts/model";
 import { ConversationMenu, useConversationProject } from "@/modules/projects";
 import { useMyShare } from "@/modules/shares/queries";
 import { useMySpaces } from "@/modules/spaces";
+import { useStopWork } from "@/modules/work/useStopWork";
 
 import { chatKeys, submitFeedback, updateConversation, type ConversationScope, type Message } from "../api";
 import { isDefaultMode } from "../newChat";
@@ -110,6 +111,18 @@ export function ChatThread({ id }: { id: string }) {
   const sharingOpened = useOpened(sharing);
   const feedbackOpened = useOpened(commentFor != null);
   const scroller = useRef<HTMLDivElement>(null);
+  /* How tall the message box is (`--dock-h`): on a narrow screen the side panel stops above it, so asking and stopping
+     stay at hand, and toasts sit over it (chat.css). */
+  const dock = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const page = document.documentElement;
+    const sizes = new ResizeObserver(() => page.style.setProperty("--dock-h", `${Math.ceil(el.getBoundingClientRect().height)}px`));
+    sizes.observe(el);
+    return () => {
+      sizes.disconnect();
+      page.style.removeProperty("--dock-h");
+    };
+  }, []);
   /* Scrolling (preview `fitTail`/`pinQuestion`): opening a conversation shows its latest turn; sending, retrying or
      editing brings the question to the top and the answer grows below it — the thread never scrolls by itself while
      the assistant works. `pinned`: a turn was sent in this view, so the last turn keeps room to sit at the top (pure
@@ -308,6 +321,14 @@ export function ChatThread({ id }: { id: string }) {
     setPanel((open) => open ?? { kind: "quiz", artifact: quiz });
   }, [made]);
 
+  /* The quiz being written here: the one beside the thread, else the last this conversation made. The message box stops
+     it, as it stops an answer (preview `composerHtml` `making`). */
+  const lastMade = useMemo(() => (messages.data ?? []).filter((m) => m.role === "ASSISTANT").at(-1)?.artifacts?.at(-1), [messages.data]);
+  const quiz = useArtifact(panel?.kind === "quiz" ? panel.artifact : liveArtifacts.split("\n").at(-1) || lastMade || null).data;
+  const { stop: stopQuiz } = useStopWork(quiz?.kind === "QUIZ" ? quiz : undefined);
+  /** Started by the answer still being written: stopping that answer stops the quiz too. */
+  const stopBoth = !!quiz?.name && liveArtifacts.split("\n").includes(quiz.name);
+
   /* Escape: edit → panel (preview `esc-page`). */
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -338,9 +359,9 @@ export function ChatThread({ id }: { id: string }) {
 
   /* Row and composer handlers keep one identity for the page's life, so memoized rows and the composer skip this
      page's renders; each call reaches the latest render's state through `latest`. */
-  const latest = useRef<{ rows: ThreadRow[]; stored: ReadonlyMap<string, Message>; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave; sendDraft: typeof sendDraft; send: typeof send; onScopeChange: typeof onScopeChange } | null>(null);
+  const latest = useRef<{ rows: ThreadRow[]; stored: ReadonlyMap<string, Message>; openFile: typeof openFile; onRetry: typeof onRetry; onFeedback: typeof onFeedback; onEditSave: typeof onEditSave; sendDraft: typeof sendDraft; send: typeof send; onScopeChange: typeof onScopeChange; stopQuiz: typeof stopQuiz; stopBoth: boolean } | null>(null);
   useLayoutEffect(() => {
-    latest.current = { rows, stored: storedByName, openFile, onRetry, onFeedback, onEditSave, sendDraft, send, onScopeChange };
+    latest.current = { rows, stored: storedByName, openFile, onRetry, onFeedback, onEditSave, sendDraft, send, onScopeChange, stopQuiz, stopBoth };
   });
   const rowHandlers = useMemo(
     () => ({
@@ -362,7 +383,11 @@ export function ChatThread({ id }: { id: string }) {
       /* A stopped answer goes on in a new turn; the assistant reads what was written (conversation_loop.md "Stopping"). */
       continueAnswer: () => void latest.current?.send({ message: textOf(chatText).thread.continueMessage }),
       scope: (next: ConversationScope) => void latest.current?.onScopeChange(next),
-      stop: () => stopTurn(id),
+      stop: () => {
+        if (latest.current?.stopBoth) latest.current.stopQuiz?.();
+        stopTurn(id);
+      },
+      stopQuiz: () => latest.current?.stopQuiz?.(),
     }),
     [id],
   );
@@ -519,7 +544,7 @@ export function ChatThread({ id }: { id: string }) {
             </div>
           )}
         </div>
-        <div className="chat-dock">
+        <div className="chat-dock" ref={dock}>
           <div className="chat-dock__inner">
             {quick.length && target ? (
               <div className="wk-quick" role="group" aria-label={t.thread.quickLabel({ name: targetName })}>
@@ -539,6 +564,7 @@ export function ChatThread({ id }: { id: string }) {
               onSend={rowHandlers.send}
               streaming={streamingHere}
               onStop={rowHandlers.stop}
+              onStopWork={stopQuiz ? rowHandlers.stopQuiz : undefined}
               chips={editingChip}
               hideScope={!!target}
             />

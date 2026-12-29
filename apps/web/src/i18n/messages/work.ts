@@ -297,7 +297,6 @@ const vi = {
     keepChattingHint: "Ví dụ: thêm 10 câu, đổi câu 3 khó hơn",
     /** Back from the editing view: to the cover, or to the graded paper it was opened from. */
     backToQuiz: "Quay lại đề",
-    editLead: "Mỗi thay đổi được lưu thành một phiên bản.",
     /** Shows, or hides, the right answers with their explanations and sources on the page of questions. */
     showKey: "Hiện đáp án",
     hideKey: "Ẩn đáp án",
@@ -813,7 +812,6 @@ export const workText = defineMessages(vi, {
     keepChatting: "Keep chatting",
     keepChattingHint: "E.g. add 10 questions, make question 3 harder",
     backToQuiz: "Back to the quiz",
-    editLead: "Each change is saved as a version.",
     showKey: "Show answers",
     hideKey: "Hide answers",
     download: "Download",

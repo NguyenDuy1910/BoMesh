@@ -7,7 +7,7 @@ import { workText } from "@/i18n/messages/work";
 import { ApiError, resourceId } from "@/lib/api/client";
 import { textOf } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
-import { cancelOperation, commitArtifact, editQuizQuestion, getArtifact, getOperation, getRevision, reviseArtifact, rewriteQuizQuestion, waitForOperation } from "@/modules/artifacts/api";
+import { commitArtifact, editQuizQuestion, getArtifact, getOperation, getRevision, reviseArtifact, rewriteQuizQuestion, waitForOperation } from "@/modules/artifacts/api";
 import { artifactKeys } from "@/modules/artifacts/queries";
 import { useOperationRun } from "@/modules/operations";
 
@@ -29,7 +29,7 @@ const startCanvas = (a: Artifact): CanvasState => reduceCanvas(EMPTY_CANVAS, { t
 /**
  * A quiz being written: its questions as stored (`Artifact.quizDraft`) and what is done to them. The run is watched as
  * anywhere else (`useOperationRun`); every step it reports is a reason to read the artifact again, and the page's own
- * poll covers a stream that is not there. Stop is CancelOperation; going on is ReviseArtifact.
+ * poll covers a stream that is not there. Going on after a stop (`useStopWork`) is ReviseArtifact.
  */
 export function useQuizCanvas(a: Artifact) {
   const { id } = useWorkspace();
@@ -59,12 +59,6 @@ export function useQuizCanvas(a: Artifact) {
     },
     [qc, id, key],
   );
-
-  const stop = async () => {
-    if (!operation) return;
-    await cancelOperation(operation);
-    await Promise.all([qc.invalidateQueries({ queryKey: workKeys.operation(id, operation) }), reread()]);
-  };
 
   const goOn = async () => {
     const op = await reviseArtifact(id, key, { instructions: WRITE_MISSING });
@@ -97,5 +91,5 @@ export function useQuizCanvas(a: Artifact) {
 
   const hold = useCallback((held: string | null) => dispatch({ type: "hold", key: held }), []);
 
-  return { state, run, generating, canStop: !!operation, stop, goOn, edit, again, hold };
+  return { state, run, generating, goOn, edit, again, hold };
 }

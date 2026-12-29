@@ -51,6 +51,8 @@ export interface ComposerProps {
   /** An answer is streaming in this place: the send button becomes Stop. */
   streaming?: boolean;
   onStop?: () => void;
+  /** Work the last answer started is still being made: until something is typed, the send button stops it. */
+  onStopWork?: () => void;
   /** The home composer (bigger). */
   lg?: boolean;
   autoFocus?: boolean;
@@ -70,11 +72,12 @@ const SIZES_ITSELF = typeof CSS !== "undefined" && CSS.supports("field-sizing", 
  * Memoized and owning its draft: a page re-rendering, or an answer streaming above, never re-renders it, and typing
  * re-renders only it.
  */
-export const Composer = memo(function Composer({ draftKey, attachments, scope, onScopeChange, placeholder, onSend, streaming, onStop, lg, autoFocus = true, chips, hideScope }: ComposerProps) {
+export const Composer = memo(function Composer({ draftKey, attachments, scope, onScopeChange, placeholder, onSend, streaming, onStop, onStopWork, lg, autoFocus = true, chips, hideScope }: ComposerProps) {
   const t = useMessages(chatText);
   const input = useRef<HTMLTextAreaElement>(null);
   const draft = useDraft(draftKey);
   const canSend = !!draft.trim() && attachments.ready;
+  const stop = streaming ? { label: t.composer.stop, run: onStop } : onStopWork && !draft.trim() ? { label: t.composer.stopQuiz, run: onStopWork } : null;
   const where = useScope(scope);
   const hint = placeholder ?? where.placeholder;
 
@@ -125,12 +128,12 @@ export const Composer = memo(function Composer({ draftKey, attachments, scope, o
         {hideScope ? null : <ScopePicker scope={scope} onChange={onScopeChange} />}
         <span className="grow" />
         {attachments.files.length ? <span className="t-xs muted num chat-composer__count">{attachments.files.length}/5</span> : null}
-        {streaming ? (
+        {stop ? (
           <Tooltip>
-            <Button isIconOnly variant="tertiary" aria-label={t.composer.stop} className="chat-composer__send" onPress={onStop}>
+            <Button isIconOnly variant="tertiary" aria-label={stop.label} className="chat-composer__send" onPress={stop.run}>
               <Square className="i" aria-hidden />
             </Button>
-            <Tooltip.Content>{t.composer.stop}</Tooltip.Content>
+            <Tooltip.Content>{stop.label}</Tooltip.Content>
           </Tooltip>
         ) : (
           <Tooltip>
