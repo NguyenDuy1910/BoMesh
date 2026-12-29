@@ -2,10 +2,10 @@
 
 import { Button, Input, TextField } from "@heroui/react";
 import { useMutation } from "@tanstack/react-query";
-import { ArrowRight, Bot, Copy } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
 import { ErrorState, ItemIcon, SkeletonRows } from "@/components/ui";
+import { ArrowRightIcon, BotIcon, CopyIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -62,7 +62,7 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
       isOpen={isOpen}
       onClose={onClose}
       size="xl"
-      lead={<ItemIcon icon={Bot} tone="accent" />}
+      lead={<ItemIcon icon={BotIcon} tone="accent" />}
       title={tx.prompt.title}
       description={
         data
@@ -75,7 +75,7 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
             {tx.common.close}
           </Button>
           <Button variant="primary" isDisabled={!prompt} onPress={() => void copyText(prompt, tx.prompt.copied)}>
-            <Copy className="i" aria-hidden />
+            <CopyIcon className="i" aria-hidden />
             {tx.prompt.copy}
           </Button>
         </>
@@ -115,7 +115,7 @@ export function PromptDrawer({ isOpen, onClose, taxonomy: t }: { isOpen: boolean
               <ul className="tx-rulexs">
                 {rules.map((r) => (
                   <li key={r.name}>
-                    <span>{when(r)}</span> <ArrowRight className="i i-xs" aria-hidden />{" "}
+                    <span>{when(r)}</span> <ArrowRightIcon className="i i-xs" aria-hidden />{" "}
                     <span className="medium" translate="no">
                       {conceptLabel(t, r.then)}
                     </span>

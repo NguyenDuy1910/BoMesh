@@ -1,13 +1,25 @@
 "use client";
 
 import { Button, Input, Spinner, TextField } from "@heroui/react";
-import { ArrowUp, Check, Clock, List as ListIcon, Pencil, Quote, Send, Sparkles, TriangleAlert, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { Callout, EmptyState, ErrorState, IconButton, Segmented, SkeletonRows, Tip, toast } from "@/components/ui";
+import {
+  AlertIcon,
+  ArrowUpIcon,
+  AskIcon,
+  CheckIcon,
+  ClockIcon,
+  ListIcon,
+  PencilIcon,
+  QuoteIcon,
+  SendIcon,
+  UndoIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural, relInline } from "@/lib/format";
@@ -33,7 +45,7 @@ export function DraftActions({ artifact: a, canEdit, space, actions, flush }: Wo
   if (a.audience === "SPACE")
     return (
       <Button variant="secondary" onPress={() => void actions.setAudience("PRIVATE", t.backToDraftDone)}>
-        <Pencil className="i" aria-hidden />
+        <PencilIcon className="i" aria-hidden />
         {t.backToDraft}
       </Button>
     );
@@ -45,7 +57,7 @@ export function DraftActions({ artifact: a, canEdit, space, actions, flush }: Wo
         await actions.setAudience("SPACE", t.sentForReview({ space: space.displayName }));
       }}
     >
-      <Send className="i" aria-hidden />
+      <SendIcon className="i" aria-hidden />
       {t.submitForReview}
     </Button>
   );
@@ -60,12 +72,12 @@ function ReviewNote({ artifact: a, canEdit, space }: Pick<WorkViewProps, "artifa
     return (
       <Callout
         tone="accent"
-        icon={Clock}
+        icon={ClockIcon}
         title={t.reviewing({ space: space.displayName })}
         description={t.reviewingText(relInline(a.updateTime))}
       />
     );
-  return <Callout tone="accent" icon={Send} title={t.askedYou({ name: owners.get(a.owner ?? "") })} description={t.askedYouText} />;
+  return <Callout tone="accent" icon={SendIcon} title={t.askedYou({ name: owners.get(a.owner ?? "") })} description={t.askedYouText} />;
 }
 
 /** Grounded document draft: editor with autosave, Ask for changes, sources and versions (preview `drRender`). */
@@ -182,7 +194,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
   if (text.isError) {
     const hidden = (a.hiddenSourceCount ?? 0) > 0;
     return hidden ? (
-      <Callout tone="warning" icon={TriangleAlert} title={t.hiddenTitle} description={w.hiddenText} />
+      <Callout tone="warning" icon={AlertIcon} title={t.hiddenTitle} description={w.hiddenText} />
     ) : (
       <ErrorState error={text.error} onRetry={() => void text.refetch()} />
     );
@@ -210,7 +222,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
               </Tip>
               <Tip content={t.undo}>
                 <Button variant="ghost" size="sm" isIconOnly className="dr-tool" aria-label={t.undo} onPress={() => command("undo")} isDisabled={busy}>
-                  <Undo2 className="i" aria-hidden />
+                  <UndoIcon className="i" aria-hidden />
                 </Button>
               </Tip>
               <span className="grow" />
@@ -222,12 +234,12 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
                   </>
                 ) : saveState === "error" ? (
                   <>
-                    <TriangleAlert className="i i-sm" aria-hidden />
+                    <AlertIcon className="i i-sm" aria-hidden />
                     {t.notSaved}
                   </>
                 ) : (
                   <>
-                    <Check className="i i-sm" aria-hidden />
+                    <CheckIcon className="i i-sm" aria-hidden />
                     {t.saved}
                   </>
                 )}
@@ -254,7 +266,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
             </div>
           ) : (
             <div className="dr-body">
-              <EmptyState icon={Pencil} title={t.emptyTitle} compact />
+              <EmptyState icon={PencilIcon} title={t.emptyTitle} compact />
             </div>
           )}
           <div className="dr-foot t-xs muted">{type ? `${plural(words, "word")} · ${draftTypeLabel(type)}` : plural(words, "word")}</div>
@@ -270,7 +282,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
               ))}
             </div>
             <div className="dr-ask__field">
-              <Sparkles className="i dr-ask__icon" aria-hidden />
+              <AskIcon className="i dr-ask__icon" aria-hidden />
               <TextField aria-label={t.ask} value={ask} onChange={setAsk} isDisabled={asking || busy} className="dr-ask__input">
                 <Input
                   placeholder={t.askPlaceholder}
@@ -281,7 +293,7 @@ export function DraftView({ artifact: a, canEdit: isOwner, space, actions, flush
               </TextField>
               <Tip content={t.send}>
                 <Button variant="primary" size="sm" isIconOnly aria-label={t.send} onPress={() => void revise(ask)} isPending={asking || busy} isDisabled={!ask.trim()}>
-                  <ArrowUp className="i" aria-hidden />
+                  <ArrowUpIcon className="i" aria-hidden />
                 </Button>
               </Tip>
             </div>
@@ -340,7 +352,7 @@ function DraftRail({
             { value: "versions", label: t.versions },
           ]}
         />
-        <IconButton icon={X} tip={t.closePanel} size="sm" onPress={onClose} />
+        <IconButton icon={XIcon} tip={t.closePanel} size="sm" onPress={onClose} />
       </div>
       <div className="t-xs muted dr-rail__meta">{tab === "versions" ? (isPending ? "…" : plural(versions.length, "version")) : sourceLine(a)}</div>
       <div className="dr-rail__list">
@@ -367,7 +379,7 @@ function DraftRail({
                 );
               })
             ) : (
-              <EmptyState icon={Quote} title={t.noSourcesTitle} description={t.noSourcesText} compact />
+              <EmptyState icon={QuoteIcon} title={t.noSourcesTitle} description={t.noSourcesText} compact />
             )
           ) : (
             <VersionList artifact={a} canEdit={canEdit} beforeRestore={beforeRestore} onRestored={onRestored} />

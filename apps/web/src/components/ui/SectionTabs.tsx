@@ -2,12 +2,13 @@
 
 import { Tabs } from "@heroui/react";
 import type { Key } from "@heroui/react";
-import type { LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { useEffect, useRef } from "react";
 import { uiText } from "@/i18n/messages/ui";
 import { fmtNum } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
+
+import type { IconComponent } from "./icons";
 
 export interface SectionTab {
   id: string;
@@ -16,7 +17,7 @@ export interface SectionTab {
   count?: number | null;
   /** Show the count as an accent badge (something waits on the caller). */
   alert?: boolean;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Explicit link; defaults to `${base}?tab=${id}` when `base` is given. */
   href?: string;
 }

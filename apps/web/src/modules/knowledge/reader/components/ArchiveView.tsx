@@ -1,10 +1,10 @@
 "use client";
 
-import { File, Folder } from "lucide-react";
 import { useEffect, useMemo, type CSSProperties } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { FileBlankIcon, FolderIcon } from "@/components/ui/icons";
 import { readerText } from "@/i18n/messages/reader";
 import { fmtSize } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -43,7 +43,7 @@ export function ArchiveView({ fileKey, representation, refresh, onMarks, onDownl
       <ul className="doc-archive" translate="no">
         {rows.map((row) => (
           <li key={row.path} className="doc-archive__row" style={{ "--depth": row.depth } as CSSProperties} title={row.path}>
-            {row.directory ? <Folder className="i i-sm" aria-hidden /> : <File className="i i-sm" aria-hidden />}
+            {row.directory ? <FolderIcon className="i i-sm" aria-hidden /> : <FileBlankIcon className="i i-sm" aria-hidden />}
             <span className="doc-archive__name">{row.name}</span>
             <span className="doc-archive__size num">{fmtSize(row.sizeBytes)}</span>
           </li>

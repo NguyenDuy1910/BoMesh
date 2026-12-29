@@ -1,8 +1,9 @@
 "use client";
 
 import { Button, Spinner } from "@heroui/react";
-import { Check, CircleDashed, Plus, TriangleAlert } from "lucide-react";
 import { memo, useCallback, type ReactNode } from "react";
+
+import { AlertIcon, CheckIcon, CircleDashedIcon, PlusIcon } from "@/components/ui/icons";
 
 import { anchors, useLayout, useReview, useTools } from "./context";
 import { insertSection, newHeadingTitle, sectionsOf, type Section } from "./model";
@@ -13,10 +14,10 @@ type PartState = "written" | "writing" | "notWritten" | "hasGaps";
 function StateMark({ state }: { state: PartState }) {
   const t = useTools().t.contents;
   const icon: Record<PartState, ReactNode> = {
-    written: <Check className="i i-sm" aria-hidden />,
+    written: <CheckIcon className="i i-sm" aria-hidden />,
     writing: <Spinner size="sm" />,
-    notWritten: <CircleDashed className="i i-sm" aria-hidden />,
-    hasGaps: <TriangleAlert className="i i-sm" aria-hidden />,
+    notWritten: <CircleDashedIcon className="i i-sm" aria-hidden />,
+    hasGaps: <AlertIcon className="i i-sm" aria-hidden />,
   };
   return (
     <span className={`rp-toc__state is-${state}`} title={t[state]}>
@@ -93,7 +94,7 @@ export const ReportContents = memo(function ReportContents({ writingIndex, onGo 
       {sections.length ? null : <p className="rp-toc__empty">{t.contents.empty}</p>}
       {canEdit ? (
         <Button size="sm" variant="ghost" className="rp-toc__add" onPress={addChapter}>
-          <Plus className="i" aria-hidden />
+          <PlusIcon className="i" aria-hidden />
           {t.contents.addChapter}
         </Button>
       ) : null}

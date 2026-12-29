@@ -2,10 +2,10 @@
 
 import { Pressable } from "@heroui/react";
 import clsx from "clsx";
-import { AlertCircle, Check, CircleDashed, LoaderCircle, Minus, type LucideIcon } from "lucide-react";
 import { memo, useEffect, useState, type ReactNode } from "react";
 
 import { PopoverSheet, StatusChip } from "@/components/ui";
+import { AlertCircleIcon, CheckIcon, CircleDashedIcon, type IconComponent, LoaderIcon, MinusIcon } from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { fmtDuration, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -24,12 +24,12 @@ const errorOf = (task: IngestionTask) => (task.error as { message?: string } | u
 const took = (ms: number, t: StepsText) => (ms < 1000 ? t.underASecond : fmtDuration(ms));
 
 /** current = the step in flight (spinning); issue = where it stopped (preview `TASK_STEP`). */
-const STEP_LOOK: Readonly<Record<StepState, [cls: string, icon: LucideIcon, tone: string]>> = {
-  done: ["done", Check, "success"],
-  running: ["current", LoaderCircle, "accent"],
-  failed: ["issue", AlertCircle, "danger"],
-  skipped: ["skipped", Minus, ""],
-  todo: ["todo", CircleDashed, ""],
+const STEP_LOOK: Readonly<Record<StepState, [cls: string, icon: IconComponent, tone: string]>> = {
+  done: ["done", CheckIcon, "success"],
+  running: ["current", LoaderIcon, "accent"],
+  failed: ["issue", AlertCircleIcon, "danger"],
+  skipped: ["skipped", MinusIcon, ""],
+  todo: ["todo", CircleDashedIcon, ""],
 };
 
 /** Re-renders every second while `on`: a running task's times count up between polls (which change nothing). */

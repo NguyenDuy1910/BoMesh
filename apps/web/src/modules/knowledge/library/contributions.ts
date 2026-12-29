@@ -1,19 +1,19 @@
-import {
-  Check,
-  CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  CircleX,
-  Clock,
-  LoaderCircle,
-  Pencil,
-  RefreshCw,
-  Sparkles,
-  Undo2,
-  Upload,
-  type LucideIcon,
-} from "lucide-react";
 
+import {
+  AlertCircleIcon,
+  BotIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  CircleDashedIcon,
+  ClockIcon,
+  type IconComponent,
+  LoaderIcon,
+  PencilIcon,
+  RefreshIcon,
+  UndoIcon,
+  UploadIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
 import { libraryText } from "@/i18n/messages/library";
 import { textOf } from "@/lib/i18n";
 
@@ -98,7 +98,7 @@ export function lastEvent(c: Contribution, kind: EventKind): ContributionEventVi
 export type StepTone = "" | "success" | "warning" | "danger" | "accent";
 
 export interface TimelineStep {
-  icon: LucideIcon;
+  icon: IconComponent;
   tone: StepTone;
   title: string;
   desc?: string;
@@ -110,13 +110,13 @@ export interface TimelineStep {
   live?: boolean;
 }
 
-const STEP: Readonly<Record<EventKind, readonly [LucideIcon, StepTone]>> = {
-  submitted: [Upload, ""],
-  resubmitted: [RefreshCw, ""],
-  changes: [Pencil, "warning"],
-  rejected: [CircleX, "danger"],
-  approved: [Check, "success"],
-  withdrawn: [Undo2, ""],
+const STEP: Readonly<Record<EventKind, readonly [IconComponent, StepTone]>> = {
+  submitted: [UploadIcon, ""],
+  resubmitted: [RefreshIcon, ""],
+  changes: [PencilIcon, "warning"],
+  rejected: [XCircleIcon, "danger"],
+  approved: [CheckIcon, "success"],
+  withdrawn: [UndoIcon, ""],
 };
 
 export type TimelineContext = ContributionContext & {
@@ -131,30 +131,30 @@ function tail(c: Contribution, ctx: TimelineContext): TimelineStep | null {
   const collection = ctx.base || textOf(libraryText).theCollection;
   switch (key) {
     case "analyzing":
-      return { icon: Sparkles, tone: "accent", title: t.analyzing, desc: t.analyzingDesc, live: true };
+      return { icon: BotIcon, tone: "accent", title: t.analyzing, desc: t.analyzingDesc, live: true };
     case "review":
-      return { icon: Clock, tone: "", title: t.review, desc: t.reviewDesc({ collection }), next: true };
+      return { icon: ClockIcon, tone: "", title: t.review, desc: t.reviewDesc({ collection }), next: true };
     case "changes":
-      return { icon: Pencil, tone: "", title: ctx.mine ? t.changesMine : t.changes, next: true };
+      return { icon: PencilIcon, tone: "", title: ctx.mine ? t.changesMine : t.changes, next: true };
     case "queued":
-      return { icon: Clock, tone: "", title: t.queued, desc: t.queuedDesc, next: true };
+      return { icon: ClockIcon, tone: "", title: t.queued, desc: t.queuedDesc, next: true };
     case "publishing":
-      return { icon: LoaderCircle, tone: "accent", title: t.publishing, desc: t.publishingDesc, live: true };
+      return { icon: LoaderIcon, tone: "accent", title: t.publishing, desc: t.publishingDesc, live: true };
     case "published":
     case "update":
-      return { icon: CircleCheck, tone: "success", title: t.published, desc: t.publishedDesc({ collection }), at: ctx.published?.updateTime };
+      return { icon: CheckCircleIcon, tone: "success", title: t.published, desc: t.publishedDesc({ collection }), at: ctx.published?.updateTime };
     case "stored":
-      return { icon: CircleCheck, tone: "success", title: t.published, desc: t.storedDesc, at: ctx.published?.updateTime };
+      return { icon: CheckCircleIcon, tone: "success", title: t.published, desc: t.storedDesc, at: ctx.published?.updateTime };
     case "merged":
       return {
-        icon: CircleCheck,
+        icon: CheckCircleIcon,
         tone: "success",
         title: t.merged,
         desc: ctx.revisedName ? t.mergedDesc({ name: ctx.revisedName }) : "",
         at: c.decision?.decideTime,
       };
     case "failed":
-      return { icon: CircleAlert, tone: "danger", title: t.failed, desc: t.failedDesc };
+      return { icon: AlertCircleIcon, tone: "danger", title: t.failed, desc: t.failedDesc };
     default:
       return null;
   }
@@ -164,7 +164,7 @@ function tail(c: Contribution, ctx: TimelineContext): TimelineStep | null {
 export function timelineSteps(c: Contribution, ctx: TimelineContext): TimelineStep[] {
   const t = textOf(libraryText);
   const steps: TimelineStep[] = eventsOf(c).map((e) => {
-    const [icon, tone] = STEP[e.kind] ?? [CircleDashed, ""];
+    const [icon, tone] = STEP[e.kind] ?? [CircleDashedIcon, ""];
     return { icon, tone, title: t.event[e.kind]({ who: who(e.by, ctx) }), at: e.at, quote: e.text || undefined };
   });
   const next = tail(c, ctx);

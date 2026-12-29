@@ -1,9 +1,19 @@
 "use client";
 
 import { Button, Chip } from "@heroui/react";
-import { CircleAlert, Eye, Pencil, Plus, Shield, UserPlus, Users, X, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import {
+  AlertCircleIcon,
+  EyeIcon,
+  type IconComponent,
+  PencilIcon,
+  PlusIcon,
+  ShieldIcon,
+  UserPlusIcon,
+  UsersIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { ItemIcon } from "@/components/ui/ItemIcon";
 import { List, ListItem } from "@/components/ui/List";
 import { SearchInput } from "@/components/ui/SearchInput";
@@ -23,7 +33,7 @@ import { ROLES, type Share, type ShareRole } from "../model";
 import { useShareGroups, useShareMemberSearch } from "../queries";
 
 /** Preview `KB_ROLES[role].icon`. */
-const ROLE_ICON: Record<ShareRole, LucideIcon> = { viewer: Eye, editor: Pencil, owner: Shield };
+const ROLE_ICON: Record<ShareRole, IconComponent> = { viewer: EyeIcon, editor: PencilIcon, owner: ShieldIcon };
 const focusSearch = () => requestAnimationFrame(() => document.querySelector<HTMLInputElement>(".kb-share-q input")?.focus());
 
 export interface SharePrincipal {
@@ -80,7 +90,7 @@ export function useShareOptions(q: string, taken: ReadonlySet<string>, limit: nu
 
 /** Lead for a share row: avatar for people, group icon for groups. */
 export function ShareLead({ who, size = "md" }: { who: Pick<SharePrincipal, "kind" | "name">; size?: "sm" | "md" }) {
-  return who.kind === "group" ? <ItemIcon icon={Users} size={size === "sm" ? "sm" : "md"} /> : <UserAvatar name={who.name} size={size === "sm" ? "sm" : "md"} />;
+  return who.kind === "group" ? <ItemIcon icon={UsersIcon} size={size === "sm" ? "sm" : "md"} /> : <UserAvatar name={who.name} size={size === "sm" ? "sm" : "md"} />;
 }
 
 export interface ShareDialogProps {
@@ -141,7 +151,7 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
       isOpen={isOpen}
       onClose={close}
       guard={busy}
-      icon={UserPlus}
+      icon={UserPlusIcon}
       title={
         <>
           {t.title} <span translate="no">{baseName}</span>
@@ -155,7 +165,7 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
             {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void share()} isPending={busy}>
-            {busy ? null : <UserPlus className="i" aria-hidden />}
+            {busy ? null : <UserPlusIcon className="i" aria-hidden />}
             {picked.length > 1 ? t.shareWith(picked.length) : t.title}
           </Button>
         </>
@@ -172,7 +182,7 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
                   <Chip key={p.principal} variant="soft" color="accent" className="kb-pick">
                     {name}
                     <button type="button" aria-label={tt.common.remove({ name })} disabled={busy} onClick={() => setPicked((all) => all.filter((x) => x.principal !== p.principal))}>
-                      <X className="i i-xs" aria-hidden />
+                      <XIcon className="i i-xs" aria-hidden />
                     </button>
                   </Chip>
                 );
@@ -194,7 +204,7 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
           />
           {err ? (
             <div className="field-error" role="alert">
-              <CircleAlert className="i" aria-hidden />
+              <AlertCircleIcon className="i" aria-hidden />
               <span>{err}</span>
             </div>
           ) : null}
@@ -206,7 +216,7 @@ export function ShareDialog({ baseName, shares, isOpen, onClose, onShare }: Shar
                   lead={<ShareLead who={o} size="sm" />}
                   title={o.name}
                   description={o.sub}
-                  actions={<Plus className="i i-sm muted" aria-hidden />}
+                  actions={<PlusIcon className="i i-sm muted" aria-hidden />}
                   onPress={() => pick(o)}
                   label={tt.common.add({ name: o.name })}
                 />

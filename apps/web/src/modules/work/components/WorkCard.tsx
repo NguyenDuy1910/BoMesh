@@ -3,12 +3,23 @@
 import { Button, Dropdown, Label, Separator } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { AlertCircle, ChevronDown, FileText, ListChecks, MessageSquare, MoreHorizontal, Square, Timer, Trash2, type LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type Key } from "react";
 
 import { IconButton, StatusChip, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ChevronDownIcon,
+  FileTextIcon,
+  type IconComponent,
+  ListChecksIcon,
+  MessageIcon,
+  MoreIcon,
+  StopIcon,
+  TimerIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 import { flowText } from "@/i18n/messages/flow";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
@@ -46,10 +57,10 @@ export interface WorkCardProps {
 }
 
 /** A look's icon and accent; other kinds use their own (`kindMeta`, `kindTone`). */
-const LOOKS: Readonly<Record<Exclude<CardFace["look"], "kind">, { icon: LucideIcon; tone: string }>> = {
-  practice: { icon: ListChecks, tone: toneClass("amber") },
-  exam: { icon: Timer, tone: toneClass("purple") },
-  report: { icon: FileText, tone: toneClass("blue") },
+const LOOKS: Readonly<Record<Exclude<CardFace["look"], "kind">, { icon: IconComponent; tone: string }>> = {
+  practice: { icon: ListChecksIcon, tone: toneClass("amber") },
+  exam: { icon: TimerIcon, tone: toneClass("purple") },
+  report: { icon: FileTextIcon, tone: toneClass("blue") },
 };
 
 const lookOf = (face: CardFace, kind: Artifact["kind"]) => (face.look === "kind" ? { icon: kindMeta(kind).icon, tone: toneClass(kindTone(kind)) } : LOOKS[face.look]);
@@ -74,7 +85,7 @@ export function MoreQuizzes({ artifacts }: { artifacts: readonly Artifact[] }) {
     <Dropdown>
       <Button size="sm" variant="ghost" className="work-more">
         {t.more(artifacts.length)}
-        <ChevronDown aria-hidden />
+        <ChevronDownIcon aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.more(artifacts.length)} onAction={(key) => router.push(`/work/${key}`)}>
@@ -136,7 +147,7 @@ export function WorkCard({ artifact: a, from, mine, staffQuiz = false, standing,
           <>
             <span className="work-card__meta">{rel(a.updateTime)}</span>
             {status ? (
-              <StatusChip label={status.label} tone={status.tone} size="sm" icon={a.state === "FAILED" ? AlertCircle : undefined} />
+              <StatusChip label={status.label} tone={status.tone} size="sm" icon={a.state === "FAILED" ? AlertCircleIcon : undefined} />
             ) : !staffQuiz && standing?.standing ? (
               <StandingRing standing={standing.standing} />
             ) : null}
@@ -216,7 +227,7 @@ function LiveRun({ artifact: a }: { artifact: Artifact }) {
       <LivePill steps={steps} idle={t.making({ noun: kindMeta(a.kind).noun })} />
       {operation ? (
         <span className="work-card__acts reveal-on-hover">
-          <IconButton icon={Square} tip={t.stop} size="sm" isDisabled={stopping} onPress={() => void stop()} />
+          <IconButton icon={StopIcon} tip={t.stop} size="sm" isDisabled={stopping} onPress={() => void stop()} />
         </span>
       ) : null}
     </>
@@ -240,18 +251,18 @@ function CardMenu({ artifact: a }: { artifact: Artifact }) {
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.more} size="sm" />
+      <IconButton icon={MoreIcon} tip={t.more} size="sm" />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.more} onAction={onAction}>
           {a.conversation ? (
             <Dropdown.Item id="chat" textValue={t.openConversation}>
-              <MessageSquare className="i" aria-hidden />
+              <MessageIcon className="i" aria-hidden />
               <Label>{t.openConversation}</Label>
             </Dropdown.Item>
           ) : null}
           {a.conversation ? <Separator /> : null}
           <Dropdown.Item id="delete" textValue={t.delete} variant="danger">
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             <Label>{t.delete}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>

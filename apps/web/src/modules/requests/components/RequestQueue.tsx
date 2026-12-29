@@ -2,7 +2,6 @@
 
 import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { Archive, CheckCircle2, User } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -22,6 +21,7 @@ import {
   type DataTableSort,
   type FilterOption,
 } from "@/components/ui";
+import { ArchiveIcon, CheckCircleIcon, UserIcon } from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -195,10 +195,10 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
 
   const empty =
     view === "closed" ? (
-      <EmptyState icon={Archive} boxed compact={!!scope} title={t.queue.closedEmptyTitle} description={t.queue.closedEmptyDesc} />
+      <EmptyState icon={ArchiveIcon} boxed compact={!!scope} title={t.queue.closedEmptyTitle} description={t.queue.closedEmptyDesc} />
     ) : (
       <EmptyState
-        icon={CheckCircle2}
+        icon={CheckCircleIcon}
         tone="success"
         boxed
         compact={!!scope}
@@ -227,7 +227,7 @@ export function QueueView({ space: scope, spaces: spaceOptions = [], typeOptions
         rowLabel={(r) => requestTitle(r, types.get(r.requestType ?? ""))}
         bulkActions={(ids, done) => (
           <Button variant="ghost" size="sm" onPress={() => assignToMe(ids, done)} isPending={bulk.isPending}>
-            <User className="i" aria-hidden />
+            <UserIcon className="i" aria-hidden />
             {t.assignToMe}
           </Button>
         )}

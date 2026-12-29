@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertCircle, ArrowRight, ChevronDown, Trash2 } from "lucide-react";
 import NextLink from "next/link";
 
 import { IconButton } from "@/components/ui";
+import { AlertCircleIcon, ArrowRightIcon, ChevronDownIcon, TrashIcon } from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
 import { rel } from "@/lib/format";
@@ -59,7 +59,7 @@ export function GoOn({ artifacts, standings, more }: GoOnProps) {
               {/* The title is the link, stretched over the card: this only says where it leads. */}
               <span className="work-go__on" aria-hidden>
                 {t.goOn}
-                <ArrowRight />
+                <ArrowRightIcon />
               </span>
             </div>
           </li>
@@ -75,9 +75,9 @@ export function FailedWork({ artifacts }: { artifacts: readonly Artifact[] }) {
   return (
     <details className="work-failed">
       <summary>
-        <AlertCircle className="i i-sm" aria-hidden />
+        <AlertCircleIcon className="i i-sm" aria-hidden />
         {t.failed(artifacts.length)}
-        <ChevronDown className="i i-sm work-failed__chev" aria-hidden />
+        <ChevronDownIcon className="i i-sm work-failed__chev" aria-hidden />
       </summary>
       <ul>
         {artifacts.map((a) => (
@@ -101,7 +101,7 @@ function FailedRow({ artifact: a }: { artifact: Artifact }) {
         <span aria-hidden> · </span>
         {rel(a.updateTime)}
       </span>
-      <IconButton icon={Trash2} tip={t.delete} size="sm" onPress={() => void actions.remove({ leave: false })} />
+      <IconButton icon={TrashIcon} tip={t.delete} size="sm" onPress={() => void actions.remove({ leave: false })} />
     </li>
   );
 }

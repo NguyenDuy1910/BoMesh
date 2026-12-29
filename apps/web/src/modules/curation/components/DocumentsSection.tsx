@@ -2,7 +2,6 @@
 
 import { Button, Dropdown, Label } from "@heroui/react";
 import { keepPreviousData, useQueries, useQuery } from "@tanstack/react-query";
-import { Archive, ArrowRight, ArrowUpDown, ChevronDown, CircleCheck, CircleX, Clock, Eye, EyeOff, Files, Pencil, Play, ShieldCheck, Upload, X, type LucideIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -28,6 +27,24 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from "@/components/ui";
+import {
+  ArchiveIcon,
+  ArrowRightIcon,
+  CheckCircleIcon,
+  ChevronDownIcon,
+  ClockIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FilesIcon,
+  type IconComponent,
+  PencilIcon,
+  PlayIcon,
+  ShieldCheckIcon,
+  SortIcon,
+  UploadIcon,
+  XCircleIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -116,7 +133,7 @@ export function DocumentsSection() {
 
   const upload = can("contributions.create") ? (
     <Button variant={view === "all" ? "primary" : "secondary"} onPress={() => openContribute(kb ? { collection: kb } : {})}>
-      <Upload className="i" aria-hidden />
+      <UploadIcon className="i" aria-hidden />
       {t.add}
     </Button>
   ) : null;
@@ -165,7 +182,7 @@ const ZERO: DocCounts = { review: 0, processing: 0, waiting: 0, submissions: 0, 
 function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; href: (v: DocView) => string }) {
   const t = useMessages(curationText).documents;
   const next = (label: string, v: DocView) => (
-    <LinkButton href={href(v)} icon={ArrowRight} variant="secondary">
+    <LinkButton href={href(v)} icon={ArrowRightIcon} variant="secondary">
       {label}
     </LinkButton>
   );
@@ -177,7 +194,7 @@ function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; hr
   if (view === "processing") {
     return (
       <EmptyState
-        icon={CircleCheck}
+        icon={CheckCircleIcon}
         tone="success"
         boxed
         title={t.processingDone.title}
@@ -189,7 +206,7 @@ function ViewDone({ view, counts, href }: { view: DocView; counts: DocCounts; hr
   const n = counts.submissions;
   return (
     <EmptyState
-      icon={CircleCheck}
+      icon={CheckCircleIcon}
       tone="success"
       boxed
       title={t.reviewDone.title}
@@ -233,7 +250,7 @@ function QualityList({ part, counts }: { part: QualityPart; counts: DocCounts | 
 const NO_QUERY: Record<keyof DocQuery, string> = { processing: "", kb: "", pub: "", assess: "", flag: "", src: "", type: "", concept: "", q: "" };
 
 /** Publication as a quiet line with its icon (preview `pubCell`). */
-const PUB_ICON: Readonly<Record<PublicationKey, LucideIcon>> = { published: Eye, unpublished: EyeOff, review: Clock, changes: Pencil, rejected: CircleX };
+const PUB_ICON: Readonly<Record<PublicationKey, IconComponent>> = { published: EyeIcon, unpublished: EyeOffIcon, review: ClockIcon, changes: PencilIcon, rejected: XCircleIcon };
 
 const settled = (r: DocRow) => r.publication === "published" || r.publication === "unpublished";
 
@@ -336,7 +353,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
   }
   const total = list.data?.totalSize;
   if (!scope.length || (!filtered && !rows.length && page === 1)) {
-    return <EmptyState icon={Files} boxed title={d.empty.title} description={d.empty.description} />;
+    return <EmptyState icon={FilesIcon} boxed title={d.empty.title} description={d.empty.description} />;
   }
 
   /* ── Facets: Collection only when there's more than one ── */
@@ -581,10 +598,10 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
           {qualityTotal ? (
             <Dropdown>
               <Button variant="ghost" size="sm" className="cur-qbtn">
-                <ShieldCheck className="i" aria-hidden />
+                <ShieldCheckIcon className="i" aria-hidden />
                 <span>{msg.studio.quality.label}</span>
                 <span className="badge">{fmtNum(qualityTotal)}</span>
-                <ChevronDown className="i" aria-hidden />
+                <ChevronDownIcon className="i" aria-hidden />
               </Button>
               <Dropdown.Popover placement="bottom start">
                 <Dropdown.Menu aria-label={msg.studio.quality.label} onAction={(key) => setParam({ quality: String(key), sel: "" })}>
@@ -603,7 +620,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
           <div className="toolbar__end cur-sortmenu">
             <Dropdown>
               <Button variant="ghost" size="sm" aria-label={d.sortedBy({ order: sortLabel })}>
-                <ArrowUpDown className="i" aria-hidden />
+                <SortIcon className="i" aria-hidden />
                 <span>{sortLabel}</span>
               </Button>
               <Dropdown.Popover placement="bottom end">
@@ -635,7 +652,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
               .map(([key, label, opts]) => (
                 <button key={key} type="button" className="chip chip--soft chip--accent cur-fchip" aria-label={d.removeFilter({ name: label })} onClick={() => setParam({ [key]: "" })}>
                   {opts.find(([v]) => v === facetValue(key))?.[1] ?? query[key]}
-                  <X className="i i-xs" aria-hidden />
+                  <XIcon className="i i-xs" aria-hidden />
                 </button>
               ))}
           </div>
@@ -643,7 +660,7 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
         {counts?.held && !query.assess && query.processing !== "held" ? (
           // Published but held back by its value assessment (preview notice "n published documents are waiting for your confirmation").
           <div className="cur-held-note" role="status">
-            <ShieldCheck className="i i-sm" aria-hidden />
+            <ShieldCheckIcon className="i i-sm" aria-hidden />
             <span className="grow">{d.held(counts.held)}</span>
             <TextAction size="sm" onPress={() => setParam({ processing: "held" })}>
               {d.view}
@@ -705,19 +722,19 @@ function AllView({ counts }: { counts: DocCounts | undefined }) {
                 </TextAction>
               ) : null}
               <Button variant="secondary" size="sm" onPress={process}>
-                <Play className="i" aria-hidden />
+                <PlayIcon className="i" aria-hidden />
                 {t.ops.process}
               </Button>
               <Button variant="ghost" size="sm" onPress={() => void actOn(ops.bulkPublish)}>
-                <Eye className="i" aria-hidden />
+                <EyeIcon className="i" aria-hidden />
                 {t.ops.republish}
               </Button>
               <Button variant="ghost" size="sm" onPress={() => void actOn((list, done) => ops.unpublish(list.filter(canUnpublishRow), done))}>
-                <EyeOff className="i" aria-hidden />
+                <EyeOffIcon className="i" aria-hidden />
                 {t.ops.unpublish}
               </Button>
               <Button variant="ghost" size="sm" onPress={() => void actOn(ops.archive)}>
-                <Archive className="i" aria-hidden />
+                <ArchiveIcon className="i" aria-hidden />
                 {t.ops.archive}
               </Button>
             </BulkBar>

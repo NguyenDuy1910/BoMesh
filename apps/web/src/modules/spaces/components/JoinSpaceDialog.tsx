@@ -1,11 +1,11 @@
 "use client";
 
 import { Button, Description, Label, TextArea, TextField } from "@heroui/react";
-import { Send, UserPlus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { toast } from "@/components/ui";
+import { SendIcon, UserPlusIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -61,7 +61,7 @@ export function JoinSpaceDialog({ space, onClose }: JoinSpaceDialogProps) {
       isOpen={!!space}
       onClose={onClose}
       guard={busy}
-      icon={UserPlus}
+      icon={UserPlusIcon}
       title={t.joinSpace.title({ name: space?.displayName ?? "" })}
       description={t.joinSpace.desc({ who })}
       footerStart={<span>{t.joinSpace.withdrawAnyTime}</span>}
@@ -71,7 +71,7 @@ export function JoinSpaceDialog({ space, onClose }: JoinSpaceDialogProps) {
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void send()} isPending={busy}>
-            <Send aria-hidden />
+            <SendIcon aria-hidden />
             {t.common.sendRequest}
           </Button>
         </>

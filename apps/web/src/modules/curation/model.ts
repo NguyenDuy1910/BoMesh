@@ -1,10 +1,10 @@
-import { Copy, File, History, Shield, type LucideIcon } from "lucide-react";
 
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { resourceId } from "@/lib/api/client";
 import type { StudioSectionId } from "@/lib/navigation";
 import { serverText, textOf } from "@/lib/i18n";
 import { fileExt } from "@/components/ui/FileIcon";
+import { CopyIcon, FileBlankIcon, HistoryIcon, type IconComponent, ShieldIcon } from "@/components/ui/icons";
 import type { DocumentConcept } from "@/modules/knowledge/api";
 import { docTypeOf, lifecycleKey, type DocTypeId, type LifecycleKey } from "@/modules/knowledge/model";
 
@@ -89,12 +89,12 @@ export type FlagType = "duplicate" | "version" | "personal" | "format";
 
 /** Blocking risks are labelled chips (`chip`); informational signals stay a small icon with a tooltip. The label reads
  *  the active language at each access (`./liveText`). */
-export const FLAG_META: Readonly<Record<FlagType, { icon: LucideIcon; label: string; tone: "warning" | "accent" | "danger" | "default"; chip: boolean }>> = liveEntries(
+export const FLAG_META: Readonly<Record<FlagType, { icon: IconComponent; label: string; tone: "warning" | "accent" | "danger" | "default"; chip: boolean }>> = liveEntries(
   {
-    duplicate: { icon: Copy, tone: "warning" as const, chip: true },
-    personal: { icon: Shield, tone: "danger" as const, chip: true },
-    version: { icon: History, tone: "accent" as const, chip: false },
-    format: { icon: File, tone: "default" as const, chip: false },
+    duplicate: { icon: CopyIcon, tone: "warning" as const, chip: true },
+    personal: { icon: ShieldIcon, tone: "danger" as const, chip: true },
+    version: { icon: HistoryIcon, tone: "accent" as const, chip: false },
+    format: { icon: FileBlankIcon, tone: "default" as const, chip: false },
   },
   ["label"],
   (k) => ({ label: textOf(curationCoreText).flags[k] }),

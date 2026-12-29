@@ -1,10 +1,10 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { Lock } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/EmptyState";
+import { LockIcon } from "@/components/ui/icons";
 import { Page } from "@/components/ui/Page";
 import { shellText } from "@/i18n/messages/shell";
 import { useMessages } from "@/lib/i18n";
@@ -17,7 +17,7 @@ export function NoAccess() {
   return (
     <Page>
       <EmptyState
-        icon={Lock}
+        icon={LockIcon}
         title={t.noAccess.title}
         description={t.noAccess.description}
         actions={

@@ -1,12 +1,12 @@
 "use client";
 
 import { Button, buttonVariants, Drawer, Dropdown, Label } from "@heroui/react";
-import { ChevronLeft, Download, FileText, MoreHorizontal, Pencil, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { EmptyState, ErrorState, Page, SkeletonRows } from "@/components/ui";
+import { ChevronLeftIcon, DownloadIcon, FileTextIcon, MoreIcon, PencilIcon, RetryIcon } from "@/components/ui/icons";
 import { samplesText } from "@/i18n/messages/samples";
 import { uiText } from "@/i18n/messages/ui";
 import { ApiError } from "@/lib/api/client";
@@ -45,7 +45,7 @@ export function SamplePage({ id }: { id: string }) {
         <PageChrome title={gone ? t.goneTitle : undefined} />
         {gone ? (
           <EmptyState
-            icon={FileText}
+            icon={FileTextIcon}
             title={t.goneTitle}
             description={t.goneDesc}
             actions={
@@ -85,7 +85,7 @@ function SampleView({ id, sample: s }: { id: string; sample: Sample | undefined 
       <PageChrome title={s?.displayName} hero />
       <header className="smp-head">
         <Link className="smp-back" href="/chat">
-          <ChevronLeft className="i i-sm" aria-hidden />
+          <ChevronLeftIcon className="i i-sm" aria-hidden />
           {t.home}
         </Link>
         <div className="smp-head__title">
@@ -125,20 +125,20 @@ function Actions({ sample: s, onSource }: { sample: Sample; onSource: () => void
   const report = s.kind === "REPORT";
   const downloads = (["PDF", "DOCX"] as const).map((format) => (
     <Dropdown.Item key={format} id={format} textValue={format === "PDF" ? t.downloadPdf : t.downloadWord} onAction={() => download(s, format)}>
-      <Download className="i" aria-hidden />
+      <DownloadIcon className="i" aria-hidden />
       <Label>{format === "PDF" ? t.downloadPdf : t.downloadWord}</Label>
     </Dropdown.Item>
   ));
   return (
     <div className="smp-head__acts">
       <Button variant="tertiary" className="smp-show-source" onPress={onSource}>
-        <FileText className="i" aria-hidden />
+        <FileTextIcon className="i" aria-hidden />
         {t.source}
       </Button>
       {report ? (
         <Dropdown>
           <Button variant="tertiary" className="smp-wide" isPending={busy === "PDF" || busy === "DOCX"}>
-            <Download className="i" aria-hidden />
+            <DownloadIcon className="i" aria-hidden />
             {t.download}
           </Button>
           <Dropdown.Popover placement="bottom end">
@@ -160,17 +160,17 @@ function Actions({ sample: s, onSource }: { sample: Sample; onSource: () => void
       {/* Phones: the other ways in one menu. */}
       <Dropdown>
         <Button isIconOnly variant="tertiary" className="smp-narrow" aria-label={t.more} isPending={!!busy}>
-          <MoreHorizontal className="i" aria-hidden />
+          <MoreIcon className="i" aria-hidden />
         </Button>
         <Dropdown.Popover placement="bottom end">
           <Dropdown.Menu aria-label={t.more}>
             <Dropdown.Item id="again" textValue={t.again} onAction={() => makeAgain(s)}>
-              <RotateCcw className="i" aria-hidden />
+              <RetryIcon className="i" aria-hidden />
               <Label>{t.again}</Label>
             </Dropdown.Item>
             {s.kind === "ANSWER" ? null : (
               <Dropdown.Item id="edit" textValue={t.edit} onAction={() => editCopy(s)}>
-                <Pencil className="i" aria-hidden />
+                <PencilIcon className="i" aria-hidden />
                 <Label>{t.edit}</Label>
               </Dropdown.Item>
             )}

@@ -1,11 +1,11 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { ImageIcon, Pencil } from "lucide-react";
 import NextLink from "next/link";
 import { useCallback, useState } from "react";
 
 import { IconButton, Page, PageHeader, WorkspaceMark } from "@/components/ui";
+import { ImageIcon, PencilIcon } from "@/components/ui/icons";
 import { mapText } from "@/i18n/messages/map";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -38,7 +38,7 @@ export function MapPage() {
             {ws.can("workspaces.updateSettings") ? <IconButton icon={ImageIcon} tip={t.background} size="sm" onPress={() => setBgOpen(true)} /> : null}
             {ws.can("items.create") ? (
               <NextLink href={studioHref("collections")} className={buttonVariants({ variant: "tertiary", size: "sm" })}>
-                <Pencil className="i" aria-hidden />
+                <PencilIcon className="i" aria-hidden />
                 {t.editStructure}
               </NextLink>
             ) : null}

@@ -2,13 +2,13 @@
 
 import { Button, buttonVariants, Dropdown, Label } from "@heroui/react";
 import clsx from "clsx";
-import { CheckCheck, Download, Ellipsis, EyeOff, History, Info, Pencil } from "lucide-react";
 import NextLink from "next/link";
 import { useRef, useState } from "react";
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout } from "@/components/ui/Callout";
 import { FileIcon } from "@/components/ui/FileIcon";
+import { CheckCheckIcon, DownloadIcon, EyeOffIcon, HistoryIcon, InfoIcon, MoreIcon, PencilIcon } from "@/components/ui/icons";
 import { KeyValue } from "@/components/ui/KeyValue";
 import { readerText } from "@/i18n/messages/reader";
 import { resourceId } from "@/lib/api/client";
@@ -71,35 +71,35 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
   const main =
     reviewer && stage === "review" && c ? (
       <NextLink href={`/studio?tab=documents&view=review&sel=${resourceId(c.name)}`} className={buttonVariants({ variant: "primary" })}>
-        <CheckCheck className="i" aria-hidden />
+        <CheckCheckIcon className="i" aria-hidden />
         {s.review}
       </NextLink>
     ) : mine && stage === "changes" ? (
       <NextLink href={track} className={buttonVariants({ variant: "primary" })}>
-        <Pencil className="i" aria-hidden />
+        <PencilIcon className="i" aria-hidden />
         {s.revise}
       </NextLink>
     ) : null;
   const trackBtn =
     mine && stage !== "changes" ? (
       <NextLink href={track} className={buttonVariants({ variant: main ? "secondary" : "primary" })}>
-        <History className="i" aria-hidden />
+        <HistoryIcon className="i" aria-hidden />
         {s.track}
       </NextLink>
     ) : null;
   const more = (
     <Dropdown>
       <Button isIconOnly size="md" variant="ghost" aria-label={s.more} className="button--muted">
-        <Ellipsis aria-hidden />
+        <MoreIcon aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={s.more} onAction={(key) => (key === "details" ? setOpen(!open) : void ops.download(r))}>
           <Dropdown.Item id="details" textValue={open ? s.hideDetails : s.showDetails}>
-            <Info className="i" aria-hidden />
+            <InfoIcon className="i" aria-hidden />
             <Label>{open ? s.hideDetails : s.showDetails}</Label>
           </Dropdown.Item>
           <Dropdown.Item id="download" textValue={t.download}>
-            <Download className="i" aria-hidden />
+            <DownloadIcon className="i" aria-hidden />
             <Label>{t.download}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
@@ -121,7 +121,7 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
     banner = (
       <Callout
         tone="accent"
-        icon={EyeOff}
+        icon={EyeOffIcon}
         title={life === "analyzing" ? s.inReviewReading : s.inReview}
         description={
           <>
@@ -162,7 +162,7 @@ export function SubmissionView({ resource: r, contribution: c }: { resource: Res
     banner = (
       <Callout
         tone="default"
-        icon={EyeOff}
+        icon={EyeOffIcon}
         title={m.state.lifecycle.unpublished.label}
         description={
           <>

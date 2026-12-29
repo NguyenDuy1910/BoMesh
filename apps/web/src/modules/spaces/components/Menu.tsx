@@ -1,16 +1,16 @@
 "use client";
 
 import { Dropdown, Header, Label, Separator } from "@heroui/react";
-import { Check, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { CheckIcon, type IconComponent } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { useMessages } from "@/lib/i18n";
 
 export interface MenuEntry {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   danger?: boolean;
   /** Radio-like current choice (role menus). */
   checked?: boolean;
@@ -39,7 +39,7 @@ export function Menu({ label, children, nodes, placement = "bottom end" }: MenuP
     <Dropdown.Item key={e.id} id={e.id} textValue={e.label} variant={e.danger ? "danger" : undefined}>
       {e.icon ? <e.icon className="i" aria-hidden /> : null}
       <Label>{e.label}</Label>
-      {e.checked ? <Check className="i i-sm" aria-label={t.common.current} style={{ marginLeft: "auto" }} /> : null}
+      {e.checked ? <CheckIcon className="i i-sm" aria-label={t.common.current} style={{ marginLeft: "auto" }} /> : null}
     </Dropdown.Item>
   );
   return (

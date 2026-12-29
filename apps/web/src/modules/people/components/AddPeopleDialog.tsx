@@ -2,10 +2,10 @@
 
 import { Button, Modal } from "@heroui/react";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, UserPlus, Users, X } from "lucide-react";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { Disclosure, Tip, UserAvatar, toast } from "@/components/ui";
+import { AlertCircleIcon, UserPlusIcon, UsersIcon, XIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
@@ -162,7 +162,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
       <Modal.CloseTrigger aria-label={t.common.close} />
       <Modal.Header>
         <span className="modal__icon" aria-hidden>
-          <UserPlus />
+          <UserPlusIcon />
         </span>
         <div className="grow" style={{ minWidth: 0 }}>
           <Modal.Heading>{t.addPeople.title}</Modal.Heading>
@@ -178,7 +178,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
             {checks.map(([e, why]) => {
               const chip = (
                 <span key={e} className={why ? "ppl-chip is-invalid" : "ppl-chip"}>
-                  {why ? <AlertCircle className="i i-xs" aria-hidden /> : <UserAvatar name={accountOf.get(e)?.data?.displayName || nameFromEmail(e)} size="xs" />}
+                  {why ? <AlertCircleIcon className="i i-xs" aria-hidden /> : <UserAvatar name={accountOf.get(e)?.data?.displayName || nameFromEmail(e)} size="xs" />}
                   <span className="truncate" translate="no">
                     {e}
                   </span>
@@ -192,7 +192,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
                       input.current?.focus();
                     }}
                   >
-                    <X className="i i-xs" aria-hidden />
+                    <XIcon className="i i-xs" aria-hidden />
                   </button>
                 </span>
               );
@@ -236,14 +236,14 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
           </div>
           {none ? (
             <div className="field-error" role="alert">
-              <AlertCircle className="i" aria-hidden />
+              <AlertCircleIcon className="i" aria-hidden />
               <span>{t.addPeople.needOne}</span>
             </div>
           ) : bad.length ? (
             <div className="stack gap-4" role="alert">
               {bad.map(([e, why]) => (
                 <div key={e} className="field-error">
-                  <AlertCircle className="i" aria-hidden />
+                  <AlertCircleIcon className="i" aria-hidden />
                   <span>
                     <span className="medium" translate="no">
                       {e}
@@ -261,7 +261,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
         <RoleSelect label={t.addPeople.role} value={role} roles={dir.roles} onChange={setRole} description={roleDef?.description} fullWidth />
         {dir.groups.length ? (
           <Disclosure
-            icon={Users}
+            icon={UsersIcon}
             title={t.addPeople.addToGroups}
             summary={
               groups.length
@@ -281,7 +281,7 @@ function AddPeopleForm({ dir, onClose, onAdded }: { dir: Directory; onClose: () 
           {t.common.cancel}
         </Button>
         <Button variant="primary" isPending={busy} onPress={() => void submit()}>
-          <UserPlus className="i" aria-hidden />
+          <UserPlusIcon className="i" aria-hidden />
           {t.addPeople.submit(n)}
         </Button>
       </Modal.Footer>

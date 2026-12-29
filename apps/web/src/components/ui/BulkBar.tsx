@@ -1,12 +1,12 @@
 "use client";
 
-import { X } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
 
 import { IconButton } from "./IconButton";
+import { XIcon } from "./icons";
 
 export interface BulkBarProps {
   /** Selected rows; nothing renders at 0. */
@@ -26,7 +26,7 @@ export function BulkBar({ count, onClear, label, children }: BulkBarProps) {
     <div className="bulk-bar" role="toolbar" aria-label={t.bulk.label}>
       <span className="bulk-bar__count">{label || t.bulk.selected(count)}</span>
       {children}
-      <IconButton icon={X} tip={t.bulk.clearSelection} size="sm" onPress={onClear} />
+      <IconButton icon={XIcon} tip={t.bulk.clearSelection} size="sm" onPress={onClear} />
     </div>
   );
 }

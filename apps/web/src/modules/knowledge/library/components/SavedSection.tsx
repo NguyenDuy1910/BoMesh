@@ -1,11 +1,11 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { Bookmark } from "lucide-react";
 import NextLink from "next/link";
 import { useMemo, useState } from "react";
 
 import { ErrorState } from "@/components/ui/ErrorState";
+import { BookmarkIcon } from "@/components/ui/icons";
 import { NoMatches } from "@/components/ui/NoMatches";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { libraryText } from "@/i18n/messages/library";
@@ -69,7 +69,7 @@ export function SavedSection() {
   if (!all.length) {
     return (
       <SampleEmpty
-        icon={Bookmark}
+        icon={BookmarkIcon}
         title={empty.title}
         description={empty.desc}
         kinds={["ANSWER"]}

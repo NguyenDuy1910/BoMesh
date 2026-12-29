@@ -1,28 +1,28 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import {
-  Archive,
-  Check,
-  CircleAlert,
-  CircleCheck,
-  CircleDashed,
-  CircleX,
-  Clock,
-  EyeOff,
-  File as FileGlyph,
-  History,
-  LoaderCircle,
-  Minus,
-  Pencil,
-  RefreshCw,
-  Upload,
-  type LucideIcon,
-} from "lucide-react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
 
 import { Callout, Disclosure, EmptyState, FileIcon, ItemIcon, KeyValue, type Tone } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ArchiveIcon,
+  CheckCircleIcon,
+  CheckIcon,
+  CircleDashedIcon,
+  ClockIcon,
+  EyeOffIcon,
+  FileBlankIcon,
+  HistoryIcon,
+  type IconComponent,
+  LoaderIcon,
+  MinusIcon,
+  PencilIcon,
+  RefreshIcon,
+  UploadIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { resourceId } from "@/lib/api/client";
 import { fmtDateTime, fmtSize, plural, rel } from "@/lib/format";
@@ -46,13 +46,13 @@ import { OP_META, useDocOps } from "./useDocOps";
 import { AssessmentBody } from "./Assessment";
 
 const EVENTS = {
-  SUBMITTED: [Upload, undefined],
-  RESUBMITTED: [Upload, undefined],
-  CHANGES_REQUESTED: [Pencil, "warning"],
-  REJECTED: [CircleX, "danger"],
-  APPROVED: [CircleCheck, "success"],
-  WITHDRAWN: [Archive, undefined],
-} as const satisfies Readonly<Record<string, readonly [LucideIcon, Tone | undefined]>>;
+  SUBMITTED: [UploadIcon, undefined],
+  RESUBMITTED: [UploadIcon, undefined],
+  CHANGES_REQUESTED: [PencilIcon, "warning"],
+  REJECTED: [XCircleIcon, "danger"],
+  APPROVED: [CheckCircleIcon, "success"],
+  WITHDRAWN: [ArchiveIcon, undefined],
+} as const satisfies Readonly<Record<string, readonly [IconComponent, Tone | undefined]>>;
 type EventKind = keyof typeof EVENTS;
 const isEventKind = (kind: string): kind is EventKind => kind in EVENTS;
 
@@ -107,12 +107,12 @@ interface Step {
   action?: ReactNode;
 }
 
-const STEP_ICON: Readonly<Record<Step["state"], [LucideIcon, string]>> = {
-  done: [Check, "success"],
-  current: [Clock, "accent"],
-  issue: [CircleAlert, "warning"],
-  skipped: [Minus, ""],
-  todo: [CircleDashed, ""],
+const STEP_ICON: Readonly<Record<Step["state"], [IconComponent, string]>> = {
+  done: [CheckIcon, "success"],
+  current: [ClockIcon, "accent"],
+  issue: [AlertCircleIcon, "warning"],
+  skipped: [MinusIcon, ""],
+  todo: [CircleDashedIcon, ""],
 };
 
 function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where: string; contributorName: string; onRun: (op: DocOp) => void }) {
@@ -273,21 +273,21 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
   const steps = [received, processedStep, reviewed, publishedStep, searchable];
 
   /* ── History ── */
-  const timeline: { icon: LucideIcon; tone?: Tone; label: string; by?: string; text?: string; at: string }[] = events.length
+  const timeline: { icon: IconComponent; tone?: Tone; label: string; by?: string; text?: string; at: string }[] = events.length
     ? events.map((e) => {
         const eventKind = e.kind ?? "";
-        const [icon, tone]: readonly [LucideIcon, Tone | undefined] = isEventKind(eventKind) ? EVENTS[eventKind] : [Clock, undefined];
+        const [icon, tone]: readonly [IconComponent, Tone | undefined] = isEventKind(eventKind) ? EVENTS[eventKind] : [ClockIcon, undefined];
         const label = isEventKind(eventKind) ? d.events[eventKind] : eventKind;
         const actor = e.actor ? memberNames.get(e.actor) : e.kind === "SUBMITTED" ? contributorName : "";
         return { icon, tone, label, by: actor, text: e.message, at: e.createTime ?? "" };
       })
     : [
         synced
-          ? { icon: RefreshCw, label: d.syncedFrom({ source: sourceName }), at: row.item?.createTime ?? row.updated }
-          : { icon: Upload, label: d.added, by: memberNames.get(row.item?.creator ?? "") ?? "", at: row.item?.createTime ?? row.updated },
+          ? { icon: RefreshIcon, label: d.syncedFrom({ source: sourceName }), at: row.item?.createTime ?? row.updated }
+          : { icon: UploadIcon, label: d.added, by: memberNames.get(row.item?.creator ?? "") ?? "", at: row.item?.createTime ?? row.updated },
       ];
-  if (row.publication === "unpublished") timeline.push({ icon: EyeOff, label: t.common.unpublished, at: row.item?.updateTime ?? "" });
-  if (published && k !== "merged" && events.length) timeline.push({ icon: CircleCheck, tone: "success", label: t.common.published, at: row.item?.updateTime ?? row.updated });
+  if (row.publication === "unpublished") timeline.push({ icon: EyeOffIcon, label: t.common.unpublished, at: row.item?.updateTime ?? "" });
+  if (published && k !== "merged" && events.length) timeline.push({ icon: CheckCircleIcon, tone: "success", label: t.common.published, at: row.item?.updateTime ?? row.updated });
 
   return (
     <>
@@ -301,7 +301,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
         <h3 className="drawer__section-title">{d.progress}</h3>
         <ol className="flow-steps">
           {steps.map((s) => {
-            const [Icon, tone] = s.busy ? [LoaderCircle, "accent"] : STEP_ICON[s.state];
+            const [Icon, tone] = s.busy ? [LoaderIcon, "accent"] : STEP_ICON[s.state];
             return (
               <li key={s.label} className={`flow-steps__item is-${s.state}${s.busy ? " is-busy" : ""}`}>
                 <span className={`flow-steps__dot${tone ? ` flow-steps__dot--${tone}` : ""}`} aria-hidden="true">
@@ -330,7 +330,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
         </div>
       ) : null}
       <div className="drawer__section">
-        <Disclosure title={d.history} icon={History} summary={events.length ? plural(events.length, "event") : undefined}>
+        <Disclosure title={d.history} icon={HistoryIcon} summary={events.length ? plural(events.length, "event") : undefined}>
           <ol className="cur-tl">
             {timeline.map((x, i) => (
               <li key={i} className="cur-tl__item">
@@ -388,7 +388,7 @@ function DrawerBody({ row, where, contributorName, onRun }: { row: DocRow; where
             <DocumentFacts item={row.item} />
           </>
         ) : (
-          <EmptyState icon={FileGlyph} compact title={d.unavailable.title} description={d.unavailable.description} />
+          <EmptyState icon={FileBlankIcon} compact title={d.unavailable.title} description={d.unavailable.description} />
         )}
       </div>
     </>

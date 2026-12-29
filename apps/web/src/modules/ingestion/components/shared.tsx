@@ -3,10 +3,10 @@
 import { ProgressBar as HeroProgressBar } from "@heroui/react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Clock } from "lucide-react";
 import { useCallback, useMemo } from "react";
 
 import { AppIcon, StatusChip } from "@/components/ui";
+import { ClockIcon } from "@/components/ui/icons";
 import { ingestionText } from "@/i18n/messages/ingestion";
 import { useMessages } from "@/lib/i18n";
 import { baseColor, collectionHref, isEditor, isPersonal } from "@/modules/knowledge/bases/model";
@@ -65,7 +65,7 @@ export function PolicyNote({ source }: { source: Source }) {
   if (waiting && sourceStatus(source) !== "syncing")
     return (
       <span className="cell-sub src-policy src-policy--waiting">
-        <Clock className="i i-xs" aria-hidden />
+        <ClockIcon className="i i-xs" aria-hidden />
         <span className="truncate">{t.shared.waiting(waiting)}</span>
       </span>
     );

@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
-import { ChevronDown, MoreHorizontal, Tag, type LucideIcon } from "lucide-react";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 
 import { FileIcon, IconButton, toast, type DataTableSort, type RowAction } from "@/components/ui";
+import { ChevronDownIcon, type IconComponent, MoreIcon, TagIcon } from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -32,7 +32,7 @@ export function saveCsv(fileName: string, rows: readonly (readonly string[])[]) 
 export type MenuAction = RowAction & { separated?: boolean };
 
 /** A menu of actions behind an icon button (⋯ by default): the drawer head, rows outside a DataTable. */
-export function ActionsMenu({ actions, label: named, icon = MoreHorizontal }: { actions: readonly MenuAction[]; label?: string; icon?: LucideIcon }) {
+export function ActionsMenu({ actions, label: named, icon = MoreIcon }: { actions: readonly MenuAction[]; label?: string; icon?: IconComponent }) {
   const t = useMessages(curationText);
   const label = named ?? t.common.moreActions;
   if (!actions.length) return null;
@@ -181,9 +181,9 @@ export function ConceptMenu({
   return (
     <Dropdown>
       <Button size="sm" variant={variant}>
-        <Tag className="i" aria-hidden />
+        <TagIcon className="i" aria-hidden />
         {label}
-        {chevron ? <ChevronDown className="i" aria-hidden /> : null}
+        {chevron ? <ChevronDownIcon className="i" aria-hidden /> : null}
       </Button>
       <Dropdown.Popover placement="bottom end">
         {groups.length ? (

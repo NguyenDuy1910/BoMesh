@@ -1,11 +1,11 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ArrowLeft, CircleCheck, Pencil, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { EmptyState, ErrorState, Section, SkeletonRows } from "@/components/ui";
+import { AlertIcon, ArrowLeftIcon, CheckCircleIcon, PencilIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { useMessages } from "@/lib/i18n";
 import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
@@ -39,7 +39,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
   const back = (
     <div className="tx-ref">
       <Button variant="ghost" size="sm" onPress={() => router.push(taxonomyHref(resourceKey(sname)))}>
-        <ArrowLeft className="i" aria-hidden />
+        <ArrowLeftIcon className="i" aria-hidden />
         {m.nav.backTo({ name: schemeLabel(scheme) })}
       </Button>
     </div>
@@ -84,7 +84,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
         <span className="tx-dup__acts">
           {h.kind === "PREF" ? (
             <Button variant="ghost" size="sm" onPress={() => router.push(nodeHref(h.concept ?? ""))}>
-              <Pencil className="i" aria-hidden />
+              <PencilIcon className="i" aria-hidden />
               {tx.conflicts.rename}
             </Button>
           ) : (
@@ -119,7 +119,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
               {within.map((g) => (
                 <li key={g.label} className="tx-dup tx-dup--warn">
                   <div className="tx-dup__label">
-                    <TriangleAlert className="i i-sm" aria-hidden />
+                    <AlertIcon className="i i-sm" aria-hidden />
                     <span className="medium" translate="no">{`“${g.concepts?.[0]?.text ?? g.label}”`}</span>
                   </div>
                   <ul className="tx-dup__rows">{(g.concepts ?? []).map(row)}</ul>
@@ -127,7 +127,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
               ))}
             </ul>
           ) : (
-            <EmptyState icon={CircleCheck} tone="success" title={tx.conflicts.withinNone} compact />
+            <EmptyState icon={CheckCircleIcon} tone="success" title={tx.conflicts.withinNone} compact />
           )}
         </Section>
         <Section title={tx.conflicts.across} description={tx.conflicts.acrossDesc}>
@@ -152,7 +152,7 @@ export function Conflicts({ taxonomy: t, scheme, access }: { taxonomy: Taxonomy;
               ))}
             </ul>
           ) : (
-            <EmptyState icon={CircleCheck} tone="success" title={tx.conflicts.acrossNone} compact />
+            <EmptyState icon={CheckCircleIcon} tone="success" title={tx.conflicts.acrossNone} compact />
           )}
         </Section>
       </div>

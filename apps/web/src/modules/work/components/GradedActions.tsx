@@ -1,9 +1,9 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { MessageSquare, Pencil, Plus, RotateCcw } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { MessageIcon, PencilIcon, PlusIcon, RetryIcon } from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -50,20 +50,20 @@ export function GradedActions({
           <RedoMissed n={missedIds.size} onPress={onRedo} />
         ) : newQuiz ? (
           <Button variant="primary" onPress={() => router.push(newQuiz)}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.newQuiz}
           </Button>
         ) : null}
         <TakeAgain attempt={attempt} onPress={onRestart} />
         {onEdit ? (
           <Button id="quiz-edit" variant="ghost" onPress={onEdit}>
-            <Pencil className="i" aria-hidden />
+            <PencilIcon className="i" aria-hidden />
             {t.viewEdit}
           </Button>
         ) : null}
         {onChat ? (
           <Button variant="ghost" onPress={onChat}>
-            <MessageSquare className="i" aria-hidden />
+            <MessageIcon className="i" aria-hidden />
             {t.keepChatting}
           </Button>
         ) : null}
@@ -77,12 +77,12 @@ export function GradedActions({
     <>
       {missedQs.length ? (
         <Button variant="primary" onPress={() => setPanel({ kind: "ask", text: question, n: Date.now() })}>
-          <MessageSquare className="i" aria-hidden />
+          <MessageIcon className="i" aria-hidden />
           {t.goOver}
         </Button>
       ) : null}
       <Button variant="secondary" onPress={onRestart}>
-        <RotateCcw className="i" aria-hidden />
+        <RetryIcon className="i" aria-hidden />
         {t.tryAgain}
       </Button>
     </>

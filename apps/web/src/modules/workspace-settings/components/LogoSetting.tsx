@@ -2,10 +2,10 @@
 
 import { Button } from "@heroui/react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { AlertCircle, Upload } from "lucide-react";
 import { useRef, useState, type ChangeEvent } from "react";
 
 import { FormSection, toast, WorkspaceMark } from "@/components/ui";
+import { AlertCircleIcon, UploadIcon } from "@/components/ui/icons";
 import { workspaceSettingsText } from "@/i18n/messages/workspace-settings";
 import { errorMessage } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
@@ -103,7 +103,7 @@ export function LogoSetting() {
         </div>
         <div className="row gap-8">
           <Button size="sm" variant="tertiary" isPending={busy} isDisabled={busy} onPress={() => input.current?.click()}>
-            <Upload className="i" aria-hidden />
+            <UploadIcon className="i" aria-hidden />
             {logo ? t.logo.replace : t.logo.upload}
           </Button>
           {logo ? (
@@ -116,7 +116,7 @@ export function LogoSetting() {
       </div>
       {error ? (
         <div className="field-error" role="alert">
-          <AlertCircle className="i" aria-hidden />
+          <AlertCircleIcon className="i" aria-hidden />
           <span>{error}</span>
         </div>
       ) : null}

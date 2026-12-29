@@ -10,13 +10,23 @@
  * base hue + tint for every neutral, radius and font. The defaults here are
  * the BoMesh theme, so the page renders correctly before scripts run.
  */
+/* The BoMesh typeface: Hanken Grotesk (OFL 1.1), one variable file with every Vietnamese letter and figures that line up
+   on their own. Drawn 4 % larger, so its x-height holds at 12-13 px without touching the type scale. */
+@font-face {
+  font-family: "Hanken Grotesk";
+  src: url("../assets/fonts/hanken-grotesk.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  size-adjust: 104%;
+}
+
 :root {
   --white: oklch(100% 0 0);
   --black: oklch(0% 0 0);
   --snow: oklch(99.11% 0 0);
   --eclipse: oklch(21.03% 0.0059 285.89);
 
-  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-sans: "Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 
   /* Type scale (size / line height). Weights: 400 body, 500 labels and controls, 600 headings — never heavier. */

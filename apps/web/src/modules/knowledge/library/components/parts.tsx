@@ -1,8 +1,8 @@
 "use client";
 
 import { Button, Dropdown, Header, Label, type Selection } from "@heroui/react";
-import { ArrowUpDown } from "lucide-react";
 
+import { SortIcon } from "@/components/ui/icons";
 import { libraryText } from "@/i18n/messages/library";
 import { useMessages } from "@/lib/i18n";
 
@@ -17,7 +17,7 @@ export function SortMenu<V extends string>({ value, options, onChange }: { value
   return (
     <Dropdown>
       <Button size="sm" variant="ghost" aria-label={t.sort.current({ value: options[value] })}>
-        <ArrowUpDown className="i" aria-hidden />
+        <SortIcon className="i" aria-hidden />
         {options[value]}
       </Button>
       <Dropdown.Popover placement="bottom end">

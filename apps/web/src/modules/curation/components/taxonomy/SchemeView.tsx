@@ -1,12 +1,22 @@
 "use client";
 
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
-import { Archive, Bot, ChevronDown, ChevronRight, Download, History, MoreHorizontal, Plus, Upload } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 
 import { IconButton, SearchInput, toast } from "@/components/ui";
+import {
+  ArchiveIcon,
+  BotIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  DownloadIcon,
+  HistoryIcon,
+  MoreIcon,
+  PlusIcon,
+  UploadIcon,
+} from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum } from "@/lib/format";
@@ -272,10 +282,10 @@ function SchemeHeader({
     ) : null,
   ].filter(Boolean);
   const items = [
-    ...(menu.onImport ? [{ id: "import", label: tx.scheme.importCsv, icon: Upload, run: menu.onImport }] : []),
-    { id: "export", label: tx.scheme.exportSkos, icon: Download, run: menu.onExport, disabled: !scheme.publishedVersion },
-    { id: "versions", label: tx.scheme.versionHistory, icon: History, run: menu.onVersions },
-    ...(menu.onPrompt ? [{ id: "prompt", label: tx.scheme.howItClassifies, icon: Bot, run: menu.onPrompt }] : []),
+    ...(menu.onImport ? [{ id: "import", label: tx.scheme.importCsv, icon: UploadIcon, run: menu.onImport }] : []),
+    { id: "export", label: tx.scheme.exportSkos, icon: DownloadIcon, run: menu.onExport, disabled: !scheme.publishedVersion },
+    { id: "versions", label: tx.scheme.versionHistory, icon: HistoryIcon, run: menu.onVersions },
+    ...(menu.onPrompt ? [{ id: "prompt", label: tx.scheme.howItClassifies, icon: BotIcon, run: menu.onPrompt }] : []),
   ];
   const act = (key: string) => {
     const item = items.find((x) => x.id === key);
@@ -305,12 +315,12 @@ function SchemeHeader({
       <div className="tx-scheme__acts">
         {access.publish && changes ? (
           <Button variant="primary" onPress={onPublish}>
-            <Upload className="i" aria-hidden />
+            <UploadIcon className="i" aria-hidden />
             {tx.scheme.publish(changes)}
           </Button>
         ) : null}
         <Dropdown>
-          <IconButton icon={MoreHorizontal} tip={tx.scheme.moreActions} showTip={false} />
+          <IconButton icon={MoreIcon} tip={tx.scheme.moreActions} showTip={false} />
           <Dropdown.Popover placement="bottom end">
             <Dropdown.Menu aria-label={tx.scheme.moreActions} onAction={(key) => act(String(key))} disabledKeys={items.filter((x) => x.disabled).map((x) => x.id)}>
               <Dropdown.Section>
@@ -431,7 +441,7 @@ function ConceptTree({
         toggle();
       }}
     >
-      {open ? <ChevronDown className="i i-sm" /> : <ChevronRight className="i i-sm" />}
+      {open ? <ChevronDownIcon className="i i-sm" /> : <ChevronRightIcon className="i i-sm" />}
     </span>
   );
   const noChev = <span className="tx-row__chev tx-row__chev--none" aria-hidden="true" />;
@@ -481,7 +491,7 @@ function ConceptTree({
               onNew(c.name ?? "");
             }}
           >
-            <Plus className="i i-sm" aria-hidden />
+            <PlusIcon className="i i-sm" aria-hidden />
           </button>
         ) : null}
       </span>
@@ -523,7 +533,7 @@ function ConceptTree({
       inner: (
         <>
           {chev(retiredOpen, () => setRetiredOpen((o) => !o))}
-          <Archive className="i i-sm tx-row__icon" aria-hidden />
+          <ArchiveIcon className="i i-sm tx-row__icon" aria-hidden />
           <span className="tx-row__name muted">{tx.tree.retiredGroup(retired.length)}</span>
           <span className="tx-row__trail" />
         </>
@@ -613,7 +623,7 @@ function ConceptTree({
     <div className="tx-side" id="tx-side">
       <div className="tx-side__tools">
         <SearchInput value={q} onChange={setQ} placeholder={tx.tree.search} label={tx.tree.searchLabel} fullWidth />
-        {access.create ? <IconButton icon={Plus} tip={tx.scheme.newConcept} size="sm" onPress={() => onNew("")} /> : null}
+        {access.create ? <IconButton icon={PlusIcon} tip={tx.scheme.newConcept} size="sm" onPress={() => onNew("")} /> : null}
       </div>
       {items.length ? (
         <ul role="tree" className="tx-tree" aria-label={schemeLabel(scheme)} ref={ref} onKeyDown={onKeyDown}>

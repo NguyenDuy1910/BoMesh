@@ -2,7 +2,6 @@
 
 import { AdminHeader } from "@/components/admin";
 import { Button, Card } from "@heroui/react";
-import { BookOpen, Files, Plus, UserPlus } from "lucide-react";
 import NextLink from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
@@ -11,6 +10,7 @@ import { ClearFilters } from "@/components/ui/ClearFilters";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FilterButton } from "@/components/ui/FilterButton";
 import { Gate } from "@/components/ui/Gate";
+import { BookIcon, FilesIcon, PlusIcon, UserPlusIcon } from "@/components/ui/icons";
 import { NoMatches } from "@/components/ui/NoMatches";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { PreviewChip } from "@/components/ui/PreviewChip";
@@ -92,21 +92,21 @@ export function CollectionsSection() {
 
   const create = canCreate ? (
     <Button variant="primary" onPress={() => setCreating(true)}>
-      <Plus className="i" aria-hidden />
+      <PlusIcon className="i" aria-hidden />
       {t.create}
     </Button>
   ) : null;
 
   const empty = (
     <EmptyState
-      icon={BookOpen}
+      icon={BookIcon}
       boxed
       title={t.emptyTitle}
       description={t.emptyDescription}
       actions={
         canCreate ? (
           <Button variant="primary" onPress={() => setCreating(true)}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.create}
           </Button>
         ) : null
@@ -180,7 +180,7 @@ function CollectionCard({ collection, policy, requests }: { collection: Item; po
       </div>
       <div className="kb-card__foot">
         <span className="row gap-4">
-          <Files className="i i-sm" aria-hidden />
+          <FilesIcon className="i i-sm" aria-hidden />
           {plural(collection.collection?.documentCount ?? 0, "document")}
           {folders ? <span className="muted">{` · ${plural(folders, "folder")}`}</span> : null}
           {linked ? (
@@ -190,7 +190,7 @@ function CollectionCard({ collection, policy, requests }: { collection: Item; po
           ) : null}
         </span>
         {requests ? (
-          <StatusChip label={plural(requests, "access request")} tone="warning" icon={UserPlus} size="sm" />
+          <StatusChip label={plural(requests, "access request")} tone="warning" icon={UserPlusIcon} size="sm" />
         ) : (
           <span className="truncate">{updatedLabel(collection.updateTime)}</span>
         )}

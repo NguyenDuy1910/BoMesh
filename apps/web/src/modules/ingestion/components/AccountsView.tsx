@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, Spinner } from "@heroui/react";
-import { KeyRound, LogIn, Plug, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { AppIcon, confirm, DataTable, EmptyState, Gate, SkeletonRows, StatusChip, toast, type DataTableColumn, type RowAction } from "@/components/ui";
+import { KeyIcon, LogInIcon, PlugIcon, PlusIcon, RefreshIcon, TrashIcon } from "@/components/ui/icons";
 import { ingestionText } from "@/i18n/messages/ingestion";
 import { errorMessage } from "@/lib/api/client";
 import { plural, rel } from "@/lib/format";
@@ -138,27 +138,27 @@ export function AccountsView() {
 
   const menu = (c: Connection): RowAction[] => {
     const expired = c.state === "REAUTHORIZATION_REQUIRED";
-    const reconnect: RowAction = { id: "reconnect", label: t.common.reconnect, icon: LogIn, onAction: () => openReconnect(c.name ?? "") };
-    const testItem: RowAction = { id: "test", label: t.accounts.test, icon: RefreshCw, isDisabled: c.state !== "ACTIVE" || checking.has(c.name ?? ""), onAction: () => void test(c) };
+    const reconnect: RowAction = { id: "reconnect", label: t.common.reconnect, icon: LogInIcon, onAction: () => openReconnect(c.name ?? "") };
+    const testItem: RowAction = { id: "test", label: t.accounts.test, icon: RefreshIcon, isDisabled: c.state !== "ACTIVE" || checking.has(c.name ?? ""), onAction: () => void test(c) };
     return [
       ...(expired ? [reconnect, testItem] : [testItem, reconnect]),
       ...(canSources
-        ? [{ id: "source", label: t.accounts.addSourceWith, icon: Plug, isDisabled: c.state !== "ACTIVE", onAction: () => openWizard({ connector: c.connector, connection: c.name }) }]
+        ? [{ id: "source", label: t.accounts.addSourceWith, icon: PlugIcon, isDisabled: c.state !== "ACTIVE", onAction: () => openWizard({ connector: c.connector, connection: c.name }) }]
         : []),
-      { id: "disconnect", label: t.common.disconnect, icon: Trash2, danger: true, onAction: () => void disconnect(c) },
+      { id: "disconnect", label: t.common.disconnect, icon: TrashIcon, danger: true, onAction: () => void disconnect(c) },
     ];
   };
 
   const none = (
     <EmptyState
-      icon={KeyRound}
+      icon={KeyIcon}
       title={t.accounts.empty}
       description={t.accounts.emptyDesc}
       boxed
       actions={
         canSources ? (
           <Button variant="primary" onPress={() => openWizard()}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.common.addSource}
           </Button>
         ) : undefined
@@ -174,7 +174,7 @@ export function AccountsView() {
             <div className="toolbar">
               <div className="toolbar__end">
                 <Button variant="ghost" size="sm" onPress={() => openConnectAccount()}>
-                  <Plus className="i" aria-hidden />
+                  <PlusIcon className="i" aria-hidden />
                   {t.accounts.connect}
                 </Button>
               </div>

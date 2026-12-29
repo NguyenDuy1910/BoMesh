@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, Description, FieldError, Input, Label, TextField } from "@heroui/react";
-import { CircleAlert, Folder, FolderPlus, Lock, Plus, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { AlertCircleIcon, FolderIcon, FolderPlusIcon, LockIcon, PlusIcon, XIcon } from "@/components/ui/icons";
 import { List, ListItem } from "@/components/ui/List";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { collectionsText } from "@/i18n/messages/collections";
@@ -66,7 +66,7 @@ export function FolderDialog({ collection, index, folder, parent, onClose, onOpe
       onClose={onClose}
       guard={busy}
       size="md"
-      icon={Folder}
+      icon={FolderIcon}
       title={folder ? t.detailsTitle : t.newTitle}
       description={t.in({ where: whereLabel(collection.displayName ?? "", index, at === collection.name ? null : at) })}
       footerStart={
@@ -83,7 +83,7 @@ export function FolderDialog({ collection, index, folder, parent, onClose, onOpe
             {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
-            {folder || busy ? null : <FolderPlus className="i" aria-hidden />}
+            {folder || busy ? null : <FolderPlusIcon className="i" aria-hidden />}
             {folder ? tt.common.save : t.create}
           </Button>
         </>
@@ -171,7 +171,7 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
       onClose={onClose}
       guard={busy}
       size="md"
-      icon={Lock}
+      icon={LockIcon}
       title={own ? t.whoReads({ name: folder.displayName ?? "" }) : t.giveOwnAccess({ name: folder.displayName ?? "" })}
       description={t.accessDescription({ above: upName })}
       footerStart={
@@ -187,7 +187,7 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
             {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy} isDisabled={!start}>
-            {busy ? null : <Lock className="i" aria-hidden />}
+            {busy ? null : <LockIcon className="i" aria-hidden />}
             {own ? tt.common.save : t.restrict}
           </Button>
         </>
@@ -213,7 +213,7 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
                         options={ROLES.map((r) => [r, tt.roles[r].label] as const)}
                         onChange={(role) => setEdited(shares.map((x, j) => (j === i ? { ...x, role } : x)))}
                       />
-                      <IconButton icon={X} tip={tt.common.remove({ name: who })} size="sm" isDisabled={busy} onPress={() => setEdited(shares.filter((_, j) => j !== i))} />
+                      <IconButton icon={XIcon} tip={tt.common.remove({ name: who })} size="sm" isDisabled={busy} onPress={() => setEdited(shares.filter((_, j) => j !== i))} />
                     </>
                   }
                 />
@@ -223,7 +223,7 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
         ) : null}
         {error ? (
           <div className="field-error" role="alert">
-            <CircleAlert className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{error}</span>
           </div>
         ) : null}
@@ -238,7 +238,7 @@ export function FolderAccessDialog({ collection, index, folder, onClose }: Folde
                     lead={<ShareLead who={o} size="sm" />}
                     title={o.name}
                     description={o.sub}
-                    actions={<Plus className="i i-sm muted" aria-hidden />}
+                    actions={<PlusIcon className="i i-sm muted" aria-hidden />}
                     onPress={() => {
                       const [kind, id] = o.principal.split(":") as ["user" | "group", string];
                       setEdited([...shares, { principal: o.principal, kind, id, role: "viewer" }]);

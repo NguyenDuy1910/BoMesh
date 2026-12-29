@@ -2,9 +2,9 @@
 
 import { Skeleton } from "@heroui/react";
 import clsx from "clsx";
-import { MessageCircle } from "lucide-react";
 import { useId } from "react";
 
+import { AskIcon } from "@/components/ui/icons";
 import { chatText } from "@/i18n/messages/chat";
 import { useAppear } from "@/lib/appear";
 import { useMessages } from "@/lib/i18n";
@@ -42,7 +42,7 @@ export function ExampleQuestions({ mode }: { mode: AssistantMode | null }) {
         {assistant.isPending
           ? Array.from({ length: PLACEHOLDERS }, (_, i) => <Skeleton key={i} className="ask-example ask-example--skel" />)
           : questions.map((q, i) => {
-              const Icon = templateIcon(q.icon, MessageCircle);
+              const Icon = templateIcon(q.icon, AskIcon);
               return (
                 <button
                   key={q.prompt}

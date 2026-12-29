@@ -1,12 +1,12 @@
 "use client";
 
 import { Chip } from "@heroui/react";
-import type { LucideIcon } from "lucide-react";
 import clsx from "clsx";
 
 import { uiText } from "@/i18n/messages/ui";
 import { textOf, useMessages } from "@/lib/i18n";
 
+import type { IconComponent } from "./icons";
 import { Tip } from "./Tip";
 
 type UiText = (typeof uiText)["vi"];
@@ -65,7 +65,7 @@ export interface StatusChipCustomProps extends ChipLookProps {
   /** Pulsing dot for in-flight states. */
   live?: boolean;
   /** Leading icon instead of the dot. */
-  icon?: LucideIcon;
+  icon?: IconComponent;
 }
 
 export type StatusChipProps = StatusChipVocabularyProps | StatusChipCustomProps;
@@ -87,7 +87,7 @@ function lookup(t: UiText, kind: StatusKind, value: string | null | undefined): 
  */
 export function StatusChip(props: StatusChipProps) {
   const t = useMessages(uiText);
-  let look: { tone: Tone; label: string; variant: ChipVariant; live: boolean; dot: boolean; icon?: LucideIcon };
+  let look: { tone: Tone; label: string; variant: ChipVariant; live: boolean; dot: boolean; icon?: IconComponent };
   if (props.kind !== undefined) {
     const found = lookup(t, props.kind, props.value);
     look = found ? { ...found, dot: true } : { tone: "default", label: String(props.value || "—"), variant: "soft", live: false, dot: false };

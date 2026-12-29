@@ -1,11 +1,25 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ArrowRight, CircleCheck, FileText, Image as ImageIcon, Pencil, Plus, Quote, RotateCcw, Trash2, TriangleAlert, User, X, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { EmptyState, IconButton, LinkButton, SectionTabs } from "@/components/ui";
+import {
+  AlertIcon,
+  ArrowRightIcon,
+  CheckCircleIcon,
+  FileTextIcon,
+  type IconComponent,
+  ImageIcon,
+  PencilIcon,
+  PlusIcon,
+  QuoteIcon,
+  RetryIcon,
+  TrashIcon,
+  UserIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { reportText } from "@/i18n/messages/report";
 import { workText } from "@/i18n/messages/work";
 import { activeLang } from "@/lib/i18n";
@@ -58,13 +72,13 @@ function usePanelFocus() {
 
 /* ═══════════════ Check ═══════════════ */
 
-const CHECK_ICON: Record<Check["code"], LucideIcon> = {
-  cover_gap: User,
-  front_gap: Pencil,
-  section_empty: Pencil,
-  section_gap: Pencil,
-  reference_incomplete: Quote,
-  citation_unknown: Quote,
+const CHECK_ICON: Record<Check["code"], IconComponent> = {
+  cover_gap: UserIcon,
+  front_gap: PencilIcon,
+  section_empty: PencilIcon,
+  section_gap: PencilIcon,
+  reference_incomplete: QuoteIcon,
+  citation_unknown: QuoteIcon,
   crossref_unknown: ImageIcon,
   caption_unmentioned: ImageIcon,
   figure_missing_file: ImageIcon,
@@ -110,7 +124,7 @@ function CheckPanel() {
         return { title: c.nameDuplicate(check.key ?? ""), text: check.detail, action: c.go, go: toPlace };
     }
   };
-  if (!checks.length) return <EmptyState icon={CircleCheck} title={c.clearTitle} description={c.clearText} compact />;
+  if (!checks.length) return <EmptyState icon={CheckCircleIcon} title={c.clearTitle} description={c.clearText} compact />;
   return (
     <>
       <h3 className="rp-panel__title">{c.title(checks.length)}</h3>
@@ -134,7 +148,7 @@ function CheckPanel() {
                   ) : null}
                   <span className="rp-check__go">
                     {d.action}
-                    <ArrowRight className="i i-sm" aria-hidden />
+                    <ArrowRightIcon className="i i-sm" aria-hidden />
                   </span>
                 </span>
               </button>
@@ -160,7 +174,7 @@ function CoverField({ field, label, hint }: { field: CoverText; label: string; h
         <label className="label" htmlFor={id}>
           {label}
         </label>
-        <IconButton icon={X} tip={t.cover.takeOff(label)} size="sm" onPress={() => doc.edit((r) => setCover(r, { [field]: undefined }))} />
+        <IconButton icon={XIcon} tip={t.cover.takeOff(label)} size="sm" onPress={() => doc.edit((r) => setCover(r, { [field]: undefined }))} />
       </div>
       <input id={id} className="input" data-focus={field} value={typed} translate="no" maxLength={500} aria-describedby={hint ? `${id}-hint` : undefined} onChange={(e) => change(e.target.value)} />
       {hint ? (
@@ -180,7 +194,7 @@ function StudentRow({ student, n, onChange, onRemove }: { student: Student; n: n
     <div className="rp-student">
       <input className="input grow" value={name} aria-label={t.studentName(n)} placeholder={t.namePlaceholder} translate="no" data-focus={n === 1 ? "students" : undefined} onChange={(e) => setName(e.target.value)} />
       <input className="input rp-student__id" value={id} aria-label={t.studentId(n)} placeholder={t.idPlaceholder} translate="no" onChange={(e) => setId(e.target.value)} />
-      <IconButton icon={Trash2} tip={t.removeStudent(n)} size="sm" onPress={onRemove} />
+      <IconButton icon={TrashIcon} tip={t.removeStudent(n)} size="sm" onPress={onRemove} />
     </div>
   );
 }
@@ -216,7 +230,7 @@ function CoverPanel() {
           </div>
           {h.students.length < MAX_STUDENTS ? (
             <Button size="sm" variant="ghost" className="rp-form__add" data-focus={h.students.length ? undefined : "students"} onPress={() => storeStudents([...h.students, { name: "", student_id: "", work: "", share: "" }])}>
-              <Plus className="i" aria-hidden />
+              <PlusIcon className="i" aria-hidden />
               {c.addStudent}
             </Button>
           ) : null}
@@ -229,7 +243,7 @@ function CoverPanel() {
             <div className="rp-chips" role="group" aria-labelledby="rp-cover-add">
               {absent.map((key) => (
                 <button key={key} type="button" className="rv-chip" onClick={() => doc.edit((r) => setCover(r, { [key]: "" }))}>
-                  <Plus className="i i-sm" aria-hidden />
+                  <PlusIcon className="i i-sm" aria-hidden />
                   {fieldLabel[key]}
                 </button>
               ))}
@@ -246,7 +260,7 @@ function CoverPanel() {
               const on = h.front.includes(part);
               return (
                 <button key={part} type="button" className="rv-chip" aria-pressed={on} translate="no" onClick={() => doc.edit((r) => toggleFront(r, part))}>
-                  {on ? <CircleCheck className="i i-sm" aria-hidden /> : <Plus className="i i-sm" aria-hidden />}
+                  {on ? <CheckCircleIcon className="i i-sm" aria-hidden /> : <PlusIcon className="i i-sm" aria-hidden />}
                   {labels.front[part]}
                 </button>
               );
@@ -354,12 +368,12 @@ function LayoutPanel() {
           }}
         />
         <Button variant="secondary" onPress={() => file.current?.click()} isPending={reading}>
-          <FileText className="i" aria-hidden />
+          <FileTextIcon className="i" aria-hidden />
           {reading ? l.reading : l.fromSample}
         </Button>
         {sample && "error" in sample ? (
           <p className="field-error" role="alert">
-            <TriangleAlert className="i" aria-hidden />
+            <AlertIcon className="i" aria-hidden />
             <span>{sample.error}</span>
           </p>
         ) : sample ? (
@@ -385,7 +399,7 @@ function LayoutPanel() {
         {isStandard ? (
           <p className="description">{l.isStandard}</p>
         ) : (
-          <LinkButton size="sm" icon={RotateCcw} onPress={() => set({ ...STANDARD })}>
+          <LinkButton size="sm" icon={RetryIcon} onPress={() => set({ ...STANDARD })}>
             {l.standard}
           </LinkButton>
         )}
@@ -417,7 +431,7 @@ function ReferenceCard({ entry }: { entry: { reference: { key: string; text: str
         <div className="rp-ref__meta">
           {incomplete ? (
             <span className="rp-ref__tag is-warning">
-              <TriangleAlert className="i i-sm" aria-hidden />
+              <AlertIcon className="i i-sm" aria-hidden />
               {r.incomplete}
             </span>
           ) : null}
@@ -428,7 +442,7 @@ function ReferenceCard({ entry }: { entry: { reference: { key: string; text: str
             </Link>
           ) : null}
           <span className="grow" />
-          <IconButton icon={Trash2} tip={r.remove} size="sm" onPress={remove} />
+          <IconButton icon={TrashIcon} tip={r.remove} size="sm" onPress={remove} />
         </div>
       </div>
     </li>
@@ -465,7 +479,7 @@ function ReferencesPanel() {
           ))}
         </ol>
       ) : (
-        <EmptyState icon={Quote} title={r.emptyTitle} description={r.emptyText} compact />
+        <EmptyState icon={QuoteIcon} title={r.emptyTitle} description={r.emptyText} compact />
       )}
       {references.length < MAX_REFERENCES ? (
         <form
@@ -480,7 +494,7 @@ function ReferencesPanel() {
           </label>
           <AutoTextArea id="rp-ref-new" className="textarea" value={text} placeholder={r.addPlaceholder} translate="no" rows={2} maxLength={500} onText={setText} />
           <Button size="sm" variant="secondary" type="submit" isDisabled={!oneLine(text)}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {r.add}
           </Button>
         </form>

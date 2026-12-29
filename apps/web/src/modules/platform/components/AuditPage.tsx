@@ -1,7 +1,6 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Activity, ArrowRight, Copy, Download, Info, Search, Zap } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -24,6 +23,7 @@ import {
   toast,
   UserAvatar,
 } from "@/components/ui";
+import { ActivityIcon, ArrowRightIcon, CopyIcon, DownloadIcon, InfoIcon, SearchIcon, ZapIcon } from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { platformOpsText } from "@/i18n/messages/platform-ops";
 import { errorMessage } from "@/lib/api/client";
@@ -118,7 +118,7 @@ function ActorAvatar({ name, size = "sm" }: { name: string; size?: "xs" | "sm" |
   if (name !== SYSTEM) return <UserAvatar name={name} size={size} />;
   return (
     <span className={`avatar avatar--default avatar--${size} act-sys`} aria-hidden>
-      <Zap className="i i-xs" />
+      <ZapIcon className="i i-xs" />
     </span>
   );
 }
@@ -215,7 +215,7 @@ export function AuditPage() {
         title={m.nav.auditLog}
         actions={
           <Button variant="tertiary" isDisabled={!events.data || exporting} onPress={() => void exportCsv()}>
-            <Download className="i" aria-hidden />
+            <DownloadIcon className="i" aria-hidden />
             {p.shared.exportCsv}
           </Button>
         }
@@ -224,7 +224,7 @@ export function AuditPage() {
         query={events}
         skeleton={<SkeletonRows rows={8} />}
         isEmpty={(d) => d.platform.length + d.workspace.length === 0 && win === "90" && !filtered && events.page === 1}
-        empty={<EmptyState icon={Activity} title={t.emptyTitle} description={t.emptyDescription} boxed />}
+        empty={<EmptyState icon={ActivityIcon} title={t.emptyTitle} description={t.emptyDescription} boxed />}
       >
         <div className="toolbar act-toolbar">
           <SearchInput value={q} onChange={(v) => url.set({ q: v, page: null })} placeholder={t.search} />
@@ -305,7 +305,7 @@ export function AuditPage() {
           />
         ) : (
           <EmptyState
-            icon={Search}
+            icon={SearchIcon}
             title={t.noMatchTitle}
             description={t.noMatchDescription}
             actions={
@@ -328,7 +328,7 @@ export function AuditPage() {
           to ? (
             <Button variant="primary" onPress={to.run}>
               {to.label}
-              <ArrowRight className="i" aria-hidden />
+              <ArrowRightIcon className="i" aria-hidden />
             </Button>
           ) : null
         }
@@ -347,14 +347,14 @@ export function AuditPage() {
               />
             </section>
             <section className="drawer__section">
-              <Disclosure icon={Info} title={t.technical}>
+              <Disclosure icon={InfoIcon} title={t.technical}>
                 <KeyValue
                   pairs={[
                     [
                       t.eventId,
                       <span key="id" className="row gap-4">
                         <span className="mono t-sm">{lastSegment(selected.id)}</span>
-                        <IconButton icon={Copy} tip={t.copyEventId} size="sm" className="act-copy" onPress={() => void copyText(lastSegment(selected.id), t.eventIdCopied)} />
+                        <IconButton icon={CopyIcon} tip={t.copyEventId} size="sm" className="act-copy" onPress={() => void copyText(lastSegment(selected.id), t.eventIdCopied)} />
                       </span>,
                     ],
                     [t.ip, <span key="ip" className="mono t-sm">{selected.ip || "—"}</span>],

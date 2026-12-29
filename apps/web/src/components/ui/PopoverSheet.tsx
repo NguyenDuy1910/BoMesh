@@ -2,11 +2,12 @@
 
 import { Button, Drawer, Popover } from "@heroui/react";
 import clsx from "clsx";
-import { X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
+
+import { XIcon } from "./icons";
 
 /** Below this app width a popover opens as a bottom sheet (preview `isPhone()`, `#frame` < 680 px). */
 const SHEET = 680;
@@ -51,7 +52,7 @@ export function PopoverSheet({ trigger, title, children, footer, placement = "bo
             <div className="popover__header">
               <Popover.Heading className="popover__title">{title}</Popover.Heading>
               <Button slot="close" isIconOnly size="sm" variant="ghost" aria-label={t.close} className="popover__close">
-                <X aria-hidden />
+                <XIcon aria-hidden />
               </Button>
             </div>
             <div className={clsx("popover__body", bodyClassName)}>{children}</div>

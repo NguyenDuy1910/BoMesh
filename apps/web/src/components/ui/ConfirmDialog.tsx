@@ -2,13 +2,13 @@
 
 import { Button, FieldError, Input, Label, Modal, TextField } from "@heroui/react";
 import clsx from "clsx";
-import { CircleHelp, TriangleAlert } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
 
 import type { PendingConfirm } from "./Confirm";
+import { AlertIcon, HelpIcon } from "./icons";
 
 /**
  * The confirmation dialog rendered by `<ConfirmHost/>` (preview `M.confirm`); loaded on the first `confirm()`. A small alert
@@ -33,7 +33,7 @@ function ConfirmBody({ pending, onSettle }: { pending: PendingConfirm; onSettle:
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
   const danger = (pending.tone ?? "danger") === "danger";
-  const Icon = danger ? TriangleAlert : CircleHelp;
+  const Icon = danger ? AlertIcon : HelpIcon;
   // Typed confirmation validates on submit and clears as soon as the text matches (preview `confirm-typed`).
   const ok = () => {
     if (pending.typed !== undefined && text !== pending.typed) {

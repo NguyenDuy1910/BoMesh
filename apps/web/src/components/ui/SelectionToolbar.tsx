@@ -1,13 +1,14 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Copy, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { toast } from "@/components/ui/Toast";
 import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
+
+import { AskIcon, CopyIcon } from "./icons";
 
 const MAX = 800;
 /** Kept clear of the window's edges; the bar is about this wide. */
@@ -118,12 +119,12 @@ export function SelectionToolbar({ within, min = 2, onAsk }: SelectionToolbarPro
             onAsk(sel.text.replace(/\s+/g, " "), sel.node);
           }}
         >
-          <Sparkles className="i" aria-hidden />
+          <AskIcon className="i" aria-hidden />
           {t.ask}
         </Button>
       ) : null}
       <Button size="sm" variant="ghost" onPress={() => void copy()}>
-        <Copy className="i" aria-hidden />
+        <CopyIcon className="i" aria-hidden />
         {t.copy}
       </Button>
     </div>,

@@ -23,7 +23,6 @@
     "hast-util-to-jsx-runtime": "^2.3.6",
     "html-url-attributes": "^3.0.1",
     "katex": "^0.17.0",
-    "lucide-react": "^0.564.0",
     "next": "^16.2.6",
     "openapi-fetch": "^0.17.0",
     "pdfjs-dist": "^6.5.438",

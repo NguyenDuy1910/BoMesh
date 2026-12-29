@@ -2,12 +2,12 @@
 
 import { Button, Spinner } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Building2, Check, Clock, Link as LinkIcon, Lock, Send, UserPlus, type LucideIcon } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { toast } from "@/components/ui";
+import { BuildingIcon, CheckIcon, ClockIcon, type IconComponent, LinkIcon, LockIcon, SendIcon, UserPlusIcon } from "@/components/ui/icons";
 import { sharesText } from "@/i18n/messages/shares";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -37,7 +37,7 @@ async function targetPath(target: string | undefined): Promise<{ workspace: stri
   return { workspace: t.workspace, path: item.itemKind === "COLLECTION" ? catalogHref({ filters: { kb: [t.id] } }) : `/doc/${t.id}` };
 }
 
-function Landing({ icon, warn, title, sub, actions, foot }: { icon: LucideIcon; warn?: boolean; title: string; sub: ReactNode; actions: ReactNode; foot?: ReactNode }) {
+function Landing({ icon, warn, title, sub, actions, foot }: { icon: IconComponent; warn?: boolean; title: string; sub: ReactNode; actions: ReactNode; foot?: ReactNode }) {
   return (
     <AuthLayout innerClassName="au-narrow">
       <Mark icon={icon} warn={warn} />
@@ -135,7 +135,7 @@ function ShareLanding({ token }: { token: string }) {
   if (openError) {
     return (
       <Landing
-        icon={Clock}
+        icon={ClockIcon}
         warn
         title={t.openFailed}
         sub={openError}
@@ -168,10 +168,10 @@ function ShareLanding({ token }: { token: string }) {
   };
   if (failure) {
     const gone = failure instanceof ApiError && failure.status === 404;
-    if (gone) return <Landing icon={Clock} warn title={t.dead.NOT_FOUND.title} sub={t.dead.NOT_FOUND.sub} actions={home} foot={foot} />;
+    if (gone) return <Landing icon={ClockIcon} warn title={t.dead.NOT_FOUND.title} sub={t.dead.NOT_FOUND.sub} actions={home} foot={foot} />;
     return (
       <Landing
-        icon={Clock}
+        icon={ClockIcon}
         warn
         title={t.openFailed}
         sub={errorMessage(failure)}
@@ -210,7 +210,7 @@ function ShareLanding({ token }: { token: string }) {
   if (reason === "NOT_IN_AUDIENCE" && r?.audience === "INVITED") {
     return (
       <Landing
-        icon={Lock}
+        icon={LockIcon}
         warn
         title={t.invitedOnlyTitle}
         sub={t.invitedOnlySub}
@@ -228,7 +228,7 @@ function ShareLanding({ token }: { token: string }) {
     );
   }
   const dead = reason && reason in t.dead ? t.dead[reason as keyof typeof t.dead] : null;
-  if (dead) return <Landing icon={Clock} warn title={dead.title} sub={dead.sub} actions={home} foot={foot} />;
+  if (dead) return <Landing icon={ClockIcon} warn title={dead.title} sub={dead.sub} actions={home} foot={foot} />;
 
   if (r?.kind === "INVITE") {
     // One text node, so the interface language translates the sentence as a whole.
@@ -250,12 +250,12 @@ function ShareLanding({ token }: { token: string }) {
       };
       return (
         <Landing
-          icon={UserPlus}
+          icon={UserPlusIcon}
           title={t.join({ name })}
           sub={line}
           actions={
             <Button variant="primary" size="lg" fullWidth isPending={busy} onPress={() => void accept()}>
-              <Check className="i" aria-hidden />
+              <CheckIcon className="i" aria-hidden />
               {t.accept}
             </Button>
           }
@@ -266,7 +266,7 @@ function ShareLanding({ token }: { token: string }) {
     if (reason === "NOT_WORKSPACE_MEMBER") {
       return (
         <Landing
-          icon={Building2}
+          icon={BuildingIcon}
           warn
           title={t.joinFirst({ workspace: wsName })}
           sub={
@@ -282,13 +282,13 @@ function ShareLanding({ token }: { token: string }) {
   }
 
   if (reason === "MEMBER_SUSPENDED") {
-    return <Landing icon={Lock} warn title={t.suspendedTitle} sub={t.suspendedSub({ workspace: wsName })} actions={home} foot={foot} />;
+    return <Landing icon={LockIcon} warn title={t.suspendedTitle} sub={t.suspendedSub({ workspace: wsName })} actions={home} foot={foot} />;
   }
 
   if (reason === "NOT_WORKSPACE_MEMBER") {
     return (
       <Landing
-        icon={Building2}
+        icon={BuildingIcon}
         warn
         title={r?.workspaceDisplayName ? t.forPeopleIn({ workspace: r.workspaceDisplayName }) : t.forOtherWorkspace}
         sub={t.useAccountThere}
@@ -322,7 +322,7 @@ function ShareLanding({ token }: { token: string }) {
   const canAsk = target?.kind === "space" || !!base;
   return (
     <Landing
-      icon={Lock}
+      icon={LockIcon}
       warn
       title={t.noAccessTitle}
       sub={canAsk ? t.noAccessAsk({ workspace: wsName }) : t.noAccessSender({ workspace: wsName })}
@@ -331,12 +331,12 @@ function ShareLanding({ token }: { token: string }) {
           home
         ) : requested ? (
           <Button variant="secondary" size="lg" fullWidth isDisabled>
-            <Check className="i" aria-hidden />
+            <CheckIcon className="i" aria-hidden />
             {t.requestSent}
           </Button>
         ) : (
           <Button variant="primary" size="lg" fullWidth isPending={busy} onPress={() => void ask()}>
-            <Send className="i" aria-hidden />
+            <SendIcon className="i" aria-hidden />
             {t.requestAccess}
           </Button>
         )

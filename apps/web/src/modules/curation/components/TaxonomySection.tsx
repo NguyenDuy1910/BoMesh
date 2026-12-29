@@ -1,11 +1,11 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ArrowLeft, Layers, Lock } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { AdminHeader } from "@/components/admin";
 import { EmptyState, ErrorState, SectionTabs, SkeletonRows } from "@/components/ui";
+import { ArrowLeftIcon, LayersIcon, LockIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { useMessages } from "@/lib/i18n";
 import { useTaxonomy } from "@/modules/knowledge/queries";
@@ -74,7 +74,7 @@ export function TaxonomySection() {
     return (
       <>
         {header}
-        <EmptyState icon={Lock} title={tx.section.adminsOnly} boxed />
+        <EmptyState icon={LockIcon} title={tx.section.adminsOnly} boxed />
       </>
     );
   }
@@ -98,7 +98,7 @@ export function TaxonomySection() {
     return (
       <>
         {header}
-        <EmptyState icon={Layers} title={tx.section.noSchemes} description={tx.section.noSchemesDesc} boxed />
+        <EmptyState icon={LayersIcon} title={tx.section.noSchemes} description={tx.section.noSchemesDesc} boxed />
       </>
     );
   }
@@ -130,7 +130,7 @@ export function TaxonomySection() {
       {isClassification(scheme) ? null : (
         <div className="tx-ref">
           <Button variant="ghost" size="sm" onPress={() => router.push(taxonomyHref())}>
-            <ArrowLeft className="i" aria-hidden />
+            <ArrowLeftIcon className="i" aria-hidden />
             {m.nav.backTo({ name: m.nav.taxonomy })}
           </Button>
         </div>

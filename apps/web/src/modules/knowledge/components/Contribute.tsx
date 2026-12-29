@@ -3,12 +3,12 @@
 import { Button, FieldError, Input, Label, ListBox, Select, Spinner, TextArea, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { CircleAlert, Folder, Info, Lock, Plus, Send, TriangleAlert, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
+import { AlertCircleIcon, AlertIcon, FolderIcon, InfoIcon, LockIcon, PlusIcon, SendIcon, UploadIcon, XIcon } from "@/components/ui/icons";
 import { LinkButton } from "@/components/ui/LinkButton";
 import { List, ListItem } from "@/components/ui/List";
 import { ProgressBar } from "@/components/ui/ProgressBar";
@@ -226,7 +226,7 @@ export function ContributeDialog({ isOpen, onClose, collection, folder, item, fi
       description={description}
       footer={
         <Button variant="primary" onPress={() => void send()} isPending={busy} isDisabled={!personal || reading || !n}>
-          <Send className="i" aria-hidden />
+          <SendIcon className="i" aria-hidden />
           {n > 1 ? t.contribute.sendMany(n) : t.contribute.send}
         </Button>
       }
@@ -258,13 +258,13 @@ export function ContributeDialog({ isOpen, onClose, collection, folder, item, fi
         ) : null}
         {!personal ? (
           <p className="t-sm muted row gap-6">
-            <Lock className="i i-sm" aria-hidden />
+            <LockIcon className="i i-sm" aria-hidden />
             {t.contribute.noCollection}
           </p>
         ) : !files.length && !reading ? (
           <button type="button" className="ctb-drop" aria-describedby="ctb-drop-hint" onClick={() => browse()}>
             <span className="medium">
-              <Upload className="i" aria-hidden />
+              <UploadIcon className="i" aria-hidden />
               {item ? t.contribute.chooseNewFile : t.contribute.chooseFiles}
             </span>
             <span className="description" id="ctb-drop-hint">
@@ -283,14 +283,14 @@ export function ContributeDialog({ isOpen, onClose, collection, folder, item, fi
                   description={
                     x.err ? (
                       <span className="field-error">
-                        <CircleAlert className="i" aria-hidden />
+                        <AlertCircleIcon className="i" aria-hidden />
                         <span>{x.err}</span>
                       </span>
                     ) : busy ? (
                       <ProgressBar label={t.contribute.uploadProgress} value={Math.round(x.progress * 100)} />
                     ) : PERSONAL_RE.test(x.file.name) ? (
                       <span className="ctb-warn">
-                        <TriangleAlert className="i i-sm" aria-hidden />
+                        <AlertIcon className="i i-sm" aria-hidden />
                         <span>{t.contribute.personal}</span>
                       </span>
                     ) : (
@@ -300,7 +300,7 @@ export function ContributeDialog({ isOpen, onClose, collection, folder, item, fi
                       </>
                     )
                   }
-                  actions={busy ? null : <IconButton icon={X} tip={t.common.remove({ name: x.file.name })} size="sm" onPress={() => setFiles(files.filter((f) => f.id !== x.id))} />}
+                  actions={busy ? null : <IconButton icon={XIcon} tip={t.common.remove({ name: x.file.name })} size="sm" onPress={() => setFiles(files.filter((f) => f.id !== x.id))} />}
                 />
               ))}
             </List>
@@ -314,12 +314,12 @@ export function ContributeDialog({ isOpen, onClose, collection, folder, item, fi
         ) : !item && !busy && personal && (files.length || reviewer) ? (
           <div className="ctb-more">
             {files.length ? (
-              <LinkButton icon={Plus} onPress={() => browse()}>
+              <LinkButton icon={PlusIcon} onPress={() => browse()}>
                 {t.contribute.addMore}
               </LinkButton>
             ) : null}
             {reviewer ? (
-              <LinkButton icon={Folder} onPress={() => browse(true)}>
+              <LinkButton icon={FolderIcon} onPress={() => browse(true)}>
                 {t.contribute.chooseFolder}
               </LinkButton>
             ) : null}
@@ -330,13 +330,13 @@ export function ContributeDialog({ isOpen, onClose, collection, folder, item, fi
           <ul className="ctb-left" role="status">
             {leftOut.map((l) => (
               <li key={l.source}>
-                <Info className="i i-sm" aria-hidden />
+                <InfoIcon className="i i-sm" aria-hidden />
                 <span>{t.contribute.leftOut({ files: plural(l.count, "file"), source: l.source })}</span>
               </li>
             ))}
             {capped ? (
               <li>
-                <Info className="i i-sm" aria-hidden />
+                <InfoIcon className="i i-sm" aria-hidden />
                 <span>{t.contribute.capped(MAX_BATCH_FILES)}</span>
               </li>
             ) : null}

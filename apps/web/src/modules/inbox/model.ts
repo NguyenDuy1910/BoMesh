@@ -1,17 +1,17 @@
-import {
-  AlertCircle,
-  Bell,
-  CheckCircle2,
-  Clock,
-  FileText,
-  Megaphone,
-  MessageSquare,
-  Pencil,
-  UserPlus,
-  XCircle,
-  type LucideIcon,
-} from "lucide-react";
 
+import {
+  AlertCircleIcon,
+  BellIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  FileTextIcon,
+  type IconComponent,
+  MegaphoneIcon,
+  MessageIcon,
+  PencilIcon,
+  UserPlusIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
 import type { Tone } from "@/components/ui/StatusChip";
 import { inboxText } from "@/i18n/messages/inbox";
 import { resourceId } from "@/lib/api/client";
@@ -46,7 +46,7 @@ export type InlineAction =
   | { kind: "open"; href: string };
 
 export interface InboxView {
-  icon: LucideIcon;
+  icon: IconComponent;
   tone: Tone | "";
   href: string;
   action: InlineAction;
@@ -96,32 +96,32 @@ export function viewOf(n: Notification, subjects: Subjects): InboxView {
       // Base access: admins decide in People › Requests, owners on the base's Access tab. Space membership: the request page.
       const base = r?.kind === "COLLECTION_ACCESS" ? r.collection : undefined;
       const decideHref = base ? (subjects.admin ? "/people?tab=requests" : `/studio/collections/${resourceId(base)}?tab=access`) : href;
-      return { icon: UserPlus, tone: "warning", href: decideHref, action: pending ? { kind: "decide", request: r } : { kind: "open", href: decideHref } };
+      return { icon: UserPlusIcon, tone: "warning", href: decideHref, action: pending ? { kind: "decide", request: r } : { kind: "open", href: decideHref } };
     }
     case "contribution_submitted":
-      return { icon: Clock, tone: "accent", href, action: { kind: "cta", label: textOf(inboxText).cta.review, href } };
+      return { icon: ClockIcon, tone: "accent", href, action: { kind: "cta", label: textOf(inboxText).cta.review, href } };
     case "contribution_reviewed": {
       const state = subjects.contributions.get(t.id)?.state;
-      if (state === "CHANGES_REQUESTED") return { icon: Pencil, tone: "warning", href, action: { kind: "cta", label: textOf(inboxText).cta.revise, href } };
-      if (state === "REJECTED") return { icon: XCircle, tone: "", href, action: open };
-      if (state === "APPROVED") return { icon: CheckCircle2, tone: "success", href, action: open };
-      return { icon: FileText, tone: "accent", href, action: open };
+      if (state === "CHANGES_REQUESTED") return { icon: PencilIcon, tone: "warning", href, action: { kind: "cta", label: textOf(inboxText).cta.revise, href } };
+      if (state === "REJECTED") return { icon: XCircleIcon, tone: "", href, action: open };
+      if (state === "APPROVED") return { icon: CheckCircleIcon, tone: "success", href, action: open };
+      return { icon: FileTextIcon, tone: "accent", href, action: open };
     }
     case "request_updated": {
       const r = subjects.requests.get(t.id);
       const mine = r?.requester === subjects.me;
-      if (r?.state === "NEEDS_INFO" && mine) return { icon: MessageSquare, tone: "warning", href, action: { kind: "cta", label: textOf(inboxText).cta.reply, href } };
-      if (r?.state === "APPROVED") return { icon: CheckCircle2, tone: "success", href, action: open };
-      if (r?.state === "ANSWERED") return { icon: MessageSquare, tone: "success", href, action: open };
-      if (r?.state === "DENIED") return { icon: XCircle, tone: "danger", href, action: open };
-      return { icon: MessageSquare, tone: "accent", href, action: open };
+      if (r?.state === "NEEDS_INFO" && mine) return { icon: MessageIcon, tone: "warning", href, action: { kind: "cta", label: textOf(inboxText).cta.reply, href } };
+      if (r?.state === "APPROVED") return { icon: CheckCircleIcon, tone: "success", href, action: open };
+      if (r?.state === "ANSWERED") return { icon: MessageIcon, tone: "success", href, action: open };
+      if (r?.state === "DENIED") return { icon: XCircleIcon, tone: "danger", href, action: open };
+      return { icon: MessageIcon, tone: "accent", href, action: open };
     }
   }
-  if (t.type === "connections") return { icon: AlertCircle, tone: "danger", href, action: { kind: "reconnect", href } };
-  if (t.type === "sources") return { icon: AlertCircle, tone: "danger", href, action: open };
-  if (t.type === "spaces") return { icon: Megaphone, tone: "accent", href, action: open };
-  if (t.type === "items") return { icon: FileText, tone: "accent", href, action: open };
-  return { icon: Bell, tone: "", href, action: open };
+  if (t.type === "connections") return { icon: AlertCircleIcon, tone: "danger", href, action: { kind: "reconnect", href } };
+  if (t.type === "sources") return { icon: AlertCircleIcon, tone: "danger", href, action: open };
+  if (t.type === "spaces") return { icon: MegaphoneIcon, tone: "accent", href, action: open };
+  if (t.type === "items") return { icon: FileTextIcon, tone: "accent", href, action: open };
+  return { icon: BellIcon, tone: "", href, action: open };
 }
 
 /** Needs you: a decision or a person waiting on the caller (approve, reconnect, reply, review, revise) or something broken. */

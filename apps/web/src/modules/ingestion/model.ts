@@ -1,8 +1,8 @@
 import { appOf } from "@/components/ui";
+import { type IconComponent, ShieldCheckIcon, ZapIcon } from "@/components/ui/icons";
 import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
 import { textOf } from "@/lib/i18n";
-import { ShieldCheck, Zap, type LucideIcon } from "lucide-react";
 
 import type { Connection, Connector, PublishingPolicy, Source, Sync } from "./api";
 
@@ -95,9 +95,9 @@ export function lastSyncText(source: Source): string {
 }
 
 /** Publishing policy for new and changed files; its words are `policy[css]` in the Sources catalog. */
-export const POLICY: Readonly<Record<PublishingPolicy, { icon: LucideIcon; css: "auto" | "review" }>> = {
-  AUTO_PUBLISH: { icon: Zap, css: "auto" },
-  REVIEW_FIRST: { icon: ShieldCheck, css: "review" },
+export const POLICY: Readonly<Record<PublishingPolicy, { icon: IconComponent; css: "auto" | "review" }>> = {
+  AUTO_PUBLISH: { icon: ZapIcon, css: "auto" },
+  REVIEW_FIRST: { icon: ShieldCheckIcon, css: "review" },
 };
 export const policyOf = (source: Pick<Source, "publishingPolicy">): PublishingPolicy => (isReviewFirst(source) ? "REVIEW_FIRST" : "AUTO_PUBLISH");
 /** The two policies as choices, in `t`'s language. */

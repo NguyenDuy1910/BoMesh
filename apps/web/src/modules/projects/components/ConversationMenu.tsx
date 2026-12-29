@@ -1,11 +1,11 @@
 "use client";
 
 import { Dropdown, Label, Separator } from "@heroui/react";
-import { Folder, FolderPlus, MoreHorizontal, Pencil, Pin, PinOff, Trash2, X } from "lucide-react";
 import type { Key } from "react";
 
 import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { IconButton } from "@/components/ui/IconButton";
+import { FolderIcon, FolderPlusIcon, MoreIcon, PencilIcon, PinIcon, PinOffIcon, TrashIcon, XIcon } from "@/components/ui/icons";
 import { projectsText } from "@/i18n/messages/projects";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -37,7 +37,7 @@ export function ConversationMenu({ conversation, size = "sm", className }: Conve
   const title = conversationTitle(conversation);
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.common.options({ name: title })} size={size} showTip={false} className={className} />
+      <IconButton icon={MoreIcon} tip={t.common.options({ name: title })} size={size} showTip={false} className={className} />
       <Dropdown.Popover placement="bottom end">
         <ConversationMenuItems conversation={conversation} title={title} />
       </Dropdown.Popover>
@@ -76,17 +76,17 @@ function ConversationMenuItems({ conversation, title }: { conversation: Conversa
     <Dropdown.Menu aria-label={t.common.options({ name: title })} onAction={onAction}>
       <Dropdown.Section>
         <Dropdown.Item id="pin" textValue={conversation.pinned ? t.menu.unpin : t.menu.pin}>
-          {conversation.pinned ? <PinOff className="i" aria-hidden /> : <Pin className="i" aria-hidden />}
+          {conversation.pinned ? <PinOffIcon className="i" aria-hidden /> : <PinIcon className="i" aria-hidden />}
           <Label>{conversation.pinned ? t.menu.unpin : t.menu.pin}</Label>
         </Dropdown.Item>
         <Dropdown.Item id="rename" textValue={t.common.rename}>
-          <Pencil className="i" aria-hidden />
+          <PencilIcon className="i" aria-hidden />
           <Label>{t.common.rename}</Label>
         </Dropdown.Item>
         {projectsAvailable ? (
           <Dropdown.SubmenuTrigger>
             <Dropdown.Item id="move" textValue={move}>
-              <Folder className="i" aria-hidden />
+              <FolderIcon className="i" aria-hidden />
               <Label className="grow">{move}</Label>
               <Dropdown.SubmenuIndicator />
             </Dropdown.Item>
@@ -94,19 +94,19 @@ function ConversationMenuItems({ conversation, title }: { conversation: Conversa
               <Dropdown.Menu aria-label={move} onAction={onAction}>
                 {others.map(({ project }) => (
                   <Dropdown.Item key={project.id} id={`move:${project.id}`} textValue={project.displayName}>
-                    <Folder className="i" aria-hidden />
+                    <FolderIcon className="i" aria-hidden />
                     <Label className="truncate" translate="no">
                       {project.displayName}
                     </Label>
                   </Dropdown.Item>
                 ))}
                 <Dropdown.Item id="new-project" textValue={t.menu.newProject}>
-                  <FolderPlus className="i" aria-hidden />
+                  <FolderPlusIcon className="i" aria-hidden />
                   <Label>{t.menu.newProject}</Label>
                 </Dropdown.Item>
                 {current ? (
                   <Dropdown.Item id="unfile" textValue={t.menu.removeFromProject}>
-                    <X className="i" aria-hidden />
+                    <XIcon className="i" aria-hidden />
                     <Label>{t.menu.removeFromProject}</Label>
                   </Dropdown.Item>
                 ) : null}
@@ -118,7 +118,7 @@ function ConversationMenuItems({ conversation, title }: { conversation: Conversa
       <Separator />
       <Dropdown.Section>
         <Dropdown.Item id="delete" textValue={t.menu.deleteConversation} variant="danger">
-          <Trash2 className="i" aria-hidden />
+          <TrashIcon className="i" aria-hidden />
           <Label>{t.menu.deleteConversation}</Label>
         </Dropdown.Item>
       </Dropdown.Section>

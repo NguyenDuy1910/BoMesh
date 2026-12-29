@@ -1,9 +1,9 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ChartNoAxesColumn, Clock, Info, List, MessageSquare, Pencil, Play, type LucideIcon } from "lucide-react";
 
 import { LinkButton, Segmented } from "@/components/ui";
+import { ChartIcon, ClockIcon, type IconComponent, InfoIcon, ListIcon, MessageIcon, PencilIcon, PlayIcon } from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
 import { plural } from "@/lib/format";
@@ -53,10 +53,10 @@ export function QuizCover({
 }) {
   const t = useMessages(workText).quiz;
   const n = quiz.length;
-  const facts: [string, string, LucideIcon][] = [[t.questions, plural(n, "question"), List]];
+  const facts: [string, string, IconComponent][] = [[t.questions, plural(n, "question"), ListIcon]];
   // The minutes picked right above aren't said again.
-  if (!choose || !setup.minutes) facts.push([t.time, setup.minutes ? t.minutesValue(setup.minutes) : t.noTimeLimit, Clock]);
-  if (difficulty) facts.push([t.difficulty, t.difficulties[difficulty], ChartNoAxesColumn]);
+  if (!choose || !setup.minutes) facts.push([t.time, setup.minutes ? t.minutesValue(setup.minutes) : t.noTimeLimit, ClockIcon]);
+  if (difficulty) facts.push([t.difficulty, t.difficulties[difficulty], ChartIcon]);
   // A quiz none of whose questions cites a document (written from a topic alone) promises explanations, not pages.
   const how =
     setup.format === "practice" ? (quiz.some((q) => q.cited) ? t.howPractice : t.howPracticePlain) : setup.minutes ? `${t.howClock} ${t.howExam}` : t.howExam;
@@ -109,7 +109,7 @@ export function QuizCover({
       </dl>
       {want ? (
         <div className="quiz-cover__note">
-          <Info className="i i-sm" aria-hidden />
+          <InfoIcon className="i i-sm" aria-hidden />
           <p>
             <span className="medium">{recipe.sources.length ? t.thin({ n, want }) : t.thinTopic({ n, want })}</span> <span>{t.thinText}</span>
           </p>
@@ -128,18 +128,18 @@ export function QuizCover({
       ) : null}
       <div className="quiz-cover__go">
         <Button id="quiz-start" variant="primary" onPress={onStart}>
-          <Play className="i" aria-hidden />
+          <PlayIcon className="i" aria-hidden />
           {t.start}
         </Button>
         {onEdit ? (
           <Button id="quiz-edit" variant="secondary" onPress={onEdit}>
-            <Pencil className="i" aria-hidden />
+            <PencilIcon className="i" aria-hidden />
             {t.viewEdit}
           </Button>
         ) : null}
         {onChat ? (
           <Button variant="ghost" onPress={onChat}>
-            <MessageSquare className="i" aria-hidden />
+            <MessageIcon className="i" aria-hidden />
             {t.keepChatting}
           </Button>
         ) : null}

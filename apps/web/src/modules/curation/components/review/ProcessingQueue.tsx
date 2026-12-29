@@ -2,10 +2,10 @@
 
 import { Button } from "@heroui/react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Play, Upload } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { Arriving, ClearFilters, DataTable, ErrorState, FileIcon, FilterButton, NoMatches, Pager, SearchInput, SectionTabs, SkeletonRows, Tip, toast, type DataTableSort } from "@/components/ui";
+import { PlayIcon, UploadIcon } from "@/components/ui/icons";
 import { reviewText } from "@/i18n/messages/review";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -382,7 +382,7 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
                           {isCandidate(r.contribution) ? (
                             <>
                               <span className="cur-subm">
-                                <Upload className="i i-xs" aria-hidden />
+                                <UploadIcon className="i i-xs" aria-hidden />
                                 <span>{t.processing.submission}</span>
                               </span>
                               <span aria-hidden="true"> · </span>
@@ -429,7 +429,7 @@ export function ProcessingQueue({ kb: initialKb, state: initialState, done }: { 
               rowActions={(r) => ops.menu(r, "row")}
               bulkActions={() => (
                 <Button variant="primary" size="sm" onPress={() => process([...selected.values()])}>
-                  <Play className="i" aria-hidden />
+                  <PlayIcon className="i" aria-hidden />
                   {t.processing.process}
                 </Button>
               )}

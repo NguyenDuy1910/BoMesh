@@ -2,7 +2,6 @@
 
 import { Button, Description, FieldError, Input, Label, ListBox, Select, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Pencil, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -11,6 +10,7 @@ import { errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
 import { FileIcon, toast } from "@/components/ui";
+import { BookIcon, PencilIcon, UsersIcon } from "@/components/ui/icons";
 import { updateItem } from "@/modules/knowledge/api";
 import { isEditor } from "@/modules/knowledge/bases/model";
 import { catalogHref } from "@/modules/knowledge/model";
@@ -66,7 +66,7 @@ export function RenameDialog({ artifact, isOpen, onClose }: { artifact: Artifact
       isOpen={isOpen}
       onClose={onClose}
       size="sm"
-      icon={Pencil}
+      icon={PencilIcon}
       title={t.rename.title}
       footer={
         <>
@@ -150,7 +150,7 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
       isOpen={isOpen}
       onClose={onClose}
       guard={busy}
-      icon={BookOpen}
+      icon={BookIcon}
       title={t.publish.title}
       description={t.publish.description}
       footer={
@@ -159,7 +159,7 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
             {t.file.cancel}
           </Button>
           <Button variant="primary" isPending={busy} isDisabled={!target} onPress={() => void save()}>
-            <BookOpen aria-hidden />
+            <BookIcon aria-hidden />
             {t.publish.title}
           </Button>
         </>
@@ -195,7 +195,7 @@ export function PublishDialog({ artifact, version, isOpen, onClose }: { artifact
             <Description>{errorMessage(targets.error)}</Description>
           ) : who ? (
             <Description className="wk-pub__who">
-              <Users className="i i-xs" aria-hidden />
+              <UsersIcon className="i i-xs" aria-hidden />
               <span>{who}</span>
             </Description>
           ) : null}

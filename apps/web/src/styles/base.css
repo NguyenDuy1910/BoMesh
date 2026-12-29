@@ -19,7 +19,7 @@ body {
   background: var(--background);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  font-feature-settings: "cv11", "ss01";
+  font-feature-settings: "cv11"; /* Inter's one-storey a. Stylistic sets (ss01…) mean something else in every font. */
 }
 h1, h2, h3, h4, p, ul, ol, dl, dd, figure, blockquote { margin: 0; }
 ul, ol { padding: 0; }
@@ -36,9 +36,11 @@ table { border-collapse: separate; border-spacing: 0; }
 [hidden] { display: none !important; }
 }
 
-/* Icons — lucide-react glyphs sized and stroked like the preview: <Icon className="i" /> */
-.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-.i-xs { width: 12px; height: 12px; }
+/* Icons: filled outlines (Phosphor regular) from components/ui/icons.ts, on a 256 grid: <Icon className="i" />. A stroke in
+   the same colour thickens a glyph: a little at 12 px, where the regular line would thin out, more for a tick that is the
+   message. */
+.i { width: 16px; height: 16px; flex: none; fill: currentColor; stroke: none; stroke-width: 0; stroke-linecap: round; stroke-linejoin: round; }
+.i-xs { width: 12px; height: 12px; stroke: currentColor; stroke-width: 6; }
 .i-sm { width: 14px; height: 14px; }
 .i-lg { width: 20px; height: 20px; }
 .i-xl { width: 24px; height: 24px; }

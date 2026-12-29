@@ -2,16 +2,17 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import type { LucideIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+
+import type { IconComponent } from "./icons";
 
 export interface LinkButtonProps {
   /** Navigates (a real link). Omit and pass `onPress` for an in-page action. */
   href?: string;
   onPress?: () => void;
   /** Trailing icon (after the label), e.g. ArrowRight or ExternalLink. */
-  icon?: LucideIcon;
+  icon?: IconComponent;
   size?: "sm" | "md";
   className?: string;
   children: ReactNode;

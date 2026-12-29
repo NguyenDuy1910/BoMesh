@@ -3,11 +3,11 @@
 import { Button } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Bot, CircleAlert, Eye, Lock, Pencil, Send, Upload } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 
 import { ErrorState } from "@/components/ui/ErrorState";
+import { AlertCircleIcon, BotIcon, EyeIcon, LockIcon, PencilIcon, SendIcon, UploadIcon } from "@/components/ui/icons";
 import { NoMatches } from "@/components/ui/NoMatches";
 import { Page } from "@/components/ui/Page";
 import { Pager } from "@/components/ui/Pager";
@@ -90,7 +90,7 @@ export function FilesSection() {
 
   const upload = (variant: "primary" | "secondary") => (
     <Button variant={variant} onPress={() => pick()}>
-      <Upload className="i" aria-hidden />
+      <UploadIcon className="i" aria-hidden />
       {t.files.upload}
     </Button>
   );
@@ -106,7 +106,7 @@ export function FilesSection() {
     if (contribution?.state === "CHANGES_REQUESTED") {
       mark = (
         <TileState
-          icon={<Pencil className="i i-sm" aria-hidden />}
+          icon={<PencilIcon className="i i-sm" aria-hidden />}
           action={
             <Button size="sm" variant="ghost" className="lib-tile__retry" onPress={() => setAnswer(resourceId(contribution.name))}>
               {t.files.revise}
@@ -121,7 +121,7 @@ export function FilesSection() {
       mark = (
         <TileState
           danger
-          icon={<CircleAlert className="i i-sm" aria-hidden />}
+          icon={<AlertCircleIcon className="i i-sm" aria-hidden />}
           action={
             <Button size="sm" variant="ghost" className="lib-tile__retry" onPress={() => void prepareFiles(qc, ws, [r.name])}>
               {t.files.retry}
@@ -133,7 +133,7 @@ export function FilesSection() {
       );
     } else if (state === "UNSUPPORTED") {
       mark = (
-        <TileState icon={<Eye className="i i-sm" aria-hidden />} tip={t.files.openOnlyTip}>
+        <TileState icon={<EyeIcon className="i i-sm" aria-hidden />} tip={t.files.openOnlyTip}>
           {t.files.openOnly}
         </TileState>
       );
@@ -143,8 +143,8 @@ export function FilesSection() {
     const extra: MenuEntry[] = attachment
       ? []
       : [
-          ...(!busy && (state === "PENDING" || state === "OUTDATED") ? [{ id: "prepare", label: t.files.useInAnswers, icon: Bot, run: () => void prepareFiles(qc, ws, [r.name]) }] : []),
-          ...(canContribute && !contribution ? [{ id: "contribute", label: t.files.contribute, icon: Send, run: () => setSharing(r) }] : []),
+          ...(!busy && (state === "PENDING" || state === "OUTDATED") ? [{ id: "prepare", label: t.files.useInAnswers, icon: BotIcon, run: () => void prepareFiles(qc, ws, [r.name]) }] : []),
+          ...(canContribute && !contribution ? [{ id: "contribute", label: t.files.contribute, icon: SendIcon, run: () => setSharing(r) }] : []),
         ];
     return (
       <LibTile
@@ -161,7 +161,7 @@ export function FilesSection() {
   };
 
   let body: ReactNode;
-  if (empty) body = <SampleEmpty icon={Upload} title={first.title} description={first.desc} kinds={["ANSWER", "QUIZ"]} action={upload("secondary")} />;
+  if (empty) body = <SampleEmpty icon={UploadIcon} title={first.title} description={first.desc} kinds={["ANSWER", "QUIZ"]} action={upload("secondary")} />;
   else if (files.data === undefined) body = files.isError ? <ErrorState error={files.error} onRetry={() => void files.refetch()} /> : <GallerySkeleton tiles={8} />;
   else {
     body = (
@@ -221,7 +221,7 @@ export function FilesSection() {
           meta={
             empty ? null : (
               <span className="row gap-4">
-                <Lock className="i i-sm" aria-hidden />
+                <LockIcon className="i i-sm" aria-hidden />
                 {t.files.onlyYou}
               </span>
             )
@@ -231,7 +231,7 @@ export function FilesSection() {
       </Page>
       <div className="lib-veil" aria-hidden>
         <div className="lib-veil__box">
-          <Upload className="i i-lg" />
+          <UploadIcon className="i i-lg" />
           <span className="lib-veil__title">{t.files.drop}</span>
         </div>
       </div>

@@ -1,12 +1,28 @@
 "use client";
 
 import { Button, Checkbox, Dropdown, FieldError, Input, Label, Modal, Separator, Skeleton, Spinner, TextField } from "@heroui/react";
-import { AlertCircle, ArrowLeft, ArrowRight, ArrowUpRight, ChevronDown, Copy, FileText, MoreHorizontal, Pencil, Plus, RotateCcw, Sparkles, Table, Trash2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type Key } from "react";
 
 import { Callout, EmptyState, FileIcon, IconButton, SearchInput, toast } from "@/components/ui";
+import {
+  AlertCircleIcon,
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  ArrowUpRightIcon,
+  BotIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  FileTextIcon,
+  MoreIcon,
+  PencilIcon,
+  PlusIcon,
+  RetryIcon,
+  TableIcon,
+  TrashIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { rel } from "@/lib/format";
@@ -170,7 +186,7 @@ export function ReviewActions({ artifact: a, canEdit, space }: WorkViewProps) {
   };
   return (
     <Button variant="primary" onPress={() => void draft()} isPending={busy}>
-      <Pencil className="i" aria-hidden />
+      <PencilIcon className="i" aria-hidden />
       {t.draftFromReview}
     </Button>
   );
@@ -254,7 +270,7 @@ export function ReviewView(props: WorkViewProps) {
         <section className={`card rv-synth${synthOpen ? " is-open" : ""}`} aria-label={t.synthesis}>
           <div className="card__header">
             <span className="item-icon item-icon--accent" aria-hidden>
-              <Sparkles className="i" />
+              <BotIcon className="i" />
             </span>
             <div className="grow">
               <h2 className="card__title">{t.synthesis}</h2>
@@ -263,13 +279,13 @@ export function ReviewView(props: WorkViewProps) {
             <div className="row gap-4 none">
               {canEdit ? (
                 <Button size="sm" variant="tertiary" onPress={synthesize} isDisabled={busy}>
-                  <RotateCcw className="i" aria-hidden />
+                  <RetryIcon className="i" aria-hidden />
                   {t.update}
                 </Button>
               ) : null}
               {/* On phones the synthesis folds into one line so the comparison stays on the first screen. */}
               <button type="button" className="rv-synth__toggle" aria-expanded={synthOpen} onClick={() => setSynthOpen(!synthOpen)}>
-                <ChevronDown className="i disclosure__chevron" aria-hidden />
+                <ChevronDownIcon className="i disclosure__chevron" aria-hidden />
                 <span className="sr-only">{t.showSynthesis}</span>
               </button>
             </div>
@@ -286,13 +302,13 @@ export function ReviewView(props: WorkViewProps) {
           <span className="row gap-8">
             {canEdit ? (
               <Button size="sm" variant="ghost" onPress={() => setAddCrit(true)} isDisabled={busy}>
-                <Plus className="i" aria-hidden />
+                <PlusIcon className="i" aria-hidden />
                 {t.addCriterion}
               </Button>
             ) : null}
             {canEdit && !r?.synthesis && !synthBusy ? (
               <Button size="sm" variant="secondary" onPress={synthesize} isDisabled={busy}>
-                <Sparkles className="i" aria-hidden />
+                <BotIcon className="i" aria-hidden />
                 {t.synthesize}
               </Button>
             ) : null}
@@ -331,7 +347,7 @@ export function ReviewView(props: WorkViewProps) {
                     ))}
                     {canEdit ? (
                       <th className="table__column rv-col--add" scope="col">
-                        <IconButton icon={Plus} tip={t.addCriterion} size="sm" onPress={() => setAddCrit(true)} isDisabled={busy} />
+                        <IconButton icon={PlusIcon} tip={t.addCriterion} size="sm" onPress={() => setAddCrit(true)} isDisabled={busy} />
                       </th>
                     ) : null}
                   </tr>
@@ -364,7 +380,7 @@ export function ReviewView(props: WorkViewProps) {
                     <tr className="table__row rv-add-row">
                       <th className="table__cell rv-paper" scope="row">
                         <Button size="sm" variant="ghost" onPress={() => setAddPapers(true)} isDisabled={busy}>
-                          <Plus className="i" aria-hidden />
+                          <PlusIcon className="i" aria-hidden />
                           {t.addPapers}
                         </Button>
                       </th>
@@ -430,7 +446,7 @@ export function ReviewView(props: WorkViewProps) {
             {canEdit ? (
               <div className="row gap-8">
                 <Button size="sm" onPress={() => setAddPapers(true)} isDisabled={busy}>
-                  <Plus className="i" aria-hidden />
+                  <PlusIcon className="i" aria-hidden />
                   {t.addPapers}
                 </Button>
               </div>
@@ -439,13 +455,13 @@ export function ReviewView(props: WorkViewProps) {
         </>
       ) : (
         <EmptyState
-          icon={Table}
+          icon={TableIcon}
           title={options.length ? t.noCriteriaTitle : t.noPapersTitle}
           description={options.length ? t.noCriteriaText : t.noPapersText}
           actions={
             canEdit ? (
               <Button variant="primary" onPress={() => (options.length ? setAddCrit(true) : setAddPapers(true))}>
-                <Plus className="i" aria-hidden />
+                <PlusIcon className="i" aria-hidden />
                 {options.length ? t.addCriterion : t.addPapers}
               </Button>
             ) : null
@@ -518,20 +534,20 @@ function ColumnMenu({ label, first, last, isDisabled, onMove, onRemove }: { labe
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.optionsFor({ label })} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
+      <IconButton icon={MoreIcon} tip={t.optionsFor({ label })} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.optionsFor({ label })} onAction={onAction} disabledKeys={[...(first ? ["left"] : []), ...(last ? ["right"] : [])]}>
           <Dropdown.Item id="left" textValue={t.moveLeft}>
-            <ArrowLeft className="i" aria-hidden />
+            <ArrowLeftIcon className="i" aria-hidden />
             <Label>{t.moveLeft}</Label>
           </Dropdown.Item>
           <Dropdown.Item id="right" textValue={t.moveRight}>
-            <ArrowRight className="i" aria-hidden />
+            <ArrowRightIcon className="i" aria-hidden />
             <Label>{t.moveRight}</Label>
           </Dropdown.Item>
           <Separator />
           <Dropdown.Item id="remove" textValue={t.removeColumn} variant="danger">
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             <Label>{t.removeColumn}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
@@ -550,22 +566,22 @@ function RowMenu({ label, doc, isDisabled, onReread, onRemove }: { label: string
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.optionsFor({ label })} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
+      <IconButton icon={MoreIcon} tip={t.optionsFor({ label })} size="sm" showTip={false} isDisabled={isDisabled} className="rv-more" />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.optionsFor({ label })} onAction={onAction}>
           {doc ? (
             <Dropdown.Item id="open" textValue={t.openDocument}>
-              <FileText className="i" aria-hidden />
+              <FileTextIcon className="i" aria-hidden />
               <Label>{t.openDocument}</Label>
             </Dropdown.Item>
           ) : null}
           <Dropdown.Item id="reread" textValue={t.readAgainPaper}>
-            <RotateCcw className="i" aria-hidden />
+            <RetryIcon className="i" aria-hidden />
             <Label>{t.readAgainPaper}</Label>
           </Dropdown.Item>
           <Separator />
           <Dropdown.Item id="remove" textValue={t.removePaper} variant="danger">
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             <Label>{t.removePaper}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
@@ -652,11 +668,11 @@ export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: W
         <div className="panel__title truncate" translate="no">
           {opt.displayName ?? t.sourceFallback}
         </div>
-        {canEdit ? <IconButton icon={RotateCcw} tip={t.readAgain} size="sm" onPress={() => void reread()} isDisabled={generating} /> : null}
+        {canEdit ? <IconButton icon={RetryIcon} tip={t.readAgain} size="sm" onPress={() => void reread()} isDisabled={generating} /> : null}
         {first ? (
-          <IconButton icon={Copy} tip={t.copyCitation} size="sm" onPress={() => void navigator.clipboard.writeText(citationText(first)).then(() => toast(t.citationCopied))} />
+          <IconButton icon={CopyIcon} tip={t.copyCitation} size="sm" onPress={() => void navigator.clipboard.writeText(citationText(first)).then(() => toast(t.citationCopied))} />
         ) : null}
-        <IconButton icon={X} tip={t.closeEvidence} size="sm" onPress={close} />
+        <IconButton icon={XIcon} tip={t.closeEvidence} size="sm" onPress={close} />
       </div>
       <div className="panel__body">
         <div className="t-label mb-8" translate="no">
@@ -676,7 +692,7 @@ export function EvidencePanel({ artifact: a, canEdit, actions, setPanel, at }: W
         {first || doc ? (
           <div className="mt-16">
             <Button size="sm" variant="secondary" onPress={() => router.push(first ? citationHref(first) : `/doc/${resourceId(doc)}`)}>
-              <ArrowUpRight className="i" aria-hidden />
+              <ArrowUpRightIcon className="i" aria-hidden />
               {t.openDocument}
             </Button>
           </div>
@@ -751,7 +767,7 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
                 <Skeleton className="skeleton--line" style={{ width: "80%" }} />
               </div>
             ) : !left.length ? (
-              <EmptyState icon={FileText} title={t.allInTitle} description={t.allInText} compact />
+              <EmptyState icon={FileTextIcon} title={t.allInTitle} description={t.allInText} compact />
             ) : (
               <>
                 <SearchInput value={q} onChange={setQ} placeholder={t.searchDocs} label={t.searchDocs} />
@@ -789,7 +805,7 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
             )}
             {err ? (
               <div className="field-error mt-8" role="alert">
-                <AlertCircle className="i" aria-hidden />
+                <AlertCircleIcon className="i" aria-hidden />
                 <span>{err}</span>
               </div>
             ) : null}
@@ -803,7 +819,7 @@ function AddPapersDialog({ artifact: a, isOpen, onClose, onAdd }: { artifact: Ar
             </Button>
             {left.length ? (
               <Button variant="primary" onPress={add}>
-                <Plus className="i" aria-hidden />
+                <PlusIcon className="i" aria-hidden />
                 {n ? t.addN(n) : t.addPapers}
               </Button>
             ) : null}
@@ -891,7 +907,7 @@ function AddCriterionDialog({
                 <div className="row gap-8 wrap">
                   {sugg.map((s) => (
                     <button key={s} type="button" className="rv-chip" onClick={() => submit(s)}>
-                      <Plus className="i i-sm" aria-hidden />
+                      <PlusIcon className="i i-sm" aria-hidden />
                       {s}
                     </button>
                   ))}
@@ -904,7 +920,7 @@ function AddCriterionDialog({
               {t.cancel}
             </Button>
             <Button variant="primary" onPress={() => submit()}>
-              <Plus className="i" aria-hidden />
+              <PlusIcon className="i" aria-hidden />
               {t.addCriterion}
             </Button>
           </Modal.Footer>

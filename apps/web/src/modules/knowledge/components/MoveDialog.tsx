@@ -2,10 +2,10 @@
 
 import { Button, Radio, RadioGroup } from "@heroui/react";
 import clsx from "clsx";
-import { AlertTriangle, CircleAlert, Folder, Lock } from "lucide-react";
 import { useState, type CSSProperties } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
+import { AlertCircleIcon, AlertIcon, FolderIcon, LockIcon } from "@/components/ui/icons";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { plural } from "@/lib/format";
@@ -119,8 +119,8 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
 
   if (!bases.isPending && !dests.some((d) => d.key !== current)) {
     return (
-      <KnowledgeModal isOpen={isOpen} onClose={onClose} size="sm" title={title} icon={Folder} footer={<Button variant="primary" onPress={onClose}>{t.common.close}</Button>}>
-        <EmptyState compact icon={Folder} title={t.move.nowhereTitle} description={t.move.nowhereDescription} />
+      <KnowledgeModal isOpen={isOpen} onClose={onClose} size="sm" title={title} icon={FolderIcon} footer={<Button variant="primary" onPress={onClose}>{t.common.close}</Button>}>
+        <EmptyState compact icon={FolderIcon} title={t.move.nowhereTitle} description={t.move.nowhereDescription} />
       </KnowledgeModal>
     );
   }
@@ -134,7 +134,7 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
       : where
         ? t.move.from({ where })
         : undefined;
-  const WhoIcon = changes ? AlertTriangle : who.icon;
+  const WhoIcon = changes ? AlertIcon : who.icon;
   return (
     <KnowledgeModal
       isOpen={isOpen}
@@ -142,7 +142,7 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
       size="md"
       guard={busy}
       title={title}
-      icon={Folder}
+      icon={FolderIcon}
       description={description}
       footerStart={t.move.undoHint}
       footer={
@@ -151,7 +151,7 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void move()} isPending={busy}>
-            <Folder className="i" aria-hidden />
+            <FolderIcon className="i" aria-hidden />
             {t.move.move}
           </Button>
         </>
@@ -181,7 +181,7 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
                   </Radio.Control>
                   {d.folder ? (
                     <span className="mv-opt__icon" aria-hidden>
-                      {hasOwnAccess(d.folder) ? <Lock className="i i-sm" /> : <Folder className="i i-sm" />}
+                      {hasOwnAccess(d.folder) ? <LockIcon className="i i-sm" /> : <FolderIcon className="i i-sm" />}
                     </span>
                   ) : (
                     <BaseMark base={d.root} size={22} />
@@ -198,7 +198,7 @@ export function MoveDialog({ items, from, folder: movingFolder = false, isOpen, 
         </RadioGroup>
         {error ? (
           <div className="field-error" role="alert">
-            <CircleAlert className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{error}</span>
           </div>
         ) : target ? (

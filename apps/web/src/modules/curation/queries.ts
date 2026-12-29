@@ -1,9 +1,9 @@
 "use client";
 
 import { keepPreviousData, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { Building2, Lock, type LucideIcon } from "lucide-react";
 import { useCallback, useMemo, useRef } from "react";
 
+import { BuildingIcon, type IconComponent, LockIcon } from "@/components/ui/icons";
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { api, call, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -188,7 +188,7 @@ export function useReviewableBases() {
  * decides its access — a folder's root, or the folder itself when it doesn't inherit access — which its owners may
  * read. Named by its path ("Root › Folder").
  */
-export function useCollectionAudience(collection: string | undefined | null): { icon: LucideIcon; label: string } | null {
+export function useCollectionAudience(collection: string | undefined | null): { icon: IconComponent; label: string } | null {
   const { id, workspace } = useWorkspace();
   const t = useMessages(curationCoreText).audience;
   const baseId = resourceId(collection);
@@ -204,9 +204,9 @@ export function useCollectionAudience(collection: string | undefined | null): { 
   });
   // Nothing until it's known: a placeholder audience would flash before the real one.
   if (!baseId || base.isPending || (policy.isPending && policy.fetchStatus !== "idle")) return null;
-  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: Building2, label: t.everyone(workspace.displayName ?? "") };
+  if (policy.data?.bindings?.some((b) => b.members.includes("workspaceMembers"))) return { icon: BuildingIcon, label: t.everyone(workspace.displayName ?? "") };
   const name = [...(base.data?.ancestors ?? []).map((a) => a.displayName), base.data?.displayName].filter(Boolean).join(" › ");
-  return { icon: Lock, label: name ? t.withAccessTo(name) : t.withAccess };
+  return { icon: LockIcon, label: name ? t.withAccessTo(name) : t.withAccess };
 }
 
 export interface DocCountsData extends DocCounts {

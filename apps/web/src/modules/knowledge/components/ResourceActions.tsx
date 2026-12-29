@@ -2,25 +2,25 @@
 
 import { Button, Dropdown, Header, Label, Separator, Tooltip } from "@heroui/react";
 import clsx from "clsx";
-import {
-  Archive,
-  Bookmark,
-  Download,
-  Ellipsis,
-  Folder,
-  Library,
-  Link,
-  Link2,
-  Pencil,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Upload,
-  type LucideIcon,
-} from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
+import {
+  ArchiveIcon,
+  AskIcon,
+  BookmarkIcon,
+  DownloadIcon,
+  FolderIcon,
+  type IconComponent,
+  LibraryIcon,
+  Link2Icon,
+  LinkIcon,
+  MoreIcon,
+  PencilIcon,
+  SettingsIcon,
+  ShieldCheckIcon,
+  UploadIcon,
+} from "@/components/ui/icons";
 import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { useMessages } from "@/lib/i18n";
@@ -59,7 +59,7 @@ export function SaveButton({ resource, size = "sm", label = false, name, classNa
   const requireMember = useRequireMember();
   const on = saved.isSaved(resource.id);
   if (resource.isPersonal && !on) return null;
-  const icon = <Bookmark aria-hidden fill={on ? "currentColor" : "none"} />;
+  const icon = <BookmarkIcon aria-hidden filled={on} />;
   const press = () => requireMember("save", () => void ops.setSaved(resource, !on));
   if (label) {
     return (
@@ -93,7 +93,7 @@ export function SaveButton({ resource, size = "sm", label = false, name, classNa
 export interface MenuEntry {
   id: string;
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   danger?: boolean;
   run: () => void;
 }
@@ -141,36 +141,36 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
   const askShown = context === "reader" || context === "peek";
 
   const reading = [
-    !askShown && r.readable && { id: "ask", label: common.askAboutDocument, icon: Sparkles, run: () => router.push(askHref(r.id)) },
-    { id: "link", label: t.copyLink, icon: Link, run: () => void ops.copyLink(r) },
-    { id: "download", label: common.download, icon: Download, run: () => void ops.download(r) },
+    !askShown && r.readable && { id: "ask", label: common.askAboutDocument, icon: AskIcon, run: () => router.push(askHref(r.id)) },
+    { id: "link", label: t.copyLink, icon: LinkIcon, run: () => void ops.copyLink(r) },
+    { id: "download", label: common.download, icon: DownloadIcon, run: () => void ops.download(r) },
     ...extra,
   ].filter(Boolean) as MenuEntry[];
   const manage = [
-    edit && { id: "edit", label: t.editDetails, icon: Pencil, run: () => openEditDetails(r.name) },
-    edit && hasModule("spaces") && { id: "spaces", label: t.linkToSpaces, icon: Link2, run: () => openLinkToSpaces(r.name) },
+    edit && { id: "edit", label: t.editDetails, icon: PencilIcon, run: () => openEditDetails(r.name) },
+    edit && hasModule("spaces") && { id: "spaces", label: t.linkToSpaces, icon: Link2Icon, run: () => openLinkToSpaces(r.name) },
     edit && !r.isPersonal && perms.can("items.verify") && {
       id: "verify",
       label: r.trust.state === "verified" ? t.renewVerification : t.markVerified,
-      icon: ShieldCheck,
+      icon: ShieldCheckIcon,
       run: () => void ops.verify(r),
     },
     // A new file only for uploads: synced documents are updated at their source.
     can("contributions.create") && !r.isPersonal && (edit || mine) && r.source.isUpload && published && {
       id: "version",
       label: t.newVersion,
-      icon: Upload,
+      icon: UploadIcon,
       run: () => openContribute({ item: r.name }),
     },
-    !r.isPersonal && r.source.isUpload && perms.can("items.move") && { id: "move", label: t.move, icon: Folder, run: () => openMoveItems([r.name], r.item.parentItem) },
+    !r.isPersonal && r.source.isUpload && perms.can("items.move") && { id: "move", label: t.move, icon: FolderIcon, run: () => openMoveItems([r.name], r.item.parentItem) },
     can("contributions.review") && !r.isPersonal && perms.can("contributions.review") && {
       id: "studio",
       label: t.openInStudio,
-      icon: Library,
+      icon: LibraryIcon,
       run: () => router.push(`/studio?${new URLSearchParams({ tab: "documents", q: r.title })}`),
     },
   ].filter(Boolean) as MenuEntry[];
-  const archive: MenuEntry | null = perms.can("items.delete") ? { id: "archive", label: t.archive, icon: Archive, danger: true, run: () => void ops.archive(r) } : null;
+  const archive: MenuEntry | null = perms.can("items.delete") ? { id: "archive", label: t.archive, icon: ArchiveIcon, danger: true, run: () => void ops.archive(r) } : null;
   const fold = reading.length + manage.length + (archive ? 1 : 0) > MENU_MAX;
 
   const manageSection = manage.length ? (
@@ -184,7 +184,7 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
   return (
     <Dropdown onOpenChange={(open) => open && setOpened(true)}>
       <Button isIconOnly size={size} variant="ghost" aria-label={t.more} className="button--muted">
-        <Ellipsis aria-hidden />
+        <MoreIcon aria-hidden />
       </Button>
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.actionsFor({ title: r.title })}>
@@ -194,7 +194,7 @@ export function ResourceMenu({ resource: r, size = "sm", context, extra = [] }: 
               <Separator />
               <Dropdown.SubmenuTrigger>
                 <Dropdown.Item id="manage" textValue={t.manageMore}>
-                  <Settings className="i" aria-hidden />
+                  <SettingsIcon className="i" aria-hidden />
                   <Label className="grow">{t.manageMore}</Label>
                 </Dropdown.Item>
                 <SubmenuPopover>

@@ -1,9 +1,10 @@
 "use client";
 
 import { buttonVariants, Card } from "@heroui/react";
-import type { LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
+
+import type { IconComponent } from "@/components/ui/icons";
 
 /** Card with a header (preview `card(body, { title, desc, icon, cls })`). */
 export function RqCard({ title, description, icon, className, children }: { title?: ReactNode; description?: ReactNode; icon?: ReactNode; className?: string; children: ReactNode }) {
@@ -33,7 +34,7 @@ export function ButtonLink({
 }: {
   href: string;
   children: ReactNode;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   variant?: "primary" | "secondary" | "tertiary" | "ghost" | "outline";
   size?: "sm" | "md" | "lg";
 }) {

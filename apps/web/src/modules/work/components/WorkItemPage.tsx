@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Drawer, Dropdown, Input, Label, Separator, TextField } from "@heroui/react";
-import { ChevronRight, Download, FileText, History, Link as LinkIcon, Lock, MessageSquare, MoreHorizontal, Pencil, Search, Share2, Square, Table, Trash2, Users } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -9,6 +8,23 @@ import { useCallback, useMemo, useRef, useState, type Key, type MutableRefObject
 
 import { PageChrome } from "@/components/shell/page-chrome";
 import { Callout, EmptyState, ErrorState, FileIcon, IconButton, List, ListItem, PageHeader, SkeletonRows, Tip, toast } from "@/components/ui";
+import {
+  ChevronRightIcon,
+  DownloadIcon,
+  FileTextIcon,
+  HistoryIcon,
+  LinkIcon,
+  LockIcon,
+  MessageIcon,
+  MoreIcon,
+  PencilIcon,
+  SearchIcon,
+  ShareIcon,
+  StopIcon,
+  TableIcon,
+  TrashIcon,
+  UsersIcon,
+} from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { ApiError, resourceId, type Schema } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
@@ -112,7 +128,7 @@ export function WorkItemPage({ id }: { id: string }) {
           <PageChrome crumbs={[{ label: msg.nav.work, href: "/work" }, { label: t.unavailable }]} />
           {denied || missing ? (
             <EmptyState
-              icon={denied ? Lock : Search}
+              icon={denied ? LockIcon : SearchIcon}
               title={denied ? t.deniedTitle : t.missingTitle}
               description={denied ? t.deniedText : t.missingText}
               actions={
@@ -275,7 +291,7 @@ function StopWork({ artifact }: { artifact: Artifact }) {
   const { stop, stopping } = useStopWork(artifact);
   return (
     <Button size="sm" variant="secondary" isDisabled={!stop} isPending={stopping} onPress={() => stop?.()}>
-      <Square className="i" aria-hidden />
+      <StopIcon className="i" aria-hidden />
       {t.stop}
     </Button>
   );
@@ -342,7 +358,7 @@ function Header({
   if (isOwner && a.space)
     meta.push(
       <span key="vis" className="work-meta__vis">
-        {shared ? <Users className="i i-sm" aria-hidden /> : <Lock className="i i-sm" aria-hidden />}
+        {shared ? <UsersIcon className="i i-sm" aria-hidden /> : <LockIcon className="i i-sm" aria-hidden />}
         {shared ? t.sharedWithSpace : t.onlyYou}
       </span>,
     );
@@ -350,7 +366,7 @@ function Header({
   if (isOwner && a.conversation)
     meta.push(
       <Link key="chat" className="work-meta__chat" href={`/chat/${resourceId(a.conversation)}`}>
-        <MessageSquare className="i i-sm" aria-hidden />
+        <MessageIcon className="i i-sm" aria-hidden />
         <span>{t.openConversation}</span>
       </Link>,
     );
@@ -386,7 +402,7 @@ function Header({
         }}
       >
         <MathText text={a.displayName ?? ""} />
-        <Pencil className="i work-title__pen" aria-hidden />
+        <PencilIcon className="i work-title__pen" aria-hidden />
       </button>
     </Tip>
   ) : (
@@ -453,15 +469,15 @@ function MoreMenu({
   const canShare = isOwner && !failed && !!space && !ownFlow;
   const canDownload = !failed && a.kind !== "STUDY_GUIDE" && !ownDownload;
   const link = useMyShare(a.name ?? "", { enabled: !!onShare }).share;
-  const items: { id: string; label: string; icon: typeof Trash2; meta?: string }[] = [];
-  if (onVersions) items.push({ id: "versions", label: t.versionHistory, icon: History });
+  const items: { id: string; label: string; icon: typeof TrashIcon; meta?: string }[] = [];
+  if (onVersions) items.push({ id: "versions", label: t.versionHistory, icon: HistoryIcon });
   if (canDownload) {
-    items.push({ id: "dl:word", label: t.downloadWord, icon: FileText }, { id: "dl:pdf", label: t.downloadPdf, icon: Download });
-    if (a.kind === "EVIDENCE_REVIEW") items.push({ id: "dl:csv", label: t.downloadCsv, icon: Table });
+    items.push({ id: "dl:word", label: t.downloadWord, icon: FileTextIcon }, { id: "dl:pdf", label: t.downloadPdf, icon: DownloadIcon });
+    if (a.kind === "EVIDENCE_REVIEW") items.push({ id: "dl:csv", label: t.downloadCsv, icon: TableIcon });
   }
   // A link that shows it to anyone, or to people invited by email; the space is asked for apart.
   if (onShare) items.push({ id: "link", label: t.shareLink, icon: LinkIcon, meta: link ? t.sharedLink : undefined });
-  if (canShare) items.push(a.audience === "SPACE" ? { id: "private", label: t.makePrivate, icon: Lock } : { id: "share", label: t.shareTo({ space: space.displayName }), icon: Share2 });
+  if (canShare) items.push(a.audience === "SPACE" ? { id: "private", label: t.makePrivate, icon: LockIcon } : { id: "share", label: t.shareTo({ space: space.displayName }), icon: ShareIcon });
   if (!items.length && !isOwner) return null;
   const onAction = (key: Key) => {
     const k = String(key);
@@ -474,7 +490,7 @@ function MoreMenu({
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.more} showTip={false} />
+      <IconButton icon={MoreIcon} tip={t.more} showTip={false} />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.more} onAction={onAction}>
           {items.map((it) => (
@@ -487,7 +503,7 @@ function MoreMenu({
           {isOwner && items.length ? <Separator /> : null}
           {isOwner ? (
             <Dropdown.Item id="delete" textValue={t.delete} variant="danger">
-              <Trash2 className="i" aria-hidden />
+              <TrashIcon className="i" aria-hidden />
               <Label>{t.delete}</Label>
             </Dropdown.Item>
           ) : null}
@@ -539,7 +555,7 @@ function SourcesDrawer({ artifact: a, isOpen, onClose }: { artifact: Artifact; i
                             lead={<FileIcon mime={d?.document?.mimeType} name={d?.document?.fileName} />}
                             title={<span translate={d ? "no" : undefined}>{d?.displayName ?? t.removedDoc}</span>}
                             description={d?.ancestors?.[0]?.displayName}
-                            actions={d ? <ChevronRight className="i muted" aria-hidden /> : <Lock className="i muted" aria-hidden />}
+                            actions={d ? <ChevronRightIcon className="i muted" aria-hidden /> : <LockIcon className="i muted" aria-hidden />}
                             href={d ? `/doc/${resourceId(s)}` : undefined}
                           />
                         );

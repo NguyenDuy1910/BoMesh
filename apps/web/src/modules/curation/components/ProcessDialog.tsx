@@ -2,10 +2,10 @@
 
 import { Button, Label, TextArea, TextField } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Play } from "lucide-react";
 import { useState } from "react";
 
 import { LinkButton, Segmented, SwitchRow, toast } from "@/components/ui";
+import { AlertCircleIcon, PlayIcon } from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { fmtSize } from "@/lib/format";
@@ -124,7 +124,7 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
       onClose={onClose}
       guard={busy}
       size="md"
-      icon={Play}
+      icon={PlayIcon}
       title={title}
       description={desc}
       footer={
@@ -133,7 +133,7 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void submit()} isPending={busy}>
-            <Play className="i" aria-hidden />
+            <PlayIcon className="i" aria-hidden />
             {all ? t.ops.process : p.title(n)}
           </Button>
         </>
@@ -184,7 +184,7 @@ function ProcessForm({ request, onClose, onStarted }: { request: ProcessRequest;
           ) : null}
           {error ? (
             <div className="field-error" role="alert">
-              <AlertCircle className="i" aria-hidden />
+              <AlertCircleIcon className="i" aria-hidden />
               <span>{error}</span>
             </div>
           ) : null}

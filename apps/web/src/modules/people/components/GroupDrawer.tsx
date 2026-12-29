@@ -1,9 +1,9 @@
 "use client";
 
-import { Pencil, Plus, Trash2, Users, X } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState, IconButton, ItemIcon, List, ListItem, Pager, SearchInput, UserAvatar, confirm, toast } from "@/components/ui";
+import { PencilIcon, PlusIcon, TrashIcon, UsersIcon, XIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -38,10 +38,10 @@ export function GroupDrawer({ dir, groupName, onClose, onEdit }: { dir: Director
       title={group ? group.displayName : t.groupDrawer.deletedTitle}
       contentTitle={Boolean(group)}
       description={group?.description ? <span translate="no">{group.description}</span> : undefined}
-      lead={group ? <ItemIcon icon={Users} tone="accent" /> : undefined}
+      lead={group ? <ItemIcon icon={UsersIcon} tone="accent" /> : undefined}
       headActions={group && manage ? <GroupMenu group={group} onEdit={onEdit} onDeleted={onClose} /> : null}
     >
-      {group && dir ? <GroupBody group={group} dir={dir} manage={manage} /> : dir ? <EmptyState icon={Users} compact title={t.groupDrawer.gone} /> : null}
+      {group && dir ? <GroupBody group={group} dir={dir} manage={manage} /> : dir ? <EmptyState icon={UsersIcon} compact title={t.groupDrawer.gone} /> : null}
     </SideDrawer>
   );
 }
@@ -101,8 +101,8 @@ function GroupMenu({ group, onEdit, onDeleted }: { group: Group; onEdit: (group:
   return (
     <MoreMenu
       actions={[
-        { id: "edit", label: t.groupDrawer.editDetails, icon: Pencil, onAction: () => onEdit(group) },
-        { id: "delete", label: t.groupDrawer.delete, icon: Trash2, danger: true, sep: true, onAction: () => void remove() },
+        { id: "edit", label: t.groupDrawer.editDetails, icon: PencilIcon, onAction: () => onEdit(group) },
+        { id: "delete", label: t.groupDrawer.delete, icon: TrashIcon, danger: true, sep: true, onAction: () => void remove() },
       ]}
     />
   );
@@ -170,7 +170,7 @@ function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manag
                         onPress={() => void add(p)}
                         actions={
                           <span className="ppl-cand__add">
-                            <Plus className="i i-sm" aria-hidden />
+                            <PlusIcon className="i i-sm" aria-hidden />
                             {t.groupDrawer.add}
                           </span>
                         }
@@ -197,7 +197,7 @@ function GroupBody({ group, dir, manage }: { group: Group; dir: Directory; manag
                   actions={
                     manage ? (
                       <span className="reveal-on-hover">
-                        <IconButton icon={X} tip={t.groupDrawer.removeFromGroup({ name: p.displayName })} size="sm" onPress={() => void drop(p)} />
+                        <IconButton icon={XIcon} tip={t.groupDrawer.removeFromGroup({ name: p.displayName })} size="sm" onPress={() => void drop(p)} />
                       </span>
                     ) : null
                   }

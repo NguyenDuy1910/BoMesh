@@ -1,8 +1,7 @@
 "use client";
 
-import { ClipboardList } from "lucide-react";
-
 import { EmptyState } from "@/components/ui";
+import { ClipboardIcon } from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -17,7 +16,7 @@ export function NoRequestDesk() {
   const setUp = can("workspaces.updateSettings") && hasModule("spaces");
   return (
     <EmptyState
-      icon={ClipboardList}
+      icon={ClipboardIcon}
       boxed
       title={t.emptyTitle}
       description={setUp ? t.emptyAdminDesc : t.emptyDesc}

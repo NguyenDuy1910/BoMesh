@@ -1,7 +1,9 @@
 import clsx from "clsx";
 
-/** Visual file family; each has its own soft tone. */
-export type FileKind = "pdf" | "doc" | "sheet" | "slide" | "text";
+import { FileArchiveGlyph, FileDocGlyph, FileImageGlyph, FilePdfGlyph, FileSheetGlyph, FileSlideGlyph, FileTextGlyph, type IconComponent } from "./icons";
+
+/** Visual file family: the documents have their own colour, the rest are neutral. */
+export type FileKind = "pdf" | "doc" | "sheet" | "slide" | "text" | "image" | "archive";
 
 /** Extension → family (preview `FILE_KIND`); unknown extensions are `text`. */
 export const FILE_KIND: Readonly<Record<string, FileKind>> = {
@@ -23,6 +25,23 @@ export const FILE_KIND: Readonly<Record<string, FileKind>> = {
   pptx: "slide",
   odp: "slide",
   key: "slide",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  gif: "image",
+  webp: "image",
+  svg: "image",
+  zip: "archive",
+};
+
+const GLYPH: Readonly<Record<FileKind, IconComponent>> = {
+  pdf: FilePdfGlyph,
+  doc: FileDocGlyph,
+  sheet: FileSheetGlyph,
+  slide: FileSlideGlyph,
+  text: FileTextGlyph,
+  image: FileImageGlyph,
+  archive: FileArchiveGlyph,
 };
 
 const MIME_EXT: Readonly<Record<string, string>> = {
@@ -61,12 +80,12 @@ export function fileExt({ type, mime, name }: FileRef): string {
   return match ? match[1].toLowerCase() : "";
 }
 
-/** File family for a reference (drives the tile tone). */
+/** File family for a reference (its glyph and colour). */
 export function fileKind(ref: FileRef): FileKind {
   return FILE_KIND[fileExt(ref)] ?? "text";
 }
 
-/** Short tile label: up to four upper-case extension letters ("PDF", "DOCX"); "FILE" when unknown. */
+/** The format's short name: up to four upper-case extension letters ("PDF", "DOCX"); "FILE" when unknown. */
 export function fileLabel(ref: FileRef): string {
   return (fileExt(ref) || "file").toUpperCase().slice(0, 4);
 }
@@ -77,11 +96,13 @@ export interface FileIconProps extends FileRef {
   className?: string;
 }
 
-/** File type tile (preview `fileIcon(type, size)`): extension letters on the family's soft tone. */
+/** What kind of file it is (preview `fileIcon(type, size)`): a solid sheet in the format's colour, no tile. Decorative. */
 export function FileIcon({ size = "md", className, ...ref }: FileIconProps) {
+  const kind = fileKind(ref);
+  const Glyph = GLYPH[kind];
   return (
-    <span className={clsx("file-icon", `file-icon--${fileKind(ref)}`, size !== "md" && `file-icon--${size}`, className)} aria-hidden>
-      {fileLabel(ref)}
+    <span className={clsx("file-icon", `file-icon--${kind}`, size !== "md" && `file-icon--${size}`, className)} aria-hidden>
+      <Glyph />
     </span>
   );
 }

@@ -1,11 +1,11 @@
 "use client";
 
 import { Button, Description, FieldError, Label, TextArea, TextField } from "@heroui/react";
-import { Check, CircleCheck, Shield } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
 
 import { FileIcon, StatusChip } from "@/components/ui";
+import { CheckCircleIcon, CheckIcon, ShieldIcon } from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { rel } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -30,7 +30,7 @@ export function AssessmentTag({ item }: { item: Item | null | undefined }) {
   if (a.acknowledged) {
     return (
       <span className="cur-assess-tag" title={a.acknowledged.note ? t.publishConfirmedNote({ note: a.acknowledged.note }) : t.publishConfirmed}>
-        <Check className="i i-xs" aria-hidden />
+        <CheckIcon className="i i-xs" aria-hidden />
         <span>{t.confirmed}</span>
       </span>
     );
@@ -41,7 +41,7 @@ export function AssessmentTag({ item }: { item: Item | null | undefined }) {
   const tip = [verdict.label, ...flags.map((f) => FLAG_META[f].label), ...(a.reasons ?? [])].join(" · ");
   return (
     <span className="cur-assess-tags">
-      <StatusChip label={first ? FLAG_META[first].label : verdict.label} tone={assessmentTone(a)} icon={Shield} size="sm" tooltip={tip} />
+      <StatusChip label={first ? FLAG_META[first].label : verdict.label} tone={assessmentTone(a)} icon={ShieldIcon} size="sm" tooltip={tip} />
       {flags.length > 1 ? (
         <span className="cur-concept-more" title={flags.slice(1).map((f) => FLAG_META[f].label).join(", ")}>
           +{flags.length - 1}
@@ -79,7 +79,7 @@ export function AssessmentBody({ assessment: a, compact = false }: { assessment:
         <ul className="cur-assess__flags" aria-label={t.flags}>
           {a.flags.map((f) => (
             <li key={f} className={`cur-assess__flag cur-assess__flag--${FLAG_META[f].tone}`}>
-              <Shield className="i i-xs" aria-hidden />
+              <ShieldIcon className="i i-xs" aria-hidden />
               <span>
                 <span className="medium">{FLAG_META[f].label}</span>
                 {compact ? null : <span className="muted"> — {FLAG_META[f].desc}</span>}
@@ -105,7 +105,7 @@ export function AssessmentBody({ assessment: a, compact = false }: { assessment:
       ) : null}
       {a.acknowledged ? (
         <div className="cur-assess__ack">
-          <CircleCheck className="i i-sm" aria-hidden />
+          <CheckCircleIcon className="i i-sm" aria-hidden />
           <div className="grow">
             <div className="t-sm">
               {ackBy ? t.confirmedBy({ name: members.get(ackBy) || t.someReviewer }) : t.publishConfirmed}
@@ -173,7 +173,7 @@ function AckDialog({ request, onClose }: { request: AckRequest; onClose: () => v
       isOpen
       onClose={onClose}
       size="md"
-      icon={Shield}
+      icon={ShieldIcon}
       tone="warning"
       title={m.title}
       description={t.assessment.audience({ who: request.audience || t.common.collectionReaders })}
@@ -183,7 +183,7 @@ function AckDialog({ request, onClose }: { request: AckRequest; onClose: () => v
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void submit()} isPending={busy}>
-            <Check className="i" aria-hidden />
+            <CheckIcon className="i" aria-hidden />
             {m.go}
           </Button>
         </>

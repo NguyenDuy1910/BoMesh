@@ -2,12 +2,12 @@
 
 import { Button, Description, FieldError, Header, Input, Label, ListBox, Select, Skeleton, TextArea, TextField } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowDown, ArrowUp, Eye, FileText, Paperclip, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
 import { AdminHeader } from "@/components/admin";
 import { ChoiceGroup, Disclosure, ErrorState, IconButton, Page, SaveBar, SkeletonCards, StatusChip, SwitchRow, toast } from "@/components/ui";
+import { ArrowDownIcon, ArrowUpIcon, EyeIcon, FileTextIcon, PaperclipIcon, PlusIcon, SlidersIcon, TrashIcon } from "@/components/ui/icons";
 import { chatText } from "@/i18n/messages/chat";
 import { assistantSettingsText } from "@/i18n/messages/assistant-settings";
 import { errorMessage } from "@/lib/api/client";
@@ -73,7 +73,7 @@ export function AssistantPage() {
         actions={
           query.data ? (
             <Button variant="secondary" className="asst-prev-open" onPress={() => setPreviewing(true)}>
-              <Eye className="i" aria-hidden />
+              <EyeIcon className="i" aria-hidden />
               {t.page.preview}
             </Button>
           ) : null
@@ -166,7 +166,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
     audience && !own ? (
       <div className="asst-aud-empty">
         <Button size="sm" variant="secondary" onPress={() => setDraft((d) => ({ ...d, starters: { ...d.starters, [audience]: (d.starters[""] ?? []).map((s) => ({ ...s })) } }))}>
-          <Plus className="i" aria-hidden />
+          <PlusIcon className="i" aria-hidden />
           {t.audience.createOwn({ role: roleName(audience) })}
         </Button>
       </div>
@@ -196,9 +196,9 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
                     </TextField>
                   </div>
                   <div className="asst-starter__actions">
-                    <IconButton icon={ArrowUp} tip={t.starters.moveUp} size="sm" isDisabled={i === 0} onPress={() => (setList(moveStarter(list, i, -1)), setTouched({}))} />
-                    <IconButton icon={ArrowDown} tip={t.starters.moveDown} size="sm" isDisabled={i === list.length - 1} onPress={() => (setList(moveStarter(list, i, 1)), setTouched({}))} />
-                    <IconButton icon={Trash2} tip={t.starters.remove} size="sm" onPress={() => (setList(list.filter((_, j) => j !== i)), setTouched({}))} />
+                    <IconButton icon={ArrowUpIcon} tip={t.starters.moveUp} size="sm" isDisabled={i === 0} onPress={() => (setList(moveStarter(list, i, -1)), setTouched({}))} />
+                    <IconButton icon={ArrowDownIcon} tip={t.starters.moveDown} size="sm" isDisabled={i === list.length - 1} onPress={() => (setList(moveStarter(list, i, 1)), setTouched({}))} />
+                    <IconButton icon={TrashIcon} tip={t.starters.remove} size="sm" onPress={() => (setList(list.filter((_, j) => j !== i)), setTouched({}))} />
                   </div>
                 </div>
               );
@@ -217,7 +217,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
                 requestAnimationFrame(() => document.querySelectorAll<HTMLInputElement>(".asst-starter input")[list.length * 2]?.focus());
               }}
             >
-              <Plus className="i" aria-hidden />
+              <PlusIcon className="i" aria-hidden />
               {t.starters.add}
             </Button>
           ) : (
@@ -328,7 +328,7 @@ function AssistantEditor({ published, previewing, onPreviewClose }: { published:
             <p className="t-xs muted asst-aud-note">{note}</p>
             {starters}
           </Card>
-          <Disclosure icon={SlidersHorizontal} title={t.capabilities.title} summary={draft.fileWork ? t.capabilities.allOn : t.capabilities.oneOfTwo}>
+          <Disclosure icon={SlidersIcon} title={t.capabilities.title} summary={draft.fileWork ? t.capabilities.allOn : t.capabilities.oneOfTwo}>
             <p className="t-sm muted asst-caps__note">{t.capabilities.note}</p>
             <div className="asst-switches">
               <SwitchRow title={t.capabilities.cite} description={t.capabilities.citeDescription} isSelected isDisabled onChange={() => undefined} />
@@ -387,7 +387,7 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
     <>
       <div className="row between gap-8">
         <span className="t-label asst-prev__title">
-          <Eye className="i i-sm" aria-hidden />
+          <EyeIcon className="i i-sm" aria-hidden />
           {text.preview.live}
         </span>
         <span className="t-xs muted truncate">{as}</span>
@@ -399,9 +399,9 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
         <div className="asst-prev__composer">
           <span className="truncate">{text.preview.askAnything}</span>
           <span className="row gap-6">
-            {draft.fileWork ? <Paperclip className="i i-sm" aria-hidden /> : null}
+            {draft.fileWork ? <PaperclipIcon className="i i-sm" aria-hidden /> : null}
             <span className="asst-prev__send">
-              <ArrowUp className="i i-sm" aria-hidden />
+              <ArrowUpIcon className="i i-sm" aria-hidden />
             </span>
           </span>
         </div>
@@ -457,8 +457,8 @@ function PreviewBody({ draft, list, as }: { draft: AssistantDraft; list: readonl
             </>
           )}
           <div className="asst-prev__sources">
-            <StatusChip label={t.docs[0]} icon={FileText} size="sm" />
-            {draft.style === "DETAILED" ? <StatusChip label={t.docs[1]} icon={FileText} size="sm" /> : null}
+            <StatusChip label={t.docs[0]} icon={FileTextIcon} size="sm" />
+            {draft.style === "DETAILED" ? <StatusChip label={t.docs[1]} icon={FileTextIcon} size="sm" /> : null}
           </div>
         </div>
       </div>

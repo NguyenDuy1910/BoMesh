@@ -1,9 +1,9 @@
 "use client";
 
-import { History } from "lucide-react";
 import { useMemo } from "react";
 
 import { ClearFilters, DataTable, EmptyState, FilterButton, Gate, NoMatches, Pager, SkeletonRows, StatusChip, type DataTableColumn } from "@/components/ui";
+import { HistoryIcon } from "@/components/ui/icons";
 import { ingestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
 import { fmtDateTime, fmtDuration } from "@/lib/format";
@@ -100,7 +100,7 @@ export function HistoryTab({
     [byId, connections, collections, t],
   );
 
-  const none = <EmptyState icon={History} title={t.history.empty} description={t.history.emptyDesc} boxed />;
+  const none = <EmptyState icon={HistoryIcon} title={t.history.empty} description={t.history.emptyDesc} boxed />;
 
   return (
     <Gate query={syncs} skeleton={<SkeletonRows rows={6} />} isEmpty={(d) => !sourceFilter && !status && !d.syncs?.length} empty={none}>

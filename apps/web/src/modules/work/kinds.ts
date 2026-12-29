@@ -1,5 +1,5 @@
-import { BookOpen, CircleCheck, List, Pencil, Sparkles, Table, type LucideIcon } from "lucide-react";
 
+import { BookIcon, CheckCircleIcon, type IconComponent, ListIcon, PencilIcon, TableIcon, WorkIcon } from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import type { Schema } from "@/lib/api/client";
 import { textOf } from "@/lib/i18n";
@@ -22,7 +22,7 @@ type Tone = "accent" | "success" | "warning" | "default";
 export interface KindMeta {
   /** Label in lists and the Type filter. */
   label: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   tone: Tone;
   /** "Drafting the {noun}" while generating. */
   noun: string;
@@ -44,13 +44,13 @@ function kind(key: WorkKind | "WORK", meta: Omit<KindMeta, "label" | "noun">): K
 }
 
 export const WORK_KINDS: Readonly<Record<WorkKind, KindMeta>> = {
-  EVIDENCE_REVIEW: kind("EVIDENCE_REVIEW", { icon: Table, tone: "warning", layout: "wide" }),
-  DRAFT: kind("DRAFT", { icon: Pencil, tone: "accent", layout: "doc" }),
-  STUDY_GUIDE: kind("STUDY_GUIDE", { icon: BookOpen, tone: "success", layout: "narrow" }),
-  QUIZ: kind("QUIZ", { icon: CircleCheck, tone: "accent", layout: "narrow" }),
+  EVIDENCE_REVIEW: kind("EVIDENCE_REVIEW", { icon: TableIcon, tone: "warning", layout: "wide" }),
+  DRAFT: kind("DRAFT", { icon: PencilIcon, tone: "accent", layout: "doc" }),
+  STUDY_GUIDE: kind("STUDY_GUIDE", { icon: BookIcon, tone: "success", layout: "narrow" }),
+  QUIZ: kind("QUIZ", { icon: CheckCircleIcon, tone: "accent", layout: "narrow" }),
 };
 
-const FALLBACK_KIND: KindMeta = kind("WORK", { icon: Sparkles, tone: "accent", layout: "narrow" });
+const FALLBACK_KIND: KindMeta = kind("WORK", { icon: WorkIcon, tone: "accent", layout: "narrow" });
 
 export const isWorkKind = (kind: string | undefined | null): kind is WorkKind => !!kind && kind in WORK_KINDS;
 export const kindMeta = (kind: string | undefined | null): KindMeta => (isWorkKind(kind) ? WORK_KINDS[kind] : FALLBACK_KIND);
@@ -60,21 +60,21 @@ export interface Workflow {
   kind: WorkKind;
   label: string;
   desc: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   /** Preview space types the workflow belongs to; null = any space or none. */
   spaceTypes: readonly string[] | null;
 }
 
 /** Each workflow's fixed parts; its label and description come from the catalog when it is read (`workflowOf`). */
 const WORKFLOW_DEFS: Readonly<Record<WorkflowId, Omit<Workflow, "id" | "label" | "desc">>> = {
-  STUDY_GUIDE: { kind: "STUDY_GUIDE", icon: BookOpen, spaceTypes: ["course"] },
-  QUIZ: { kind: "QUIZ", icon: CircleCheck, spaceTypes: ["course"] },
-  EVIDENCE_REVIEW: { kind: "EVIDENCE_REVIEW", icon: Table, spaceTypes: ["research", "project", "team"] },
-  DRAFT: { kind: "DRAFT", icon: Pencil, spaceTypes: null },
+  STUDY_GUIDE: { kind: "STUDY_GUIDE", icon: BookIcon, spaceTypes: ["course"] },
+  QUIZ: { kind: "QUIZ", icon: CheckCircleIcon, spaceTypes: ["course"] },
+  EVIDENCE_REVIEW: { kind: "EVIDENCE_REVIEW", icon: TableIcon, spaceTypes: ["research", "project", "team"] },
+  DRAFT: { kind: "DRAFT", icon: PencilIcon, spaceTypes: null },
 };
 
 /** The staff variant of QUIZ inside a space the caller runs (preview workflow `quiz`). */
-const STAFF_QUIZ_ICON = List;
+const STAFF_QUIZ_ICON = ListIcon;
 
 /** Preview order: learning first, then research. */
 const ORDER: readonly WorkflowId[] = ["STUDY_GUIDE", "QUIZ", "EVIDENCE_REVIEW", "DRAFT"];

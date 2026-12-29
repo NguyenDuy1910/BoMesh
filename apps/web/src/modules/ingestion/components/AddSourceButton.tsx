@@ -1,8 +1,8 @@
 "use client";
 
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
-import { Plug, Plus } from "lucide-react";
 
+import { PlugIcon, PlusIcon } from "@/components/ui/icons";
 import { ingestionText } from "@/i18n/messages/ingestion";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -36,7 +36,7 @@ export function AddSourceButton({ collection, variant = "primary", size }: AddSo
     return (
       <>
         <Button variant={variant} size={size} onPress={() => openWizard({ collection })}>
-          <Plus className="i" aria-hidden />
+          <PlusIcon className="i" aria-hidden />
           {t.common.addSource}
         </Button>
         <IngestionDialogs />
@@ -47,7 +47,7 @@ export function AddSourceButton({ collection, variant = "primary", size }: AddSo
     <>
       <Dropdown>
         <Button variant={variant} size={size}>
-          <Plus className="i" aria-hidden />
+          <PlusIcon className="i" aria-hidden />
           {t.common.addSource}
         </Button>
         <Dropdown.Popover placement="bottom end">
@@ -74,7 +74,7 @@ export function AddSourceButton({ collection, variant = "primary", size }: AddSo
             <Separator />
             <Dropdown.Section>
               <Dropdown.Item id="__connect" textValue={t.addSource.connectAnother}>
-                <Plug className="i" aria-hidden />
+                <PlugIcon className="i" aria-hidden />
                 <Label>{t.addSource.connectAnother}</Label>
               </Dropdown.Item>
             </Dropdown.Section>

@@ -1,11 +1,11 @@
 "use client";
 
 import { Alert, Button, Description, FieldError, Form, Input, Label, TextField } from "@heroui/react";
-import { Clock, Mail } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 import { LinkButton, toast } from "@/components/ui";
+import { ClockIcon, MailIcon } from "@/components/ui/icons";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -62,7 +62,7 @@ export function PasswordResetRequestPage() {
   if (sentTo) {
     return (
       <AuthLayout art>
-        <AuthMark icon={Mail} />
+        <AuthMark icon={MailIcon} />
         <h1 className="t-title au-title">{t.reset.sentTitle}</h1>
         <p className="muted au-sub">{t.reset.sent({ email: sentTo })}</p>
         <div className="flex flex-col gap-16">
@@ -147,7 +147,7 @@ export function PasswordResetCompletePage({ token }: { token: string }) {
   if (invalidToken) {
     return (
       <AuthLayout art>
-        <AuthMark icon={Clock} warn />
+        <AuthMark icon={ClockIcon} warn />
         <h1 className="t-title au-title">{t.reset.expiredTitle}</h1>
         <p className="muted au-sub">{t.reset.expiredLead}</p>
         <Button variant="primary" size="lg" fullWidth onPress={() => router.push("/password-reset")}>

@@ -2,10 +2,10 @@
 
 import { Button, Modal, Spinner } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Image as ImageIcon, ImageOff, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/ui";
+import { CheckIcon, ImageIcon, ImageOffIcon, UploadIcon } from "@/components/ui/icons";
 import { uiText } from "@/i18n/messages/ui";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -31,7 +31,7 @@ function addressOf(src: string): { item: string; revision?: string } | null {
 
 /** A box that stands where the picture would be, saying in words why there is none. */
 function PictureGap({ title, text, tone }: { title: string; text: string; tone: "gap" | "unreadable" }) {
-  const Icon = tone === "gap" ? ImageIcon : ImageOff;
+  const Icon = tone === "gap" ? ImageIcon : ImageOffIcon;
   return (
     <div className={`rp-picture rp-picture--${tone}`}>
       <Icon className="i" aria-hidden />
@@ -162,7 +162,7 @@ function PictureDialog({ isOpen, current, onClose, onPick }: { isOpen: boolean; 
                         <span className="rp-pictures__name truncate" translate="no">
                           {item.displayName}
                         </span>
-                        {chosen ? <Check className="i i-sm" aria-hidden /> : null}
+                        {chosen ? <CheckIcon className="i i-sm" aria-hidden /> : null}
                       </button>
                     </li>
                   );
@@ -184,7 +184,7 @@ function PictureDialog({ isOpen, current, onClose, onPick }: { isOpen: boolean; 
               }}
             />
             <Button variant="secondary" onPress={() => file.current?.click()} isPending={uploading}>
-              <Upload className="i" aria-hidden />
+              <UploadIcon className="i" aria-hidden />
               {uploading ? t.uploading : t.upload}
             </Button>
             <Button slot="close" variant="ghost">
@@ -240,7 +240,7 @@ export function FigureEditor({ block }: { block: Block }) {
         <span className="grow" />
         <BlockMenu start={block.start} />
         <Button size="sm" variant="primary" onPress={close}>
-          <Check className="i" aria-hidden />
+          <CheckIcon className="i" aria-hidden />
           {ui.done}
         </Button>
       </div>

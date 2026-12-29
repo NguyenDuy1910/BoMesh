@@ -1,10 +1,10 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { UploadIcon } from "@/components/ui/icons";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { knowledgeText } from "@/i18n/messages/knowledge";
@@ -39,7 +39,7 @@ export function ContributeButton({ variant = "secondary" }: { variant?: "primary
   if (can("contributions.create")) {
     return (
       <Button variant={variant} onPress={() => requireMember("contribute", () => openContribute())}>
-        <Upload className="i" aria-hidden />
+        <UploadIcon className="i" aria-hidden />
         {t.contribute}
       </Button>
     );
@@ -47,7 +47,7 @@ export function ContributeButton({ variant = "secondary" }: { variant?: "primary
   if (!visitor && !member?.personalCollection) return null;
   return (
     <Button variant={variant} onPress={() => pick(() => router.push("/knowledge/library?tab=files"))}>
-      <Upload className="i" aria-hidden />
+      <UploadIcon className="i" aria-hidden />
       {t.upload}
     </Button>
   );

@@ -2,9 +2,9 @@
 
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, Layers, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
+import { ChevronDownIcon, PencilIcon, PlusIcon, TrashIcon, ViewsIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { browseText } from "@/i18n/messages/browse";
 import { errorMessage } from "@/lib/api/client";
@@ -63,9 +63,9 @@ export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuP
     <>
       <Dropdown>
         <Button variant="ghost" size="sm" className={clsx("cat-views", on && "is-set")} aria-label={on ? t.savedNamed({ name: on.displayName ?? "" }) : t.saved}>
-          <Layers aria-hidden className="i" />
+          <ViewsIcon aria-hidden className="i" />
           <span translate={on ? "no" : undefined}>{on ? on.displayName : t.button}</span>
-          <ChevronDown aria-hidden className="i" />
+          <ChevronDownIcon aria-hidden className="i" />
         </Button>
         <Dropdown.Popover placement="bottom end">
           <Dropdown.Menu aria-label={t.saved} onAction={(k) => run(String(k))} selectionMode="single" selectedKeys={on?.name ? [on.name] : []}>
@@ -83,20 +83,20 @@ export function ViewsMenu({ p, views, onApply, suggestion, summary }: ViewsMenuP
             {views.length && (on || saveable) ? <Separator /> : null}
             {saveable && !on ? (
               <Dropdown.Item id="save" textValue={t.saveThis}>
-                <Plus className="i" aria-hidden />
+                <PlusIcon className="i" aria-hidden />
                 <Label>{t.saveThis}</Label>
               </Dropdown.Item>
             ) : null}
             {on ? (
               <Dropdown.Item id="rename" textValue={t.renameMenu}>
-                <Pencil className="i" aria-hidden />
+                <PencilIcon className="i" aria-hidden />
                 <Label>{t.renameMenu}</Label>
               </Dropdown.Item>
             ) : null}
             {on ? <Separator /> : null}
             {on ? (
               <Dropdown.Item id="delete" textValue={t.delete} variant="danger">
-                <Trash2 className="i" aria-hidden />
+                <TrashIcon className="i" aria-hidden />
                 <Label>{t.delete}</Label>
               </Dropdown.Item>
             ) : null}

@@ -1,9 +1,8 @@
 "use client";
 
-import { CircleCheck, UserPlus } from "lucide-react";
-
 import { AdminHeader, AdminSkeleton, DayChart, Lines, Panel, Stats, type Line, type Stat } from "@/components/admin";
 import { EmptyState, ErrorState, Page, SkeletonRows, type Tone } from "@/components/ui";
+import { CheckCircleIcon, UserPlusIcon } from "@/components/ui/icons";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { overviewText } from "@/i18n/messages/overview";
 import { fmtCompact, fmtDate, fmtNum, pct } from "@/lib/format";
@@ -49,7 +48,7 @@ export function OverviewPage() {
         <SetupGuide steps={steps} />
         {can("members.create") ? (
           <div className="mt-16">
-            <LinkButton href="/people?tab=members&add=1" variant="secondary" size="md" icon={UserPlus}>
+            <LinkButton href="/people?tab=members&add=1" variant="secondary" size="md" icon={UserPlusIcon}>
               {t.addPeople}
             </LinkButton>
           </div>
@@ -143,7 +142,7 @@ function NeedsAttention({ items, health }: { items: readonly Attn[]; health: rea
   ];
   return (
     <Panel title={t.sections.attention} flush>
-      {lines.length ? <Lines items={lines} /> : <EmptyState icon={CircleCheck} tone="success" compact title={t.attention.allClear} />}
+      {lines.length ? <Lines items={lines} /> : <EmptyState icon={CheckCircleIcon} tone="success" compact title={t.attention.allClear} />}
     </Panel>
   );
 }

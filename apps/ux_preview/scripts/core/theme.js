@@ -35,9 +35,11 @@ const ACCENTS = [
 const BASES = [['none', 'Neutral', 0], ['subtle', 'Subtle', 0.5], ['default', 'Tinted', 1], ['rich', 'Rich', 1.8]];
 /** Radius (HeroUI --radius; form fields get 1.5×). */
 const RADII = [['none', 'None', 0], ['sm', 'Small', 0.25], ['md', 'Medium', 0.5], ['lg', 'Large', 0.75], ['xl', 'Extra large', 1]];
-/** Fonts: [id, label, CSS stack, Google Fonts family (loaded on demand; system fallback offline)]. */
+/** Fonts: [id, label, CSS stack, Google Fonts family (loaded on demand; system fallback offline)]. The default comes with
+    the preview (tokens.css), so it needs no network. */
 const FONTS = [
-  ['google', 'Google Sans', '"Google Sans Flex", "Google Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', null],
+  ['hanken', 'Hanken Grotesk', '"Hanken Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', null],
+  ['google', 'Google Sans', '"Google Sans Flex", "Google Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', 'Google+Sans+Flex:opsz,wght@6..144,400..700'],
   ['inter', 'Inter', '"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', 'Inter:wght@400..700'],
   ['vietnam', 'Be Vietnam Pro', '"Be Vietnam Pro", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', 'Be+Vietnam+Pro:wght@400;500;600;700'],
   ['plex', 'IBM Plex Sans', '"IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif', 'IBM+Plex+Sans:wght@400;500;600;700'],
@@ -46,7 +48,7 @@ const FONTS = [
 ];
 /** Named themes: complete looks people can pick in one click. `pitch`: the default's longer line on its Recommended card. */
 const THEMES = [
-  { id: 'ink', label: 'Ink', note: 'Black on soft neutrals', pitch: 'Black ink on a soft neutral canvas. Easy on the eyes all day.', accent: 'graphite', base: 'subtle', radius: 'md', font: 'vietnam' },
+  { id: 'ink', label: 'Ink', note: 'Black on soft neutrals', pitch: 'Black ink on a soft neutral canvas. Easy on the eyes all day.', accent: 'graphite', base: 'subtle', radius: 'md', font: 'hanken' },
   { id: 'bomesh', label: 'BoMesh', note: 'Calm sage', accent: 'sage', base: 'subtle', radius: 'md', font: 'google' },
   { id: 'crm', label: 'Fresh green', note: 'HeroUI CRM green', accent: 'green', base: 'default', radius: 'md', font: 'google' },
   { id: 'heroui', label: 'HeroUI', note: 'Blue on neutral gray', accent: 'blue', base: 'none', radius: 'md', font: 'inter' },
@@ -67,7 +69,7 @@ const THEMES = [
   { id: 'lime', label: 'Lime', note: 'Fresh lime', accent: 'lime', base: 'subtle', radius: 'sm', font: 'inter' },
   { id: 'graphite', label: 'Graphite', note: 'Monochrome', accent: 'graphite', base: 'none', radius: 'sm', font: 'inter' },
 ];
-const DEFAULT_LOOK = { theme: 'ink', accent: 'graphite', hue: 200, base: 'subtle', radius: 'md', font: 'vietnam' };
+const DEFAULT_LOOK = { theme: 'ink', accent: 'graphite', hue: 200, base: 'subtle', radius: 'md', font: 'hanken' };
 S.look = { ...DEFAULT_LOOK };
 
 const themeOpt = (list, id) => list.find(x => x[0] === id);

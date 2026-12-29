@@ -1,10 +1,32 @@
 "use client";
 
 import { Button, Dropdown, Header, Label, Separator } from "@heroui/react";
-import { ArrowDown, ArrowUp, Bold, Check, Image as ImageIcon, Italic, Link2, List as ListIcon, Maximize2, Minimize2, MoreHorizontal, Pencil, Pilcrow, Quote, RefreshCw, Sparkles, Table as TableIcon, Trash2, TriangleAlert, Undo2, type LucideIcon } from "lucide-react";
 import { memo, useEffect, useLayoutEffect, useRef, useState, type Key } from "react";
 
 import { IconButton } from "@/components/ui";
+import {
+  AlertIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  BoldIcon,
+  BotIcon,
+  CheckIcon,
+  ExpandIcon,
+  type IconComponent,
+  ImageIcon,
+  ItalicIcon,
+  Link2Icon,
+  ListIcon,
+  MoreIcon,
+  ParagraphIcon,
+  PencilIcon,
+  QuoteIcon,
+  RefreshIcon,
+  ShrinkIcon,
+  TableIcon,
+  TrashIcon,
+  UndoIcon,
+} from "@/components/ui/icons";
 import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
 
@@ -33,8 +55,8 @@ import { AutoTextArea, ReportMarkdown } from "./parts";
 import { SLOT } from "./useReportDoc";
 
 type NewKind = "paragraph" | "list" | "table" | "figure";
-const NEW_KINDS: readonly { kind: NewKind; icon: LucideIcon }[] = [
-  { kind: "paragraph", icon: Pilcrow },
+const NEW_KINDS: readonly { kind: NewKind; icon: IconComponent }[] = [
+  { kind: "paragraph", icon: ParagraphIcon },
   { kind: "list", icon: ListIcon },
   { kind: "table", icon: TableIcon },
   { kind: "figure", icon: ImageIcon },
@@ -74,7 +96,7 @@ function AddItems() {
 }
 
 const ASSIST = ["rewrite", "shorten", "expand", "cite"] as const;
-const ASSIST_ICON: Record<(typeof ASSIST)[number], LucideIcon> = { rewrite: RefreshCw, shorten: Minimize2, expand: Maximize2, cite: Quote };
+const ASSIST_ICON: Record<(typeof ASSIST)[number], IconComponent> = { rewrite: RefreshIcon, shorten: ShrinkIcon, expand: ExpandIcon, cite: QuoteIcon };
 
 /**
  * ⋯ of a block, the one place its actions live so nothing floats over the text: Edit (`onEdit`, when it is shown
@@ -101,12 +123,12 @@ function BlockTools({ start, onEdit, paragraph, className, canUp, canDown, busy 
   const disabled = [...(canUp ? [] : ["up"]), ...(canDown ? [] : ["down"]), ...(busy ? ASSIST.map((a) => `ai:${a}`) : [])];
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.block.tools} size="sm" showTip={false} className={className} />
+      <IconButton icon={MoreIcon} tip={t.block.tools} size="sm" showTip={false} className={className} />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.block.tools} onAction={onAction} disabledKeys={disabled}>
           {onEdit ? (
             <Dropdown.Item id="edit" textValue={t.block.edit}>
-              <Pencil className="i" aria-hidden />
+              <PencilIcon className="i" aria-hidden />
               <Label>{t.block.edit}</Label>
             </Dropdown.Item>
           ) : null}
@@ -126,18 +148,18 @@ function BlockTools({ start, onEdit, paragraph, className, canUp, canDown, busy 
           ) : null}
           {onEdit || paragraph ? <Separator /> : null}
           <Dropdown.Item id="up" textValue={t.block.moveUp}>
-            <ArrowUp className="i" aria-hidden />
+            <ArrowUpIcon className="i" aria-hidden />
             <Label>{t.block.moveUp}</Label>
           </Dropdown.Item>
           <Dropdown.Item id="down" textValue={t.block.moveDown}>
-            <ArrowDown className="i" aria-hidden />
+            <ArrowDownIcon className="i" aria-hidden />
             <Label>{t.block.moveDown}</Label>
           </Dropdown.Item>
           <Separator />
           <AddItems />
           <Separator />
           <Dropdown.Item id="delete" textValue={t.block.delete} variant="danger">
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             <Label>{t.block.delete}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>
@@ -228,11 +250,11 @@ function TextEditor({ start }: { start: number }) {
   return (
     <div className="rp-edit" id={anchors.block(start)}>
       <div className="rp-edit__bar" role="toolbar" aria-label={t.block.formatting}>
-        <IconButton icon={Bold} tip={t.block.bold} size="sm" onPress={() => wrap("**")} />
-        <IconButton icon={Italic} tip={t.block.italic} size="sm" onPress={() => wrap("*")} />
+        <IconButton icon={BoldIcon} tip={t.block.bold} size="sm" onPress={() => wrap("**")} />
+        <IconButton icon={ItalicIcon} tip={t.block.italic} size="sm" onPress={() => wrap("*")} />
         <Dropdown>
           <Button size="sm" variant="ghost" className="rp-tool">
-            <Quote className="i" aria-hidden />
+            <QuoteIcon className="i" aria-hidden />
             {t.block.citation}
           </Button>
           <Dropdown.Popover placement="bottom start" className="rp-picker">
@@ -258,7 +280,7 @@ function TextEditor({ start }: { start: number }) {
         </Dropdown>
         <Dropdown>
           <Button size="sm" variant="ghost" className="rp-tool" aria-label={t.block.crossrefTip}>
-            <Link2 className="i" aria-hidden />
+            <Link2Icon className="i" aria-hidden />
             {t.block.crossref}
           </Button>
           <Dropdown.Popover placement="bottom start" className="rp-picker">
@@ -281,13 +303,13 @@ function TextEditor({ start }: { start: number }) {
           </Dropdown.Popover>
         </Dropdown>
         <Button size="sm" variant="ghost" className="rp-tool" aria-label={t.block.gapTip} onPress={() => put(`[${labels.gap}: ]`, 1)}>
-          <TriangleAlert className="i" aria-hidden />
+          <AlertIcon className="i" aria-hidden />
           {t.block.gap}
         </Button>
         <span className="grow" />
         <BlockMenu start={start} paragraph={typed.length === 1 && typed[0]!.kind === "paragraph"} />
         <Button size="sm" variant="primary" onPress={() => void doc.close()}>
-          <Check className="i" aria-hidden />
+          <CheckIcon className="i" aria-hidden />
           {ui.done}
         </Button>
       </div>
@@ -390,7 +412,7 @@ function TableEditor({ block }: { block: Block }) {
         <span className="grow" />
         <BlockMenu start={block.start} />
         <Button size="sm" variant="primary" onPress={close}>
-          <Check className="i" aria-hidden />
+          <CheckIcon className="i" aria-hidden />
           {ui.done}
         </Button>
       </div>
@@ -493,14 +515,14 @@ function SuggestionBar() {
   const { t, keepSuggestion, restoreMine } = useTools();
   return (
     <div className="rp-suggest" role="status">
-      <Sparkles className="i i-sm" aria-hidden />
+      <BotIcon className="i i-sm" aria-hidden />
       <span className="grow">{t.block.suggested}</span>
       <Button size="sm" variant="primary" onPress={keepSuggestion}>
-        <Check className="i" aria-hidden />
+        <CheckIcon className="i" aria-hidden />
         {t.block.keep}
       </Button>
       <Button size="sm" variant="secondary" onPress={restoreMine}>
-        <Undo2 className="i" aria-hidden />
+        <UndoIcon className="i" aria-hidden />
         {t.block.restoreMine}
       </Button>
     </div>

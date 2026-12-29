@@ -2,11 +2,11 @@
 
 import { Button } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Download, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
 import { AdminHeader, AdminSkeleton, Block } from "@/components/admin";
 import { ErrorState, Page, toast } from "@/components/ui";
+import { DownloadIcon, RefreshIcon } from "@/components/ui/icons";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { platformText } from "@/i18n/messages/platform";
 import { errorMessage } from "@/lib/api/client";
@@ -65,11 +65,11 @@ export function UsagePage() {
         actions={
           <>
             <Button variant="tertiary" isPending={busy === "export"} isDisabled={Boolean(busy) || !summary.data} onPress={() => void exportCsv()}>
-              <Download className="i" aria-hidden />
+              <DownloadIcon className="i" aria-hidden />
               {p.shared.exportCsv}
             </Button>
             <Button variant="tertiary" isPending={busy === "refresh"} isDisabled={Boolean(busy) || !providers.data} onPress={() => void refresh()}>
-              <RefreshCw className="i" aria-hidden />
+              <RefreshIcon className="i" aria-hidden />
               {t.platform.refresh}
             </Button>
           </>

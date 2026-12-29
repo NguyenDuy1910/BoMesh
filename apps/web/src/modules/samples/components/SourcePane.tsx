@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ErrorState, IconButton } from "@/components/ui";
+import { ChevronLeftIcon, ChevronRightIcon } from "@/components/ui/icons";
 import { samplesText } from "@/i18n/messages/samples";
 import { useMessages } from "@/lib/i18n";
 import { saveFile } from "@/modules/artifacts/api";
@@ -77,11 +77,11 @@ export function SourcePane({ sample, focus }: { sample: Sample; focus: SourceFoc
         </h2>
         {onStep && citations.length > 1 ? (
           <div className="smp-source__steps" role="group" aria-label={t.passages}>
-            <IconButton icon={ChevronLeft} tip={t.previous} size="sm" isDisabled={!at} onPress={() => step((at ?? 0) - 1)} />
+            <IconButton icon={ChevronLeftIcon} tip={t.previous} size="sm" isDisabled={!at} onPress={() => step((at ?? 0) - 1)} />
             <span className="num">
               {(at ?? 0) + 1}/{citations.length}
             </span>
-            <IconButton icon={ChevronRight} tip={t.next} size="sm" isDisabled={(at ?? 0) >= citations.length - 1} onPress={() => step((at ?? 0) + 1)} />
+            <IconButton icon={ChevronRightIcon} tip={t.next} size="sm" isDisabled={(at ?? 0) >= citations.length - 1} onPress={() => step((at ?? 0) + 1)} />
           </div>
         ) : null}
         {total ? <span className="smp-source__at num">{page ? t.pageOf({ page, total }) : t.pages(total)}</span> : null}

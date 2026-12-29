@@ -2,10 +2,10 @@
 
 import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CircleAlert, CircleCheck, Download, Sparkles, Table, Upload } from "lucide-react";
 import { useRef, useState, type DragEvent, type ReactNode } from "react";
 
 import { Callout, EmptyState, ErrorState, FileIcon, LinkButton, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import { AlertCircleIcon, ArrowLeftIcon, BotIcon, CheckCircleIcon, DownloadIcon, TableIcon, UploadIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
 import { fmtNum, fmtSize, plural } from "@/lib/format";
@@ -126,7 +126,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
         isOpen
         onClose={onClose}
         size="md"
-        icon={Upload}
+        icon={UploadIcon}
         title={tx.importer.title}
         description={tx.importer.desc}
         footerStart={<span className="t-xs muted">{tx.importer.nothingYet}</span>}
@@ -149,7 +149,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
           onDrop={onDrop}
         >
           <span className="ctb-drop__icon">
-            <Table className="i i-lg" aria-hidden />
+            <TableIcon className="i i-lg" aria-hidden />
           </span>
           <span className="medium">
             {tx.importer.drop} <span className="text-accent">{tx.importer.browse}</span>
@@ -171,13 +171,13 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
         />
         {err ? (
           <div className="field-error mt-8" role="alert">
-            <CircleAlert className="i" aria-hidden />
+            <AlertCircleIcon className="i" aria-hidden />
             <span>{err}</span>
           </div>
         ) : null}
         <div className="ctb-samples">
           <span className="grow" />
-          <LinkButton icon={Download} onPress={template}>
+          <LinkButton icon={DownloadIcon} onPress={template}>
             {tx.importer.template}
           </LinkButton>
         </div>
@@ -270,12 +270,12 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
             }
           />
         ) : null}
-        {!total ? <EmptyState icon={CircleCheck} tone="success" title={tx.importer.noChanges} description={tx.importer.noChangesDesc} compact /> : null}
+        {!total ? <EmptyState icon={CheckCircleIcon} tone="success" title={tx.importer.noChanges} description={tx.importer.noChangesDesc} compact /> : null}
         {list(tx.importer.newDrafts, "success", lines("created"))}
         {list(tx.importer.updated, "accent", lines("updated"))}
         {total ? (
           <div className="tx-impact">
-            <Sparkles className="i i-sm" aria-hidden />
+            <BotIcon className="i i-sm" aria-hidden />
             <ul>
               <li>{tx.importer.impact}</li>
             </ul>
@@ -291,12 +291,12 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
       onClose={onClose}
       guard={applying}
       size="lg"
-      icon={Upload}
+      icon={UploadIcon}
       title={tx.importer.checkTitle}
       description={unchanged ? tx.importer.unchanged(unchanged) : tx.importer.importingInto({ scheme: schemeLabel(scheme) })}
       footerStart={
         <Button variant="ghost" onPress={back} isDisabled={applying}>
-          <ArrowLeft className="i" aria-hidden />
+          <ArrowLeftIcon className="i" aria-hidden />
           {tx.importer.back}
         </Button>
       }
@@ -311,7 +311,7 @@ export function ImportDialog({ taxonomy: t, scheme, onClose }: { taxonomy: Taxon
             </Button>
           ) : (
             <Button variant="primary" onPress={() => void apply()} isPending={applying} isDisabled={!x || check.isFetching}>
-              {applying ? null : <Upload className="i" aria-hidden />}
+              {applying ? null : <UploadIcon className="i" aria-hidden />}
               {x ? tx.importer.importN(total) : tx.importer.import}
             </Button>
           )}

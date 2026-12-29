@@ -1,11 +1,11 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ChevronDown, Clock, FileText, History, Info, Lock } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
+import { ChevronDownIcon, ClockIcon, FileTextIcon, HistoryIcon, InfoIcon, LockIcon } from "@/components/ui/icons";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { ApiError } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -64,39 +64,39 @@ export function ContentView({ item, revision, version }: ContentViewProps) {
     const e = windows.error;
     const reason = e instanceof ApiError ? e.reason : undefined;
     if (reason === "CONTENT_NOT_PROCESSED") {
-      body = <EmptyState compact icon={Clock} title={t.content.notProcessed} description={t.content.notProcessedDescription} />;
+      body = <EmptyState compact icon={ClockIcon} title={t.content.notProcessed} description={t.content.notProcessedDescription} />;
     } else if (reason === "CONTENT_VERSION_UNAVAILABLE") {
       body = (
         <EmptyState
           compact
-          icon={History}
+          icon={HistoryIcon}
           title={t.content.versionGone}
           description={t.content.versionGoneDescription}
           actions={
             <Button variant="secondary" onPress={() => setCurrent(true)}>
-              <FileText className="i" aria-hidden />
+              <FileTextIcon className="i" aria-hidden />
               {t.content.readCurrent}
             </Button>
           }
         />
       );
     } else if (e instanceof ApiError && e.isNotFound) {
-      body = <EmptyState compact icon={Lock} title={t.common.unavailable} description={t.common.unavailableDescription} />;
+      body = <EmptyState compact icon={LockIcon} title={t.common.unavailable} description={t.common.unavailableDescription} />;
     } else body = <ErrorState compact boxed={false} title={t.content.loadFailed} error={e} onRetry={() => void windows.refetch()} />;
   } else if (!nodes.length) {
-    body = <EmptyState compact icon={FileText} title={t.content.empty} description={t.content.emptyDescription} />;
+    body = <EmptyState compact icon={FileTextIcon} title={t.content.empty} description={t.content.emptyDescription} />;
   } else {
     body = (
       <>
         <p className="cv-note">
-          <Info className="i i-xs" aria-hidden />
+          <InfoIcon className="i i-xs" aria-hidden />
           <span>{t.content.extracted}</span>
         </p>
         <DocumentRenderer nodes={nodes} />
         {windows.hasNextPage ? (
           <div className="cv-more">
             <Button variant="ghost" size="sm" isPending={windows.isFetchingNextPage} onPress={() => void windows.fetchNextPage()}>
-              <ChevronDown className="i" aria-hidden />
+              <ChevronDownIcon className="i" aria-hidden />
               {t.content.more}
             </Button>
           </div>

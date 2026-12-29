@@ -2,7 +2,6 @@
 
 import { Button } from "@heroui/react";
 import type { UseQueryResult } from "@tanstack/react-query";
-import { Clock, History, LogIn, Pause, Play, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { useEffect, useMemo } from "react";
 
 import { AdminHeader } from "@/components/admin";
@@ -22,6 +21,7 @@ import {
   type DataTableColumn,
   type RowAction,
 } from "@/components/ui";
+import { ClockIcon, HistoryIcon, LogInIcon, PauseIcon, PlayIcon, PlugIcon, RefreshIcon, TrashIcon } from "@/components/ui/icons";
 import { ingestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
 import { rel } from "@/lib/format";
@@ -133,7 +133,7 @@ function SourcesView({
   const status = params.get("status") ?? "";
   const open = (s: Source, focus?: string) => set({ open: resourceId(s.name), focus: focus ?? null, sync: null });
 
-  const empty = <EmptyState icon={Plug} title={t.common.noSources} description={t.sources.emptyDesc} boxed actions={<AddSourceButton />} />;
+  const empty = <EmptyState icon={PlugIcon} title={t.common.noSources} description={t.sources.emptyDesc} boxed actions={<AddSourceButton />} />;
   const statusFilter = [
     { value: "healthy", label: t.sources.filter.healthy },
     { value: "partial", label: t.shared.withIssues },
@@ -212,33 +212,33 @@ function SourcesView({
       case "reconnect":
         return (
           <Button size="sm" variant="secondary" onPress={() => openReconnect(s.connection)}>
-            <LogIn className="i" aria-hidden />
+            <LogInIcon className="i" aria-hidden />
             {t.common.reconnect}
           </Button>
         );
       case "retry":
         return (
           <Button size="sm" variant="secondary" onPress={() => void actions.syncNow(s)}>
-            <RefreshCw className="i" aria-hidden />
+            <RefreshIcon className="i" aria-hidden />
             {t.sources.retry}
           </Button>
         );
       case "resume":
         return (
           <Button size="sm" variant="secondary" isDisabled={!canTogglePause(s)} onPress={() => void actions.togglePause(s)}>
-            <Play className="i" aria-hidden />
+            <PlayIcon className="i" aria-hidden />
             {t.common.resume}
           </Button>
         );
       case "process":
         return (
           <Button size="sm" variant="secondary" onPress={() => void actions.process(s)}>
-            <Play className="i" aria-hidden />
+            <PlayIcon className="i" aria-hidden />
             {t.common.process(s.pendingDocumentCount ?? 0)}
           </Button>
         );
       case "sync":
-        return <IconButton icon={RefreshCw} tip={t.common.syncNow} size="sm" className="src-quiet" onPress={() => void actions.syncNow(s)} />;
+        return <IconButton icon={RefreshIcon} tip={t.common.syncNow} size="sm" className="src-quiet" onPress={() => void actions.syncNow(s)} />;
       default:
         return null;
     }
@@ -250,14 +250,14 @@ function SourcesView({
     const syncing = sourceStatus(s) === "syncing";
     const paused = s.state === "PAUSED";
     const items: RowAction[] = [];
-    if (s.state === "REAUTHORIZATION_REQUIRED") items.push({ id: "reconnect", label: t.common.reconnect, icon: LogIn, onAction: () => openReconnect(s.connection) });
-    else if (shown !== "sync") items.push({ id: "sync", label: t.common.syncNow, icon: RefreshCw, isDisabled: syncing || paused, onAction: () => void actions.syncNow(s) });
-    items.push({ id: "schedule", label: t.sources.editSchedule, icon: Clock, onAction: () => open(s, "schedule") });
+    if (s.state === "REAUTHORIZATION_REQUIRED") items.push({ id: "reconnect", label: t.common.reconnect, icon: LogInIcon, onAction: () => openReconnect(s.connection) });
+    else if (shown !== "sync") items.push({ id: "sync", label: t.common.syncNow, icon: RefreshIcon, isDisabled: syncing || paused, onAction: () => void actions.syncNow(s) });
+    items.push({ id: "schedule", label: t.sources.editSchedule, icon: ClockIcon, onAction: () => open(s, "schedule") });
     if (shown !== "resume")
-      items.push({ id: "pause", label: paused ? t.common.resume : t.common.pause, icon: paused ? Play : Pause, isDisabled: syncing || !canTogglePause(s), onAction: () => void actions.togglePause(s) });
+      items.push({ id: "pause", label: paused ? t.common.resume : t.common.pause, icon: paused ? PlayIcon : PauseIcon, isDisabled: syncing || !canTogglePause(s), onAction: () => void actions.togglePause(s) });
     items.push(
-      { id: "history", label: t.common.viewHistory, icon: History, onAction: () => set({ view: "history", source: resourceId(s.name), status: null, page: null, q: null }) },
-      { id: "disconnect", label: t.common.disconnect, icon: Trash2, danger: true, onAction: () => void actions.disconnect(s, collections.byName.get(s.targetCollection)?.displayName) },
+      { id: "history", label: t.common.viewHistory, icon: HistoryIcon, onAction: () => set({ view: "history", source: resourceId(s.name), status: null, page: null, q: null }) },
+      { id: "disconnect", label: t.common.disconnect, icon: TrashIcon, danger: true, onAction: () => void actions.disconnect(s, collections.byName.get(s.targetCollection)?.displayName) },
     );
     return items;
   };

@@ -2,10 +2,10 @@
 
 import { Button, Spinner } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Clock } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
+import { ClockIcon } from "@/components/ui/icons";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { api, call, errorMessage, resourceId, type Schema } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -106,7 +106,7 @@ function WorkspaceAddress({ code }: { code: string }) {
   if (lookup.isError) {
     return (
       <AuthLayout innerClassName="au-narrow">
-        <Mark icon={Clock} warn />
+        <Mark icon={ClockIcon} warn />
         <h1 className="t-title au-title">{t.link.failedTitle}</h1>
         <p className="muted au-sub">{errorMessage(lookup.error)}</p>
         <div className="sh-actions">
@@ -121,7 +121,7 @@ function WorkspaceAddress({ code }: { code: string }) {
 
   return (
     <AuthLayout innerClassName="au-narrow">
-      <Mark icon={Clock} warn />
+      <Mark icon={ClockIcon} warn />
       <h1 className="t-title au-title">{t.link.brokenTitle}</h1>
       <p className="muted au-sub">{t.link.brokenLead}</p>
       <div className="sh-actions">

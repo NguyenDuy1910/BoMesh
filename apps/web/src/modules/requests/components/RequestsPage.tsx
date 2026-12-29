@@ -1,10 +1,10 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ClipboardList, Plus } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { EmptyState, ErrorState, List, Page, PageHeader, Pager, Section, SectionTabs, SkeletonRows } from "@/components/ui";
+import { ClipboardIcon, PlusIcon } from "@/components/ui/icons";
 import { requestsText } from "@/i18n/messages/requests";
 import { useMessages } from "@/lib/i18n";
 import { useWorkspace } from "@/lib/workspace";
@@ -28,13 +28,13 @@ function NewRequestButton() {
   const requireMember = useRequireMember();
   if (!visitor)
     return (
-      <ButtonLink href="/requests/new" variant="primary" icon={Plus}>
+      <ButtonLink href="/requests/new" variant="primary" icon={PlusIcon}>
         {t.page.newRequest}
       </ButtonLink>
     );
   return (
     <Button variant="primary" onPress={() => requireMember("request", () => router.push("/requests/new"))}>
-      <Plus className="i" aria-hidden />
+      <PlusIcon className="i" aria-hidden />
       {t.page.newRequest}
     </Button>
   );
@@ -107,7 +107,7 @@ function MineView({ me, empty, noDesk }: { me: string; empty: boolean; noDesk: b
   if (empty)
     return (
       <EmptyState
-        icon={ClipboardList}
+        icon={ClipboardIcon}
         boxed
         title={t.page.emptyTitle}
         description={t.page.emptyDesc}

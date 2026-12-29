@@ -1,17 +1,17 @@
 "use client";
 
 import { Dropdown, Label, Separator } from "@heroui/react";
-import { MoreHorizontal, type LucideIcon } from "lucide-react";
 import { Fragment } from "react";
 
 import { IconButton } from "@/components/ui";
+import { type IconComponent, MoreIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { useMessages } from "@/lib/i18n";
 
 export interface MenuAction {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   danger?: boolean;
   /** Draws a separator above this entry (preview `{ sep: true }`). */
   sep?: boolean;
@@ -25,7 +25,7 @@ export function MoreMenu({ actions, label: given, size = "sm" }: { actions: read
   if (!actions.length) return null;
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={label} size={size} showTip={false} />
+      <IconButton icon={MoreIcon} tip={label} size={size} showTip={false} />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={label} onAction={(key) => actions.find((a) => a.id === key)?.onAction()}>
           {actions.map((action) => {

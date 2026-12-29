@@ -2,11 +2,11 @@
 
 import { Button, Description, FieldError, Label, TextArea, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, MessageSquarePlus, Pencil, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { IconButton, List, ListItem, Tip, toast } from "@/components/ui";
 import { Block } from "@/components/admin";
+import { CheckIcon, MessagePlusIcon, PencilIcon, UploadIcon, XIcon } from "@/components/ui/icons";
 import { overviewText } from "@/i18n/messages/overview";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -94,18 +94,18 @@ function GapRow({ gap: g, base, onDismiss, onAnswer }: { gap: KnowledgeGap; base
         edit ? (
           <>
             <Button variant="secondary" size="sm" onPress={onAnswer}>
-              <Pencil className="i" aria-hidden />
+              <PencilIcon className="i" aria-hidden />
               {t.answer}
             </Button>
             <MoreMenu
               actions={[
-                { id: "contribute", label: t.contribute, icon: Upload, onAction: () => openContribute({ collection: g.suggestedCollection }) },
-                { id: "dismiss", label: t.dismiss, icon: X, sep: true, onAction: onDismiss },
+                { id: "contribute", label: t.contribute, icon: UploadIcon, onAction: () => openContribute({ collection: g.suggestedCollection }) },
+                { id: "dismiss", label: t.dismiss, icon: XIcon, sep: true, onAction: onDismiss },
               ]}
             />
           </>
         ) : (
-          <IconButton icon={X} tip={t.dismiss} size="sm" onPress={onDismiss} />
+          <IconButton icon={XIcon} tip={t.dismiss} size="sm" onPress={onDismiss} />
         )
       }
     />
@@ -171,7 +171,7 @@ function AnswerForm({ gap: g, base, onClose }: { gap: KnowledgeGap; base: string
       onClose={onClose}
       guard={busy}
       size="md"
-      icon={MessageSquarePlus}
+      icon={MessagePlusIcon}
       title={t.dialogTitle}
       description={t.dialogDescription}
       footer={
@@ -180,7 +180,7 @@ function AnswerForm({ gap: g, base, onClose }: { gap: KnowledgeGap; base: string
             {t.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
-            <Check className="i" aria-hidden />
+            <CheckIcon className="i" aria-hidden />
             {t.save}
           </Button>
         </>

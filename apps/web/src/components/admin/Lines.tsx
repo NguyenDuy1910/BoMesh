@@ -1,7 +1,8 @@
 import clsx from "clsx";
-import { ChevronRight } from "lucide-react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
+
+import { ChevronRightIcon } from "@/components/ui/icons";
 
 export interface Line {
   id: string;
@@ -34,7 +35,7 @@ export function Lines({ items, split }: { items: readonly Line[]; split?: boolea
             </span>
             <span className="adm-line__end">
               {l.end}
-              {l.href ? <ChevronRight className="i i-sm" aria-hidden /> : null}
+              {l.href ? <ChevronRightIcon className="i i-sm" aria-hidden /> : null}
             </span>
           </>
         );

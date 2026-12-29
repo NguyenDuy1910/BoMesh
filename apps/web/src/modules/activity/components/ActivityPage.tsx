@@ -3,7 +3,6 @@
 import { Button, Pressable } from "@heroui/react";
 import clsx from "clsx";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, ArrowRight, ChevronDown, Copy, Download, Filter, Info, KeyRound, Search, Zap } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 
@@ -29,6 +28,18 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from "@/components/ui";
+import {
+  ActivityIcon,
+  ArrowRightIcon,
+  ChevronDownIcon,
+  CopyIcon,
+  DownloadIcon,
+  FilterIcon,
+  InfoIcon,
+  KeyIcon,
+  SearchIcon,
+  ZapIcon,
+} from "@/components/ui/icons";
 import { LOCALES } from "@/i18n/messages";
 import { activityText } from "@/i18n/messages/activity";
 import { errorMessage, resourceId } from "@/lib/api/client";
@@ -68,7 +79,7 @@ function ActorAvatar({ actor, name, size = "sm" }: { actor?: string; name: strin
   if (actor === SYSTEM)
     return (
       <span className={`user-avatar user-avatar--${size} act-sys`} style={{ display: "inline-grid", placeItems: "center", borderRadius: 9999, background: "var(--default)" }} aria-hidden>
-        <Zap className="i i-xs" />
+        <ZapIcon className="i i-xs" />
       </span>
     );
   return <UserAvatar name={name} size={size} />;
@@ -458,11 +469,11 @@ export function ActivityPage() {
   const exportAction = can("auditEvents.export") ? (
     <>
       <Button variant="secondary" className="act-export-wide" isDisabled={!events.data} isPending={exporting} onPress={() => void exportCsv()}>
-        <Download className="i" aria-hidden />
+        <DownloadIcon className="i" aria-hidden />
         {t.exportCsv}
       </Button>
       <span className="act-export-menu">
-        <MoreMenu size="md" actions={[{ id: "export", label: t.exportCsv, icon: Download, onAction: () => void exportCsv() }]} />
+        <MoreMenu size="md" actions={[{ id: "export", label: t.exportCsv, icon: DownloadIcon, onAction: () => void exportCsv() }]} />
       </span>
     </>
   ) : null;
@@ -495,16 +506,16 @@ export function ActivityPage() {
         isEmpty={(d) => !d.auditEvents?.length && events.page === 1 && !filtered && f.win === "30d"}
         empty={
           signins ? (
-            <EmptyState icon={KeyRound} boxed title={t.empty.signIns.title} description={t.empty.signIns.description} />
+            <EmptyState icon={KeyIcon} boxed title={t.empty.signIns.title} description={t.empty.signIns.description} />
           ) : (
-            <EmptyState icon={Activity} boxed title={t.empty.changes.title} description={t.empty.changes.description} />
+            <EmptyState icon={ActivityIcon} boxed title={t.empty.changes.title} description={t.empty.changes.description} />
           )
         }
       >
         {() =>
           !rows.length && events.page === 1 ? (
             <EmptyState
-              icon={Search}
+              icon={SearchIcon}
               boxed
               compact
               title={signins ? t.empty.noSignInsMatch : t.empty.noEventsMatch}
@@ -575,9 +586,9 @@ function FiltersSheet({ facets, filters, onChange }: { facets: readonly Facet[];
       trigger={
         <Pressable>
           <button type="button" className={clsx("filter-button act-filters-btn", set && "is-set")}>
-            <Filter className="i" aria-hidden />
+            <FilterIcon className="i" aria-hidden />
             {set ? t.filters.sheetSet(set) : t.filters.sheet}
-            <ChevronDown className="i" aria-hidden />
+            <ChevronDownIcon className="i" aria-hidden />
           </button>
         </Pressable>
       }
@@ -625,7 +636,7 @@ function EventDrawer({ eventId, names, canPeople, onClose }: { eventId: string |
             }}
           >
             <span translate="no">{to.label}</span>
-            <ArrowRight className="i" aria-hidden />
+            <ArrowRightIcon className="i" aria-hidden />
           </Button>
         ) : null
       }
@@ -643,7 +654,7 @@ function EventDrawer({ eventId, names, canPeople, onClose }: { eventId: string |
             />
           </section>
           <section className="drawer__section">
-            <Disclosure icon={Info} title={t.drawer.technical}>
+            <Disclosure icon={InfoIcon} title={t.drawer.technical}>
               <KeyValue
                 pairs={[
                   [
@@ -652,7 +663,7 @@ function EventDrawer({ eventId, names, canPeople, onClose }: { eventId: string |
                       <span className="mono t-sm">{id}</span>
                       <span className="act-copy">
                         <IconButton
-                          icon={Copy}
+                          icon={CopyIcon}
                           tip={t.drawer.copyId}
                           size="sm"
                           onPress={() =>
@@ -672,7 +683,7 @@ function EventDrawer({ eventId, names, canPeople, onClose }: { eventId: string |
           </section>
         </>
       ) : event.isError ? (
-        <EmptyState icon={Activity} compact title={t.drawer.gone} />
+        <EmptyState icon={ActivityIcon} compact title={t.drawer.gone} />
       ) : (
         <SkeletonRows rows={4} />
       )}

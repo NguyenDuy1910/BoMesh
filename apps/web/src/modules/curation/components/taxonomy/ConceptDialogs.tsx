@@ -1,9 +1,9 @@
 "use client";
 
 import { Button, Checkbox, Description, FieldError, Input, Label, TextArea, TextField } from "@heroui/react";
-import { CircleAlert, GitCompare, ListTree, Plus, Tag } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
 
+import { AlertCircleIcon, GitCompareIcon, ListTreeIcon, PlusIcon, TagIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { useMessages } from "@/lib/i18n";
 import type { Concept, ConceptScheme } from "@/modules/knowledge/api";
@@ -37,7 +37,7 @@ export function ConceptDraftDialog({
   title,
   description,
   submitLabel,
-  icon = Plus,
+  icon = PlusIcon,
   onSubmit,
   onClose,
 }: {
@@ -47,7 +47,7 @@ export function ConceptDraftDialog({
   title: string;
   description: string;
   submitLabel: string;
-  icon?: typeof Plus;
+  icon?: typeof PlusIcon;
   onSubmit: (draft: ConceptDraft) => Promise<boolean>;
   onClose: () => void;
 }) {
@@ -155,7 +155,7 @@ export function ReplaceDialog({
   };
   const error = err ? (
     <div className="field-error" role="alert">
-      <CircleAlert className="i" aria-hidden />
+      <AlertCircleIcon className="i" aria-hidden />
       <span>{err}</span>
     </div>
   ) : null;
@@ -164,7 +164,7 @@ export function ReplaceDialog({
       isOpen
       onClose={onClose}
       size="md"
-      icon={merge ? GitCompare : ListTree}
+      icon={merge ? GitCompareIcon : ListTreeIcon}
       title={merge ? tx.dialogs.mergeTitle({ name: label }) : tx.dialogs.splitTitle({ name: label })}
       description={merge ? tx.dialogs.mergeDesc : tx.dialogs.splitDesc}
       footer={
@@ -263,7 +263,7 @@ export function MoveLabelDialog({
       isOpen
       onClose={onClose}
       size="sm"
-      icon={Tag}
+      icon={TagIcon}
       title={tx.dialogs.moveTitle({ text })}
       description={
         <>

@@ -58,6 +58,7 @@ export const RADIUS_PAINT = [
 
 /** Fonts: CSS stack over the self-hosted font's variable (app/fonts.ts); its files download once a stack uses it. */
 export const FONT_PAINT = [
+  { id: "hanken", stack: 'var(--font-hanken), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
   { id: "google", stack: 'var(--font-google), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
   { id: "inter", stack: 'var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
   { id: "vietnam", stack: 'var(--font-vietnam), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif' },
@@ -66,7 +67,7 @@ export const FONT_PAINT = [
   { id: "system", stack: 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif' },
 ] as const;
 
-export const DEFAULT_LOOK: Look = { theme: "ink", accent: "graphite", hue: 200, base: "subtle", radius: "md", font: "vietnam" };
+export const DEFAULT_LOOK: Look = { theme: "ink", accent: "graphite", hue: 200, base: "subtle", radius: "md", font: "hanken" };
 export const DEFAULT_MODE: ThemeMode = "light";
 
 export const APPEARANCE_STORAGE_KEY = "bomesh.appearance";
@@ -128,9 +129,10 @@ export function paint(mode: ThemeMode, look: Look): void {
 
 /**
  * Inline `<head>` script for the root layout. Reads the device's appearance from localStorage and paints it before
- * React hydrates, so there is no flash of the default theme. It also drops the retired interface-language key
+ * React hydrates, so there is no flash of the default theme. Someone on the default theme gets today's default, not the
+ * one their device stored (`readStored` in lib/theme.ts does the same). It also drops the retired interface-language key
  * (`bomesh.language`; the language now lives in the `bomesh.lang` cookie).
  */
 export function appearanceBootScript(): string {
-  return `(function(){try{var s=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEY)})||"null")||{};var d=${JSON.stringify(DEFAULT_LOOK)};var l=s.look&&typeof s.look==="object"?s.look:{};for(var k in d)if(l[k]===undefined)l[k]=d[k];(${paintAppearance.toString()})(s.mode||${JSON.stringify(DEFAULT_MODE)},l,${JSON.stringify(PAINT_DATA)});localStorage.removeItem("bomesh.language");}catch(e){}})();`;
+  return `(function(){try{var s=JSON.parse(localStorage.getItem(${JSON.stringify(APPEARANCE_STORAGE_KEY)})||"null")||{};var d=${JSON.stringify(DEFAULT_LOOK)};var l=s.look&&typeof s.look==="object"?s.look:{};if(l.theme===d.theme)l=d;for(var k in d)if(l[k]===undefined)l[k]=d[k];(${paintAppearance.toString()})(s.mode||${JSON.stringify(DEFAULT_MODE)},l,${JSON.stringify(PAINT_DATA)});localStorage.removeItem("bomesh.language");}catch(e){}})();`;
 }

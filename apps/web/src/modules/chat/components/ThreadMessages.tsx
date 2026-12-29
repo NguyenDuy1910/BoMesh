@@ -2,30 +2,30 @@
 
 import { Button, Dropdown, Header, Label, Separator, TextArea } from "@heroui/react";
 import clsx from "clsx";
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  Download,
-  Layers,
-  List as ListIcon,
-  Lock,
-  History,
-  MoreHorizontal,
-  Pencil,
-  Play,
-  RotateCcw,
-  SlidersHorizontal,
-  ThumbsDown,
-  ThumbsUp,
-  X,
-} from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState, type Key } from "react";
 
 import { Callout } from "@/components/ui/Callout";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  CheckIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  DownloadIcon,
+  HistoryIcon,
+  LayersIcon,
+  ListIcon,
+  LockIcon,
+  MoreIcon,
+  PencilIcon,
+  PlayIcon,
+  RetryIcon,
+  SlidersIcon,
+  ThumbsDownIcon,
+  ThumbsUpIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { Tip } from "@/components/ui/Tip";
 import { chatText } from "@/i18n/messages/chat";
 import { rel } from "@/lib/format";
@@ -124,8 +124,8 @@ export const UserMessage = memo(function UserMessage({ id, text, files, canEdit,
           {text}
         </div>
         <div className="chat-user__actions">
-          <IconButton icon={Copy} tip={t.common.copy} size="sm" onPress={() => void copyText(text)} />
-          {canEdit ? <IconButton icon={Pencil} tip={t.message.edit} size="sm" onPress={() => onEdit(id)} /> : null}
+          <IconButton icon={CopyIcon} tip={t.common.copy} size="sm" onPress={() => void copyText(text)} />
+          {canEdit ? <IconButton icon={PencilIcon} tip={t.message.edit} size="sm" onPress={() => onEdit(id)} /> : null}
         </div>
       </div>
     </div>
@@ -202,12 +202,12 @@ const Answer = memo(function Answer(props: AnswerProps) {
     return (
       <div className="chat-msg chat-msg--ai" id={`msg-${answer.key}`}>
         <Callout
-          icon={Lock}
+          icon={LockIcon}
           title={t.message.noAccessTitle}
           description={t.message.noAccessDescription}
           actions={
             <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => onRetry(answer, "all")}>
-              <RotateCcw className="i" aria-hidden />
+              <RetryIcon className="i" aria-hidden />
               {t.message.askWithAccess}
             </Button>
           }
@@ -232,7 +232,7 @@ const Answer = memo(function Answer(props: AnswerProps) {
   const message = shown.message;
   const downMenu = (
     <Dropdown>
-      <IconButton icon={ThumbsDown} tip={t.message.badAnswer} size="sm" className={clsx(shown.rating === "UNHELPFUL" && "is-pressed")} />
+      <IconButton icon={ThumbsDownIcon} tip={t.message.badAnswer} size="sm" className={clsx(shown.rating === "UNHELPFUL" && "is-pressed")} />
       <Dropdown.Popover placement="bottom start">
         <Dropdown.Menu
           aria-label={t.message.whatsWrong}
@@ -252,7 +252,7 @@ const Answer = memo(function Answer(props: AnswerProps) {
               </Dropdown.Item>
             ))}
             <Dropdown.Item id="other" textValue={t.message.otherReason}>
-              <Pencil className="i" aria-hidden />
+              <PencilIcon className="i" aria-hidden />
               <Label>{t.message.otherReason}</Label>
             </Dropdown.Item>
           </Dropdown.Section>
@@ -260,7 +260,7 @@ const Answer = memo(function Answer(props: AnswerProps) {
             <Dropdown.Section>
               <Separator />
               <Dropdown.Item id="remove" textValue={t.message.removeFeedback}>
-                <X className="i" aria-hidden />
+                <XIcon className="i" aria-hidden />
                 <Label>{t.message.removeFeedback}</Label>
               </Dropdown.Item>
             </Dropdown.Section>
@@ -272,7 +272,7 @@ const Answer = memo(function Answer(props: AnswerProps) {
 
   const moreMenu = (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={t.message.more} size="sm" />
+      <IconButton icon={MoreIcon} tip={t.message.more} size="sm" />
       <Dropdown.Popover placement="bottom start">
         <Dropdown.Menu
           aria-label={t.message.more}
@@ -290,12 +290,12 @@ const Answer = memo(function Answer(props: AnswerProps) {
               <Label>{t.message.moreDetail}</Label>
             </Dropdown.Item>
             <Dropdown.Item id="shorter" textValue={t.message.shorter}>
-              <SlidersHorizontal className="i" aria-hidden />
+              <SlidersIcon className="i" aria-hidden />
               <Label>{t.message.shorter}</Label>
             </Dropdown.Item>
             {scoped ? (
               <Dropdown.Item id="all" textValue={askAll}>
-                <Layers className="i" aria-hidden />
+                <LayersIcon className="i" aria-hidden />
                 <Label>{askAll}</Label>
               </Dropdown.Item>
             ) : null}
@@ -304,12 +304,12 @@ const Answer = memo(function Answer(props: AnswerProps) {
           <Dropdown.Section>
             <Header>{t.message.download}</Header>
             <Dropdown.Item id="word" textValue={t.message.wordDocument}>
-              <Download className="i" aria-hidden />
+              <DownloadIcon className="i" aria-hidden />
               <Label className="grow">{t.message.wordDocument}</Label>
               <span className="menu-item__meta">.doc</span>
             </Dropdown.Item>
             <Dropdown.Item id="pdf" textValue="PDF">
-              <Download className="i" aria-hidden />
+              <DownloadIcon className="i" aria-hidden />
               <Label className="grow">PDF</Label>
               <span className="menu-item__meta">.pdf</span>
             </Dropdown.Item>
@@ -335,14 +335,14 @@ const Answer = memo(function Answer(props: AnswerProps) {
           {onContinue && shown.text && index === attempts.length - 1 ? (
             <>
               <Button variant="secondary" size="sm" isDisabled={busy} onPress={onContinue}>
-                <Play className="i" aria-hidden />
+                <PlayIcon className="i" aria-hidden />
                 {t.message.continue}
               </Button>
-              <IconButton icon={RotateCcw} tip={t.common.retry} size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
+              <IconButton icon={RetryIcon} tip={t.common.retry} size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
             </>
           ) : (
             <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
-              <RotateCcw className="i" aria-hidden />
+              <RetryIcon className="i" aria-hidden />
               {t.common.retry}
             </Button>
           )}
@@ -356,7 +356,7 @@ const Answer = memo(function Answer(props: AnswerProps) {
             description={answer.refused && answer.error ? answer.error : (aiLimitText(answer.cause) ?? (fileWork ? t.message.fileStoppedHint : t.message.answerStoppedHint))}
             actions={
               <Button size="sm" variant="secondary" isDisabled={busy} onPress={() => onRetry(answer, "again")}>
-                <RotateCcw className="i" aria-hidden />
+                <RetryIcon className="i" aria-hidden />
                 {t.common.retry}
               </Button>
             }
@@ -365,7 +365,7 @@ const Answer = memo(function Answer(props: AnswerProps) {
       ) : null}
       {settled && visible.length < shown.sources.length ? (
         <p className="chat-hint">
-          <Lock className="i i-xs" aria-hidden />
+          <LockIcon className="i i-xs" aria-hidden />
           <span>{t.message.moreWithAccess}</span>
         </p>
       ) : null}
@@ -381,17 +381,17 @@ const Answer = memo(function Answer(props: AnswerProps) {
         <div className="chat-actions">
           {attempts.length > 1 ? (
             <span className="chat-pager">
-              <IconButton icon={ChevronLeft} tip={t.message.previous} size="sm" isDisabled={index === 0 || busy} onPress={() => setIndex(index - 1)} />
+              <IconButton icon={ChevronLeftIcon} tip={t.message.previous} size="sm" isDisabled={index === 0 || busy} onPress={() => setIndex(index - 1)} />
               <span className="t-xs num">
                 {index + 1}/{attempts.length}
               </span>
-              <IconButton icon={ChevronRight} tip={t.message.next} size="sm" isDisabled={index >= attempts.length - 1 || busy} onPress={() => setIndex(index + 1)} />
+              <IconButton icon={ChevronRightIcon} tip={t.message.next} size="sm" isDisabled={index >= attempts.length - 1 || busy} onPress={() => setIndex(index + 1)} />
             </span>
           ) : null}
-          <IconButton icon={Copy} tip={t.common.copy} size="sm" onPress={copy} />
-          <IconButton icon={RotateCcw} tip={t.common.retry} size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
+          <IconButton icon={CopyIcon} tip={t.common.copy} size="sm" onPress={copy} />
+          <IconButton icon={RetryIcon} tip={t.common.retry} size="sm" isDisabled={busy} onPress={() => onRetry(answer, "again")} />
           <IconButton
-            icon={ThumbsUp}
+            icon={ThumbsUpIcon}
             tip={t.message.goodAnswer}
             size="sm"
             className={clsx(shown.rating === "HELPFUL" && "is-pressed")}
@@ -430,7 +430,7 @@ function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { 
   if (freshness.kind === "earlier")
     return (
       <div className="chat-outdated chat-outdated--old">
-        <History className="i i-sm" aria-hidden />
+        <HistoryIcon className="i i-sm" aria-hidden />
         <span className="chat-outdated__text">{t.message.earlier}</span>
         <Button variant="ghost" size="sm" onPress={onLatest}>
           {t.message.latest}
@@ -440,7 +440,7 @@ function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { 
   if (freshness.kind === "updated")
     return (
       <p className="chat-hint chat-hint--ok">
-        <Check className="i i-xs" aria-hidden />
+        <CheckIcon className="i i-xs" aria-hidden />
         <span>{t.message.updatedFrom}</span>
         <b translate="no">{freshness.from.title}</b>
         <Button variant="ghost" size="sm" isDisabled={busy} onPress={onPrevious}>
@@ -452,7 +452,7 @@ function FreshnessNotice({ freshness, busy, onUpdate, onLatest, onPrevious }: { 
   const first = changed[0]!;
   return (
     <div className="chat-outdated" role="status">
-      <RotateCcw className="i i-sm" aria-hidden />
+      <RetryIcon className="i i-sm" aria-hidden />
       <span className="chat-outdated__text">
         {changed.length > 1 ? (
           <span>{t.message.changedMany(changed.length)}</span>

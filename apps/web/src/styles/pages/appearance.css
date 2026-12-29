@@ -37,7 +37,7 @@
 .theme-card__check { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: var(--radius-full); background: var(--accent); color: var(--accent-foreground); animation: theme-check-pop var(--dur) var(--ease-out); }
 @keyframes theme-check-pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .theme-card__check { animation: none; } .theme-card, .theme-card:hover { transform: none; } }
-.theme-card__check .i { width: 12px; height: 12px; stroke-width: 3; }
+.theme-card__check .i { width: 12px; height: 12px; stroke: currentColor; stroke-width: 20; }
 
 .hue-field { display: flex; flex-direction: column; gap: 6px; }
 .hue-slider { -webkit-appearance: none; appearance: none; width: 100%; height: 12px; border-radius: var(--radius-full); background: linear-gradient(90deg, oklch(65% 0.17 0), oklch(65% 0.17 60), oklch(65% 0.17 120), oklch(65% 0.17 180), oklch(65% 0.17 240), oklch(65% 0.17 300), oklch(65% 0.17 360)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent); cursor: pointer; }

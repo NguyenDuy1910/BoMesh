@@ -2,7 +2,6 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, ChevronRight, FileText, Folder, FolderOpen, FolderPlus, Info, ListTree, Lock, Pencil, Search, Trash2, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type CSSProperties, type ReactNode } from "react";
 
@@ -10,6 +9,21 @@ import { confirm } from "@/components/ui/Confirm";
 import { DataTable, RowMenu, type DataTableColumn, type RowAction } from "@/components/ui/DataTable";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FileIcon } from "@/components/ui/FileIcon";
+import {
+  ChevronDownIcon,
+  ChevronRightIcon,
+  FileTextIcon,
+  FolderIcon,
+  FolderOpenIcon,
+  FolderPlusIcon,
+  type IconComponent,
+  InfoIcon,
+  ListTreeIcon,
+  LockIcon,
+  PencilIcon,
+  SearchIcon,
+  TrashIcon,
+} from "@/components/ui/icons";
 import { Pager } from "@/components/ui/Pager";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
@@ -87,13 +101,13 @@ function ContentsTree({ collection, index, selected, onOpen }: { collection: Ite
               aria-label={isOpen ? t.collapse({ name: label }) : t.expand({ name: label })}
               onClick={() => setToggled((was) => ({ ...was, [id]: !isOpen }))}
             >
-              {isOpen ? <ChevronDown className="i i-sm" aria-hidden /> : <ChevronRight className="i i-sm" aria-hidden />}
+              {isOpen ? <ChevronDownIcon className="i i-sm" aria-hidden /> : <ChevronRightIcon className="i i-sm" aria-hidden />}
             </button>
           ) : (
             <span className="st-row__chev" aria-hidden />
           )}
           <button type="button" className="st-row__main" aria-current={isSel ? "true" : undefined} onClick={() => onOpen(f?.name ?? null)}>
-            {f ? <span className="st-row__icon" aria-hidden>{hasOwnAccess(f) ? <Lock className="i i-sm" /> : <Folder className="i i-sm" />}</span> : <BaseMark base={collection} size={20} />}
+            {f ? <span className="st-row__icon" aria-hidden>{hasOwnAccess(f) ? <LockIcon className="i i-sm" /> : <FolderIcon className="i i-sm" />}</span> : <BaseMark base={collection} size={20} />}
             <span className="st-row__name" translate="no" title={label}>
               {label}
             </span>
@@ -125,7 +139,7 @@ function AccessLine({ collection, index, folder, onOpen, onAccess }: { collectio
     .map((s) => people.get(s.principal)?.name)
     .filter(Boolean)
     .join(", ");
-  const line = (icon: LucideIcon, text: ReactNode, action?: ReactNode) => {
+  const line = (icon: IconComponent, text: ReactNode, action?: ReactNode) => {
     const Icon = icon;
     return (
       <div className="st-access">
@@ -148,7 +162,7 @@ function AccessLine({ collection, index, folder, onOpen, onAccess }: { collectio
     );
   if (via && via.name === folder.name)
     return line(
-      Lock,
+      LockIcon,
       <>
         <span className="medium">{t.ownAccess({ names })}</span>
         <span className="muted" aria-hidden>
@@ -164,7 +178,7 @@ function AccessLine({ collection, index, folder, onOpen, onAccess }: { collectio
     );
   if (via)
     return line(
-      Lock,
+      LockIcon,
       <>
         {who.label}
         {extra}
@@ -179,7 +193,7 @@ function AccessLine({ collection, index, folder, onOpen, onAccess }: { collectio
     t.sameAsCollection({ who: who.label }),
     owner ? (
       <Button variant="ghost" size="sm" onPress={() => onAccess(folder)}>
-        <Lock className="i" aria-hidden />
+        <LockIcon className="i" aria-hidden />
         {t.restrictAccess}
       </Button>
     ) : null,
@@ -242,15 +256,15 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
   }
 
   const folderMenu = (f: Item): RowAction[] => [
-    { id: "edit", label: t.editDetails, icon: Pencil, onAction: () => setOverlay({ kind: "edit", folder: f }) },
-    { id: "move", label: tt.common.moveTo, icon: Folder, onAction: () => openMoveFolder(f.name ?? "", f.parentItem) },
-    ...(isOwner(collection) ? [{ id: "access", label: hasOwnAccess(f) ? t.manageAccessMenu : t.restrictAccessMenu, icon: Lock, onAction: () => setOverlay({ kind: "access", folder: f }) }] : []),
-    { id: "remove", label: t.removeFolder, icon: Trash2, danger: true, onAction: () => void remove(f) },
+    { id: "edit", label: t.editDetails, icon: PencilIcon, onAction: () => setOverlay({ kind: "edit", folder: f }) },
+    { id: "move", label: tt.common.moveTo, icon: FolderIcon, onAction: () => openMoveFolder(f.name ?? "", f.parentItem) },
+    ...(isOwner(collection) ? [{ id: "access", label: hasOwnAccess(f) ? t.manageAccessMenu : t.restrictAccessMenu, icon: LockIcon, onAction: () => setOverlay({ kind: "access", folder: f }) }] : []),
+    { id: "remove", label: t.removeFolder, icon: TrashIcon, danger: true, onAction: () => void remove(f) },
   ];
   const docMenu = (d: Item): RowAction[] => [
-    { id: "details", label: tt.common.details, icon: Info, onAction: () => setDrawer(d) },
-    ...(movable(d) ? [{ id: "move", label: tt.common.moveTo, icon: Folder, onAction: () => openMoveItems([d.name ?? ""], d.parentItem) }] : []),
-    ...(d.document?.publicationState === "PUBLISHED" ? [{ id: "open", label: tt.common.open, icon: FileText, onAction: () => router.push(`/doc/${resourceId(d.name)}`) }] : []),
+    { id: "details", label: tt.common.details, icon: InfoIcon, onAction: () => setDrawer(d) },
+    ...(movable(d) ? [{ id: "move", label: tt.common.moveTo, icon: FolderIcon, onAction: () => openMoveItems([d.name ?? ""], d.parentItem) }] : []),
+    ...(d.document?.publicationState === "PUBLISHED" ? [{ id: "open", label: tt.common.open, icon: FileTextIcon, onAction: () => router.push(`/doc/${resourceId(d.name)}`) }] : []),
   ];
 
   const columns: DataTableColumn<Row>[] = [
@@ -271,7 +285,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
           return (
             <div className="row gap-12">
               <span className="st-ficon" aria-hidden>
-                {hasOwnAccess(r.item) ? <Lock className="i i-sm" /> : <Folder className="i i-sm" />}
+                {hasOwnAccess(r.item) ? <LockIcon className="i i-sm" /> : <FolderIcon className="i i-sm" />}
               </span>
               <div className="grow src-min">
                 <div className="cell-title truncate" translate="no" title={r.item.displayName}>
@@ -329,7 +343,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
         <nav className="st-crumbs" aria-label={t.location}>
           {[{ name: null as string | null, displayName: collection.displayName }, ...trail.slice(0, -1).map((f) => ({ name: f.name ?? null, displayName: f.displayName }))].map((x, i) => (
             <span key={x.name ?? "root"} className="row gap-2">
-              {i ? <ChevronRight className="i i-xs" aria-hidden /> : null}
+              {i ? <ChevronRightIcon className="i i-xs" aria-hidden /> : null}
               <button type="button" className="st-crumb" translate="no" onClick={() => onOpen(x.name)}>
                 {x.displayName}
               </button>
@@ -351,10 +365,10 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
         <span className="grow" />
         {/* New folder is the one visible folder action; the quiet ▾ beside it holds the bulk way (Import folders…). */}
         <Button variant="secondary" size="sm" onPress={() => setOverlay({ kind: "new", parent: here })}>
-          <FolderPlus className="i" aria-hidden />
+          <FolderPlusIcon className="i" aria-hidden />
           {t.newFolder}
         </Button>
-        <ActionsMenu label={t.moreWays} icon={ChevronDown} actions={[{ id: "import", label: t.importJson, icon: ListTree, onAction: () => setOverlay({ kind: "import", parent: here }) }]} />
+        <ActionsMenu label={t.moreWays} icon={ChevronDownIcon} actions={[{ id: "import", label: t.importJson, icon: ListTreeIcon, onAction: () => setOverlay({ kind: "import", parent: here }) }]} />
       </div>
       {folder ? <p className="st-head__meta">{meta}</p> : null}
       {folder?.collection?.description ? (
@@ -379,16 +393,16 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
     body = (
       <div className="st-empty">
         {needle ? (
-          <EmptyState compact icon={Search} title={t.noMatch({ q: needle })} description={t.noMatchDescription} />
+          <EmptyState compact icon={SearchIcon} title={t.noMatch({ q: needle })} description={t.noMatchDescription} />
         ) : (
           <EmptyState
             compact
-            icon={FolderOpen}
+            icon={FolderOpenIcon}
             title={folder ? t.emptyFolder : t.emptyHere}
             description={t.emptyDescription}
             actions={
               <Button variant="ghost" size="sm" onPress={() => setOverlay({ kind: "import", parent: here })}>
-                <ListTree className="i" aria-hidden />
+                <ListTreeIcon className="i" aria-hidden />
                 {t.importJson}
               </Button>
             }
@@ -419,7 +433,7 @@ function ContentsMain({ collection, index, folder, onOpen }: { collection: Item;
               clear();
             }}
           >
-            <Folder className="i" aria-hidden />
+            <FolderIcon className="i" aria-hidden />
             {tt.common.moveTo}
           </Button>
         )}

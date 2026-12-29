@@ -1,11 +1,12 @@
 "use client";
 
 import { Toast, toast as heroToast } from "@heroui/react";
-import { AlertCircle, CheckCircle2, Info, type LucideIcon } from "lucide-react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { announce } from "@/lib/announce";
 import { textOf } from "@/lib/i18n";
+
+import { AlertCircleIcon, CheckCircleIcon, type IconComponent, InfoIcon } from "./icons";
 
 /** Toast tone: `success` (default) confirms a change, `danger` reports a failure, `accent`/`warning` inform. */
 export type ToastTone = "success" | "danger" | "accent" | "warning";
@@ -22,7 +23,7 @@ export interface ToastOptions {
   duration?: number;
 }
 
-const TONE_ICON: Record<ToastTone, LucideIcon> = { success: CheckCircle2, danger: AlertCircle, accent: Info, warning: AlertCircle };
+const TONE_ICON: Record<ToastTone, IconComponent> = { success: CheckCircleIcon, danger: AlertCircleIcon, accent: InfoIcon, warning: AlertCircleIcon };
 
 /**
  * Shows a toast (preview `toast(msg, { tone, action })`) through HeroUI's toast queue — only when it carries something

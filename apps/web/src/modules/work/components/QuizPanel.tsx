@@ -1,11 +1,11 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { Maximize2, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { confirm, EmptyState, ErrorState, IconButton, SkeletonRows } from "@/components/ui";
+import { ExpandIcon, XIcon } from "@/components/ui/icons";
 import { artifactsText } from "@/i18n/messages/artifacts";
 import { workText } from "@/i18n/messages/work";
 import { resourceId } from "@/lib/api/client";
@@ -46,9 +46,9 @@ export function QuizPanel({ artifact: name, onClose }: { artifact: string; onClo
             {quiz.take}
           </Link>
         ) : (
-          <IconButton icon={Maximize2} tip={live.openPage} size="sm" href={href} />
+          <IconButton icon={ExpandIcon} tip={live.openPage} size="sm" href={href} />
         )}
-        <IconButton icon={X} tip={sources.close} size="sm" onPress={onClose} />
+        <IconButton icon={XIcon} tip={sources.close} size="sm" onPress={onClose} />
       </div>
       <div className="panel__body wk-body">
         {query.isError ? <ErrorState error={query.error} onRetry={() => void query.refetch()} boxed={false} /> : !a ? <SkeletonRows rows={6} /> : <PanelBody key={a.name} artifact={a} />}

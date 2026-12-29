@@ -1,11 +1,11 @@
 "use client";
 
 import { Button, Description, FieldError, Input, Label, Modal, Radio, RadioGroup, Spinner, TextField } from "@heroui/react";
-import { Check, ExternalLink, KeyRound, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { AppIcon, Callout, List, ListItem, StatusChip, toast } from "@/components/ui";
+import { CheckIcon, ExternalIcon, KeyIcon, ShieldCheckIcon } from "@/components/ui/icons";
 import { ingestionText } from "@/i18n/messages/ingestion";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { textOf, useMessages } from "@/lib/i18n";
@@ -163,7 +163,7 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
               <AppIcon app={appKey(fixed)} size="lg" className="modal__icon" />
             ) : (
               <span className="modal__icon" aria-hidden>
-                <KeyRound />
+                <KeyIcon />
               </span>
             )}
             <div className="grow">
@@ -223,7 +223,7 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
                   />
                 ) : (
                   <div className="acc-note">
-                    <ShieldCheck className="i i-sm" aria-hidden />
+                    <ShieldCheckIcon className="i i-sm" aria-hidden />
                     <span>{current === "connectors/google_drive" ? t.accountDialog.noteFolders({ provider }) : t.accountDialog.noteContent({ provider })}</span>
                   </div>
                 )}
@@ -242,13 +242,13 @@ export function ConnectAccountDialog({ connector: fixed }: { connector?: string 
                 </Button>
                 {current === CONFLUENCE ? (
                   <Button variant="primary" isPending={busy} onPress={() => void go()}>
-                    {busy ? null : <Check className="i" aria-hidden />}
+                    {busy ? null : <CheckIcon className="i" aria-hidden />}
                     {t.accountDialog.verifyConnect}
                   </Button>
                 ) : (
                   <Button variant="primary" isDisabled={!current} onPress={() => void go()}>
                     {t.common.continueWith({ provider })}
-                    <ExternalLink className="i" aria-hidden />
+                    <ExternalIcon className="i" aria-hidden />
                   </Button>
                 )}
               </>
@@ -318,7 +318,7 @@ export function ReconnectDialog({ connection: name }: { connection: string }) {
             <Modal.CloseTrigger aria-label={t.common.close} />
             <Modal.Header>
               <span className="modal__icon modal__icon--default" aria-hidden>
-                <KeyRound />
+                <KeyIcon />
               </span>
               <div className="grow">
                 <Modal.Heading>{t.accountDialog.removed}</Modal.Heading>
@@ -379,7 +379,7 @@ export function ReconnectDialog({ connection: name }: { connection: string }) {
                 </Button>
                 <Button variant="primary" onPress={() => void go()}>
                   {phase === "error" ? t.common.tryAgain : t.common.continueWith({ provider })}
-                  <ExternalLink className="i" aria-hidden />
+                  <ExternalIcon className="i" aria-hidden />
                 </Button>
               </>
             )}

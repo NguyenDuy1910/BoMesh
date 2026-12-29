@@ -2,10 +2,10 @@
 
 import { Checkbox } from "@heroui/react";
 import clsx from "clsx";
-import { Check } from "lucide-react";
 import type { KeyboardEvent, ReactNode, SyntheticEvent } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
+import { CheckIcon } from "@/components/ui/icons";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { relInline } from "@/lib/format";
@@ -150,7 +150,7 @@ export function ResourceRow({
           {status ? <StatusChip kind="doc" value={status} size="sm" /> : null}
           {read ? (
             <span className="res-row__read">
-              <Check className="i i-xs" aria-hidden />
+              <CheckIcon className="i i-xs" aria-hidden />
               {t.row.read}
             </span>
           ) : null}

@@ -2,11 +2,22 @@
 
 import { Dropdown, Header, Label, Separator } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronsUpDown, CircleHelp, CircleX, Command, FileText, LogOut, Moon, Route, Settings, Sun } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { SubmenuPopover } from "@/components/ui/SubmenuPopover";
 import { confirm } from "@/components/ui/Confirm";
+import {
+  ChevronsIcon,
+  CommandIcon,
+  FileTextIcon,
+  HelpIcon,
+  LogoutIcon,
+  MoonIcon,
+  RouteIcon,
+  SettingsIcon,
+  SunIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { shellText } from "@/i18n/messages/shell";
@@ -122,7 +133,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
 
   const coarse = typeof window !== "undefined" && window.matchMedia("(hover: none), (pointer: coarse)").matches;
   const help = [!coarse && "shortcuts", !platform && "tour"].filter(Boolean);
-  const ModeIcon = appearance.dark ? Moon : Sun;
+  const ModeIcon = appearance.dark ? MoonIcon : SunIcon;
 
   // Who you are (opens Preferences), Appearance and Language with their current value, Help, Sign out — Sign out is
   // always visible.
@@ -139,7 +150,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
             {role}
           </span>
         </span>
-        <ChevronsUpDown className="i i-sm" aria-hidden />
+        <ChevronsIcon className="i i-sm" aria-hidden />
       </Dropdown.Trigger>
       <Dropdown.Popover placement="top start" offset={4}>
         <Dropdown.Menu aria-label={t.account.menu}>
@@ -154,7 +165,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
                   {session?.user.email}
                 </span>
               </span>
-              <Settings className="i menu-item__trail" aria-hidden />
+              <SettingsIcon className="i menu-item__trail" aria-hidden />
             </Dropdown.Item>
           </Dropdown.Section>
           <Separator />
@@ -170,7 +181,7 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
             {help.length ? (
               <Dropdown.SubmenuTrigger>
                 <Dropdown.Item id="help" textValue={t.account.help}>
-                  <CircleHelp className="i" aria-hidden />
+                  <HelpIcon className="i" aria-hidden />
                   <Label className="grow">{t.account.help}</Label>
                   <Dropdown.SubmenuIndicator />
                 </Dropdown.Item>
@@ -180,19 +191,19 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
                       <Header>{t.account.help}</Header>
                       {!coarse ? (
                         <Dropdown.Item id="shortcuts" textValue={t.account.shortcuts} onAction={openShortcuts}>
-                          <Command className="i" aria-hidden />
+                          <CommandIcon className="i" aria-hidden />
                           <Label>{t.account.shortcuts}</Label>
                         </Dropdown.Item>
                       ) : null}
                       {!platform ? (
                         <Dropdown.Item id="samples" textValue={t.account.samples} onAction={seeSamples}>
-                          <FileText className="i" aria-hidden />
+                          <FileTextIcon className="i" aria-hidden />
                           <Label>{t.account.samples}</Label>
                         </Dropdown.Item>
                       ) : null}
                       {!platform ? (
                         <Dropdown.Item id="tour" textValue={t.account.tour} onAction={startTour}>
-                          <Route className="i" aria-hidden />
+                          <RouteIcon className="i" aria-hidden />
                           <Label>{t.account.tour}</Label>
                         </Dropdown.Item>
                       ) : null}
@@ -206,12 +217,12 @@ export function AccountMenu({ mode }: { mode: ShellMode }) {
           <Dropdown.Section>
             {!platform && ctx && leaveable ? (
               <Dropdown.Item id="leave" textValue={t.account.leaveItem({ name: ctx.workspace.displayName })} onAction={() => void leave()}>
-                <CircleX className="i" aria-hidden />
+                <XCircleIcon className="i" aria-hidden />
                 <Label>{t.account.leaveItem({ name: ctx.workspace.displayName })}</Label>
               </Dropdown.Item>
             ) : null}
             <Dropdown.Item id="signout" textValue={t.signOut} onAction={onSignOut}>
-              <LogOut className="i" aria-hidden />
+              <LogoutIcon className="i" aria-hidden />
               <Label>{t.signOut}</Label>
             </Dropdown.Item>
           </Dropdown.Section>

@@ -2,7 +2,6 @@
 
 import { Checkbox, Dropdown, Label, Separator, Table } from "@heroui/react";
 import type { Selection, SortDescriptor } from "@heroui/react";
-import { ArrowUp, ChevronsUpDown, MoreHorizontal, X, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 
@@ -10,6 +9,7 @@ import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
 
 import { IconButton } from "./IconButton";
+import { ArrowUpIcon, ChevronsIcon, type IconComponent, MoreIcon, XIcon } from "./icons";
 
 export interface DataTableColumn<T> {
   /** Stable column id (also the sort key). */
@@ -40,7 +40,7 @@ export interface DataTableColumn<T> {
 export interface RowAction {
   id: string;
   label: string;
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Destructive entry (red); confirm it in `onAction`. */
   danger?: boolean;
   isDisabled?: boolean;
@@ -218,9 +218,9 @@ export function DataTable<T>({
                 >
                   {({ sortDirection }) =>
                     column.sortValue ? (
-                      <Table.SortableColumnHeader className="table__sort" sortDirection={sortDirection} indicator={<ArrowUp className="i" aria-hidden />}>
+                      <Table.SortableColumnHeader className="table__sort" sortDirection={sortDirection} indicator={<ArrowUpIcon className="i" aria-hidden />}>
                         {column.header}
-                        {sortDirection ? null : <ChevronsUpDown className="i table__sort-idle" aria-hidden />}
+                        {sortDirection ? null : <ChevronsIcon className="i table__sort-idle" aria-hidden />}
                       </Table.SortableColumnHeader>
                     ) : (
                       column.header
@@ -282,7 +282,7 @@ export function DataTable<T>({
         <div className="bulk-bar" role="toolbar" aria-label={t.bulk.label}>
           <span className="bulk-bar__count">{t.bulk.selected(selected.size)}</span>
           {bulkActions([...selected], clear)}
-          <IconButton icon={X} tip={t.bulk.clearSelection} size="sm" onPress={clear} />
+          <IconButton icon={XIcon} tip={t.bulk.clearSelection} size="sm" onPress={clear} />
         </div>
       ) : null}
     </div>
@@ -301,7 +301,7 @@ export function RowMenu({ actions, tip: tipProp }: { actions: readonly RowAction
   if (!armed) {
     return (
       <IconButton
-        icon={MoreHorizontal}
+        icon={MoreIcon}
         tip={tip}
         size="sm"
         showTip={false}
@@ -314,7 +314,7 @@ export function RowMenu({ actions, tip: tipProp }: { actions: readonly RowAction
   }
   return (
     <Dropdown isOpen={open} onOpenChange={setOpen}>
-      <IconButton icon={MoreHorizontal} tip={tip} size="sm" showTip={false} />
+      <IconButton icon={MoreIcon} tip={tip} size="sm" showTip={false} />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={t.table.rowActions} onAction={(key) => actions.find((a) => a.id === key)?.onAction()} disabledKeys={actions.filter((a) => a.isDisabled).map((a) => a.id)}>
           {actions.map((action, i) => {

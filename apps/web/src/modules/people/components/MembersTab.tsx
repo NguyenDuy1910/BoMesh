@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Dropdown, Header, Label } from "@heroui/react";
-import { Pause, Shield, Users } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -20,6 +19,7 @@ import {
   type DataTableColumn,
   type DataTableSort,
 } from "@/components/ui";
+import { PauseIcon, ShieldIcon, UsersIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
 import { plural, rel } from "@/lib/format";
@@ -187,7 +187,7 @@ export function MembersTab({
         query={{ data: dir && members.data ? members : undefined, isPending: query.isPending || members.isPending, isError: query.isError || members.isError, error: query.error ?? members.error, refetch: () => (query.isError ? query.refetch() : members.refetch()) }}
         skeleton={<SkeletonRows rows={8} />}
         isEmpty={(d) => d.page === 1 && !d.hasNext && (d.rows ?? []).length <= 1 && !filtered}
-        empty={<EmptyState icon={Users} boxed title={t.members.emptyTitle} description={t.members.emptyDescription} />}
+        empty={<EmptyState icon={UsersIcon} boxed title={t.members.emptyTitle} description={t.members.emptyDescription} />}
       >
         {() =>
           !rows.length ? (
@@ -213,7 +213,7 @@ export function MembersTab({
                 <>
                   <Dropdown>
                     <Button variant="ghost" size="sm">
-                      <Shield className="i" aria-hidden />
+                      <ShieldIcon className="i" aria-hidden />
                       {t.members.changeRole}
                     </Button>
                     <Dropdown.Popover placement="top start">
@@ -230,7 +230,7 @@ export function MembersTab({
                     </Dropdown.Popover>
                   </Dropdown>
                   <Button variant="ghost" size="sm" onPress={() => void actions.suspend(pick(ids), clear)}>
-                    <Pause className="i" aria-hidden />
+                    <PauseIcon className="i" aria-hidden />
                     {t.members.suspend}
                   </Button>
                 </>

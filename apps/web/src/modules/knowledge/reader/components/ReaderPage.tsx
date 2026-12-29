@@ -2,7 +2,6 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { ChevronDown, ChevronUp, History, Info, LogIn, Quote, RotateCcw, Search, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -12,6 +11,20 @@ import { Callout } from "@/components/ui/Callout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ErrorState } from "@/components/ui/ErrorState";
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  AskIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  HistoryIcon,
+  InfoIcon,
+  LogInIcon,
+  QuoteIcon,
+  RetryIcon,
+  SearchIcon,
+  ShieldCheckIcon,
+  UserPlusIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { readerText } from "@/i18n/messages/reader";
@@ -102,7 +115,7 @@ function VisitorDocumentView({ resource: r }: { resource: Resource }) {
         <div className="rdr-canvas" id="rdr-scroll">
           <div className="rdr-msg">
             <EmptyState
-              icon={signedIn ? UserPlus : LogIn}
+              icon={signedIn ? UserPlusIcon : LogInIcon}
               title={signedIn ? t.page.joinToRead({ workspace: workspace.displayName ?? "" }) : t.page.signInToRead}
               description={r.summary}
               actions={
@@ -335,7 +348,7 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
   const chips = (
     <>
       {older ? (
-        <StatusChip label={t.page.olderVersion} tone="default" icon={History} size="sm" tooltip={t.page.currentTip({ n: current, date: fmtDate(r.updated) })} />
+        <StatusChip label={t.page.olderVersion} tone="default" icon={HistoryIcon} size="sm" tooltip={t.page.currentTip({ n: current, date: fmtDate(r.updated) })} />
       ) : (
         <TrustChip resource={r} />
       )}
@@ -343,12 +356,12 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
       <DemoChip />
     </>
   );
-  const panels: MenuEntry[] = [{ id: "about", label: t.page.aboutThis, icon: Info, run: () => openPane("about") }];
+  const panels: MenuEntry[] = [{ id: "about", label: t.page.aboutThis, icon: InfoIcon, run: () => openPane("about") }];
   const actions = (
     <>
       {askable ? (
         <Button variant="primary" className="rdr-ask-btn" aria-label={t.askAbout} onPress={() => openAsk("")}>
-          <Sparkles className="i" aria-hidden />
+          <AskIcon className="i" aria-hidden />
           <span>{t.ask}</span>
         </Button>
       ) : null}
@@ -367,7 +380,7 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
   if (steps.length) {
     hits = (
       <div className="rdr-hits" role="status">
-        <Quote className="i i-sm" aria-hidden />
+        <QuoteIcon className="i i-sm" aria-hidden />
         <span className="grow truncate">
           {t.page.citedPassage}
           {where ? (
@@ -379,27 +392,27 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
         {steps.length > 1 ? (
           <>
             <span className="rdr-hits__n num">{`${at + 1} / ${steps.length}`}</span>
-            <IconButton icon={ChevronUp} tip={t.previous} size="sm" onPress={() => setHit((h) => h - 1)} />
-            <IconButton icon={ChevronDown} tip={t.next} size="sm" onPress={() => setHit((h) => h + 1)} />
+            <IconButton icon={ChevronUpIcon} tip={t.previous} size="sm" onPress={() => setHit((h) => h - 1)} />
+            <IconButton icon={ChevronDownIcon} tip={t.next} size="sm" onPress={() => setHit((h) => h + 1)} />
           </>
         ) : null}
-        <IconButton icon={X} tip={t.page.clearHighlights} size="sm" onPress={clear} />
+        <IconButton icon={XIcon} tip={t.page.clearHighlights} size="sm" onPress={clear} />
       </div>
     );
   } else if (highlighting) {
     hits = (
       <div className="rdr-hits" role="status">
-        <Search className="i i-sm" aria-hidden />
+        <SearchIcon className="i i-sm" aria-hidden />
         {/* Whole sentences (preview `hitLabel`), so the localizer can translate them; the query itself is the user's. */}
         <span className="grow truncate">{marks.total ? t.page.matches({ q: query.q }) : t.page.noMatches({ q: query.q })}</span>
         {marks.total > 1 ? <span className="rdr-hits__n num">{`${focusHit + 1} / ${marks.total}`}</span> : null}
         {marks.total > 1 ? (
           <>
-            <IconButton icon={ChevronUp} tip={t.previous} size="sm" onPress={() => setMark((h) => h - 1)} />
-            <IconButton icon={ChevronDown} tip={t.next} size="sm" onPress={() => setMark((h) => h + 1)} />
+            <IconButton icon={ChevronUpIcon} tip={t.previous} size="sm" onPress={() => setMark((h) => h - 1)} />
+            <IconButton icon={ChevronDownIcon} tip={t.next} size="sm" onPress={() => setMark((h) => h + 1)} />
           </>
         ) : null}
-        <IconButton icon={X} tip={t.page.clearHighlights} size="sm" onPress={clear} />
+        <IconButton icon={XIcon} tip={t.page.clearHighlights} size="sm" onPress={clear} />
       </div>
     );
   }
@@ -422,13 +435,13 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
             <>
               {canVerify ? (
                 <Button size="sm" variant="tertiary" onPress={() => void ops.verify(r)}>
-                  <ShieldCheck className="i" aria-hidden />
+                  <ShieldCheckIcon className="i" aria-hidden />
                   {t.page.markVerified}
                 </Button>
               ) : null}
               {outdated && canProcess ? (
                 <Button size="sm" variant="secondary" isPending={process.isPending} onPress={() => process.mutate({ item: r.name, title: r.title })}>
-                  <RotateCcw className="i" aria-hidden />
+                  <RetryIcon className="i" aria-hidden />
                   {r.isPersonal ? t.page.update : t.page.processUpdate}
                 </Button>
               ) : null}
@@ -440,7 +453,7 @@ function Reader({ resource: r, appear }: { resource: Resource; appear?: string }
   const verBanner = older ? (
     <Callout
       tone="accent"
-      icon={History}
+      icon={HistoryIcon}
       title={t.page.viewingVersion({ n: query.v!, date: olderVersion ? fmtDate(olderVersion.createTime) : undefined })}
       description={[olderVersion?.changeSummary, t.page.currentOnly].filter(Boolean).join(" · ")}
       actions={

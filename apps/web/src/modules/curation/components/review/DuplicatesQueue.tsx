@@ -1,8 +1,7 @@
 "use client";
 
-import { Copy } from "lucide-react";
-
 import { EmptyState } from "@/components/ui";
+import { CopyIcon } from "@/components/ui/icons";
 import { reviewText } from "@/i18n/messages/review";
 import { useMessages } from "@/lib/i18n";
 
@@ -15,7 +14,7 @@ export function DuplicatesQueue() {
   return (
     <div className="kh gov">
       <p className="gov-summary">{t.queueHint.duplicates}</p>
-      <EmptyState icon={Copy} tone="success" title={t.duplicates.emptyTitle} description={t.duplicates.emptyDesc} boxed />
+      <EmptyState icon={CopyIcon} tone="success" title={t.duplicates.emptyTitle} description={t.duplicates.emptyDesc} boxed />
     </div>
   );
 }

@@ -95,7 +95,7 @@ a.item:focus-visible, .item--action:has(> .item__body .item__action:focus-visibl
 
 /* Chip — 20 px tall pill; quiet tertiary; outline; status dot. */
 .chip { gap: 4px; line-height: 16px; }
-.chip svg { width: 12px; height: 12px; flex: none; }
+.chip svg { width: 12px; height: 12px; flex: none; stroke: currentColor; stroke-width: 6; }
 .chip--sm { padding: 0 6px; font-size: 11px; }
 .chip--lg { padding: 4px 12px; font-size: 13px; }
 .chip--tertiary:not(.chip--outline) { padding-inline: 0; }
@@ -610,7 +610,7 @@ a.item { cursor: pointer; transition: background-color var(--dur-fast); }
 }
 .tpl:active .tpl-tile { transform: none; box-shadow: none; }
 .tpl-tile__badge { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-md); background: var(--surface); color: var(--tone-fg); box-shadow: 0 1px 2px rgba(16, 24, 20, 0.1); }
-.tpl-tile__icon { width: 16px; height: 16px; stroke-width: 1.75; }
+.tpl-tile__icon { width: 16px; height: 16px; }
 .tpl-tile__label { font-size: var(--text-md); line-height: var(--leading-md); font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .tpl-tile__desc { margin-top: -5px; font-size: var(--text-sm); line-height: var(--leading-sm); color: var(--muted); }
 .tpl--skeleton { pointer-events: none; }
@@ -625,15 +625,15 @@ a.item { cursor: pointer; transition: background-color var(--dur-fast); }
    check, no is a quiet dash, so both answers read at a glance and an empty cell never means "unknown". */
 .tick { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-full); flex: none; vertical-align: middle; }
 .tick--on { background: var(--success-soft); color: var(--success-soft-foreground); }
-.tick--on .i { width: 14px; height: 14px; stroke-width: 2.75; }
+.tick--on .i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 16; }
 .tick--off { color: color-mix(in oklab, var(--muted) 55%, transparent); }
-.tick--off .i { width: 14px; height: 14px; stroke-width: 2.25; }
+.tick--off .i { width: 14px; height: 14px; stroke: currentColor; stroke-width: 8; }
 
 /* Concept tag (ConceptTag, preview `conceptTag()`): a soft chip in its top concept's color with its icon. --tone is the
    stored color, else a stable hashed one (lib/tones.ts); the fallback keeps a tag without either readable. Suggested
    (awaiting review): dashed, with its state after a dot. */
 .concept-tag { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; height: 22px; padding: 0 8px 0 6px; border-radius: var(--radius-full); background: color-mix(in oklab, var(--tone, var(--muted)) 13%, transparent); color: color-mix(in oklab, var(--tone, var(--muted)) 74%, var(--foreground)); font-size: var(--text-xs); line-height: var(--leading-xs); font-weight: var(--weight-medium); white-space: nowrap; text-decoration: none; }
-.concept-tag .i { width: 12px; height: 12px; stroke-width: 2; flex: none; }
+.concept-tag .i { width: 12px; height: 12px; stroke: currentColor; stroke-width: 6; flex: none; }
 .concept-tag__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 a.concept-tag:hover { background: color-mix(in oklab, var(--tone, var(--muted)) 21%, transparent); }
 a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -653,19 +653,21 @@ a.concept-tag:focus-visible { outline: 2px solid var(--focus); outline-offset: 1
 .ws-mark--logo { background: var(--default); color: transparent; }
 /* The whole logo, never cropped (the server stores it square; an older or odd-shaped one is letterboxed on the tile). */
 .ws-mark__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.file-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-lg); font-size: 9px; font-weight: 700; letter-spacing: 0.02em; flex: none; background: var(--fi-bg); color: var(--fi-fg); }
-.file-icon--sm { width: 24px; height: 24px; font-size: 7px; border-radius: 6px; }
-.file-icon--lg { width: 40px; height: 40px; font-size: 10px; border-radius: var(--radius-xl); }
-.file-icon--pdf { --fi-bg: var(--danger-soft); --fi-fg: var(--danger-soft-foreground); }
-.file-icon--doc { --fi-bg: color-mix(in oklab, oklch(62% 0.16 255) 15%, transparent); --fi-fg: oklch(50% 0.15 255); }
-.file-icon--sheet { --fi-bg: var(--success-soft); --fi-fg: var(--success-soft-foreground); }
-.file-icon--slide { --fi-bg: var(--warning-soft); --fi-fg: var(--warning-soft-foreground); }
-.file-icon--text { --fi-bg: var(--default); --fi-fg: var(--muted); }
+/* A solid sheet in the format's colour; the box keeps rows aligned. */
+.file-icon { display: inline-grid; place-items: center; flex: none; width: 32px; height: 32px; color: var(--fi-fg); }
+.file-icon > svg { width: 84%; height: 84%; }
+.file-icon--sm { width: 24px; height: 24px; }
+.file-icon--lg { width: 40px; height: 40px; }
+.file-icon--pdf { --fi-fg: var(--danger-soft-foreground); }
+.file-icon--doc { --fi-fg: oklch(50% 0.15 255); }
+.file-icon--sheet { --fi-fg: var(--success-soft-foreground); }
+.file-icon--slide { --fi-fg: var(--warning-soft-foreground); }
+.file-icon:is(.file-icon--text, .file-icon--image, .file-icon--archive) { --fi-fg: var(--muted); }
 [data-theme="dark"] .file-icon--doc { --fi-fg: oklch(78% 0.11 255); }
 .app-icon { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-lg); background: var(--surface); box-shadow: inset 0 0 0 1px var(--border); flex: none; }
 .app-icon--lg { width: 40px; height: 40px; border-radius: var(--radius-xl); }
 .app-icon--sm { width: 24px; height: 24px; border-radius: 6px; }
-.app-icon__lucide { color: var(--muted); stroke-width: 1.75; }
+.app-icon__glyph { color: var(--muted); }
 .app-icon__ink { fill: var(--foreground); }
 
 /* Switch row */

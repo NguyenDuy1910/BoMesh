@@ -2,10 +2,10 @@
 
 import { Button, buttonVariants } from "@heroui/react";
 import clsx from "clsx";
-import { Link as LinkIcon, Lock, Pencil } from "lucide-react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
 
+import { LinkIcon, LockIcon, PencilIcon } from "@/components/ui/icons";
 import { StatusChip } from "@/components/ui/StatusChip";
 import { toast } from "@/components/ui/Toast";
 import { readerText } from "@/i18n/messages/reader";
@@ -71,7 +71,7 @@ export function AboutPane({ resource: r, canEdit, revisions, viewing, current, o
     ),
     owner && r.base && (
       <NextLink key="access" href={`/studio/collections/${resourceId(r.base.id)}?tab=access`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
-        <Lock className="i" aria-hidden />
+        <LockIcon className="i" aria-hidden />
         {t.manageAccess}
       </NextLink>
     ),
@@ -84,7 +84,7 @@ export function AboutPane({ resource: r, canEdit, revisions, viewing, current, o
         extra={
           canEdit ? (
             <Button size="sm" variant="ghost" aria-label={t.editDetails} onPress={() => openEditDetails(r.name)}>
-              <Pencil className="i" aria-hidden />
+              <PencilIcon className="i" aria-hidden />
               {t.edit}
             </Button>
           ) : null

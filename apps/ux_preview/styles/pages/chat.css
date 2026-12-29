@@ -269,7 +269,7 @@
 .chat-sources { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
 .chat-source { display: inline-flex; align-items: center; gap: 6px; max-width: 280px; height: 28px; padding: 0 10px 0 4px; border-radius: var(--radius-full); font-size: 12px; font-weight: 500; color: var(--foreground); background: var(--surface-secondary); transition: background-color var(--dur-fast); }
 .chat-source:hover { background: var(--default); }
-.chat-source .file-icon--sm { width: 20px; height: 20px; font-size: 6px; }
+.chat-source .file-icon--sm { width: 20px; height: 20px; }
 .chat-source__ns { display: inline-flex; gap: 2px; flex: none; }
 .chat-source__n { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: var(--radius-full); background: var(--evidence); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Next steps are actions: their own labelled row of secondary buttons. */

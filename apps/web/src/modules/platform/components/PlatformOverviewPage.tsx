@@ -1,9 +1,8 @@
 "use client";
 
-import { CircleCheck } from "lucide-react";
-
 import { AdminHeader, AdminSkeleton, Block, Lines, Panel, Stats, type Line } from "@/components/admin";
 import { EmptyState, ErrorState, LinkButton, Page, SkeletonRows } from "@/components/ui";
+import { CheckCircleIcon } from "@/components/ui/icons";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { platformOpsText } from "@/i18n/messages/platform-ops";
 import { fmtCompact, fmtNum, fmtUsd } from "@/lib/format";
@@ -88,7 +87,7 @@ export function PlatformOverviewPage() {
           <div className="adm-row adm-row--main">
             <TokensByDay daily={summary.data.dailyUsages ?? []} resetTime={summary.data.resetTime} />
             <Panel title={t.attention} flush>
-              {unread ? <ErrorState error={unread.error} onRetry={() => void unread.refetch()} compact /> : !known ? <SkeletonRows rows={3} /> : lines.length ? <Lines items={lines} /> : <EmptyState icon={CircleCheck} tone="success" compact title={t.nothing} />}
+              {unread ? <ErrorState error={unread.error} onRetry={() => void unread.refetch()} compact /> : !known ? <SkeletonRows rows={3} /> : lines.length ? <Lines items={lines} /> : <EmptyState icon={CheckCircleIcon} tone="success" compact title={t.nothing} />}
             </Panel>
           </div>
           <Block title={t.topWorkspaces} actions={use.length > TOP ? <LinkButton href="/p/usage">{t.seeAll}</LinkButton> : undefined}>

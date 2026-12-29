@@ -2,9 +2,9 @@
 
 import { Dropdown, Header, Label, Separator } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronsUpDown, Layers, LayoutGrid } from "lucide-react";
 import { useRouter } from "next/navigation";
 
+import { ArrowLeftIcon, ChevronsIcon, GridIcon, LayersIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { WorkspaceMark } from "@/components/ui/WorkspaceMark";
 import { shellText } from "@/i18n/messages/shell";
@@ -80,7 +80,7 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
     <>
       {platform ? (
         <span className="ws-mark ws-mark--console" aria-hidden>
-          <Layers className="i i-sm" />
+          <LayersIcon className="i i-sm" />
         </span>
       ) : (
         <WorkspaceMark name={name} logo={ctx?.workspace.logoUri} size={24} />
@@ -100,7 +100,7 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
     <Dropdown>
       <Dropdown.Trigger className="ws-switch" aria-label={t.trigger({ name })}>
         {ident}
-        <ChevronsUpDown className="i i-sm" aria-hidden />
+        <ChevronsIcon className="i i-sm" aria-hidden />
       </Dropdown.Trigger>
       <Dropdown.Popover placement="bottom start" offset={4}>
         <Dropdown.Menu aria-label={m.nav.workspaces}>
@@ -123,18 +123,18 @@ export function WorkspaceMenu({ mode }: { mode: ShellMode }) {
               {operator ? (
                 platform ? (
                   <Dropdown.Item id="back" textValue={t.back} onAction={() => router.push(LANDING_PATH)}>
-                    <ArrowLeft className="i" aria-hidden />
+                    <ArrowLeftIcon className="i" aria-hidden />
                     <Label>{t.back}</Label>
                   </Dropdown.Item>
                 ) : (
                   <Dropdown.Item id="platform" textValue={PLATFORM_CONSOLE.label(m)} onAction={() => router.push(PLATFORM_CONSOLE.href)}>
-                    <Layers className="i" aria-hidden />
+                    <LayersIcon className="i" aria-hidden />
                     <Label>{PLATFORM_CONSOLE.label(m)}</Label>
                   </Dropdown.Item>
                 )
               ) : null}
               <Dropdown.Item id="all" textValue={t.all} onAction={() => router.push("/workspaces")}>
-                <LayoutGrid className="i" aria-hidden />
+                <GridIcon className="i" aria-hidden />
                 <Label>{t.all}</Label>
               </Dropdown.Item>
             </Dropdown.Section>

@@ -2,10 +2,10 @@
 
 import { Button, Spinner } from "@heroui/react";
 import clsx from "clsx";
-import { Check, CircleAlert, Pencil, PenLine, RefreshCw, Square } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { confirm, IconButton, StatusChip, toast } from "@/components/ui";
+import { AlertCircleIcon, CheckIcon, PencilIcon, RefreshIcon, StopIcon } from "@/components/ui/icons";
 import { flowText } from "@/i18n/messages/flow";
 import { workText } from "@/i18n/messages/work";
 import { announce } from "@/lib/announce";
@@ -118,7 +118,7 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
         <div className="quiz-page__head">
           <div className="quiz-page__lead">
             <p className="quiz-live__now">
-              {generating || held === "pen" ? <Spinner size="sm" aria-hidden /> : finished ? <Check className="i i-sm" aria-hidden /> : interrupted ? <CircleAlert className="i i-sm" aria-hidden /> : <Square className="i i-sm" aria-hidden />}
+              {generating || held === "pen" ? <Spinner size="sm" aria-hidden /> : finished ? <CheckIcon className="i i-sm" aria-hidden /> : interrupted ? <AlertCircleIcon className="i i-sm" aria-hidden /> : <StopIcon className="i i-sm" aria-hidden />}
               <span>{line}</span>
             </p>
             <p className="quiz-live__frame">
@@ -132,7 +132,7 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
             {written ? <KeyToggle shown={shown} onChange={setShown} /> : null}
             {generating || finished ? null : (
               <Button size="sm" variant="primary" isPending={busy} isDisabled={!!open} onPress={() => void attempt(goOn, t.goOnFailed)}>
-                <Pencil className="i" aria-hidden />
+                <PencilIcon className="i" aria-hidden />
                 {t.goOn}
               </Button>
             )}
@@ -176,7 +176,7 @@ export function QuizCanvas({ artifact: a, onHold }: { artifact: Artifact; onHold
       {follow ? (
         <div className="quiz-live__follow">
           <Button size="sm" variant="secondary" onPress={follow}>
-            <PenLine className="i" aria-hidden />
+            <PencilIcon className="i" aria-hidden />
             {t.follow}
           </Button>
         </div>
@@ -220,7 +220,7 @@ function EmptyPlace({ question: q, n, generating, next, locked, onAsk }: { quest
               {t.failed}
             </p>
             <Button size="sm" variant="ghost" isDisabled={locked} onPress={onAsk}>
-              <RefreshCw className="i" aria-hidden />
+              <RefreshIcon className="i" aria-hidden />
               {t.retry}
             </Button>
           </>
@@ -263,8 +263,8 @@ function Place({ question: q, n, generating, shown, locked, writing, form, onEdi
         <span className="quiz-q__n">{n}</span>
         <div className="quiz-q__text">{writing || <MathText text={q.question.q} />}</div>
         <div className="quiz-q__acts" role="group" aria-label={`${quiz.question} ${n}`} translate="yes">
-          <IconButton icon={Pencil} tip={quiz.edit} size="sm" onPress={onEdit} isDisabled={locked} />
-          <IconButton icon={RefreshCw} tip={quiz.regenerate} size="sm" onPress={onAsk} isDisabled={locked || q.again} />
+          <IconButton icon={PencilIcon} tip={quiz.edit} size="sm" onPress={onEdit} isDisabled={locked} />
+          <IconButton icon={RefreshIcon} tip={quiz.regenerate} size="sm" onPress={onAsk} isDisabled={locked || q.again} />
         </div>
       </div>
       <AnsweredQuestion question={q.question} shown={shown} />

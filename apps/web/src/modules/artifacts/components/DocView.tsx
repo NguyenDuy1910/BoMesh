@@ -2,7 +2,6 @@
 
 import { Button, Tooltip } from "@heroui/react";
 import clsx from "clsx";
-import { Bold, Heading, Italic, List as ListIcon, Undo2 } from "lucide-react";
 import { createElement, useEffect, useMemo, useRef, type ReactNode } from "react";
 import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -10,6 +9,7 @@ import remarkGfm from "remark-gfm";
 import { artifactsText } from "@/i18n/messages/artifacts";
 import { useMessages } from "@/lib/i18n";
 import { ErrorState, SkeletonRows } from "@/components/ui";
+import { BoldIcon, HeadingIcon, ItalicIcon, ListIcon, UndoIcon } from "@/components/ui/icons";
 import { DocumentRenderer } from "@/modules/knowledge/content/DocumentRenderer";
 import type { ContentNode } from "@/modules/knowledge/content/api";
 import { useContentWindows } from "@/modules/knowledge/content/queries";
@@ -154,11 +154,11 @@ export function StructureDiff({ item, before, after }: { item: string; before: V
 
 /** Editor toolbar; `label` is the tool's key in the editor catalog. */
 const TOOLS = [
-  { cmd: "bold", label: "bold", icon: Bold },
-  { cmd: "italic", label: "italic", icon: Italic },
-  { cmd: "formatBlock", arg: "<h3>", label: "heading", icon: Heading },
+  { cmd: "bold", label: "bold", icon: BoldIcon },
+  { cmd: "italic", label: "italic", icon: ItalicIcon },
+  { cmd: "formatBlock", arg: "<h3>", label: "heading", icon: HeadingIcon },
   { cmd: "insertUnorderedList", label: "bulletedList", icon: ListIcon },
-  { cmd: "undo", label: "undo", icon: Undo2 },
+  { cmd: "undo", label: "undo", icon: UndoIcon },
 ] as const;
 
 export interface DocEditorHandle {

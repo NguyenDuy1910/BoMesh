@@ -3,12 +3,12 @@
 import { Button } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ChevronRight, Maximize2, RotateCcw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useShowWorkSteps } from "@/components/shell/preferences";
 import { IconButton } from "@/components/ui/IconButton";
+import { ChevronRightIcon, ExpandIcon, RetryIcon, XIcon } from "@/components/ui/icons";
 import { SelectionToolbar } from "@/components/ui/SelectionToolbar";
 import { toast } from "@/components/ui/Toast";
 import { chatText } from "@/i18n/messages/chat";
@@ -152,7 +152,7 @@ export function AskPanel({ going, ask, docs, space, placeholder, conversation, o
         <div key={row.key} className="chat-stopped">
           <span>{t.thread.unanswered}</span>
           <Button variant="ghost" size="sm" isDisabled={busy} onPress={() => void send({ message: row.text, replaceFromMessage: row.question })}>
-            <RotateCcw className="i" aria-hidden />
+            <RetryIcon className="i" aria-hidden />
             {t.thread.answerNow}
           </Button>
         </div>
@@ -184,7 +184,7 @@ export function AskPanel({ going, ask, docs, space, placeholder, conversation, o
           {going?.title ?? t.ask.title}
         </h2>
         <IconButton
-          icon={wide ? ChevronRight : Maximize2}
+          icon={wide ? ChevronRightIcon : ExpandIcon}
           tip={wide ? t.ask.narrower : t.ask.wider}
           size="sm"
           className="ask-panel__wide"
@@ -193,7 +193,7 @@ export function AskPanel({ going, ask, docs, space, placeholder, conversation, o
             setWide(!wide);
           }}
         />
-        <IconButton icon={X} tip={t.ask.close} size="sm" onPress={onClose} />
+        <IconButton icon={XIcon} tip={t.ask.close} size="sm" onPress={onClose} />
       </header>
       <div className="chat-scroll" ref={scroller}>
         <div className="chat-thread">

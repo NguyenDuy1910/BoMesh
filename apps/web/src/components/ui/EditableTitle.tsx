@@ -1,11 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertCircle, Pencil } from "lucide-react";
 import { useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
+
+import { AlertCircleIcon, PencilIcon } from "./icons";
 
 export interface EditableTitleProps {
   value: string;
@@ -85,7 +86,7 @@ export function EditableTitle({ value, onCommit, label: labelProp, as: Tag = "h2
           <span className="etitle__text" translate={value ? "no" : undefined}>
             {value || emptyText}
           </span>
-          <Pencil className="etitle__pen" aria-hidden />
+          <PencilIcon className="etitle__pen" aria-hidden />
           <span className="sr-only">{label}</span>
         </button>
       </Tag>
@@ -116,7 +117,7 @@ export function EditableTitle({ value, onCommit, label: labelProp, as: Tag = "h2
       </Tag>
       {error ? (
         <div className="field-error etitle__err" id={errId} role="alert">
-          <AlertCircle className="i" aria-hidden />
+          <AlertCircleIcon className="i" aria-hidden />
           <span>{error}</span>
         </div>
       ) : null}

@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, FieldError, Label, TextArea, TextField } from "@heroui/react";
-import { Check, CircleX, Pencil, Quote, Send } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { FileIcon } from "@/components/ui";
+import { CheckIcon, PencilIcon, QuoteIcon, SendIcon, XCircleIcon } from "@/components/ui/icons";
 import { curationText } from "@/i18n/messages/curation";
 import { useMessages } from "@/lib/i18n";
 import { KnowledgeModal } from "@/modules/knowledge/components/KnowledgeModal";
@@ -75,7 +75,7 @@ function DecideForm({ request, onClose, onSubmit }: { request: DecideRequest; on
       isOpen
       onClose={onClose}
       size="md"
-      icon={changes ? Pencil : CircleX}
+      icon={changes ? PencilIcon : XCircleIcon}
       tone={changes ? "warning" : "danger"}
       title={changes ? d.changesTitle : n > 1 ? d.declineManyTitle(n) : d.declineTitle}
       description={desc}
@@ -86,7 +86,7 @@ function DecideForm({ request, onClose, onSubmit }: { request: DecideRequest; on
             {t.common.cancel}
           </Button>
           <Button variant={changes ? "primary" : "danger"} onPress={submit}>
-            {changes ? <Send className="i" aria-hidden /> : <CircleX className="i" aria-hidden />}
+            {changes ? <SendIcon className="i" aria-hidden /> : <XCircleIcon className="i" aria-hidden />}
             {changes ? d.send : n > 1 ? d.declineN(n) : d.decline}
           </Button>
         </>
@@ -111,7 +111,7 @@ function DecideForm({ request, onClose, onSubmit }: { request: DecideRequest; on
         </div>
         {QUICK_REPLIES[request.mode].map((q) => {
           const on = text.trim() === q;
-          const Icon = on ? Check : Quote;
+          const Icon = on ? CheckIcon : QuoteIcon;
           return (
             <button key={q} type="button" className="cur-quick__opt" aria-pressed={on} onClick={() => quick(q)}>
               <Icon className="i i-sm" aria-hidden />

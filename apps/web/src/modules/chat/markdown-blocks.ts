@@ -17,7 +17,6 @@ import { jsx, jsxs } from "react/jsx-runtime";
 import { toJsxRuntime, type Components } from "hast-util-to-jsx-runtime";
 import { urlAttributes } from "html-url-attributes";
 import Link from "next/link";
-import { Check, Copy, Info, Sparkles, TriangleAlert, type LucideIcon } from "lucide-react";
 import { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -26,6 +25,7 @@ import remarkRehype from "remark-rehype";
 import remend, { type RemendOptions } from "remend";
 import { unified, type PluggableList, type Processor } from "unified";
 
+import { AlertIcon, CheckIcon, CopyIcon, type IconComponent, InfoIcon, LightbulbIcon } from "@/components/ui/icons";
 import { chatText } from "@/i18n/messages/chat";
 import { useMessages } from "@/lib/i18n";
 
@@ -151,14 +151,14 @@ function Pre({ children, node: _node, ...props }: HTMLAttributes<HTMLPreElement>
       "div",
       { className: "chat-code__head" },
       h("span", { className: "chat-code__lang" }, language ?? t.markdown.code),
-      h("button", { type: "button", className: "chat-code__copy", disabled: locked, "aria-disabled": locked || undefined, onClick: copy }, h(copied ? Check : Copy, { className: "i i-sm", "aria-hidden": true }), copied ? t.common.copied : t.common.copy),
+      h("button", { type: "button", className: "chat-code__copy", disabled: locked, "aria-disabled": locked || undefined, onClick: copy }, h(copied ? CheckIcon : CopyIcon, { className: "i i-sm", "aria-hidden": true }), copied ? t.common.copied : t.common.copy),
     ),
     h("pre", { ref: pre, ...props }, children),
   );
 }
 
 /** A GitHub alert (`> [!WARNING]`): a callout with its kind's title (preview `.chat-callout`). */
-const CALLOUT_ICONS = { note: Info, tip: Sparkles, important: Info, warning: TriangleAlert, caution: TriangleAlert } satisfies Record<string, LucideIcon>;
+const CALLOUT_ICONS = { note: InfoIcon, tip: LightbulbIcon, important: InfoIcon, warning: AlertIcon, caution: AlertIcon } satisfies Record<string, IconComponent>;
 type CalloutKind = keyof typeof CALLOUT_ICONS;
 function Callout({ children, ...props }: HTMLAttributes<HTMLElement> & { node?: unknown }) {
   const t = useMessages(chatText);

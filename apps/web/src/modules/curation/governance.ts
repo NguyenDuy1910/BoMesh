@@ -1,5 +1,5 @@
-import { CircleDashed, Clock, StickyNote, Tag, User, type LucideIcon } from "lucide-react";
 
+import { CircleDashedIcon, ClockIcon, type IconComponent, NoteIcon, TagIcon, UserIcon } from "@/components/ui/icons";
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { textOf } from "@/lib/i18n";
 import type { Concept, Item } from "@/modules/knowledge/api";
@@ -34,8 +34,8 @@ const hasIssue = (item: Item, kind: string) => issues(item).some((i) => i.kind =
 export type ReasonKey = "expired" | "never";
 
 /** The label reads the active language at each access (`./liveText`). */
-export const REASONS: Readonly<Record<ReasonKey, { label: string; icon: LucideIcon; rank: number }>> = liveEntries(
-  { expired: { icon: Clock, rank: 0 }, never: { icon: CircleDashed, rank: 1 } },
+export const REASONS: Readonly<Record<ReasonKey, { label: string; icon: IconComponent; rank: number }>> = liveEntries(
+  { expired: { icon: ClockIcon, rank: 0 }, never: { icon: CircleDashedIcon, rank: 1 } },
   ["label"],
   (k) => ({ label: textOf(curationCoreText).reasons[k] }),
 );
@@ -71,8 +71,8 @@ export function reviewEntries(pool: readonly Resource[]): ReviewEntry[] {
 export type GapKey = "concept" | "owner" | "summary";
 
 /** The label reads the active language at each access (`./liveText`); the empty state names what's missing. */
-export const GAPS: Readonly<Record<GapKey, { label: string; icon: LucideIcon }>> = liveEntries(
-  { concept: { icon: Tag }, owner: { icon: User }, summary: { icon: StickyNote } },
+export const GAPS: Readonly<Record<GapKey, { label: string; icon: IconComponent }>> = liveEntries(
+  { concept: { icon: TagIcon }, owner: { icon: UserIcon }, summary: { icon: NoteIcon } },
   ["label"],
   (k) => ({ label: textOf(curationCoreText).gaps[k] }),
 );

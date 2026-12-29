@@ -1,10 +1,25 @@
 "use client";
 
 import { Button, Dropdown, Input, Label, Skeleton, TextArea, TextField } from "@heroui/react";
-import { ArrowLeft, Check, Download, Eye, EyeOff, FileText, Pencil, Plus, RefreshCw, Send, Trash2, TriangleAlert, Users, X } from "lucide-react";
 import { useState, type FormEvent } from "react";
 
 import { Callout, confirm, ErrorState, IconButton, SkeletonRows, Tip, toast } from "@/components/ui";
+import {
+  AlertIcon,
+  ArrowLeftIcon,
+  CheckIcon,
+  DownloadIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FileTextIcon,
+  PencilIcon,
+  PlusIcon,
+  RefreshIcon,
+  SendIcon,
+  TrashIcon,
+  UsersIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { ApiError, errorMessage } from "@/lib/api/client";
 import { plural } from "@/lib/format";
@@ -36,7 +51,7 @@ export function QuizActions({ artifact: a, canEdit, space, actions }: WorkViewPr
   };
   return (
     <Button variant="primary" onPress={() => void publish()} isDisabled={a.state !== "ACTIVE"}>
-      <Send className="i" aria-hidden />
+      <SendIcon className="i" aria-hidden />
       {t.publishTo({ space: space.displayName })}
     </Button>
   );
@@ -65,7 +80,7 @@ export function QuizView({ fresh, ...props }: WorkViewProps & { fresh?: boolean 
 /** Sources the reader cannot open now withhold the quiz (its text and its paper alike). */
 function HiddenQuiz() {
   const w = useMessages(workText);
-  return <Callout tone="warning" icon={TriangleAlert} title={w.quiz.hiddenTitle} description={w.hiddenText} />;
+  return <Callout tone="warning" icon={AlertIcon} title={w.quiz.hiddenTitle} description={w.hiddenText} />;
 }
 
 /** Taking the quiz from its paper; a new revision of the paper starts a new attempt. */
@@ -195,7 +210,7 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
       {onBack ? (
         <div className="quiz-edit-bar">
           <Button id="quiz-edit-back" size="sm" variant={fresh ? "primary" : "ghost"} className={fresh ? undefined : "button--muted"} onPress={onBack}>
-            {fresh ? null : <ArrowLeft className="i" aria-hidden />}
+            {fresh ? null : <ArrowLeftIcon className="i" aria-hidden />}
             {fresh ? t.take : t.backToQuiz}
           </Button>
         </div>
@@ -204,14 +219,14 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
         <div className="quiz-status">
           {published ? (
             <>
-              <Users className="i i-sm" aria-hidden />
+              <UsersIcon className="i i-sm" aria-hidden />
               <span>
                 {t.publishedToLead} <span translate="no">{space?.displayName}</span>
               </span>
             </>
           ) : (
             <>
-              <EyeOff className="i i-sm" aria-hidden />
+              <EyeOffIcon className="i i-sm" aria-hidden />
               <span>{t.draftStatus}</span>
             </>
           )}
@@ -242,15 +257,15 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
           <div className="quiz-page__tools">
             <KeyToggle shown={shown} onChange={setShown} />
             <Dropdown>
-              <IconButton icon={Download} tip={t.download} size="sm" />
+              <IconButton icon={DownloadIcon} tip={t.download} size="sm" />
               <Dropdown.Popover placement="bottom end">
                 <Dropdown.Menu aria-label={t.download} onAction={(key) => void actions.download(String(key) as DownloadFormat)}>
                   <Dropdown.Item id="word" textValue={w.item.downloadWord}>
-                    <FileText className="i" aria-hidden />
+                    <FileTextIcon className="i" aria-hidden />
                     <Label>{w.item.downloadWord}</Label>
                   </Dropdown.Item>
                   <Dropdown.Item id="pdf" textValue={w.item.downloadPdf}>
-                    <Download className="i" aria-hidden />
+                    <DownloadIcon className="i" aria-hidden />
                     <Label>{w.item.downloadPdf}</Label>
                   </Dropdown.Item>
                 </Dropdown.Menu>
@@ -276,15 +291,15 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
                     <MathText text={q.q} />
                   </div>
                   <div className="quiz-q__acts" translate="yes">
-                    <IconButton icon={Pencil} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
+                    <IconButton icon={PencilIcon} tip={t.edit} size="sm" onPress={() => open(q)} isDisabled={!!edit || generating} />
                     <IconButton
-                      icon={RefreshCw}
+                      icon={RefreshIcon}
                       tip={t.regenerate}
                       size="sm"
                       onPress={() => setReplacing(replacing === q.id ? null : q.id)}
                       isDisabled={!!edit || !!busy || generating}
                     />
-                    <IconButton icon={Trash2} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
+                    <IconButton icon={TrashIcon} tip={t.remove} size="sm" onPress={() => void remove(i)} isDisabled={!!edit || generating} />
                   </div>
                 </div>
                 <AnsweredQuestion question={q} shown={shown} />
@@ -304,7 +319,7 @@ function StaffView({ artifact: a, space, actions, questions, onBack, fresh }: Wo
       {edit ? null : (
         <div className="quiz-add">
           <Button variant="tertiary" onPress={() => open(null)} isDisabled={generating}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.addQuestion}
           </Button>
         </div>
@@ -333,7 +348,7 @@ export function KeyToggle({ shown, onChange }: { shown: boolean; onChange: (show
   const t = useMessages(workText).quiz;
   return (
     <Button size="sm" variant="ghost" onPress={() => onChange(!shown)}>
-      {shown ? <EyeOff className="i" aria-hidden /> : <Eye className="i" aria-hidden />}
+      {shown ? <EyeOffIcon className="i" aria-hidden /> : <EyeIcon className="i" aria-hidden />}
       {shown ? t.hideKey : t.showKey}
     </Button>
   );
@@ -354,7 +369,7 @@ export function AnsweredQuestion({ question: q, shown }: { question: Pick<QuizQu
             </span>
             {j === answer ? (
               <span className="quiz-key__tag" translate="yes">
-                <Check className="i i-sm" aria-hidden />
+                <CheckIcon className="i i-sm" aria-hidden />
                 {t.correct}
               </span>
             ) : null}
@@ -392,7 +407,7 @@ export function ReplaceForm({ onSubmit, onCancel }: { onSubmit: (note: string) =
           {t.cancel}
         </Button>
         <Button variant="primary" type="submit">
-          <RefreshCw className="i" aria-hidden />
+          <RefreshIcon className="i" aria-hidden />
           {t.replaceGo}
         </Button>
       </div>
@@ -430,7 +445,7 @@ export function QuestionEditor({ initial, index, onSave, onCancel }: { initial: 
                   aria-label={t.markAnswer(QUIZ_KEYS[j])}
                   onClick={() => onChange({ ...e, answer: j })}
                 >
-                  {e.answer === j ? <Check className="i i-sm" aria-hidden /> : QUIZ_KEYS[j]}
+                  {e.answer === j ? <CheckIcon className="i i-sm" aria-hidden /> : QUIZ_KEYS[j]}
                 </button>
               </Tip>
               <TextField
@@ -456,7 +471,7 @@ export function QuestionEditor({ initial, index, onSave, onCancel }: { initial: 
       </TextField>
       {e.err ? (
         <div className="field-error" role="alert">
-          <X className="i" aria-hidden />
+          <XIcon className="i" aria-hidden />
           <span>{e.err}</span>
         </div>
       ) : null}

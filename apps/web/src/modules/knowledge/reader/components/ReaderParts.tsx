@@ -2,7 +2,6 @@
 
 import { Button, buttonVariants } from "@heroui/react";
 import clsx from "clsx";
-import { CircleAlert, Clock, Download, File, FileText, Info, LoaderCircle, Lock, Play, RotateCcw, X } from "lucide-react";
 import NextLink from "next/link";
 import { Fragment, useEffect, useState, type ReactNode, type RefObject } from "react";
 
@@ -10,6 +9,19 @@ import { PageChrome } from "@/components/shell/page-chrome";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
+import {
+  AlertCircleIcon,
+  ClockIcon,
+  DownloadIcon,
+  FileBlankIcon,
+  FileTextIcon,
+  InfoIcon,
+  LoaderIcon,
+  LockIcon,
+  PlayIcon,
+  RetryIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { SectionTabs } from "@/components/ui/SectionTabs";
 import { readerText } from "@/i18n/messages/reader";
 import { relInline, fmtDateTime } from "@/lib/format";
@@ -183,7 +195,7 @@ export function Rail({ tabs, tab = "", onTab, title, onClose, bodyRef, children 
           ) : (
             <h2 className="rdr-rail__title">{title}</h2>
           )}
-          <IconButton icon={X} tip={t.parts.closePanel} size="sm" onPress={onClose} />
+          <IconButton icon={XIcon} tip={t.parts.closePanel} size="sm" onPress={onClose} />
         </div>
         <div className="rdr-rail__body" id="rdr-rail-body" ref={bodyRef}>
           {children}
@@ -242,7 +254,7 @@ export function Unavailable({
       <PageChrome crumbs={[{ label: msg.nav.knowledge, href: "/knowledge" }, { label: t.parts.unavailableCrumb }]} />
       <div className="rdr-msg">
         <EmptyState
-          icon={locked ? Lock : File}
+          icon={locked ? LockIcon : FileBlankIcon}
           title={title ?? t.parts.unavailable}
           description={description ?? t.parts.unavailableDesc}
           actions={
@@ -280,7 +292,7 @@ export function ProcessingNote({ resource: r, error, canProcess, processing, onP
   const doc = r.item.document;
   const state = doc?.contentState === "FAILED" ? "FAILED" : doc?.indexingState;
   if (state === "SUCCEEDED" || state === "OUTDATED") return null;
-  const action = (label: string, Icon: typeof Play) =>
+  const action = (label: string, Icon: typeof PlayIcon) =>
     canProcess ? (
       <Button size="sm" variant="ghost" onPress={onProcess} isPending={processing}>
         <Icon className="i" aria-hidden />
@@ -299,19 +311,19 @@ export function ProcessingNote({ resource: r, error, canProcess, processing, onP
   );
   switch (state) {
     case "RUNNING":
-      return note(<LoaderCircle className="i i-sm spin" aria-hidden />, t.running, t.runningDesc);
+      return note(<LoaderIcon className="i i-sm spin" aria-hidden />, t.running, t.runningDesc);
     case "UNSUPPORTED":
-      return note(<Info className="i i-sm" aria-hidden />, t.unsupported, t.unsupportedDesc);
+      return note(<InfoIcon className="i i-sm" aria-hidden />, t.unsupported, t.unsupportedDesc);
     case "FAILED":
       return note(
-        <CircleAlert className="i i-sm" aria-hidden />,
+        <AlertCircleIcon className="i i-sm" aria-hidden />,
         t.failed,
         canProcess ? error || t.failedDesc : t.askOwner({ error: error || t.failedDesc, collection: r.base?.displayName || t.itsCollection }),
-        action(text.retry, RotateCcw),
+        action(text.retry, RetryIcon),
         "danger",
       );
     default:
-      return note(<Clock className="i i-sm" aria-hidden />, t.pending, t.pendingDesc, action(r.isPersonal ? t.makeSearchable : t.process, Play));
+      return note(<ClockIcon className="i i-sm" aria-hidden />, t.pending, t.pendingDesc, action(r.isPersonal ? t.makeSearchable : t.process, PlayIcon));
   }
 }
 
@@ -320,7 +332,7 @@ export function NothingToShow({ title, description, actions }: { title?: string;
   const t = useMessages(readerText);
   return (
     <div className="doc-state">
-      <EmptyState icon={FileText} title={title ?? t.parts.nothingToShow} description={description ?? t.parts.nothingToShowDesc} actions={actions} />
+      <EmptyState icon={FileTextIcon} title={title ?? t.parts.nothingToShow} description={description ?? t.parts.nothingToShowDesc} actions={actions} />
     </div>
   );
 }
@@ -332,7 +344,7 @@ export function CutNotice({ children, onDownload }: { children: ReactNode; onDow
     <p className="doc-gap doc-gap--action">
       <span>{children}</span>
       <Button size="sm" variant="ghost" onPress={onDownload}>
-        <Download className="i" aria-hidden />
+        <DownloadIcon className="i" aria-hidden />
         {t.download}
       </Button>
     </p>

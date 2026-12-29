@@ -283,7 +283,7 @@
 .quiz-opt:has(input[aria-disabled="true"]) { cursor: auto; }
 .quiz-opt:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus), 0 0 0 4px var(--focus-halo); }
 .quiz-opt__key { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: var(--radius-lg); background: var(--default); color: var(--foreground); font-size: var(--text-sm); font-weight: var(--weight-semibold); transition: background-color 150ms, color 150ms; }
-.quiz-opt__key > .i { width: 16px; height: 16px; stroke-width: 2.75; }
+.quiz-opt__key > .i { width: 16px; height: 16px; stroke: currentColor; stroke-width: 16; }
 .quiz-opt.is-picked { box-shadow: inset 0 0 0 1.5px var(--accent); background: color-mix(in oklab, var(--accent) 4%, var(--surface)); }
 .quiz-opt.is-picked .quiz-opt__key { background: var(--accent); color: var(--accent-foreground); }
 /* Checked: the fill says which, the letter turns into a tick or a cross; no heavy outline, and the rest step back. */
@@ -396,7 +396,7 @@
 .qnav__q[aria-current="true"] { outline: 2px solid var(--foreground); outline-offset: 2px; }
 .qnav__q:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .qnav__mark { position: absolute; top: -4px; right: -4px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: var(--radius-full); background: var(--muted); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); }
-.qnav__mark svg { width: 9px; height: 9px; stroke-width: 3.5; }
+.qnav__mark svg { width: 9px; height: 9px; stroke: currentColor; stroke-width: 20; }
 .qnav__q.is-wrong .qnav__mark { background: var(--danger-soft-foreground); }
 .qnav__q.is-flagged .qnav__mark { background: var(--warning-soft-foreground); }
 /* The countdown: quiet, hideable; the last five minutes it stays and turns to the warning tone, its words unchanged. */

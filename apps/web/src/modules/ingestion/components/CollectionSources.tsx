@@ -1,9 +1,9 @@
 "use client";
 
-import { ChevronRight, Plug } from "lucide-react";
 import { useMemo } from "react";
 
 import { EmptyState, Gate, List, ListItem, SkeletonRows } from "@/components/ui";
+import { ChevronRightIcon, PlugIcon } from "@/components/ui/icons";
 import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { resourceId } from "@/lib/api/client";
 import { relInline } from "@/lib/format";
@@ -43,7 +43,7 @@ export function CollectionSources({ collection }: { collection: string }) {
 
   const empty = (
     <EmptyState
-      icon={Plug}
+      icon={PlugIcon}
       boxed
       title={t.common.noSources}
       description={manage ? t.collectionSources.emptyManage : t.collectionSources.emptyView}
@@ -72,7 +72,7 @@ export function CollectionSources({ collection }: { collection: string }) {
               titleExtra={<SourceStatusChip source={s} syncs={syncs} size="sm" />}
               description={sourceLine(s, t)}
               meta={<span translate="no">{scopeText(s)}</span>}
-              actions={manage ? <ChevronRight className="i muted" aria-hidden /> : undefined}
+              actions={manage ? <ChevronRightIcon className="i muted" aria-hidden /> : undefined}
               onPress={manage ? () => set({ open: resourceId(s.name), focus: null, sync: null }) : undefined}
               label={sourceName(s)}
             />

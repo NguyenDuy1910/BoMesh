@@ -2,11 +2,11 @@
 
 import { Button, FieldError, Input, Label, TextArea, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Archive, Check, ClipboardList, Link as LinkIcon, MoreHorizontal, Pencil, Plus, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { ChoiceGroup, Disclosure, FormSection, ItemIcon, List, ListItem, SaveBar, Segmented, SkeletonRows, SwitchRow, confirm, toast } from "@/components/ui";
+import { ArchiveIcon, CheckIcon, ClipboardIcon, LinkIcon, MoreIcon, PencilIcon, PlusIcon, TrashIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage } from "@/lib/api/client";
 import { fmtNum, plural } from "@/lib/format";
@@ -201,14 +201,14 @@ function SettingsForm({ view, linked }: { view: SpaceView; linked: string[] }) {
             <div className="card sp-danger">
               <div className="card__header">
                 <span className="item-icon item-icon--danger" aria-hidden>
-                  <Archive className="i" />
+                  <ArchiveIcon className="i" />
                 </span>
                 <div className="grow">
                   <h3 className="card__title">{t.settings.archiveSpace}</h3>
                   <p className="card__description">{t.settings.archiveCardDesc}</p>
                 </div>
                 <Button variant="danger-soft" onPress={() => void archive()}>
-                  <Archive aria-hidden />
+                  <ArchiveIcon aria-hidden />
                   {t.settings.archive}
                 </Button>
               </div>
@@ -252,7 +252,7 @@ function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] |
 
   const add = canCreate ? (
     <Button variant="tertiary" onPress={() => setEditing({})}>
-      <Plus aria-hidden />
+      <PlusIcon aria-hidden />
       {t.settings.newRequestType}
     </Button>
   ) : null;
@@ -265,7 +265,7 @@ function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] |
             {types.map((rt) => (
               <ListItem
                 key={rt.name}
-                lead={<ItemIcon icon={ClipboardList} size="sm" />}
+                lead={<ItemIcon icon={ClipboardIcon} size="sm" />}
                 title={rt.displayName}
                 contentTitle
                 description={[slaWords(slaDays(rt)), plural(rt.fields?.length ?? 0, "field"), rt.rules?.length ? plural(rt.rules.length, "validation rule") : ""].filter(Boolean).join(" · ")}
@@ -275,13 +275,13 @@ function RequestTypes({ view, types }: { view: SpaceView; types: RequestType[] |
                       <Menu
                         label={t.settings.optionsFor({ name: rt.displayName ?? "" })}
                         nodes={[
-                          ...(canEdit ? [{ id: "edit", label: t.common.edit, icon: Pencil, run: () => setEditing({ type: rt }) }] : []),
+                          ...(canEdit ? [{ id: "edit", label: t.common.edit, icon: PencilIcon, run: () => setEditing({ type: rt }) }] : []),
                           ...(canEdit && canDelete ? [{ sep: "1" }] : []),
-                          ...(canDelete ? [{ id: "delete", label: t.common.delete, icon: Trash2, danger: true, run: () => void remove(rt) }] : []),
+                          ...(canDelete ? [{ id: "delete", label: t.common.delete, icon: TrashIcon, danger: true, run: () => void remove(rt) }] : []),
                         ]}
                       >
                         <Button isIconOnly size="sm" variant="ghost" aria-label={t.settings.optionsFor({ name: rt.displayName ?? "" })} className="button--muted">
-                          <MoreHorizontal aria-hidden />
+                          <MoreIcon aria-hidden />
                         </Button>
                       </Menu>
                     </span>
@@ -352,7 +352,7 @@ function RequestTypeDialog({ view, type, onClose }: { view: SpaceView; type?: Re
       onClose={onClose}
       guard={busy}
       size="md"
-      icon={ClipboardList}
+      icon={ClipboardIcon}
       title={type ? t.settings.editRequestType : t.settings.newRequestType}
       description={t.settings.requestTypeDesc}
       footer={
@@ -361,7 +361,7 @@ function RequestTypeDialog({ view, type, onClose }: { view: SpaceView; type?: Re
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
-            {type ? <Check aria-hidden /> : <Plus aria-hidden />}
+            {type ? <CheckIcon aria-hidden /> : <PlusIcon aria-hidden />}
             {type ? t.common.saveChanges : t.settings.addRequestType}
           </Button>
         </>

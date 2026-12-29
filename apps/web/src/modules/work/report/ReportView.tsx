@@ -3,11 +3,22 @@
 import { Button, Drawer, Spinner } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { BookOpenCheck, Check, Copy, Download, Eye, List as ListIcon, Pencil, Sparkles, Square, TriangleAlert, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Callout, IconButton, LinkButton, Segmented, SkeletonRows, toast } from "@/components/ui";
+import {
+  AlertIcon,
+  CheckIcon,
+  CopyIcon,
+  DownloadIcon,
+  EyeIcon,
+  ListChecksIcon,
+  ListIcon,
+  PencilIcon,
+  StopIcon,
+  XIcon,
+} from "@/components/ui/icons";
 import { flowText } from "@/i18n/messages/flow";
 import { reportText } from "@/i18n/messages/report";
 import { uiText } from "@/i18n/messages/ui";
@@ -50,13 +61,13 @@ export function ReportActions(view: WorkViewProps) {
         value={ui.view}
         onChange={(next) => set({ view: next })}
         options={[
-          { value: "write", label: t.write, icon: Pencil },
-          { value: "print", label: t.printView, icon: Eye },
+          { value: "write", label: t.write, icon: PencilIcon },
+          { value: "print", label: t.printView, icon: EyeIcon },
         ]}
         className="rp-viewswitch"
       />
       <Button variant={view.space && view.canEdit ? "secondary" : "primary"} onPress={() => set({ download: true })}>
-        <Download className="i" aria-hidden />
+        <DownloadIcon className="i" aria-hidden />
         {t.download}
       </Button>
       <DraftActions {...view} />
@@ -77,7 +88,7 @@ function SaveLine({ state, doc, canEdit }: { state: DocState; doc: ReportDoc; ca
   return (
     <span className="rp-saved" aria-live="polite">
       <span className="rp-saved__state" hidden={status !== "saved"}>
-        <Check className="i i-sm" aria-hidden />
+        <CheckIcon className="i i-sm" aria-hidden />
         {t.save.saved}
       </span>
       <span className="rp-saved__state" hidden={failed || status === "saved"}>
@@ -86,7 +97,7 @@ function SaveLine({ state, doc, canEdit }: { state: DocState; doc: ReportDoc; ca
       </span>
       {failed ? (
         <span className="rp-saved__state">
-          <TriangleAlert className="i i-sm is-bad" aria-hidden />
+          <AlertIcon className="i i-sm is-bad" aria-hidden />
           <span title={state.error ?? undefined}>{t.save.failed}</span>
           {status === "failed" ? (
             <LinkButton size="sm" onPress={() => void doc.flush()}>
@@ -140,7 +151,7 @@ function SaveNotices({ state, doc }: { state: DocState; doc: ReportDoc }) {
                     .catch((error: unknown) => toast(errorMessage(error), { tone: "danger" }))
                 }
               >
-                <Copy className="i" aria-hidden />
+                <CopyIcon className="i" aria-hidden />
                 {t.save.copy}
               </Button>
               <Button size="sm" variant="ghost" onPress={doc.dismissKept}>
@@ -484,7 +495,7 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
   const continueWriting =
     isOwner && unwritten > 0 && !busy ? (
       <Button size="sm" variant="primary" onPress={() => void run("Write: empty")}>
-        <Sparkles className="i" aria-hidden />
+        <PencilIcon className="i" aria-hidden />
         {t.run.continue}
       </Button>
     ) : null;
@@ -521,7 +532,7 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
                   {!liveStep && !target && progress.total ? <span className="rp-run__count">· {t.run.count({ done: progress.written, total: progress.total })}</span> : null}
                   {isOwner && operation && !watched.done ? (
                     <Button size="sm" variant="secondary" onPress={() => void stop()} isPending={stopping}>
-                      <Square className="i" aria-hidden />
+                      <StopIcon className="i" aria-hidden />
                       {stopping ? t.run.stopping : t.run.stop}
                     </Button>
                   ) : null}
@@ -540,7 +551,7 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
                 actions={
                   <>
                     {continueWriting}
-                    {isOwner ? <IconButton icon={X} tip={t.save.dismiss} size="sm" onPress={dismissFailure} /> : null}
+                    {isOwner ? <IconButton icon={XIcon} tip={t.save.dismiss} size="sm" onPress={dismissFailure} /> : null}
                   </>
                 }
               />
@@ -575,12 +586,12 @@ export function ReportView({ artifact: a, canEdit: isOwner, space, actions, flus
                     {t.bar.contents}
                   </Button>
                   <Button variant="ghost" size="sm" aria-haspopup="dialog" onPress={() => setUi({ drawer: "panel", tab: "check" })}>
-                    <BookOpenCheck className="i" aria-hidden />
+                    <ListChecksIcon className="i" aria-hidden />
                     {t.bar.check}
                     {review.checks.length ? <span className="tabs__badge">{review.checks.length}</span> : null}
                   </Button>
                   <Button variant="primary" size="sm" onPress={() => setUi({ download: true })}>
-                    <Download className="i" aria-hidden />
+                    <DownloadIcon className="i" aria-hidden />
                     {t.download}
                   </Button>
                 </div>

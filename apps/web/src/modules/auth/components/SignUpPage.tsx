@@ -1,11 +1,11 @@
 "use client";
 
 import { Alert, Button, Checkbox, Description, FieldError, Form, Input, Label, TextField } from "@heroui/react";
-import { AlertCircle } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 
 import { LinkButton, toast } from "@/components/ui";
+import { AlertCircleIcon } from "@/components/ui/icons";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { ApiError, errorMessage, fieldMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -192,7 +192,7 @@ export function SignUpPage() {
           </Checkbox>
           {errors.terms ? (
             <div className="field-error" id="su-terms-err" role="alert">
-              <AlertCircle className="i" aria-hidden />
+              <AlertCircleIcon className="i" aria-hidden />
               <span>{errors.terms}</span>
             </div>
           ) : null}

@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, Tooltip } from "@heroui/react";
-import { Minus, Plus } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { MinusIcon, PlusIcon } from "@/components/ui/icons";
 import { readerText } from "@/i18n/messages/reader";
 import { useMessages } from "@/lib/i18n";
 
@@ -85,14 +85,14 @@ function PagedViewer({ format, count, bar, scrollRef, children }: Required<Pick<
             {format === "slide" ? t.slideOf({ n: shown, count }) : t.pageOf({ n: shown, count })}
           </span>
           <div className="doc-viewer__zoom" role="group" aria-label={t.zoom}>
-            <IconButton icon={Minus} tip={t.zoomOut} size="sm" isDisabled={zi <= 0} onPress={() => setZoom(ZOOMS[Math.max(0, zi - 1)]!)} />
+            <IconButton icon={MinusIcon} tip={t.zoomOut} size="sm" isDisabled={zi <= 0} onPress={() => setZoom(ZOOMS[Math.max(0, zi - 1)]!)} />
             <Tooltip>
               <Button variant="ghost" size="sm" className="doc-viewer__pct num" onPress={() => setZoom(1)}>
                 {`${Math.round(zoom * 100)}%`}
               </Button>
               <Tooltip.Content>{t.resetZoom}</Tooltip.Content>
             </Tooltip>
-            <IconButton icon={Plus} tip={t.zoomIn} size="sm" isDisabled={zi >= ZOOMS.length - 1} onPress={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)]!)} />
+            <IconButton icon={PlusIcon} tip={t.zoomIn} size="sm" isDisabled={zi >= ZOOMS.length - 1} onPress={() => setZoom(ZOOMS[Math.min(ZOOMS.length - 1, zi + 1)]!)} />
           </div>
         </div>
       ) : null}

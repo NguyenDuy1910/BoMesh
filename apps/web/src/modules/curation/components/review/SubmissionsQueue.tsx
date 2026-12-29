@@ -2,11 +2,11 @@
 
 import { Button, Checkbox } from "@heroui/react";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, CircleX } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { BulkBar, ErrorState, FileIcon, NoMatches, Pager, SearchInput, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import { CheckIcon, XCircleIcon } from "@/components/ui/icons";
 import { curationCoreText } from "@/i18n/messages/curation-core";
 import { reviewText } from "@/i18n/messages/review";
 import { resourceId } from "@/lib/api/client";
@@ -583,11 +583,11 @@ export function SubmissionsQueue({ kb: initialKb, done }: { kb: string; done: Re
       </div>
       <BulkBar count={n} onClear={() => setSelected(new Set())}>
         <Button variant="ghost" size="sm" onPress={() => openDecide("decline", views.filter((v) => picked.includes(v.name)))}>
-          <CircleX className="i" aria-hidden />
+          <XCircleIcon className="i" aria-hidden />
           {t.submissions.declineMenu}
         </Button>
         <Button variant="secondary" size="sm" onPress={bulkApprove}>
-          <Check className="i" aria-hidden />
+          <CheckIcon className="i" aria-hidden />
           {t.submissions.approve}
         </Button>
       </BulkBar>

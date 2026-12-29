@@ -2,9 +2,9 @@
 
 import { Modal } from "@heroui/react";
 import clsx from "clsx";
-import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { IconComponent } from "@/components/ui/icons";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { useMessages } from "@/lib/i18n";
 
@@ -15,7 +15,7 @@ export interface KnowledgeModalProps {
   /** Muted line under the title (preview modal `desc`). */
   description?: ReactNode;
   /** Icon tile that names the action at a glance (preview modal `icon`). */
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Icon tile tone (preview modal `tone`, default accent). */
   tone?: "accent" | "success" | "warning" | "danger" | "default";
   /** sm 380 · md 440 · lg 600 px (preview modal sizes). */

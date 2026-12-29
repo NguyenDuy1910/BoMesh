@@ -1,10 +1,10 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { ArrowRight, Lock } from "lucide-react";
 import { useState } from "react";
 
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ArrowRightIcon, LockIcon } from "@/components/ui/icons";
 import { List, ListItem } from "@/components/ui/List";
 import { browseText } from "@/i18n/messages/browse";
 import { relInline } from "@/lib/format";
@@ -24,7 +24,7 @@ export function LockedCollection({ base }: { base: Item }) {
   const owners = ownersLabel(base);
   return (
     <EmptyState
-      icon={Lock}
+      icon={LockIcon}
       boxed
       compact
       title={mine.data ? t.requestSent : t.notShared({ name: base.displayName ?? "" })}
@@ -41,16 +41,16 @@ export function LockedNote({ bases }: { bases: readonly Item[] }) {
   return (
     <>
       <button type="button" className="cat-locked" onClick={() => setOpen(true)}>
-        <Lock className="i i-sm" aria-hidden />
+        <LockIcon className="i i-sm" aria-hidden />
         <span>{t.locked.note}</span>
-        <ArrowRight className="i i-sm" aria-hidden />
+        <ArrowRightIcon className="i i-sm" aria-hidden />
       </button>
       <KnowledgeModal
         isOpen={open}
         onClose={() => setOpen(false)}
         size="md"
         title={t.locked.title}
-        icon={Lock}
+        icon={LockIcon}
         description={t.locked.description}
         footer={
           <Button variant="ghost" onPress={() => setOpen(false)}>

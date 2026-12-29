@@ -1,10 +1,10 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { ExternalLink } from "lucide-react";
 
 import { Meter } from "@/components/admin";
 import { StatusChip, type Tone } from "@/components/ui";
+import { ExternalIcon } from "@/components/ui/icons";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { fmtDate, fmtUsd, relInline } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -76,7 +76,7 @@ export function ProviderCard({ provider: p }: { provider: AiProvider }) {
           <span>{p.checkTime ? t.checked(relInline(p.checkTime)) : null}</span>
           {p.consoleUri ? (
             <a className={buttonVariants({ size: "sm", variant: "secondary" })} href={p.consoleUri} target="_blank" rel="noreferrer">
-              <ExternalLink className="i" aria-hidden />
+              <ExternalIcon className="i" aria-hidden />
               {t.billing}
             </a>
           ) : null}

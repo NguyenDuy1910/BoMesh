@@ -2,10 +2,10 @@
 
 import { Button } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Send } from "lucide-react";
 import { useState } from "react";
 
 import { FileIcon } from "@/components/ui/FileIcon";
+import { SendIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { libraryText } from "@/i18n/messages/library";
 import { errorMessage } from "@/lib/api/client";
@@ -57,7 +57,7 @@ export function ShareFileDialog({ resource, onClose }: { resource: Resource; onC
             {t.cancel}
           </Button>
           <Button variant="primary" onPress={() => void send()} isPending={busy}>
-            <Send className="i" aria-hidden />
+            <SendIcon className="i" aria-hidden />
             {t.send}
           </Button>
         </>

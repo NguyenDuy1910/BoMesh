@@ -2,10 +2,10 @@
 
 import { Button, Chip, ColorSwatchPicker, Drawer, Label, Slider, type Color } from "@heroui/react";
 import clsx from "clsx";
-import { Check, Monitor, Moon, Palette, RefreshCw, Settings, Sun } from "lucide-react";
 import { type CSSProperties } from "react";
 
 import { Disclosure } from "@/components/ui/Disclosure";
+import { CheckIcon, MonitorIcon, MoonIcon, PaletteIcon, RefreshIcon, SettingsIcon, SunIcon } from "@/components/ui/icons";
 import { Segmented } from "@/components/ui/Segmented";
 import { toast } from "@/components/ui/Toast";
 import { shellText } from "@/i18n/messages/shell";
@@ -97,7 +97,7 @@ function ThemeCard({ theme, on, dark, featured = false }: { theme: NamedTheme; o
       )}
       {on && (
         <span className="theme-card__check">
-          <Check className="i" aria-hidden />
+          <CheckIcon className="i" aria-hidden />
         </span>
       )}
     </button>
@@ -132,9 +132,9 @@ function Controls() {
           value={mode}
           onChange={setMode}
           options={[
-            { value: "light", label: t.light, icon: Sun },
-            { value: "dark", label: t.dark, icon: Moon },
-            { value: "system", label: t.system, icon: Monitor },
+            { value: "light", label: t.light, icon: SunIcon },
+            { value: "dark", label: t.dark, icon: MoonIcon },
+            { value: "system", label: t.system, icon: MonitorIcon },
           ]}
         />
       </div>
@@ -142,7 +142,7 @@ function Controls() {
         <span className="label">{t.theme}</span>
         <div className="stack gap-8">
           {featured ? <ThemeCard theme={featured} on={look.theme === featured.id} dark={dark} featured /> : null}
-          <Disclosure icon={Palette} title={t.moreThemes} summary={current ? current.label : t.themeCount(others.length)} defaultOpen={Boolean(current)}>
+          <Disclosure icon={PaletteIcon} title={t.moreThemes} summary={current ? current.label : t.themeCount(others.length)} defaultOpen={Boolean(current)}>
             <div className="theme-gallery">
               {others.map((t) => (
                 <ThemeCard key={t.id} theme={t} on={look.theme === t.id} dark={dark} />
@@ -152,7 +152,7 @@ function Controls() {
         </div>
       </div>
       <Disclosure
-        icon={Settings}
+        icon={SettingsIcon}
         title={t.customize}
         summary={isCustom ? t.custom : `${accentOf(look).label} · ${RADII.find((r) => r.id === look.radius)?.label ?? ""} · ${fontById(look.font).label}`}
         defaultOpen={isCustom}
@@ -276,7 +276,7 @@ export function AppearanceDrawer() {
             <div className="drawer__footer-start row gap-8">
               {isDefaultLook ? null : (
                 <Button variant="ghost" onPress={reset}>
-                  <RefreshCw className="i" aria-hidden />
+                  <RefreshIcon className="i" aria-hidden />
                   {t.appearanceDrawer.resetTo({ name: themeLabel(DEFAULT_LOOK) })}
                 </Button>
               )}

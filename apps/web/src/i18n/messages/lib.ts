@@ -39,6 +39,7 @@ const vi = {
     base: { none: "Trung tính", subtle: "Nhẹ nhàng", default: "Phủ màu", rich: "Đậm" },
     radius: { none: "Không có", sm: "Nhỏ", md: "Vừa", lg: "Lớn", xl: "Rất lớn" },
     font: {
+      hanken: "Hanken Grotesk",
       google: "Google Sans",
       inter: "Inter",
       vietnam: "Be Vietnam Pro",
@@ -252,6 +253,7 @@ export const libText = defineMessages(vi, {
     base: { none: "Neutral", subtle: "Subtle", default: "Tinted", rich: "Rich" },
     radius: { none: "None", sm: "Small", md: "Medium", lg: "Large", xl: "Extra large" },
     font: {
+      hanken: "Hanken Grotesk",
       google: "Google Sans",
       inter: "Inter",
       vietnam: "Be Vietnam Pro",

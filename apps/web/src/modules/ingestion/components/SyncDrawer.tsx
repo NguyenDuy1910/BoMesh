@@ -2,10 +2,19 @@
 
 import { Button, Card, Spinner } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { CircleCheck, CircleX, Clock, History, RotateCcw, Square, TriangleAlert, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 
 import { Callout, EmptyState, FileIcon, List, ListItem, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import {
+  AlertIcon,
+  CheckCircleIcon,
+  ClockIcon,
+  HistoryIcon,
+  type IconComponent,
+  RetryIcon,
+  StopIcon,
+  XCircleIcon,
+} from "@/components/ui/icons";
 import { ingestionText, type IngestionText } from "@/i18n/messages/ingestion";
 import { fmtDateTime, fmtDuration, fmtNum } from "@/lib/format";
 import { serverText, useMessages } from "@/lib/i18n";
@@ -27,7 +36,7 @@ interface Step {
   ms?: number;
 }
 
-const STEP_ICON: Record<Exclude<StepState, "active">, LucideIcon> = { done: CircleCheck, warn: TriangleAlert, failed: CircleX, pending: Clock, stopped: Square };
+const STEP_ICON: Record<Exclude<StepState, "active">, IconComponent> = { done: CheckCircleIcon, warn: AlertIcon, failed: XCircleIcon, pending: ClockIcon, stopped: StopIcon };
 
 /**
  * The steps of a sync, from what the API reports: a sync finds and registers
@@ -91,7 +100,7 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
   if (!sync) {
     return (
       <Sheet isOpen onClose={close} title={query.isError ? t.sync.notFound : t.sync.title}>
-        {query.isError ? <EmptyState icon={History} title={t.sync.gone} /> : <SkeletonRows rows={5} />}
+        {query.isError ? <EmptyState icon={HistoryIcon} title={t.sync.gone} /> : <SkeletonRows rows={5} />}
       </Sheet>
     );
   }
@@ -160,7 +169,7 @@ export function SyncDrawer({ param, connections, actions }: { param: string | nu
             </Button>
             {manage && failures.length ? (
               <Button variant="primary" isDisabled={syncing} onPress={() => void retry()}>
-                <RotateCcw className="i" aria-hidden />
+                <RetryIcon className="i" aria-hidden />
                 {t.sync.retryFailed}
               </Button>
             ) : null}

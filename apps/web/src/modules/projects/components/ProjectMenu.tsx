@@ -1,10 +1,10 @@
 "use client";
 
 import { Dropdown, Label, Separator } from "@heroui/react";
-import { MoreHorizontal, Pencil, Trash2 } from "lucide-react";
 import type { Key } from "react";
 
 import { IconButton } from "@/components/ui/IconButton";
+import { MoreIcon, PencilIcon, TrashIcon } from "@/components/ui/icons";
 import { projectsText } from "@/i18n/messages/projects";
 import { useMessages } from "@/lib/i18n";
 
@@ -36,16 +36,16 @@ export function ProjectMenu({ project, conversationCount, label, size = "sm", cl
   };
   return (
     <Dropdown>
-      <IconButton icon={MoreHorizontal} tip={name} size={size} showTip={false} className={className} />
+      <IconButton icon={MoreIcon} tip={name} size={size} showTip={false} className={className} />
       <Dropdown.Popover placement="bottom end">
         <Dropdown.Menu aria-label={name} onAction={onAction}>
           <Dropdown.Item id="rename" textValue={t.common.rename}>
-            <Pencil className="i" aria-hidden />
+            <PencilIcon className="i" aria-hidden />
             <Label>{t.common.rename}</Label>
           </Dropdown.Item>
           <Separator />
           <Dropdown.Item id="delete" textValue={t.menu.deleteProject} variant="danger">
-            <Trash2 className="i" aria-hidden />
+            <TrashIcon className="i" aria-hidden />
             <Label>{t.menu.deleteProject}</Label>
           </Dropdown.Item>
         </Dropdown.Menu>

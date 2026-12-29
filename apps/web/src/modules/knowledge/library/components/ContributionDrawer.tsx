@@ -1,7 +1,6 @@
 "use client";
 
 import { Button, Drawer, FieldError, Label, TextArea, TextField } from "@heroui/react";
-import { CircleAlert, File as FileGlyph, FileText, Send, Undo2, Upload, X } from "lucide-react";
 import NextLink from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -10,6 +9,7 @@ import { Callout } from "@/components/ui/Callout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
+import { AlertCircleIcon, FileBlankIcon, FileTextIcon, SendIcon, UndoIcon, UploadIcon, XIcon } from "@/components/ui/icons";
 import { SkeletonRows } from "@/components/ui/SkeletonRows";
 import type { Messages } from "@/i18n/messages";
 import { libraryText } from "@/i18n/messages/library";
@@ -45,7 +45,7 @@ export function ContributionDrawer({ id, onClose }: { id: string; onClose: () =>
                 <Drawer.Heading>{t.drawer.missing}</Drawer.Heading>
               </Drawer.Header>
               <Drawer.Body>
-                <EmptyState icon={FileGlyph} title={t.drawer.missingTitle} description={t.drawer.missingDesc} compact />
+                <EmptyState icon={FileBlankIcon} title={t.drawer.missingTitle} description={t.drawer.missingDesc} compact />
               </Drawer.Body>
             </>
           ) : (
@@ -139,19 +139,19 @@ function Panel({ contribution: c, onClose }: { contribution: Contribution; onClo
                 })
               }
             >
-              <Undo2 className="i" aria-hidden />
+              <UndoIcon className="i" aria-hidden />
               {t.drawer.withdraw}
             </Button>
           </div>
         ) : null}
         {revising ? (
           <Button variant="primary" isPending={busy} onPress={() => void resubmit()}>
-            <Send className="i" aria-hidden />
+            <SendIcon className="i" aria-hidden />
             {t.drawer.resubmit}
           </Button>
         ) : (
           <Button variant={v.published ? "primary" : "secondary"} onPress={() => router.push(`/doc/${resourceId(v.published?.name ?? c.item)}`)}>
-            <FileText className="i" aria-hidden />
+            <FileTextIcon className="i" aria-hidden />
             {t.open}
           </Button>
         )}
@@ -219,14 +219,14 @@ function ReviseForm({
               </span>
               {problem ? (
                 <span className="field-error">
-                  <CircleAlert className="i" aria-hidden />
+                  <AlertCircleIcon className="i" aria-hidden />
                   <span>{problem}</span>
                 </span>
               ) : (
                 <span className="t-xs muted">{fmtSize(file.size)}</span>
               )}
             </span>
-            <IconButton icon={X} tip={t.revise.removeFile} size="sm" onPress={() => setFile(null)} />
+            <IconButton icon={XIcon} tip={t.revise.removeFile} size="sm" onPress={() => setFile(null)} />
           </div>
         ) : (
           <>
@@ -240,7 +240,7 @@ function ReviseForm({
                   })
                 }
               >
-                <Upload className="i" aria-hidden />
+                <UploadIcon className="i" aria-hidden />
                 {t.revise.chooseFile}
               </Button>
             </div>

@@ -2,12 +2,12 @@
 
 import { Autocomplete, Button, Description, FieldError, Input, Label, ListBox, SearchField, Select, TextArea, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, FileText, Pencil, SlidersHorizontal, Tag, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Disclosure } from "@/components/ui/Disclosure";
 import { FileIcon } from "@/components/ui/FileIcon";
 import { IconButton } from "@/components/ui/IconButton";
+import { CheckIcon, FileTextIcon, PencilIcon, SlidersIcon, TagIcon, XIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { knowledgeText } from "@/i18n/messages/knowledge";
 import { errorMessage } from "@/lib/api/client";
@@ -273,7 +273,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
       size="lg"
       guard={busy}
       title={tx.editDetails.title}
-      icon={Pencil}
+      icon={PencilIcon}
       description={tx.editDetails.description}
       footerStart={tx.editDetails.footer}
       footer={
@@ -282,7 +282,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
             {tx.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void save()} isPending={busy}>
-            <Check className="i" aria-hidden />
+            <CheckIcon className="i" aria-hidden />
             {tx.editDetails.save}
           </Button>
         </>
@@ -315,7 +315,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
         </TextField>
         <div className="stack gap-8">
           {schemes.length ? (
-            <Disclosure title={tx.common.classification} icon={Tag} summary={<span translate="no">{conceptSummary}</span>} defaultOpen={attention}>
+            <Disclosure title={tx.common.classification} icon={TagIcon} summary={<span translate="no">{conceptSummary}</span>} defaultOpen={attention}>
               <div className="res-schemes">
                 {schemes.map((s) => (
                   <div key={s.name} className="res-scheme">
@@ -337,7 +337,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
             </Disclosure>
           ) : null}
           {factsOffered ? (
-            <Disclosure title={tx.facts.title} icon={FileText} summary={<span translate="no">{factSummary}</span>} onOpenChange={(o: boolean) => o && setFactsOpen(true)}>
+            <Disclosure title={tx.facts.title} icon={FileTextIcon} summary={<span translate="no">{factSummary}</span>} onOpenChange={(o: boolean) => o && setFactsOpen(true)}>
               <div className="kn-form res-facts-form">
                 <div className="grid cols-2 res-more">
                   <TextField value={number} onChange={setNumber} maxLength={128} isDisabled={busy}>
@@ -392,7 +392,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
                                 <span className="grow truncate" translate="no">
                                   {titleOf(name)}
                                 </span>
-                                <IconButton icon={X} tip={tx.common.remove({ name: titleOf(name) })} size="sm" onPress={() => setSupersedes(supersedes.filter((x) => x !== name))} isDisabled={busy} />
+                                <IconButton icon={XIcon} tip={tx.common.remove({ name: titleOf(name) })} size="sm" onPress={() => setSupersedes(supersedes.filter((x) => x !== name))} isDisabled={busy} />
                               </li>
                             );
                           })}
@@ -428,7 +428,7 @@ function EditDetailsForm({ item, isOpen, onClose }: { item: Item; isOpen: boolea
               </div>
             </Disclosure>
           ) : null}
-          <Disclosure title={tx.editDetails.languageAndOwner} icon={SlidersHorizontal} summary={moreSummary}>
+          <Disclosure title={tx.editDetails.languageAndOwner} icon={SlidersIcon} summary={moreSummary}>
             <div className="grid cols-2 res-more">
               <Select value={lang} onChange={(v) => setLang(String(v))} isDisabled={busy}>
                 <Label>{tx.common.language}</Label>

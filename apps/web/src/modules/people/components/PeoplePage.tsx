@@ -1,12 +1,12 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Link, Plus, UserPlus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AdminHeader } from "@/components/admin";
 import { Page, toast } from "@/components/ui";
+import { LinkIcon, PlusIcon, UserPlusIcon } from "@/components/ui/icons";
 import { peopleText } from "@/i18n/messages/people";
 import { resourceId } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -84,22 +84,22 @@ export function PeoplePage() {
     tab === "members" && can("members.create") ? (
       <>
         <Button variant="ghost" onPress={() => setInviting(true)}>
-          <Link className="i" aria-hidden />
+          <LinkIcon className="i" aria-hidden />
           {t.page.inviteLink}
         </Button>
         <Button variant="primary" onPress={() => go({ add: "1" })}>
-          <UserPlus className="i" aria-hidden />
+          <UserPlusIcon className="i" aria-hidden />
           {t.page.addPeople}
         </Button>
       </>
     ) : tab === "groups" && can("groups.create") ? (
       <Button variant="primary" onPress={() => setGroupForm({ group: null })}>
-        <Plus className="i" aria-hidden />
+        <PlusIcon className="i" aria-hidden />
         {t.page.createGroup}
       </Button>
     ) : tab === "roles" && can("roles.create") ? (
       <Button variant="primary" onPress={() => setCreatingRole(true)}>
-        <Plus className="i" aria-hidden />
+        <PlusIcon className="i" aria-hidden />
         {t.page.createRole}
       </Button>
     ) : null;

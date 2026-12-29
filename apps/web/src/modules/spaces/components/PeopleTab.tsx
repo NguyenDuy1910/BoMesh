@@ -2,10 +2,10 @@
 
 import { Button, Checkbox } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown, CircleAlert, Link, UserPlus, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Gate, List, ListItem, NoMatches, Pager, SearchInput, Section, Segmented, SkeletonRows, StatusChip, UserAvatar, toast } from "@/components/ui";
+import { AlertCircleIcon, ChevronDownIcon, LinkIcon, UserPlusIcon, XIcon } from "@/components/ui/icons";
 import { spacesText } from "@/i18n/messages/spaces";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { SEARCH_PAUSE_MS, useDebounced } from "@/lib/debounce";
@@ -153,13 +153,13 @@ export function PeopleTab({ view }: { view: SpaceView }) {
           <div className="toolbar__end">
             {canInvite ? (
               <Button variant="ghost" onPress={() => setInviting(true)}>
-                <Link aria-hidden />
+                <LinkIcon aria-hidden />
                 {t.people.inviteLinks}
               </Button>
             ) : null}
             {canAdd ? (
               <Button variant="tertiary" onPress={() => setAdding(true)}>
-                <UserPlus aria-hidden />
+                <UserPlusIcon aria-hidden />
                 {t.people.addPeople}
               </Button>
             ) : null}
@@ -194,12 +194,12 @@ export function PeopleTab({ view }: { view: SpaceView }) {
                       items: type.roles.map(([key, l]) => ({ id: key, label: l, checked: role === key, run: () => void changeRole(m, key, l) })),
                     },
                     { sep: "1" },
-                    { id: "remove", label: you ? t.people.leaveSpace : t.people.removeFromSpace, icon: X, danger: true, run: () => void remove(m) },
+                    { id: "remove", label: you ? t.people.leaveSpace : t.people.removeFromSpace, icon: XIcon, danger: true, run: () => void remove(m) },
                   ]}
                 >
                   <Button variant="ghost" size="sm" aria-label={t.people.changeRole({ name, role: label })}>
                     {label}
-                    <ChevronDown aria-hidden />
+                    <ChevronDownIcon aria-hidden />
                   </Button>
                 </Menu>
               );
@@ -350,7 +350,7 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
       isOpen
       onClose={onClose}
       guard={busy}
-      icon={UserPlus}
+      icon={UserPlusIcon}
       title={t.people.addTo({ space: space.displayName ?? "" })}
       description={t.people.addDesc}
       footerStart={<span>{sel.length ? t.common.selected(plural(sel.length, "person")) : t.people.changeLater}</span>}
@@ -360,7 +360,7 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
             {t.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void add()} isPending={busy}>
-            <UserPlus aria-hidden />
+            <UserPlusIcon aria-hidden />
             {sel.length ? t.people.addCount(plural(sel.length, "person")) : t.people.addPeople}
           </Button>
         </>
@@ -412,7 +412,7 @@ function AddPeopleDialog({ view, onClose }: { view: SpaceView; onClose: () => vo
       ) : null}
       {err ? (
         <div className="field-error mt-8" role="alert">
-          <CircleAlert className="i" aria-hidden />
+          <AlertCircleIcon className="i" aria-hidden />
           <span>{err}</span>
         </div>
       ) : null}

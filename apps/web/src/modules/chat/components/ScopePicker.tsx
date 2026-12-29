@@ -2,10 +2,10 @@
 
 import { Button, Checkbox } from "@heroui/react";
 import clsx from "clsx";
-import { BookOpen, ChevronDown, FileText, Layers, User, type LucideIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { PopoverSheet } from "@/components/ui";
+import { BookIcon, ChevronDownIcon, FileTextIcon, type IconComponent, LayersIcon, UserIcon } from "@/components/ui/icons";
 import { chatText } from "@/i18n/messages/chat";
 import { plural } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -49,7 +49,7 @@ export function useScope(scope: ConversationScope) {
 
   let label = allLabel;
   let placeholder = hasModule("spaces") ? t.composer.askAnythingIn({ name: wsName }) : t.composer.askAnything;
-  let icon: LucideIcon = Layers;
+  let icon: IconComponent = LayersIcon;
   if (space) {
     label = space.displayName;
     placeholder = t.composer.askAbout({ name: space.displayName });
@@ -57,11 +57,11 @@ export function useScope(scope: ConversationScope) {
   } else if (documents) {
     label = plural(documents, "document");
     placeholder = t.composer.askAbout({ name: label });
-    icon = FileText;
+    icon = FileTextIcon;
   } else if (names.length) {
     label = names.length === 1 ? names[0]! : `${names[0]} +${names.length - 1}`;
     placeholder = names.length === 1 ? t.composer.askAbout({ name: names[0]! }) : t.composer.askAboutMore({ name: names[0]!, more: names.length - 1 });
-    icon = BookOpen;
+    icon = BookIcon;
   }
   return { readable, readableNames, scopeSpaces, space, documents, chosen, nameOf, allLabel, label, placeholder, icon, on: !!space || documents > 0 || names.length > 0 };
 }
@@ -97,7 +97,7 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
     onChange({ collections: current.includes(name) ? current.filter((c) => c !== name) : [...current, name] });
   };
 
-  const option = (value: string, icon: LucideIcon, label: string, meta: string) => {
+  const option = (value: string, icon: IconComponent, label: string, meta: string) => {
     const OptIcon = icon;
     const on = mode === value;
     return (
@@ -126,24 +126,24 @@ export function ScopePicker({ scope, onChange }: { scope: ConversationScope; onC
           <span title={s.label} translate={s.on ? "no" : undefined}>
             {s.label}
           </span>
-          <ChevronDown className="i" aria-hidden />
+          <ChevronDownIcon className="i" aria-hidden />
         </Button>
       }
     >
       <div className="chat-scope-pop">
         <div className="chat-scope-pop__group" role="radiogroup" aria-label={t.composer.searchIn}>
-          {s.documents ? option("docs", FileText, s.label, "") : null}
-          {option("all", Layers, s.allLabel, plural(s.readable.length, "collection"))}
+          {s.documents ? option("docs", FileTextIcon, s.label, "") : null}
+          {option("all", LayersIcon, s.allLabel, plural(s.readable.length, "collection"))}
           {s.scopeSpaces.map((sp: Space) =>
             option(`sp:${sp.name}`, spaceType(sp.spaceType, settings ?? undefined).icon, sp.displayName, t.composer.spaceMeta({ collections: plural((sp.collections ?? []).filter((c) => s.readableNames.has(c)).length, "collection") })),
           )}
-          {option("kbs", BookOpen, t.composer.specific, mode === "kbs" && s.chosen.length ? t.composer.selected(s.chosen.length) : t.composer.chooseCollections)}
+          {option("kbs", BookIcon, t.composer.specific, mode === "kbs" && s.chosen.length ? t.composer.selected(s.chosen.length) : t.composer.chooseCollections)}
         </div>
         {mode === "kbs" ? (
           <div className="chat-scope-pop__kbs" role="group" aria-label={t.composer.collections}>
             {[...s.readable].sort((a, b) => Number(!!mine && b.name === mine) - Number(!!mine && a.name === mine)).map((b) => {
               const personal = !!mine && b.name === mine;
-              const KbIcon = personal ? User : BookOpen;
+              const KbIcon = personal ? UserIcon : BookIcon;
               return (
                 <Checkbox key={b.name} isSelected={(scope.collections ?? []).includes(b.name ?? "")} onChange={() => toggleKb(b.name ?? "")}>
                   <Checkbox.Content className="checkbox__label">

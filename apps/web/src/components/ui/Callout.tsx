@@ -1,12 +1,12 @@
 "use client";
 
 import { Alert } from "@heroui/react";
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, type LucideIcon } from "lucide-react";
 import clsx from "clsx";
 import type { ReactNode } from "react";
+import { AlertCircleIcon, AlertIcon, CheckCircleIcon, type IconComponent, InfoIcon } from "./icons";
 import type { Tone } from "./StatusChip";
 
-const TONE_ICON: Record<Tone, LucideIcon> = { default: Info, accent: Info, success: CheckCircle2, warning: AlertTriangle, danger: AlertCircle };
+const TONE_ICON: Record<Tone, IconComponent> = { default: InfoIcon, accent: InfoIcon, success: CheckCircleIcon, warning: AlertIcon, danger: AlertCircleIcon };
 
 export interface CalloutProps {
   tone?: Tone;
@@ -15,7 +15,7 @@ export interface CalloutProps {
   /** The fix for the problem, as one or two buttons. */
   actions?: ReactNode;
   /** Overrides the tone's icon. */
-  icon?: LucideIcon;
+  icon?: IconComponent;
   /** Tinted background (default). `false` renders the surface-card look. */
   soft?: boolean;
   className?: string;

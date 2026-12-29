@@ -2,7 +2,6 @@
 
 import { Button, Description, FieldError, Input, Label, Modal, TextField } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Plug } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { AdminHeader } from "@/components/admin";
@@ -24,6 +23,7 @@ import {
   toast,
   WorkspaceMark,
 } from "@/components/ui";
+import { ChevronRightIcon, PlugIcon } from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { errorMessage } from "@/lib/api/client";
 import { fmtDate, plural } from "@/lib/format";
@@ -208,7 +208,7 @@ function DemandDialog({ connector, onClose, onOpenWorkspace }: { connector: Conn
           <Modal.Header>
             <div className="row gap-12">
               <Modal.Icon className="modal__icon--default" aria-hidden>
-                {appOf(connectorApp(connector?.name))?.glyph(20) ?? <Plug className="i" />}
+                {appOf(connectorApp(connector?.name))?.glyph(20) ?? <PlugIcon className="i" />}
               </Modal.Icon>
               <div className="grow">
                 <Modal.Heading>{t.connectors.demandTitle(connector?.displayName ?? "")}</Modal.Heading>
@@ -233,14 +233,14 @@ function DemandDialog({ connector, onClose, onOpenWorkspace }: { connector: Conn
                       label={w?.displayName}
                       description={request.title || t.connectors.askedForIt}
                       meta={fmtDate(request.createTime)}
-                      actions={w ? <ChevronRight className="i i-sm muted" aria-hidden /> : undefined}
+                      actions={w ? <ChevronRightIcon className="i i-sm muted" aria-hidden /> : undefined}
                       onPress={w ? () => onOpenWorkspace(workspaceId) : undefined}
                     />
                   );
                 })}
               </List>
             ) : (
-              <EmptyState icon={Plug} title={t.connectors.noRequestsTitle} description={t.connectors.noRequestsDescription} compact />
+              <EmptyState icon={PlugIcon} title={t.connectors.noRequestsTitle} description={t.connectors.noRequestsDescription} compact />
             )}
           </Modal.Body>
           <Modal.Footer>
@@ -265,7 +265,7 @@ function ConnectorCard({ app, name, status, foot, onPress }: { app: string; name
           <span className="card__title truncate">{name}</span>
           <span className="pf-con__sub">{status}</span>
         </span>
-        <ChevronRight className="i pf-con__chev" aria-hidden />
+        <ChevronRightIcon className="i pf-con__chev" aria-hidden />
       </span>
       <span className="pf-con__foot t-sm muted">{foot}</span>
     </button>
@@ -287,7 +287,7 @@ export function ConnectorsPage() {
         query={connectors}
         skeleton={<SkeletonCards cards={6} />}
         isEmpty={(data) => data.length === 0}
-        empty={<EmptyState icon={Plug} title={t.connectors.emptyTitle} description={t.connectors.emptyDescription} boxed />}
+        empty={<EmptyState icon={PlugIcon} title={t.connectors.emptyTitle} description={t.connectors.emptyDescription} boxed />}
       >
         {(all) => {
           const available = all.filter((c) => c.state !== "UNSUPPORTED");

@@ -1,10 +1,10 @@
 "use client";
 
 import { Button, InputGroup } from "@heroui/react";
-import { CheckCircle, CircleDashed, Eye, EyeOff, Layers, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { LanguageMenuButton } from "@/components/shell/LanguagePicker";
+import { CheckCircleIcon, CircleDashedIcon, EyeIcon, EyeOffIcon, type IconComponent, LayersIcon } from "@/components/ui/icons";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { authPagesText } from "@/i18n/messages/auth-pages";
 import { useMessages } from "@/lib/i18n";
@@ -32,7 +32,7 @@ export function AuthLayout({
         <div className="au-brand">
           <div className="brand">
             <span className="brand__mark">
-              <Layers className="i i-sm" aria-hidden />
+              <LayersIcon className="i i-sm" aria-hidden />
             </span>
             BoMesh
           </div>
@@ -47,7 +47,7 @@ export function AuthLayout({
 }
 
 /** The status mark above a landing's title (`.au-mark`): accent, or warning when something didn't work. */
-export function AuthMark({ icon: Icon, warn }: { icon: LucideIcon; warn?: boolean }) {
+export function AuthMark({ icon: Icon, warn }: { icon: IconComponent; warn?: boolean }) {
   return (
     <span className={warn ? "au-mark au-mark--warn" : "au-mark"}>
       <Icon className="i" aria-hidden />
@@ -71,7 +71,7 @@ export function PasswordInput({ autoComplete, autoFocus }: { autoComplete: strin
           aria-label={show ? t.hidePassword : t.showPassword}
           onPress={() => setShow((s) => !s)}
         >
-          {show ? <EyeOff className="i" aria-hidden /> : <Eye className="i" aria-hidden />}
+          {show ? <EyeOffIcon className="i" aria-hidden /> : <EyeIcon className="i" aria-hidden />}
         </Button>
       </InputGroup.Suffix>
     </InputGroup>
@@ -95,7 +95,7 @@ export function PasswordStrength({ value }: { value: string }) {
           const ok = rule.test(value);
           return (
             <li key={rule.rule} className={ok ? "is-ok" : undefined}>
-              {ok ? <CheckCircle className="i i-sm" aria-hidden /> : <CircleDashed className="i i-sm" aria-hidden />}
+              {ok ? <CheckCircleIcon className="i i-sm" aria-hidden /> : <CircleDashedIcon className="i i-sm" aria-hidden />}
               {t.newPassword.rule[rule.rule]}
             </li>
           );

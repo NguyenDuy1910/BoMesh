@@ -1,26 +1,26 @@
-import {
-  Activity,
-  BookOpen,
-  Bot,
-  Building,
-  ChartColumn,
-  ClipboardList,
-  Database,
-  Folder,
-  LayoutDashboard,
-  Layers,
-  Library,
-  MessageSquarePlus,
-  Plug,
-  Server,
-  Settings,
-  Sparkles,
-  Upload,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
 import { useSearchParams } from "next/navigation";
 
+import {
+  ActivityIcon,
+  BookIcon,
+  BotIcon,
+  BuildingIcon,
+  ChartIcon,
+  ClipboardIcon,
+  DashboardIcon,
+  DatabaseIcon,
+  FolderIcon,
+  type IconComponent,
+  LayersIcon,
+  LibraryIcon,
+  MessagePlusIcon,
+  PlugIcon,
+  ServerIcon,
+  SettingsIcon,
+  SpacesIcon,
+  UsersIcon,
+  WorkIcon,
+} from "@/components/ui/icons";
 import type { Messages, Msg } from "@/i18n/messages";
 import { LATER_PHASE_MODULES } from "@/lib/modules";
 import type { WorkspaceModule, WorkspaceOffers, WorkspacePermission } from "@/lib/workspace";
@@ -213,7 +213,7 @@ export type NavSections = "library" | "studio" | "people" | "activity" | "settin
 export interface NavItem {
   id: string;
   label: Msg;
-  icon: LucideIcon;
+  icon: IconComponent;
   href: string;
   /** Workspace permission (preview `can(perm)`) the caller needs. */
   permission?: WorkspacePermission;
@@ -245,10 +245,10 @@ export interface NavAccess {
  * last group, Recent.
  */
 export const MEMBER_NAV: readonly NavItem[] = [
-  { id: "chat", label: place("newChat"), icon: MessageSquarePlus, href: "/chat" },
-  { id: "knowledge", label: place("knowledge"), icon: BookOpen, href: "/knowledge", sections: "library", home: place("browse") },
-  { id: "work", label: place("work"), icon: Sparkles, href: "/work", module: "work" },
-  { id: "requests", label: place("requests"), icon: ClipboardList, href: "/requests", module: "requests", offer: "requests", badge: "requests" },
+  { id: "chat", label: place("newChat"), icon: MessagePlusIcon, href: "/chat" },
+  { id: "knowledge", label: place("knowledge"), icon: BookIcon, href: "/knowledge", sections: "library", home: place("browse") },
+  { id: "work", label: place("work"), icon: WorkIcon, href: "/work", module: "work" },
+  { id: "requests", label: place("requests"), icon: ClipboardIcon, href: "/requests", module: "requests", offer: "requests", badge: "requests" },
 ];
 
 /**
@@ -256,36 +256,36 @@ export const MEMBER_NAV: readonly NavItem[] = [
  * reviewer who needs something answers through the bell.
  */
 export const YOUR_WORK_NAV: readonly NavItem[] = [
-  { id: "projects", label: place("projects"), icon: Folder, href: "/projects" },
-  { id: "spaces", label: place("spaces"), icon: Layers, href: "/spaces", module: "spaces", offer: "spaces" },
+  { id: "projects", label: place("projects"), icon: FolderIcon, href: "/projects" },
+  { id: "spaces", label: place("spaces"), icon: SpacesIcon, href: "/spaces", module: "spaces", offer: "spaces" },
 ];
 
 /** Knowledge Studio: shown when the caller has at least one Studio section (`studioSections`). */
-export const STUDIO_NAV: NavItem = { id: "studio", label: place("studio"), icon: Library, href: "/studio", badge: "studio", sections: "studio" };
+export const STUDIO_NAV: NavItem = { id: "studio", label: place("studio"), icon: LibraryIcon, href: "/studio", badge: "studio", sections: "studio" };
 
 /** MANAGE: run the workspace. Everything about knowledge is one destination, Knowledge Studio (inserted by `manageNav`). */
 export const MANAGE_NAV: readonly NavItem[] = [
-  { id: "overview", label: place("overview"), icon: LayoutDashboard, href: "/overview", permission: "workspaces.getOverview" },
-  { id: "people", label: place("people"), icon: Users, href: "/people", permission: "members.create", badge: "people", sections: "people" },
-  { id: "assistant", label: place("assistant"), icon: Bot, href: "/assistant", permission: "workspaces.updateAssistant" },
-  { id: "ai-usage", label: place("aiUsage"), icon: ChartColumn, href: "/ai-usage", permission: "workspaces.getAiQuota" },
-  { id: "activity", label: place("activity"), icon: Activity, href: "/activity", permission: "auditEvents.list", sections: "activity" },
-  { id: "settings", label: place("settings"), icon: Settings, href: "/settings", permission: "workspaces.updateSettings", sections: "settings" },
+  { id: "overview", label: place("overview"), icon: DashboardIcon, href: "/overview", permission: "workspaces.getOverview" },
+  { id: "people", label: place("people"), icon: UsersIcon, href: "/people", permission: "members.create", badge: "people", sections: "people" },
+  { id: "assistant", label: place("assistant"), icon: BotIcon, href: "/assistant", permission: "workspaces.updateAssistant" },
+  { id: "ai-usage", label: place("aiUsage"), icon: ChartIcon, href: "/ai-usage", permission: "workspaces.getAiQuota" },
+  { id: "activity", label: place("activity"), icon: ActivityIcon, href: "/activity", permission: "auditEvents.list", sections: "activity" },
+  { id: "settings", label: place("settings"), icon: SettingsIcon, href: "/settings", permission: "workspaces.updateSettings", sections: "settings" },
 ];
 
 /** The platform console (operators): the same shell, a different sidebar. */
 export const PLATFORM_NAV: readonly NavItem[] = [
-  { id: "p-overview", label: place("overview"), icon: LayoutDashboard, href: "/p/overview" },
-  { id: "p-workspaces", label: place("workspaces"), icon: Building, href: "/p/workspaces", badge: "platformWorkspaces" },
-  { id: "p-users", label: place("users"), icon: Users, href: "/p/users" },
-  { id: "p-connectors", label: place("connectors"), icon: Plug, href: "/p/connectors" },
-  { id: "p-indexing", label: place("indexing"), icon: Database, href: "/p/indexing", badge: "indexing", alert: true, sections: "indexing" },
-  { id: "p-usage", label: place("aiUsage"), icon: ChartColumn, href: "/p/usage" },
-  { id: "p-audit", label: place("auditLog"), icon: Activity, href: "/p/audit" },
-  { id: "p-health", label: place("systemHealth"), icon: Server, href: "/p/health", badge: "health", alert: true },
+  { id: "p-overview", label: place("overview"), icon: DashboardIcon, href: "/p/overview" },
+  { id: "p-workspaces", label: place("workspaces"), icon: BuildingIcon, href: "/p/workspaces", badge: "platformWorkspaces" },
+  { id: "p-users", label: place("users"), icon: UsersIcon, href: "/p/users" },
+  { id: "p-connectors", label: place("connectors"), icon: PlugIcon, href: "/p/connectors" },
+  { id: "p-indexing", label: place("indexing"), icon: DatabaseIcon, href: "/p/indexing", badge: "indexing", alert: true, sections: "indexing" },
+  { id: "p-usage", label: place("aiUsage"), icon: ChartIcon, href: "/p/usage" },
+  { id: "p-audit", label: place("auditLog"), icon: ActivityIcon, href: "/p/audit" },
+  { id: "p-health", label: place("systemHealth"), icon: ServerIcon, href: "/p/health", badge: "health", alert: true },
 ];
 
-export const PLATFORM_CONSOLE: NavItem = { id: "platform", label: place("platformConsole"), icon: Layers, href: "/p/overview" };
+export const PLATFORM_CONSOLE: NavItem = { id: "platform", label: place("platformConsole"), icon: LayersIcon, href: "/p/overview" };
 
 /** Whether an item is listed for the caller. A later-phase module's row stays (as "Coming soon", see `isComingSoon`); a
  *  place with nothing in it for them is left out — its address still opens and says what it is for. */

@@ -2,11 +2,11 @@
 
 import { Button } from "@heroui/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ArrowRight, Building2, Copy, GraduationCap, Pause, Play, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 
 import { useShellWorkspaces } from "@/components/shell/WorkspaceMenu";
 import { Callout, EmptyState, KeyValue, List, ListItem, SkeletonRows, StatusChip, toast, UserAvatar, WorkspaceMark } from "@/components/ui";
+import { ArchiveIcon, ArrowRightIcon, BuildingIcon, CopyIcon, GraduationIcon, PauseIcon, PlayIcon, UndoIcon } from "@/components/ui/icons";
 import { platformText } from "@/i18n/messages/platform";
 import { errorMessage, resourceId } from "@/lib/api/client";
 import { fmtDate, fmtNum, relInline } from "@/lib/format";
@@ -23,7 +23,7 @@ import { copyText, MoreMenu, PlatformDrawer, workspaceUrl } from "./shared";
 export function TemplateChip({ workspace }: { workspace: Workspace }) {
   const t = useMessages(platformText);
   const template = t.templates[workspace.template ?? "ENTERPRISE"];
-  return <StatusChip label={template.label} icon={workspace.template === "CAMPUS" ? GraduationCap : Building2} tooltip={template.description} size="sm" />;
+  return <StatusChip label={template.label} icon={workspace.template === "CAMPUS" ? GraduationIcon : BuildingIcon} tooltip={template.description} size="sm" />;
 }
 
 /** Workspace status chip: preview `status('ws', …)` plus "Archived". */
@@ -117,7 +117,7 @@ export function WorkspaceDrawer({ workspaceId, onClose }: { workspaceId: string 
   if (!w) {
     return (
       <PlatformDrawer isOpen onClose={onClose} title={workspaces.isPending ? t.workspaceDrawer.loading : t.workspaceDrawer.notFound}>
-        {workspaces.isPending ? <SkeletonRows rows={4} /> : <EmptyState icon={Building2} title={t.workspaceDrawer.gone} compact />}
+        {workspaces.isPending ? <SkeletonRows rows={4} /> : <EmptyState icon={BuildingIcon} title={t.workspaceDrawer.gone} compact />}
       </PlatformDrawer>
     );
   }
@@ -130,18 +130,18 @@ export function WorkspaceDrawer({ workspaceId, onClose }: { workspaceId: string 
   const footer =
     status === "archived" && isAdmin ? (
       <Button variant="primary" onPress={() => void actions.restore(w)}>
-        <Undo2 className="i" aria-hidden />
+        <UndoIcon className="i" aria-hidden />
         {t.workspaceDrawer.restore}
       </Button>
     ) : status === "suspended" && isAdmin ? (
       <Button variant="primary" onPress={() => void actions.toggleSuspend(w)}>
-        <Play className="i" aria-hidden />
+        <PlayIcon className="i" aria-hidden />
         {t.workspaceDrawer.reactivate}
       </Button>
     ) : !off && actions.isMember(w) ? (
       <Button variant="primary" onPress={() => actions.open(w)}>
         {t.workspaceDrawer.open}
-        <ArrowRight className="i" aria-hidden />
+        <ArrowRightIcon className="i" aria-hidden />
       </Button>
     ) : null;
 
@@ -155,9 +155,9 @@ export function WorkspaceDrawer({ workspaceId, onClose }: { workspaceId: string 
       headActions={
         <MoreMenu
           items={[
-            { id: "copy", label: t.workspaceDrawer.copyUrl, icon: Copy, onAction: () => actions.copyUrl(w) },
+            { id: "copy", label: t.workspaceDrawer.copyUrl, icon: CopyIcon, onAction: () => actions.copyUrl(w) },
             ...(isAdmin && w.state === "ACTIVE"
-              ? [{ id: "suspend", label: t.workspaceDrawer.suspend, icon: Pause, danger: true, separator: true, onAction: () => void actions.toggleSuspend(w) }]
+              ? [{ id: "suspend", label: t.workspaceDrawer.suspend, icon: PauseIcon, danger: true, separator: true, onAction: () => void actions.toggleSuspend(w) }]
               : []),
           ]}
         />
@@ -166,7 +166,7 @@ export function WorkspaceDrawer({ workspaceId, onClose }: { workspaceId: string 
     >
       {status === "archived" ? (
         <div className="drawer__section">
-          <Callout tone="default" icon={Archive} title={t.workspaceStatus.archived} description={t.workspaceDrawer.archivedNote(relInline(w.updateTime))} />
+          <Callout tone="default" icon={ArchiveIcon} title={t.workspaceStatus.archived} description={t.workspaceDrawer.archivedNote(relInline(w.updateTime))} />
         </div>
       ) : null}
       <div className="drawer__section">

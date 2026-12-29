@@ -2,11 +2,11 @@
 
 import { Button, buttonVariants } from "@heroui/react";
 import clsx from "clsx";
-import type { LucideIcon } from "lucide-react";
 import NextLink from "next/link";
 import type { ReactNode } from "react";
 
 import { EmptyState } from "@/components/ui";
+import type { IconComponent } from "@/components/ui/icons";
 import { samplesText } from "@/i18n/messages/samples";
 import { useMessages } from "@/lib/i18n";
 
@@ -17,7 +17,7 @@ import { useSampleActions } from "../useSampleActions";
 import { SampleCard } from "./SampleCards";
 
 export interface SampleEmptyProps {
-  icon: LucideIcon;
+  icon: IconComponent;
   title: string;
   description: string;
   /** Whose results are shown under it, one sample per entry; the first one is what "Try a sample" opens. */

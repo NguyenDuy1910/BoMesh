@@ -2,11 +2,11 @@
 
 import { Button, Description, FieldError, Input, Label, TextField } from "@heroui/react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 
 import { ChoiceGroup } from "@/components/ui/ChoiceGroup";
+import { BookIcon, PlusIcon } from "@/components/ui/icons";
 import { toast } from "@/components/ui/Toast";
 import { collectionsText } from "@/i18n/messages/collections";
 import { errorMessage } from "@/lib/api/client";
@@ -76,7 +76,7 @@ export function CreateCollectionDialog({ isOpen, onClose }: { isOpen: boolean; o
       onClose={close}
       guard={busy}
       size="lg"
-      icon={BookOpen}
+      icon={BookIcon}
       title={t.title}
       description={t.description}
       footerStart={<span className="t-xs muted">{t.youOwnIt}</span>}
@@ -86,7 +86,7 @@ export function CreateCollectionDialog({ isOpen, onClose }: { isOpen: boolean; o
             {tt.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void create()} isPending={busy}>
-            <Plus className="i" aria-hidden />
+            <PlusIcon className="i" aria-hidden />
             {t.title}
           </Button>
         </>

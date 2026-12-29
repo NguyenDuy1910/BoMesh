@@ -1,11 +1,11 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Pencil } from "lucide-react";
 import { useState } from "react";
 
 import { MeterCell } from "@/components/admin";
 import { DataTable, IconButton, WorkspaceMark } from "@/components/ui";
+import { PencilIcon } from "@/components/ui/icons";
 import { aiUsageText } from "@/i18n/messages/ai-usage";
 import { resourceId } from "@/lib/api/client";
 import { fmtCompact, fmtNum } from "@/lib/format";
@@ -79,7 +79,7 @@ export function WorkspaceUseTable({ rows, onOpen }: { rows: readonly WorkspaceAi
                   header: <span className="sr-only">{t.changeLimit}</span>,
                   align: "end" as const,
                   width: 64,
-                  cell: (r: WorkspaceAiUsage) => <IconButton icon={Pencil} tip={t.changeLimit} size="sm" onPress={() => setEditing(r)} />,
+                  cell: (r: WorkspaceAiUsage) => <IconButton icon={PencilIcon} tip={t.changeLimit} size="sm" onPress={() => setEditing(r)} />,
                 },
               ]
             : []),

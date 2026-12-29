@@ -1,10 +1,10 @@
 "use client";
 
 import { buttonVariants } from "@heroui/react";
-import { Layers, Sparkles } from "lucide-react";
 import Link from "next/link";
 
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ClockIcon, LayersIcon } from "@/components/ui/icons";
 import { Page } from "@/components/ui/Page";
 import { shellText } from "@/i18n/messages/shell";
 import { useMessages } from "@/lib/i18n";
@@ -20,7 +20,7 @@ export function ModuleOff({ module }: { module: WorkspaceModule }) {
   return (
     <Page>
       <EmptyState
-        icon={Layers}
+        icon={LayersIcon}
         title={t.moduleOff.title({ name: m.nav[module], workspace: workspace.displayName })}
         description={t.moduleOff.description({ what: t.modules[module], admin })}
         actions={
@@ -47,7 +47,7 @@ export function ComingSoon({ module }: { module: WorkspaceModule }) {
   return (
     <Page>
       <EmptyState
-        icon={Sparkles}
+        icon={ClockIcon}
         title={t.comingSoonPage.title({ name: m.nav[module] })}
         description={t.comingSoonPage.description({ what: t.modules[module] })}
         actions={

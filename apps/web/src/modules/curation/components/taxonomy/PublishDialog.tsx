@@ -2,11 +2,11 @@
 
 import { Button } from "@heroui/react";
 import { useQuery } from "@tanstack/react-query";
-import { Sparkles, Upload } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Callout, ErrorState, SkeletonRows, StatusChip, toast } from "@/components/ui";
+import { BotIcon, PublishIcon } from "@/components/ui/icons";
 import { taxonomyText } from "@/i18n/messages/taxonomy";
 import { errorMessage } from "@/lib/api/client";
 import { useMessages } from "@/lib/i18n";
@@ -137,7 +137,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
           />
         ) : null}
         <div className="tx-impact">
-          <Sparkles className="i i-sm" aria-hidden />
+          <BotIcon className="i i-sm" aria-hidden />
           <ul>
             {impactLines(t, v.reclassification).map((line) => (
               <li key={line}>{line}</li>
@@ -174,7 +174,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
       onClose={onClose}
       guard={busy}
       size="lg"
-      icon={Upload}
+      icon={PublishIcon}
       title={tx.publish.title({ scheme: schemeLabel(scheme) })}
       description={tx.publish.desc(next)}
       footer={
@@ -183,7 +183,7 @@ export function PublishDialog({ taxonomy: t, scheme, onClose, onOpenConcept }: {
             {tx.common.cancel}
           </Button>
           <Button variant="primary" onPress={() => void publish()} isPending={busy} isDisabled={blocked || check.isFetching}>
-            {busy ? null : <Upload className="i" aria-hidden />}
+            {busy ? null : <PublishIcon className="i" aria-hidden />}
             {tx.publish.publishVersion(next)}
           </Button>
         </>

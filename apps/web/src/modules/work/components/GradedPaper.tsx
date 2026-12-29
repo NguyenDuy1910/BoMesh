@@ -2,10 +2,10 @@
 
 import { Button } from "@heroui/react";
 import clsx from "clsx";
-import { Check, ChevronDown, Clock, RefreshCw, RotateCcw, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { Segmented } from "@/components/ui";
+import { CheckIcon, ChevronDownIcon, ClockIcon, RefreshIcon, RetryIcon, XIcon } from "@/components/ui/icons";
 import { workText } from "@/i18n/messages/work";
 import { fmtNum, pct } from "@/lib/format";
 import { useMessages } from "@/lib/i18n";
@@ -68,7 +68,7 @@ export function GradedPaper({ attempt, quiz, actions, onAsk, onSource }: { attem
         </div>
         {ranOut(attempt) ? (
           <p className="quiz-score__note">
-            <Clock className="i i-sm" aria-hidden />
+            <ClockIcon className="i i-sm" aria-hidden />
             <span>{t.ranOut}</span>
           </p>
         ) : null}
@@ -131,7 +131,7 @@ export function RedoMissed({ n, onPress }: { n: number; onPress: () => void }) {
   const t = useMessages(workText).quiz;
   return (
     <Button variant="primary" onPress={onPress}>
-      <RotateCcw className="i" aria-hidden />
+      <RetryIcon className="i" aria-hidden />
       {t.redo(n)}
     </Button>
   );
@@ -142,7 +142,7 @@ export function TakeAgain({ attempt, onPress }: { attempt: Attempt; onPress: () 
   const t = useMessages(workText).quiz;
   return (
     <Button variant="secondary" onPress={onPress}>
-      <RefreshCw className="i" aria-hidden />
+      <RefreshIcon className="i" aria-hidden />
       {attempt.round > 1 ? t.takeWhole : t.takeAgain}
     </Button>
   );
@@ -155,7 +155,7 @@ function GradedQuestion({ q, n, attempt, onAsk, onSource }: { q: PaperQuestion; 
   const state = verdict(attempt, q);
   const ok = state === "right";
   const open = state === "unanswered";
-  const Mark = ok ? Check : X;
+  const Mark = ok ? CheckIcon : XIcon;
   return (
     <li className={clsx("pq pq--graded", ok ? "is-right" : "is-wrong", open && "pq--open")} id={`pq-${q.id}`} onClickCapture={keepSelection}>
       <details open={!ok}>
@@ -173,7 +173,7 @@ function GradedQuestion({ q, n, attempt, onAsk, onSource }: { q: PaperQuestion; 
           </span>
           {/* The number shows right or wrong; only a question left open says so in words. */}
           <span className={clsx("pq__mark", !open && "sr-only")}>{ok ? t.markRight : open ? t.notAnswered : t.markWrong}</span>
-          <ChevronDown className="i i-sm pq__chev" aria-hidden />
+          <ChevronDownIcon className="i i-sm pq__chev" aria-hidden />
         </summary>
         <div className="pq__body">
           <ol className="quiz-opts quiz-opts--static" aria-label={t.answers} translate="no">

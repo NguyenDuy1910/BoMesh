@@ -1,12 +1,12 @@
 "use client";
 
 import { Button } from "@heroui/react";
-import { Search } from "lucide-react";
 
 import { uiText } from "@/i18n/messages/ui";
 import { useMessages } from "@/lib/i18n";
 
 import { EmptyState } from "./EmptyState";
+import { SearchIcon } from "./icons";
 
 export interface NoMatchesProps {
   /** What was filtered, as shown in the active language: the caller's catalog noun, plural in English ("documents"). */
@@ -20,7 +20,7 @@ export function NoMatches({ what, onClear }: NoMatchesProps) {
   const t = useMessages(uiText);
   return (
     <EmptyState
-      icon={Search}
+      icon={SearchIcon}
       title={t.noMatches.title({ what: what ?? t.noMatches.what })}
       description={t.noMatches.description}
       boxed

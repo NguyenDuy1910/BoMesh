@@ -113,7 +113,7 @@ function named(id: ThemeId, accent: string, base: string, radius: string, font: 
 
 /** Named themes: complete looks people can pick in one click. */
 export const THEMES: readonly NamedTheme[] = [
-  named("ink", "graphite", "subtle", "md", "vietnam"),
+  named("ink", "graphite", "subtle", "md", "hanken"),
   named("bomesh", "sage", "subtle", "md", "google"),
   named("crm", "green", "default", "md", "google"),
   named("heroui", "blue", "none", "md", "inter"),
@@ -238,7 +238,7 @@ function readStored(): AppearanceState | null {
     if (!raw) return null;
     return {
       mode: isMode(raw.mode) ? raw.mode : DEFAULT_MODE,
-      look: validLook(raw.look) ? { ...DEFAULT_LOOK, ...raw.look } : DEFAULT_LOOK,
+      look: validLook(raw.look) && raw.look.theme !== DEFAULT_LOOK.theme ? { ...DEFAULT_LOOK, ...raw.look } : DEFAULT_LOOK,
     };
   } catch {
     return null;
