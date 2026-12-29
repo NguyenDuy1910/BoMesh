@@ -7,7 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, type DragEvent, type ReactNode } from "react";
 
 import { ErrorState } from "@/components/ui/ErrorState";
-import { AlertCircleIcon, BotIcon, EyeIcon, LockIcon, PencilIcon, SendIcon, UploadIcon } from "@/components/ui/icons";
+import { AlertCircleIcon, BotIcon, EyeIcon, PencilIcon, SendIcon, UploadIcon } from "@/components/ui/icons";
 import { NoMatches } from "@/components/ui/NoMatches";
 import { Page } from "@/components/ui/Page";
 import { Pager } from "@/components/ui/Pager";
@@ -215,18 +215,7 @@ export function FilesSection() {
       onDrop={onDrop}
     >
       <Page width="wide" className="lib">
-        <KnowledgeHeader
-          section="files"
-          actions={empty ? null : upload("primary")}
-          meta={
-            empty ? null : (
-              <span className="row gap-4">
-                <LockIcon className="i i-sm" aria-hidden />
-                {t.files.onlyYou}
-              </span>
-            )
-          }
-        />
+        <KnowledgeHeader section="files" actions={empty ? null : upload("primary")} />
         {body}
       </Page>
       <div className="lib-veil" aria-hidden>

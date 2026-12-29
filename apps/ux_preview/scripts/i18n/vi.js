@@ -2069,7 +2069,6 @@ const I18N_VI = {
 "This file can’t be prepared": "Không thể chuẩn bị tệp này",
 "No files match": "Không có tệp phù hợp",
 "No saved resources match": "Không có tài liệu đã lưu phù hợp",
-"Only you can see these": "Chỉ bạn có thể xem",
 "Only you can see these files.": "Chỉ bạn có thể xem các tệp này.",
 "Only you can see these files. Ask about them in chat.": "Chỉ bạn thấy các tệp này. Hỏi về chúng trong trò chuyện.",
 "Only you can see this.": "Chỉ bạn mới thấy nội dung này.",

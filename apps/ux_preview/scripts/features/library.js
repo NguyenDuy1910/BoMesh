@@ -43,11 +43,10 @@
     const files = tab === 'files' && !!kb;
     if (files) syncMade();
     // Each section is its own page (the sidebar lists it under Knowledge); its one action sits in the header, once there is
-    // something listed (an empty section's empty state carries it instead). My files says who sees them in the top row.
+    // something listed (an empty section's empty state carries it instead).
     const has = files && (docsIn(kb.id).length > 0 || (S.uploads || []).some(u => u.kb === kb.id)) && S.pageState !== 'empty';
     const action = has ? btn('Upload', { v: 'primary', icon: 'upload', act: 'lib-upload' }) : '';
-    const meta = has ? `<span class="row gap-4">${ic('lock', 'i-sm')}Only you can see these</span>` : '';
-    const head = X.res.hubHeader(tab, { actions: action, meta });
+    const head = X.res.hubHeader(tab, { actions: action });
     const body = { saved: savedTab, files: filesTab }[tab](kb);
     return `<div class="page page--wide lib" ${files ? 'data-drop="my-files"' : ''}>${head}${body}${files ? dropVeil() : ''}</div>`;
   };
